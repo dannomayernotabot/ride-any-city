@@ -18,7 +18,7 @@ export class Life {
   private cars: Mover[] = []; private folk: Mover[] = [];
   private shapes: Many[]; private crowd: THREE.InstancedMesh; private looks: THREE.InstancedBufferAttribute[];
   private paths: Path[] = []; private close: Path[] = []; private ends = new Map<number, [Path, number][]>();
-  private seen = -1; private wait = 0; private tick = 0;
+  private seen = -1; private wait = 0; private tick = 0; private room = 0;
   honk = 0;
 
   constructor(private world: World, private props: Props, cars = 60, folk = 110) {
@@ -112,12 +112,14 @@ export class Life {
     if ((this.wait -= dt) <= 0) {
       this.wait = 1;
       this.close = this.paths.filter((p) => { const a = p.road.pts; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - me.x, a[i + 2] - me.z) < 260) return true; return false; });
+      // A lone road through the desert is no place for a traffic jam.
+      this.room = this.close.reduce((a, p) => a + (p.road.rank > 2 ? p.len / 38 : p.len / 110), 0);
     }
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
     for (const s of this.shapes) s.n = 0;
     this.cars.forEach((c, i) => {
-      if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if ((this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
+      if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if (i < this.room && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
       // Keep a gap to whatever is ahead: other cars, the rider, a red light.
       const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw);
       let free = 60;

@@ -1,5 +1,5 @@
 import type { VectorTile } from '@mapbox/vector-tile';
-import { TILES } from '../shared/geo';
+import { mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import type { Elevation, MapTiles } from './sources';
 
 export const EXT = 4096;
@@ -69,7 +69,10 @@ export function clipLine(p: number[], x0: number, y0: number, x1: number, y1: nu
   return out;
 }
 
-export interface Span { a: number; b: number; len: number; way: number; s: number }
+/** Ends this close together, in map units, are the same end: two tiles do not round a point in quite the same way. */
+const JOIN = 4;
+
+export interface Span { a: number; b: number; len: number; s: number }
 
 /**
  * The map says that something is a bridge but not how high it is. All bridge pieces that touch make one net:
@@ -78,7 +81,6 @@ export interface Span { a: number; b: number; len: number; way: number; s: numbe
 export class BridgeNet {
   private xy: number[] = [];
   private grid = new Map<string, number[]>();
-  private spans: Span[] = [];
   private byWay: Span[][] = [];
   private h: number[] = [];
   private away: number[] = [];
@@ -111,8 +113,7 @@ export class BridgeNet {
       this.byWay[way] = [];
       for (let i = 1; i < list.length; i++) {
         const a = list[i - 1], b = list[i], len = Math.max(0.5, (b.s - a.s) * unit);
-        const span = { a: a.node, b: b.node, len, way, s: a.s };
-        this.spans.push(span);
+        const span = { a: a.node, b: b.node, len, s: a.s };
         this.byWay[way].push(span);
         links[a.node].push({ to: b.node, len });
         links[b.node].push({ to: a.node, len });
@@ -143,7 +144,7 @@ export class BridgeNet {
   private node(x: number, y: number): number {
     const gx = Math.round(x / 4), gy = Math.round(y / 4);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
-      for (const n of this.grid.get(`${gx + i},${gy + j}`) ?? []) if (Math.hypot(this.xy[n * 2] - x, this.xy[n * 2 + 1] - y) < 3) return n;
+      for (const n of this.grid.get(`${gx + i},${gy + j}`) ?? []) if (Math.hypot(this.xy[n * 2] - x, this.xy[n * 2 + 1] - y) < JOIN) return n;
     const id = this.xy.length / 2;
     this.xy.push(x, y);
     const key = `${gx},${gy}`, cell = this.grid.get(key);
@@ -160,6 +161,25 @@ export class BridgeNet {
     const line = this.h[q.a] + (this.h[q.b] - this.h[q.a]) * (d / q.len);
     return Math.max(line, g + lift(Math.min(this.away[q.a] + d, this.away[q.b] + q.len - d)));
   }
+}
+/**
+ * Some bridges float. The map does not say so, and all their decks lie equally low over the water instead of running from shore to shore.
+ * To add one, give both ends of the floating part: latitude, longitude, latitude, longitude.
+ */
+const AFLOAT = [
+  [47.6405, -122.275, 47.6405, -122.2438], // SR 520, Seattle
+  [47.59, -122.2835, 47.5897, -122.2565], // I-90, Seattle
+];
+/** How much of a floating bridge there is at a point: 1 on the water, 0 from 350 metres beyond its ends. */
+export function afloat(x: number, y: number, unit: number): number {
+  const size = EXT * TILES;
+  let most = 0;
+  for (const [la, lo, lb, lp] of AFLOAT) {
+    const ax = mercX(lo) * size, ay = mercY(la) * size, dx = mercX(lp) * size - ax, dy = mercY(lb) * size - ay, l = Math.hypot(dx, dy);
+    const along = ((x - ax) * dx + (y - ay) * dy) / l, side = Math.abs((x - ax) * dy - (y - ay) * dx) / l, past = Math.max(0, -along, along - l) * unit;
+    if (side * unit < 160) most = Math.max(most, 1 - smooth(0, 350, past));
+  }
+  return most;
 }
 const lift = (away: number) => Math.min(6, away * 0.045);
 const box = (p: number[]) => {
@@ -186,40 +206,58 @@ export function finer(p: number[], step: number): number[] {
 export async function bridgesOf(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, ground: (x: number, y: number) => number): Promise<Way[]> {
   const own = await tiles.get(14, tx, ty), mine = own ? waysOf(own, tx, ty, true) : [];
   if (!mine.length) return [];
-  const seen = new Set<string>([`${tx}/${ty}`]), ways = [...mine];
-  const add = async (x: number, y: number) => {
-    seen.add(`${x}/${y}`);
-    const t = await tiles.get(14, x, y).catch(() => null);
-    if (t) ways.push(...waysOf(t, x, y, true));
-  };
-  const near: Promise<void>[] = [];
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) near.push(add(tx + i, ty + j));
-  await Promise.all(near);
-  for (let go = 0; go < 10; go++) {
+  const seen = new Set<string>([`${tx}/${ty}`]);
+  let ways = [...mine];
+  // Follows whatever hangs together with the bridges of this tile, so that the tiles on both sides of an edge see the same bridge.
+  for (let go = 0; go < 14; go++) {
     const next = new Set<string>();
-    for (const w of ways) for (const i of [0, w.p.length - 2]) {
-      const o = beyond(w.p[i], w.p[i + 1]);
-      if (o && !seen.has(o)) next.add(o);
-    }
+    for (const w of ways) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
     if (!next.size || seen.size > 24) break;
-    await Promise.all([...next].map((k) => add(Number(k.split('/')[0]), Number(k.split('/')[1]))));
+    const more = await Promise.all([...next].map(async (o) => {
+      seen.add(o);
+      const [x, y] = o.split('/').map(Number), t = await tiles.get(14, x, y).catch(() => null);
+      return t ? waysOf(t, x, y, true) : [];
+    }));
+    ways = connected([...ways, ...more.flat()], mine.length);
   }
+  // Always in the same order, so that every tile works out exactly the same heights.
+  ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
   const size = EXT * TILES;
   await Promise.all(ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size))));
-  const net = new BridgeNet(ways, unit, (x, y) => elev.at(x / size, y / size), (x, y) => { const o = beyond(x, y); return !!o && !seen.has(o); });
-  mine.forEach((w, i) => {
+  const net = new BridgeNet(ways, unit, (x, y) => elev.at(x / size, y / size), (x, y) => touching(x, y).some((o) => !seen.has(o)));
+  const places = mine.map((w) => ways.indexOf(w));
+  mine.forEach((w, n) => {
+    const i = places[n];
     w.p = finer(w.p, 10 / unit);
-    w.y = lengths(w.p).map((s, k) => net.height(i, s, ground(w.p[k * 2], w.p[k * 2 + 1])));
+    w.y = lengths(w.p).map((s, k) => {
+      const x = w.p[k * 2], y = w.p[k * 2 + 1], g = ground(x, y);
+      return mix(net.height(i, s, g), g + 6, afloat(x, y, unit));
+    });
   });
   return mine;
 }
-/** The tile on the other side, for a point that lies on the edge of its tile. */
-function beyond(x: number, y: number): string | null {
-  const tx = Math.floor(x / EXT), ty = Math.floor(y / EXT), a = x - tx * EXT, b = y - ty * EXT;
-  // A point on an edge belongs to either side, so both are looked at.
-  if (a < 1) return `${tx - 1}/${ty}`;
-  if (a > EXT - 1) return `${tx + 1}/${ty}`;
-  if (b < 1) return `${tx}/${ty - 1}`;
-  if (b > EXT - 1) return `${tx}/${ty + 1}`;
-  return null;
+/** All tiles that a point lies in or on the edge of. */
+export function touching(x: number, y: number): string[] {
+  const out = new Set<string>();
+  for (const a of [-1, 1]) for (const b of [-1, 1]) out.add(`${Math.floor((x + a) / EXT)}/${Math.floor((y + b) / EXT)}`);
+  return [...out];
+}
+/** The ways that hang together with the first few, directly or through others. The first few stay in front. */
+export function connected(ways: Way[], first: number): Way[] {
+  const boxes = ways.map((w) => box(w.p)), taken = ways.map((_, i) => i < first), todo = ways.slice(0, first).map((_, i) => i);
+  const touches = (x: number, y: number, i: number) => {
+    const b = boxes[i], p = ways[i].p;
+    if (x < b[0] - JOIN || x > b[2] + JOIN || y < b[1] - JOIN || y > b[3] + JOIN) return false;
+    for (let k = 0; k + 3 < p.length; k += 2) {
+      const dx = p[k + 2] - p[k], dy = p[k + 3] - p[k + 1], t = Math.min(1, Math.max(0, ((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(p[k] + dx * t - x, p[k + 1] + dy * t - y) < JOIN) return true;
+    }
+    return false;
+  };
+  const ends = (i: number) => { const p = ways[i].p; return [[p[0], p[1]], [p[p.length - 2], p[p.length - 1]]]; };
+  while (todo.length) {
+    const i = todo.pop()!;
+    ways.forEach((_, j) => { if (!taken[j] && (ends(i).some(([x, y]) => touches(x, y, j)) || ends(j).some(([x, y]) => touches(x, y, i)))) { taken[j] = true; todo.push(j); } });
+  }
+  return ways.filter((_, i) => taken[i]);
 }

@@ -1,9 +1,12 @@
+// Browsers that block storage throw as soon as it is touched. Then the choice just isn't remembered.
+const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
+
 /** All sound is made here from noise and sine waves; there are no recordings. */
 export class Sound {
   private ac: AudioContext | null = null;
   private out!: GainNode; private wind!: GainNode; private windTone!: BiquadFilterNode; private road!: GainNode; private city!: GainNode; private rain!: GainNode;
   private tick = 0;
-  muted = localStorage.getItem('muted') === '1';
+  muted = remember() === '1';
 
   /** Browsers only allow sound after a key or a touch. */
   wake() {
@@ -29,7 +32,7 @@ export class Sound {
     [this.city] = layer('lowpass', 120, 0.2);
     [this.rain] = layer('highpass', 2600, 0.3);
   }
-  mute(on = !this.muted) { this.muted = on; localStorage.setItem('muted', on ? '1' : '0'); if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ac.currentTime, 0.05); }
+  mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ac.currentTime, 0.05); }
 
   update(dt: number, v: number, pedalling: boolean, wet: number, flying: boolean) {
     if (!this.ac) return;
@@ -42,6 +45,8 @@ export class Sound {
     // The hub clicks while you roll without pedalling.
     if (!pedalling && s > 0.8 && !flying) { this.tick -= dt * s * 4.6; if (this.tick <= 0) { this.tick = 1; this.blip(3900, 0.012, 0.05, 'square'); } }
   }
+  /** No wind and no rain from a tab that nobody looks at. */
+  sleep(on: boolean) { if (this.ac) void (on ? this.ac.suspend() : this.ac.resume()); }
   private blip(hz: number, long: number, loud: number, type: OscillatorType = 'sine', at = 0) {
     const ac = this.ac;
     if (!ac) return;

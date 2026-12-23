@@ -10,9 +10,9 @@ export const CITIES: Place[] = [
   { name: 'Paris', lat: 48.8722, lon: 2.3003, cc: 'fr', look: 296 },
   { name: 'Tokyo', lat: 35.65955, lon: 139.70055, cc: 'jp', look: 320 },
   { name: 'London', lat: 51.5136, lon: -0.1365, cc: 'gb', look: 150 },
-  { name: 'Amsterdam', lat: 52.3702, lon: 4.8857, cc: 'nl', look: 200 },
-  { name: 'Rio de Janeiro', lat: -22.9711, lon: -43.1857, cc: 'br', look: 60 },
-  { name: 'Hong Kong', lat: 22.2817, lon: 114.1568, cc: 'hk', look: 100 },
+  { name: 'Amsterdam', lat: 52.3731, lon: 4.8871, cc: 'nl', look: 15 },
+  { name: 'Rio de Janeiro', lat: -22.9722, lon: -43.1836, cc: 'br', look: 35 },
+  { name: 'Hong Kong', lat: 22.2985, lon: 114.1722, cc: 'hk', look: 0 },
   { name: 'Cape Town', lat: -33.9253, lon: 18.4195, cc: 'za', look: 215 },
 ];
 
@@ -28,7 +28,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'Capitol Hill', lat: 47.6142, lon: -122.3203, look: 270 },
       { name: 'Gas Works Park', lat: 47.6467, lon: -122.3344, look: 125 },
       { name: 'Fremont', lat: 47.6511, lon: -122.3502, look: 180 },
-      { name: 'Alki Beach', lat: 47.5802, lon: -122.4082, look: 70 },
+      { name: 'Alki Avenue', lat: 47.5915, lon: -122.3815, look: 62 },
     ],
   },
 ];
@@ -36,10 +36,21 @@ export const stopsNear = (lat: number, lon: number): Stop[] => STOPS.find((s) =>
 
 interface Photon { features: { geometry: { coordinates: [number, number] }; properties: Record<string, string> }[] }
 
+/** The town and country of a point. The country decides the side of the road, the units and what the houses look like. */
+export async function whereIs(lat: number, lon: number, signal: AbortSignal): Promise<{ name: string; cc: string } | null> {
+  const r = await fetch(`https://photon.komoot.io/reverse?lang=en&lat=${lat}&lon=${lon}`, { signal });
+  if (!r.ok) return null;
+  const p = ((await r.json()) as Photon).features[0]?.properties;
+  return p ? { name: p.city ?? p.county ?? p.name ?? '', cc: (p.countrycode ?? '').toLowerCase() } : null;
+}
+
 /** Looks a place up by name: a city, a neighbourhood or a street address. */
 export async function search(text: string, signal: AbortSignal): Promise<(Place & { detail: string })[]> {
   const point = /^\s*(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)\s*$/.exec(text);
-  if (point && Math.abs(+point[1]) <= 85 && Math.abs(+point[2]) <= 180) return [{ name: 'This point', detail: `${point[1]}, ${point[2]}`, lat: +point[1], lon: +point[2], cc: '' }];
+  if (point && Math.abs(+point[1]) <= 85 && Math.abs(+point[2]) <= 180) {
+    const at = await whereIs(+point[1], +point[2], signal).catch((e) => { if (signal.aborted) throw e; return null; });
+    return [{ name: at?.name || 'This point', detail: `${point[1]}, ${point[2]}`, lat: +point[1], lon: +point[2], cc: at?.cc ?? '' }];
+  }
   const r = await fetch(`https://photon.komoot.io/api/?limit=7&lang=en&q=${encodeURIComponent(text)}`, { signal });
   if (!r.ok) throw new Error(`search ${r.status}`);
   const seen = new Set<string>(), out: (Place & { detail: string })[] = [];

@@ -18,10 +18,13 @@ There is nothing to install, no account and no key. Your browser downloads open 
 | --- | --- |
 | `W` or `↑` | Pedal |
 | `A` `D` or `←` `→` | Steer |
-| `S` or `↓` | Brake, then roll back |
+| `S`, `↓` or `Space` | Brake, then roll back |
 | `Shift` | Sprint |
 | `B` | Ring the bell |
 | `T` | Change the light: morning, golden hour, drizzle, night |
+| `R` | Back to the street, if you got stuck |
+| `C` or `/` | Ride in another city |
+| `M` | Sound on or off |
 | Drag | Look around |
 
 On a phone or tablet, use the buttons on the screen.
@@ -42,7 +45,7 @@ Made up, because open maps do not have it:
 
 - **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size and kind of building. Your house will have the right outline in the right place, but not its own face.
 - **Many building heights.** Where the map has none, a likely one is chosen.
-- **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well. Several long decks side by side, such as I-90 over Lake Washington, can end up at different heights.
+- **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's two floating bridges are set by hand, because the map does not say that a bridge floats.
 - **Trees, lamps, signals and parked cars.** They stand where they plausibly would.
 - **Traffic and people.**
 
@@ -52,7 +55,7 @@ If something in your city is missing or wrong, you can fix it at [OpenStreetMap]
 
 ## Run it yourself
 
-You need [Node.js](https://nodejs.org/) 22 or newer.
+You need [Node.js](https://nodejs.org/) 22.12 or newer.
 
 ```sh
 git clone https://github.com/dannomayernotabot/ride-any-city.git
@@ -67,7 +70,7 @@ npm run dev
 
 1. The world is cut into map tiles a mile or so wide. The nine around you are built in full detail and the sixteen around those in less.
 2. Web workers fetch the map and height data for each tile and turn it into meshes (`src/worker/`). Roads and sidewalks are cut along the triangles of the ground, so they lie flat on any hill.
-3. Farther out, a painted relief of the land carries on to the horizon, so that you can see mountains.
+3. Farther out, a painted relief of the land carries on to the horizon, so that you can see mountains. Tall buildings around a city's center stay in sight for about 14 km.
 4. The main thread draws it all with [three.js](https://threejs.org/), adds traffic and people, and lowers the resolution a little if your computer cannot keep up.
 
 | Where | What |
@@ -95,7 +98,7 @@ export const PARIS: Landmark[] = [
 
 ## Privacy
 
-There is no server behind this site, no cookies and no tracking. The only thing kept in your browser is whether you switched the sound off. Your browser talks directly to the services below. They see your IP address, which tiles you load and, if you use the search box, what you type.
+This site sets no cookies and does no tracking, and its author sees nothing about you. The only thing kept in your browser is whether you switched the sound off. The pages are hosted by GitHub Pages, and your browser talks directly to the services below. All of them see your IP address. The map services also see which tiles you load, and the search service sees what you type or the coordinates you enter.
 
 ## Data and thanks
 

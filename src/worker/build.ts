@@ -6,7 +6,7 @@ import { WET, type Named, type Road, type Shop, type TileData } from '../shared/
 import { buildHouses, HOME, inRing, polygons, readHouses, yards, type House, type Wall } from './buildings';
 import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAND, LAWN, Mask, PLAIN, ROAD, SAND, SLABS, Surf, WATER, WOOD } from './geom';
 import type { Elevation, MapTiles } from './sources';
-import { fitWidth, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, type Line } from './streets';
+import { fitWidth, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line } from './streets';
 import { bridgesOf, clipLine, EXT, RAIL, waysOf, type Way } from './ways';
 
 export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][] }
@@ -16,12 +16,21 @@ const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
 const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_station', 'garages', 'dam', 'quarry', 'hospital', 'military']);
 
-/** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it. */
+/** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it, 2 is only the towers, seen from far away. */
 export async function buildTile(site: Site, tx: number, ty: number, lod: number): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
   const [tile] = await Promise.all([site.tiles.get(14, tx, ty), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
+  // Ground kept free for landmarks.
+  const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);
+  const kept = (x: number, z: number) => away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r);
+
+  if (lod === 2) {
+    const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
+    buildHouses(readHouses(layers.building, size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, solid: none, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [] };
+  }
 
   // Water first: the ground is flattened under it.
   const water: { rings: number[][]; sea: boolean }[] = [];
@@ -63,8 +72,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   for (const w of water) { spread(wet, w.rings, w.sea ? 0x2f5660 : 0x3b6266, 0, 0.034); map?.area(w.rings, '#8fb6c6'); }
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
-  const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);
-  const houses = readHouses(layers.building, size, region, seed, (x, z) => away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r), near);
+  const houses = readHouses(layers.building, size, region, seed, kept, near);
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
@@ -85,7 +93,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   // Names and shops.
   const streets: Named[] = [], areas: TileData['areas'] = [], pois: { x: number; z: number; name: string; kind: string }[] = [];
   each(layers, 'transportation_name', (q, geo, s, type) => {
-    if (type !== 2 || !q.name || q.class === 'path' || q.class === 'rail' || q.class === 'ferry') return;
+    if (type !== 2 || !q.name || q.class === 'rail' || q.class === 'ferry') return;
     for (const r of geo) if (r.length > 1) streets.push({ name: String(q.name), pts: new Float32Array(r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s])) });
   });
   each(layers, 'place', (q, geo, s) => {
@@ -111,7 +119,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   }
 
   const roads: Road[] = [];
-  for (const l of lines) if (l.rank > 0 && l.rank !== RAIL) {
+  for (const l of lines) if (l.rank !== RAIL && !l.steps) {
     for (const p of clipLine(l.p, 0, 0, size, size)) roads.push({ pts: lifted(p, g, x0, z0), rank: l.rank, half: l.half, walk: l.walk, oneway: l.oneway, bridge: false });
   }
   for (const b of bridges) if (b.rank !== RAIL) {
@@ -182,7 +190,7 @@ function land(g: Ground, rgb: number, mask: Mask): Surf {
 function span(b: Way, tx: number, ty: number, k: number, g: Ground, out: Surf, near: boolean) {
   const n = b.p.length / 2, x = (i: number) => (b.p[i * 2] - tx * EXT) * k, z = (i: number) => (b.p[i * 2 + 1] - ty * EXT) * k, y = b.y!;
   const side: [number, number][] = [], half = b.half + (b.rank === RAIL ? 0.8 : 0.5), thick = b.rank > 1 ? 1.1 : 0.4;
-  const top = b.rank === RAIL ? 0x8a8780 : b.rank ? 0x55565a : 0xb3aea3;
+  const top = b.rank === RAIL ? 0x8a8780 : b.rank ? TAR : 0xb3aea3;
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1), dx = x(c) - x(a), dz = z(c) - z(a), l = Math.hypot(dx, dz) || 1;
     side.push([-dz / l, dx / l]);
@@ -286,7 +294,7 @@ class Map2 {
     this.g.fill('evenodd');
   }
   street(r: Road, x0: number, z0: number, pass: number) {
-    if (r.rank < 2 && pass) return;
+    if ((r.rank < 2 && pass) || (!r.rank && r.half < 2)) return;
     const k = 768 / this.size;
     this.g.beginPath();
     for (let i = 0; i < r.pts.length; i += 3) this.g.lineTo((r.pts[i] - x0) * k, (r.pts[i + 2] - z0) * k);

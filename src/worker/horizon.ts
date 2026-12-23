@@ -3,6 +3,17 @@ import type { HorizonData } from '../shared/types';
 import type { Site } from './build';
 import { Elevation } from './sources';
 
+/** The height data has a few false readings: single needles hundreds of metres high on level land. A real peak has slopes around it. */
+export function despike(h: Float32Array, n: number) {
+  const w = n + 1;
+  for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
+    let hi = -Infinity, lo = Infinity;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (a || b) { const v = h[(j + b) * w + i + a]; hi = Math.max(hi, v); lo = Math.min(lo, v); }
+    const up = h[j * w + i] - hi;
+    if (up > 200 && hi - lo < up * 0.35) h[j * w + i] = hi;
+  }
+}
+
 /** What lies beyond the streets you can reach: about 40 km of land with its water, and the mountains out to about 150 km. */
 export async function buildHorizon(site: Site, floor: number): Promise<HorizonData> {
   const { origin } = site, mid = new Elevation(10, floor), far = new Elevation(8, floor);
@@ -19,6 +30,7 @@ export async function buildHorizon(site: Site, floor: number): Promise<HorizonDa
       }
       h[j * (n + 1) + i] = peak ? v : sum / k;
     }
+    if (peak) despike(h, n);
     const [x, z] = tileCorner(origin, tx, ty, e.z);
     return { x, z, size: tileSize(origin, e.z) * 3, n, heights: h, tx, ty };
   };

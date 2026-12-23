@@ -7,7 +7,7 @@ const HEIGHTS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
 async function get(url: string): Promise<ArrayBuffer | null> {
   for (let go = 0; ; go++) {
     try {
-      const r = await fetch(url);
+      const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
       if (r.ok) return await r.arrayBuffer();
       if (r.status === 404 || r.status === 204 || r.status === 403) return null;
       throw new Error(`${r.status} for ${url}`);
@@ -52,7 +52,8 @@ export class Elevation {
 
   private load(x: number, y: number): Promise<void> {
     const key = `${x}/${y}`, n = 2 ** this.z;
-    if (this.kept.has(key)) return Promise.resolve();
+    const old = this.kept.get(key);
+    if (old !== undefined) { this.kept.delete(key); this.kept.set(key, old); return Promise.resolve(); } // now the last one to go
     const have = this.coming.get(key);
     if (have) return have;
     const p = (async () => {
@@ -61,6 +62,8 @@ export class Elevation {
       const { w, h, ch, px } = await decodePng(b), out = new Float32Array(w * h);
       for (let i = 0; i < out.length; i++) out[i] = Math.max(this.floor, px[i * ch] * 256 + px[i * ch + 1] + px[i * ch + 2] / 256 - 32768);
       this.kept.set(key, out);
+      // A long ride must not fill the memory. What a tile needs right now was asked for last, so it stays.
+      if (this.kept.size > 150) this.kept.delete(this.kept.keys().next().value!);
     })().finally(() => this.coming.delete(key));
     this.coming.set(key, p);
     return p;

@@ -14,6 +14,8 @@ export class Rider {
   steer = 0; lean = 0; slope = 0; phase = 0; ridden = 0; deck = false; bump = 0;
   /** Still looking where the place wants you to look; ends with the first push on the pedals. */
   gazing = false;
+  /** Feet on the ground: on a hill the bike waits until you set off. */
+  waiting = false;
   /** Moves with the bike; the camera inside it can look around by itself. */
   readonly rig = new THREE.Group();
   readonly look = { yaw: 0, pitch: 0 };
@@ -69,10 +71,10 @@ export class Rider {
 
   put(x: number, z: number, yaw: number, world: World, look = yaw) {
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0 });
-    this.y = world.floor(x, z, 1e5).deck ? world.land(x, z) : world.floor(x, z, 1e5).y;
+    this.y = world.land(x, z);
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = 0;
-    this.gazing = true;
+    this.gazing = this.waiting = true;
     this.pose(0);
   }
 
@@ -89,7 +91,8 @@ export class Rider {
     if (i.brake) push = this.v > 0.15 ? push - 6.4 * i.brake : this.v > -1.3 ? -1.4 : 0;
     else if (!i.go && Math.abs(this.v) < 0.4 && Math.abs(this.slope) < 0.12) { this.v *= Math.max(0, 1 - dt * 5); push = 0; }
     if (!i.brake && this.v < 0) push = Math.max(push, 2);
-    this.v = clamp(this.v + push * dt, -1.4, 19);
+    if (i.go || i.brake) this.waiting = false;
+    this.v = this.waiting ? 0 : clamp(this.v + push * dt, -1.4, 19);
 
     this.steer += (i.turn - this.steer) * Math.min(1, dt * (i.turn ? 5.5 : 8));
     const speed = Math.abs(this.v), rate = this.steer * (speed < 0.6 ? 0.95 : 2.1 / (1 + speed * 0.15));

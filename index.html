@@ -17,12 +17,14 @@
 <link rel="preconnect" href="https://s3.amazonaws.com" crossorigin>
 </head>
 <body>
+<noscript><p style="padding:2rem">Ride Any City builds the streets with JavaScript. Please turn it on.</p></noscript>
 <canvas id="view" tabindex="0" aria-label="The city from the saddle of a bike"></canvas>
 
 <div id="cover" role="status">
   <p class="kicker">Ride Any City</p>
   <h1 id="title">Seattle</h1>
   <p id="status">Looking up the streets…</p>
+  <button id="again" class="main" hidden>Try again</button>
 </div>
 
 <div id="hud">
@@ -60,7 +62,7 @@
       <input id="search" type="search" placeholder="City, neighborhood or address" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="City, neighborhood or address">
     </form>
     <ul id="results"></ul>
-    <p id="hint"></p>
+    <p id="hint" role="status"></p>
     <div id="stops" hidden><h3>In this city</h3><div id="stoplist" class="chips"></div></div>
     <h3>Cities to start with</h3>
     <div id="cities" class="chips"></div>
@@ -68,7 +70,7 @@
 </div>
 
 <p id="note" role="status"></p>
-<p id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · © <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain</a></p>
+<p id="credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain</a></p>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

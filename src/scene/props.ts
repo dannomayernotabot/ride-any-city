@@ -52,7 +52,7 @@ export class Props {
   private cars: Many[]; private lamps: Many; private signals: Many; private lights: Many;
   private glow: THREE.PointLight[] = [];
   private bins = new Map<string, Map<number, Float32Array>>();
-  private seen = -1; private last = new THREE.Vector3(1e9, 0, 0);
+  private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
   private axis = { value: 0 };
 
   constructor(private world: World) {
@@ -126,7 +126,8 @@ export class Props {
   }
 
   update(p: THREE.Vector3, high: boolean) {
-    if (this.seen === this.world.version && p.distanceTo(this.last) < 12) return;
+    if (this.seen === this.world.version && this.lofty === high && p.distanceTo(this.last) < 12) return;
+    this.lofty = high;
     if (this.seen !== this.world.version) for (const k of this.bins.keys()) if (!this.world.tiles.has(k.slice(k.indexOf('/') + 1))) this.bins.delete(k);
     this.seen = this.world.version;
     this.last.copy(p);

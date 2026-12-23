@@ -6,16 +6,18 @@ export interface Region {
   cc: string; left: boolean; mph: boolean; yellow: boolean;
   /** 0 is lush, 1 is desert. */ dry: number;
   /** Share of small houses with a pitched roof. */ gable: number;
+  /** 0 where it is too cold for them. */ trees: number;
   conifer: number; palm: number; snowline: number;
   walls: number[]; brick: number; roofs: number[];
 }
 
 const list = (s: string) => s.split(' ');
-const LEFT = list('gb ie jp au nz in pk bd lk np bt th my sg id bn tl hk mo za na bw zw zm mw mz tz ke ug ls sz mu sc cy mt jm bb tt bs ag dm gd kn lc vc gy sr fj pg sb to ws ki nr tv im je gg');
+const LEFT = list('gb ie jp au nz in pk bd lk np bt th my sg id bn tl hk mo za na bw zw zm mw mz tz ke ug ls sz mu sc cy mt jm bb tt bs ag dm gd kn lc vc gy sr fj pg sb to ws ki nr tv im je gg vi vg ai ky bm tc ms fk sh ck nu tk nf');
 const MED = list('es pt it gr mt cy hr al me si tr il lb fr mc va sm ad');
 const NORTH = list('gb ie nl be de dk se no fi is pl cz sk at ch lu ee lv lt hu ro bg rs ba mk ua by ru');
 const ASIA = list('jp kr cn tw hk mo sg my th vn id ph mm kh la');
-const YELLOW = list('us ca mx br ar cl co pe');
+const YELLOW = list('us ca mx br ar cl co pe ec ve uy py bo cr pa gt hn sv ni do pr vi gu');
+const MILES = list('us gb lr mm pr vi gu as mp bs bz ag dm gd kn ky lc vc vg ms tc ai fk sh im je gg');
 
 const LOOK = {
   na: { walls: [0xd9d2c3, 0xb9b4a8, 0x8e979c, 0xc8bda6, 0xe6e1d6, 0x9aa79c, 0x7d8a99, 0xcfc4b8, 0xa8543f, 0x6f7f74], brick: 0.5, roofs: [0x4a4a4d, 0x5b524b, 0x3f4549, 0x6a5a4e] },
@@ -37,10 +39,11 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
   return {
     cc, ...look,
     left: LEFT.includes(cc),
-    mph: ['us', 'gb', 'lr', 'mm'].includes(cc),
+    mph: MILES.includes(cc),
     yellow: YELLOW.includes(cc),
     dry: desert ? 0.85 : clamp((36 - a) / 40, 0, 0.3),
     gable: a > 35 || american || ['jp', 'au', 'nz'].includes(cc) ? 0.88 : 0.35,
+    trees: lat > 71.5 || lat < -56 ? 0 : 1,
     conifer: a > 58 ? 0.75 : a > 44 ? (lon < -115 ? 0.42 : 0.2) : 0.06,
     palm: a < 24 || (a < 35 && (desert || lon < -115)) ? 0.4 : 0,
     snowline: a < 25 ? 5000 : a < 48 ? 5000 - (a - 25) * 144 : Math.max(400, 1690 - (a - 48) * 80),

@@ -35,7 +35,7 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
     }
     const s = await site!;
     const ok = data.do === 'tile' ? await buildTile(s.site, data.tx, data.ty, data.lod) : await buildHorizon(s.site, s.floor);
-    post({ id: data.id, ok }, movable(ok));
+    post({ id: data.id, ok }, [...new Set(movable(ok))]);
   } catch (e) {
     post({ id: data.id, error: e instanceof Error ? e.message : String(e) });
   }

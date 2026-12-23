@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { originAt, tileAt, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
+import { pickStart, type Start } from './shared/start';
 import { WET, type Answer, type Ask, type HorizonData, type Layer, type Mesh, type Road, type TileData } from './shared/types';
 import { front, surface, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
@@ -24,7 +25,7 @@ const NONE: number[] = [];
 
 export interface Loaded { data: TileData; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; names: Names }
 
-interface Job { ask: Record<string, unknown>; far: () => number; ok: (v: unknown) => void; no: (e: Error) => void }
+interface Job { by?: Worker; ask: Record<string, unknown>; far: () => number; ok: (v: unknown) => void; no: (e: Error) => void }
 
 /** A few workers that build the city. The nearest tile always goes first. */
 class Crew {
@@ -42,6 +43,8 @@ class Crew {
         if (data.error) j?.no(new Error(data.error)); else j?.ok(data.ok);
         this.next();
       };
+      // The worker itself could not be loaded or has died: whoever waits for it must hear about that.
+      w.onerror = (e) => { me.busy = 0; for (const [id, j] of this.waiting) if (j.by === w) { this.waiting.delete(id); j.no(new Error(e.message || 'A worker stopped.')); } };
       this.workers.push(me);
     }
   }
@@ -53,6 +56,7 @@ class Crew {
   }
   private send(m: { w: Worker; busy: number }, j: Job) {
     const id = ++this.id;
+    j.by = m.w;
     this.waiting.set(id, j);
     m.busy++;
     m.w.postMessage({ ...j.ask, id } as Ask);
@@ -81,16 +85,21 @@ export class World {
   private crew: Crew;
   private mats: Record<string, THREE.Material> = {};
   private center: [number, number] = [0, 0];
-  private spot = { x: 0, z: 0 };
   private dead = false;
+  /** Towers that stand too far away for the streets around them to be loaded. */
+  readonly skyline = new THREE.Group();
+  private towers = new Map<string, THREE.Group | null>();
 
-  constructor(lat: number, lon: number, cc: string, private url: string, private clear: [number, number, number][]) {
+  /** centres: places whose towers stay in sight from afar, in local metres. */
+  constructor(lat: number, lon: number, cc: string, private url: string, private clear: [number, number, number][], private centres: [number, number][]) {
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
     this.crew = new Crew(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)));
     for (const [k, s] of Object.entries(STEP)) this.mats[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
     this.mats.wall = front();
     this.mats.water = water();
+    this.mats.farWall = front();
+    this.mats.farRoof = surface(0, THREE.DoubleSide);
   }
   async start(): Promise<void> {
     const { lat, lon } = this.origin;
@@ -100,7 +109,6 @@ export class World {
 
   /** Loads what is near and lets go of what is far. */
   update(x: number, z: number) {
-    this.spot = { x, z };
     const [cx, cy] = (this.center = tileAt(this.origin, x, z));
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
       const lod = Math.max(Math.abs(i), Math.abs(j)) < 2 ? 0 : 1, tx = cx + i, ty = cy + j, key = `${tx}/${ty}`;
@@ -114,8 +122,28 @@ export class World {
         setTimeout(() => this.asked.delete(key), 8000);
       });
     }
+    for (const [a, b] of this.centres) if (Math.hypot(a - x, b - z) < 14000) {
+      const [mx, my] = tileAt(this.origin, a, b);
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > 2) this.raise(mx + i, my + j);
+    }
     for (const [key, t] of this.tiles) if (Math.max(Math.abs(t.data.tx - cx), Math.abs(t.data.ty - cy)) > 3) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
   }
+  private raise(tx: number, ty: number) {
+    const key = `${tx}/${ty}`;
+    if (this.towers.has(key)) return;
+    this.towers.set(key, null);
+    this.crew.do<TileData>({ do: 'tile', tx, ty, lod: 2 }, () => 4.5).then((d) => {
+      if (this.dead) return;
+      const g = new THREE.Group(), mid = Math.hypot(d.x + d.size / 2, d.z + d.size / 2);
+      g.position.set(d.x, sunk(mid), d.z);
+      for (const [m, mat] of [[d.meshes.wall, this.mats.farWall], [d.meshes.roof, this.mats.farRoof]] as const) if (m) g.add(new THREE.Mesh(geometry(m), mat));
+      this.towers.set(key, g);
+      this.skyline.add(g);
+      this.version++;
+    }).catch((e) => { console.warn('skyline', key, e); setTimeout(() => this.towers.delete(key), 30000); });
+  }
+  /** Far towers make way for the real street once it is there. */
+  thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.has(key); }
   private put(d: TileData) {
     const old = this.tiles.get(d.key);
     if (old) { if (old.data.lod <= d.lod) return; this.drop(old); }
@@ -151,6 +179,8 @@ export class World {
     this.crew.stop();
     for (const t of this.tiles.values()) this.drop(t);
     this.tiles.clear();
+    for (const g of this.towers.values()) g?.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    this.skyline.removeFromParent();
     for (const m of Object.values(this.mats)) m.dispose();
     this.group.removeFromParent();
   }
@@ -204,28 +234,10 @@ export class World {
 
   street(x: number, z: number, dx: number, dz: number): string { return this.tile(x, z)?.names.at(x, z, dx, dz, 22) ?? ''; }
 
-  /** A good place to start: on a proper street close to the wanted point, looking the wanted way if there is one. */
-  start_at(x: number, z: number, heading?: number): { x: number; z: number; yaw: number } | null {
-    let best = Infinity, out: { x: number; z: number; yaw: number } | null = null;
-    for (const t of this.around(x, z, 900)) for (const r of t.data.roads) {
-      if (r.rank > 5 || r.bridge) continue;
-      for (let i = 0; i + 5 < r.pts.length; i += 3) {
-        const p = r.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = Math.hypot(dx, dz);
-        if (l < 1) continue;
-        const k = Math.min(0.9, Math.max(0.1, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (l * l))), px = p[i] + dx * k, pz = p[i + 2] + dz * k;
-        let yaw = Math.atan2(dx, -dz), turn = 0;
-        if (heading !== undefined) {
-          turn = Math.abs(Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading)));
-          if (turn > Math.PI / 2) { yaw += Math.PI; turn = Math.PI - turn; }
-        }
-        const d = Math.hypot(px - x, pz - z) + (r.rank === 1 ? 60 : r.rank === 2 ? 14 : 0) + turn * 22 + (r.half < 2.4 ? 20 : 0);
-        if (d >= best) continue;
-        best = d;
-        const s = this.region.left ? -1 : 1, off = r.oneway ? 0 : Math.max(0, Math.min(r.half * 0.42, r.half - 3.6)) * s; // clear of parked cars
-        out = { x: px - Math.cos(yaw + Math.PI) * off, z: pz + Math.sin(yaw) * off, yaw };
-      }
-    }
-    return out;
+  start_at(x: number, z: number, heading?: number): Start | null {
+    const roads: Road[] = [];
+    for (const t of this.around(x, z, 900)) roads.push(...t.data.roads);
+    return pickStart(roads, x, z, this.region.left, heading);
   }
   /** Half the side of the square around the rider that is completely there, as x0, z0, x1, z1. */
   solidSquare(): [number, number, number, number] | null {
@@ -236,8 +248,10 @@ export class World {
     const a = this.tiles.get(`${cx - r}/${cy - r}`)!.data, b = this.tiles.get(`${cx + r}/${cy + r}`)!.data;
     return [a.x, a.z, b.x + b.size, b.z + b.size];
   }
-  get here() { return this.spot; }
 }
+
+/** The distant land lies a little low, so that it never pokes through the streets, and curves away with the earth. */
+export const sunk = (far: number) => -6 - (far * far) / (2 * 7.4e6);
 
 function geometry(m: Mesh): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();

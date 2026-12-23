@@ -80,7 +80,8 @@ export class Sky {
     const old = this.near.environment, keep = this.renderer.toneMapping;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.near.environment = pm.fromScene(s, 0.015, 0.1, 2000).texture;
-    this.near.environmentIntensity = l.night > 0.8 ? 0.6 : 0.75;
+    this.far.environment = this.near.environment;
+    this.far.environmentIntensity = this.near.environmentIntensity = l.night > 0.8 ? 0.6 : 0.75;
     this.renderer.toneMapping = keep;
     old?.dispose();
     pm.dispose();

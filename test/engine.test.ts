@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { originAt, tileAt, tileCorner, tileSize, toLatLon, toLocal } from '../src/shared/geo';
+import { mercX, mercY, originAt, tileAt, tileCorner, tileSize, TILES, toLatLon, toLocal } from '../src/shared/geo';
 import { regionFor } from '../src/shared/region';
+import { pickStart } from '../src/shared/start';
+import type { Road } from '../src/shared/types';
 import { CITIES, readHash, writeHash } from '../src/places';
 import { inRing, polygons } from '../src/worker/buildings';
-import { cut, Ground, gridHeight, HOUSE, Mask, ROAD, Surf } from '../src/worker/geom';
+import { cut, Ground, gridHeight, HOUSE, Mask, ROAD, Surf, WOOD } from '../src/worker/geom';
+import { despike } from '../src/worker/horizon';
 import { decodePng } from '../src/worker/png';
-import { findCrossings, lineOf } from '../src/worker/streets';
-import { BridgeNet, clipLine, finer, lengths, type Way } from '../src/worker/ways';
+import { findCrossings, lineOf, plant } from '../src/worker/streets';
+import { afloat, BridgeNet, clipLine, connected, EXT, finer, lengths, touching, type Way } from '../src/worker/ways';
 
 const way = (p: number[], more: Partial<Way> = {}): Way => ({ p, rank: 3, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false, ...more });
 const area = (p: number[]) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a / 2); };
@@ -173,5 +176,54 @@ describe('bridges', () => {
     const end = net.height(0, 150, 7.5);
     expect(net.height(1, 0, 7.5)).toBeCloseTo(end, 5);
     expect(net.height(2, 0, 7.5)).toBeCloseTo(end, 5);
+  });
+  it('follows a bridge over every edge of a tile', () => {
+    expect(touching(EXT * 5, 100)).toEqual(expect.arrayContaining(['4/0', '5/0']));
+    expect(touching(100, EXT * 7)).toEqual(expect.arrayContaining(['0/6', '0/7']));
+    expect(touching(EXT * 5 + 900, EXT * 7 + 900)).toEqual(['5/7']);
+  });
+  it('keeps what hangs together and leaves out the rest', () => {
+    const own = way([0, 0, 100, 0]), next = way([100, 0, 200, 0]), ramp = way([150, 0, 150, 90]), other = way([0, 500, 100, 500]);
+    expect(connected([own, other, ramp, next], 1)).toEqual([own, ramp, next]);
+  });
+  it('lets a floating bridge float, and only that one', () => {
+    const size = EXT * TILES, at = (lat: number, lon: number) => afloat(mercX(lon) * size, mercY(lat) * size, 0.4);
+    expect(at(47.6405, -122.26)).toBe(1);
+    expect(at(47.65, -122.26)).toBe(0);
+    expect(at(40.706, -73.997)).toBe(0);
+  });
+});
+
+describe('the start', () => {
+  const road = (pts: number[], more: Partial<Road> = {}): Road => ({ pts: new Float32Array(pts), rank: 2, half: 4, walk: 2, oneway: 0, bridge: false, ...more });
+  it('takes a street rather than a nearer footpath, bridge or motorway', () => {
+    const street = road([-100, 0, 30, 100, 0, 30]);
+    const at = pickStart([road([-100, 0, 1, 100, 0, 1], { rank: 0 }), road([-100, 9, 2, 100, 9, 2], { bridge: true }), road([-100, 0, 3, 100, 0, 3], { rank: 7 }), street], 0, 0, false)!;
+    expect(Math.abs(at.z - 30)).toBeLessThan(4);
+  });
+  it('takes the footpath where there are no streets', () => expect(pickStart([road([-100, 0, 8, 100, 0, 8], { rank: 0, half: 1.4 })], 0, 0, false)!.z).toBeCloseTo(8));
+  it('looks the way that was asked for, on the proper side', () => {
+    const r = [road([-100, 0, 0, 100, 0, 0], { half: 6 })];
+    const east = pickStart(r, 0, 0, false, Math.PI / 2)!, west = pickStart(r, 0, 0, false, -Math.PI / 2)!, left = pickStart(r, 0, 0, true, Math.PI / 2)!;
+    expect(Math.sin(east.yaw)).toBeCloseTo(1); expect(Math.sin(west.yaw)).toBeCloseTo(-1);
+    expect(east.z).toBeGreaterThan(1); expect(west.z).toBeLessThan(-1); expect(left.z).toBeLessThan(-1);
+  });
+  it('says so when there is nothing', () => expect(pickStart([], 0, 0, false)).toBeNull());
+});
+
+describe('land and trees', () => {
+  it('takes out a false needle but leaves a real mountain', () => {
+    const n = 8, flat = new Float32Array(81).fill(-90), real = new Float32Array(81).map((_, i) => 3000 - 500 * Math.hypot((i % 9) - 4, Math.floor(i / 9) - 4));
+    flat[40] = 500;
+    despike(flat, n); expect(flat[40]).toBe(-90);
+    const top = real[40]; despike(real, n); expect(real[40]).toBe(top);
+  });
+  it('spreads the trees of a large forest over the whole tile', () => {
+    const size = 1600, mask = new Mask(size), g = new Ground(2, size, new Float32Array(9)), out: number[] = [];
+    mask.fill([[0, 0, size, 0, size, size, 0, size]], WOOD);
+    plant(g, mask, regionFor(47.6, -122.3, 'us'), out, 0, 0, 5);
+    const z = out.filter((_, i) => i % 6 === 2), half = z.filter((v) => v > size / 2).length;
+    expect(z.length).toBeGreaterThan(5000); expect(z.length).toBeLessThan(8000);
+    expect(half / z.length).toBeCloseTo(0.5, 1);
   });
 });

@@ -1,7 +1,7 @@
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import type { Corner, Named } from '../shared/types';
-import { ASPHALT, DIRT, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SLABS, Surf, WATER, WOOD } from './geom';
+import { ASPHALT, DIRT, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SLABS, Surf, WATER, WOOD, YARD } from './geom';
 import { lengths, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
@@ -120,9 +120,13 @@ export const TAR = 0x5a5957, PAVE = 0xa9a69f, KERB = 0xc4c1b8, WHITE = 0xe9e8e2,
 export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf }
 
 export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean) {
-  const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift, f);
+  // Streets that overlap lie a few millimetres apart: at exactly the same height they would flicker.
+  let own = 0;
+  const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
   const walk = into(s.walk, 0.03), curb = into(s.curb, 0.045), road = into(s.road, 0.06), mark = into(s.mark, 0.075);
+  let nth = 0;
   for (const l of lines) {
+    own = (nth++ % 5) * 0.0025;
     if (l.rank === RAIL) {
       if (!near) continue;
       if (!l.tram) ribbon(l, 1.9, walk, 0x6d675f, 5);
@@ -236,7 +240,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     if (!l.walk) return;
     for (const side of [-1, 1]) {
       if (l.walk > 1.5) for (let s = 5 + r(7, side) * 8; s < l.len - 3; s += 10 + r(8 + side, s) * 6) {
-        if (r(10 + side, s) > (l.rank === 2 ? 0.66 : 0.52) * (1 - region.dry * 0.5) || near(l, s, 6)) continue;
+        if (r(10 + side, s) > (l.rank === 2 ? 0.66 : 0.52) * (1 - region.dry * 0.5) * region.trees || near(l, s, 6)) continue;
         const q = spot(l, s, side * (l.half + 0.95)), size = 0.65 + r(12, s) * 0.55;
         const wall = mask.at(q.x - q.dz * side * 2.2, q.z + q.dx * side * 2.2) & HOUSE;
         if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
@@ -271,15 +275,17 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
 
 /** Trees in parks, woods and yards. */
 export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number) {
-  const step = 7.5, most = 4500 * 6;
+  const step = 7.5, most = 7000, n = Math.ceil(g.size / step);
+  const chance = (m: number) => (!(m & (WOOD | LAWN | YARD)) || m & (ROAD | HOUSE | WATER) ? 0 : (m & WOOD ? 0.75 : m & YARD ? 0.13 * (1 - region.dry) : 0.085) * region.trees);
+  // A tile full of forest has room for more trees than can be drawn. Then they stand thinner, but everywhere.
+  let all = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) all += chance(mask.at((i + 0.5) * step, (j + 0.5) * step));
+  const keep = Math.min(1, most / Math.max(1, all));
   for (let j = 0; j * step < g.size; j++) for (let i = 0; i * step < g.size; i++) {
     const x = (i + hash(seed, i, j)) * step, z = (j + hash(seed + 1, i, j)) * step, m = mask.at(x, z);
-    if (!(m & (WOOD | LAWN | 32)) || m & (ROAD | HOUSE | WATER)) continue;
-    const p = m & WOOD ? 0.75 : m & 32 ? 0.13 * (1 - region.dry) : 0.085;
-    if (hash(seed + 2, i, j) > p) continue;
+    if (hash(seed + 2, i, j) >= chance(m) * keep) continue;
     if ((mask.at(x + 2, z) | mask.at(x - 2, z) | mask.at(x, z + 2) | mask.at(x, z - 2)) & (HOUSE | ROAD)) continue;
     const r = hash(seed + 3, i, j), kind = r < region.palm * (m & WOOD ? 0.3 : 1) ? 2 : r > 1 - region.conifer ? 1 : 0;
     out.push(x + x0, g.height(x, z), z + z0, (m & WOOD ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65, kind, hash(seed + 5, i, j) * 6.28);
-    if (out.length > most) return;
   }
 }
