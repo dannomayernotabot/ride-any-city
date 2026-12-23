@@ -3,7 +3,7 @@ import { clamp } from './geo';
 // What the map does not say: which side people drive on, what colour the walls tend to be, what grows there.
 
 export interface Region {
-  cc: string; left: boolean; mph: boolean; yellow: boolean;
+  cc: string; left: boolean; mph: boolean; yellow: boolean; /** Slabs and roof tiles rather than poured concrete and shingles. */ old: boolean;
   /** 0 is lush, 1 is desert. */ dry: number;
   /** Share of small houses with a pitched roof. */ gable: number;
   /** 0 where it is too cold for them. */ trees: number;
@@ -41,6 +41,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     left: LEFT.includes(cc),
     mph: MILES.includes(cc),
     yellow: YELLOW.includes(cc),
+    old: !american && cc !== 'au' && cc !== 'nz',
     dry: desert ? 0.85 : clamp((36 - a) / 40, 0, 0.3),
     gable: a > 35 || american || ['jp', 'au', 'nz'].includes(cc) ? 0.88 : 0.35,
     trees: lat > 71.5 || lat < -56 ? 0 : 1,

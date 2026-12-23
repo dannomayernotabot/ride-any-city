@@ -8,8 +8,10 @@ import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
+import { Post } from './scene/post';
 import { Props } from './scene/props';
 import { Signs } from './scene/signs';
+import { loadMaterials } from './scene/textures';
 import { LIGHTS, Sky } from './scene/sky';
 import { clamp, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { Ui } from './ui';
@@ -19,7 +21,7 @@ const TILES = 'https://tiles.openfreemap.org/planet';
 
 let renderer: THREE.WebGLRenderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: false, powerPreference: 'high-performance' });
 } catch (e) {
   document.getElementById('status')!.textContent = 'This browser has no 3D graphics right now. Turn on graphics acceleration in its settings, or try another browser.';
   throw e;
@@ -27,11 +29,11 @@ try {
 renderer.autoClear = false;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.AgXToneMapping;
 
 const near = new THREE.Scene(), far = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 9000), farCamera = new THREE.PerspectiveCamera(70, 1, 150, 420000);
-const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new Sound();
+const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new Sound(), post = new Post(renderer);
 near.add(rider.rig);
 
 interface City { place: Place; world: World; props: Props; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
@@ -81,6 +83,7 @@ async function load(place: Place) {
   sound.update(0, 0, true, 0, false);
   if (old) { old.props.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
+    const dressed = loadMaterials();
     tileUrl ||= await whereTiles();
     if (turn !== turnOfCity) return;
     const marks = landmarksNear(place.lat, place.lon), origin = originAt(place.lat, place.lon);
@@ -90,6 +93,7 @@ async function load(place: Place) {
     far.add(world.skyline);
     near.add(world.group, props.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
+    shared.old.value = world.region.old ? 1 : 0;
     props.night(LIGHTS[lightNo].night > 0.8);
     await world.start();
     if (turn !== turnOfCity) return;
@@ -105,6 +109,9 @@ async function load(place: Place) {
       if (ready) ui.status('Filling in the neighbourhood…');
       await new Promise((ok) => setTimeout(ok, 100));
     }
+    if (turn !== turnOfCity) return;
+    ui.status('Laying the bricks…');
+    await Promise.race([dressed, new Promise((ok) => setTimeout(ok, 9000))]);
     if (turn !== turnOfCity) return;
     const s = world.start_at(0, 0, place.look === undefined ? undefined : (place.look * Math.PI) / 180);
     if (!s) { ui.status('There is no street here.'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
@@ -183,11 +190,12 @@ let ratio = Math.min(devicePixelRatio || 1, 1.75);
 function size() {
   renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
+  post.size();
   for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = innerWidth < innerHeight ? 82 : 70; c.updateProjectionMatrix(); }
 }
 addEventListener('resize', size);
 view.addEventListener('webglcontextlost', () => ui.say('The graphics card took a break. One moment…', 8));
-view.addEventListener('webglcontextrestored', () => setTimeout(() => { setLight(lightNo); ui.say('Back again.'); }));
+view.addEventListener('webglcontextrestored', () => setTimeout(() => { setLight(lightNo); void loadMaterials(true); ui.say('Back again.'); }));
 
 /** The way down from the sky to the saddle. */
 function descend(t: number) {
@@ -245,8 +253,7 @@ function step(dt: number, real: number) {
   sky.dome.position.copy(farCamera.position);
   camera.getWorldDirection(ahead).setY(0).normalize();
   sky.follow(v3.set(rider.x, rider.y, rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
-  renderer.clear();
-  if (city) { renderer.render(far, farCamera); renderer.clearDepth(); renderer.render(near, camera); }
+  if (city) post.draw(far, farCamera, near, camera, shared.night.value); else { renderer.setRenderTarget(null); renderer.clear(); }
 
   // Sharper on fast machines, smoother on slow ones.
   if (mode === 'riding' && real < 0.2) {
@@ -287,4 +294,4 @@ void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
-Object.assign(window, { ride: { rider, held, setLight, step, info: () => ({ mode, fly, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio }), skip: () => { fly = 1; }, city: () => city, jump, camera } });
+Object.assign(window, { ride: { rider, held, setLight, step, info: () => ({ mode, fly, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio }), skip: () => { fly = 1; }, city: () => city, jump, camera } });

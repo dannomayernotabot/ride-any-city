@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
-import { bar, dye, join, rod } from './models';
+import { dye, join, rod } from './models';
 
 /** Kinds of tree: 0 broadleaf, 1 conifer, 2 palm. */
 const LEAF = 0, FIR = 1, PALM = 2;
@@ -91,12 +91,102 @@ export function crown(kind: number, near: boolean): THREE.BufferGeometry {
   return g;
 }
 
+/** Trunks of trees that stand far off, and of firs and palms. */
 export function trunk(kind: number, near: boolean): THREE.BufferGeometry {
-  const n = near ? 7 : 4, brown = [0x5d5146, 0x4c3a2c, 0x7d6a52][kind];
-  if (kind === FIR) return dye(rod(0.2, 0.03, 11.6, 0, 0, 0, n), brown);
-  if (kind === PALM) return join([dye(rod(0.2, 0.13, 8.4, 0, 0, 0, n), brown), dye(rod(0.24, 0.12, 0.5, 0, 8, 0, n), 0x8d7a4e)]);
-  const parts = [dye(rod(0.17, 0.11, 3.2, 0, 0, 0, n), brown)];
-  if (near) for (let i = 0; i < 5; i++) { const a = i * 1.27; parts.push(dye(bar([0, 2.4 + i * 0.16, 0], [Math.cos(a) * 1.25, 4.5 + (i % 3) * 0.4, Math.sin(a) * 1.25], 0.07, 0.025, 5), brown)); }
-  else parts.push(dye(rod(0.1, 0.05, 1.8, 0, 3.1, 0, n), brown));
-  return join(parts);
+  const n = near ? 9 : 4, brown = [0x7a6c5d, 0x6a5342, 0x8f7c62][kind];
+  const parts = kind === FIR ? [rod(0.2, 0.03, 11.6, 0, 0, 0, n)] : kind === PALM ? [rod(0.2, 0.13, 8.4, 0, 0, 0, n)] : [rod(0.16, 0.09, 3.9, 0, 0, 0, n)];
+  return skinned(join(parts.map((g) => dye(g, brown))));
+}
+/** Wraps bark around upright things: metres around, metres up. */
+function skinned(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = g.attributes.position, s = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { s[i * 2] = (Math.atan2(p.getX(i), p.getZ(i)) / 6.283) * 1.1; s[i * 2 + 1] = p.getY(i); }
+  g.setAttribute('skin', new THREE.BufferAttribute(s, 2));
+  return g;
+}
+
+export const GROWN = 3;
+/**
+ * A broadleaf tree grown from the ground up: each branch bends, thins and forks, and the last twigs carry sprays of leaves.
+ * One of a few shapes: round, upright, or tall and loose.
+ */
+export function grow(shape: number): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+  let seed = 0;
+  const rnd = () => hash(++seed, 41 + shape * 7), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  const [bare, limbs, lean, reach] = [[2.5, 6, 0.95, 2.05], [2.3, 6, 0.55, 2.35], [2.9, 5, 0.75, 2.5]][shape];
+  const pos: number[] = [], nor: number[] = [], skin: number[] = [], idx: number[] = [], lp: number[] = [], ln: number[] = [], lu: number[] = [], ls: number[] = [], heart = V(0, bare + reach * 1.35, 0);
+
+  const tube = (path: THREE.Vector3[], r0: number, r1: number, sides: number) => {
+    const first = pos.length / 3;
+    let up = 0, side = V(1, 0, 0);
+    path.forEach((p, i) => {
+      const d = path[Math.min(i + 1, path.length - 1)].clone().sub(path[Math.max(i - 1, 0)]).normalize();
+      side = side.sub(d.clone().multiplyScalar(side.dot(d))).normalize();
+      const other = d.clone().cross(side), k = i / (path.length - 1), r = r0 + (r1 - r0) * k;
+      if (i) up += p.distanceTo(path[i - 1]);
+      for (let j = 0; j <= sides; j++) { const a = (j / sides) * Math.PI * 2, n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a)); pos.push(p.x + n.x * r, p.y + n.y * r, p.z + n.z * r); nor.push(n.x, n.y, n.z); skin.push((j / sides) * Math.max(0.12, r0 * 6.283), up); }
+    });
+    for (let i = 0; i + 1 < path.length; i++) for (let j = 0; j < sides; j++) { const a = first + i * (sides + 1) + j, b = a + sides + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  };
+  /** A spray of leaves: a slightly folded card that grows from its left edge. */
+  const spray = (at: THREE.Vector3, dir: THREE.Vector3, size: number) => {
+    const roll = V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), wide = dir.clone().cross(roll).normalize().multiplyScalar(size * 0.5), face = wide.clone().cross(dir).normalize(), sag = V(0, -size * 0.12, 0);
+    const mid = at.clone().addScaledVector(dir, size * 0.5), c = [at.clone().sub(wide), at.clone().add(wide), mid.clone().sub(wide).addScaledVector(face, size * 0.09), mid.clone().add(wide).addScaledVector(face, size * 0.09), at.clone().addScaledVector(dir, size).sub(wide).add(sag), at.clone().addScaledVector(dir, size).add(wide).add(sag)];
+    const uv = [[0, 0], [0, 1], [0.5, 0], [0.5, 1], [1, 0], [1, 1]];
+    for (const k of [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]) {
+      const p = c[k], out = p.clone().sub(heart), far = Math.min(1, out.length() / (reach * 1.35)); out.y = out.y * 0.8 + 0.5; out.normalize().addScaledVector(face, 0.35 * Math.sign(face.dot(out) || 1)).normalize();
+      lp.push(p.x, p.y, p.z); ln.push(out.x, out.y, out.z); lu.push(uv[k][0], uv[k][1]); ls.push(0.34 + 0.5 * far ** 1.5 + 0.2 * Math.max(0, out.y));
+    }
+  };
+  const branch = (from: THREE.Vector3, dir: THREE.Vector3, long: number, r: number, level: number) => {
+    const n = level ? 3 : 4, path = [from.clone()], d = dir.clone(), p = from.clone();
+    for (let i = 0; i < n; i++) { d.x += (rnd() - 0.5) * 0.36; d.z += (rnd() - 0.5) * 0.36; d.y += (level > 1 ? 0.02 : 0.13) + (rnd() - 0.5) * 0.12; d.normalize(); p.addScaledVector(d, long / n); path.push(p.clone()); }
+    tube(path, r, r * (level > 2 ? 0.35 : 0.58), [8, 6, 5, 3][level] ?? 3);
+    if (level > 1) for (let i = level > 2 ? 0 : 2; i <= n; i++) { const o = V(rnd() - 0.5, rnd() * 0.5 - 0.15, rnd() - 0.5).normalize(); spray(path[i], d.clone().addScaledVector(o, 0.95).normalize(), 0.52 + rnd() * 0.26); }
+    if (level > 2) { spray(p, d, 0.7); return; }
+    const kids = [3, 3, 2][level];
+    for (let i = 0; i < kids; i++) {
+      const t = 0.45 + (0.55 * (i + 0.6)) / kids, k = Math.min(n - 1, Math.floor(t * n)), at = path[k].clone().lerp(path[k + 1], t * n - k), a = rnd() * 6.283, side = V(Math.cos(a), 0.15, Math.sin(a));
+      branch(at, d.clone().addScaledVector(side, 0.75 + rnd() * 0.35).normalize(), long * (0.6 + rnd() * 0.18), r * 0.52, level + 1);
+    }
+  };
+  const stem = [V(0, -0.15, 0), V(0, 0.12, 0), V(0.03, bare * 0.5, 0.02), V(-0.02, bare, -0.03), V(0.05, bare + reach * 0.75, 0.04), V(0, bare + reach * 1.35, 0)];
+  tube(stem.slice(0, 2), 0.26, 0.17, 10); tube(stem.slice(1), 0.17, 0.05, 10);
+  for (let i = 0; i < limbs; i++) { const a = i * 2.4 + rnd() * 0.6, y = bare + (i / limbs) * reach * 0.8, k = 1 - (i / limbs) * 0.42; branch(V(0, y, 0), V(Math.cos(a) * lean, 0.72, Math.sin(a) * lean).normalize(), reach * 0.78 * k, 0.085 * k, 1); }
+  branch(V(0.02, bare + reach * 0.95, 0), V(0.05, 1, 0.05), reach * 0.62, 0.06, 1);
+
+  const wood = new THREE.BufferGeometry(), leaves = new THREE.BufferGeometry(), count = pos.length / 3, tone = new THREE.Color(0x7a6c5d), col = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) tone.toArray(col, i * 3);
+  wood.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wood.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); wood.setAttribute('color', new THREE.BufferAttribute(col, 3)); wood.setAttribute('skin', new THREE.Float32BufferAttribute(skin, 2)); wood.setIndex(idx);
+  leaves.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); leaves.setAttribute('normal', new THREE.Float32BufferAttribute(ln, 3)); leaves.setAttribute('uv', new THREE.Float32BufferAttribute(lu, 2)); leaves.setAttribute('shade', new THREE.Float32BufferAttribute(ls, 1));
+  return { wood, leaves };
+}
+
+/** One spray: a twig with some twenty leaves, each with a midrib and a colour of its own. */
+export function sprayPicture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!;
+  c.width = c.height = 1024;
+  g.lineCap = 'round';
+  const leaf = (x: number, y: number, a: number, l: number, i: number) => {
+    const k = 150 + hash(i, 61) * 85, warm = hash(i, 62) * 34;
+    g.save(); g.translate(x, y); g.rotate(a);
+    const wide = l * (0.3 + hash(i, 63) * 0.08), side = (s: number, light: number) => { g.fillStyle = `rgb(${(k + warm) * light},${k * light + 6},${(k - warm * 1.4) * light})`; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(l * 0.2, s * wide * 1.15, l * 0.62, s * wide, l, 0); g.closePath(); g.fill(); };
+    side(1, 1); side(-1, 0.84);
+    g.strokeStyle = `rgba(255,255,225,.45)`; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(l * 0.92, 0); g.stroke();
+    g.restore();
+  };
+  g.strokeStyle = '#6d5f4e';
+  const twig = (x: number, y: number, a: number, l: number, w: number, id: number) => {
+    const ex = x + Math.cos(a) * l, ey = y + Math.sin(a) * l;
+    g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke();
+    const n = Math.round(l / 46);
+    for (let i = 1; i <= n; i++) for (const s of [-1, 1]) { const t = i / n, j = id * 40 + i * 2 + (s > 0 ? 1 : 0); leaf(x + (ex - x) * t, y + (ey - y) * t, a + s * (0.75 + hash(j, 64) * 0.5), 88 + hash(j, 65) * 48, j); }
+    leaf(ex, ey, a, 120, id * 40 + 39);
+  };
+  twig(0, 512, 0, 860, 9, 0);
+  [[150, -0.72, 390], [250, 0.74, 400], [420, -0.66, 350], [520, 0.7, 330], [680, -0.6, 230], [740, 0.62, 200]].forEach(([x, a, l], i) => twig(x, 512, a, l, 6, i + 1));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
