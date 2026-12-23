@@ -1,0 +1,190 @@
+import type { Mesh } from '../shared/types';
+
+class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
+  n = 0;
+  constructor(public a: T) {}
+  room(k: number) {
+    if (this.n + k <= this.a.length) return;
+    const b = new (this.a.constructor as new (n: number) => T)(Math.max(this.a.length * 2, this.n + k));
+    b.set(this.a as never);
+    this.a = b;
+  }
+  done(): T { return this.a.slice(0, this.n) as T; }
+}
+
+/** What a surface is made of. The number travels in the fourth colour byte and the shader draws from it. */
+export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9;
+
+export class Surf {
+  pos = new Grow(new Float32Array(3072));
+  nor = new Grow(new Int8Array(4096));
+  uv = new Grow(new Float32Array(2048));
+  col = new Grow(new Uint8Array(4096));
+  idx = new Grow(new Uint32Array(4096));
+  info: Grow<Float32Array> | null;
+  count = 0;
+  constructor(info = false) { this.info = info ? new Grow(new Float32Array(4096)) : null; }
+
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, rgb: number, kind: number): number {
+    const { pos, nor, uv, col } = this;
+    pos.room(3); nor.room(4); uv.room(2); col.room(4);
+    pos.a[pos.n++] = x; pos.a[pos.n++] = y; pos.a[pos.n++] = z;
+    nor.a[nor.n++] = nx * 127; nor.a[nor.n++] = ny * 127; nor.a[nor.n++] = nz * 127; nor.a[nor.n++] = 0;
+    uv.a[uv.n++] = u; uv.a[uv.n++] = v;
+    col.a[col.n++] = rgb >> 16; col.a[col.n++] = (rgb >> 8) & 255; col.a[col.n++] = rgb & 255; col.a[col.n++] = kind * 16;
+    return this.count++;
+  }
+  more(a: number, b: number, c: number, d: number) {
+    const i = this.info!;
+    i.room(4);
+    i.a[i.n++] = a; i.a[i.n++] = b; i.a[i.n++] = c; i.a[i.n++] = d;
+  }
+  tri(a: number, b: number, c: number) {
+    const i = this.idx;
+    i.room(3);
+    i.a[i.n++] = a; i.a[i.n++] = b; i.a[i.n++] = c;
+  }
+  quad(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
+  mesh(): Mesh | undefined {
+    if (!this.idx.n) return undefined;
+    return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), col: this.col.done(), idx: this.idx.done(), info: this.info?.done() };
+  }
+}
+
+/** Height on a grid of triangles, each cell split from (1,0) to (0,1). Everything that asks for a height uses this same split. */
+export function gridHeight(h: Float32Array, n: number, u: number, v: number): number {
+  const i = Math.min(n - 1, Math.max(0, Math.floor(u))), j = Math.min(n - 1, Math.max(0, Math.floor(v)));
+  const a = u - i, b = v - j, w = n + 1, o = j * w + i;
+  return a + b <= 1
+    ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o])
+    : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
+}
+
+/** Keeps the part of a convex polygon (x, z pairs) where a*x + b*z + c >= 0. */
+export function cut(p: number[], a: number, b: number, c: number): number[] {
+  const out: number[] = [], n = p.length;
+  let px = p[n - 2], pz = p[n - 1], pd = a * px + b * pz + c;
+  for (let i = 0; i < n; i += 2) {
+    const x = p[i], z = p[i + 1], d = a * x + b * z + c;
+    if (d >= 0 !== pd >= 0) {
+      const t = pd / (pd - d);
+      out.push(px + (x - px) * t, pz + (z - pz) * t);
+    }
+    if (d >= 0) out.push(x, z);
+    px = x; pz = z; pd = d;
+  }
+  return out;
+}
+
+/** Where a pattern starts and which way it runs, so slabs and wheel tracks follow the street. */
+export interface Frame { x: number; z: number; dx: number; dz: number }
+const FLAT: Frame = { x: 0, z: 0, dx: 1, dz: 0 };
+
+export class Ground {
+  readonly cell: number;
+  constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
+
+  height(x: number, z: number) { return gridHeight(this.h, this.n, x / this.cell, z / this.cell); }
+
+  private g(i: number, j: number) {
+    const n = this.n;
+    return this.h[Math.min(n, Math.max(0, j)) * (n + 1) + Math.min(n, Math.max(0, i))];
+  }
+  normal(x: number, z: number): [number, number, number] {
+    const u = x / this.cell, v = z / this.cell, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+    let sx = 0, sz = 0;
+    for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) {
+      const w = (di ? a : 1 - a) * (dj ? b : 1 - b);
+      sx += w * (this.g(i + di + 1, j + dj) - this.g(i + di - 1, j + dj));
+      sz += w * (this.g(i + di, j + dj + 1) - this.g(i + di, j + dj - 1));
+    }
+    const ny = 2 * this.cell, l = Math.hypot(sx, ny, sz);
+    return [-sx / l, ny / l, -sz / l];
+  }
+
+  /**
+   * Lays a flat convex shape on the hills. It is cut along the ground's own triangles, so it lies exactly on them
+   * however steep the street is, and nothing pokes through.
+   */
+  drape(out: Surf, poly: number[], rgb: number, kind: number, lift: number, f: Frame = FLAT) {
+    const { cell, n, h } = this;
+    let area = 0, x0 = Infinity, x1 = -Infinity;
+    for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+      area += poly[j + 1] * poly[i] - poly[j] * poly[i + 1];
+      x0 = Math.min(x0, poly[i]);
+      x1 = Math.max(x1, poly[i]);
+    }
+    if (Math.abs(area) < 1e-4) return;
+    for (let i = Math.max(0, Math.floor(x0 / cell)); i <= Math.min(n - 1, Math.floor(x1 / cell)); i++) {
+      let strip = poly;
+      if (x0 < i * cell) strip = cut(strip, 1, 0, -i * cell);
+      if (strip.length > 4 && x1 > (i + 1) * cell) strip = cut(strip, -1, 0, (i + 1) * cell);
+      if (strip.length < 6) continue;
+      let z0 = Infinity, z1 = -Infinity;
+      for (let k = 1; k < strip.length; k += 2) { z0 = Math.min(z0, strip[k]); z1 = Math.max(z1, strip[k]); }
+      for (let j = Math.max(0, Math.floor(z0 / cell)); j <= Math.min(n - 1, Math.floor(z1 / cell)); j++) {
+        let box = strip;
+        if (z0 < j * cell) box = cut(box, 0, 1, -j * cell);
+        if (box.length > 4 && z1 > (j + 1) * cell) box = cut(box, 0, -1, (j + 1) * cell);
+        if (box.length < 6) continue;
+        const c = (i + j + 1) * cell, w = n + 1, o = j * w + i;
+        for (const s of [1, -1]) {
+          const half = cut(box, -s, -s, s * c);
+          if (half.length < 6) continue;
+          let first = -1, last = -1;
+          for (let k = 0; k < half.length; k += 2) {
+            const x = half[k], z = half[k + 1], a = x / cell - i, b = z / cell - j;
+            const y = s > 0
+              ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o])
+              : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
+            const [nx, ny, nz] = this.normal(x, z), ex = x - f.x, ez = z - f.z;
+            const id = out.vert(x, y + lift, z, nx, ny, nz, ex * f.dx + ez * f.dz, ez * f.dx - ex * f.dz, rgb, kind);
+            if (first < 0) first = id;
+            else if (last < 0) last = id;
+            else {
+              if (area > 0) out.tri(first, last, id); else out.tri(first, id, last);
+              last = id;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+export const ROAD = 1, HOUSE = 2, WATER = 4, WOOD = 8, LAWN = 16, YARD = 32, BLOCK = 64;
+
+/** What stands where, one byte for each spot of about 0.8 m: keeps trees off the streets and streets off the houses. */
+export class Mask {
+  static readonly N = 2048;
+  readonly a = new Uint8Array(Mask.N * Mask.N);
+  readonly k: number;
+  constructor(size: number) { this.k = Mask.N / size; }
+
+  at(x: number, z: number): number {
+    const i = Math.floor(x * this.k), j = Math.floor(z * this.k);
+    return i < 0 || j < 0 || i >= Mask.N || j >= Mask.N ? 0 : this.a[j * Mask.N + i];
+  }
+  fill(rings: number[][], bit: number) {
+    const N = Mask.N, k = this.k, xs: number[] = [];
+    let z0 = Infinity, z1 = -Infinity;
+    for (const r of rings) for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }
+    for (let j = Math.max(0, Math.floor(z0 * k)); j <= Math.min(N - 1, Math.floor(z1 * k)); j++) {
+      const z = (j + 0.5) / k;
+      xs.length = 0;
+      for (const r of rings) for (let i = 0, p = r.length - 2; i < r.length; p = i, i += 2)
+        if (r[i + 1] > z !== r[p + 1] > z) xs.push(r[i] + ((z - r[i + 1]) / (r[p + 1] - r[i + 1])) * (r[p] - r[i]));
+      xs.sort((a, b) => a - b);
+      for (let q = 0; q + 1 < xs.length; q += 2) {
+        const a = Math.max(0, Math.round(xs[q] * k)), b = Math.min(N, Math.round(xs[q + 1] * k));
+        for (let i = a; i < b; i++) this.a[j * N + i] |= bit;
+      }
+    }
+  }
+  disc(x: number, z: number, r: number, bit: number) {
+    const N = Mask.N, k = this.k, cx = x * k, cz = z * k, q = r * k;
+    for (let j = Math.max(0, Math.floor(cz - q)); j <= Math.min(N - 1, cz + q); j++)
+      for (let i = Math.max(0, Math.floor(cx - q)); i <= Math.min(N - 1, cx + q); i++)
+        if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2 <= q * q) this.a[j * N + i] |= bit;
+  }
+}

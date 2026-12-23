@@ -1,0 +1,285 @@
+import { hash, clamp } from '../shared/geo';
+import type { Region } from '../shared/region';
+import type { Corner, Named } from '../shared/types';
+import { ASPHALT, DIRT, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SLABS, Surf, WATER, WOOD } from './geom';
+import { lengths, RAIL, type Way } from './ways';
+
+export interface Cross { s: number; half: number; rank: number; other: number }
+/** A street in metres from the corner of its tile. */
+export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[] }
+export interface Spot { x: number; z: number; dx: number; dz: number }
+
+export function lineOf(w: Way, k: number): Line {
+  const p = w.p.map((v) => v * k), s = lengths(p);
+  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [] };
+}
+
+/** The point at s metres along, off metres to the right of it. */
+export function spot(l: Line, s: number, off = 0): Spot {
+  let i = 1;
+  while (i < l.s.length - 1 && l.s[i] < s) i++;
+  const a = i * 2 - 2, d = l.s[i] - l.s[i - 1] || 1, dx = (l.p[a + 2] - l.p[a]) / d, dz = (l.p[a + 3] - l.p[a + 1]) / d, t = s - l.s[i - 1];
+  return { x: l.p[a] + dx * t - dz * off, z: l.p[a + 1] + dz * t + dx * off, dx, dz };
+}
+export const yawOf = (dx: number, dz: number) => Math.atan2(dx, -dz);
+
+/** Streets are as wide as their class usually is, unless the houses beside them say otherwise. */
+export function fitWidth(l: Line, mask: Mask) {
+  if (l.rank === RAIL || l.rank < 1) return;
+  const found: number[] = [];
+  let looks = 0;
+  for (let s = 6; s < l.len; s += 14) for (const side of [-1, 1]) {
+    const q = spot(l, s);
+    looks++;
+    for (let d = 1.2; d < 24; d += 0.8) if (mask.at(q.x - q.dz * d * side, q.z + q.dx * d * side) & HOUSE) { found.push(d); break; }
+  }
+  if (!found.length || found.length < looks * 0.2) return;
+  found.sort((a, b) => a - b);
+  const clear = found[Math.floor(found.length * 0.22)];
+  if (l.rank < 6) l.half = Math.min(l.half, Math.max(1.5, clear * 0.7));
+  if (l.rank < 2 || l.rank > 5) return;
+  const most = l.rank > 2 ? 4.2 : 2.4;
+  l.walk = clear < 12 ? clamp(clear - l.half + 0.8, 0, 5) : most;
+  if (l.walk < 0.7) l.walk = 0;
+}
+
+/** Finds where streets meet. The map often leaves out the shared point on a straight street, so this looks at the lines themselves. */
+export function findCrossings(lines: Line[]) {
+  const cells = new Map<number, [number, number][]>(), C = 48, key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
+  lines.forEach((l, n) => {
+    if (l.rank < 2 || l.rank === RAIL) return;
+    for (let k = 0; k + 3 < l.p.length; k += 2) {
+      const [ax, az, bx, bz] = [l.p[k], l.p[k + 1], l.p[k + 2], l.p[k + 3]];
+      for (let i = Math.floor((Math.min(ax, bx) - 1) / C); i <= Math.floor((Math.max(ax, bx) + 1) / C); i++)
+        for (let j = Math.floor((Math.min(az, bz) - 1) / C); j <= Math.floor((Math.max(az, bz) + 1) / C); j++) {
+          const id = key(i, j), c = cells.get(id);
+          if (c) c.push([n, k]); else cells.set(id, [[n, k]]);
+        }
+    }
+  });
+  const add = (l: Line, s: number, o: Line, other: number) => {
+    const have = l.cross.find((c) => Math.abs(c.s - s) < 3);
+    if (!have) l.cross.push({ s, half: o.half, rank: o.rank, other });
+    else if (o.rank > have.rank) Object.assign(have, { half: Math.max(have.half, o.half), rank: o.rank, other });
+  };
+  for (const c of cells.values()) for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+    const [m, a] = c[i], [n, b] = c[j];
+    if (m === n) continue;
+    const A = lines[m], B = lines[n];
+    const ux = A.p[a + 2] - A.p[a], uz = A.p[a + 3] - A.p[a + 1], vx = B.p[b + 2] - B.p[b], vz = B.p[b + 3] - B.p[b + 1];
+    const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz), det = ux * vz - uz * vx, wx = B.p[b] - A.p[a], wz = B.p[b + 1] - A.p[a + 1];
+    if (!lu || !lv) continue;
+    let sa: number, sb: number;
+    if (Math.abs(det) < 0.12 * lu * lv) continue;
+    sa = ((wx * vz - wz * vx) / det) * lu;
+    sb = ((wx * uz - wz * ux) / det) * lv;
+    if (sa < -1.2 || sa > lu + 1.2 || sb < -1.2 || sb > lv + 1.2) continue;
+    sa = clamp(A.s[a / 2] + sa, 0, A.len);
+    sb = clamp(B.s[b / 2] + sb, 0, B.len);
+    // Two pieces of one bending street, end to end, are not a junction.
+    const ends = (sa < 1.5 || sa > A.len - 1.5) && (sb < 1.5 || sb > B.len - 1.5);
+    if (ends && Math.abs(ux * vx + uz * vz) > 0.8 * lu * lv) continue;
+    add(A, sa, B, n);
+    add(B, sb, A, m);
+  }
+  for (const l of lines) l.cross.sort((a, b) => a.s - b.s);
+}
+
+type Put = (poly: number[], rgb: number, kind: number, f: Spot) => void;
+
+/** Calls put for each straight bit of the strip between s0 and s1, off metres to the right, w wide. */
+export function strip(l: Line, s0: number, s1: number, off: number, w: number, put: Put, rgb: number, kind: number) {
+  for (let i = 1; i < l.s.length; i++) {
+    const a = Math.max(s0, l.s[i - 1]), b = Math.min(s1, l.s[i]);
+    if (b - a < 0.02) continue;
+    const o = i * 2 - 2, d = l.s[i] - l.s[i - 1], dx = (l.p[o + 2] - l.p[o]) / d, dz = (l.p[o + 3] - l.p[o + 1]) / d;
+    const x0 = l.p[o] - dx * l.s[i - 1], z0 = l.p[o + 1] - dz * l.s[i - 1], r = off + w / 2, q = off - w / 2;
+    put([x0 + dx * a - dz * q, z0 + dz * a + dx * q, x0 + dx * b - dz * q, z0 + dz * b + dx * q, x0 + dx * b - dz * r, z0 + dz * b + dx * r, x0 + dx * a - dz * r, z0 + dz * a + dx * r], rgb, kind, { x: x0, z: z0, dx, dz });
+  }
+}
+function round(x: number, z: number, r: number): number[] {
+  const p: number[] = [];
+  for (let i = 0; i < 10; i++) p.push(x + Math.cos((i / 10) * Math.PI * 2) * r, z + Math.sin((i / 10) * Math.PI * 2) * r);
+  return p;
+}
+/** The whole width of a street, with round ends and bends so that pieces join without gaps. */
+function ribbon(l: Line, half: number, put: Put, rgb: number, kind: number) {
+  strip(l, 0, l.len, 0, half * 2, put, rgb, kind);
+  for (let i = 0; i < l.p.length; i += 2) {
+    if (i > 0 && i < l.p.length - 2) {
+      const ax = l.p[i] - l.p[i - 2], az = l.p[i + 1] - l.p[i - 1], bx = l.p[i + 2] - l.p[i], bz = l.p[i + 3] - l.p[i + 1];
+      if (Math.abs(ax * bz - az * bx) < 0.05 * Math.hypot(ax, az) * Math.hypot(bx, bz)) continue;
+    }
+    const q = spot(l, l.s[i / 2]);
+    put(round(l.p[i], l.p[i + 1], half), rgb, kind, { x: l.p[i] - q.dx * l.s[i / 2], z: l.p[i + 1] - q.dz * l.s[i / 2], dx: q.dx, dz: q.dz });
+  }
+}
+
+export const TAR = 0x5a5957, PAVE = 0xa9a69f, KERB = 0xc4c1b8, WHITE = 0xe9e8e2, YELLOW = 0xe0ab2e;
+
+export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf }
+
+export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean) {
+  const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift, f);
+  const walk = into(s.walk, 0.03), curb = into(s.curb, 0.045), road = into(s.road, 0.06), mark = into(s.mark, 0.075);
+  for (const l of lines) {
+    if (l.rank === RAIL) {
+      if (!near) continue;
+      if (!l.tram) ribbon(l, 1.9, walk, 0x6d675f, 5);
+      for (const o of [-0.72, 0.72]) strip(l, 0, l.len, o, 0.1, l.tram ? mark : curb, 0x8c8c8e, PLAIN);
+      continue;
+    }
+    if (l.rank === 0) { if (near) ribbon(l, l.half, walk, l.dirt ? 0x9c8767 : 0xb3aea3, l.dirt ? DIRT : l.half > 2 ? SLABS : PLAIN); continue; }
+    if (!near && l.rank < 3) continue;
+    if (l.walk && near) ribbon(l, l.half + l.walk, walk, PAVE, SLABS);
+    if (near && !l.dirt && l.rank > 1) ribbon(l, l.half + 0.16, curb, KERB, PLAIN);
+    ribbon(l, l.half, road, l.dirt ? 0x8f7b5e : l.rank === 1 ? 0x626265 : TAR, l.dirt ? DIRT : ASPHALT);
+    if (near && l.rank > 1) paint(l, mark, region);
+  }
+}
+
+function paint(l: Line, put: Put, region: Region) {
+  // Where the paint stops: at every crossing, and before the zebra if there is one.
+  const stops: [number, number][] = [[-1, 0]];
+  l.cross.forEach((c, i) => {
+    const major = Math.max(l.rank, c.rank) >= 3 && l.walk > 0 && c.rank >= 2, r = c.half + 0.6;
+    let a = c.s - r, b = c.s + r;
+    for (const side of [-1, 1]) {
+      const from = c.s + side * r, to = from + side * 4.6, next = l.cross[i + side];
+      const room = side < 0 ? from - (next ? next.s + next.half : 0) : (next ? next.s - next.half : l.len) - from;
+      if (!major || room < 13) continue;
+      zebra(l, Math.min(from + side * 0.9, from + side * 3.7), put);
+      const enters = side < 0 || !l.oneway;
+      if (enters && l.half > 2.6) {
+        const sgn = (side < 0 ? 1 : -1) * (region.left ? -1 : 1);
+        const w = l.oneway ? l.half * 2 - 0.5 : l.half - 0.3;
+        strip(l, Math.min(to, to + side * 0.45), Math.max(to, to + side * 0.45), l.oneway ? 0 : (sgn * l.half) / 2, w, put, WHITE, PAINT);
+      }
+      if (side < 0) a = to - 0.45; else b = to + 0.45;
+    }
+    stops.push([a, b]);
+  });
+  stops.push([l.len, l.len + 1]);
+  stops.sort((a, b) => a[0] - b[0]);
+  const lanes = Math.max(1, Math.round((l.half * 2) / 3.4));
+  let end = 0;
+  for (const [a, b] of stops) {
+    if (a - end > 3) lane(l, end + 0.3, a - 0.3, lanes, put, region);
+    end = Math.max(end, b);
+  }
+}
+function lane(l: Line, a: number, b: number, lanes: number, put: Put, region: Region) {
+  const dashes = (off: number, w: number) => { for (let s = a + 1; s + 3 < b; s += 9) strip(l, s, s + 3, off, w, put, WHITE, PAINT); };
+  if (l.rank === 7) for (const e of [-1, 1]) strip(l, a, b, e * (l.half - 0.5), 0.15, put, e < 0 && l.oneway && region.yellow ? YELLOW : WHITE, PAINT);
+  if (l.oneway) {
+    if (l.rank > 2) for (let i = 1; i < lanes; i++) dashes(-l.half + (l.half * 2 * i) / lanes, 0.12);
+    return;
+  }
+  if (l.rank < 3) return;
+  if (region.yellow) for (const e of [-0.13, 0.13]) strip(l, a, b, e, 0.11, put, YELLOW, PAINT);
+  else dashes(0, 0.13);
+  if (l.half > 6) for (const e of [-0.5, 0.5]) dashes(e * l.half, 0.12);
+}
+function zebra(l: Line, s: number, put: Put) {
+  for (let o = -l.half + 0.55; o < l.half - 0.3; o += 1.1) strip(l, s, s + 2.8, o, 0.55, put, WHITE, PAINT);
+}
+
+/** Looks up which street a point is on. */
+export class Names {
+  private cells = new Map<number, [Named, number][]>();
+  constructor(readonly list: Named[]) {
+    for (const n of list) for (let k = 0; k + 3 < n.pts.length; k += 2) {
+      const [ax, az, bx, bz] = n.pts.subarray(k, k + 4);
+      for (let i = Math.floor((Math.min(ax, bx) - 14) / 64); i <= Math.floor((Math.max(ax, bx) + 14) / 64); i++)
+        for (let j = Math.floor((Math.min(az, bz) - 14) / 64); j <= Math.floor((Math.max(az, bz) + 14) / 64); j++) {
+          const id = i * 65536 + j, c = this.cells.get(id);
+          if (c) c.push([n, k]); else this.cells.set(id, [[n, k]]);
+        }
+    }
+  }
+  at(x: number, z: number, dx: number, dz: number, reach = 14): string {
+    let best = reach, name = '';
+    for (const [n, k] of this.cells.get(Math.floor(x / 64) * 65536 + Math.floor(z / 64)) ?? []) {
+      const [ax, az, bx, bz] = n.pts.subarray(k, k + 4), ux = bx - ax, uz = bz - az, l = Math.hypot(ux, uz) || 1;
+      if (Math.abs(ux * dx + uz * dz) < 0.75 * l) continue;
+      const t = clamp(((x - ax) * ux + (z - az) * uz) / (l * l), 0, 1), d = Math.hypot(ax + ux * t - x, az + uz * t - z);
+      if (d < best) { best = d; name = n.name; }
+    }
+    return name;
+  }
+}
+
+export interface Props { trees: number[]; cars: number[]; lamps: number[]; signals: number[]; corners: Corner[] }
+
+/** Everything that stands along the streets. */
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number): Props {
+  const out: Props = { trees: [], cars: [], lamps: [], signals: [], corners: [] };
+  const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
+  const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z), q.z + z0, ...more);
+  const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
+  const drive = region.left ? -1 : 1;
+
+  lines.forEach((l, n) => {
+    if (l.rank < 2 || l.rank > 5) return;
+    const r = (k: number, s: number) => hash(seed + n * 131 + k, Math.round(s * 10));
+    if (l.rank <= 4 && l.half >= 3.3 && l.walk) for (const side of [-1, 1]) {
+      if (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4)) continue;
+      for (let s = 8; s < l.len - 6; s += 6.3) {
+        if (r(3 + side, s) > 0.6 || near(l, s, 9)) continue;
+        const q = spot(l, s, side * (l.half - 1.05));
+        if (!inside(q)) continue;
+        const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
+        const pitch = Math.atan2(g.height(q.x + q.dx * ahead * 1.4, q.z + q.dz * ahead * 1.4) - g.height(q.x - q.dx * ahead * 1.4, q.z - q.dz * ahead * 1.4), 2.8);
+        put(out.cars, q, yaw + (r(5, s) - 0.5) * 0.05, pitch, r(6, s));
+      }
+    }
+    if (!l.walk) return;
+    for (const side of [-1, 1]) {
+      if (l.walk > 1.5) for (let s = 5 + r(7, side) * 8; s < l.len - 3; s += 10 + r(8 + side, s) * 6) {
+        if (r(10 + side, s) > (l.rank === 2 ? 0.66 : 0.52) * (1 - region.dry * 0.5) || near(l, s, 6)) continue;
+        const q = spot(l, s, side * (l.half + 0.95)), size = 0.65 + r(12, s) * 0.55;
+        const wall = mask.at(q.x - q.dz * side * 2.2, q.z + q.dx * side * 2.2) & HOUSE;
+        if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
+        put(out.trees, q, size, r(13, s) < region.palm ? 2 : 0, r(14, s) * 6.28);
+      }
+      for (let s = 12 + (side > 0 ? 17 : 0); s < l.len; s += 34) {
+        const q = spot(l, s, side * (l.half + 0.45));
+        if (near(l, s, 2) || !inside(q)) continue;
+        put(out.lamps, q, yawOf(q.dz * side, -q.dx * side));
+      }
+    }
+    for (const c of l.cross) {
+      const o = lines[c.other];
+      if (Math.min(l.rank, o.rank) >= 3 || (Math.max(l.rank, o.rank) >= 4 && hash(seed, Math.min(n, c.other), Math.max(n, c.other)) < 0.5)) for (const dir of l.oneway ? [1] : [1, -1]) {
+        const s = c.s + dir * (c.half + 1.6);
+        if (s < 0 || s > l.len) continue;
+        const q = spot(l, s, dir * (l.half + 0.7));
+        if (inside(q)) put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), l.half);
+      }
+      if (n > c.other) continue;
+      const a = spot(l, c.s), t = o.cross.find((k) => k.other === n), b = spot(o, t ? t.s : 0);
+      if (!inside(a)) continue;
+      const an = names.at(a.x, a.z, a.dx, a.dz), bn = names.at(a.x, a.z, b.dx, b.dz);
+      if (!an || !bn || an === bn) continue;
+      const e = c.half + 1.1, w = l.half + 1.1, sgn = a.dx * -b.dz + a.dz * b.dx > 0 ? 1 : -1;
+      const px = a.x + a.dx * e - a.dz * w * sgn, pz = a.z + a.dz * e + a.dx * w * sgn;
+      out.corners.push({ x: a.x + x0, y: g.height(px, pz), z: a.z + z0, px: px + x0, pz: pz + z0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz });
+    }
+  });
+  return out;
+}
+
+/** Trees in parks, woods and yards. */
+export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number) {
+  const step = 7.5, most = 4500 * 6;
+  for (let j = 0; j * step < g.size; j++) for (let i = 0; i * step < g.size; i++) {
+    const x = (i + hash(seed, i, j)) * step, z = (j + hash(seed + 1, i, j)) * step, m = mask.at(x, z);
+    if (!(m & (WOOD | LAWN | 32)) || m & (ROAD | HOUSE | WATER)) continue;
+    const p = m & WOOD ? 0.75 : m & 32 ? 0.13 * (1 - region.dry) : 0.085;
+    if (hash(seed + 2, i, j) > p) continue;
+    if ((mask.at(x + 2, z) | mask.at(x - 2, z) | mask.at(x, z + 2) | mask.at(x, z - 2)) & (HOUSE | ROAD)) continue;
+    const r = hash(seed + 3, i, j), kind = r < region.palm * (m & WOOD ? 0.3 : 1) ? 2 : r > 1 - region.conifer ? 1 : 0;
+    out.push(x + x0, g.height(x, z), z + z0, (m & WOOD ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65, kind, hash(seed + 5, i, j) * 6.28);
+    if (out.length > most) return;
+  }
+}
