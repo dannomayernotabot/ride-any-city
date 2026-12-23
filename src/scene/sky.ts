@@ -12,8 +12,8 @@ export interface Light {
 }
 
 export const LIGHTS: Light[] = [
-  { name: 'Morning', sun: [31, 118], sunColour: 0xffe2b8, sunPower: 5.2, top: 0x2465bd, low: 0xc9deec, shade: 0xd6d8d8, ground: 0xa39a8a, fill: 1.75, air: 1 / 62000, cloud: 0.44, night: 0, wet: 0, exposure: 1.28 },
-  { name: 'Golden hour', sun: [10, 247], sunColour: 0xff9a48, sunPower: 6.4, top: 0x34609f, low: 0xf6cfa4, shade: 0xb9bbca, ground: 0xa08a72, fill: 1.8, air: 1 / 48000, cloud: 0.46, night: 0.28, wet: 0, exposure: 1.3 },
+  { name: 'Morning', sun: [31, 118], sunColour: 0xffe2b8, sunPower: 5.7, top: 0x2465bd, low: 0xc9deec, shade: 0xd6d8d8, ground: 0xa39a8a, fill: 1.42, air: 1 / 62000, cloud: 0.44, night: 0, wet: 0, exposure: 1.33 },
+  { name: 'Golden hour', sun: [10, 247], sunColour: 0xff9a48, sunPower: 6.4, top: 0x34609f, low: 0xf6cfa4, shade: 0xb9bbca, ground: 0xa08a72, fill: 1.6, air: 1 / 48000, cloud: 0.46, night: 0.28, wet: 0, exposure: 1.3 },
   { name: 'Drizzle', sun: [40, 170], sunColour: 0xdfe6ea, sunPower: 0.7, top: 0x84919b, low: 0xb7c0c5, shade: 0xc2cace, ground: 0x7e8180, fill: 1.9, air: 1 / 5200, cloud: 1, night: 0.22, wet: 1, exposure: 1.25 },
   { name: 'Night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.42, top: 0x060b18, low: 0x26304a, shade: 0x35425f, ground: 0x23252d, fill: 1, air: 1 / 30000, cloud: 0.4, night: 1, wet: 0.25, exposure: 1.5 },
 ];

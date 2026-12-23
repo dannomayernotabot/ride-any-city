@@ -10,6 +10,14 @@ export interface Shop { x: number; y: number; z: number; nx: number; nz: number;
 export interface Corner { x: number; y: number; z: number; px: number; pz: number; a: string; b: string; ax: number; az: number; bx: number; bz: number }
 export interface Named { name: string; pts: Float32Array }
 
+/** How far streets lie above the bare ground. Pavements are a step higher than the roadway. */
+export const RISE = { road: 0.06, walk: 0.19 };
+/** What stands on the pavements: its number, how wide it is around its middle and how high, in metres. */
+export const THING = {
+  hydrant: { id: 0, r: 0.17, h: 0.75 }, bin: { id: 1, r: 0.27, h: 0.92 }, bench: { id: 2, r: 0.3, h: 0.5 }, planter: { id: 3, r: 0.4, h: 0.6 },
+  rack: { id: 4, r: 0.35, h: 0.95 }, cabinet: { id: 5, r: 0.35, h: 1.25 }, bollard: { id: 6, r: 0.09, h: 0.92 }, cafe: { id: 7, r: 0.5, h: 1 },
+};
+
 export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall';
 
 export interface TileData {
@@ -21,12 +29,16 @@ export interface TileData {
   /** x, y, z, turn, pitch, seed */ cars: Float32Array;
   /** x, y, z, turn */ lamps: Float32Array;
   /** x, y, z, turn, reach */ signals: Float32Array;
-  /** x1, z1, x2, z2 */ solid: Float32Array;
+  /** x, y, z, turn, kind, seed */ things: Float32Array;
+  /** Boxes on the houses, BIT numbers each and measured from the corner of the tile, sorted by block; and where each block starts. */ bits: Float32Array; bitStarts: Uint32Array;
+  /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers of it belong to houses. The rest are cars. */ firm: number;
+  /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array;
   roads: Road[]; shops: Shop[]; corners: Corner[]; streets: Named[];
   areas: { name: string; x: number; z: number }[];
   map?: ImageBitmap;
 }
+export const BIT = 9, BITS_ACROSS = 10;
 /** Side of the coarse "is this water" grid of a tile. */
 export const WET = 512;
 

@@ -1,4 +1,6 @@
-export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number }
+import type { Sight } from './guide';
+
+export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean }
 
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
@@ -16,19 +18,146 @@ export const CITIES: Place[] = [
   { name: 'Cape Town', lat: -33.9253, lon: 18.4195, cc: 'za', look: 215 },
 ];
 
-export interface Stop { name: string; lat: number; lon: number; look: number }
-/** Places to jump to inside a city. */
+/** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
+export interface Stop extends Sight { look?: number }
+/** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
   {
     lat: 47.61, lon: -122.33, list: [
-      { name: 'Pike Place Market', lat: 47.60932, lon: -122.33942, look: 239 },
-      { name: 'Space Needle', lat: 47.61865, lon: -122.34795, look: 345 },
-      { name: 'Kerry Park', lat: 47.62945, lon: -122.36005, look: 150 },
-      { name: 'Pioneer Square', lat: 47.60205, lon: -122.33395, look: 350 },
-      { name: 'Capitol Hill', lat: 47.6142, lon: -122.3203, look: 270 },
-      { name: 'Gas Works Park', lat: 47.6467, lon: -122.3344, look: 125 },
-      { name: 'Fremont', lat: 47.6511, lon: -122.3502, look: 180 },
-      { name: 'Alki Avenue', lat: 47.5915, lon: -122.3815, look: 62 },
+      { name: 'Pike Place Market', kind: 'Market', lat: 47.60932, lon: -122.33942, look: 239 },
+      { name: 'Space Needle', kind: 'Tower', lat: 47.61865, lon: -122.34795, look: 345 },
+      { name: 'Kerry Park', kind: 'Viewpoint', lat: 47.62945, lon: -122.36005, look: 150 },
+      { name: 'Pioneer Square', kind: 'Square', lat: 47.60205, lon: -122.33395, look: 350 },
+      { name: 'Capitol Hill', kind: 'Neighborhood', lat: 47.6142, lon: -122.3203, look: 270 },
+      { name: 'Gas Works Park', kind: 'Park', lat: 47.6467, lon: -122.3344, look: 125 },
+      { name: 'Fremont', kind: 'Neighborhood', lat: 47.6511, lon: -122.3502, look: 180 },
+      { name: 'Alki Avenue', kind: 'Beach', lat: 47.5915, lon: -122.3815, look: 62 },
+    ],
+  },
+  {
+    lat: 40.74, lon: -73.99, list: [
+      { name: 'Empire State Building', kind: 'Tower', lat: 40.7483, lon: -73.9856 },
+      { name: 'Times Square', kind: 'Square', lat: 40.7575, lon: -73.9858 },
+      { name: 'Brooklyn Bridge', kind: 'Bridge', lat: 40.7057, lon: -73.9964 },
+      { name: 'Washington Square Arch', kind: 'Monument', lat: 40.73124, lon: -73.9971 },
+      { name: 'Flatiron Building', kind: 'Landmark', lat: 40.74111, lon: -73.98972 },
+      { name: 'Grand Central Terminal', kind: 'Landmark', lat: 40.7528, lon: -73.9772 },
+      { name: 'The High Line', kind: 'Park', lat: 40.748, lon: -74.0048 },
+      { name: 'One World Trade Center', kind: 'Tower', lat: 40.71306, lon: -74.01333 },
+      { name: 'Dumbo', kind: 'Neighborhood', lat: 40.7033, lon: -73.9895 },
+      { name: 'Chrysler Building', kind: 'Tower', lat: 40.75167, lon: -73.97528 },
+    ],
+  },
+  {
+    lat: 37.78, lon: -122.42, list: [
+      { name: 'Golden Gate Bridge', kind: 'Bridge', lat: 37.8106, lon: -122.4771 },
+      { name: 'Lombard Street', kind: 'Street', lat: 37.8021, lon: -122.4188 },
+      { name: 'Alamo Square', kind: 'Park', lat: 37.77638, lon: -122.43471 },
+      { name: 'Ferry Building', kind: 'Market', lat: 37.7955, lon: -122.3937 },
+      { name: 'Coit Tower', kind: 'Tower', lat: 37.8025, lon: -122.40583 },
+      { name: 'Palace of Fine Arts', kind: 'Landmark', lat: 37.80278, lon: -122.44833 },
+      { name: 'Chinatown Gate', kind: 'Monument', lat: 37.7907, lon: -122.4056 },
+      { name: 'Transamerica Pyramid', kind: 'Tower', lat: 37.7952, lon: -122.4028 },
+      { name: 'Haight-Ashbury', kind: 'Neighborhood', lat: 37.77, lon: -122.4469 },
+      { name: 'Twin Peaks', kind: 'Viewpoint', lat: 37.75159, lon: -122.44772 },
+    ],
+  },
+  {
+    lat: 48.86, lon: 2.33, list: [
+      { name: 'Eiffel Tower', kind: 'Tower', lat: 48.85822, lon: 2.2945 },
+      { name: 'Arc de Triomphe', kind: 'Monument', lat: 48.87378, lon: 2.29503 },
+      { name: 'Louvre', kind: 'Museum', lat: 48.861, lon: 2.33586 },
+      { name: 'Notre-Dame', kind: 'Church', lat: 48.85306, lon: 2.35 },
+      { name: 'Sacré-Cœur', kind: 'Church', lat: 48.8867, lon: 2.3431 },
+      { name: 'Place de la Concorde', kind: 'Square', lat: 48.86563, lon: 2.32124 },
+      { name: 'Panthéon', kind: 'Monument', lat: 48.84611, lon: 2.34583 },
+      { name: 'Palais Garnier', kind: 'Stage', lat: 48.87194, lon: 2.33167 },
+      { name: 'Moulin Rouge', kind: 'Stage', lat: 48.88417, lon: 2.3325 },
+      { name: 'Place des Vosges', kind: 'Square', lat: 48.85556, lon: 2.36556 },
+    ],
+  },
+  {
+    lat: 35.68, lon: 139.75, list: [
+      { name: 'Shibuya Crossing', kind: 'Square', lat: 35.6595, lon: 139.70056 },
+      { name: 'Tokyo Tower', kind: 'Tower', lat: 35.65861, lon: 139.74556 },
+      { name: 'Sensō-ji', kind: 'Temple', lat: 35.71472, lon: 139.79675 },
+      { name: 'Tokyo Skytree', kind: 'Tower', lat: 35.7101, lon: 139.8107 },
+      { name: 'Tokyo Station', kind: 'Landmark', lat: 35.68083, lon: 139.76694 },
+      { name: 'Meiji Shrine', kind: 'Temple', lat: 35.67611, lon: 139.69917 },
+      { name: 'Akihabara', kind: 'Neighborhood', lat: 35.69833, lon: 139.77306 },
+      { name: 'Kabukichō', kind: 'Neighborhood', lat: 35.695, lon: 139.705 },
+      { name: 'Zōjō-ji', kind: 'Temple', lat: 35.65748, lon: 139.74838 },
+      { name: 'Ginza', kind: 'Neighborhood', lat: 35.67122, lon: 139.76501 },
+    ],
+  },
+  {
+    lat: 51.507, lon: -0.12, list: [
+      { name: 'Big Ben', kind: 'Tower', lat: 51.5007, lon: -0.1245 },
+      { name: 'Tower Bridge', kind: 'Bridge', lat: 51.5056, lon: -0.0753 },
+      { name: 'Buckingham Palace', kind: 'Palace', lat: 51.50083, lon: -0.14194 },
+      { name: 'St Paul’s Cathedral', kind: 'Church', lat: 51.5138, lon: -0.0983 },
+      { name: 'Trafalgar Square', kind: 'Square', lat: 51.50806, lon: -0.12806 },
+      { name: 'London Eye', kind: 'Landmark', lat: 51.5033, lon: -0.1194 },
+      { name: 'Piccadilly Circus', kind: 'Square', lat: 51.51, lon: -0.13444 },
+      { name: 'The Shard', kind: 'Tower', lat: 51.5045, lon: -0.0865 },
+      { name: 'Covent Garden', kind: 'Market', lat: 51.5125, lon: -0.1225 },
+      { name: 'Royal Albert Hall', kind: 'Stage', lat: 51.5011, lon: -0.1774 },
+    ],
+  },
+  {
+    lat: 52.37, lon: 4.89, list: [
+      { name: 'Rijksmuseum', kind: 'Museum', lat: 52.36, lon: 4.8853 },
+      { name: 'Anne Frank House', kind: 'Museum', lat: 52.37525, lon: 4.88432 },
+      { name: 'Dam Square', kind: 'Square', lat: 52.3731, lon: 4.8928 },
+      { name: 'Westerkerk', kind: 'Church', lat: 52.37444, lon: 4.88361 },
+      { name: 'Magere Brug', kind: 'Bridge', lat: 52.36361, lon: 4.9025 },
+      { name: 'Vondelpark', kind: 'Park', lat: 52.358, lon: 4.868 },
+      { name: 'Concertgebouw', kind: 'Stage', lat: 52.3563, lon: 4.8791 },
+      { name: 'Jordaan', kind: 'Neighborhood', lat: 52.37639, lon: 4.88167 },
+      { name: 'Centraal Station', kind: 'Landmark', lat: 52.37833, lon: 4.9 },
+      { name: 'De Gooyer Windmill', kind: 'Landmark', lat: 52.3668, lon: 4.9264 },
+    ],
+  },
+  {
+    lat: -22.94, lon: -43.19, list: [
+      { name: 'Copacabana', kind: 'Beach', lat: -22.9711, lon: -43.1825 },
+      { name: 'Ipanema', kind: 'Beach', lat: -22.98661, lon: -43.20444 },
+      { name: 'Sugarloaf Mountain', kind: 'Viewpoint', lat: -22.9546, lon: -43.1669 },
+      { name: 'Maracanã', kind: 'Stadium', lat: -22.9122, lon: -43.2303 },
+      { name: 'Escadaria Selarón', kind: 'Street', lat: -22.91432, lon: -43.17895 },
+      { name: 'Lapa Arches', kind: 'Monument', lat: -22.91259, lon: -43.17985 },
+      { name: 'Museum of Tomorrow', kind: 'Museum', lat: -22.8944, lon: -43.1794 },
+      { name: 'Theatro Municipal', kind: 'Stage', lat: -22.90922, lon: -43.17649 },
+      { name: 'Lagoa', kind: 'Water', lat: -22.97112, lon: -43.21172 },
+      { name: 'Christ the Redeemer', kind: 'Monument', lat: -22.95194, lon: -43.21056 },
+    ],
+  },
+  {
+    lat: 22.3, lon: 114.17, list: [
+      { name: 'Clock Tower', kind: 'Tower', lat: 22.29368, lon: 114.16936 },
+      { name: 'Bank of China Tower', kind: 'Tower', lat: 22.27917, lon: 114.16139 },
+      { name: 'Man Mo Temple', kind: 'Temple', lat: 22.28398, lon: 114.15024 },
+      { name: 'Temple Street', kind: 'Market', lat: 22.30589, lon: 114.16987 },
+      { name: 'Mong Kok', kind: 'Neighborhood', lat: 22.3225, lon: 114.17056 },
+      { name: 'Wong Tai Sin Temple', kind: 'Temple', lat: 22.34257, lon: 114.19365 },
+      { name: 'Avenue of Stars', kind: 'Street', lat: 22.2931, lon: 114.17476 },
+      { name: 'ICC Tower', kind: 'Tower', lat: 22.3034, lon: 114.1602 },
+      { name: 'Victoria Peak', kind: 'Viewpoint', lat: 22.2711, lon: 114.1499 },
+      { name: 'Nan Lian Garden', kind: 'Park', lat: 22.33909, lon: 114.20477 },
+    ],
+  },
+  {
+    lat: -33.925, lon: 18.42, list: [
+      { name: 'V&A Waterfront', kind: 'Water', lat: -33.90306, lon: 18.42278 },
+      { name: 'Bo-Kaap', kind: 'Neighborhood', lat: -33.92083, lon: 18.41528 },
+      { name: 'Signal Hill', kind: 'Viewpoint', lat: -33.91778, lon: 18.40278 },
+      { name: 'Castle of Good Hope', kind: 'Castle', lat: -33.9259, lon: 18.4278 },
+      { name: 'Camps Bay', kind: 'Beach', lat: -33.9508, lon: 18.3778 },
+      { name: 'Cape Town Stadium', kind: 'Stadium', lat: -33.9034, lon: 18.4111 },
+      { name: 'City Hall', kind: 'Landmark', lat: -33.92528, lon: 18.42389 },
+      { name: 'Company’s Garden', kind: 'Park', lat: -33.92778, lon: 18.41694 },
+      { name: 'Green Point', kind: 'Neighborhood', lat: -33.905, lon: 18.4035 },
+      { name: 'Table Mountain Cableway', kind: 'Viewpoint', lat: -33.9483, lon: 18.4031 },
     ],
   },
 ];
@@ -53,8 +182,11 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
   }
   const r = await fetch(`https://photon.komoot.io/api/?limit=7&lang=en&q=${encodeURIComponent(text)}`, { signal });
   if (!r.ok) throw new Error(`search ${r.status}`);
+  // Whoever types a city means the city, not a station or a passage that is named after it.
+  const all = ((await r.json()) as Photon).features, town = (f: Photon['features'][0]) => f.properties.osm_key === 'place' || f.properties.osm_key === 'boundary', towns = new Set(all.filter(town).map((f) => f.properties.name?.toLowerCase()));
+  const list = all.filter((f) => town(f) || !towns.has(f.properties.name?.toLowerCase()));
   const seen = new Set<string>(), out: (Place & { detail: string })[] = [];
-  for (const f of ((await r.json()) as Photon).features) {
+  for (const f of list) {
     const p = f.properties, [lon, lat] = f.geometry.coordinates;
     const name = p.name ?? [p.housenumber, p.street].filter(Boolean).join(' ');
     if (!name || Math.abs(lat) > 80) continue;
@@ -66,13 +198,13 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
   return out;
 }
 
-/** The address of the page says where you are: #47.61055,-122.33735,239,us,Seattle */
+/** The address of the page says where you are: #47.61055,-122.33735,239,us,Seattle. With "to" as the bearing it names something to look at. */
 export function readHash(hash: string): Place | null {
   let text: string;
   try { text = decodeURIComponent(hash.replace(/^#/, '')); } catch { return null; } // a link that was cut off or mangled
   const [lat, lon, look, cc, ...name] = text.split(',');
   const a = parseFloat(lat), b = parseFloat(lon), c = parseFloat(look);
   if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 85 || Math.abs(b) > 180) return null;
-  return { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
+  return { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
 }
-export const writeHash = (p: Place) => `#${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.look === undefined ? '' : Math.round(p.look)},${p.cc},${encodeURIComponent(p.name)}`;
+export const writeHash = (p: Place) => `#${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.look === undefined ? (p.see ? 'to' : '') : Math.round(p.look)},${p.cc},${encodeURIComponent(p.name)}`;

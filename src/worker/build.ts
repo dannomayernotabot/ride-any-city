@@ -3,6 +3,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { WET, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { sortBits } from './trim';
 import { buildHouses, HOME, inRing, polygons, readHouses, yards, type House, type Wall } from './buildings';
 import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAND, LAWN, Mask, PLAIN, ROAD, SAND, SLABS, Surf, WATER, WOOD } from './geom';
 import type { Elevation, MapTiles } from './sources';
@@ -29,7 +30,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
     buildHouses(readHouses(layers.building, size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, solid: none, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, things: none, posts: none, bits: none, bitStarts: new Uint32Array(), solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -85,7 +86,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   for (const l of lines) fitWidth(l, mask);
   findCrossings(lines);
   for (const l of lines) if (l.rank !== RAIL || !l.tram) for (let s = 0; s <= l.len; s += 1.2) { const q = spot(l, s); mask.disc(q.x, q.z, l.half + l.walk * 0.8, ROAD); }
-  paveStreets(lines, g, { walk, curb, road, mark }, region, near);
+  const onRoad = paveStreets(lines, g, { walk, curb, road, mark }, region, near);
   const bridges = await bridgesOf(tx, ty, k, site.tiles, site.elev, (x, y) => g.height((x - tx * EXT) * k, (y - ty * EXT) * k));
   const deck = new Surf();
   for (const b of bridges) span(b, tx, ty, k, g, deck, near);
@@ -107,11 +108,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   markHouses(houses, lines, pois, size);
 
   const wall = new Surf(true), roof = new Surf();
-  const { solid, walls } = buildHouses(houses, g, mask, wall, roof, region, near);
+  const { solid, walls, bits } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad);
   const names = new Names(streets), shops = near ? hangSigns(pois, walls, x0, z0) : [];
-  const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed) : { trees: [], cars: [], lamps: [], signals: [], corners: [] };
-  if (near) { yards(houses, mask); plant(g, mask, region, props.trees, x0, z0, seed); }
+  const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
 
+  const firm = solid.length;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
   for (let i = 0; i < props.cars.length; i += 6) {
     const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);
@@ -143,8 +145,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       land: land(g, base, mask).mesh(), use: use.mesh(), green: green.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
-    trees: f32(props.trees), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), corners: props.corners,
-    solid: world(solid), wet: wetGrid, roads, shops, streets, areas, map: map?.done(),
+    trees: f32(props.trees), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
+    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, roads, shops, streets, areas, map: map?.done(),
   };
 }
 

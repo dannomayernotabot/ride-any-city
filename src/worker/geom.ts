@@ -13,7 +13,7 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
 }
 
 /** What a surface is made of. The number travels in the fourth colour byte and the shader draws from it. */
-export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9;
+export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));

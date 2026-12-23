@@ -142,7 +142,7 @@ export function grow(shape: number): { wood: THREE.BufferGeometry; leaves: THREE
     const n = level ? 3 : 4, path = [from.clone()], d = dir.clone(), p = from.clone();
     for (let i = 0; i < n; i++) { d.x += (rnd() - 0.5) * 0.36; d.z += (rnd() - 0.5) * 0.36; d.y += (level > 1 ? 0.02 : 0.13) + (rnd() - 0.5) * 0.12; d.normalize(); p.addScaledVector(d, long / n); path.push(p.clone()); }
     tube(path, r, r * (level > 2 ? 0.35 : 0.58), [8, 6, 5, 3][level] ?? 3);
-    if (level > 1) for (let i = level > 2 ? 0 : 2; i <= n; i++) { const o = V(rnd() - 0.5, rnd() * 0.5 - 0.15, rnd() - 0.5).normalize(); spray(path[i], d.clone().addScaledVector(o, 0.95).normalize(), 0.52 + rnd() * 0.26); }
+    if (level > 1) for (let i = level > 2 ? 0 : 2; i <= n; i++) for (let two = 0; two < (level > 2 && i ? 2 : 1); two++) { const o = V(rnd() - 0.5, rnd() * 0.5 - 0.15, rnd() - 0.5).normalize(); spray(path[i], d.clone().addScaledVector(o, 0.95).normalize(), 0.52 + rnd() * 0.26); }
     if (level > 2) { spray(p, d, 0.7); return; }
     const kids = [3, 3, 2][level];
     for (let i = 0; i < kids; i++) {

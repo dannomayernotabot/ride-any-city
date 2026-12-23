@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { THING } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
 import { fineCar } from './cars';
 import { bark, carPaint } from './materials';
 import { car, CAR_COLOURS, lamp, signal, signalLights } from './models';
+import { shrub, thingShapes } from './things';
 import { crown, grow, GROWN, leafPicture, sprayPicture, trunk } from './trees';
 
 /** Writes a turn about y, a pitch, a size and a place straight into an instance matrix. */
@@ -39,8 +41,12 @@ export class Many {
   }
 }
 
-const GREENS = [[0x5f7d3a, 0x6f8c42, 0x4f7034, 0x7d9448, 0x587a3e, 0x8a9a45], [0x2f4a33, 0x365439, 0x3c5a3a, 0x2b4232], [0x64803c, 0x708a44]].map((l) => l.map((c) => new THREE.Color(c)));
+const GREENS = [[0x6c8a40, 0x7b9748, 0x5f8038, 0x8a9f4e, 0x688846, 0x9aa64a], [0x2f4a33, 0x365439, 0x3c5a3a, 0x2b4232], [0x64803c, 0x708a44]].map((l) => l.map((c) => new THREE.Color(c)));
+/** Leaves that have begun to turn. */
+const TURNED = [0xc99a2e, 0xd8ad3c, 0xb8742a, 0xa9512a, 0xcfa445, 0x9c8a3a].map((c) => new THREE.Color(c));
 const PAINTS = CAR_COLOURS.map((c) => new THREE.Color(c));
+/** Colours for each kind of thing, in the order of THING. */
+const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c]].map((l) => l.map((c) => new THREE.Color(c)));
 const BIN = 128;
 
 export const carMaterial = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25, envMapIntensity: 1.1 });
@@ -50,7 +56,7 @@ export const carShapes = () => [0, 1, 2].map(car);
 export class Props {
   readonly group = new THREE.Group();
   private crowns: Trees[] = [];
-  private cars: Many[]; private closeCars: Many[]; private lamps: Many; private signals: Many; private lights: Many;
+  private cars: Many[]; private closeCars: Many[]; private lamps: Many; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many;
   private glow: THREE.PointLight[] = [];
   private bins = new Map<string, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
@@ -66,9 +72,9 @@ export class Props {
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; { vec3 o = instanceMatrix[3].xyz; float w = sin(uTime * 1.3 + o.x * .3 + position.y) * .5 + sin(uTime * 2.7 + o.z + position.x * 2.) * .5; transformed.x += w * .035 * position.y * .3; transformed.z += w * .02 * position.y * .3; }');
         // Leaves light up when the sun is behind them, and never turn their dark side to you. A card seen from its edge would be a streak, so it fades out.
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform vec3 uSunAt, uSunColour;')
-          .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb *= .45 + .75 * vShade; { vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(${kind || picture === SPRAY ? '.01, .08' : '.1, .34'}, abs(dot(flat_, normalize(vViewPosition)))); vec2 px = fwidth(vMapUv) * ${picture === SPRAY ? '1024.' : '512.'}; diffuseColor.a *= 1. + .32 * max(0., log2(max(px.x, px.y))); }`)
+          .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb *= .62 + .72 * vShade; { vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(${kind || picture === SPRAY ? '.01, .08' : '.1, .34'}, abs(dot(flat_, normalize(vViewPosition)))); vec2 px = fwidth(vMapUv) * ${picture === SPRAY ? '1024.' : '512.'}; diffuseColor.a *= 1. + .32 * max(0., log2(max(px.x, px.y))); }`)
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., 1.05, .5) * uSunColour * (.12 + pow(max(dot(normalize((vec4(-vViewPosition, 0.) * viewMatrix).xyz), uSunAt), 0.), 3.) * .9) * vShade;');
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., 1.05, .5) * uSunColour * (.26 + pow(max(dot(normalize((vec4(-vViewPosition, 0.) * viewMatrix).xyz), uSunAt), 0.), 3.) * .9) * vShade;');
       };
       m.customProgramCacheKey = () => `leaves${kind}${picture}`;
       return m;
@@ -82,7 +88,7 @@ export class Props {
     }
     const paint = carMaterial(), iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.cars = carShapes().map((g) => new Many(g, paint, 260, true, true));
-    this.closeCars = [0, 1, 2].map((k) => new Many(FINE[k] ??= fineCar(k), carPaint(), 40, true, true));
+    this.closeCars = [0, 1, 2].map((k) => new Many(FINE[k] ??= fineCar(k), carPaint(k), 40, true, true));
     this.lamps = new Many(lamp(), iron, 500, true);
     this.signals = new Many(signal(), iron, 160, true);
     const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -94,6 +100,9 @@ export class Props {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOn;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(.09, 1.6, vOn);');
     };
     this.lights = new Many(signalLights(), bulbs, 160, false);
+    this.things = (THINGS.length ? THINGS : THINGS = thingShapes()).map((g) => new Many(g, iron, 160, true, true));
+    this.shrubs = new Many(shrub(), leaves(0, SPRAY), 160, true, true);
+    for (const m of [...this.things, this.shrubs]) this.group.add(m.mesh);
     for (const c of [...this.cars, ...this.closeCars]) this.group.add(c.mesh);
     this.group.add(this.lamps.mesh, this.signals.mesh, this.lights.mesh);
     for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffc98a, 0, 34, 1.4); l.visible = false; this.glow.push(l); this.group.add(l); }
@@ -106,7 +115,7 @@ export class Props {
   }
   night(on: boolean) { for (const l of this.glow) l.visible = on; this.seen = -1; }
 
-  private bin(key: string, name: 'trees' | 'cars' | 'lamps' | 'signals', width: number): Map<number, Float32Array> {
+  private bin(key: string, name: Kind, width: number): Map<number, Float32Array> {
     const id = `${name}/${key}`, have = this.bins.get(id);
     if (have) return have;
     const t = this.world.tiles.get(key)!.data, a = t[name], lists = new Map<number, number[]>();
@@ -119,7 +128,7 @@ export class Props {
     this.bins.set(id, out);
     return out;
   }
-  private each(name: 'trees' | 'cars' | 'lamps' | 'signals', width: number, x: number, z: number, reach: number, fn: (a: Float32Array, i: number, d: number) => void) {
+  private each(name: Kind, width: number, x: number, z: number, reach: number, fn: (a: Float32Array, i: number, d: number) => void) {
     for (const [key, t] of this.world.tiles) {
       const d = t.data;
       if (d.lod || x < d.x - reach || z < d.z - reach || x > d.x + d.size + reach || z > d.z + d.size + reach) continue;
@@ -141,7 +150,7 @@ export class Props {
     this.each('trees', 6, p.x, p.z, high ? 2200 : 1100, (a, i, d) => {
       const kind = a[i + 4], c = this.crowns[kind], v = Math.floor(a[i + 5] * 97) % c.near.length, near = d < 80 && !high && !c.near[v].full, leaf = near ? c.near[v] : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk;
       if (leaf.full) return;
-      const green = GREENS[kind], turn = a[i + 5], id = leaf.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
+      const turn = a[i + 5], green = !kind && (turn * 53) % 1 < this.world.region.fall ? TURNED : GREENS[kind], id = leaf.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
       leaf.tint(id, green[Math.floor(turn * 100) % green.length], 0.86 + ((turn * 37) % 1) * 0.3);
       if (d < 420) stem.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
     });
@@ -149,7 +158,7 @@ export class Props {
     for (const c of [...this.cars, ...this.closeCars]) c.n = 0;
     if (!high) this.each('cars', 6, p.x, p.z, 230, (a, i, d) => {
       const s = a[i + 5], k = s < 0.45 ? 0 : s < 0.78 ? 1 : 2, m = d < 42 && !this.closeCars[k].full ? this.closeCars[k] : this.cars[k];
-      if (!m.full) m.tint(m.add(a[i], a[i + 1] + 0.05, a[i + 2], a[i + 3], a[i + 4]), PAINTS[Math.floor(s * 997) % PAINTS.length]);
+      if (!m.full) m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4]), PAINTS[Math.floor(s * 997) % PAINTS.length]);
     });
     for (const c of [...this.cars, ...this.closeCars]) c.done();
     this.lamps.n = this.signals.n = this.lights.n = 0;
@@ -158,6 +167,14 @@ export class Props {
       this.each('lamps', 4, p.x, p.z, 420, (a, i, d) => { if (!this.lamps.full) this.lamps.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (d < 70) close.push([d, a, i]); });
       this.each('signals', 5, p.x, p.z, 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (this.signals.n === 1) this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); } });
     }
+    for (const m of [...this.things, this.shrubs]) m.n = 0;
+    if (!high) this.each('things', 6, p.x, p.z, 170, (a, i) => {
+      const k = a[i + 4], m = this.things[k], seed = a[i + 5];
+      if (m.full) return;
+      m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3]), COATS[k][Math.floor(seed * 89) % COATS[k].length]);
+      if (k === THING.planter.id) this.shrubs.tint(this.shrubs.add(a[i], a[i + 1], a[i + 2], seed * 6.28, 0, 0.85 + seed * 0.4), GREENS[0][Math.floor(seed * 53) % GREENS[0].length], 1.05);
+    });
+    for (const m of [...this.things, this.shrubs]) m.done();
     this.lamps.done(); this.signals.done(); this.lights.done();
     close.sort((a, b) => a[0] - b[0]);
     this.glow.forEach((l, k) => { const c = close[k]; l.intensity = c ? 26 : 0; if (c) l.position.set(c[1][c[2]] + Math.sin(c[1][c[2] + 3]) * 2.1, c[1][c[2] + 1] + 7.2, c[1][c[2] + 2] - Math.cos(c[1][c[2] + 3]) * 2.1); });
@@ -169,5 +186,7 @@ interface Trees { near: Many[]; far: Many; nearTrunk: Many[]; farTrunk: Many }
 const PICTURES: THREE.Texture[] = [], SPRAY = 3;
 /** Cars are costly to shape, so each is made once and kept. */
 export const FINE: THREE.BufferGeometry[] = [];
+let THINGS: THREE.BufferGeometry[] = [];
+type Kind = 'trees' | 'cars' | 'lamps' | 'signals' | 'things';
 const CYCLE = 30, GREEN = 12;
 

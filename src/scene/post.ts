@@ -81,7 +81,7 @@ export class Post {
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         c = gl_FragColor.rgb; float g = dot(c, vec3(.2126, .7152, .0722));
-        c = mix(vec3(g), c, 1.16); c = pow(max(c, 0.), vec3(1.16)) * 1.1; gl_FragColor.rgb = clamp(c, 0., 1.);
+        c = mix(vec3(g), c, 1.3); c = pow(max(c, 0.), vec3(1.42)) * 1.22; gl_FragColor.rgb = clamp(c, 0., 1.);
         #include <colorspace_fragment>
         gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
       }`);

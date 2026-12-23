@@ -3,17 +3,19 @@ import './style.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
 import { Landmarks, landmarksNear } from './landmarks';
-import { CITIES, HOME, readHash, writeHash, type Place, type Stop } from './places';
+import { sightsNear, type Kind } from './guide';
+import { CITIES, HOME, readHash, stopsNear, writeHash, type Place, type Stop } from './places';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
 import { Post } from './scene/post';
 import { Props } from './scene/props';
+import { Trimmings } from './scene/trimmings';
 import { Signs } from './scene/signs';
 import { loadMaterials } from './scene/textures';
 import { LIGHTS, Sky } from './scene/sky';
-import { clamp, originAt, smooth, toLatLon, toLocal } from './shared/geo';
+import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { Ui } from './ui';
 import { World } from './world';
 
@@ -36,7 +38,7 @@ const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 9000), farCamera = new T
 const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new Sound(), post = new Post(renderer);
 near.add(rider.rig);
 
-interface City { place: Place; world: World; props: Props; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
+interface City { place: Place; world: World; props: Props; trim: Trimmings; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 
 const ui = new Ui({
@@ -48,13 +50,39 @@ const ui = new Ui({
   reset,
   opened: (open) => { if (open) held.clear(); },
   again: () => void load(readHash(location.hash) ?? HOME),
+  here: () => { if (!city) return null; const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); return { lat, lon, miles: city.world.region.mph }; },
+  guide: () => { if (city) void findPlaces(city.place); },
 });
 /** Goes to a place. The address of the page changes with it; when it is the same as before, the browser would say nothing. */
 function go(p: Place) {
+  if (bound && (bound.lat !== p.lat || bound.lon !== p.lon)) bound = null;
   const to = writeHash(p);
   if (to === location.hash) void load(p); else location.hash = to;
 }
 ui.sound(sound.muted);
+
+/** The places that go with the city on show. They stay the same when a jump within the city starts it anew. */
+let guide: { name: string; lat: number; lon: number; list: Stop[] } | null = null, asking: AbortController | null = null;
+async function findPlaces(p: Place) {
+  const own = stopsNear(p.lat, p.lon);
+  asking?.abort();
+  if (own.length) { ui.places(own, true); return; }
+  if (guide && guide.name === p.name && distance(guide, p) < 30000) { ui.places(guide.list); return; }
+  ui.places(null);
+  const a = (asking = new AbortController()), late = setTimeout(() => a.abort('late'), 12000);
+  try {
+    const list = await sightsNear(p.lat, p.lon, p.name, a.signal);
+    guide = { name: p.name, lat: p.lat, lon: p.lon, list };
+    if (asking === a) ui.places(list);
+  } catch (e) { if (asking === a) { console.warn('places', e); ui.places('none'); } }
+  clearTimeout(late);
+}
+/** Kinds that you ride into. Everything else you want to see from a little way off, and from how far is here. */
+const INSIDE: Kind[] = ['Neighborhood', 'Street', 'Square', 'Beach', 'Viewpoint'];
+const FROM: Partial<Record<Kind, number>> = { Tower: 190, Bridge: 130, Stadium: 150, Church: 75, Monument: 65, Palace: 90 };
+/** Where you are bound for, until you get there. */
+let bound: Stop | null = null;
+function arrived() { if (bound) ui.arrive(bound.name, bound.kind); bound = null; }
 
 function setLight(n: number) {
   lightNo = n;
@@ -80,8 +108,9 @@ async function load(place: Place) {
   const turn = ++turnOfCity, old = city;
   mode = 'loading'; city = null;
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
+  void findPlaces(place);
   sound.update(0, 0, true, 0, false);
-  if (old) { old.props.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
+  if (old) { old.props.close(); old.trim.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
     const dressed = loadMaterials();
     tileUrl ||= await whereTiles();
@@ -89,33 +118,34 @@ async function load(place: Place) {
     const marks = landmarksNear(place.lat, place.lon), origin = originAt(place.lat, place.lon);
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const world = new World(place.lat, place.lon, place.cc, tileUrl, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), centres);
-    const props = new Props(world), now: City = { place, world, props, life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
+    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
     far.add(world.skyline);
-    near.add(world.group, props.group, now.life.group, now.signs.group, now.marks.group);
+    near.add(world.group, props.group, now.trim.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
     shared.old.value = world.region.old ? 1 : 0;
+    shared.fall.value = world.region.fall ? 1 : 0.12;
     props.night(LIGHTS[lightNo].night > 0.8);
     await world.start();
     if (turn !== turnOfCity) return;
     world.update(0, 0);
     world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; }).catch((e) => console.warn('horizon', e));
-    ui.status('Raising the houses…');
+    ui.status('Raising the houses…', 0.15);
     const began = performance.now();
     while (turn === turnOfCity) {
       world.update(0, 0); // asks again for whatever failed
       const ready = !!world.tile(0, 0), around = [...world.tiles.values()].filter((t) => t.data.lod === 0).length, waited = performance.now() - began;
       if (ready && ((around >= 5 && now.horizon) || waited > 14000)) break;
       if (!ready && (world.failed > 2 || waited > 45000)) throw new Error('The map service is not answering.');
-      if (ready) ui.status('Filling in the neighbourhood…');
+      ui.status(ready ? 'Filling in the neighborhood…' : '', 0.15 + 0.7 * Math.min(1, (around + (now.horizon ? 1 : 0)) / 6));
       await new Promise((ok) => setTimeout(ok, 100));
     }
     if (turn !== turnOfCity) return;
-    ui.status('Laying the bricks…');
+    ui.status('Laying the bricks…', 0.92);
     await Promise.race([dressed, new Promise((ok) => setTimeout(ok, 9000))]);
     if (turn !== turnOfCity) return;
-    const s = world.start_at(0, 0, place.look === undefined ? undefined : (place.look * Math.PI) / 180);
-    if (!s) { ui.status('There is no street here.'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
-    rider.put(s.x, s.z, s.yaw, world, place.look === undefined ? s.yaw : (place.look * Math.PI) / 180);
+    const s = stand(world, 0, 0, place.look, place.see, bound?.kind);
+    if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
+    rider.put(s.x, s.z, s.yaw, world, s.look);
     rider.ridden = 0;
     fly = 0; mode = 'flying';
     ui.cover(false);
@@ -123,18 +153,25 @@ async function load(place: Place) {
   } catch (e) {
     if (turn !== turnOfCity) return;
     console.error(e);
-    ui.status('The map could not be loaded. Check your connection.', true);
+    ui.status('The map could not be loaded. Check your connection.', 0, true);
   }
 }
-function land() { mode = 'riding'; rider.show(true); ui.riding(true); ui.keys(true); }
+function land() { mode = 'riding'; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); }
+/** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
+function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind): { x: number; z: number; yaw: number; look: number } | null {
+  if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
+  const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
+  return s && { look: s.yaw, ...s };
+}
 
 function jump(s: Stop) {
   if (!city) return;
-  const [x, z] = toLocal(city.world.origin, s.lat, s.lon);
+  const [x, z] = toLocal(city.world.origin, s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
+  bound = s;
   // Far from where the city was started the plane map gets less exact, so begin anew there.
-  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look }); return; }
-  const at = city.world.start_at(x, z, (s.look * Math.PI) / 180);
-  if (at) { rider.put(at.x, at.z, at.yaw, city.world, (s.look * Math.PI) / 180); fly = 0.45; mode = 'flying'; ui.riding(false); }
+  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look, see }); return; }
+  const at = stand(city.world, x, z, s.look, see, s.kind);
+  if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
 function reset() {
   if (!city || mode !== 'riding') return;
@@ -144,8 +181,9 @@ function reset() {
 
 // Keys, touch and looking around.
 const held = new Set<string>(), touch = { turn: 0, brake: 0, go: false };
+let hopped = false;
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && ui.open) { ui.toggle(false); return; }
+  if (e.key === 'Escape') { if (ui.open) ui.toggle(false); else ui.guide(false); return; }
   // While Cmd is down a Mac never says that another key was let go, so nothing may stay pressed.
   if (e.metaKey || e.ctrlKey || e.altKey) held.clear();
   if (ui.open || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -156,17 +194,19 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   held.add(c);
   if (mode === 'flying' && fly > 0.05 && /Space|Enter|KeyW|ArrowUp/.test(c)) fly = Math.max(fly, 0.8);
+  if (c === 'Space' && mode === 'riding') hopped = true;
   if (c === 'KeyB') sound.bell();
   if (c === 'KeyR') reset();
   if (c === 'KeyT') setLight((lightNo + 1) % LIGHTS.length);
   if (c === 'KeyM') { sound.mute(); ui.sound(sound.muted); }
   if (c === 'KeyC' || c === 'Slash') { e.preventDefault(); ui.toggle(true); }
+  if (c === 'KeyP' && mode === 'riding') ui.guide();
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 const letGo = () => { held.clear(); drag = null; Object.assign(touch, { turn: 0, brake: 0, go: false }); for (const b of document.querySelectorAll('[data-hold]')) b.classList.remove('on'); };
 addEventListener('blur', letGo);
 document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); sound.sleep(document.hidden); });
-// A click on the bar must not leave the keyboard there, or the space bar would press the button again instead of braking.
+// A click on the bar must not leave the keyboard there, or the space bar would press the button again instead of hopping.
 $('bar').addEventListener('mousedown', (e) => e.preventDefault());
 const view = renderer.domElement;
 let drag: { id: number; x: number; y: number } | null = null, looked = 0;
@@ -174,7 +214,7 @@ view.addEventListener('pointerdown', (e) => { sound.wake(); view.focus(); if (e.
 view.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; rider.look.yaw = clamp(rider.look.yaw + (e.clientX - drag.x) * -0.0034, -2.7, 2.7); rider.look.pitch = clamp(rider.look.pitch + (e.clientY - drag.y) * 0.0028, -1.1, 1.1); drag.x = e.clientX; drag.y = e.clientY; looked = 1.6; });
 for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, (e) => { if (drag?.id === (e as PointerEvent).pointerId) drag = null; });
 for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) {
-  const set = (on: boolean) => { const w = b.dataset.hold; if (w === 'left') touch.turn = on ? -1 : 0; else if (w === 'right') touch.turn = on ? 1 : 0; else if (w === 'brake') touch.brake = on ? 1 : 0; else touch.go = on; b.classList.toggle('on', on); };
+  const set = (on: boolean) => { const w = b.dataset.hold; if (w === 'left') touch.turn = on ? -1 : 0; else if (w === 'right') touch.turn = on ? 1 : 0; else if (w === 'brake') touch.brake = on ? 1 : 0; else if (w === 'hop') hopped ||= on && mode === 'riding'; else touch.go = on; b.classList.toggle('on', on); };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); sound.wake(); b.setPointerCapture(e.pointerId); set(true); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => set(false));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -182,8 +222,9 @@ for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) {
 $('bell').onclick = () => { sound.wake(); sound.bell(); };
 function $(id: string) { return document.getElementById(id)!; }
 function input(): Input {
-  const on = (...k: string[]) => k.some((c) => held.has(c));
-  return { go: on('KeyW', 'ArrowUp') || touch.go ? 1 : 0, brake: on('KeyS', 'ArrowDown', 'Space') ? 1 : touch.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + touch.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') };
+  const on = (...k: string[]) => k.some((c) => held.has(c)), hop = hopped;
+  hopped = false;
+  return { hop, go: on('KeyW', 'ArrowUp') || touch.go ? 1 : 0, brake: on('KeyS', 'ArrowDown') ? 1 : touch.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + touch.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') };
 }
 
 let ratio = Math.min(devicePixelRatio || 1, 1.75);
@@ -222,24 +263,26 @@ function step(dt: number, real: number) {
   shared.time.value += dt;
   const time = shared.time.value;
   if (city && mode !== 'loading') {
-    const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false };
+    const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false };
     if (mode === 'flying') {
       fly = Math.min(1, fly + dt / 8.5);
       rider.show(fly > 0.965);
       descend(fly);
       if (fly >= 1) land();
     } else {
-      rider.update(dt, i, c.world);
+      rider.update(dt, i, c.world, c.life);
       if (rider.ridden > 60) ui.keys(false);
       if (!drag && !rider.gazing && (looked -= dt) < 0) { const q = Math.min(1, dt * 3); rider.look.yaw -= rider.look.yaw * q; rider.look.pitch -= rider.look.pitch * q; }
       if (rider.bump > 1.5 && wasBump <= 1.5) sound.thud(rider.bump);
       wasBump = rider.bump;
+      if (rider.knock > 0.8) sound.thud(rider.knock * 1.4);
     }
     sound.update(dt, rider.v, !!i.go, shared.wet.value, mode === 'flying');
     c.world.update(rider.x, rider.z);
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
     const high = mode === 'flying' && fly < 0.7;
     c.props.update(v3.set(rider.x, rider.y, rider.z), high);
+    c.trim.update(rider.x, rider.z, high);
     c.life.update(dt, rider);
     if (c.life.honk && !wasHonk) sound.honk();
     wasHonk = c.life.honk;
@@ -294,4 +337,4 @@ void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
-Object.assign(window, { ride: { rider, held, setLight, step, info: () => ({ mode, fly, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio }), skip: () => { fly = 1; }, city: () => city, jump, camera } });
+Object.assign(window, { ride: { rider, held, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio }), skip: () => { fly = 1; }, city: () => city, jump, camera } });

@@ -1,21 +1,37 @@
-import { tileAt } from './shared/geo';
-import { CITIES, search, stopsNear, type Place, type Stop } from './places';
+import type { Kind } from './guide';
+import { CITIES, search, type Place, type Stop } from './places';
+import { distance, tileAt, toLocal } from './shared/geo';
 import type { World } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; };
+const SVG = 'http://www.w3.org/2000/svg';
+const icon = (name: string) => { const s = document.createElementNS(SVG, 'svg'), u = document.createElementNS(SVG, 'use'); u.setAttribute('href', `#i-${name}`); s.append(u); return s; };
+const swap = (id: string, name: string) => $(id).querySelector('use')!.setAttribute('href', `#i-${name}`);
+const ICONS: Record<Kind, string> = {
+  Museum: 'museum', Park: 'park', Tower: 'tower', Bridge: 'bridge', Market: 'market', Church: 'church', Temple: 'temple', Mosque: 'mosque', Palace: 'castle', Castle: 'castle', Stage: 'stage', Stadium: 'stadium',
+  Beach: 'water', Water: 'water', Square: 'square', Street: 'street', Monument: 'monument', Library: 'library', Neighborhood: 'homes', Viewpoint: 'hill', Zoo: 'zoo', Landmark: 'star',
+};
+const SKIES: Record<string, string> = { Morning: 'sun', 'Golden hour': 'sunset', Drizzle: 'rain', Night: 'moon' };
 
-export interface Actions { go(p: Place): void; jump(s: Stop): void; light(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void }
+export interface Actions {
+  go(p: Place): void; jump(s: Stop): void; light(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
+  /** Where the rider is, and whether distances are in miles. */ here(): { lat: number; lon: number; miles: boolean } | null;
+  /** Looks for places again after it did not work. */ guide(): void;
+}
 
 export class Ui {
   open = false;
-  private map = $<HTMLCanvasElement>('map'); private note = 0; private wait = 0; private seek: AbortController | null = null; private picks: Place[] = []; private at = -1;
+  private map = $<HTMLCanvasElement>('map'); private note = 0; private wait = 0; private hello = 0; private seek: AbortController | null = null; private picks: Place[] = []; private at = -1;
   /** What the results on show belong to, and whether Enter was pressed before they came. */
   private found = ''; private eager = false;
+  private sights: Stop[] | null | 'none' = null;
 
   constructor(private act: Actions) {
     $('where').onclick = () => this.toggle(true);
     $('close').onclick = () => this.toggle(false);
+    $('see').onclick = () => this.guide();
+    $('guideclose').onclick = () => { this.guide(false); $('view').focus(); };
     $('light').onclick = () => act.light();
     $('sound').onclick = () => this.sound(act.mute());
     $('back').onclick = () => act.reset();
@@ -35,12 +51,28 @@ export class Ui {
       this.at = (this.at + (e.key === 'ArrowDown' ? 1 : -1) + this.picks.length) % this.picks.length;
       this.mark();
     };
-    for (const c of CITIES) { const b = el('button', 'chip', c.name); b.type = 'button'; b.onclick = () => this.choose(c); $('cities').append(b); }
+    const lands = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; } })();
+    $('cities').append(...CITIES.map((c) => this.row(c.name, c.cc === 'hk' ? 'China' : (lands?.of(c.cc.toUpperCase()) ?? ''), '', () => this.choose(c))));
   }
 
-  toggle(open: boolean, why = 'Try your own street.') {
+  /** One line of a list: a picture, a name, a few words more, and something at the end. */
+  private row(name: string, more: string, picture: string, pick: () => void, end = ''): HTMLLIElement {
+    const li = el('li'), b = el('button', 'row'), tile = el('span', 'tile'), text = el('span');
+    b.type = 'button';
+    if (picture) { tile.append(icon(picture)); b.append(tile); }
+    text.append(el('strong', '', name));
+    if (more) text.append(el('small', '', more));
+    b.append(text);
+    if (end) b.append(el('em', '', end));
+    b.onclick = pick;
+    li.append(b);
+    return li;
+  }
+
+  toggle(open: boolean, why = '') {
     this.open = open;
     $('panel').hidden = !open;
+    if (open) this.guide(false);
     // What lies behind the panel can not be reached with the keyboard.
     for (const id of ['view', 'hud', 'bar']) $(id).inert = open;
     this.act.opened(open);
@@ -51,10 +83,10 @@ export class Ui {
   private look(text: string, wait = 280) {
     clearTimeout(this.wait);
     this.seek?.abort();
-    if (text.trim().length < 2) { this.results([]); this.hint('Try your own street.'); return; }
+    if (text.trim().length < 2) { this.results([]); this.hint(''); return; }
     this.wait = window.setTimeout(async () => {
       const s = (this.seek = new AbortController());
-      this.hint('Searching…');
+      if (!this.picks.length) this.hint('Searching…');
       try {
         const r = await search(text.trim(), s.signal);
         this.results(r);
@@ -66,30 +98,57 @@ export class Ui {
   }
   private results(list: (Place & { detail?: string })[]) {
     this.picks = list; this.at = -1; this.found = '';
-    $('results').replaceChildren(...list.map((p) => {
-      const li = el('li'), b = el('button', 'result');
-      b.type = 'button';
-      b.append(el('strong', '', p.name), el('span', '', p.detail ?? ''));
-      b.onclick = () => this.choose(p);
-      li.append(b);
-      return li;
-    }));
+    $('results').replaceChildren(...list.map((p) => this.row(p.name, p.detail ?? '', 'pin', () => this.choose(p))));
+    $('popular').hidden = list.length > 0;
   }
-  private mark() { [...$('results').querySelectorAll('.result')].forEach((b, i) => b.classList.toggle('on', i === this.at)); }
+  private mark() { [...$('results').querySelectorAll('.row')].forEach((b, i) => { b.classList.toggle('on', i === this.at); if (i === this.at) b.scrollIntoView({ block: 'nearest' }); }); }
 
   city(p: Place) {
     document.title = `${p.name} by bike · Ride Any City`;
-    $('title').textContent = p.name;
-    const stops = stopsNear(p.lat, p.lon);
-    $('stops').hidden = !stops.length;
-    $('stoplist').replaceChildren(...stops.map((s) => { const b = el('button', 'chip', s.name); b.type = 'button'; b.onclick = () => { this.toggle(false); this.act.jump(s); }; return b; }));
+    $('title').textContent = $('cityname').textContent = p.name;
+    $('guidename').textContent = `Places in ${p.name}`;
+    this.guide(false);
   }
-  cover(on: boolean, text = '') { $('cover').classList.toggle('gone', !on); this.status(text); }
-  status(text: string, failed = false) { $('status').textContent = text; $('again').hidden = !failed; }
+  /** Places to see: a list, null while it is on its way, 'none' when it could not be had. */
+  places(list: Stop[] | null | 'none', own = false) { this.sights = list; $('guidefrom').hidden = own || !Array.isArray(list) || !list.length; if (!$('guide').hidden) this.fill(); }
+  guide(open = !!$('guide').hidden) {
+    if (open) this.fill();
+    $('guide').hidden = !open;
+    $('see').setAttribute('aria-expanded', String(open));
+  }
+  private fill() {
+    const box = $('sights'), here = this.act.here(), list = this.sights;
+    if (list === null) { box.replaceChildren(...Array.from({ length: 5 }, () => { const li = el('li', 'row ghost'), t = el('span'); t.append(el('i'), el('i')); li.append(el('span', 'tile'), t); return li; })); return; }
+    if (list === 'none' || !list.length) {
+      const p = el('li', 'empty', list === 'none' ? 'The list could not be loaded. ' : 'No well-known places around here. Just ride and see.');
+      if (list === 'none') { const b = el('button', '', 'Try again'); b.onclick = () => this.act.guide(); p.append(b); }
+      box.replaceChildren(p);
+      return;
+    }
+    const far = (s: Stop) => { if (!here) return ''; const m = distance(here, s), q = here.miles ? m / 1609.34 : m / 1000; return m < 60 ? 'Here' : `${q < 0.1 ? '< 0.1' : q < 10 ? q.toFixed(1) : Math.round(q)} ${here.miles ? 'mi' : 'km'}`; };
+    box.replaceChildren(...list.map((s) => this.row(s.name, s.kind, ICONS[s.kind], () => { this.guide(false); $('view').focus(); this.act.jump(s); }, far(s))));
+  }
+
+  cover(on: boolean, text = '') { $('cover').classList.toggle('gone', !on); if (on) this.status(text, 0.04); }
+  /** What is going on while the city is built, and how far it is, from 0 to 1. */
+  status(text: string, done?: number, failed = false) {
+    if (text) $('status').textContent = text;
+    if (done !== undefined) $('gauge').style.transform = `scaleX(${done})`;
+    $('again').hidden = !failed; $('track').hidden = failed;
+    document.body.classList.toggle('stuck', failed);
+  }
   riding(on: boolean) { document.body.classList.toggle('riding', on); }
-  sound(muted: boolean) { $('sound').textContent = muted ? 'Sound off' : 'Sound on'; $('sound').setAttribute('aria-pressed', String(!muted)); }
-  lightName(t: string) { $('light').textContent = t; }
+  sound(muted: boolean) { swap('sound', muted ? 'mute' : 'sound'); $('sound').setAttribute('aria-pressed', String(!muted)); }
+  lightName(t: string) { $('light').querySelector('span')!.textContent = t; swap('light', SKIES[t] ?? 'sun'); }
   say(t: string, long = 3.2) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(this.note); this.note = window.setTimeout(() => $('note').classList.remove('on'), long * 1000); }
+  /** The name of the place that you have come to, for a few seconds. */
+  arrive(name: string, more: string) {
+    const [a, b] = $('arrive').children;
+    a.textContent = name; b.textContent = more;
+    $('arrive').classList.add('on');
+    clearTimeout(this.hello);
+    this.hello = window.setTimeout(() => $('arrive').classList.remove('on'), 4200);
+  }
   keys(on: boolean) { $('keys').classList.toggle('gone', !on); }
 
   hud(street: string, detail: string, speed: string, unit: string) {
@@ -104,16 +163,26 @@ export class Ui {
     if (c.width !== s) c.width = c.height = s;
     const k = s / 460;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#ece8df'; g.fillRect(0, 0, s, s);
-    g.translate(s / 2, s * 0.62); g.rotate(-yaw); g.scale(k, k);
+    g.fillStyle = '#eceeec'; g.fillRect(0, 0, s, s);
+    g.translate(s / 2, s * 0.6); g.rotate(-yaw); g.scale(k, k);
     const [cx, cy] = tileAt(world.origin, x, z);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const t = world.tiles.get(`${cx + i}/${cy + j}`)?.data;
       if (t?.map) g.drawImage(t.map, t.x - x, t.z - z, t.size + 0.5, t.size + 0.5);
     }
-    g.setTransform(1, 0, 0, 1, s / 2, s * 0.62);
-    const r = s * 0.075;
+    // Sights are dots; one that lies beyond the rim sits on it.
+    g.setTransform(1, 0, 0, 1, s / 2, s * 0.6);
+    if (Array.isArray(this.sights)) for (const p of this.sights) {
+      const [a, b] = toLocal(world.origin, p.lat, p.lon), dx = (a - x) * k, dz = (b - z) * k, u = dx * Math.cos(yaw) + dz * Math.sin(yaw), v = dz * Math.cos(yaw) - dx * Math.sin(yaw);
+      if (Math.hypot(dx, dz) > s * 4) continue;
+      let px = u, py = v + s * 0.1; // from the middle of the circle
+      const d = Math.hypot(px, py), rim = s / 2 - 5 * dpr, out = d > rim;
+      if (out) { px *= rim / d; py *= rim / d; }
+      g.beginPath(); g.arc(px, py - s * 0.1, (out ? 2.2 : 3.4) * dpr, 0, 7);
+      g.fillStyle = '#e0562f'; g.strokeStyle = '#fff'; g.lineWidth = 1.5 * dpr; g.stroke(); g.fill();
+    }
+    const r = s * 0.062;
     g.beginPath(); g.moveTo(0, -r * 1.25); g.lineTo(r * 0.85, r); g.lineTo(0, r * 0.5); g.lineTo(-r * 0.85, r); g.closePath();
-    g.fillStyle = '#0c5a3c'; g.strokeStyle = '#fff'; g.lineWidth = 2.5 * dpr; g.lineJoin = 'round'; g.stroke(); g.fill();
+    g.fillStyle = '#14181f'; g.strokeStyle = '#fff'; g.lineWidth = 2.2 * dpr; g.lineJoin = 'round'; g.stroke(); g.fill();
   }
 }

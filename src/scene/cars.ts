@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** What a point of a car belongs to; the shader in materials.ts treats each kind of part in its own way. */
-const RUBBER = 0, PAINT = 1, GLASS = 2, CHROME = 3, LAMP = 4, REAR = 5;
+const RUBBER = 0, PAINT = 1, GLASS = 2, CHROME = 3;
 
 interface Shape {
   long: number; wide: number; /** Heights of the bonnet at its front and back, of the window line, the roof and the tail. */ nose: number; cowl: number; belt: number; roof: number; tail: number;
   /** Where along the car (from the front, 0 to 1) the windscreen starts and ends, and the rear window. */ w0: number; w1: number; r0: number; r1: number;
   wheel: number; axles: [number, number];
 }
-const SHAPES: Shape[] = [
+export const SHAPES: Shape[] = [
   { long: 4.65, wide: 1.82, nose: 0.68, cowl: 0.93, belt: 0.96, roof: 1.44, tail: 1.0, w0: 0.285, w1: 0.455, r0: 0.69, r1: 0.86, wheel: 0.335, axles: [0.19, 0.795] },
   { long: 4.6, wide: 1.88, nose: 0.86, cowl: 1.06, belt: 1.08, roof: 1.68, tail: 1.12, w0: 0.25, w1: 0.4, r0: 0.9, r1: 0.972, wheel: 0.37, axles: [0.185, 0.8] },
   { long: 4.1, wide: 1.78, nose: 0.76, cowl: 0.99, belt: 1.02, roof: 1.5, tail: 1.05, w0: 0.24, w1: 0.41, r0: 0.86, r1: 0.965, wheel: 0.325, axles: [0.18, 0.82] },
@@ -91,15 +91,9 @@ export function fineCar(kind: number): THREE.BufferGeometry {
   // Lamps, grille, bumpers, plates, mirrors and handles.
   const fz = z(0), bz = z(1), blob = (x: number, y: number, zz: number, a: number, b: number, c: number, part: number, colour: number) => add(new THREE.SphereGeometry(1, 14, 10).scale(a, b, c).translate(x, y, zz), part, colour, 0);
   for (const s of [-1, 1]) {
-    blob(s * W * 0.7, S.nose - 0.075, fz + 0.12, 0.23, 0.062, 0.14, GLASS, 0x15181a);
-    blob(s * W * 0.72, S.nose - 0.075, fz + 0.085, 0.13, 0.042, 0.125, LAMP, 0xfff3d8);
-    blob(s * W * 0.73, S.tail - 0.14, bz - 0.09, 0.22, kind === 1 ? 0.13 : 0.07, 0.115, REAR, 0x8f0d0d);
     const m = flank(0.13, 0.08); blob(s * (m[0] + 0.12), m[1] + 0.06, m[2], 0.1, 0.068, 0.055, PAINT, 0xffffff); blob(s * (m[0] + 0.12), m[1] + 0.06, m[2] + 0.03, 0.084, 0.054, 0.034, CHROME, 0x9aa2a8);
     for (const u of [0.42, 0.72]) add(new THREE.CapsuleGeometry(0.013, 0.13, 3, 8).rotateX(Math.PI / 2).translate(s * (W + 0.004), S.belt - 0.13, z(mix(S.w0, S.r1, u))), CHROME, 0x9a9ea2, 0);
   }
-  add(new THREE.BoxGeometry(W * 0.82, 0.12, 0.1).translate(0, S.nose - 0.14, fz + 0.03), RUBBER, 0x0b0c0d, 0);
-  for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(W * 0.8, 0.008, 0.02).translate(0, S.nose - 0.18 + i * 0.04, fz - 0.025), CHROME, 0x8b9094, 0);
-  add(new THREE.BoxGeometry(W * 1.35, 0.11, 0.09).translate(0, 0.33, fz + 0.045), RUBBER, 0x111213, 0); add(new THREE.BoxGeometry(W * 1.35, 0.12, 0.09).translate(0, 0.35, bz - 0.045), RUBBER, 0x111213, 0);
   add(new THREE.BoxGeometry(0.42, 0.115, 0.012).translate(0, S.tail - 0.33, bz + 0.012), RUBBER, 0xd9dad4, 0); add(new THREE.BoxGeometry(0.42, 0.115, 0.012).translate(0, 0.46, fz - 0.012), RUBBER, 0xd9dad4, 0);
 
   // Wheels: a tyre with a round shoulder and a rim with five double spokes.

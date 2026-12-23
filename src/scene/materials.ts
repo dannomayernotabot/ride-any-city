@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SHAPES } from './cars';
 import { mats } from './textures';
 
 // Every surface is a scanned material (scene/textures.ts) that a shader tints, wears down and varies from place to place.
@@ -16,6 +17,8 @@ export const world = {
   low: { value: new THREE.Color() },
   /** 1 where pavements are laid with slabs and roofs with tiles, 0 for poured concrete and shingles. */
   old: { value: 0 },
+  /** How many fallen leaves lie around, 0 to 1. */
+  fall: { value: 0 },
 };
 
 // Air: things fade into the colour of the horizon with distance.
@@ -33,7 +36,7 @@ float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<4;i++){ s += a*vnoise(p);
 `;
 
 const SKIN = /* glsl */ `
-uniform sampler2DArray uMatC, uMatN; uniform vec3 uMean[15]; uniform vec3 uSun, uSunColour, uTop, uLow; uniform float uOld;
+uniform sampler2DArray uMatC, uMatN; uniform vec3 uMean[15]; uniform vec3 uSun, uSunColour, uTop, uLow; uniform float uOld, uFall;
 /** One material at a point: its colour as it is, its colour compared with its mean, its slope and its roughness. */
 struct Skin { vec3 raw; vec3 rel; vec2 n; float r; };
 Skin skinOf(int l, vec2 m, float size) {
@@ -58,12 +61,12 @@ vec3 mirrored(vec3 r, float where) {
   float high = r.y / (length(r.xz) + 1e-3), a = atan(r.x, r.z) * 5. + where, roof = .3 + .5 * h21(vec2(floor(a), 3.));
   vec3 sky = mix(uLow, uTop, 1. - pow(1. - clamp(r.y, 0., 1.), 3.)); sky = mix(sky, uLow * 1.1 + uSunColour * .12, smoothstep(.45, .75, fbm(r.xz / (abs(r.y) + .25) * 1.6)) * .6);
   vec3 house = mix(vec3(.2, .13, .09), vec3(.27, .25, .21), h21(vec2(floor(a), 8.))) * (uLow + .15) * .7;
-  vec2 w = fract(vec2(a * 5., high * 16.)); house *= 1. - .6 * step(.3, w.x) * step(w.x, .7) * step(.25, w.y) * step(w.y, .8);
+  vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5); house *= 1. - .38 * smoothstep(.3, .2, w.x) * smoothstep(.36, .26, w.y);
   return mix(house, sky, smoothstep(roof - .03, roof + .03, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
 }
 `;
 
-const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, ...mats });
+const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, uFall: world.fall, ...mats });
 
 function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, string], fragment: [string, string, string], last = (s: string) => s) {
   m.onBeforeCompile = (s) => {
@@ -82,18 +85,34 @@ function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, stri
   return m;
 }
 
+/** Fallen leaves, blown together in heaps. */
+const LEAVES = /* glsl */ `
+vec4 fallen(vec2 at, float more) {
+  float heap = smoothstep(.52, .85, vnoise(at * .31 + 3.) * .65 + vnoise(at * 1.9 + 8.) * .35), many = (.012 + .3 * heap + more) * uFall; vec4 o = vec4(0.);
+  for (int l = 0; l < 2; l++) {
+    vec2 p = (l == 0 ? at : at.yx * vec2(1.04, .97) + 5.3) * 5.2, i = floor(p); float r = h21(i + float(l) * 37.); if (r > many) continue;
+    float a = h21(i + 7.) * 6.283, s = sin(a), k = cos(a), size = .26 + .16 * h21(i + 21.); vec2 q = fract(p) - .5 - (vec2(h21(i + 3.), h21(i + 5.)) - .5) * .3; q = vec2(q.x * k + q.y * s, q.y * k - q.x * s) / size;
+    float edge = abs(q.y) - .5 * (1. - q.x * q.x) * (1. - .25 * q.x); if (edge > 0. || abs(q.x) > 1.) continue;
+    float h = h21(i + 11.); vec3 c = h < .5 ? vec3(.52, .33, .05) : h < .75 ? vec3(.36, .15, .035) : vec3(.42, .36, .07); c *= .7 + .5 * h21(i + 13.) - .3 * smoothstep(.08, .0, abs(q.y)) + .25 * q.y; o = vec4(c, 1.);
+  }
+  return o;
+}`;
 const SURFACE = /* glsl */ `
   float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.);
   float kind = floor(vTint.a * 255. / 16. + .5), dist = length(vViewPosition);
   vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(normalize(vNormal * mat3(viewMatrix)).y), .5);
   vec2 pp = fwidth(vGrid); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
-  if (kind < .5) { // asphalt: worn in the wheel tracks, patched, cracked and stained
+  if (kind > 9.5) { // kerbstones of granite, one after the other
+    float one = floor(vGrid.x / 1.15), j = (.5 - abs(fract(vGrid.x / 1.15) - .5)) * 1.15; if (close_) s = skinFree(3, upright > .5 ? vec2(vGrid.x, vSpot.y) : at, 1.7);
+    c *= mix(vec3(1.), s.rel, .85) * (.78 + .3 * h21(vec2(one, 4.))) * (1. - .6 * fine * (1. - smoothstep(.004, .012, j))); if (upright > .5) c *= .6 + .4 * smoothstep(.0, .14, vGrid.y); c *= 1. - .3 * fine * smoothstep(.6, .9, vnoise(at * 7.));
+    slope = s.n * .8; sRough = mix(.85, .4, uWet); c *= mix(1., .62, uWet);
+  } else if (kind < .5) { // asphalt: worn in the wheel tracks, patched, cracked and stained
     if (close_) {
       s = skinFree(0, at, 2.6); float old = smoothstep(.5, .66, vnoise(at * .07 + 31.));
       if (old > .01) { Skin q = skinFree(1, at, 3.4); s.rel = mix(s.rel, q.rel, old); s.n = mix(s.n, q.n, old); s.r = mix(s.r, q.r, old); }
     }
-    c *= mix(vec3(1.), s.rel, .92) * (.8 + .32 * big + .1 * vnoise(at * .6));
+    c *= mix(vec3(1.), pow(s.rel, vec3(1.35)), .95) * (.8 + .32 * big + .1 * vnoise(at * .6)) * vec3(1.05, 1., .93);
     vec2 slab = vec2(floor(vGrid.x / 7.), floor(vGrid.y / 2.6)); float mend = step(.93, h21(slab)); vec2 e = min(fract(vGrid / vec2(7., 2.6)), 1. - fract(vGrid / vec2(7., 2.6))) * vec2(7., 2.6);
     c *= 1. - mend * (.2 + .35 * fine * (1. - smoothstep(.015, .04, min(e.x, e.y))));
     float track = abs(fract(vGrid.y / 3.4) - .5); c *= 1. - .09 * smoothstep(.12, .2, track) * (1. - smoothstep(.28, .36, track));
@@ -133,20 +152,29 @@ const SURFACE = /* glsl */ `
   } else { // plain: kerbs, concrete, bridges
     if (close_) s = skinFree(3, upright > .5 ? vec2(vGrid.x, vSpot.y) : at, 2.4); c *= mix(vec3(1.), s.rel, .75) * (.84 + .28 * vnoise(at * .5)); slope = s.n * .8; sRough = mix(.9, .45, uWet); c *= mix(1., .68, uWet);
   }
+  if (upright < .5 && dist < 45. && (kind < 1.5 || kind > 8.5 || kind > 2.5 && kind < 3.5)) { vec4 l = fallen(at, kind > 2.5 && kind < 3.5 ? .16 : 0.); l.a *= 1. - smoothstep(25., 45., dist); c = mix(c, l.rgb, l.a); sRough = mix(sRough, mix(.75, .35, uWet), l.a); }
   slope *= 1. - smoothstep(60., 170., dist);
   diffuseColor.rgb = c;
+`;
+/** Wrought iron: upright bars between two rails, with a ring in every third gap. What lies between is cut away. */
+const RAILING = /* glsl */ `
+  if (kind > 10.5) {
+    vec2 g = vGrid, e = fwidth(g) * .7 + 1e-4; float bar_ = abs(fract(g.x / .12) - .5) * .12, rail = min(min(abs(g.y - .95), abs(g.y - .06)), abs(g.y - .78)), ring = abs(length(vec2((fract(g.x / .36) - .5) * .36, g.y - .42)) - .12);
+    float far_ = smoothstep(.03, .09, e.x), cover = max(max(1. - smoothstep(.007 - e.x, .007 + e.x, bar_), 1. - smoothstep(.013 - e.y, .013 + e.y, rail)), 1. - smoothstep(.007 - e.x, .007 + e.x, ring));
+    diffuseColor = vec4(vec3(.012, .013, .014), mix(cover, .3, far_)); sRough = .5; slope = vec2(0.);
+  }
 `;
 const TILT = 'if (upright < .5) normal = normalize(normal + (viewMatrix * vec4(slope.x, 0., slope.y, 0.)).xyz);';
 
 /** Ground, streets, pavements, paint and roofs. The kind of surface is in the colour's fourth byte. */
 export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
-  const m = new THREE.MeshStandardMaterial({ side, envMapIntensity: 0.4 });
+  const iron = side === THREE.DoubleSide, m = new THREE.MeshStandardMaterial({ side, envMapIntensity: 0.4, alphaToCoverage: iron });
   // Layers that lie on top of each other are told apart by a small push toward the eye.
   if (step) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -step * 0.4, polygonOffsetUnits: -step * 6 });
-  return patch(m, 'surface', [
+  return patch(m, iron ? 'surface+iron' : 'surface', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;',
     'vTint = tint; vGrid = grid; vSpot = (modelMatrix * vec4(position, 1.)).xyz;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;', SURFACE, TILT]);
+  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;\n' + LEAVES, SURFACE + (iron ? RAILING : ''), TILT]);
 }
 
 /** Colours of awnings, shop fronts and doors; what stands in a room; what a pane of glass shows. */
@@ -169,7 +197,7 @@ vec3 room(vec2 q, vec2 size, vec3 d, float deep, float r, float shop) {
 
 const FRONT = /* glsl */ `
   float sRough = .88, sMetal = 0.; vec3 sGlow = vec3(0.);
-  float style = floor(vTint.a * 255. / 16. + .5), bay = vInfo.x, fh = vInfo.y, seed = fract(vInfo.z), shop = floor(vInfo.z), floors = vInfo.w;
+  float style = floor(vTint.a * 255. / 16. + .5), bay = vInfo.x, fh = vInfo.y, seed = fract(vInfo.z), shop = floor(vInfo.z), floors = mod(vInfo.w, 256.), doorBay = floor(vInfo.w / 256.) - 1.;
   vec3 tone = pow(vTint.rgb, vec3(2.2)), wall = tone;
   vec2 cell = floor(vGrid), f = fract(vGrid), pw = fwidth(vGrid), size = vec2(bay, fh);
   float dist = length(vViewPosition), r1 = h21(cell + seed * 91.), r2 = h21(cell * 1.7 + seed * 37. + 5.);
@@ -186,8 +214,8 @@ const FRONT = /* glsl */ `
   if (style < .5) what = uOld > .5 ? (fract(seed * 13.7) < .45 ? 1 : 2) : fract(seed * 13.7) < .5 ? 4 : fract(seed * 13.7) < .7 ? 5 : fract(seed * 13.7) < .85 ? 1 : 2;
   else if (style < 1.5) what = 1; else if (style < 2.5) what = fract(seed * 17.3) > .62 ? 3 : 2; else if (style > 4.5 && style < 5.5) what = 6; else if (style > 5.5) what = brown > .5 ? 1 : 2; else what = 2;
   if (what == 1) {
-    float p = fract(seed * 29.); Skin s; if (near_) { if (p < .4) s = skinOf(4, at, 1.25); else if (p < .62) s = skinOf(5, at, 1.4); else s = skinOf(6, at, 1.02); } else { s.raw = uMean[4]; s.rel = vec3(1.); s.n = vec2(0.); s.r = .9; }
-    vec3 dyed = tone * s.rel; wall = mix(dyed, style > .5 || brown > .5 ? mix(s.raw * 1.15, dyed, .55) : tone * grey(s.rel), .7); bump.xy = s.n * 1.15 * skinK; sRough = clamp(s.r + .1, .55, 1.);
+    float p = fract(seed * 29.); Skin s; if (near_) { if (p < .4) s = skinOf(4, at, 1.25); else if (p < .62) s = skinOf(5, at, 1.4); else { s = skinOf(6, at, 1.02); s.rel = mix(vec3(1.), s.rel, .4); s.raw = mix(uMean[6], s.raw, .4); } } else { s.raw = uMean[4]; s.rel = vec3(1.); s.n = vec2(0.); s.r = .9; }
+    vec3 dyed = tone * s.rel; wall = mix(dyed, style > .5 || brown > .5 ? mix(s.raw, dyed, .62) : tone * grey(s.rel), .7); wall = mix(wall, vec3(grey(wall)), .1) * .84; bump.xy = s.n * 1.15 * skinK; sRough = clamp(s.r + .1, .55, 1.);
   } else if (what == 2 || what == 3) {
     Skin s; if (near_) { if (what == 3) s = skinOf(7, at, 2.6); else s = skinFree(8, at, 2.2); } else { s.rel = vec3(1.); s.n = vec2(0.); s.r = .9; }
     wall *= mix(vec3(1.), s.rel, .9) * (what == 3 ? 1. : .9 + .2 * vnoise(at * vec2(1.6, .25) + seed * 60.)); bump.xy = s.n * skinK; sRough = clamp(s.r, .6, 1.);
@@ -198,33 +226,33 @@ const FRONT = /* glsl */ `
 
   if (style < .5) {
     float w = min(.36, .55 / bay); lo = vec2(.5 - w, .32); hi = vec2(.5 + w, .8); trim = mix(vec3(.72, .71, .67), awning(fract(seed * 53.)) + .06, step(.8, fract(seed * 5.))); frame = .11; deep = .09;
-    if (r1 > .74) hi = lo; if (cell.y < .5 && r1 < .16) { lo.y = .0; hi.y = .72; door = 1.; }
+    if (r1 > .74) hi = lo; if (cell.y == 0. && cell.x == doorBay) { lo = vec2(.5 - w, 0.); hi = vec2(.5 + w, .72); door = 1.; frame = 0.; deep = .16; }
   } else if (style < 1.5) {
-    float w = .26 + .06 * fract(seed * 7.); lo = vec2(.5 - w, .22); hi = vec2(.5 + w, .82); trim = fract(seed * 3.3) < .5 ? vec3(.56, .52, .45) : vec3(.3, .17, .12); frame = .0; deep = .17;
+    float w = .2 + .06 * fract(seed * 7.); lo = vec2(.5 - w, .22); hi = vec2(.5 + w, .82); trim = fract(seed * 3.3) < .5 ? vec3(.56, .52, .45) : vec3(.3, .17, .12); frame = .0; deep = .17;
     // Lintel and sill stand out from the brick.
     vec2 m = f * size, L = lo * size, H = hi * size; float top = step(L.x - .12, m.x) * step(m.x, H.x + .12) * step(H.y, m.y) * step(m.y, H.y + .24), sill = step(L.x - .1, m.x) * step(m.x, H.x + .1) * step(L.y - .13, m.y) * step(m.y, L.y);
     float k = max(top, sill) * seen; Skin s; s.rel = vec3(1.); s.n = vec2(0.); if (near_ && k > .01) s = skinOf(3, at, 1.9);
     wall = mix(wall, trim * s.rel, k); bump = mix(bump, vec3(s.n * .4, 1.), k); wall *= 1. - .45 * closeUp * step(L.x - .1, m.x) * step(m.x, H.x + .1) * step(m.y, L.y - .13) * step(L.y - .2, m.y);
     bump.y += k * closeUp * (smoothstep(.05, 0., abs(m.y - H.y - .24)) - smoothstep(.04, 0., abs(m.y - H.y)) + smoothstep(.04, 0., abs(m.y - L.y))) * .8;
   } else if (style < 2.5) {
-    float w = .23 + .09 * fract(seed * 5.3); lo = vec2(.5 - w, .13 + .14 * step(.5, fract(seed * 3.1))); hi = vec2(.5 + w, .82); trim = tone * .75 + .16; frame = .13; deep = .2;
+    float w = .17 + .08 * fract(seed * 5.3); lo = vec2(.5 - w, .13 + .1 * step(.5, fract(seed * 3.1))); hi = vec2(.5 + w, .82); trim = tone * .75 + .16; frame = .13; deep = .2;
     vec2 m = f * size, L = lo * size, H = hi * size;
     if (fract(seed * 23.) > .55) { // shutters with slats
-      float side = max(L.x - m.x, m.x - H.x), leaf = (H.x - L.x) * .5, on = step(.03, side) * step(side, leaf) * step(L.y, m.y) * step(m.y, H.y) * seen; vec3 paint_ = pow(vec3(.16 + .34 * fract(seed * 61.), .34 + .12 * fract(seed * 31.), .33), vec3(2.2));
+      float side = max(L.x - m.x, m.x - H.x), leaf = (H.x - L.x) * .5, on = step(.03, side) * step(side, leaf) * step(L.y, m.y) * step(m.y, H.y) * seen; vec3 paint_ = pow(vec3(.13 + .3 * fract(seed * 61.), .22 + .14 * fract(seed * 31.), .24), vec3(2.2));
       float slat = fract(m.y / .055), rim = step(.06, side) * step(side, leaf - .05) * step(L.y + .08, m.y) * step(m.y, H.y - .08); wall = mix(wall, paint_ * mix(1., .55 + .6 * slat, rim * closeUp), on); bump = mix(bump, vec3(0., -.5 * rim * closeUp, 1.), on); frame = 0.;
     }
     float course = smoothstep(.945, .95, f.y); wall *= 1. + .1 * seen * course; bump.y += closeUp * (smoothstep(.02, 0., abs(f.y - .99)) - smoothstep(.012, 0., abs(f.y - .945))) * .7;
   } else if (style < 3.5) { lo = vec2(.025); hi = vec2(.975, .985); trim = vec3(.1, .11, .12); wall = trim; frame = 0.; deep = .05; sMetal = .6; sRough = .4; bump = vec3(0., 0., 1.); }
   else if (style < 4.5) { lo = vec2(.0, .3); hi = vec2(1., .82); bars = 1.; frame = 0.; deep = .16; if (fract(vGrid.x * .5) < .03) hi = lo; }
   else if (style < 5.5) { lo = vec2(.3, .62); hi = vec2(.7, .82); deep = .06; if (r1 > .35) hi = lo; }
-  if (style > .5 && ground > .5 && style < 6.) {
+  if (style > .5 && ground > .5 && style < 4.5) {
     vec3 paint_ = awning(h21(vec2(floor(cell.x / 3.), seed)));
     if (shop > .5) { // shop front: a panel below, a sign board above, thin posts between the panes
       lo = vec2(.03, .15); hi = vec2(.97, .7); frame = .0; bars = 0.; deep = .1; trim = paint_;
       float board = step(.72, f.y) * step(f.y, .95), panel = step(f.y, .15); vec2 b = abs(vec2(fract(f.x) - .5, (f.y - .075) / .15)); float inner = step(b.x, .42) * step(b.y, .32);
       wall = mix(wall, paint_ * (1. - .35 * panel * inner * closeUp) + .012, max(max(board, panel), step(.03, abs(.5 - f.x) - .44)) * seen); if (max(board, panel) > .5) { bump = vec3(0., 0., 1.); sRough = .45; }
       if (h21(cell + seed * 11.) < .2) { lo = vec2(.2, .02); hi = vec2(.8, .7); deep = .5; door = 2.; }
-    } else if (r2 < .2 && style < 3.) { lo = vec2(.3, .0); hi = vec2(.7, .74); door = 1.; deep = .32; frame = .14; trim = vec3(.62, .6, .55); }
+    } else if (cell.x == doorBay && style < 3.) { lo = vec2(.3, .0); hi = vec2(.7, .74); door = 1.; deep = .32; frame = 0.; trim = vec3(.62, .6, .55); }
   }
   bool hole = hi.x > lo.x && height > 0.; float glass = 0.; vec3 pane = vec3(0.);
   if (hole && height > floors * fh - .25) hole = false;
@@ -252,7 +280,7 @@ const FRONT = /* glsl */ `
       } else {
         float cross_ = 1.; if (bars > .5) cross_ = step(.05, abs(fract(q.x / bay * 2.) - .5) * bay * .5); else if (style > 2.5 && style < 3.5) stile = .0; else if (shop * ground > .5) stile = .035;
         else { float mid = abs(u.y - .5) * w.y; cross_ = step(.028, mid); if (style < 1.5 || fract(seed * 41.) > .5) cross_ *= step(.013, abs(fract(u.x * (style < .5 ? 2. : 2.)) - .5) * w.x * .5); if (style > 1.5) cross_ *= step(.03, abs(u.x - .5) * w.x); if (fract(seed * 19.) > .6 && style < 2.5) cross_ *= step(.011, abs(fract(u.y * 4.) - .5) * w.y * .25); }
-        wood = 1. - step(stile, min(b.x, b.y)) * mix(1., cross_, closeUp); vec3 lac = style < 2.5 ? mix(vec3(.62, .61, .57), vec3(.03, .035, .035), step(.55, fract(seed * 71.))) : vec3(.06);
+        wood = 1. - step(stile, min(b.x, b.y)) * mix(1., cross_, closeUp); vec3 lac = style < 2.5 ? mix(vec3(.62, .61, .57), vec3(.03, .035, .035), step(style > .5 && style < 1.5 ? .72 : .55, fract(seed * 71.))) : vec3(.06);
         wall = mix(wall, lac * mix(.5, 1., shade), in_ * wood); if (wood > .5 && in_ > .5) { bump = vec3(0., 0., 1.); sRough = .5; }
       }
       glass = in_ * (1. - wood);
@@ -262,10 +290,10 @@ const FRONT = /* glsl */ `
         vec2 span_ = sh > .5 ? vec2(bay * 3., fh) : size; vec2 o = sh > .5 ? vec2(mod(cell.x, 3.) * bay, 0.) : vec2(0.); float who = sh > .5 ? h21(vec2(floor(cell.x / 3.), seed)) : r2;
         vec3 inside = seen > .2 && dist < 110. ? room(q + o, span_, d, sh > .5 ? 6. : 3.6, who, sh) : vec3(.4, .36, .3); float drape_ = 0.; vec3 cloth = mix(vec3(.72, .68, .6), vec3(.4, .3, .26), step(.75, fract(r2 * 9.)));
         if (style < 2.5 && sh < .5) { vec2 k = q - go * .1; float open_ = .16 + .3 * fract(r2 * 5.); vec2 ku = (k - L) / w; if (r2 > .35) drape_ = step(open_, .5 - abs(ku.x - .5)) < .5 ? 1. : 0.; if (r1 > .62) drape_ = max(drape_, step(1. - .75 * fract(r1 * 11.), ku.y)); cloth *= .72 + .28 * sin(k.x * 70. + sin(k.y * 3.)); if (r1 > .62 && ku.y > 1. - .75 * fract(r1 * 11.)) cloth = vec3(.7, .67, .58) * (.8 + .2 * step(.25, fract(k.y / .05))); }
-        float day = (1. - uNight) * mix(.03, .1, sh); vec3 warm = mix(vec3(1., .62, .3), vec3(.85, .92, 1.), step(.7, r2) * step(2.5, style));
-        vec3 seenIn = mix(inside, cloth, drape_) * (day * mix(vec3(1.), uLow + .3, .5) * (drape_ > .5 ? 5. * (.35 + .65 * shade) : 1.) + lit * uNight * warm * (sh > .5 ? 1.5 : .95) + sh * .075 * (1. - uNight) * vec3(1., .85, .66));
-        vec3 gn = normalize(vec3((h21(cell + 3.) - .5) * .022 + (vnoise(q * 2.3 + cell * 5.) - .5) * .02, (h21(cell + 9.) - .5) * .018 + (vnoise(q * 2.1 + 40.) - .5) * .02, 1.)), mir = reflect(-look, gn);
-        vec3 back = mirrored(normalize(T * mir.x + vec3(0., mir.y, 0.) + N * mir.z), seed * 40.); float fres = mix(style > 2.5 && style < 3.5 ? .36 : .17, 1., pow(1. - clamp(look.z, 0., 1.), 4.5));
+        float day = (1. - uNight) * mix(.03, .15, sh); vec3 warm = mix(vec3(1., .62, .3), vec3(.85, .92, 1.), step(.7, r2) * step(2.5, style));
+        vec3 seenIn = mix(inside, cloth, drape_) * (day * mix(vec3(1.), uLow + .3, .5) * (drape_ > .5 ? 5. * (.35 + .65 * shade) : 1.) + lit * uNight * warm * (sh > .5 ? 1.5 : .95) + sh * .15 * (1. - uNight) * vec3(1., .85, .66));
+        vec3 gn = normalize(vec3((h21(cell + 3.) - .5) * .02 + (vnoise(q * 1.3 + cell * 5.) - .5) * .008, (h21(cell + 9.) - .5) * .014 + (vnoise(q * 1.2 + 40.) - .5) * .008, 1.)), mir = reflect(-look, gn);
+        vec3 back = mirrored(normalize(T * mir.x + vec3(0., mir.y, 0.) + N * mir.z), seed * 40.); float fres = mix(style > 2.5 && style < 3.5 ? .36 : sh > .5 ? .1 : .17, 1., pow(1. - clamp(look.z, 0., 1.), 4.5));
         vec3 dyedGlass = style > 2.5 && style < 3.5 ? tone * 1.6 + .25 : vec3(1.);
         sGlow = (seenIn * (1. - fres) * mix(vec3(1.), tone * 1.5 + .1, style > 2.5 && style < 3.5 ? .7 : 0.) + back * fres * dyedGlass) * glass; pane = vec3(.012); wall = mix(wall, pane, glass); sRough = mix(sRough, .3, glass); sMetal *= 1. - glass; if (glass > .5) bump = vec3(0., 0., 1.);
       }
@@ -310,9 +338,10 @@ export function bark() {
 }
 
 /** Cars: paint under clear varnish, dark glass, rubber, chrome and lamps, told apart by the part number of each point. */
-export function carPaint() {
+export function carPaint(kind: number) {
+  const S = SHAPES[kind], n = (v: number) => v.toFixed(3);
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1 });
-  return patch(m, 'car', [
+  return patch(m, `car${kind}`, [
     'attribute float part; attribute vec3 arch; varying float vPart; varying vec3 vAt, vArch;', 'vPart = part; vAt = position; vArch = arch;',
   ], ['varying float vPart; varying vec3 vAt, vArch;', /* glsl */ `
     float sRough = .5, sMetal = 0.; vec3 sGlow = vec3(0.); vec3 c = vColor.rgb; float part = floor(vPart + .5), distC = length(vViewPosition);
@@ -321,9 +350,37 @@ export function carPaint() {
       sRough = .3; sMetal = .15; float gap = 0., z = vAt.z - (vArch.x + vArch.y) * .5; // the gaps around doors
       if (abs(vAt.x) > .55 && vAt.y > .3) gap = max(max(1. - smoothstep(.004, .009, abs(z + .72)), 1. - smoothstep(.004, .009, abs(z - .28))), 1. - smoothstep(.004, .009, abs(z - 1.12)));
       c *= 1. - .8 * gap * (1. - smoothstep(10., 30., distC)); float mud = smoothstep(.55, .2, vAt.y) * vnoise(vAt.zy * 9.); c = mix(c, vec3(.16, .145, .12), mud * .4); sRough += mud * .5;
-    } else if (part == 2.) { sRough = .06; sMetal = .0; } else if (part == 3.) { sRough = .22; sMetal = .85; }
-    else if (part == 4.) { sRough = .1; sGlow = c * (.12 + uNight * 2.2); } else if (part == 5.) { sRough = .1; sGlow = c * (.1 + uNight * 1.1); } else sRough = .85;
+      float wide = abs(vAt.x) / ${n(S.wide / 2)}, front_ = -vAt.z - ${n(S.long / 2)}, back = vAt.z - ${n(S.long / 2)}, sharp = .004 + distC * .0006;
+      #define BAND(v, a, b) (smoothstep(a - sharp, a + sharp, v) * (1. - smoothstep(b - sharp, b + sharp, v)))
+      if (vAt.y < vArch.z * .93) { c = vec3(.018); sRough = .75; sMetal = 0.; }
+      if (front_ > -.5) {
+        float y = vAt.y - ${n(S.nose)}, lamp_ = BAND(y, -.15 + wide * .02, -.045 + wide * .035) * smoothstep(.5, .5 + sharp * 2., wide) * step(-.42, front_), in_ = BAND(y, -.135 + wide * .02, -.06 + wide * .035) * smoothstep(.54, .55, wide);
+        float grille = BAND(y, -.27, -.075) * (1. - smoothstep(.44, .44 + sharp * 2., wide)) * step(-.3, front_), low_ = BAND(y, -.42, -.32) * (1. - smoothstep(.62, .63, wide)) * step(-.3, front_);
+        c = mix(c, vec3(.012) + .3 * step(.62, fract(y * 32.)) * vec3(.8, .85, .9) * (1. - smoothstep(6., 20., distC)), grille); c = mix(c, vec3(.012), max(low_, lamp_)); sRough = mix(sRough, .12, max(grille, lamp_));
+        sGlow += lamp_ * in_ * vec3(1., .95, .84) * (.16 + .3 * step(.5, fract(vAt.x * 14.)) + uNight * 3.);
+      } else if (back > -.5) {
+        float y = vAt.y - ${n(S.tail)}, tall = ${kind === 1 ? '.2' : '.0'} * smoothstep(.72, .74, wide), lamp_ = BAND(y, -.215 - tall * .5, -.095 + tall * .3) * smoothstep(.56, .56 + sharp * 2., wide) * step(-.33, back);
+        c = mix(c, vec3(.34, .012, .01) * (.55 + .7 * step(.4, fract(y * 24.))), lamp_); sRough = mix(sRough, .1, lamp_); sGlow += lamp_ * vec3(.9, .03, .02) * (.05 + uNight * 1.1);
+        c *= 1. - .75 * (1. - smoothstep(.004, .009, abs(y + .235))) * step(wide, .8) * (1. - smoothstep(10., 30., distC)); // the edge of the boot
+      }
+    } else if (part == 2.) { sRough = .06; sMetal = .0; } else if (part == 3.) { c = vec3(.42, .43, .45); sRough = .26; sMetal = .85; }
+    else sRough = .85;
     diffuseColor.rgb = c;`,
   // Varnish and glass mirror the street, more so at a low angle.
   `if (part == 1. || part == 2.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); float fr = part == 2. ? mix(.09, 1., pow(1. - max(dot(vw, normal), 0.), 4.)) : mix(.035, .75, pow(1. - max(dot(vw, normal), 0.), 5.)); sGlow += mirrored(rw, 3.) * fr * (part == 2. ? .9 : .8); }`]);
+}
+
+/** What the things close to your eyes are made of. */
+export const RUBBER = 0, PAINTED = 1, METAL = 3, LEATHER = 6, WEAVE = 7;
+/** Leather, cloth, rubber, metal and lacquer for the handlebars and your hands. */
+export function gear() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1 });
+  return patch(m, 'gear', ['attribute float part; varying float vPart; varying vec3 vAt, vOut;', 'vPart = part; vAt = position; vOut = normal;'], ['varying float vPart; varying vec3 vAt, vOut;', /* glsl */ `
+    float sRough = .5, sMetal = 0., part = floor(vPart + .5); vec3 sGlow = vec3(0.), c = vColor.rgb, w = abs(vOut); vec2 flat_ = w.y > max(w.x, w.z) ? vAt.xz : w.x > w.z ? vAt.zy : vAt.xy; vec2 lump = vec2(0.);
+    if (part == 6.) { vec2 p = flat_ * 900.; float a = vnoise(p), b = vnoise(p * .31); lump = vec2(vnoise(p + vec2(.4, 0.)) - a, vnoise(p + vec2(0., .4)) - a) * 1.1; c *= .72 + .4 * a * b + .28 * vnoise(p * .03); sRough = .52 + .25 * b; }
+    else if (part == 7.) { vec2 p = flat_ * 1900.; vec2 t = sin(p) * .5 + .5; float near_ = 1. - smoothstep(.5, .95, length(vViewPosition)); lump = cos(p) * .22 * near_; c *= .86 + .14 * t.x * t.y * near_ + .1 * vnoise(flat_ * 40.); sRough = .78; }
+    else if (part == 3.) { sRough = .24 + .12 * vnoise(vAt.xz * 60.); sMetal = .92; } else if (part == 1.) { sRough = .28; sMetal = .1; } else { sRough = .72; c *= .85 + .3 * vnoise(flat_ * 1500.); }
+    diffuseColor.rgb = c;`,
+  // Bumps of a surface that has no picture coordinates: along two directions that lie in it.
+  '{ vec3 e = normalize(cross(normal, vec3(.31, .9, .3))); normal = normalize(normal + (e * lump.x + cross(normal, e) * lump.y)); }']);
 }

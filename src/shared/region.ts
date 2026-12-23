@@ -8,7 +8,12 @@ export interface Region {
   /** Share of small houses with a pitched roof. */ gable: number;
   /** 0 where it is too cold for them. */ trees: number;
   conifer: number; palm: number; snowline: number;
+  /** Share of broadleaf trees that have begun to turn yellow. */ fall: number;
   walls: number[]; brick: number; roofs: number[];
+  /** Share of narrow town houses of brick, with steps up to the door. */ rows: number;
+  /** Share of fronts with balconies. */ balconies: number;
+  /** Share of small houses with a porch. */ porch: number;
+  /** Water tanks on the roofs and iron fire escapes, as in New York. */ tanks: boolean;
 }
 
 const list = (s: string) => s.split(' ');
@@ -22,10 +27,13 @@ const MILES = list('us gb lr mm pr vi gu as mp bs bz ag dm gd kn ky lc vc vg ms 
 const LOOK = {
   na: { walls: [0xd9d2c3, 0xb9b4a8, 0x8e979c, 0xc8bda6, 0xe6e1d6, 0x9aa79c, 0x7d8a99, 0xcfc4b8, 0xa8543f, 0x6f7f74], brick: 0.5, roofs: [0x4a4a4d, 0x5b524b, 0x3f4549, 0x6a5a4e] },
   med: { walls: [0xead9b5, 0xe3c48f, 0xf1e6cf, 0xd9a878, 0xe8cdb0, 0xf3ecdd, 0xd8b48a, 0xe0a58a], brick: 0.06, roofs: [0xb5653f, 0xa95a3a, 0xc07a50, 0x9c5a40] },
+  paris: { walls: [0xe6dcc6, 0xdccfb4, 0xeee6d4, 0xd6c9ae, 0xe2d7c0, 0xcfc3aa], brick: 0.05, roofs: [0x69727b, 0x5b646d, 0x77808a] },
   north: { walls: [0xe9e4d8, 0xd8cdb8, 0xc9d0d2, 0xe8d9b0, 0xb9c4c0, 0xf0ece2, 0xd9b9a0], brick: 0.5, roofs: [0x8a4a38, 0x4c4a4c, 0x9b5540, 0x5a5552] },
   asia: { walls: [0xe6e4de, 0xcfcac0, 0xb8b9b8, 0xd9cfc0, 0xefece6, 0xa9a49a, 0xc4bbb0], brick: 0.12, roofs: [0x4d5358, 0x5c5f63, 0x6b5c52, 0x3f4a55] },
   warm: { walls: [0xf0e2c4, 0xe7b98a, 0xd98f6a, 0x9fc0b8, 0xe9d27f, 0xf4efe4, 0xc98a86, 0x8fb0c9], brick: 0.18, roofs: [0xa8603f, 0x8f8a82, 0xb27350, 0x7a7670] },
 };
+
+const BROWNSTONE = [0x6e4a3a, 0x7b5644, 0x8d6e58, 0xb9a88f, 0xd3cab8, 0x5f4034, 0x9a8f80, 0xc4b59c, 0x84604c];
 
 export function regionFor(lat: number, lon: number, code = ''): Region {
   const cc = code.toLowerCase() || (lat > 24 && lat < 60 && lon > -140 && lon < -60 ? 'us' : '');
@@ -33,11 +41,12 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
   const desert = (lat > 14 && lat < 34 && lon > -17 && lon < 75)
     || (lat > 30 && lat < 40 && lon > -120 && lon < -103)
     || (lat < -20 && lat > -31 && lon > -72 && lon < -68);
-  const look = american || cc === 'au' || cc === 'nz' ? LOOK.na
+  const look = cc === 'fr' && lat > 45 ? LOOK.paris : american || cc === 'au' || cc === 'nz' ? LOOK.na
     : MED.includes(cc) ? LOOK.med : NORTH.includes(cc) ? LOOK.north : ASIA.includes(cc) ? LOOK.asia
     : a > 42 ? LOOK.north : LOOK.warm;
+  const york = lat > 40.45 && lat < 41 && lon > -74.35 && lon < -73.6, east = american && lon > -80 && lat > 38 && lat < 46;
   return {
-    cc, ...look,
+    cc, ...look, ...(york ? { walls: BROWNSTONE } : {}),
     left: LEFT.includes(cc),
     mph: MILES.includes(cc),
     yellow: YELLOW.includes(cc),
@@ -45,8 +54,12 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     dry: desert ? 0.85 : clamp((36 - a) / 40, 0, 0.3),
     gable: a > 35 || american || ['jp', 'au', 'nz'].includes(cc) ? 0.88 : 0.35,
     trees: lat > 71.5 || lat < -56 ? 0 : 1,
+    fall: a > 31 && !desert ? (a > 38 ? 0.55 : 0.3) : 0,
     conifer: a > 58 ? 0.75 : a > 44 ? (lon < -115 ? 0.42 : 0.2) : 0.06,
     palm: a < 24 || (a < 35 && (desert || lon < -115)) ? 0.4 : 0,
+    porch: american ? 0.65 : cc === 'au' || cc === 'nz' ? 0.5 : 0,
+    balconies: cc === 'fr' ? 0.85 : look === LOOK.med ? 0.6 : look === LOOK.warm ? 0.4 : look === LOOK.asia ? 0.3 : look === LOOK.north ? 0.12 : 0,
+    tanks: york, rows: york ? 0.82 : east ? 0.5 : look === LOOK.north ? 0.25 : 0.04,
     snowline: a < 25 ? 5000 : a < 48 ? 5000 - (a - 25) * 144 : Math.max(400, 1690 - (a - 48) * 80),
   };
 }

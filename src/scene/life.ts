@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { clamp, hash } from '../shared/geo';
 import type { Road } from '../shared/types';
 import type { World } from '../world';
-import { world as shared } from './materials';
-import { CAR_COLOURS, person } from './models';
-import { carMaterial, carShapes, Many, place, type Props } from './props';
+import { carPaint } from './materials';
+import { CAR_COLOURS } from './models';
+import { cloth, figure, LOOKS } from './people';
+import { fineCar } from './cars';
+import { carMaterial, carShapes, FINE, Many, place, type Props } from './props';
 
 interface Path { road: Road; len: number; s: number[] }
-interface Mover { on: Path | null; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; pitch: number }
+interface Mover { on: Path | null; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; pitch: number; /** How far a person still steps to the side, out of your way. */ aside: number }
 
 const yawTo = (dx: number, dz: number) => Math.atan2(dx, -dz);
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -16,7 +18,7 @@ const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b 
 export class Life {
   readonly group = new THREE.Group();
   private cars: Mover[] = []; private folk: Mover[] = [];
-  private shapes: Many[]; private crowd: THREE.InstancedMesh; private looks: THREE.InstancedBufferAttribute[];
+  private shapes: Many[]; private fine: Many[]; private dress = new Float32Array(0); private crowds: { mesh: THREE.InstancedMesh; looks: THREE.InstancedBufferAttribute[] }[] = [];
   private paths: Path[] = []; private close: Path[] = []; private ends = new Map<number, [Path, number][]>();
   private seen = -1; private wait = 0; private tick = 0; private room = 0;
   honk = 0;
@@ -24,31 +26,24 @@ export class Life {
   constructor(private world: World, private props: Props, cars = 60, folk = 110) {
     const paint = carMaterial();
     this.shapes = carShapes().map((g) => new Many(g, paint, cars, true, true));
-    for (const s of this.shapes) this.group.add(s.mesh);
-    const blank = (i: number): Mover => ({ on: null, s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed: hash(i, 77), pitch: 0 });
+    this.fine = [0, 1, 2].map((k) => new Many(FINE[k] ??= fineCar(k), carPaint(k), 24, true, true));
+    for (const s of [...this.shapes, ...this.fine]) this.group.add(s.mesh);
+    const blank = (i: number): Mover => ({ on: null, s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed: hash(i, 77), pitch: 0, aside: 0 });
     for (let i = 0; i < cars; i++) this.cars.push(blank(i));
     for (let i = 0; i < folk; i++) this.folk.push(blank(i + 500));
 
-    const g = person(), m = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-    this.looks = ['skin', 'top', 'legs', 'hair', 'gait'].map((n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(folk * 3), 3); g.setAttribute(n, a); return a; });
-    m.onBeforeCompile = (s) => {
-      s.uniforms.uTime = shared.time;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; attribute vec2 swing; attribute vec3 skin, top, legs, hair, gait; varying vec3 vLook; uniform float uTime;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vLook = part < .5 ? skin : part < 1.5 ? top : part < 2.5 ? legs : part < 3.5 ? hair : vec3(.05);
-          { float a = sin(uTime * gait.x + gait.y) * .5 * swing.x * gait.z, y = transformed.y - swing.y, z = transformed.z; transformed.y = swing.y + y * cos(a) - z * sin(a); transformed.z = y * sin(a) + z * cos(a);
-            transformed.y += abs(cos(uTime * gait.x + gait.y)) * .03 * gait.z; }`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook;').replace('#include <color_fragment>', 'diffuseColor.rgb = vLook;');
-    };
-    this.crowd = new THREE.InstancedMesh(g, m, folk);
-    this.crowd.frustumCulled = false; this.crowd.castShadow = true;
-    this.group.add(this.crowd);
+    // Two figures share the crowd: every second person is one or the other. Those who are far off get a simpler body.
+    const m = cloth();
+    for (const k of [0, 1, 2, 3]) {
+      const max = Math.ceil(folk / 2), g = (FIGURES[k] ??= figure(k % 2, k < 2 ? 1 : 2.1)).clone(), looks = LOOKS.map((n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); g.setAttribute(n, a); return a; }), mesh = new THREE.InstancedMesh(g, m, max);
+      mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+      this.crowds.push({ mesh, looks });
+      this.group.add(mesh);
+    }
     const c = new THREE.Color(), list = (l: number[], i: number, k: number) => c.set(l[Math.floor(hash(i, k) * l.length)]);
     const SKIN = [0xf0cba8, 0xd9a47c, 0xb57f58, 0x8a5a3c, 0x5f3d2a, 0xe8bd98], TOP = [0xf2b21b, 0x2f4858, 0x7a2e2e, 0x3c5f46, 0x1f2226, 0xd8d4c8, 0x5b6f8f, 0x8f5f7a, 0x9a9384, 0x35524e], LEGS = [0x23262d, 0x36445c, 0x5a5246, 0x1b1c1f, 0x7b7466], HAIR = [0x1a1412, 0x3a2618, 0x6d4a2a, 0x9a9288, 0xb58a52, 0x2a4a5a];
-    for (let i = 0; i < folk; i++) {
-      list(SKIN, i, 1).toArray(this.looks[0].array, i * 3); list(TOP, i, 2).toArray(this.looks[1].array, i * 3);
-      list(LEGS, i, 3).toArray(this.looks[2].array, i * 3); list(HAIR, i, 4).toArray(this.looks[3].array, i * 3);
-    }
+    this.dress = new Float32Array(folk * 12);
+    for (let i = 0; i < folk; i++) [SKIN, TOP, LEGS, HAIR].forEach((l, k) => list(l, i, k + 1).toArray(this.dress, (i * 4 + k) * 3));
   }
 
   private learn() {
@@ -78,7 +73,7 @@ export class Life {
       const p = this.close[Math.floor(Math.random() * this.close.length)], r = p.road;
       if (walks ? r.walk < 0.9 || r.bridge : r.half < 2.4 || (r.rank < 3 && Math.random() < 0.55)) continue;
       const s = Math.random() * p.len, dir = !walks && r.oneway ? 1 : Math.random() < 0.5 ? 1 : -1;
-      const off = walks ? (Math.random() < 0.5 ? 1 : -1) * (r.half + 0.5 + r.walk * (0.35 + Math.random() * 0.45)) : this.lane(r, dir);
+      const off = walks ? (Math.random() < 0.5 ? 1 : -1) * (r.half + 0.5 + r.walk * (0.28 + Math.random() * 0.4)) : this.lane(r, dir);
       const q = this.at(p, s, off), d = Math.hypot(q.x - x, q.z - z);
       if (d < near || d > far) continue;
       Object.assign(m, { on: p, s, dir, off, x: q.x, y: q.y, z: q.z, yaw: yawTo(q.dx * dir, q.dz * dir), v: 0, want: walks ? 1.05 + Math.random() * 0.55 : 7 + r.rank * 1.6 + Math.random() * 2.5 });
@@ -107,6 +102,26 @@ export class Life {
     return true;
   }
 
+  /** Keeps a point out of moving cars and people, as World.push does for whatever stands still. */
+  push(p: { x: number; z: number }, r: number, y: number): number {
+    let hit = 0;
+    for (const c of this.cars) {
+      const dx = p.x - c.x, dz = p.z - c.z;
+      if (!c.on || dx * dx + dz * dz > 12 || Math.abs(c.y - y) > 2) continue;
+      const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw), a = dx * fx + dz * fz, b = -dx * fz + dz * fx, A = 2.3 + r * 0.6 - Math.abs(a), B = 0.92 + r * 0.6 - Math.abs(b);
+      if (A <= 0 || B <= 0) continue;
+      if (B < A) { const k = b < 0 ? -B : B; p.x -= fz * k; p.z += fx * k; } else { const k = a < 0 ? -A : A; p.x += fx * k; p.z += fz * k; }
+      hit = Math.max(hit, Math.min(A, B));
+    }
+    for (const f of this.folk) {
+      const dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz) || 1, k = 0.24 + r * 0.6 - d;
+      if (!f.on || k <= 0 || Math.abs(f.y - y) > 1.2) continue;
+      p.x += (dx / d) * k; p.z += (dz / d) * k;
+      hit = Math.max(hit, k);
+    }
+    return hit;
+  }
+
   update(dt: number, me: { x: number; y: number; z: number; yaw: number; v: number }) {
     if (this.seen !== this.world.version) { this.learn(); this.wait = 0; }
     if ((this.wait -= dt) <= 0) {
@@ -117,7 +132,7 @@ export class Life {
     }
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
-    for (const s of this.shapes) s.n = 0;
+    for (const s of [...this.shapes, ...this.fine]) s.n = 0;
     this.cars.forEach((c, i) => {
       if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if (i < this.room && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
       // Keep a gap to whatever is ahead: other cars, the rider, a red light.
@@ -141,31 +156,41 @@ export class Life {
       c.x += Math.sin(c.yaw) * go; c.z -= Math.cos(c.yaw) * go;
       const y0 = this.world.floor(c.x, c.z, c.y + 0.6).y, y1 = this.world.floor(c.x + fx * 1.5, c.z + fz * 1.5, c.y + 0.9).y;
       c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
-      const k = c.seed < 0.5 ? 0 : c.seed < 0.88 ? 1 : 2, m = this.shapes[k];
-      m.tint(m.add(c.x, c.y + 0.05, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5)), PAINTS[Math.floor(c.seed * 991) % PAINTS.length]);
+      const k = c.seed < 0.45 ? 0 : c.seed < 0.78 ? 1 : 2, m = Math.hypot(c.x - me.x, c.z - me.z) < 45 && !this.fine[k].full ? this.fine[k] : this.shapes[k];
+      m.tint(m.add(c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5)), PAINTS[Math.floor(c.seed * 991) % PAINTS.length]);
     });
-    for (const s of this.shapes) s.done();
+    for (const s of [...this.shapes, ...this.fine]) s.done();
 
-    const mat = this.crowd.instanceMatrix.array as Float32Array, gait = this.looks[4];
-    let n = 0;
+    for (const c of this.crowds) c.mesh.count = 0;
     this.folk.forEach((f, i) => {
       if (!f.on || Math.hypot(f.x - me.x, f.z - me.z) > 135) { f.on = null; if ((this.tick + i) % 7 === 0) this.spawn(f, me.x, me.z, this.tick < 200 ? 8 : 45, 125, true); }
-      if (!f.on) { place(mat, i, 0, -999, 0, 0, 0, 0.001); return; }
-      const near = Math.hypot(f.x - me.x, f.z - me.z) < 2.2;
+      if (!f.on) return;
+      const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), near = away < 1.6 && Math.abs(me.v) < 1.5;
+      // People see you coming and make room.
+      if (away < 4.5 && Math.abs(me.v) > 1.5 && Math.abs(f.aside) < 0.05) {
+        const a = Math.sin(me.yaw), b = -Math.cos(me.yaw), over = -px * b + pz * a;
+        if (px * a + pz * b > 0 && Math.abs(over) < 0.95) { const r = f.on.road, w = r.half + 0.35, e = r.half + r.walk - 0.35, h = this.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -b + h.dx * a) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = Math.sign(f.off) || 1; f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
+      }
+      const move = clamp(f.aside, -2.6 * dt, 2.6 * dt);
+      f.aside -= move; f.off += move;
       f.v = near ? 0 : f.want;
       f.s += f.v * dt * f.dir;
       if (f.s < 1 || f.s > f.on.len - 1) f.dir *= -1;
       const q = this.at(f.on, clamp(f.s, 0, f.on.len), f.off);
-      f.x = q.x; f.z = q.z; f.y = this.world.land(q.x, q.z);
+      f.x = q.x; f.z = q.z;
+      if (away < 60 && this.world.push(f, 0.3)) f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt); // around trees, and out of the walls
+      const y = this.world.land(q.x, q.z) + this.world.rise(q.x, q.z);
+      f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 14);
       f.yaw += turnTo(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir)) * Math.min(1, dt * 6);
-      place(mat, i, f.x, f.y + 0.03, f.z, f.yaw, 0, 0.94 + f.seed * 0.14);
-      gait.setXYZ(i, f.want * 4.6, f.seed * 40, near ? 0 : 1);
-      n = i + 1;
+      const { mesh, looks } = this.crowds[(i % 2) + (away < 22 ? 0 : 2)], at = mesh.count++;
+      place(mesh.instanceMatrix.array as Float32Array, at, f.x, f.y, f.z, f.yaw, 0, 0.93 + f.seed * 0.12);
+      for (let k = 0; k < 4; k++) (looks[k].array as Float32Array).set(this.dress.subarray((i * 4 + k) * 3, (i * 4 + k + 1) * 3), at * 3);
+      looks[4].setXYZ(at, f.want * 4.3, f.seed * 40, near ? 0 : 1);
     });
-    this.crowd.count = Math.max(1, n);
-    this.crowd.instanceMatrix.needsUpdate = true;
-    gait.needsUpdate = true;
+    for (const { mesh, looks } of this.crowds) { mesh.instanceMatrix.needsUpdate = true; mesh.visible = mesh.count > 0; for (const l of looks) l.needsUpdate = true; }
   }
   close_() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
 }
 const PAINTS = CAR_COLOURS.map((c) => new THREE.Color(c));
+/** Shaped once, then kept for every city. */
+const FIGURES: THREE.BufferGeometry[] = [];

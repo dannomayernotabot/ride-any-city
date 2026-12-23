@@ -1,0 +1,64 @@
+import * as THREE from 'three';
+import { BIT, BITS_ACROSS } from '../shared/types';
+import type { World } from '../world';
+
+/** How far off thin bars and larger pieces are still drawn, in metres. */
+const REACH = [430, 150];
+
+/**
+ * Steps, railings, door frames, fire escapes: hundreds of thousands of plain boxes in a tile. They arrive as short records,
+ * and only the blocks around the rider are turned into boxes.
+ */
+export class Trimmings {
+  readonly group = new THREE.Group();
+  private cube = new THREE.BoxGeometry(2, 2, 2);
+  private stuff = new THREE.MeshStandardMaterial({ roughness: 0.74, metalness: 0.05, envMapIntensity: 0.55 });
+  private blocks = new Map<string, THREE.InstancedMesh>();
+  constructor(private world: World) {}
+
+  update(x: number, z: number, high: boolean) {
+    this.group.visible = !high;
+    if (high) return;
+    const far = (cx: number, cz: number, side: number) => Math.hypot(Math.max(cx - x, 0, x - cx - side), Math.max(cz - z, 0, z - cz - side));
+    for (const [id, m] of this.blocks) {
+      const { x: bx, z: bz, side, thin, key } = m.userData;
+      if (this.world.tiles.has(key) && far(bx, bz, side) < REACH[thin] + 40) continue;
+      this.group.remove(m); m.dispose(); this.blocks.delete(id);
+    }
+    let made = 0;
+    for (const [key, { data: d }] of this.world.tiles) {
+      if (d.lod || !d.bits.length) continue;
+      const side = d.size / BITS_ACROSS, n = BITS_ACROSS * BITS_ACROSS;
+      for (let thin = 0; thin < 2; thin++) for (let k = 0; k < n; k++) {
+        const bx = d.x + Math.floor(k / BITS_ACROSS) * side, bz = d.z + (k % BITS_ACROSS) * side, slot = thin * n + k, from = d.bitStarts[slot], to = d.bitStarts[slot + 1], id = `${key}/${slot}`;
+        if (to === from || this.blocks.has(id) || far(bx, bz, side) > REACH[thin]) continue;
+        const m = this.build(d.bits, from, to);
+        m.userData = { x: bx, z: bz, side, thin, key };
+        m.position.set(d.x, 0, d.z);
+        this.blocks.set(id, m);
+        this.group.add(m);
+        if (++made >= 4) return; // the rest follows in the next frames
+      }
+    }
+  }
+  private build(a: Float32Array, from: number, to: number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(this.cube, this.stuff, to - from), m = mesh.instanceMatrix.array as Float32Array, tint = new Float32Array((to - from) * 3), c = new THREE.Color(), box = new THREE.Box3(), p = new THREE.Vector3();
+    for (let i = from, o = 0, q = 0; i < to; i++, o += 16, q += 3) {
+      const [ax, ay, az, bx, by, bz, w, h, rgb] = a.subarray(i * BIT, i * BIT + BIT), dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1, flat = Math.hypot(dx, dz);
+      // Across the bar and level; then up from both.
+      const sx = flat > 0.02 * l ? dz / flat : 1, sz = flat > 0.02 * l ? -dx / flat : 0, ux = (dy * sz) / l, uy = (dz * sx - dx * sz) / l, uz = (-dy * sx) / l;
+      m[o] = sx * w; m[o + 2] = sz * w;
+      m[o + 4] = ux * h; m[o + 5] = uy * h; m[o + 6] = uz * h;
+      m[o + 8] = dx / 2; m[o + 9] = dy / 2; m[o + 10] = dz / 2;
+      m[o + 12] = (ax + bx) / 2; m[o + 13] = (ay + by) / 2; m[o + 14] = (az + bz) / 2; m[o + 15] = 1;
+      c.set(rgb).toArray(tint, q);
+      box.expandByPoint(p.set(ax, ay, az)).expandByPoint(p.set(bx, by, bz));
+    }
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3);
+    mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    mesh.boundingSphere.radius += 1.5;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  }
+  close() { this.group.removeFromParent(); for (const m of this.blocks.values()) m.dispose(); this.blocks.clear(); this.cube.dispose(); this.stuff.dispose(); }
+}

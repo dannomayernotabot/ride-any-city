@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { originAt, tileAt, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { WET, type Answer, type Ask, type HorizonData, type Layer, type Mesh, type Road, type TileData } from './shared/types';
+import { RISE, WET, type Answer, type Ask, type HorizonData, type Layer, type Mesh, type Road, type TileData } from './shared/types';
 import { front, surface, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
 import { Names } from './worker/streets';
@@ -23,7 +23,7 @@ export class Cells {
 }
 const NONE: number[] = [];
 
-export interface Loaded { data: TileData; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; names: Names }
+export interface Loaded { data: TileData; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names }
 
 interface Job { by?: Worker; ask: Record<string, unknown>; far: () => number; ok: (v: unknown) => void; no: (e: Error) => void }
 
@@ -159,14 +159,19 @@ export class World {
       group.add(mesh);
     }
     d.meshes = {};
-    const walls = new Cells(24), decks = new Cells(24), deckSegs: Loaded['deckSegs'] = [], s = d.solid;
+    const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
+    for (let i = 0; i < d.posts.length; i += 4) posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
+    if (!d.lod) for (const road of d.roads) if (!road.bridge && road.rank > 1) for (let i = 0; i + 5 < road.pts.length; i += 3) {
+      lanes.add(laneSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + road.walk);
+      laneSegs.push({ road, i });
+    }
     for (let i = 0; i < s.length; i += 4) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 2);
     for (const road of d.roads) if (road.bridge) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);
       deckSegs.push({ road, i });
     }
     this.group.add(group);
-    this.tiles.set(d.key, { data: d, group, walls, decks, deckSegs, names: new Names(d.streets) });
+    this.tiles.set(d.key, { data: d, group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets) });
     this.version++;
   }
   private drop(t: Loaded) {
@@ -196,9 +201,19 @@ export class World {
     const d = t.data, c = d.size / d.cells;
     return gridHeight(d.heights, d.cells, (x - d.x) / c, (z - d.z) / c);
   }
-  /** The highest thing you can stand on that is not above your head: the ground or a bridge. */
-  floor(x: number, z: number, y: number): { y: number; deck: boolean } {
-    let best = this.land(x, z), deck = false;
+  /** How far the surface lies above the bare ground here: pavements are a step higher than the roadway. */
+  rise(x: number, z: number): number {
+    let up = 0;
+    for (const t of this.around(x, z, 12)) for (const id of t.lanes.get(x, z)) {
+      const { road, i } = t.laneSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p[i] + dx * k - x, p[i + 2] + dz * k - z);
+      if (d < road.half) return RISE.road;
+      if (d < road.half + road.walk) up = RISE.walk;
+    }
+    return up;
+  }
+  /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
+  floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number } {
+    let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false;
     for (const t of this.around(x, z, 1)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
       const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l;
@@ -206,9 +221,9 @@ export class World {
       const q = Math.min(1, Math.max(0, k));
       if (Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z) > road.half + 0.2) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
-      if (h > best && h < y + 1.3) { best = h; deck = true; }
+      if (h > best && h < y + 1.3) { best = h; deck = true; rise = 0; }
     }
-    return { y: best, deck };
+    return { y: best, deck, rise };
   }
   wet(x: number, z: number): boolean {
     const t = this.tile(x, z);
@@ -216,11 +231,15 @@ export class World {
     const d = t.data, i = Math.floor(((x - d.x) / d.size) * WET), j = Math.floor(((z - d.z) / d.size) * WET);
     return d.wet[j * WET + i] === 1;
   }
-  /** Moves a point out of the walls it touches. Returns how hard it touched. */
-  push(p: { x: number; z: number }, r: number): number {
+  /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
+  push(p: { x: number; z: number }, r: number, clear = 0): number {
     let hit = 0;
     for (let go = 0; go < 3; go++) {
       let deep = 0, nx = 0, nz = 0;
+      for (const t of this.around(p.x, p.z, 60)) for (const i of t.posts.get(p.x, p.z)) {
+        const a = t.data.posts, ex = p.x - a[i], ez = p.z - a[i + 1], d = Math.hypot(ex, ez), far = r * 0.75 + a[i + 2];
+        if (far - d > deep && clear < a[i + 3] - 0.12) { deep = far - d; nx = d ? ex / d : 1; nz = d ? ez / d : 0; }
+      }
       for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
         const s = t.data.solid, dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], l = dx * dx + dz * dz || 1;
         const k = Math.min(1, Math.max(0, ((p.x - s[i]) * dx + (p.z - s[i + 1]) * dz) / l)), ex = p.x - s[i] - dx * k, ez = p.z - s[i + 1] - dz * k, d = Math.hypot(ex, ez);
@@ -239,6 +258,47 @@ export class World {
     for (const t of this.around(x, z, 900)) roads.push(...t.data.roads);
     return pickStart(roads, x, z, this.region.left, heading);
   }
+  /** A spot on a street with a clear view of what stands at (x, z), and the way to look. ideal: how far off it looks best. */
+  view(x: number, z: number, ideal: number): (Start & { look: number }) | null {
+    let best = Infinity, out: (Start & { look: number }) | null = null;
+    for (const t of this.around(x, z, 330)) for (const r of t.data.roads) {
+      if (r.rank < 2 || r.rank > 5 || r.bridge) continue;
+      const p = r.pts;
+      for (let i = 0; i + 5 < p.length; i += 3) {
+        const dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = Math.hypot(dx, dz), n = Math.ceil(l / 12);
+        if (l < 4) continue;
+        for (let k = 0; k < n; k++) {
+          const px = p[i] + (dx * (k + 0.5)) / n, pz = p[i + 2] + (dz * (k + 0.5)) / n, ex = x - px, ez = z - pz, d = Math.hypot(ex, ez);
+          if (d < 24 || d > 330) continue;
+          const ahead = (ex * dx + ez * dz) / (d * l), back = ahead < 0, wrong = back && !!r.oneway;
+          let score = (d < ideal ? (ideal - d) * 1.5 : (d - ideal) * 0.5) + (1 - Math.abs(ahead)) * 50 + (wrong ? 60 : 0);
+          if (score >= best) continue;
+          score += this.between(px, pz, x, z, Math.min(70, d * 0.45)) * 60;
+          if (score >= best) continue;
+          best = score;
+          const yaw = Math.atan2(dx, -dz) + (back && !wrong ? Math.PI : 0), off = r.oneway ? 0 : Math.max(0, Math.min(r.half * 0.42, r.half - 3.6)) * (this.region.left ? -1 : 1);
+          out = { x: px + Math.cos(yaw) * off, z: pz + Math.sin(yaw) * off, yaw, look: Math.atan2(ex, -ez) };
+        }
+      }
+    }
+    return out;
+  }
+  /** How many walls of houses stand between two points, apart from those close to the second one. */
+  private between(ax: number, az: number, bx: number, bz: number, free: number): number {
+    const d = Math.hypot(bx - ax, bz - az), end = 1 - free / d, ex = ax + (bx - ax) * end, ez = az + (bz - az) * end, seen = new Set<string>();
+    const side = (px: number, pz: number, qx: number, qz: number, x: number, z: number) => (qx - px) * (z - pz) - (qz - pz) * (x - px) > 0;
+    let n = 0;
+    for (let s = 0; s <= d * end; s += 8) {
+      const x = ax + ((bx - ax) * s) / d, z = az + ((bz - az) * s) / d;
+      for (const t of this.around(x, z, 60)) for (const i of t.walls.get(x, z)) {
+        const id = `${t.data.key}:${i}`, w = t.data.solid;
+        if (i >= t.data.firm || seen.has(id)) continue;
+        seen.add(id);
+        if (side(ax, az, ex, ez, w[i], w[i + 1]) !== side(ax, az, ex, ez, w[i + 2], w[i + 3]) && side(w[i], w[i + 1], w[i + 2], w[i + 3], ax, az) !== side(w[i], w[i + 1], w[i + 2], w[i + 3], ex, ez)) n++;
+      }
+    }
+    return n;
+  }
   /** Half the side of the square around the rider that is completely there, as x0, z0, x1, z1. */
   solidSquare(): [number, number, number, number] | null {
     const [cx, cy] = this.center, whole = (r: number) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.tiles.has(`${cx + i}/${cy + j}`)) return false; return true; };
@@ -253,6 +313,7 @@ export class World {
 /** The distant land lies a little low, so that it never pokes through the streets, and curves away with the earth. */
 export const sunk = (far: number) => -6 - (far * far) / (2 * 7.4e6);
 
+const NOTHING = new Float32Array();
 function geometry(m: Mesh): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
@@ -262,5 +323,7 @@ function geometry(m: Mesh): THREE.BufferGeometry {
   if (m.info) g.setAttribute('info', new THREE.BufferAttribute(m.info, 4));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   g.computeBoundingSphere();
+  // Once the graphics card has its copy, this one would only fill the memory.
+  for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
   return g;
 }

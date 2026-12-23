@@ -66,26 +66,3 @@ export function signalLights(): THREE.BufferGeometry {
 }
 /** Where the two heads of a signal hang: over the street and on the post. */
 const HEADS = [[2.4, 5.6], [-0.3, 3.1]];
-
-/** People: 0 skin, 1 top, 2 trousers, 3 hair, 4 shoes. swing says how much a point moves with the steps. */
-export function person(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, part: number, swing: number, from = 0) => {
-    const o = dye(g, 0xffffff, { name: 'part', value: part }), n = o.attributes.position.count, s = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { s[i * 2] = swing; s[i * 2 + 1] = from; }
-    o.setAttribute('swing', new THREE.BufferAttribute(s, 2));
-    parts.push(o);
-  };
-  for (const s of [-1, 1]) {
-    add(bar([0.095 * s, 0.93, 0], [0.09 * s, 0.09, 0], 0.095, 0.06, 7), 2, s, 0.93);
-    add(box(0.1, 0.09, 0.27, 0.09 * s, 0.045, -0.05), 4, s, 0.93);
-    add(bar([0.21 * s, 1.42, 0], [0.27 * s, 0.98, -0.03], 0.062, 0.046, 6), 1, -s * 0.8, 1.42);
-    add(new THREE.SphereGeometry(0.052, 6, 5).translate(0.275 * s, 0.93, -0.03), 0, -s * 0.8, 1.42);
-  }
-  add(new THREE.CapsuleGeometry(0.17, 0.42, 3, 9).scale(1.12, 1, 0.72).translate(0, 1.18, 0), 1, 0);
-  add(rod(0.055, 0.05, 0.12, 0, 1.46, 0, 6), 0, 0);
-  add(new THREE.SphereGeometry(0.108, 9, 8).scale(0.92, 1.18, 1).translate(0, 1.66, 0), 0, 0);
-  add(new THREE.SphereGeometry(0.118, 9, 6, 0, Math.PI * 2, 0, 1.75).scale(0.95, 1.12, 1.05).translate(0, 1.69, 0.018), 3, 0);
-  return join(parts);
-}
-
