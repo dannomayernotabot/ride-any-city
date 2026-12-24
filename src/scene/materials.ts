@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cover, PLOTS } from './cover';
+import { cover } from './cover';
 import { mats } from './textures';
 
 // Every surface is a scanned material (scene/textures.ts) that a shader tints, wears down and varies from place to place.
@@ -38,7 +38,7 @@ float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<4;i++){ s += a*vnoise(p);
 `;
 
 const SKIN = /* glsl */ `
-uniform sampler2DArray uMatC, uMatN; uniform vec3 uMean[15]; uniform vec3 uSun, uSunColour, uTop, uLow; uniform float uOld, uFall; uniform sampler2DArray uPlots; uniform vec4 uPlot[${PLOTS}];
+uniform sampler2DArray uMatC, uMatN; uniform vec3 uMean[15]; uniform vec3 uSun, uSunColour, uTop, uLow; uniform float uOld, uFall;
 /** One material at a point: its colour as it is, its colour compared with its mean, its slope and its roughness. */
 struct Skin { vec3 raw; vec3 rel; vec2 n; float r; };
 Skin skinOf(int l, vec2 m, float size) {
@@ -98,176 +98,8 @@ export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [strin
   return m;
 }
 
-/** Fallen leaves, blown together in heaps. */
-const LEAVES = /* glsl */ `
-vec4 fallen(vec2 at, float more) {
-  float heap = smoothstep(.52, .85, vnoise(at * .31 + 3.) * .65 + vnoise(at * 1.9 + 8.) * .35), many = (.012 + .3 * heap + more) * uFall; vec4 o = vec4(0.);
-  for (int l = 0; l < 2; l++) {
-    vec2 p = (l == 0 ? at : at.yx * vec2(1.04, .97) + 5.3) * 5.2, i = floor(p); float r = h21(i + float(l) * 37.); if (r > many) continue;
-    float a = h21(i + 7.) * 6.283, s = sin(a), k = cos(a), size = .26 + .16 * h21(i + 21.); vec2 q = fract(p) - .5 - (vec2(h21(i + 3.), h21(i + 5.)) - .5) * .3; q = vec2(q.x * k + q.y * s, q.y * k - q.x * s) / size;
-    float edge = abs(q.y) - .5 * (1. - q.x * q.x) * (1. - .25 * q.x); if (edge > 0. || abs(q.x) > 1.) continue;
-    float h = h21(i + 11.); vec3 c = h < .5 ? vec3(.52, .33, .05) : h < .75 ? vec3(.36, .15, .035) : vec3(.42, .36, .07); c *= .7 + .5 * h21(i + 13.) - .3 * smoothstep(.08, .0, abs(q.y)) + .25 * q.y; o = vec4(c, 1.);
-  }
-  return o;
-}`;
-const PLOT = /* glsl */ `
-/** How surely the ground is paved here and how light it is, from the aerial photo. x is -1 where nothing is known. z is above 0 where there is no photo: then x is a guess, and y says whether the quarter is an old one. */
-vec3 photo_(vec2 at, float layer, vec2 dx, vec2 dy) {
-  if (layer < .5) return vec3(-1.);
-  int i = int(layer - .5); vec2 u = (at - uPlot[i].xy) * uPlot[i].z; if (any(lessThan(u, vec2(-1e-3))) || any(greaterThan(u, vec2(1.001)))) return vec3(-1.);
-  return vec3(textureGrad(uPlots, vec3(u, float(i)), dx * uPlot[i].z, dy * uPlot[i].z).rg, uPlot[i].w);
-}`;
-const STONES = /* glsl */ `
-/** Stones laid in rows: how light the place is (x) and which way it leans (yz). one: length and width of a stone. dx and dy: how far p moves to the next pixel.
- * Joints this fine would flicker, so every pixel takes four looks along its longer side, and what is smaller than that turns into the mean. */
-vec3 rows_(vec2 p, vec2 one, float bond, vec2 dx, vec2 dy) {
-  vec2 far_ = dot(dx, dx) > dot(dy, dy) ? dx : dy, thin = dot(dx, dx) > dot(dy, dy) ? dy : dx, wide = (abs(far_) * .3 + abs(thin)) / one, seen = 1. - smoothstep(vec2(.22), vec2(.75), wide); vec3 sum = vec3(0.);
-  for (int k = 0; k < 4; k++) {
-    vec2 q = (p + far_ * (float(k) - 1.5) * .25) / one; float row = floor(q.y); q.x += row * bond + .3 * h21(vec2(row, 3.)); vec2 i = floor(q), f = fract(q) - .5, e = (.5 - abs(f)) * one, gap = 1. - smoothstep(vec2(.003), vec2(.011) + wide * one * .6, e);
-    sum += vec3((1. - .62 * max(gap.x * seen.x, gap.y * seen.y)) * (1. + (h21(i + 11.) - .5) * .44 * min(seen.x, seen.y)), sign(f) * smoothstep(vec2(.22), vec2(.5), abs(f)) * seen);
-  }
-  sum *= .25; sum.x *= 1. - .16 * (1. - min(seen.x, seen.y)); return sum;
-}
-/** Setts across the street, or in arcs as on old squares; and bricks where the colour is that of bricks. */
-vec3 setts_(vec2 p, bool arcs, vec3 c, vec2 dx, vec2 dy) {
-  if (c.r > c.g * 1.5) return rows_(p.yx, vec2(.21, .1), .5, dx.yx, dy.yx);
-  if (!arcs) return rows_(p.yx, vec2(.19, .145), .5, dx.yx, dy.yx);
-  float x = (fract(p.x / 1.36) - .5) * 1.36, up = .9 * (1. - sqrt(max(.05, 1. - x * x))); return rows_(vec2(x + floor(p.x / 1.36) * 7.7, p.y - up * 1.25), vec2(.1), .5, dx, dy);
-}`;
-const SURFACE = /* glsl */ `
-  float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.);
-  float kind = floor(vTint.a * 255. / 16. + .5), dist = length(vViewPosition);
-  vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
-  float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(normalize(vNormal * mat3(viewMatrix)).y), .5);
-  vec2 pp = fwidth(vGrid), atX = dFdx(at), atY = dFdy(at); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
-  if (kind > 14.5 && kind < 15.5) { // a rail in the street: worn steel with a groove beside it, sealed with tar. Far away the three are one dark line
-    float o = abs(vGrid.y) - .72, near_ = 1. - smoothstep(.012, .05, pp.y), e = .004 + pp.y * .5, steel = 1. - smoothstep(.026 - e, .026 + e, abs(o)), groove = smoothstep(-.062 - e, -.062 + e, o) * (1. - step(-.024, o));
-    c = mix(vec3(.075), mix(mix(vec3(.05, .05, .049), vec3(.008), groove), vec3(.3, .3, .31) * (.8 + .4 * vnoise(vec2(vGrid.x * .7, 2.))), steel), near_); sMetal = .85 * steel * near_; sRough = mix(.85, mix(.36, .24, uWet), steel * near_);
-  } else if (kind > 12.5 && kind < 15.5) { // setts and bricks
-    vec3 t = setts_(kind > 13.5 ? at : vGrid, kind > 13.5, c, kind > 13.5 ? atX : dFdx(vGrid), kind > 13.5 ? atY : dFdy(vGrid)); if (close_) s = skinFree(3, at, 1.7);
-    c *= mix(vec3(1.), s.rel, .55) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)); slope = t.yz * .55 + s.n * .4; sRough = mix(.8 - .16 * smoothstep(.9, 1.15, t.x), .3, uWet); c *= mix(1., .55, uWet);
-  } else if (kind > 11.5 && kind < 12.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
-    vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
-    if (uOld > .5) { float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1); vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46); c *= .8 + .34 * h21(vec2(one, row)); c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y))); }
-    else c *= 1. - .3 * fine * (1. - smoothstep(.01, .03, (.5 - abs(fract(b.x / 6.) - .5)) * 6.));
-    c *= mix(vec3(1.), s.rel, .8) * (.72 + .4 * vnoise(b * vec2(1.7, .3)) + .1 * vnoise(b * 6.)); sRough = mix(.9, .5, uWet); c *= mix(1., .7, uWet);
-  } else if (kind > 9.5) { // kerbstones of granite, one after the other
-    float one = floor(vGrid.x / 1.15), j = (.5 - abs(fract(vGrid.x / 1.15) - .5)) * 1.15; if (close_) s = skinFree(3, upright > .5 ? vec2(vGrid.x, vSpot.y) : at, 1.7);
-    c *= mix(vec3(1.), s.rel, .85) * (.78 + .3 * h21(vec2(one, 4.))) * (1. - .6 * fine * (1. - smoothstep(.004, .012, j))); if (upright > .5) c *= .6 + .4 * smoothstep(.0, .14, vGrid.y); c *= 1. - .3 * fine * smoothstep(.6, .9, vnoise(at * 7.));
-    slope = s.n * .8; sRough = mix(.85, .4, uWet); c *= mix(1., .62, uWet);
-  } else if (kind < .5) { // asphalt: worn in the wheel tracks, patched, cracked and stained
-    if (close_) {
-      s = skinFree(0, at, 2.6); float old = smoothstep(.5, .66, vnoise(at * .07 + 31.));
-      if (old > .01) { Skin q = skinFree(1, at, 3.4); s.rel = mix(s.rel, q.rel, old); s.n = mix(s.n, q.n, old); s.r = mix(s.r, q.r, old); }
-    }
-    c *= mix(vec3(1.), pow(s.rel, vec3(1.35)), .95) * (.8 + .32 * big + .1 * vnoise(at * .6)) * vec3(1.05, 1., .93);
-    vec2 slab = vec2(floor(vGrid.x / 7.), floor(vGrid.y / 2.6)); float mend = step(.93, h21(slab)); vec2 e = min(fract(vGrid / vec2(7., 2.6)), 1. - fract(vGrid / vec2(7., 2.6))) * vec2(7., 2.6);
-    c *= 1. - mend * (.2 + .35 * fine * (1. - smoothstep(.015, .04, min(e.x, e.y))));
-    float track = abs(fract(vGrid.y / 3.4) - .5); c *= 1. - .09 * smoothstep(.12, .2, track) * (1. - smoothstep(.28, .36, track));
-    float oil = smoothstep(.735, .8, vnoise(at * .55 + 5.)) * smoothstep(.45, .7, vnoise(at * 2.3)); c *= 1. - .5 * oil;
-    slope = s.n * .9; sRough = mix(clamp(s.r + .12, .6, 1.), .55, oil * .6);
-    float pool = smoothstep(.52, .64, vnoise(at * .23 + 40.) * .75 + vnoise(at * 1.1) * .25) * uWet; // rain gathers in the low spots
-    sRough = mix(sRough, mix(.38, .035, pool), uWet); slope *= 1. - .95 * pool; c *= mix(1., mix(.55, .3, pool), uWet);
-    if (pool > .3 && uWet > .9) { vec2 d = fract(at * 3.) - .5; float o = h21(floor(at * 3.)), t = fract(uTime * 1.3 + o * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine; }
-  } else if (kind < 1.5) { // pavement: poured concrete in big squares, or slabs
-    if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.84 + .3 * big); }
-    else {
-      if (close_) s = skinFree(3, at, 2.2);
-      vec2 g = (.5 - abs(fract(vGrid / 1.5) - .5)) * 1.5; float d = min(g.x, g.y), one = h21(floor(vGrid / 1.5)), seen = 1. - smoothstep(12., 45., dist);
-      c *= mix(vec3(1.), s.rel, .3) * (.9 + .07 * one + .1 * big); c *= 1. - .55 * seen * (1. - smoothstep(.006, .014 + pp.x, d)) - .1 * seen * (1. - smoothstep(.01, .1, d));
-      s.n *= .28; s.n += (g.x < g.y ? vec2(sign(fract(vGrid.x / 1.5) - .5), 0.) : vec2(0., sign(fract(vGrid.y / 1.5) - .5))) * .35 * seen * (1. - smoothstep(.01, .03, d));
-      float gum = smoothstep(.86, .9, vnoise(at * 9.) * .8 + .2 * vnoise(at * 31.)); c *= 1. - .16 * gum * fine;
-    }
-    slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); sRough = mix(sRough, .42, uWet); c *= mix(1., .62, uWet);
-  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).z > .5) { // open ground as far as it can be guessed: old stones, slabs, worn concrete or lawn
-    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine); vec3 grass = c;
-    if (pv < .99) {
-      if (close_) s = skinFree(9, at, 2.3);
-      grass *= mix(vec3(1.), vec3(grey(s.rel)) * mix(vec3(1.), s.rel / max(grey(s.rel), .05), .45), .95) * (.62 + .55 * fbm(at * .55) + .22 * big); grass = mix(grass, grass * vec3(1.25, 1.1, .6), smoothstep(.55, .8, vnoise(at * .06 + 9.)) * .5); slope = s.n * 1.1; sRough = 1.;
-    }
-    if (pv > .01) {
-      vec3 hard; vec2 n; float r = .86;
-      if (cv.y > .5) { vec3 t = setts_(at, true, uStone, atX, atY); if (close_) s = skinFree(3, at, 1.7); hard = uStone * mix(vec3(1.), s.rel, .55) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)); n = t.yz * .55 + s.n * .4; r = .75; }
-      else if (cv.z > 1.5) { if (close_) s = skinOf(2, at, 2.4); hard = vec3(.31, .298, .272) * s.rel * (.72 + .3 * big + .26 * fbm(at * .33)); n = s.n * .8; }
-      else { if (close_) s = skinFree(3, at, 3.); vec2 g = (.5 - abs(fract(at / 3.2) - .5)) * 3.2; hard = vec3(.3, .29, .265) * mix(vec3(1.), s.rel, .7) * (.72 + .5 * fbm(at * .5)) * (1. - .4 * fine * (1. - smoothstep(.01, .03, min(g.x, g.y)))); n = s.n * .7; }
-      c = mix(grass, hard * mix(1., .62, uWet), pv); slope = mix(slope, n, pv); sRough = mix(sRough, mix(r, .42, uWet), pv);
-    } else c = grass;
-    c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5)));
-  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).x > -.5) { // open ground as the aerial photo has it: asphalt, concrete, lawn or dry grass
-    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine), tar = 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06); vec3 grass = c;
-    if (pv < .99) {
-      if (close_) s = skinFree(9, at, 2.3); float a = fbm(at * .55), dry = smoothstep(.45, .95, cv.y);
-      grass = mix(vec3(.15, .235, .06), vec3(.33, .27, .13), dry) * mix(vec3(1.), vec3(grey(s.rel)) * mix(vec3(1.), s.rel / max(grey(s.rel), .05), .45), .95) * (.62 + .55 * a + .22 * big); slope = s.n * 1.1; sRough = 1.;
-    }
-    if (pv > .01) {
-      Skin q = s; if (close_) { if (tar > .5) q = skinFree(0, at, 2.6); else q = skinFree(3, at, 3.); } vec2 g = (.5 - abs(fract(at / 4.5) - .5)) * 4.5; float joint = (1. - smoothstep(.01, .03, min(g.x, g.y))) * fine * (1. - tar);
-      float oil = smoothstep(.735, .8, vnoise(at * .55 + 5.)) * smoothstep(.45, .7, vnoise(at * 2.3)) * tar, seam = smoothstep(.49, .505, vnoise(at * .35 + 60.)) * (1. - smoothstep(.505, .52, vnoise(at * .35 + 60.))) * fine * tar;
-      vec3 hard = mix(vec3(.3, .29, .27) * clamp(cv.y * 1.25, .8, 1.3), vec3(.1, .099, .096) * clamp(cv.y * 2., .7, 1.35), tar) * mix(vec3(1.), pow(q.rel, vec3(1.25)), .85) * (.78 + .36 * fbm(at * .4)) * (1. - .4 * joint) * (1. - .45 * oil) * (1. - .3 * seam);
-      c = mix(grass, hard * mix(1., .62, uWet), pv); slope = mix(slope, q.n * .85, pv); sRough = mix(sRough, mix(.92, .45, uWet) - .3 * oil, pv);
-    } else c = grass;
-    c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5)));
-  } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .2 > .5) { // the same from far away
-    if (close_) s = skinFree(3, at, 3.); vec2 g = (.5 - abs(fract(at / 3.2) - .5)) * 3.2; float joint = (1. - smoothstep(.01, .03, min(g.x, g.y))) * fine;
-    c = mix(vec3(.29, .28, .26), vec3(.35, .337, .305), uOld) * mix(vec3(1.), s.rel, .7) * (.72 + .5 * fbm(at * .5)) * (1. - .4 * joint); slope = s.n * .7; sRough = mix(.92, .42, uWet); c *= mix(1., .65, uWet);
-  } else if (kind < 2.5 || kind > 8.5) { // grass
-    float a = fbm(at * .55); if (close_) s = skinFree(9, at, 2.3);
-    c *= mix(vec3(1.), vec3(grey(s.rel)) * mix(vec3(1.), s.rel / max(grey(s.rel), .05), .45), .95) * (.62 + .55 * a + .22 * big); c = mix(c, c * vec3(1.25, 1.1, .6), smoothstep(.55, .8, vnoise(at * .06 + 9.)) * .5);
-    slope = s.n * 1.1; sRough = 1.;
-  } else if (kind < 3.5 || kind > 7.5) { // earth and sand
-    if (close_) s = skinFree(10, at, 2.4); c *= mix(vec3(1.), s.rel, kind > 7.5 ? .3 : .85) * (.8 + .4 * fbm(at * 1.3)); slope = s.n * (kind > 7.5 ? .35 : .9); sRough = 1.;
-  } else if (kind < 4.5) { // paint, worn off where the asphalt stands up
-    if (close_) s = skinFree(0, at, 2.6);
-    float worn = smoothstep(.6, .82, vnoise(at * 5.) * .5 + vnoise(at * 1.1) * .45 + (grey(s.rel) - 1.) * .25); c = mix(c * (.8 + .2 * grey(s.rel)), vec3(.1), worn * .65); slope = s.n * .5; sRough = mix(.62, .3, uWet);
-  } else if (kind < 5.5) { // flat roofs
-    if (close_) s = skinFree(3, vGrid, 3.); c *= mix(vec3(1.), s.rel, .6) * (.78 + .36 * fbm(at * .4)); slope = s.n * .6;
-  } else if (kind < 6.5) { // pitched roofs: clay, slate-grey tiles or shingles
-    float red = step(c.g * 1.7, c.r), k = uOld * (1. + red);
-    if (close_) s = skinOf(k > 1.5 ? 12 : k > .5 ? 11 : 14, vGrid, k > 1.5 ? 2.6 : 2.2);
-    c = mix(c * grey(s.rel), c * s.rel, k > .5 ? .55 : .1) * (.82 + .32 * big); slope = s.n; sRough = mix(.86, .4, uWet); c *= mix(1., .7, uWet);
-  } else { // plain: kerbs, concrete, bridges
-    if (close_) s = skinFree(3, upright > .5 ? vec2(vGrid.x, vSpot.y) : at, 2.4); c *= mix(vec3(1.), s.rel, .75) * (.84 + .28 * vnoise(at * .5)); slope = s.n * .8; sRough = mix(.9, .45, uWet); c *= mix(1., .68, uWet);
-  }
-  // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
-  float flat_ = abs(normalize(vNormal * mat3(viewMatrix)).y), soil = float(kind > 8.5 && kind < 9.5 || kind > 1.5 && kind < 3.5), wild = kind > 15.5 ? 1. : soil * smoothstep(.83, .7, flat_ + (vnoise(at * .06) - .5) * .12), town_ = kind > 8.5 && kind < 9.5 ? smoothstep(.35, .6, vGrid.x) * smoothstep(.95, .92, flat_) : 0.;
-  if (wild + town_ > .01) {
-    vec3 n = normalize(vNormal * mat3(viewMatrix)); vec2 b = vec2(abs(n.x) > abs(n.z) ? at.y : at.x, vSpot.y), out_ = normalize(n.xz + 1e-4); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skinOf(3, b, 5.);
-    if (wild > .01) {
-      float layer = vnoise(vec2(b.x * .012, b.y * .16 + vnoise(b * .02) * 2.)), thin = vnoise(vec2(b.x * .05, b.y * .9)), wetted = smoothstep(.5, .85, vnoise(vec2(b.x * .4, b.y * .02)) * .65 + vnoise(vec2(b.x * 1.3, b.y * .05 + 7.)) * .35), moss = smoothstep(.55, .75, vnoise(at * .11 + 50.)) * smoothstep(.6, .8, flat_);
-      vec3 r = mix(vec3(.2, .175, .15), vec3(.4, .355, .3), layer * .7 + .3 * fbm(b * .13)) * (.8 + .35 * thin) * mix(vec3(1.), q.rel, .7) * (1. - .5 * wetted * smoothstep(.95, .7, flat_));
-      c = mix(c, mix(r, vec3(.1, .13, .045), moss * .8), wild); slope = mix(slope, out_ * (thin - .45) * 1.1 + q.n * .8, wild); sRough = mix(sRough, .9, wild);
-    }
-    if (town_ > .01) {
-      float up = (b.y + vnoise(at * .02) * 5.) / 3.4, i = floor(up), f = fract(up), high = mix(.5, .88, smoothstep(.92, .6, flat_)), e = fwidth(up), wall_ = smoothstep(0., .02 + e, f) * (1. - smoothstep(high - e, high + .01, f)), seen = 1. - smoothstep(.25, .7, e);
-      float row = floor(f * 9.), x = b.x / .8 + .5 * mod(row, 2.) + h21(vec2(row, i)) * .4; vec2 j = vec2(.5 - abs(fract(x) - .5), .5 - abs(fract(f * 9.) - .5)) * vec2(.8, .38);
-      vec3 stone = mix(vec3(.23, .215, .19), vec3(.36, .335, .3), h21(vec2(floor(x), row + i * 9.))) * mix(vec3(1.), q.rel, .7) * (1. - .5 * fine * (1. - smoothstep(.008, .03, min(j.x, j.y)))) * (.72 + .28 * smoothstep(0., .5, f)) * (1. - .3 * smoothstep(.55, .8, vnoise(vec2(b.x * .7, b.y * .1))));
-      vec3 bush = mix(vec3(.045, .07, .022), vec3(.13, .19, .06), vnoise(at * 1.4) * .6 + vnoise(at * 5.) * .4); float lip = seen * smoothstep(high - .05, high - .03, f) * wall_;
-      vec3 t = mix(bush, mix(stone, vec3(.4, .38, .34), lip), mix(high, wall_, seen)); c = mix(c, t, town_); slope = mix(slope, mix(-out_ * .5, out_ * .9, wall_) * seen, town_); sRough = mix(sRough, .92, town_);
-    }
-  }
-  if (upright < .5 && wild + town_ < .3 && dist < 45. && (kind < 1.5 || kind > 8.5 || kind > 2.5 && kind < 3.5)) { vec4 l = fallen(at, kind > 2.5 && kind < 3.5 ? .16 : 0.); l.a *= 1. - smoothstep(25., 45., dist); c = mix(c, l.rgb, l.a); sRough = mix(sRough, mix(.75, .35, uWet), l.a); }
-  slope *= 1. - smoothstep(60., 170., dist);
-  diffuseColor.rgb = c;
-`;
-/** Wrought iron: upright bars between two rails, with a ring in every third gap. What lies between is cut away. */
-const RAILING = /* glsl */ `
-  if (kind > 10.5 && kind < 11.5) {
-    vec2 g = vGrid, e = fwidth(g) * .7 + 1e-4; float bar_ = abs(fract(g.x / .12) - .5) * .12, rail = min(min(abs(g.y - .95), abs(g.y - .06)), abs(g.y - .78)), ring = abs(length(vec2((fract(g.x / .36) - .5) * .36, g.y - .42)) - .12);
-    float far_ = smoothstep(.03, .09, e.x), cover = max(max(1. - smoothstep(.007 - e.x, .007 + e.x, bar_), 1. - smoothstep(.013 - e.y, .013 + e.y, rail)), 1. - smoothstep(.007 - e.x, .007 + e.x, ring));
-    diffuseColor = vec4(vec3(.012, .013, .014), mix(cover, .3, far_)); sRough = .5; slope = vec2(0.);
-  }
-`;
-const TILT = 'if (upright < .5) normal = normalize(normal + (viewMatrix * vec4(slope.x, 0., slope.y, 0.)).xyz);';
+export { surface } from './ground';
 
-/** Ground, streets, pavements, paint and roofs. The kind of surface is in the colour's fourth byte. */
-export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
-  const iron = side === THREE.DoubleSide, m = new THREE.MeshStandardMaterial({ side, alphaToCoverage: iron });
-  // Layers that lie on top of each other are told apart by a small push toward the eye.
-  if (step) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -step * 0.4, polygonOffsetUnits: -step * 6 });
-  return patch(m, iron ? 'surface+iron' : 'surface', [
-    'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;',
-    'vTint = tint; vGrid = grid; vSpot = (modelMatrix * vec4(position, 1.)).xyz;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot; uniform vec3 uStone;\n' + LEAVES + PLOT + STONES, SURFACE + (iron ? RAILING : ''), TILT]);
-}
 
 /** Colours of awnings, shop fronts and doors; what stands in a room; what a pane of glass shows. */
 const FRONT_PARTS = /* glsl */ `

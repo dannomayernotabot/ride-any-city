@@ -4,13 +4,15 @@ import firstN from '../assets/first-n.webp?url';
 import { settled } from '../shared/ask';
 import type { Unpack, Unpacked } from '../worker/textures';
 
-/** Scanned materials by Poly Haven (CC0). tools/pack-materials.sh makes the files. The order gives each its number. */
-export const LAYERS = ['asphalt_04', 'asphalt_02', 'concrete_pavement', 'brushed_concrete_03', 'brick_wall_001', 'brick_wall_10', 'red_brick_03', 'concrete_brick_wall_001', 'clay_plaster', 'leafy_grass', 'grass_path_2', 'grey_roof_tiles', 'clay_roof_tiles_02', 'bark_platanus', 'exterior_wall_cladding_02'] as const;
-const FILES = import.meta.glob<string>('../assets/mat/*.webp', { eager: true, query: '?url', import: 'default' });
+/** Scanned materials by Poly Haven (CC0). tools/pack-materials.sh makes the files. The order gives each its number. An empty name: the ground has better ones now, and only the small sheet still has a place for it. */
+export const LAYERS = ['', '', 'concrete_pavement', 'brushed_concrete_03', 'brick_wall_001', 'brick_wall_10', 'red_brick_03', 'concrete_brick_wall_001', 'clay_plaster', '', '', 'grey_roof_tiles', 'clay_roof_tiles_02', 'bark_platanus', 'exterior_wall_cladding_02'] as const;
+/** The ground, with heights: tools/pack-ground.mjs. The same holds for the order, see SOIL in ground.ts. */
+export const SOILS = ['asphalt', 'concrete', 'brick', 'grass', 'earth', 'leaves', 'gravel', 'litter', 'mulch'] as const;
+const FILES = import.meta.glob<string>(['../assets/mat/*.webp', '../assets/ground/*.webp'], { eager: true, query: '?url', import: 'default' });
 
 const N = LAYERS.length;
 function stack(size: number, data: Uint8Array, colour: boolean): THREE.DataArrayTexture {
-  const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, N);
+  const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, data.length / size / size / 4);
   t.format = THREE.RGBAFormat;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -21,7 +23,7 @@ function stack(size: number, data: Uint8Array, colour: boolean): THREE.DataArray
   t.needsUpdate = true;
   return t;
 }
-const flat = (px: number[]) => new Uint8Array(Array.from({ length: N }, () => px).flat());
+const flat = (px: number[], n: number = N) => new Uint8Array(Array.from({ length: n }, () => px).flat());
 
 /** What the shaders read. Until the pictures are there everything is plain and even, which looks like the far distance does. */
 export const mats = {
@@ -29,13 +31,24 @@ export const mats = {
   uMatN: { value: stack(1, flat([128, 128, 225, 255]), false) },
   uMean: { value: Array.from({ length: N }, () => new THREE.Vector3(0.503, 0.503, 0.503)) },
 };
+/** The same for the ground. In the fourth number of a slope is the height. uFine: 1 where the graphics card can follow the line of sight down between the stones. */
+export const soils = {
+  uSoilC: { value: stack(1, flat([188, 188, 188, 255], SOILS.length), true) },
+  uSoilN: { value: stack(1, flat([128, 128, 225, 0], SOILS.length), false) },
+  uSoilMean: { value: Array.from({ length: SOILS.length }, () => new THREE.Vector3(0.503, 0.503, 0.503)) },
+  uFine: { value: 1 },
+  /** How many blades of grass stand on the ground around the rider, see turf.ts. */ uBlades: { value: 0 },
+};
+interface Set_ { c: THREE.IUniform<THREE.DataArrayTexture>; n: THREE.IUniform<THREE.DataArrayTexture>; mean: THREE.IUniform<THREE.Vector3[]> }
+const WALLS: Set_ = { c: mats.uMatC, n: mats.uMatN, mean: mats.uMean }, GROUND: Set_ = { c: soils.uSoilC, n: soils.uSoilN, mean: soils.uSoilMean };
 
 const href = (f: string) => new URL(f, location.href).href;
 /** Unpacks one set of pictures and hands it to the shaders when it is complete. */
-function unpack(m: Unpack, turn: number): Promise<void> {
+function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
+  const N = m.sheet ?? m.urls.length;
   return new Promise<void>((ok, no) => {
     const { size } = m;
-    if (turn !== generation || size < mats.uMatC.value.image.width) return ok();
+    if (turn !== generation || size < into.c.value.image.width) return ok();
     const w = new Worker(new URL('../worker/textures.ts', import.meta.url), { type: 'module' });
     const colour = new Uint8Array(size * size * 4 * N), bumps = new Uint8Array(size * size * 4 * N), mean: THREE.Vector3[] = [];
     let left = N;
@@ -50,11 +63,11 @@ function unpack(m: Unpack, turn: number): Promise<void> {
       if (--left) return;
       clearTimeout(timer);
       w.terminate();
-      if (turn !== generation || size < mats.uMatC.value.image.width) return ok();
-      const old = [mats.uMatC.value, mats.uMatN.value];
-      mats.uMatC.value = stack(size, colour, true);
-      mats.uMatN.value = stack(size, bumps, false);
-      mats.uMean.value = mean;
+      if (turn !== generation || size < into.c.value.image.width) return ok();
+      const old = [into.c.value, into.n.value];
+      into.c.value = stack(size, colour, true);
+      into.n.value = stack(size, bumps, false);
+      into.mean.value = mean;
       for (const t of old) t.dispose();
       ok();
     };
@@ -66,8 +79,10 @@ let generation = 0, small: Promise<void> | null = null, sharp: Promise<void> | n
 export function loadMaterials(again = false): Promise<void> {
   const weak = matchMedia('(pointer: coarse)').matches || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4;
   if (again) { generation++; small = sharp = null; }
-  const turn = generation;
-  small ??= unpack({ size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }, turn).catch((e) => { console.warn('materials', e); if (turn === generation) small = null; });
-  sharp ??= settled.then(() => unpack({ size: weak ? 512 : 1024, urls: LAYERS.map((n) => [`${n}-c`, `${n}-n`].map((f) => href(FILES[`../assets/mat/${f}.webp`])) as [string, string]) }, turn)).catch((e) => { console.warn('sharp materials', e); if (turn === generation) sharp = null; });
+  const turn = generation, size = weak ? 512 : 1024, both = (dir: string, names: readonly string[]) => names.map((n) => [`${n}-c`, `${n}-n`].map((f) => n && href(FILES[`../assets/${dir}/${f}.webp`])) as [string, string]);
+  soils.uFine.value = weak ? 0 : 1;
+  small ??= Promise.all([unpack(WALLS, { size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }, turn), unpack(GROUND, { size: 256, sheet: SOILS.length, high: true, urls: both('ground', ['small']) }, turn)]).then(() => undefined, (e) => { console.warn('materials', e); if (turn === generation) small = null; });
+  // The ground comes first: it fills half of what a rider sees.
+  sharp ??= settled.then(() => unpack(GROUND, { size, high: true, urls: both('ground', SOILS) }, turn)).then(() => unpack(WALLS, { size, urls: both('mat', LAYERS) }, turn)).catch((e) => { console.warn('sharp materials', e); if (turn === generation) sharp = null; });
   return small;
 }
