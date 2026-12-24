@@ -1,9 +1,9 @@
 import { clamp } from '../shared/geo';
-import type { Road } from '../shared/types';
+import type { Road, TileData } from '../shared/types';
 import { BUSY, forFeet, RISE } from '../shared/types';
 import type { World } from '../world';
 
-export interface Path { road: Road; len: number; /** How far along each bend lies. */ s: number[] }
+export interface Path { gone?: boolean; road: Road; len: number; /** How far along each bend lies. */ s: number[] }
 export const yawTo = (dx: number, dz: number) => Math.atan2(dx, -dz);
 export const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** How far somebody turns in a moment who wants to look from a to b, and how far their feet go for it. */
@@ -14,32 +14,44 @@ export const sideOf = (r: Road, off: number) => (r.rank ? Math.sign(off) || 1 : 
 
 /** The streets around the rider as those see them who move along them. */
 export class Streets {
-  paths: Path[] = []; /** Those near enough for cars, and for people. */ close: Path[] = []; walks: Path[] = [];
-  private ends = new Map<number, [Path, number][]>(); private seen = -1; private wait = 0;
+  /** Those near enough for cars, and for people. */ close: Path[] = []; walks: Path[] = [];
+  private routes = new Map<TileData, { paths: Path[]; ends: Map<number, [Path, number][]> }>(); private seen = -1; private wait = 0;
   constructor(readonly world: World) {}
   /** Learns what has been loaded. Gives back what became of each path, or null if nothing has changed. */
   learn(): ((p: Path) => Path | null) | null {
     if (this.seen === this.world.version) return null;
-    this.seen = this.world.version; this.wait = 0; this.paths = []; this.ends.clear();
-    const alive = new Map<Road, Path>();
-    for (const t of this.world.tiles.values()) if (!t.data.lod) for (const road of t.data.roads) {
+    this.seen = this.world.version;
+    let changed = false;
+    for (const [tile, { paths }] of this.routes) if (this.world.tiles.get(tile.key)?.data !== tile) {
+      for (const p of paths) p.gone = true;
+      this.routes.delete(tile); changed = true;
+    }
+    for (const { data } of this.world.tiles.values()) if (!data.lod && !this.routes.has(data)) { this.routes.set(data, this.measure(data)); changed = true; }
+    if (!changed) return null;
+    this.wait = 0;
+    return (p) => p.gone ? null : p;
+  }
+  /** Measure the streets and index their ends just once for each square. */
+  private measure(tile: TileData) {
+    const paths: Path[] = [], ends = new Map<number, [Path, number][]>();
+    for (const road of tile.roads) {
       if (road.rank < 2 && !forFeet(road)) continue;
       const s = [0], p = road.pts;
       for (let i = 3; i < p.length; i += 3) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]));
       const path = { road, s, len: s[s.length - 1] };
       if (path.len < 4) continue;
-      this.paths.push(path); alive.set(road, path);
-      for (const e of [0, 1]) { const i = e ? p.length - 3 : 0, k = this.cell(p[i], p[i + 2]), l = this.ends.get(k); if (l) l.push([path, e]); else this.ends.set(k, [[path, e]]); }
+      paths.push(path);
+      for (const e of [0, 1]) { const i = e ? p.length - 3 : 0, k = this.cell(p[i], p[i + 2]), l = ends.get(k); if (l) l.push([path, e]); else ends.set(k, [[path, e]]); }
     }
-    // Paths are new on every arrival. Keep the traffic on roads that are still here.
-    return (p) => alive.get(p.road) ?? null;
+    return { paths, ends };
   }
   /** Once a second: which streets are near. Says whether it has looked. */
   around(dt: number, x: number, z: number): boolean {
     if ((this.wait -= dt) > 0) return false;
     this.wait = 1;
-    const near = (p: Path, r: number) => { const a = p.road.pts; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - x, a[i + 2] - z) < r) return true; return false; };
-    this.close = this.paths.filter((p) => near(p, 260));
+    const near = (p: Path, r: number) => { const a = p.road.pts; for (let i = 0; i < a.length; i += 3) if ((a[i] - x) ** 2 + (a[i + 2] - z) ** 2 < r * r) return true; return false; };
+    this.close = [];
+    for (const { paths } of this.routes.values()) for (const p of paths) if (near(p, 260)) this.close.push(p);
     this.walks = this.close.filter((p) => !((p.road.rank && p.road.walk < 0.9) || p.road.bridge) && near(p, 130));
     return true;
   }
@@ -53,7 +65,7 @@ export class Streets {
   /** What goes on from the end of a street, with the way one would drive it and how sharp the turn is, to the left below 0. */
   next(p: Path, dir: number): { p: Path; dir: number; turn: number }[] {
     const e = dir > 0 ? p.road.pts.length - 3 : 0, x = p.road.pts[e], z = p.road.pts[e + 2], here = this.at(p, dir > 0 ? p.len : 0, 0), out: { p: Path; dir: number; turn: number }[] = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [q, end] of this.ends.get(this.cell(x + i * 6, z + j * 6)) ?? []) {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const { ends } of this.routes.values()) for (const [q, end] of ends.get(this.cell(x + i * 6, z + j * 6)) ?? []) {
       if (q === p) continue;
       const o = end ? q.road.pts.length - 3 : 0; if (Math.hypot(q.road.pts[o] - x, q.road.pts[o + 2] - z) > 5) continue;
       const a = this.at(q, end ? q.len : 0, 0), k = end ? -1 : 1; out.push({ p: q, dir: k, turn: turnTo(yawTo(here.dx * dir, here.dz * dir), yawTo(a.dx * k, a.dz * k)) });
