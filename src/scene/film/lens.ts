@@ -58,12 +58,14 @@ export class Eye {
   }
 }
 
-/** The lens and the film: sharpening, glow, the star of the sun, darker corners, the curve from light to picture, colours, grain. */
+/** The lens and the film: sharpening, streaks at speed, glow, the star of the sun, darker corners, the curve from light to picture, colours, grain. */
 export class Film {
   private pass: Pass; get look() { return this.pass.look; }
-  constructor(common: Record<string, THREE.IUniform>, glow: THREE.Texture) {
-    this.pass = new Pass({ ...common, tPic: { value: null }, tEye: { value: null }, tGlow: { value: glow }, uSun: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uSharp: { value: 0.5 }, uGlow: { value: 0.1 }, uNight: { value: 0 }, uGrain: { value: 1 } }, /* glsl */ `
-      varying vec2 vUv; flat varying vec2 vEye; uniform sampler2D tPic, tGlow; uniform vec4 uSun; uniform vec3 uTint; uniform float uSharp, uGlow, uBase, uNight, uGrain, uFrame;
+  /** How far the camera has come since the last picture and where the rider and the end of his shadow are, all as the camera sees them; how much of the way the film was exposed for. */
+  readonly ride = { uGo: { value: new THREE.Vector3() }, uMe: { value: new THREE.Vector3() }, uShadow: { value: new THREE.Vector3() }, uOpen: { value: 0 } };
+  constructor(common: Record<string, THREE.IUniform>, glow: THREE.Texture, mark: THREE.Texture) {
+    this.pass = new Pass({ ...common, ...this.ride, tMark: { value: mark }, tPic: { value: null }, tEye: { value: null }, tGlow: { value: glow }, uSun: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uSharp: { value: 0.5 }, uGlow: { value: 0.1 }, uNight: { value: 0 }, uGrain: { value: 1 } }, /* glsl */ `
+      varying vec2 vUv; flat varying vec2 vEye; uniform sampler2D tPic, tGlow; uniform vec4 uSun; uniform vec3 uTint; uniform float uSharp, uGlow, uBase, uNight, uGrain, uFrame, uOpen; uniform highp sampler2D tMark; uniform mat4 uPast; uniform vec3 uGo, uMe, uShadow; uniform vec2 uIn; ${WHERE}
       /** The curve of a film: shade stays rich, and what is very bright loses its colour before it turns white. After Troy Sobotka's AgX, with more contrast in the middle. */
       vec3 film(vec3 c) {
         c = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956) * c;
@@ -81,6 +83,20 @@ export class Film {
         // Sharpen as much as the neighbours allow without a bright or dark seam.
         float l = soft(c), n = soft(at(p + ivec2(0, 1))), s = soft(at(p - ivec2(0, 1))), e = soft(at(p + ivec2(1, 0))), w = soft(at(p - ivec2(1, 0))), lo = min(l, min(min(n, s), min(e, w))), hi = max(l, max(max(n, s), max(e, w)));
         float sharp = clamp(l + (l * 4. - n - s - e - w) * uSharp * .25 * smoothstep(0., .02, l), lo * .96, min(hi * 1.04, .998)); c *= sharp / (1. - sharp) / max(l / (1. - l), 1e-4);
+        // While the shutter is open the street moves on. Only the way that the camera has come counts, not how it turns, so the middle stays sharp. The rider goes along with it, and so does his shadow.
+        if (uOpen > 0.) {
+          float z = texelFetch(tPic, p, 0).a, kind = texelFetch(tMark, ivec2(vUv * uIn), 0).z; vec2 size_ = vec2(textureSize(tPic, 0));
+          if (z < 150. && (kind < 1.5 || kind > 2.5)) {
+            vec3 v = vec3((vUv * 2. - 1.) * uLens.xy * z, -z), b = v + uGo, s = uShadow - uMe; vec2 way = vUv - (b.xy / (max(-b.z, .05) * uLens.xy) * .5 + .5);
+            if (kind > .5 && kind < 1.5) { vec4 t = uPast * vec4(v, 1.); way += texelFetch(tMark, ivec2(vUv * uIn), 0).xy - vUv + t.xy / t.w * .5 + .5; } // cars have a way of their own
+            way *= uOpen * smoothstep(1.1, 3., length(v - uMe - s * clamp(dot(v - uMe, s) / max(dot(s, s), 1e-4), 0., 1.))); float len = length(way * size_), most = size_.y * .024;
+            if (len > .8) {
+              way *= min(1., most / len); vec3 sum = c; float all = 1.;
+              for (int i = 0; i < 8; i++) { vec2 u = vUv + way * ((float(i) + .5) * .125 - .5); vec4 t = textureLod(tPic, u, 0.); float k = texelFetch(tMark, ivec2(u * uIn), 0).z, w = k > 1.5 && k < 2.5 ? 0. : 1. - smoothstep(.15, .35, abs(t.a / z - 1.)); sum += min(t.rgb * vEye.x, 30.) * w; all += w; }
+              c = mix(c, sum / all, smoothstep(.8, 2.5, len));
+            }
+          }
+        }
         c += texture2D(tGlow, vUv).rgb * uGlow;
         if (vEye.y > .004) { // the sun in the lens: a soft burst with thin rays, and two faint ghosts of the lens on the other side of the middle
           vec2 q = (vUv - uSun.xy) / vec2(uSun.w, 1.); float r = length(q), star = 0.;

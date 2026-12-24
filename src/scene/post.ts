@@ -74,7 +74,7 @@ export class Post {
       }`);
     this.steady = new Steady(this.common, this.whole.texture, mark);
     this.eye = new Eye(this.common);
-    this.film = new Film(this.common, this.eye.glow[0].texture);
+    this.film = new Film(this.common, this.eye.glow[0].texture, mark);
   }
 
   /** Fits the picture to the window, and what is drawn to what the computer can do. */
@@ -259,7 +259,7 @@ export class Post {
     // A jump or another light: nothing from before fits any more.
     const at = camera.getWorldPosition(new THREE.Vector3()), ahead = camera.getWorldDirection(new THREE.Vector3());
     if (at.distanceTo(this.place) > 60 || ahead.dot(this.ahead) < 0.8 || this.light !== sky.light) this.fresh = true;
-    this.place.copy(at); this.ahead.copy(ahead); this.light = sky.light;
+    const go = at.clone().sub(this.place); this.place.copy(at); this.ahead.copy(ahead); this.light = sky.light;
     const fresh = this.fresh; this.fresh = false;
 
     // From what this camera sees to where it was in the last picture. Worked out here with all digits; the card has only seven.
@@ -267,6 +267,10 @@ export class Post {
     this.still = same ? this.still + 1 : 0;
     this.view.copy(camera.matrixWorldInverse.copy(camera.matrixWorld).invert()); this.proj.copy(P);
     this.body.update(s.me);
+    const ride = this.film.ride, me = ride.uMe.value.setFromMatrixPosition(s.me.matrixWorld), long = Math.min(5, 1.5 / Math.max(sky.towards.y, 0.05));
+    ride.uShadow.value.copy(me).addScaledVector(sky.towards, sky.light.sky.cover > 0.8 ? 0 : -long); ride.uShadow.value.y = me.y;
+    me.applyMatrix4(this.view); ride.uShadow.value.applyMatrix4(this.view); ride.uGo.value.copy(go).applyMatrix3(new THREE.Matrix3().setFromMatrix4(this.view));
+    ride.uOpen.value = fresh || this.step > 5 || go.length() < 0.01 ? 0 : Math.min(0.6, 0.009 / Math.max(s.dt, 1e-3)); // open for as long at any number of pictures per second
 
     this.n++;
     const of = this.scale > 0.95 ? 16 : Math.round(8 / this.scale ** 2) * 2, [jx, jy] = tremble(this.n, of), p = P.elements, f = F.elements;
