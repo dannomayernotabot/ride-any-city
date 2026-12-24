@@ -126,7 +126,7 @@ export class Photo {
 }
 
 export class Aerial {
-  private on: boolean; private failed = 0;
+  /** Whether there are photos of this country. */ on: boolean; private failed = 0;
   constructor(region: Region) { this.on = region.cc === 'us' || region.cc === 'pr'; }
   /** The photo of one square of the map at zoom 14, or null where there is none. It never holds up a ride for long. */
   async get(tx: number, ty: number, size: number): Promise<Photo | null> {

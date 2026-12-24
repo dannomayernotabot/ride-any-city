@@ -432,17 +432,17 @@ function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: num
 }
 export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null) {
   if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo); return; }
-  const step = 7.5, most = 7000, n = Math.ceil(g.size / step);
+  const step = 7.5, most = 9000, n = Math.ceil(g.size / step);
   const chance = (m: number) => (!(m & (WOOD | LAWN | YARD)) || m & (ROAD | HOUSE | WATER) ? 0 : (m & WOOD ? 0.75 : m & YARD ? 0.13 * (1 - region.dry) : 0.085) * region.trees);
   // A tile full of forest has room for more trees than can be drawn. Then they stand thinner, but everywhere.
   let all = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) all += chance(mask.at((i + 0.5) * step, (j + 0.5) * step));
-  const keep = Math.min(1, most / Math.max(1, all));
+  const keep = Math.min(1, most / Math.max(1, all)), wide = Math.min(1.7, keep ** -0.42); // fewer trees need wider crowns to close the wood
   for (let j = 0; j * step < g.size; j++) for (let i = 0; i * step < g.size; i++) {
     const x = (i + hash(seed, i, j)) * step, z = (j + hash(seed + 1, i, j)) * step, m = mask.at(x, z);
     if (hash(seed + 2, i, j) >= chance(m) * keep) continue;
     if ((mask.at(x + 2, z) | mask.at(x - 2, z) | mask.at(x, z + 2) | mask.at(x, z - 2)) & (HOUSE | ROAD)) continue;
     const r = hash(seed + 3, i, j), kind = r < region.palm * (m & WOOD ? 0.3 : 1) ? 2 : r > 1 - region.conifer ? 1 : 0;
-    out.push(x + x0, g.height(x, z), z + z0, (m & WOOD ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65, kind, hash(seed + 5, i, j) * 6.28);
+    out.push(x + x0, g.height(x, z), z + z0, ((m & WOOD ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65) * (m & WOOD ? wide : 1), kind, hash(seed + 5, i, j) * 6.28);
   }
 }

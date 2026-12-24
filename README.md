@@ -98,6 +98,7 @@ npm run dev
 | `src/worker/streets.ts` | Roads, markings, crossings, and what stands beside them |
 | `src/worker/kerbs.ts` | Sidewalks and curbs |
 | `src/worker/overture.ts`, `src/worker/facts.ts` | What is known about each building |
+| `src/worker/woods.ts` | Where satellites see trees |
 | `src/worker/buildings.ts`, `src/worker/roofs.ts` | Walls and roofs |
 | `src/worker/grand.ts` | Churches, mosques, temples and halls |
 | `src/worker/ways.ts` | Bridges and their heights |
@@ -144,6 +145,7 @@ This site sets no cookies and does no tracking, and its author sees nothing abou
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, in [OpenMapTiles](https://openmaptiles.org/) form, served by [OpenFreeMap](https://openfreemap.org/).
 - Heights from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS, with [these sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - Heights, uses and materials of buildings from [Overture Maps](https://overturemaps.org/), under the ODbL, with [these sources](https://docs.overturemaps.org/attribution/). If it cannot be reached, the street map has to do.
+- Woods from [ESA WorldCover](https://esa-worldcover.org/) 2021 (CC BY 4.0), as part of Overture Maps. © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
 - Finer heights of the land, where there are any, from [Mapterhorn](https://mapterhorn.com/), with [these sources](https://mapterhorn.com/attribution).
 - Aerial photos of the United States from [The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the U.S. Geological Survey, in the public domain. You never see the photos themselves. Without them, trees are scattered by chance.
 - Search by [Photon](https://photon.komoot.io/).

@@ -457,6 +457,19 @@ export function water() {
   ], [`varying vec4 vTint; varying vec2 vSpot;\n${WATER_COLOUR}`, 'float sRough = .2, sMetal = 0.; vec3 sGlow = vec3(0.);', RIPPLES], shaded);
 }
 
+/** Woods seen from afar: one crown beside the other, each with a light and a dark side, and shadow in between. Up close it is the undergrowth between the trees. */
+export function treetops() {
+  const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -0.7, polygonOffsetUnits: -10 });
+  return patch(m, 'treetops', ['attribute vec4 tint; varying vec4 vTint; varying vec2 vSpot;', 'vTint = tint; vSpot = (modelMatrix * vec4(position, 1.)).xz;'], ['varying vec4 vTint; varying vec2 vSpot;', /* glsl */ `
+    float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); float close_ = 1. - smoothstep(18., 90., length(vViewPosition)); vec2 p = vSpot / (vTint.a * 16. > 5. ? 3.7 : 7.6), i = floor(p), way = vec2(0.); float near_ = 9., who = 0.;
+    for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { vec2 q = i + vec2(a, b), c = q + .5 + (vec2(h21(q), h21(q + 31.)) - .5) * .8 - p; float d = dot(c, c) * (.8 + .5 * h21(q + 7.)); if (d < near_) { near_ = d; way = -c; who = h21(q + 13.); } }
+    // Lying flat between real trees it is only bushes: smaller, and with less light and shadow.
+    vec2 e = fwidth(p); float fine = (1. - smoothstep(.35, 1.3, max(e.x, e.y))) * (vTint.a * 16. > 5. ? .3 : 1.); near_ = sqrt(near_);
+    diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * mix(.8, (1.08 - .85 * smoothstep(.25, .8, near_)) * (.75 + .5 * who), fine);
+    if (close_ > 0.) { float a = vnoise(vSpot * 1.3), b = vnoise(vSpot * 7.); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.052, .064, .022), vec3(.085, .062, .034), smoothstep(.35, .75, a)) * (.55 + .9 * b), close_); }`,
+    'normal = normalize(normal + (viewMatrix * vec4(way.x, 0., way.y, 0.)).xyz * 1.1 * fine * (1. - close_));']);
+}
+
 /** Trunks and branches. */
 export function bark() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.3 });

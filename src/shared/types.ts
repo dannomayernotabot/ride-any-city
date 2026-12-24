@@ -20,7 +20,7 @@ export const THING = {
   rack: { id: 4, r: 0.35, h: 0.95 }, cabinet: { id: 5, r: 0.35, h: 1.25 }, bollard: { id: 6, r: 0.09, h: 0.92 }, cafe: { id: 7, r: 0.5, h: 1 },
 };
 
-export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall';
+export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall' | /** Woods far away. */ 'woods';
 
 export interface TileData {
   key: string; tx: number; ty: number; lod: number;

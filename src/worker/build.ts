@@ -14,10 +14,11 @@ import { baysOf } from './lots';
 import { fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import type { Overture } from './overture';
+import { canopy, woodsOf } from './woods';
 import { cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
 import { bridgesOf, clipLine, EXT, finer, hangs, RAIL, waysOf, type Way } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; aerial: Aerial; /** Nothing lies lower than this. */ floor: number }
+export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** Nothing lies lower than this. */ floor: number }
 export const CELLS = 128;
 
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
@@ -28,6 +29,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
   const facts = lod < 2 ? site.facts.get(14, tx, ty) : null, above = lod === 0 ? site.aerial.get(tx, ty, size) : null;
+  // Where there are photos, every single tree near the rider comes from them.
+  const seen = lod === 1 || (near && !site.aerial.on) ? woodsOf(site.land, tx, ty, size) : null;
   const beside = lod < 2 ? [0, 1, 2, 3, 5, 6, 7, 8].map((q) => site.tiles.get(14, tx + (q % 3) - 1, ty + Math.floor(q / 3) - 1).catch(() => null)) : [];
   const [tile, ...around] = await Promise.all([site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES).then(() => null)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
@@ -58,6 +61,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     const t = earcut(flat, holes);
     for (let i = 0; i < t.length; i += 3) g.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift, undefined, ashore);
   };
+  let blanket: Surf | null = null;
   const map = near ? new Map2(size) : null, fields: number[][][] = [];
   /** Paved areas of the map, for where no photo shows what is really there. */
   const guess: (() => void)[] = [];
@@ -69,10 +73,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       else { spread(green, rings, tint(GREEN[c], 0xa79d78, region.dry * 0.6), c === 'playground' ? SAND : GRASS, 0.026); if (c === 'pitch' || c === 'track' || c === 'stadium') fields.push(rings); else mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
     }
   });
+  if (seen) for (const rings of await seen) { if (near) spread((blanket ??= new Surf()), rings, 0x3d4b26, PLAIN, 0.014); mask.fill(rings, WOOD); }
   each(layers, 'landcover', (q, geo, s) => {
     const c = String(q.class);
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, DIRT, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];
-    for (const rings of polygons(geo, size / s)) { spread(green, rings, rgb, kind, 0.02); if (bit) mask.fill(rings, bit); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4'); }
+    for (const rings of polygons(geo, size / s)) { if (c === 'wood' && near) spread((blanket ??= new Surf()), rings, 0x3d4b26, PLAIN, 0.014); else spread(green, rings, rgb, kind, 0.02); if (bit) mask.fill(rings, bit); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4'); }
   });
   // No trees where people play, even if the lawn or the park around goes on under the field.
   for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
@@ -182,6 +187,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     for (const o of [-0.5, 0, 0.5]) solid.push(x + c * o - s * 1.85, z + s * o + c * 1.85, x + c * o + s * 1.85, z + s * o - c * 1.85);
   }
 
+  if (!near) blanket = canopy(g, mask, region, seed);
+
   const roads: Road[] = [];
   for (const l of lines) if (l.rank !== RAIL && !l.steps) {
     for (const p of clipLine(l.p, 0, 0, size, size)) roads.push({ pts: lifted(p, g, x0, z0), rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false });
@@ -204,7 +211,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   return {
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover,
     meshes: {
-      land: land(g, base, mask).mesh(), use: use.mesh(), green: green.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
+      land: land(g, base, mask).mesh(), use: use.mesh(), green: green.mesh(), woods: blanket?.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,

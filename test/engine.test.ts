@@ -255,7 +255,7 @@ describe('land and trees', () => {
     mask.fill([[0, 0, size, 0, size, size, 0, size]], WOOD);
     plant(g, mask, regionFor(47.6, -122.3, 'us'), out, 0, 0, 5);
     const z = out.filter((_, i) => i % 6 === 2), half = z.filter((v) => v > size / 2).length;
-    expect(z.length).toBeGreaterThan(5000); expect(z.length).toBeLessThan(8000);
+    expect(z.length).toBeGreaterThan(5000); expect(z.length).toBeLessThan(10000);
     expect(half / z.length).toBeCloseTo(0.5, 1);
   });
 });

@@ -173,7 +173,7 @@ function colourOf(style: number, r: number, region: Region): number {
   return list[Math.floor(r * list.length) % list.length];
 }
 /** Cuts a ring off at the edges of the tile. */
-function trim(r: number[], size: number): number[] {
+export function trim(r: number[], size: number): number[] {
   for (const [a, b, c] of [[1, 0, 0], [-1, 0, size], [0, 1, 0], [0, -1, size]]) {
     const out: number[] = [];
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {

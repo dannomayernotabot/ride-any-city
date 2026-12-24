@@ -5,7 +5,7 @@ import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
 import { RISE, WET, type Answer, type Ask, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
 import { lay, lift } from './scene/cover';
-import { front, surface, water } from './scene/materials';
+import { front, surface, treetops, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
 import { Names } from './worker/streets';
 
@@ -102,6 +102,7 @@ export class World {
     for (const [k, s] of Object.entries(STEP)) this.mats[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
     this.mats.wall = front();
     this.mats.water = water();
+    this.mats.woods = treetops();
     this.mats.farWall = front();
     this.mats.farRoof = surface(0, THREE.DoubleSide);
   }
