@@ -55,9 +55,11 @@ const ui = new Ui({
   opened: (open) => { if (open) held.clear(); },
   again: () => void load(readHash(location.hash) ?? HOME),
   here: () => { if (!city) return null; const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); return { lat, lon, miles: city.world.region.mph }; },
-  guide: () => { if (city) void findPlaces(city.place); },
+  guide: () => void findPlaces(asked()),
   names: () => { labels.on = !labels.on; try { localStorage.setItem('names', labels.on ? '1' : '0'); } catch { /* not allowed here */ } return labels.on; },
 });
+/** The city on show, or the one that could not be shown. */
+function asked(): Place { return city?.place ?? readHash(location.hash) ?? HOME; }
 /** Goes to a place. The address of the page changes with it; when it is the same as before, the browser would say nothing. */
 function go(p: Place) {
   if (bound && (bound.lat !== p.lat || bound.lon !== p.lon)) bound = null;
@@ -219,11 +221,10 @@ function stand(w: World, x: number, z: number, look?: number, see = false, kind?
 }
 
 function jump(s: Stop) {
-  if (!city) return;
-  const [x, z] = toLocal(city.world.origin, s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
+  const p = asked(), [x, z] = toLocal(city?.world.origin ?? originAt(p.lat, p.lon), s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
   bound = s;
-  // Far from where the city was started the plane map gets less exact, so begin anew there.
-  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
+  // Far from where the city was started the plane map gets less exact, so begin anew there. After a failed start there is no city at all.
+  if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
   if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up()); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
