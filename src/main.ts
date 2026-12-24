@@ -299,7 +299,7 @@ async function load(place: Place) {
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
       if (turn === turnOfCity) { heart(world, false); showPlaces(place); }
     });
-    rider.put(s.x, s.z, s.yaw, world, s.look, up());
+    rider.put(s.x, s.z, s.yaw, world, s.look, up(), bound?.lift);
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
@@ -331,7 +331,7 @@ function jump(s: Stop) {
   // Far from where the city was started the plane map gets less exact, so begin anew there. After a failed start there is no city at all.
   if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
-  if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up()); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
+  if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up(), bound?.lift); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
 /** On with the jetpack and up, or down to the nearest street and back on the bicycle. */
 async function pack() {

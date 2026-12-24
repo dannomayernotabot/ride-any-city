@@ -29,6 +29,7 @@ export class Rider {
   private dip = 0; private dipV = 0; private tilt = 0;
   /** Still looking where the place wants you to look; ends with the first push on the pedals. */
   gazing = false;
+  /** Extra height to see over the rider at an overlook. */ lift = 0;
   /** Feet on the ground: on a hill the bike waits until you set off. */
   waiting = false;
   /** Moves with the bike; the camera inside it can look around by itself. */
@@ -103,7 +104,7 @@ export class Rider {
   /** Whether nobody has to wait for the jetpack. */ get strapped() { return !this.man || !!this.man.pack; }
   /** About to take off, as soon as the jetpack is there. */ keen = false;
 
-  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0) {
+  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0) {
     this.struck = -Infinity;
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
     // A street pin halfway over a river starts on the span. The ground
@@ -112,7 +113,7 @@ export class Rider {
     this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck;
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;
-    this.gazing = this.waiting = true;
+    this.gazing = this.waiting = true; this.lift = lift;
     this.side = world.region.left ? -1 : 1; keepLeft(world.region.left);
     this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.surface = this.deck ? 'deck' : world.surface(x, z);
     this.manner.still(this.stands.y); this.chase.put(this, world);
@@ -233,6 +234,7 @@ export class Rider {
     this.dip = clamp(this.dip + this.dipV * dt, -0.16, 0.12);
     this.tilt += ((this.air ? clamp(this.vy * 0.035, -0.1, 0.13) : 0) - this.tilt) * Math.min(1, dt * 9);
     if (i.go || i.turn) this.gazing = false;
+    if (this.lift && (!this.gazing || !this.waiting)) this.lift = Math.max(0, this.lift - dt * 1.8);
     this.touch(world); this.surface = this.deck ? 'deck' : world.surface(this.x, this.z);
     this.manner.update(dt, { v: this.v, steer: this.steer, rate: this.rate, slope: this.slope, air: this.air, ground: this.stands.y + this.height, rough: ROUGH[this.surface], look: this.look, gazing: this.gazing, keen: this.keen }, i);
     this.phase = this.manner.ride.phase;
@@ -299,7 +301,7 @@ export class Rider {
     const k = smooth(0, 1, this.out);
     if (k > 0 && this.shown_) {
       const arc = Math.sin(Math.PI * k), w = p.set(0, 0, 0).applyMatrix4(this.rig.matrix), t = q.copy(this.rig.quaternion).multiply(this.camera.quaternion);
-      w.lerp(this.chase.at, k); w.y += arc * 0.42; w.x -= Math.cos(this.yaw) * arc * 0.3 * this.side; w.z -= Math.sin(this.yaw) * arc * 0.3 * this.side;
+      w.lerp(this.chase.at, k); w.y += arc * 0.42 + k * this.lift; w.x -= Math.cos(this.yaw) * arc * 0.3 * this.side; w.z -= Math.sin(this.yaw) * arc * 0.3 * this.side;
       this.aim(w, t.slerp(this.chase.turn, k));
     }
     this.glide(); this.dress();

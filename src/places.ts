@@ -33,7 +33,7 @@ export const SOON: Place[] = [...existing.slice(1), ...added.filter((c) => c.sta
 export const CITIES: Place[] = [...READY, ...SOON];
 
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
-export interface Stop extends Sight { /** Short description for a useful address after the sights. */ everyday?: string; look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
+export interface Stop extends Sight { /** Short description for a useful address after the sights. */ everyday?: string; look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** Raise the camera behind the rider this many metres until they set off. */ lift?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
   {
@@ -128,7 +128,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'The First Starbucks', kind: 'Landmark', lat: 47.6099783, lon: -122.3427293, look: 87, up: 2, exact: true },
       { name: 'Gum Wall', kind: 'Landmark', lat: 47.6084956, lon: -122.3404775, look: 169, exact: true },
       { name: 'Space Needle', kind: 'Tower', lat: 47.6188, lon: -122.35, look: 20, exact: true, up: 24 },
-      { name: 'Kerry Park', kind: 'Viewpoint', lat: 47.6291, lon: -122.3605, look: 140, exact: true, up: 2 },
+      { name: 'Kerry Park', kind: 'Viewpoint', lat: 47.62946, lon: -122.35992, look: 148, exact: true, up: 5, lift: 1.35 },
       { name: 'Pioneer Square', kind: 'Square', lat: 47.60205, lon: -122.33395, look: 350 },
       { name: 'Capitol Hill', kind: 'Neighborhood', lat: 47.6142, lon: -122.3203, look: 270 },
       { name: 'Gas Works Park', kind: 'Park', lat: 47.6467, lon: -122.3344, look: 125 },

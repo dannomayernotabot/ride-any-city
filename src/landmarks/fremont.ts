@@ -776,7 +776,7 @@ export const FREMONT: Landmark[] = [
     move: (o, t, n) => { o.getObjectByName('fleet')!.position.y = .054 * Math.sin(t * 1.38); shine(o, n); } },
   { name: 'Houseboats of Lake Union', lat: 47.640401, lon: -122.33003, look: 359, clear: 13, build: houseboats,
     body: floats.map(([x, w, d]) => rect(w, d, x, 5.9 - d / 2)), move: (o, _, n) => shine(o, n) },
-  { name: 'Changing Form, Kerry Park', lat: 47.62947, lon: -122.35994, look: 0, body: [ngon(1, 16)], build: kerry },
+  { name: 'Changing Form, Kerry Park', lat: 47.629515, lon: -122.35997, look: 0, body: [ngon(2.52, 32)], build: kerry },
   { name: 'Queen Anne Radio Towers', lat: 47.631944, lon: -122.353889, look: 0, build: broadcasts,
     body: towers.flatMap(([x, z], i) => rect(18.28 + .76 * i, 18.28 + .76 * i, x, z).map(([u, v]) => rect(2.3, 2.3, u, v))),
     move: (o, t, n) => shine(o, n, 1.1 + 3.8 * Math.max(0, Math.cos(3.2 * t)) ** 4) },
