@@ -3,6 +3,7 @@ import type { Taxi } from '../shared/street';
 import { back, DRIFT, DRIFTED, moving } from './film/marks';
 import { type Eye, Many, Under } from './many';
 import { patch, world as shared } from './materials';
+import { NEARER } from './shade';
 import { once, type Piece, sheet, small, unpack } from './pack';
 
 // The vehicles are models by Open Robotics, rounded off and prepared by tools/cars.mjs. The paint, the glass and the lights are ours.
@@ -164,7 +165,7 @@ export class Fleet {
     this.cancel = cars((all) => {
       this.rows = all.map((c) => c.shapes.map((g, i) => new Row(g.clone(), c.look, [20, 90, 260][i]))); this.roofs = all.map((c) => c.roof);
       // Shadows come from a plain body that is not drawn itself.
-      this.dark = all.map((c) => { const m = new Many(c.shapes[2].clone(), new THREE.MeshBasicMaterial(), 60, true); let n = 0; m.mesh.onBeforeRender = () => { n = m.mesh.count; m.mesh.count = 0; }; m.mesh.onAfterRender = () => { m.mesh.count = n; }; return m; });
+      this.dark = all.map((c) => { const m = new Many(c.shapes[2].clone(), new THREE.MeshBasicMaterial(), 60, true); m.mesh.layers.set(NEARER); return m; });
       for (const m of [...this.rows.flat(), ...this.dark]) { m.done(); group.add(m.mesh); }
       ready?.();
     });

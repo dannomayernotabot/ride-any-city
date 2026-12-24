@@ -16,6 +16,8 @@ export function warm(r: THREE.WebGLRenderer, all: [FullScreenQuad, THREE.WebGLRe
 }
 /** Things on this layer throw shadows only into the widest map. The camera has to see it too. */
 export const FARTHER = 1;
+/** Things on this layer are seen by nobody: they only throw shadows, and only into the two maps that are drawn often. For whatever moves. */
+export const NEARER = 31;
 
 /** Three shadow maps around the rider: very sharp close by, one for the street, one for the quarter. Each is drawn anew as often as it needs to be. */
 export class Shade {
@@ -29,7 +31,7 @@ export class Shade {
   constructor(private renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
     for (const [i, l] of this.lights.entries()) {
       l.castShadow = true; l.shadow.mapSize.set(SHARP, SHARP); l.shadow.autoUpdate = false; l.shadow.bias = l.shadow.normalBias = 0;
-      Object.assign(l.shadow.camera, { near: 0, far: DEEP }); l.shadow.camera.layers.enable(i === 2 ? FARTHER : 31); // three looks at these layers only when there is one besides the first
+      Object.assign(l.shadow.camera, { near: 0, far: DEEP }); l.shadow.camera.layers.enable(i === 2 ? FARTHER : NEARER); // three looks at these layers only when there is one besides the first
       scene.add(l, l.target);
     }
     // The highest thing in every eight by eight points of a shadow map, measured towards the sun from the middle of the map.

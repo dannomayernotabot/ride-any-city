@@ -12,7 +12,7 @@ import { lamp, lantern, signal, signalLights } from './models';
 import { plotShapes, type Plant } from './garden';
 import { LIT, lit } from './light';
 import { FARTHER } from './shade';
-import { farBikes, shrub, thingShapes } from './things';
+import { farShapes, shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
 import { CLUMP, clumps, leafPicture, PALMS, speciesOf, SPRAY } from './trees';
 
@@ -41,7 +41,7 @@ const lost = (a: Float32Array, i: number, d: number) => a[i + 6] >= 0 && d > FRO
 export class Props {
   readonly group = new THREE.Group();
   private crowns: Trees[] = []; private middle: Many; private plots: { plant: Plant; near: Many; far?: Many }[]; private blossoms: Many; private walls: THREE.Color[];
-  readonly fleet: Fleet; private lamps: Many[]; private signals: Many; private lights: Many; private things: Many[]; private rows: Record<number, Many>; private shrubs: Many; private poles: Many[]; private wires = new Wires();
+  readonly fleet: Fleet; private lamps: Many[]; private signals: Many; private lights: Many; private things: Many[]; private rows: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
   private dark = false;
   /** Scanned plants. Until they are loaded the simple ones here stand in for them. */ readonly flora: Flora;
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
@@ -108,8 +108,8 @@ export class Props {
     this.lights = new Many(signalLights(street, left), bulbs, 160, false);
     this.things = (THINGS.length ? THINGS : THINGS = thingShapes()).map((g) => new Many(g, iron, 160, true, true));
     this.shrubs = new Many(shrub(), leaves(SPRAY), 160, true, true);
-    const away = farBikes(); this.rows = { [THING.rack.id]: new Many(away.rack, iron, 260, false, true), [THING.bikes.id]: new Many(away.bikes, iron, 260, false, true) };
-    for (const m of [...this.things, ...Object.values(this.rows), this.shrubs]) this.group.add(m.mesh);
+    this.rows = (AFAR.length ? AFAR : AFAR = farShapes()).map((g, i) => new Many(g, iron, 260, i !== THING.rack.id && i !== THING.bikes.id, true)); // the thin tubes of bikes throw no shadow one could see from there
+    for (const m of [...this.things, ...this.rows, this.shrubs]) this.group.add(m.mesh);
     this.poles = [false, true].map((heavy) => new Many(pole(street, heavy), iron, 200, true));
     this.group.add(...this.lamps.map((m) => m.mesh), this.signals.mesh, this.lights.mesh, ...this.poles.map((m) => m.mesh), this.wires.mesh);
   }
@@ -224,7 +224,7 @@ export class Props {
       });
       this.each('signals', 5, p.x, p.z, 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (this.signals.n === 1) this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); } });
     }
-    for (const m of [...this.things, ...Object.values(this.rows), this.shrubs, ...this.poles]) m.n = 0;
+    for (const m of [...this.things, ...this.rows, this.shrubs, ...this.poles]) m.n = 0;
     this.wires.n = 0;
     if (!high) {
       this.each('poles', 5, p.x, p.z, 260, (a, i) => { const m = this.poles[a[i + 4] < 0.34 ? 1 : 0]; if (!m.full) m.add(a[i], a[i + 1] - 0.05, a[i + 2], a[i + 3]); });
@@ -232,12 +232,12 @@ export class Props {
     }
     this.wires.done();
     if (!high) this.each('things', 6, p.x, p.z, 170, (a, i, d) => {
-      const k = a[i + 4], far = this.rows[k], m = far && (d > 26 || this.things[k].full) ? far : this.things[k], seed = a[i + 5];
+      const k = a[i + 4], far = this.rows[k], m = d > 26 || this.things[k].full ? far : this.things[k], seed = a[i + 5];
       if (m.full) return;
       m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3]), COATS[k][Math.floor(seed * 89) % COATS[k].length]);
       if (k === THING.planter.id) this.shrubs.tint(this.shrubs.add(a[i], a[i + 1], a[i + 2], seed * 6.28, 0, 0.85 + seed * 0.4), GREENS[0][Math.floor(seed * 53) % GREENS[0].length], 1.05);
     });
-    for (const m of [...this.things, ...Object.values(this.rows), this.shrubs, ...this.poles]) m.done();
+    for (const m of [...this.things, ...this.rows, this.shrubs, ...this.poles]) m.done();
     for (const m of [...this.lamps, this.signals, this.lights]) m.done();
     this.shine(p);
   }
@@ -251,7 +251,7 @@ export class Props {
 }
 interface Trees { near: Many[]; far: Many; nearTrunk: Many[]; farTrunk: Many }
 const PICTURES: THREE.Texture[] = [];
-let THINGS: THREE.BufferGeometry[] = [];
+let THINGS: THREE.BufferGeometry[] = [], AFAR: THREE.BufferGeometry[] = [];
 type Kind = 'trees' | 'yard' | 'cars' | 'lamps' | 'signals' | 'things' | 'poles' | 'wires';
 const CYCLE = 30, GREEN = 12;
 

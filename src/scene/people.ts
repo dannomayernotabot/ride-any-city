@@ -4,6 +4,7 @@ import { Eye, place, Under } from './many';
 import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 import { CLIPS, COLUMNS, column, type Doing, poses, ROWS } from './poses';
+import { NEARER } from './shade';
 import { bit, type Extra, type Item, kit, KIT, skullOf } from './wear';
 
 // The people are scans from the Microsoft Rocketbox library, made small by tools/people.mjs. Each has a skeleton, and a walk
@@ -197,13 +198,13 @@ interface Batch { mesh: THREE.InstancedMesh; row: THREE.InstancedBufferAttribute
 export class Crowd {
   readonly group = new THREE.Group();
   cast: Person[] = [];
-  private sets: { lods: Batch[]; dark: Batch }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
+  private sets: { lods: Batch[]; /** What throws its shadow, close by and farther off. */ dark: Batch[] }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
   constructor(private most: number, private eye: Eye, ready?: () => void) {
     this.data = new Float32Array(most * WIDE * 4); this.table = new THREE.DataTexture(this.data, WIDE, most, THREE.RGBAFormat, THREE.FloatType); this.feet = new Under(Math.min(most, 260)); this.group.add(this.feet.mesh);
     this.cancel = folk((all) => {
       this.cast = all;
       const max = Math.ceil(most / 3);
-      this.sets = all.map((p) => ({ lods: p.shapes.map((s, i) => this.batch(p, s, i ? max : 12, false)), dark: this.batch(p, p.shapes[2], 40, true) }));
+      this.sets = all.map((p) => ({ lods: p.shapes.map((s, i) => this.batch(p, s, i ? max : 12, false)), dark: [this.batch(p, p.shapes[2], 16, true), this.batch(p, p.shapes[3], 40, true)] }));
       ready?.();
     });
   }
@@ -213,13 +214,13 @@ export class Crowd {
     g.setIndex(s.g.index); row.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('row', row);
     mesh.frustumCulled = false; mesh.castShadow = dark; mesh.receiveShadow = !dark; mesh.count = 0; mesh.visible = false; this.group.add(mesh);
     // Only its shadow is wanted, so nothing of it is drawn into the picture itself.
-    if (dark) { mesh.customDepthMaterial = p.shade; let n = 0; mesh.onBeforeRender = () => { n = mesh.count; mesh.count = 0; }; mesh.onAfterRender = () => { mesh.count = n; }; }
+    if (dark) { mesh.customDepthMaterial = p.shade; mesh.layers.set(NEARER); }
     return { mesh, row, ends: s.ends, last: 0 };
   }
   begin() {
     // Whoever is drawn finest is few. In a throng that begins closer.
     this.reach = Math.max(2.5, Math.min(8, this.reach + (this.close > 8 ? -0.12 : 0.05))); this.close = 0; this.n = 0; this.feet.n = 0;
-    for (const s of this.sets) for (const m of [...s.lods, s.dark]) { m.mesh.count = 0; m.last = 0; }
+    for (const s of this.sets) for (const m of [...s.lods, ...s.dark]) { m.mesh.count = 0; m.last = 0; }
   }
   /** look: how far they turn their head to the left. more: what they carry besides. */
   put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT) {
@@ -229,15 +230,15 @@ export class Crowd {
     act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1];
     const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };
     if (seen) { const lod = away < this.reach ? 0 : away < 17 ? 1 : away < 46 ? 2 : 3; if (!lod) this.close++; add(s.lods[lod]); if (away < 45 && !pitch) this.feet.put(0.8, 0.8, 0.5, x, y, z, yaw); }
-    if (dark) add(s.dark);
+    if (dark) add(s.dark[away < 11 && s.dark[0].mesh.count < 16 ? 0 : 1]);
   }
   done() {
     this.feet.done(); this.table.needsUpdate = true;
     this.sets.forEach((s, i) => {
       this.cast[i].uniforms.uFolk.value = this.table;
-      for (const { mesh, row, ends, last } of [...s.lods, s.dark]) if ((mesh.visible = mesh.count > 0)) { mesh.geometry.setDrawRange(0, ends[last]); mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = row.needsUpdate = true; }
+      for (const { mesh, row, ends, last } of [...s.lods, ...s.dark]) if ((mesh.visible = mesh.count > 0)) { mesh.geometry.setDrawRange(0, ends[last]); mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = row.needsUpdate = true; }
     });
   }
   /** Shapes and materials stay: the next city has the same people. */
-  close_() { this.cancel(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.table.dispose(); this.group.removeFromParent(); for (const s of this.sets) for (const { mesh } of [...s.lods, s.dark]) { mesh.geometry.dispose(); mesh.dispose(); } }
+  close_() { this.cancel(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.table.dispose(); this.group.removeFromParent(); for (const s of this.sets) for (const { mesh } of [...s.lods, ...s.dark]) { mesh.geometry.dispose(); mesh.dispose(); } }
 }
