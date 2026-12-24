@@ -86,6 +86,7 @@ function* cast(near: boolean) {
 
 export function* rachel(group: THREE.Group) {
   const m = new THREE.MeshStandardMaterial({ vertexColors:true, envMapIntensity:0.48, metalness:1, roughness:1, side:THREE.DoubleSide });
+  m.defines = { ...m.defines, INSIDE: 1 };
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = 'attribute float patina; varying float wear;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwear=patina;');
     shader.fragmentShader = 'varying float wear;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = wear;')

@@ -3,7 +3,7 @@ import { clamp, hash, smooth } from '../../shared/geo';
 import { place, Under } from '../../scene/many';
 import { folk, outfit, OWN, type Person } from '../../scene/people';
 import { bay, grade, level, pavement, vans } from '../pikeplace';
-import { Batch, finish, iron, type Land, type Tick } from './batch';
+import { Batch, finish, type Land, type Tick } from './batch';
 import { salmon } from './fish';
 import { Shape } from './shape';
 import { skin } from './stock';
@@ -14,6 +14,7 @@ import type { Sound } from '../../audio';
 // the fish. The musician sits on the crate with bent knees and his hands around the instrument.
 function dressed(person: Person) {
   const m = person.look.clone();
+  m.defines = { ...m.defines, INSIDE: 1 };
   m.customProgramCacheKey = () => 'market-folk';
   m.onBeforeCompile = (s,r) => {
     person.look.onBeforeCompile(s,r);

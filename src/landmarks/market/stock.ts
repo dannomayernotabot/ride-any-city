@@ -45,6 +45,7 @@ export class Stock {
 // Direct sunlight is screened by the roof. Preserve the baked lamp colour even after dark.
 export function skin(roughness = 0.39, vertexColors = true) {
   const m = new THREE.MeshStandardMaterial({ vertexColors, roughness, envMapIntensity:0.34, side: THREE.DoubleSide });
+  m.defines = { ...m.defines, INSIDE: 1 };
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       float facing = dot(normal, normalize(vViewPosition));

@@ -13,9 +13,10 @@ export function marketNoise(sound: Sound) {
       const v=breath.getChannelData(0);
       for(let i=0;i<v.length;i++)v[i]=Math.random()*2-1;
     }
+    const buffer=breath;
     const burst=(from: number,to: number,duration: number,level: number,q: number)=>{
       const src=ac.createBufferSource(), filter=ac.createBiquadFilter(), gain=ac.createGain();
-      src.buffer=breath;
+      src.buffer=buffer;
       filter.type='bandpass'; filter.Q.value=q;
       filter.frequency.setValueAtTime(from,t); filter.frequency.exponentialRampToValueAtTime(to,t+duration);
       gain.gain.setValueAtTime(0,t); gain.gain.linearRampToValueAtTime(level,t+duration*0.18); gain.gain.exponentialRampToValueAtTime(0.0001,t+duration);
