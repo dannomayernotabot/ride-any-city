@@ -1,10 +1,10 @@
 import type { Local } from './shared/locals';
 import * as THREE from 'three';
-import { originAt, tileAt, tileCorner, toLatLon, tileSize, type Origin } from './shared/geo';
+import { originAt, tileAt, tileCorner, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
 import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
-import { type Crew, focusOn, takeCrew } from './crew';
+import { type Crew, takeCrew } from './crew';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
@@ -83,7 +83,7 @@ export class World {
   /** Loads what is near and lets go of what is far. */
   update(x: number, z: number) {
     const before = this.center, [cx, cy] = (this.center = tileAt(this.origin, x, z)), [ox, oz] = tileCorner(this.origin, cx, cy), one = tileSize(this.origin);
-    if (before[0] !== cx || before[1] !== cy) { const [lat, lon] = toLatLon(this.origin, x, z); focusOn(lat, lon); }
+    if (before[0] !== cx || before[1] !== cy) this.crew.net.focus = [this.origin.x + x / this.origin.scale, this.origin.y + z / this.origin.scale];
     // Nearest to the rider first. The workers take what they are given, so the order must be right from the start.
     const u = (x - ox) / one - 0.5, v = (z - oz) / one - 0.5, order = RING.map(([i, j]) => [i, j, Math.max(Math.abs(i), Math.abs(j)) * 10 + Math.hypot(i - u, j - v)]).sort((a, b) => a[2] - b[2]);
     for (const [i, j] of order) {
@@ -95,6 +95,7 @@ export class World {
       this.asked.set(key, lod);
       const far = () => { const d = Math.max(Math.abs(tx - this.center[0]), Math.abs(ty - this.center[1])); return d + lod * 2 + (worn ? 5 : 0); };
       this.crew.do<TileData>({ do: 'tile', tx, ty, lod }, far).then((d) => { if (!this.dead) this.put(d); }).catch((e) => {
+        if (this.dead) return;
         console.warn('tile', key, e);
         this.failed++;
         setTimeout(() => this.asked.delete(key), 8000);
@@ -118,7 +119,7 @@ export class World {
       this.towers.set(key, g);
       this.skyline.add(g);
       this.version++;
-    }).catch((e) => { console.warn('skyline', key, e); setTimeout(() => this.towers.delete(key), 30000); });
+    }).catch((e) => { if (this.dead) return; console.warn('skyline', key, e); setTimeout(() => this.towers.delete(key), 30000); });
   }
   /** While the camera flies in, new houses grow out of the ground instead of being there at once. */
   rising = false;

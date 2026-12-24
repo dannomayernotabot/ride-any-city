@@ -1,73 +1,87 @@
 import { type Answered, fetched, type Wanted } from './pull';
-import { Overture } from './overture';
-import { PLANET } from './sources';
+import { PLANET, template } from './sources';
 
-// All map data comes through this one worker. The others build neighbouring squares and need much of the same, so everything is fetched once
-// and handed out as often as it is asked for. It lives as long as the page, so the next city finds the big files already open.
-
-/** So many bytes are kept for whoever asks later. */
-const ROOM = 48e6;
-const kept = new Map<string, { answer: Promise<Answered>; size: number }>();
-let full = 0;
-
-/** Where the rider is or will be, in Mercator units. */
-let focus: [number, number] = [0.5, 0.5];
-/** How far off a thing is needed, in squares of the map at zoom 14. What belongs to no place in particular opens the way for the rest. */
-const rank = (w: Wanted) => (w.at ? Math.hypot(Math.min(Math.abs(w.at[0] - focus[0]), 1 - Math.abs(w.at[0] - focus[0])), w.at[1] - focus[1]) * 16384 : 0);
-/** So many at once. More would only take the line away from each other, and what the rider stands on would come last. */
-const LINES = 14;
-/** Amazon's servers take only six requests at a time from one browser, whatever they are for. So the line there must be in the right order before it forms. */
-const SIX = 'amazonaws.com';
-const queue: { w: Wanted; ok: (a: Promise<Answered>) => void }[] = [];
-const running = new Set<{ host: string; rank: number }>();
-function may(host: string, r: number): boolean {
-  if (!host.endsWith(SIX)) return running.size < LINES || r < 2.3;
-  let there = 0, first = false;
-  for (const o of running) if (o.host === host) { there++; first ||= o.rank < 0.8; }
-  // While the square with the rider in it is still coming, the others leave it most of the line.
-  return there < (first && r > 0.8 ? 4 : 6);
+// Only completed answers outlive a city. Missing files are common in the height data.
+const kept = new Map<string, { a: Answered; until: number }>();
+let bytes = 0;
+function forget(key: string) {
+  bytes -= kept.get(key)?.a.body?.byteLength ?? 0;
+  kept.delete(key);
 }
-function next() {
-  queue.sort((a, b) => rank(a.w) - rank(b.w));
-  for (let i = 0; i < queue.length; i++) {
-    const { w, ok } = queue[i], me = { host: new URL(w.url).host, rank: rank(w) };
-    if (!may(me.host, me.rank)) continue;
-    queue.splice(i--, 1);
-    running.add(me);
-    const a = fetched(w);
-    a.catch(() => undefined).finally(() => { running.delete(me); next(); });
-    ok(a);
+function save(key: string, a: Answered) {
+  if (key === PLANET) template(a.body); // a proxy's error page can also be a 200
+  const empty = a.status === 404 || a.status === 204;
+  if (!empty && !a.body?.byteLength) return;
+  forget(key);
+  kept.set(key, { a, until: empty ? Date.now() + 30000 : Infinity });
+  bytes += a.body?.byteLength ?? 0;
+  while (bytes > 48e6 || kept.size > 1024) forget(kept.keys().next().value!);
+}
+
+interface Request { w: Wanted; key: string; ok: (a: Answered) => void; no: (e: unknown) => void }
+interface Line { active: number; max: number; jobs: Request[] }
+
+/** One queue per crew, shared by all builders. A slow photo server can't occupy the lines for streets. */
+export class Net {
+  private pending = new Map<string, Promise<Answered>>();
+  private hosts = new Map<string, Line>();
+  private stop = new AbortController();
+  private active = 0;
+  focus: [number, number] = [0.5, 0.5];
+
+  async get(w: Wanted): Promise<Answered> {
+    const key = w.from === undefined ? w.url : `${w.url} ${w.from}+${w.long}`, have = kept.get(key);
+    if (have) {
+      kept.delete(key); kept.set(key, have);
+      if (have.until > Date.now()) return have.a;
+      forget(key);
+    }
+    if (this.stop.signal.aborted) throw this.stop.signal.reason;
+    const waiting = this.pending.get(key);
+    if (waiting) return waiting;
+    const { host, protocol } = new URL(w.url);
+    if (protocol !== 'https:' && protocol !== 'http:') throw new Error('Bad map address');
+    let line = this.hosts.get(host);
+    if (!line) this.hosts.set(host, line = { active: 0, max: host.endsWith('.amazonaws.com') ? 6 : 10, jobs: [] });
+    const answer = new Promise<Answered>((ok, no) => line.jobs.push({ w, key, ok, no }));
+    this.pending.set(key, answer);
+    this.next();
+    return answer;
+  }
+
+  private next() {
+    const [x, y] = this.focus;
+    while (this.active < 22) {
+      let best = Infinity, take: Line | undefined, at = 0;
+      for (const l of this.hosts.values()) if (l.active < l.max) {
+        for (let i = 0; i < l.jobs.length; i++) {
+          const { at: p, extra } = l.jobs[i].w;
+          if (extra && this.active >= 16) continue;
+          const dx = p ? Math.abs(p[0] - x) : 0, d = p ? Math.hypot(Math.min(dx, 1 - dx), p[1] - y) : 0;
+          if (d < best) { best = d; take = l; at = i; }
+        }
+      }
+      if (!take) break;
+      void this.run(take, take.jobs.splice(at, 1)[0]);
+    }
+  }
+  private async run(line: Line, { w, key, ok, no }: Request) {
+    this.active++; line.active++;
+    try {
+      const a = await fetched(w, this.stop.signal);
+      save(key, a);
+      ok(a);
+    } catch (e) { no(e); }
+    finally { this.active--; line.active--; this.pending.delete(key); this.next(); }
+  }
+  connect(port: MessagePort) {
+    port.onmessage = ({ data: w }: MessageEvent<Wanted & { id: number }>) => {
+      this.get(w).then((a) => port.postMessage({ id: w.id, ...a }), (e) => port.postMessage({ id: w.id, error: String(e) }));
+    };
+  }
+  close() {
+    this.stop.abort();
+    for (const l of this.hosts.values()) for (const j of l.jobs.splice(0)) j.no(this.stop.signal.reason);
+    this.pending.clear();
   }
 }
-const inTurn = (w: Wanted) => new Promise<Answered>((ok) => { queue.push({ w, ok }); next(); });
-
-function get(w: Wanted): Promise<Answered> {
-  const key = w.from === undefined ? w.url : `${w.url} ${w.from}+${w.long}`, have = kept.get(key);
-  if (have) { kept.delete(key); kept.set(key, have); return have.answer; } // now the last one to go
-  const me = { answer: inTurn(w), size: 0 };
-  kept.set(key, me);
-  me.answer.then((a) => {
-    // Something else than an answer may be gone the next time.
-    if (a.status >= 500 || a.status === 429) { if (kept.get(key) === me) kept.delete(key); return; }
-    if (kept.get(key) !== me) return;
-    full += me.size = a.body?.byteLength ?? 0;
-    for (const [k, o] of kept) { if (full <= ROOM) break; if (o !== me && o.size) { full -= o.size; kept.delete(k); } }
-  }, () => { if (kept.get(key) === me) kept.delete(key); });
-  return me.answer;
-}
-
-self.onmessage = ({ data }: MessageEvent<{ port?: MessagePort; focus?: [number, number] }>) => {
-  if (data.focus) focus = data.focus;
-  const { port } = data;
-  if (!port) return;
-  port.onmessage = ({ data: w }: MessageEvent<Wanted & { id: number }>) => {
-    get(w).then((a) => {
-      const body = a.body?.slice(0) ?? null;
-      port.postMessage({ id: w.id, status: a.status, body }, body ? [body] : []);
-    }, (e) => port.postMessage({ id: w.id, status: 0, body: null, error: e instanceof Error ? e.message : String(e) }));
-  };
-};
-
-// Where the big files begin is the same for every place, so that is looked up before anybody has chosen one.
-for (const theme of ['buildings', 'base']) void new Overture(theme, 9000, get).warm();
-void get({ url: PLANET, ms: 12000 }).catch(() => undefined);

@@ -1,4 +1,4 @@
-import { mercX, mercY, originAt } from '../shared/geo';
+import { originAt } from '../shared/geo';
 import { regionFor } from '../shared/region';
 import type { Answer, Ask } from '../shared/types';
 import { Aerial } from './aerial';
@@ -9,6 +9,8 @@ import { through } from './pull';
 import { Elevation, MapTiles } from './sources';
 
 let site: Site | null = null;
+let bottom: (floor: number) => void;
+const floor = new Promise<number>((ok) => { bottom = ok; });
 
 const post = (m: Answer, move: Transferable[] = []) => (self as unknown as Worker).postMessage(m, move);
 
@@ -22,21 +24,27 @@ function movable(v: unknown, out: Transferable[] = []): Transferable[] {
 }
 
 self.onmessage = async ({ data }: MessageEvent<Ask>) => {
+  if (data.do === 'net') return through(data.port);
+  if (data.do === 'floor') return bottom(data.floor);
   try {
     if (data.do === 'setup') {
-      const { lat, lon, cc, clear, known, net } = data.setup, x = mercX(lon), y = mercY(lat), origin = originAt(lat, lon), region = regionFor(lat, lon, cc);
-      if (net) through(net);
+      const { lat, lon, cc, clear, known } = data.setup, origin = originAt(lat, lon), region = regionFor(lat, lon, cc);
       // The same place again, now with what has to stay free around the landmarks. What was fetched for it is kept.
-      if (site && site.origin.lat === lat && site.origin.lon === lon) { Object.assign(site, { clear, known }); post({ id: data.id, ok: true }); return; }
-      // Sea floor counts as sea level, except where the place itself lies far below it (Baku, the Dead Sea).
-      const probe = new Elevation(10, -500), floor = probe.need(x, y, x, y, 0).then(() => (probe.at(x, y) < -8 ? -500 : 0), () => 0);
+      if (site && site.origin.lat === lat && site.origin.lon === lon && site.region.cc === region.cc) { Object.assign(site, { clear, known }); post({ id: data.id, ok: true }); return; }
       const tiles = new MapTiles(), elev = new Elevation(13, floor, origin.scale, cc.toLowerCase() || region.cc, true, tiles);
       site = { origin, region, tiles, elev, clear, known, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region) };
       post({ id: data.id, ok: true });
       return;
     }
     if (!site) throw new Error('a worker without a city');
-    if (data.do === 'warm') { fetchFor(site, data.tx, data.ty, data.wide); return; }
+    if (data.do === 'warm') {
+      fetchFor(site, data.tx, data.ty, data.wide);
+      // Allow negative heights in places below sea level. The reading spans six pixels, sometimes in four tiles.
+      const { x, y } = site.origin, probe = new Elevation(10, -500);
+      await probe.need(x, y, x, y, 3);
+      post({ id: data.id, ok: probe.at(x, y) < -8 ? -500 : 0 });
+      return;
+    }
     const ok = data.do === 'tile' ? await buildTile(site, data.tx, data.ty, data.lod) : data.do === 'locals' ? await localsAround(site, data.tx, data.ty, data.reach) : await buildHorizon(site);
     post({ id: data.id, ok }, [...new Set(movable(ok))]);
   } catch (e) {

@@ -129,7 +129,7 @@ export class Photo {
 export class Aerial {
   /** Whether there are photos of this country. */ on: boolean; private failed = 0;
   constructor(region: Region) { this.on = region.cc === 'us' || region.cc === 'pr'; }
-  private part(x: number, y: number) { return pull({ url: `${URL}/${y}/${x}`, ms: 7000, at: middle(16, x, y) }); }
+  private part(x: number, y: number) { return pull({ url: `${URL}/${y}/${x}`, ms: 7000, extra: true, at: middle(16, x, y) }); }
   /** Has the pictures of a square fetched before they are needed. */
   async warm(tx: number, ty: number) { await Promise.all(Array.from({ length: Q * Q }, (_, i) => this.part(tx * Q + (i % Q), ty * Q + Math.floor(i / Q)))); }
   /** The photo of one square of the map at zoom 14, or null where there is none. It never holds up a ride for long. */

@@ -67,9 +67,11 @@ export interface HorizonData {
 }
 /** x, z, what the map would call it, and how far its yard reaches. */
 export type Known = [number, number, string, string, number];
-export interface Setup { lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; /** The door to the worker that fetches for all. */ net?: MessagePort }
+export interface Setup { lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[] }
 
 export type Ask =
+  | { do: 'net'; port: MessagePort }
+  | { do: 'floor'; floor: number }
   | { id: number; do: 'setup'; setup: Setup }
   | { id: number; do: 'tile'; tx: number; ty: number; lod: number }
   | { id: number; do: 'warm'; tx: number; ty: number; /** Also the squares farther around. */ wide: boolean }

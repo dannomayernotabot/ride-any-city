@@ -1,4 +1,6 @@
 import './first';
+import { begin } from './crew';
+import { within } from './worker/pull';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
@@ -130,8 +132,9 @@ async function load(place: Place) {
   sound.update(0, 0, true, 0, false);
   if (old) { old.props.close(); old.trim.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
+    begin(place);
     void loadMaterials().then(() => passed('materials'));
-    const marks = await landmarksNear(place.lat, place.lon), origin = originAt(place.lat, place.lon);
+    const marks = await within(landmarksNear(place.lat, place.lon), 1200) ?? [], origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
@@ -147,12 +150,12 @@ async function load(place: Place) {
     post.prepare(far, farCamera, near, camera);
     passed('drawing');
     setTimeout(() => { rider.equip(); post.prepare(far, farCamera, near, camera); }, 40);
-    const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { console.warn('places', e); return []; });
+    const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
     // In a town the ride begins in its middle, wherever the map has put its name.
     let to = { x: 0, z: 0 };
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     world.update(to.x, to.z);
-    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => console.warn('horizon', e));
+    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     const began = performance.now();

@@ -8,18 +8,20 @@ import { areaOf, polygons } from './rings';
 export const PLANET = 'https://tiles.openfreemap.org/planet';
 const HEIGHTS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', LASER = 'https://tiles.mapterhorn.com';
 
-async function get(url: string, at?: [number, number]): Promise<ArrayBuffer | null> {
-  for (let go = 0; ; go++) {
-    try {
-      const r = await pull({ url, ms: 12000, at });
-      if (r.body) return r.body;
-      if (r.status === 404 || r.status === 204 || r.status === 403) return null;
-      throw new Error(`${r.status} for ${url}`);
-    } catch (e) {
-      if (go === 3) throw e;
-      await new Promise((ok) => setTimeout(ok, 400 * 2 ** go));
-    }
-  }
+export function template(b: ArrayBuffer | null): string {
+  if (!b) throw new Error('No map');
+  const path = JSON.parse(new TextDecoder().decode(b)).tiles?.[0];
+  if (typeof path !== 'string' || !['{z}', '{x}', '{y}'].every((v) => path.includes(v))) throw new Error('Bad map catalog');
+  const url = new URL(path, PLANET);
+  if (!/^https?:$/.test(url.protocol)) throw new Error('Bad map address');
+  return url.href.replace(/%7B([xyz])%7D/gi, '{$1}');
+}
+
+async function get(url: string, at?: [number, number], ms = 20000): Promise<ArrayBuffer | null> {
+  const r = await pull({ url, ms, at });
+  if (r.body) return r.body;
+  if (r.status === 404 || r.status === 204) return null;
+  throw new Error(`${r.status} for ${url}`);
 }
 const wrap = (x: number, n: number) => ((x % n) + n) % n;
 
@@ -29,7 +31,8 @@ export class MapTiles {
   private url: Promise<string> | null = null;
   /** Every edition of the map has an address of its own. */
   where(): Promise<string> {
-    return (this.url ??= get(PLANET).then((b) => { if (!b) throw new Error('no map'); return (JSON.parse(new TextDecoder().decode(b)) as { tiles: string[] }).tiles[0]; }).catch((e) => { this.url = null; throw e; }));
+    const catalog = () => get(PLANET, undefined, 3000).then(template);
+    return (this.url ??= catalog().catch(catalog).catch((e) => { this.url = null; throw e; }));
   }
 
   get(z: number, x: number, y: number): Promise<VectorTile | null> {
@@ -106,7 +109,7 @@ export class Elevation {
 
   /** From laser measurements, which are finer than needed here. Null where there are none. */
   private async fine(x: number, y: number): Promise<Float32Array | null> {
-    const b = await get(`${LASER}/${this.z}/${x}/${y}.webp`, middle(this.z, x, y));
+    const b = await get(`${LASER}/${this.z}/${x}/${y}.webp`, middle(this.z, x, y), 1600);
     if (!b) return null;
     await this.bottom;
     const { w, h, ch, px } = await decodeWebp(b), out = new Float32Array(65536), k = w / 256;
@@ -129,7 +132,7 @@ export class Elevation {
       let out: Float32Array | null = null;
       if (this.laser && y >= 0 && y < n) out = await this.fine(wrap(x, n), y).catch((e) => { this.laser = false; console.info('Going on without laser heights.', e instanceof Error ? e.message : e); return null; });
       if (!out) {
-        const b = y < 0 || y >= n ? null : await get(`${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, middle(this.z, wrap(x, n), y));
+        const b = y < 0 || y >= n ? null : await get(`${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, middle(this.z, wrap(x, n), y), 1800).catch(() => null);
         if (!b) { this.kept.set(key, null); return; }
         await this.bottom;
         const { w, h, ch, px } = await decodePng(b);
