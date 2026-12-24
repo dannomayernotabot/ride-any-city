@@ -345,6 +345,7 @@ function husky() {
     }
     for (let i = 0; i <= 16; i++) {
       const knee = edge(i, 85, 46);
+      bowl.beam(0x717989, edge(i, 36, 60), edge(i, 94, 57), .23, 0x5b1ca1);
       bowl.beam(iron, edge(i, 85, -8), knee, .82, violet);
       bowl.beam(iron, edge(i, 65, 13), knee, .64, 0x6920c4);
       bowl.beam(iron, knee, edge(i, 94, 56), .51, violet);
@@ -364,6 +365,9 @@ function husky() {
   }
   bowl.box(purple, -101, 16, 0, 2.5, 5.4, 42); bowl.board(-102.32, 16, 0, 40, 5, pi / 2, true);
   bowl.box(iron, 72, 20, 0, 2.4, 16, 41); bowl.board(70.72, 20, 0, 40, 14.5, pi / 2);
+  // The back of the video board faces the boats.
+  bowl.board(73.3, 20, 0, 39, 5.4, -pi / 2, true);
+  for (const h of [16.5, 23.5]) bowl.box(0xd4b679, 73.28, h, 0, .2, .32, 39, 0xd4a84f);
   return bowl.finish();
 }
 
