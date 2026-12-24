@@ -1,5 +1,6 @@
 // Packs lists of whole numbers small. A file is gzip; inside are the length of the head (4 bytes), the head as JSON {name: [how many numbers, how many bytes]}, then
 // the lists one after another. A number is written in pieces of 7 bits, the lowest first; the sign is its lowest bit.
+import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { SIZE } from './shape.mjs';
 
@@ -42,4 +43,10 @@ export class Pack {
     n.writeUInt32LE(h.length);
     return zlib.gzipSync(Buffer.concat([n, h, ...parts]), { level: 9 });
   }
+}
+
+/** Which squares there are, so that the game never asks for one in vain. */
+export function indexOfSquares(dir) {
+  const all = fs.readdirSync(dir).filter((f) => /^s-((streets|trees)-\d+-\d+\.bin|book-\d+-\d+\.json)$/.test(f)).map((f) => f.slice(2, f.indexOf('.'))).sort();
+  fs.writeFileSync(dir + 's-index.json', JSON.stringify(all));
 }
