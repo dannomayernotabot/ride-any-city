@@ -230,19 +230,21 @@ export class Post {
       this.renderer.compile(part, camera, scene);
       this.shadows(scene, camera, part);
     }
-    let added: Program | undefined;
+    let added: Program | undefined, more = false;
+    const until = performance.now() + 24;
     for (const m of all) {
       const p = this.program(m);
       if (!p || this.shown.has(p)) continue;
       if (!added && p.isReady()) { p.getUniforms(); added = p; }
       if (p !== added) { wait.push(m); continue; }
-      // Cars and people share a shader, but each model has its own picture. Send them all before the first draw blocks the next upload.
+      // Each car and person has a picture. Send them before the first draw, a few at a time.
+      if (performance.now() > until) { wait.push(m); more = true; continue; }
       const map = (m as THREE.MeshStandardMaterial).map;
       if (map?.image instanceof ImageBitmap) this.renderer.initTexture(map);
       const { uniforms } = this.renderer.properties.get(m) as { uniforms: Record<string, THREE.IUniform> };
       for (const { value } of Object.values(uniforms ?? {})) if (value instanceof THREE.Texture && value.image instanceof ImageBitmap) this.renderer.initTexture(value);
     }
-    if (added) this.shown.add(added);
+    if (added && !more) this.shown.add(added);
     return { wait, added };
   }
 

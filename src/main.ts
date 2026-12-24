@@ -21,7 +21,7 @@ import { Turf } from './scene/turf';
 import { Tips } from './tips';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
-import { loadMaterials } from './scene/textures';
+import { loadMaterials, sendLayers } from './scene/textures';
 import { settle } from './shared/ask';
 import { FARTHER } from './scene/shade';
 import { LIGHTS, Sky } from './scene/sky';
@@ -439,6 +439,7 @@ function frame(now: number) {
   const real = (now - last) / 1000, dt = Math.min(0.05, real);
   last = now;
   if (document.hidden || mode === 'loading') return;
+  sendLayers(renderer);
   step(dt, real);
 }
 function step(dt: number, real: number) {

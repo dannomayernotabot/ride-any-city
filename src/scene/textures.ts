@@ -43,6 +43,10 @@ interface Set_ { c: THREE.IUniform<THREE.DataArrayTexture>; n: THREE.IUniform<TH
 const WALLS: Set_ = { c: mats.uMatC, n: mats.uMatN, mean: mats.uMean }, GROUND: Set_ = { c: soils.uSoilC, n: soils.uSoilN, mean: soils.uSoilMean };
 
 const href = (f: string) => new URL(f, location.href).href;
+// The two sharp pictures of the walls alone are 120 MB. Send a few layers between frames and keep the small pictures until both are there.
+let send: ((r: THREE.WebGLRenderer) => void) | undefined;
+export function sendLayers(r: THREE.WebGLRenderer) { send?.(r); }
+
 /** Unpacks one set of pictures and hands it to the shaders when it is complete. */
 function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
   const N = m.sheet ?? m.urls.length;
@@ -64,12 +68,20 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
       clearTimeout(timer);
       w.terminate();
       if (turn !== generation || size < into.c.value.image.width) return ok();
-      const old = [into.c.value, into.n.value];
-      into.c.value = stack(size, colour, true);
-      into.n.value = stack(size, bumps, false);
-      into.mean.value = mean;
-      for (const t of old) t.dispose();
-      ok();
+      const c = stack(size, colour, true), n = stack(size, bumps, false);
+      const show = () => {
+        into.c.value.dispose(); into.n.value.dispose();
+        into.c.value = c; into.n.value = n; into.mean.value = mean;
+        ok();
+      };
+      if (m.sheet) return show();
+      let layer = 0;
+      send = (r) => {
+        const t = layer < N ? c : n, end = Math.min(layer + 4, layer < N ? N : 2 * N);
+        while (layer < end) t.addLayerUpdate(layer++ % N);
+        t.needsUpdate = true; r.initTexture(t);
+        if (layer === 2 * N) { send = undefined; show(); }
+      };
     };
     w.postMessage(m);
   });
@@ -78,7 +90,7 @@ let generation = 0, small: Promise<void> | null = null, sharp: Promise<void> | n
 /** Loads the pictures once for all cities: first all of them small on one sheet, and once the ride has begun the sharp ones. Without them the ride still works, only plainer. Done when the small ones are there. */
 export function loadMaterials(again = false): Promise<void> {
   const weak = matchMedia('(pointer: coarse)').matches || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4;
-  if (again) { generation++; small = sharp = null; }
+  if (again) { generation++; small = sharp = null; send = undefined; }
   const turn = generation, size = weak ? 512 : 1024, both = (dir: string, names: readonly string[]) => names.map((n) => [`${n}-c`, `${n}-n`].map((f) => n && href(FILES[`../assets/${dir}/${f}.webp`])) as [string, string]);
   soils.uFine.value = weak ? 0 : 1;
   small ??= Promise.all([unpack(WALLS, { size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }, turn), unpack(GROUND, { size: 256, sheet: SOILS.length, high: true, urls: both('ground', ['small']) }, turn)]).then(() => undefined, (e) => { console.warn('materials', e); if (turn === generation) small = null; });
