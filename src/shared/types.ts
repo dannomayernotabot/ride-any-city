@@ -25,6 +25,11 @@ export const THING = {
   /** The same without a parasol. */ table: { id: 8, r: 0.5, h: 0.8 }, /** Three of them along the kerb. */ bikes: { id: 9, r: 0.3, h: 1 },
 };
 
+/** Kinds of tree. tall: a fir among others or beside a street, which has lost its lower boughs. coco: the palm that leans over the beach. pine: the umbrella pine. */
+export const TREE = { leaf: 0, fir: 1, palm: 2, tall: 3, fan: 4, coco: 5, pine: 6, cypress: 7 };
+/** What stands in the gardens. The last four are pieces of a row and point along it. */
+export const PLOT = { bush: 0, bloom: 1, fern: 2, agave: 3, hedge: 4, fence: 5, picket: 6, wall: 7 };
+
 export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall' | /** Woods far away. */ 'woods';
 
 export interface TileData {
@@ -33,7 +38,8 @@ export interface TileData {
   /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array; /** The cover is only a guess (see soilOf), and what is paved is of concrete (1) or of slabs (2). */ paving: number;
   heights: Float32Array;
   meshes: Partial<Record<Layer, Mesh>>;
-  /** x, y, z, size, kind, turn */ trees: Float32Array;
+  /** x, y, z, size, kind of TREE, turn */ trees: Float32Array;
+  /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
   /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
   /** x, y, z, turn, and whether it hangs on a wall */ lamps: Float32Array;
   /** x, y, z, turn, how far behind the stop line it stands */ signals: Float32Array;

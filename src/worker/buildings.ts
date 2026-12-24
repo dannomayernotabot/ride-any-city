@@ -24,6 +24,7 @@ export interface House {
   use: Use; /** What the shader draws on its walls: a style, and in sixteenths of it the details that differ from country to country (see skinOf). */ skin: number;
   /** A roof on posts. */ cover: boolean; /** The upper floor is a steep roof. */ attic: boolean; /** Its front may rise above the roof in steps or a curve, if it is narrow (see crest.ts). */ crest: boolean; /** Its roof as the map has it, or nothing. */ shape: string;
   /** What closes the top of a part that nothing else stands on. */ cap?: Cap;
+  /** The front door, or the middle of the porch before it: how far that reaches to both sides and out, steps included. */ front?: { x: number; z: number; nx: number; nz: number; wide: number; out: number };
 }
 export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[]; /** Height of the board over a shop window that a sign fits on, or 0. */ board: number; /** Where the four corners of the wall stand in the list of its measures, and its window bays. */ at: number; bays: number; /** Shops, each three bays wide, whose kind is known. */ known: Set<number>; /** Awnings: from, to and how high. */ cloths: [number, number, number][] }
 
@@ -310,6 +311,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       let reach = 0;
       if (ref - ground > 0.1) reach = trim.stoop(q, ref, ground, wide + 0.5, stone);
       const free = car && car === p ? 0 : Math.min(p.len - 0.3, 9.5), broad = home && region.porch >= 0.5 && free > 5 && (b.seed * 53) % 1 < region.porch * 0.55;
+      b.front = broad ? { x: (p.ax + p.bx) / 2, z: (p.az + p.bz) / 2, nx: p.nx, nz: p.nz, wide: free / 2 + 0.2, out: 2 + (ref - ground) * 1.4 } : { x: q.x, z: q.z, nx: p.nx, nz: p.nz, wide: 1.5, out: Math.max(1.5, reach + 0.2) };
       if (broad) veranda(trim, b, p, free, ref, ref + high + 0.35, g, onRoad);
       else if (home && region.tiled) trim.box(q, -wide / 2 - 0.3, wide / 2 + 0.3, ref + high + 0.12, ref + high + 0.2, 0, 0.85, 0x5c5f61);
       else if (!home || region.porch < 0.5 || (b.seed * 67) % 1 > region.porch) trim.hood(q, ref, high, wide + (home ? 0.2 : 0.24), home ? 0xe4e1d8 : stone, (b.seed * 43) % 1 < 0.6);

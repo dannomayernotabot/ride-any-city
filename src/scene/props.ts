@@ -1,16 +1,25 @@
 import * as THREE from 'three';
-import { THING } from '../shared/types';
+import { PLOT, THING, TREE } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
 import { Fleet, kindOf, paintOf } from './cars';
 import { Many } from './many';
 import { bark } from './materials';
 import { lamp, lantern, signal, signalLights } from './models';
+import { plotShapes, type Plant } from './garden';
 import { shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
-import { crown, grow, GROWN, leafPicture, sprayPicture, trunk } from './trees';
+import { CLUMP, clumps, leafPicture, PALMS, speciesOf, SPRAY } from './trees';
 
-const GREENS = [[0x5f7d41, 0x6c8947, 0x55753c, 0x7a9450, 0x648148, 0x869b57], [0x2f4a33, 0x365439, 0x3c5a3a, 0x2b4232], [0x64803c, 0x708a44]].map((l) => l.map((c) => new THREE.Color(c)));
+const mixed = (l: number[][]) => l.map((k) => k.map((c) => new THREE.Color(c)));
+const FIRS = [0x435d36, 0x4b663b, 0x3d5635, 0x546e3f, 0x465f3f];
+/** For each kind of TREE. */
+const GREENS = mixed([[0x5f7d41, 0x6c8947, 0x55753c, 0x7a9450, 0x648148, 0x869b57], FIRS, [0x64803c, 0x708a44, 0x5c7a39], FIRS, [0x6b8247, 0x75894c, 0x5f7842], [0x76903f, 0x6b883d, 0x84984a], [0x57753a, 0x617e3f, 0x4f6d38], [0x36502f, 0x3d5834, 0x304a2e]]);
+/** For each kind of PLOT. White fences stay white, and the colour of walls depends on the country. */
+const PLOTS = mixed([[0x4c6b37, 0x5c7b3e, 0x42613a, 0x6c8746, 0x3f5c34], [0x4a6a38, 0x55743c], [0x5c7f38, 0x6a8a40, 0x527435], [0x7f9a86, 0x8aa392, 0x74907a], [0x456634, 0x4f7038, 0x587a3e], [0x8f7a62, 0x9c8468, 0x7d6c5a, 0x86817a], [0xefede6], [0xffffff]]);
+const FLOWERS = mixed([[0xb8668a, 0xcf93ab, 0x7f88bd, 0x9c90c4, 0xe6e2d8, 0xa8434c, 0xe0ddd2]])[0];
+/** Closer than this trees show every twig. */
+const CLOSE = 72, FROM_AFAR = 420;
 /** Leaves that have begun to turn. */
 const TURNED = [0xb39a48, 0xa8923f, 0xbfa24a, 0x9f7a3a, 0x8f8a42, 0xa0603a].map((c) => new THREE.Color(c));
 /** Trees along one street were planted together: they are of one kind, and turn together. */
@@ -22,7 +31,7 @@ const BIN = 128;
 /** Trees, parked cars, lamps and signals around the rider, picked anew every few metres. */
 export class Props {
   readonly group = new THREE.Group();
-  private crowns: Trees[] = []; private middle: Many;
+  private crowns: Trees[] = []; private middle: Many; private plots: { plant: Plant; near: Many; far?: Many }[]; private blossoms: Many; private walls: THREE.Color[];
   private cars: Fleet; private lamps: Many[]; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
   private glow: THREE.PointLight[] = [];
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
@@ -31,31 +40,39 @@ export class Props {
   private axis = { value: 0 };
 
   constructor(private world: World) {
-    const wood = bark();
-    const leaves = (kind: number, picture: number) => {
-      const m = new THREE.MeshLambertMaterial({ map: PICTURES[picture] ??= picture === SPRAY ? sprayPicture() : leafPicture(kind), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
+    const wood = bark(), region = world.region;
+    const leaves = (picture: number) => {
+      const m = new THREE.MeshLambertMaterial({ map: PICTURES[picture] ??= leafPicture(picture), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), size = (m.map!.image as HTMLCanvasElement).width;
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, { uTime: shared.time, uSunAt: shared.sun, uSunColour: shared.sunColour });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; uniform float uTime;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; { vec3 o = instanceMatrix[3].xyz; float w = sin(uTime * 1.3 + o.x * .3 + position.y) * .5 + sin(uTime * 2.7 + o.z + position.x * 2.) * .5; transformed.x += w * .035 * position.y * .3; transformed.z += w * .02 * position.y * .3; }');
-        // Leaves light up when the sun is behind them, and never turn their dark side to you. A card seen from its edge would be a streak, so it fades out.
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; { vec3 o = instanceMatrix[3].xyz; float w = sin(uTime * 1.3 + o.x * .3 + position.y) * .5 + sin(uTime * 2.7 + o.z + position.x * 2.) * .5, far_ = max(position.y, 2.) * .3; transformed.x += w * .035 * far_; transformed.z += w * .02 * far_; }');
+        // Leaves light up when the sun is behind them, and never turn their dark side to you. A card seen from its edge would be a streak, so it fades out. Dry leaves are brown.
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform vec3 uSunAt, uSunColour;')
-          .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb *= .62 + .72 * vShade; { vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(${kind || picture === SPRAY ? '.01, .08' : '.1, .34'}, abs(dot(flat_, normalize(vViewPosition)))); vec2 px = fwidth(vMapUv) * ${picture === SPRAY ? '1024.' : '512.'}; diffuseColor.a *= 1. + .32 * max(0., log2(max(px.x, px.y))); }`)
+          .replace('#include <map_fragment>', `#include <map_fragment>\nfloat lit_ = abs(vShade); diffuseColor.rgb *= (.42 + .92 * lit_) * mix(vec3(1.), vec3(2.3, 1.05, 2.1), step(vShade, -.001)); { vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(${picture === CLUMP ? '.1, .34' : '.01, .08'}, abs(dot(flat_, normalize(vViewPosition)))); vec2 px = fwidth(vMapUv) * ${size}.; diffuseColor.a *= 1. + .32 * max(0., log2(max(px.x, px.y))); }`)
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., 1.05, .5) * uSunColour * (.17 + pow(max(dot(normalize((vec4(-vViewPosition, 0.) * viewMatrix).xyz), uSunAt), 0.), 3.) * .9) * vShade;');
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., 1.05, .5) * uSunColour * (.17 + pow(max(dot(normalize((vec4(-vViewPosition, 0.) * viewMatrix).xyz), uSunAt), 0.), 3.) * .9) * lit_;');
       };
-      m.customProgramCacheKey = () => `leaves${kind}${picture}`;
+      m.customProgramCacheKey = () => `leaves${picture}`;
       return m;
     };
-    for (const kind of [0, 1, 2]) {
-      const set: Trees = { near: [], nearTrunk: [], far: new Many(crown(kind, false), leaves(kind, kind), 9000, false, true), farTrunk: new Many(trunk(kind, false), wood, 9000, false) };
-      if (kind) { set.near.push(new Many(crown(kind, true), leaves(kind, kind), 300, true, true)); set.nearTrunk.push(new Many(trunk(kind, true), wood, 300, true)); }
-      else for (let i = 0; i < GROWN; i++) { const g = grow(i); set.near.push(new Many(g.leaves, leaves(kind, SPRAY), 110, true, true)); set.nearTrunk.push(new Many(g.wood, wood, 110, true)); }
+    // Around the Mediterranean and in Arabia grows the stout date palm, elsewhere the slim one of the tropics.
+    const date = region.europe || (region.dry > 0.6 && region.cc !== 'us');
+    for (const kind of Object.values(TREE)) {
+      const k = speciesOf(kind, date), many = kind === TREE.leaf ? 110 : kind === TREE.tall ? 170 : 150;
+      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, false, true), farTrunk: new Many(k.far.wood, wood, 9000, false) };
       this.crowns.push(set);
-      this.group.add(set.far.mesh, set.farTrunk.mesh, ...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh));
+      this.group.add(...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh), set.far.mesh, set.farTrunk.mesh);
     }
-    this.middle = new Many(crown(0, true), leaves(0, 0), 900, true, true);
-    this.group.add(this.middle.mesh);
+    this.middle = new Many(clumps(true), leaves(CLUMP), 900, true, true);
+    const plots = plotShapes(), rough = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), bricks = ['gb', 'ie', 'nl', 'be', 'au'].includes(region.cc);
+    this.walls = (bricks ? region.bricks : region.cc === 'jp' ? [0xa9a7a0, 0x9b9a94, 0xb5b1a6] : region.walls).map((c) => new THREE.Color(c));
+    this.plots = plots.plants.map((plant) => {
+      const look = () => (plant.leaves !== undefined ? leaves(plant.leaves) : plant.stone ? bark(bricks ? 4 : 8, bricks ? 1.25 : 2.2) : rough);
+      return { plant, near: new Many(plant.near, look(), plant.far ? 160 : plant.most, true, true), far: plant.far ? new Many(plant.far, look(), plant.most, false, true) : undefined };
+    });
+    this.blossoms = new Many(plots.blossoms, rough, 160, false, true);
+    this.group.add(this.middle.mesh, this.blossoms.mesh, ...this.plots.flatMap((p) => (p.far ? [p.near.mesh, p.far.mesh] : [p.near.mesh])));
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.cars = new Fleet(this.group, 420, 36, () => { this.seen = -1; });
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
@@ -77,7 +94,7 @@ export class Props {
     };
     this.lights = new Many(signalLights(street, left), bulbs, 160, false);
     this.things = (THINGS.length ? THINGS : THINGS = thingShapes()).map((g) => new Many(g, iron, 160, true, true));
-    this.shrubs = new Many(shrub(), leaves(0, SPRAY), 160, true, true);
+    this.shrubs = new Many(shrub(), leaves(SPRAY), 160, true, true);
     for (const m of [...this.things, this.shrubs]) this.group.add(m.mesh);
     this.poles = [false, true].map((heavy) => new Many(pole(street, heavy), iron, 200, true));
     this.group.add(...this.lamps.map((m) => m.mesh), this.signals.mesh, this.lights.mesh, ...this.poles.map((m) => m.mesh), this.wires.mesh);
@@ -132,17 +149,32 @@ export class Props {
     if (this.seen !== this.world.version) for (const k of this.bins.keys()) if (!this.world.tiles.has(k.slice(k.indexOf('/') + 1))) this.bins.delete(k);
     this.seen = this.world.version;
     this.last.copy(p);
-    for (const c of this.crowns) for (const m of [...c.near, c.far, ...c.nearTrunk, c.farTrunk]) m.n = 0;
-    this.middle.n = 0;
-    this.each('trees', 6, p.x, p.z, high ? 2200 : 1100, (a, i, d) => {
-      const kind = a[i + 4], c = this.crowns[kind], lone = (a[i + 5] * 31) % 1 < 0.22, sort = lone ? (a[i + 5] * 97) % 1 : grove(a[i], a[i + 2], 1), v = Math.floor(sort * c.near.length), near = d < 72 && !high && !c.near[v].full, leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk;
+    const all = [this.middle, this.blossoms, ...this.crowns.flatMap((c) => [...c.near, c.far, ...c.nearTrunk, c.farTrunk]), ...this.plots.flatMap((k) => (k.far ? [k.near, k.far] : [k.near]))];
+    for (const m of all) m.n = 0;
+    const tree = (a: Float32Array, i: number, d: number) => {
+      const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], size = a[i + 3], x = a[i], y = a[i + 1] - 0.1, z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < CLOSE && !c.near[v].full;
+      const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
       if (leaf.full) return;
-      const turn = a[i + 5], green = !kind && (lone ? (turn * 53) % 1 : grove(a[i], a[i + 2], 2)) < this.world.region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2, id = leaf.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
+      const green = !kind && (lone ? (turn * 53) % 1 : grove(x, z, 2)) < region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2;
+      const id = palm ? leaf.add(x + Math.cos(turn) * palm.lean, y + palm.h * size, z + Math.sin(turn) * palm.lean, turn * 7, 0, 0.85 + size * 0.15) : leaf.add(x, y, z, turn, 0, size);
       leaf.tint(id, green[Math.floor(hue) % green.length], 0.84 + ((turn * 37) % 1) * 0.28);
-      if (d < 420) stem.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
-    });
-    for (const c of this.crowns) for (const m of [...c.near, c.far, ...c.nearTrunk, c.farTrunk]) m.done();
-    this.middle.done();
+      if (palm) stem.add(x, y, z, turn, 0, 1, 0, size); else if (d < FROM_AFAR) stem.add(x, y, z, turn, 0, size);
+    };
+    // The closest get the full shape. So these wait until all are known.
+    const region = this.world.region, first: [number, Float32Array, number][] = [];
+    this.each('trees', 6, p.x, p.z, high ? 2200 : 1100, (a, i, d) => { if (d < CLOSE && !high) first.push([d, a, i]); else tree(a, i, d); });
+    for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
+    first.length = 0;
+    if (!high) this.each('yard', 8, p.x, p.z, 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
+    for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) {
+      const kind = a[i + 6], { plant, near, far } = this.plots[kind], seed = a[i + 7], m = far && (d > (plant.leaves === undefined ? 60 : 30) || near.full) ? far : near, row = kind >= PLOT.hedge;
+      if (m.full) continue;
+      const tones = kind === PLOT.wall ? this.walls : PLOTS[kind], id = m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], row ? 1 : a[i + 5], 0, row ? a[i + 5] : 0.8 + ((seed * 31) % 1) * 0.35);
+      // Everything around one home has one seed, so a fence has one colour.
+      m.tint(id, tones[Math.floor(seed * 89) % tones.length], row ? 1 : 0.86 + ((seed * 17) % 1) * 0.28);
+      if (kind === PLOT.bloom && !this.blossoms.full) this.blossoms.tint(this.blossoms.add(a[i], a[i + 1], a[i + 2], a[i + 3], 0, a[i + 5], 0, 0.8 + ((seed * 31) % 1) * 0.35), FLOWERS[Math.floor(seed * 71) % FLOWERS.length]);
+    }
+    for (const m of all) m.done();
     this.cars.clear();
     if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
     this.cars.done();
@@ -178,8 +210,8 @@ export class Props {
   close() { this.cars.close(); this.wires.close(); this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
 }
 interface Trees { near: Many[]; far: Many; nearTrunk: Many[]; farTrunk: Many }
-const PICTURES: THREE.Texture[] = [], SPRAY = 3;
+const PICTURES: THREE.Texture[] = [];
 let THINGS: THREE.BufferGeometry[] = [];
-type Kind = 'trees' | 'cars' | 'lamps' | 'signals' | 'things' | 'poles' | 'wires';
+type Kind = 'trees' | 'yard' | 'cars' | 'lamps' | 'signals' | 'things' | 'poles' | 'wires';
 const CYCLE = 30, GREEN = 12;
 

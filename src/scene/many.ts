@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 
-/** Writes a turn about y, a pitch, a size and a place straight into an instance matrix. */
-export function place(a: Float32Array, i: number, x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0) {
+/** Writes a turn about y, a pitch, a size and a place straight into an instance matrix. tall: how much higher than wide. */
+export function place(a: Float32Array, i: number, x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0, tall = 1) {
   const c = Math.cos(-yaw), s = Math.sin(-yaw), p = Math.cos(pitch), q = Math.sin(pitch), o = i * 16, l = Math.cos(bank), m = Math.sin(bank);
   a[o] = (c * l + s * q * m) * size; a[o + 1] = p * m * size; a[o + 2] = (c * q * m - s * l) * size; a[o + 3] = 0;
-  a[o + 4] = (s * q * l - c * m) * size; a[o + 5] = p * l * size; a[o + 6] = (c * q * l + s * m) * size; a[o + 7] = 0;
+  const h = size * tall;
+  a[o + 4] = (s * q * l - c * m) * h; a[o + 5] = p * l * h; a[o + 6] = (c * q * l + s * m) * h; a[o + 7] = 0;
   a[o + 8] = s * p * size; a[o + 9] = -q * size; a[o + 10] = c * p * size; a[o + 11] = 0;
   a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
 }
@@ -23,7 +24,7 @@ export class Many {
     if (coloured) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
   }
   get full() { return this.n >= this.max; }
-  add(x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0): number { place(this.mesh.instanceMatrix.array as Float32Array, this.n, x, y, z, yaw, pitch, size, bank); return this.n++; }
+  add(x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0, tall = 1): number { place(this.mesh.instanceMatrix.array as Float32Array, this.n, x, y, z, yaw, pitch, size, bank, tall); return this.n++; }
   tint(i: number, c: THREE.Color, k = 1) { const a = this.mesh.instanceColor!.array as Float32Array; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; }
   done() {
     this.mesh.count = this.n;

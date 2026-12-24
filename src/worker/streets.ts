@@ -1,7 +1,7 @@
 import type { Photo } from './aerial';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { RISE, THING, type Corner, type Named } from '../shared/types';
+import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD } from './geom';
 import { layPavements, planStreets, without } from './kerbs';
 import { lengths, RAIL, type Way } from './ways';
@@ -400,8 +400,33 @@ export class Names {
 
 export interface Props { trees: number[]; cars: number[]; lamps: number[]; signals: number[]; things: number[]; posts: number[]; corners: Corner[] }
 
+/** How far apart the fronts on both sides of a street are, how much of it runs between large buildings rather than homes, and whether there is water beyond the left or the right side. */
+function canyon(l: Line, mask: Mask): { gap: number; town: number; shore: [boolean, boolean] } {
+  const gaps: number[] = [], wet = [0, 0];
+  let town = 0;
+  for (let s = Math.min(6, l.len / 2); s <= l.len; s += 11) {
+    const q = spot(l, s), at = (d: number, side: number) => mask.at(q.x - q.dz * d * side, q.z + q.dx * d * side);
+    let sum = 0, large = 0;
+    for (const [k, side] of [-1, 1].entries()) {
+      let d = 1.2, m = 0;
+      while (d < 24 && !((m = at(d, side)) & HOUSE)) d += 0.8;
+      sum += d; if (d < 24 && m & BLOCK) large = 1;
+      if (d >= 24 && [32, 45, 60, 80, 105].some((e) => at(e, side) & WATER)) wet[k]++;
+    }
+    gaps.push(sum); town += large;
+  }
+  const n = gaps.length;
+  return { gap: gaps.sort((a, b) => a - b)[n >> 1], town: town / n, shore: [wet[0] > n * 0.6, wet[1] > n * 0.6] };
+}
+/** Which palm grows there. In the dry west of America it is the tall fan palm, in its southeast a short one; by a warm sea the one that leans over the beach. */
+const palmOf = (r: Region, shore: boolean, dice: number) => (r.cc === 'us' && (r.dry > 0.3 || (r.dry > 0 && r.dry < 0.2)) ? (dice < 0.85 ? TREE.fan : TREE.palm) : shore && !r.europe && r.dry > 0 && r.dry < 0.6 && dice < 0.75 ? TREE.coco : TREE.palm);
+const palmSize = (r: Region, kind: number, dice: number) => (kind === TREE.fan ? (r.dry > 0.3 ? 0.78 + dice * 0.52 : 0.4 + dice * 0.22) : (r.europe || (r.dry > 0.6 && r.cc !== 'us') || r.dry === 0 ? 0.55 : 0.8) + dice * 0.4);
+/** How thick a trunk is, for whoever rides into it. */
+export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kind === TREE.tall ? 0.17 * size : 0.2);
+const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
+
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point. */ tar: (x: number, z: number) => boolean = () => false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
@@ -435,11 +460,14 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   lines.forEach((l, n) => {
     if (l.rank < 2 || l.rank > 5) return;
     const r = (k: number, s: number) => hash(seed + n * 131 + k, Math.round(s * 10));
-    if (l.rank <= 4 && l.half >= 3.3 && l.walk) for (const side of [-1, 1]) {
-      if (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4)) continue;
+    const { gap, town, shore } = canyon(l, mask), old = region.old, mid = spot(l, l.len / 2);
+    // Cars park where there is room beside the houses. Nobody parks at the kerb in the lanes of an old town, in Japan, or on a road that passes homes at a distance; and before homes with drives there are few.
+    const few = region.cc === 'jp' ? 0.04 : town > 0.35 ? 0.6 : old ? 0.5 : 0.17, lane = gap < (old ? 13.5 : 11) || (!old && l.rank > 2 && town < 0.3 && gap > 36);
+    if (l.rank <= 4 && l.half >= 3.3 && l.walk && !lane) for (const side of [-1, 1]) {
+      if (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4) || (old && gap < 17 && side === (r(31, 0) < 0.5 ? 1 : -1))) continue;
       // The two sides have nothing to do with each other: other cars, in other places.
       for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += 6.3) {
-        if (r(3 + side, s) > 0.6 || near(l, s, 9)) continue;
+        if (r(3 + side, s) > few || near(l, s, 9)) continue;
         const q = spot(l, s, side * (l.half - 1.05));
         if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
@@ -448,14 +476,18 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       }
     }
     if (!l.walk) return;
+    // A street has trees or it has none, along all of its length, and they are of one kind. So its name decides. Between fronts that stand close there is no room for any.
+    const name = names.at(mid.x, mid.z, mid.dx, mid.dz), same = name ? word(name) : seed + n, dice = (k: number) => hash(same, k);
+    const lined = dice(41) < (gap < 15 ? 0 : gap < 18 ? 0.22 : gap < 24 ? 0.6 : 0.88) * region.trees * (1 - region.dry * 0.35), thin = region.cc === 'us' && region.dry > 0.3;
     for (const side of [-1, 1]) {
-      const taken: number[] = [];
-      if (l.walk > 1.5) for (let s = 5 + r(7, side) * 6; s < l.len - 3; s += 8.5 + r(8 + side, s) * 4) {
+      const taken: number[] = [], sea = shore[side < 0 ? 0 : 1] && region.palm > 0.1, palms = gap >= 18 && dice(42) < (sea ? 0.9 : region.palm * (l.rank > 2 ? 0.8 : 0.4)), kind = palms ? palmOf(region, sea, dice(43)) : TREE.leaf, step = palms ? 9.5 + dice(44) * 4 : photo ? 8.5 : 8 + dice(44) * 3.5;
+      if (l.walk > 1.5 && (photo ? gap > 10 : lined || palms) && !(!photo && gap < 18 && side === (dice(45) < 0.5 ? 1 : -1))) for (let s = 5 + r(7, side) * (palms ? 2 : 6); s < l.len - 3; s += step + (photo && !palms ? r(8 + side, s) * 4 : 0)) {
+        // The heads of palms are too small for the photo.
         const off = l.half + (l.verge ? l.verge / 2 + 0.1 : 0.95), q = spot(l, s, side * off), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
-        if ((photo ? crown < 0.35 : r(10 + side, s) > (l.rank === 2 ? 0.86 : 0.74) * (1 - region.dry * 0.5) * region.trees) || near(l, s, 6) || held(l, s, side * off, 0.6)) continue;
-        const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
+        if ((palms ? r(10 + side, s) > (thin && crown > 0.6 ? 0.4 : 0.92) : photo ? crown < 0.35 : r(10 + side, s) > 0.92) || near(l, s, 6) || held(l, s, side * off, 0.6) || tar(q.x, q.z)) continue;
+        const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = palms ? palmSize(region, kind, dice(46) * 0.6 + r(12, s) * 0.4) : room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
         if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
-        put(out.trees, q, size, r(13, s) < region.palm ? 2 : 0, r(14, s) * 6.28);
+        put(out.trees, q, size, kind, r(14, s) * 6.28);
         post(q, 0.2, 9);
         taken.push(s);
         if (l.verge) continue;
@@ -503,40 +535,79 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   return out;
 }
 
-/** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
-function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo) {
-  const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3;
-  const road = (x: number, z: number) => { for (const r of [9, 20, 34]) for (let a = 0; a < 6.2; a += 0.785) if (mask.at(x + Math.cos(a) * r, z + Math.sin(a) * r) & ROAD) return true; return false; };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    let x = (i + 0.1 + hash(seed, i, j) * 0.8) * step, z = (j + 0.1 + hash(seed + 1, i, j) * 0.8) * step;
-    const under = photo.wooded(x, z, 3);
-    if (under < 0.45) continue;
-    // A crown reaches over the pavement or a roof, its trunk stands beside it.
-    const free = (px: number, pz: number) => ![[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => mask.at(px + a, pz + b) & (ROAD | HOUSE | WATER));
-    // Between houses and streets stand street trees. Those are planted along the curb, where the photo shows them too.
-    let town = 0;
-    for (const r of [5, 9, 14]) for (let a = 0; a < 6.2; a += 0.785) if (mask.at(x + Math.cos(a) * r, z + Math.sin(a) * r) & (ROAD | HOUSE)) town++;
-    if (town > 13 && [0, 1, 2, 3, 4, 5, 6, 7].some((q) => mask.at(x + Math.cos(q * 0.785) * 4, z + Math.sin(q * 0.785) * 4) & ROAD)) continue;
-    if (!free(x, z)) {
-      const to = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => [x + Math.cos(q * 0.785) * 3.6, z + Math.sin(q * 0.785) * 3.6]).find(([a, b]) => free(a, b) && photo.wooded(a, b, 2) > 0.5);
-      if (!to) continue;
-      [x, z] = to;
-    }
-    (road(x, z) ? close : rest).push(x, z, town);
+type Paved = ((x: number, z: number) => boolean) | null;
+/** Keeps trunks apart by as much as their crowns need. */
+class Spread {
+  private cells = new Map<number, number[]>();
+  free(x: number, z: number, r: number): boolean {
+    const i = Math.floor(x / 8), j = Math.floor(z / 8);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const c = this.cells.get(a * 4096 + b); if (c) for (let k = 0; k < c.length; k += 3) if ((c[k] - x) ** 2 + (c[k + 1] - z) ** 2 < (r + c[k + 2]) ** 2) return false; }
+    return true;
   }
-  const room = Math.max(0, most - close.length / 3), keep = Math.min(1, room / Math.max(1, rest.length / 3)), thin = Math.min(1, most / Math.max(1, close.length / 3));
-  for (const [list, share] of [[close, thin], [rest, keep]] as const) for (let k = 0; k < list.length; k += 3) {
-    const x = list[k], z = list[k + 1], town = list[k + 2], r = (q: number) => hash(seed + q, Math.round(x * 10), Math.round(z * 10));
-    if (r(2) > share) continue;
-    const deep = photo.wooded(x, z, 9), dark = photo.shade(x, z), chance = town > 11 && deep < 0.8 ? 0 : fir ? (dark < 52 ? 0.85 : dark < 70 ? 0.6 : 0.22) : region.conifer * (dark < 45 ? 1.6 : 0.6);
-    const kind = r(3) < region.palm * (deep > 0.6 ? 0.2 : 0.8) ? 2 : r(4) < chance ? 1 : 0;
-    // Where the crowns close there stand grown trees, and few in the open.
-    const size = kind === 1 ? (fir ? 1.3 : 0.9) + deep * (fir ? 0.75 : 0.4) + r(5) * 0.55 : 0.85 + deep * 0.75 + r(5) * 0.6;
-    out.push(x + x0, g.height(x, z), z + z0, size, kind, r(6) * 6.28);
+  add(x: number, z: number, r: number) { const k = Math.floor(x / 8) * 4096 + Math.floor(z / 8), c = this.cells.get(k); if (c) c.push(x, z, r); else this.cells.set(k, [x, z, r]); }
+}
+const ROUND = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => [Math.cos(q * 0.785), Math.sin(q * 0.785)]);
+const about = (mask: Mask, x: number, z: number, r: number, bits: number) => ROUND.some(([a, b]) => mask.at(x + a * r, z + b * r) & bits);
+/** Where umbrella pines and cypresses grow instead of firs. */
+const southern = (r: Region) => r.europe && r.hip >= 0.7 && r.conifer < 0.1;
+/** A conifer that suits its place. Beside streets and homes and deep in a wood it has a bare trunk, in the open it is green down to the grass. */
+function firFor(mask: Mask, region: Region, x: number, z: number, size: number, deep: boolean, dice: number): [number, number] {
+  if (southern(region)) return dice < 0.5 ? [TREE.pine, 0.95 + dice * 0.9] : [TREE.cypress, 0.5 + dice * 0.65];
+  if (deep ? dice < 0.8 : [0.8, 1.6, 2.4, 3.2].some((r) => about(mask, x, z, size * r, ROAD | HOUSE))) return [TREE.tall, Math.max(1.15, size)];
+  return [TREE.fir, size];
+}
+/** Palms at the beach stand in the sand, in small groups. */
+function beachPalms(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, paved: Paved) {
+  if (region.palm < 0.2) return;
+  for (let j = 0; j * 13 < g.size; j++) for (let i = 0; i * 13 < g.size; i++) {
+    const x = (i + 0.5) * 13, z = (j + 0.5) * 13;
+    if (hash(seed + 21, i, j) > 0.42 || mask.at(x, z) & (ROAD | HOUSE | WATER | WOOD) || !about(mask, x, z, 75, WATER) || about(mask, x, z, 13, WATER) || !(about(mask, x, z, 14, ROAD) || about(mask, x, z, 26, ROAD))) continue;
+    for (let k = 0, n = 1 + Math.floor(hash(seed + 22, i, j) * 3); k < n; k++) {
+      const r = (q: number) => hash(seed + 23 + q, i * 8 + k, j), px = x + (r(1) - 0.5) * 9, pz = z + (r(2) - 0.5) * 9, kind = palmOf(region, true, r(3));
+      if (px < 0 || pz < 0 || px >= g.size || pz >= g.size || mask.at(px, pz) & (ROAD | HOUSE | WATER) || about(mask, px, pz, 1.6, ROAD | HOUSE | WATER) || paved?.(px, pz)) continue;
+      out.push(px + x0, g.height(px, pz), pz + z0, palmSize(region, kind, r(4)), kind, r(5) * 6.28);
+    }
   }
 }
-export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null) {
-  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo); return; }
+
+/** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
+function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo, paved: Paved, soil: Surf | null) {
+  const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3, spread = new Spread();
+  const road = (x: number, z: number) => [9, 20, 34].some((r) => about(mask, x, z, r, ROAD));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let x = (i + 0.1 + hash(seed, i, j) * 0.8) * step, z = (j + 0.1 + hash(seed + 1, i, j) * 0.8) * step, pit = false;
+    if (photo.wooded(x, z, 3) < 0.45) continue;
+    // A crown reaches over the pavement, a drive or a roof, its trunk stands beside it.
+    const clear = (px: number, pz: number) => !(mask.at(px, pz) & (ROAD | HOUSE | WATER)) && ![[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => mask.at(px + a, pz + b) & (ROAD | HOUSE | WATER)), free = (px: number, pz: number) => clear(px, pz) && !paved?.(px, pz);
+    // Between houses and streets stand street trees. Those are planted along the curb, where the photo shows them too.
+    let town = 0;
+    for (const r of [5, 9, 14]) for (const [a, b] of ROUND) if (mask.at(x + a * r, z + b * r) & (ROAD | HOUSE)) town++;
+    if (town > 13 && about(mask, x, z, 4, ROAD)) continue;
+    if (!free(x, z)) {
+      const to = [3.6, 5.4].flatMap((r) => ROUND.map(([a, b]) => [x + a * r, z + b * r])).find(([a, b]) => free(a, b) && photo.wooded(a, b, 2) > 0.5);
+      // On a wide paved square or in a car park it has a pit of its own.
+      if (to) [x, z] = to; else if (clear(x, z) && !about(mask, x, z, 7, HOUSE | ROAD) && ROUND.every(([a, b]) => paved?.(x + a * 4, z + b * 4))) pit = true; else continue;
+    }
+    const r = (q: number) => hash(seed + q, Math.round(x * 10), Math.round(z * 10)), deep = photo.wooded(x, z, 9), dark = photo.shade(x, z), chance = town > 11 && deep < 0.8 ? 0 : fir ? (dark < 52 ? 0.8 : dark < 70 ? 0.55 : 0.2) : region.conifer * (dark < 45 ? 1.6 : 0.6);
+    // Where the crowns close there stand grown trees, and few in the open.
+    let kind = r(3) < region.palm * (deep > 0.6 ? 0.08 : 0.3) && region.palm > 0.15 ? palmOf(region, false, r(7)) : !pit && r(4) < chance ? TREE.fir : TREE.leaf, size = kind === TREE.fir ? (fir ? 1.35 : 0.9) + deep * (fir ? 0.8 : 0.4) + r(5) * 0.6 : kind ? palmSize(region, kind, r(5)) : 0.85 + deep * 0.75 + r(5) * 0.6;
+    if (kind === TREE.fir) [kind, size] = firFor(mask, region, x, z, size, deep > 0.8 && town < 6, r(8));
+    const own = kind === TREE.leaf ? size * 1.35 : kind === TREE.fir || kind === TREE.tall ? size * 1.02 : 1.6;
+    if (!spread.free(x, z, own)) continue;
+    spread.add(x, z, own);
+    if (pit && soil) g.drape(soil, ROUND.flatMap(([a, b]) => [x + a * 1.15, z + b * 1.15]), 0x5b4937, DIRT, 0.021);
+    (road(x, z) ? close : rest).push(x, z, size, kind);
+  }
+  const room = Math.max(0, most - close.length / 4), keep = Math.min(1, room / Math.max(1, rest.length / 4)), thin = Math.min(1, most / Math.max(1, close.length / 4));
+  for (const [list, share] of [[close, thin], [rest, keep]] as const) for (let k = 0; k < list.length; k += 4) {
+    const x = list[k], z = list[k + 1], r = (q: number) => hash(seed + q, Math.round(x * 10), Math.round(z * 10));
+    if (r(2) <= share) out.push(x + x0, g.height(x, z), z + z0, list[k + 2], list[k + 3], r(6) * 6.28);
+  }
+}
+/** Trees everywhere but in the rows along the streets. paved: where nothing grows without a pit; soil: takes the pits. */
+export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null, paved: Paved = null, soil: Surf | null = null) {
+  beachPalms(g, mask, region, out, x0, z0, seed, paved);
+  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil); return; }
   const step = 7.5, most = 9000, n = Math.ceil(g.size / step);
   const chance = (m: number) => (!(m & (WOOD | LAWN | YARD)) || m & (ROAD | HOUSE | WATER) ? 0 : (m & WOOD ? 0.75 : m & YARD ? 0.13 * (1 - region.dry) : 0.085) * region.trees);
   // A tile full of forest has room for more trees than can be drawn. Then they stand thinner, but everywhere.
@@ -547,7 +618,9 @@ export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: 
     const x = (i + hash(seed, i, j)) * step, z = (j + hash(seed + 1, i, j)) * step, m = mask.at(x, z);
     if (hash(seed + 2, i, j) >= chance(m) * keep) continue;
     if ((mask.at(x + 2, z) | mask.at(x - 2, z) | mask.at(x, z + 2) | mask.at(x, z - 2)) & (HOUSE | ROAD)) continue;
-    const r = hash(seed + 3, i, j), kind = r < region.palm * (m & WOOD ? 0.3 : 1) ? 2 : r > 1 - region.conifer ? 1 : 0;
-    out.push(x + x0, g.height(x, z), z + z0, ((m & WOOD ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65) * (m & WOOD ? wide : 1), kind, hash(seed + 5, i, j) * 6.28);
+    const r = hash(seed + 3, i, j), q = hash(seed + 6, i, j), wood = (m & WOOD) !== 0;
+    let size = ((wood ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65) * (wood ? wide : 1), kind = r < region.palm * (wood ? 0.1 : 0.45) ? palmOf(region, about(mask, x, z, 60, WATER), q) : r > 1 - (southern(region) ? 0.25 : region.conifer) ? TREE.fir : TREE.leaf;
+    if (kind === TREE.fir) [kind, size] = firFor(mask, region, x, z, size * 1.15, wood && !about(mask, x, z, 12, ROAD), q); else if (kind) size = palmSize(region, kind, q);
+    out.push(x + x0, g.height(x, z), z + z0, size, kind, hash(seed + 5, i, j) * 6.28);
   }
 }

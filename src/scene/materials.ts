@@ -566,11 +566,11 @@ export function treetops() {
     'normal = normalize(normal + (viewMatrix * vec4(way.x, 0., way.y, 0.)).xyz * 1.1 * fine * (1. - close_));']);
 }
 
-/** Trunks and branches. */
-export function bark() {
+/** Trunks and branches, and garden walls: whatever has a skin of its own instead of picture coordinates. layer: which material, size: how many metres it covers. */
+export function bark(layer = 13, size = 1.1) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.3 });
-  return patch(m, 'bark', ['attribute vec2 skin; varying vec2 vSkin;', 'vSkin = skin;'], ['varying vec2 vSkin;',
-    'float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.); Skin k = skinOf(13, vSkin, 1.1); diffuseColor.rgb = vColor.rgb * mix(vec3(1.), k.rel, .9);',
+  return patch(m, `bark${layer}`, ['attribute vec2 skin; varying vec2 vSkin;', 'vSkin = skin;'], ['varying vec2 vSkin;',
+    `float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.); Skin k = skinOf(${layer}, vSkin, ${size.toFixed(2)}); diffuseColor.rgb = vColor.rgb * mix(vec3(1.), k.rel, .9);`,
     'normal = normalize(frameOf(-vViewPosition, normal, vSkin) * vec3(k.n * 1.2 * (1. - smoothstep(20., 60., length(vViewPosition))), 1.));']);
 }
 
