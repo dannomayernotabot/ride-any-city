@@ -132,8 +132,11 @@ export class Life {
   }
   private lane(r: Road, dir: number): number {
     const side = this.world.region.left ? -1 : 1;
-    if (r.oneway) { const n = Math.max(1, Math.round((r.half * 2) / 3.4)), i = Math.floor(Math.random() * n); return -r.half + ((i + 0.5) * r.half * 2) / n; }
-    return dir * side * (r.half > 5.8 && Math.random() < 0.5 ? r.half * 0.72 : r.half > 5.8 || r.rank > 4 ? Math.min(r.half * 0.45, 2) : Math.min(r.half * 0.45, Math.max(0.95, r.half - 3.15)));
+    if (r.oneway) {
+      const half = r.rank <= 4 && r.walk && r.half >= 3.3 ? r.half - 2.1 : r.half, n = Math.max(1, Math.round((half * 2) / 3.4)), i = Math.floor(Math.random() * n);
+      return -half + ((i + 0.5) * half * 2) / n;
+    }
+    return dir * side * (r.rank >= 5 && r.half > 5.8 && Math.random() < 0.5 ? r.half * 0.72 : r.half > 5.8 || r.rank > 4 ? Math.min(r.half * 0.45, 2) : Math.min(r.half * 0.45, Math.max(0.95, r.half - 3.15)));
   }
   /** At the end of a street: go on along whichever street leads most nearly straight ahead. */
   private onward(m: Mover, walks = false): boolean {
