@@ -52,6 +52,7 @@ export class Life {
   }
   private learn() {
     this.seen = this.world.version;
+    const alive = new Map<Road, Path>();
     this.paths = []; this.ends.clear();
     for (const t of this.world.tiles.values()) if (!t.data.lod) for (const road of t.data.roads) {
       if (road.rank < 2 && !forFeet(road)) continue;
@@ -59,11 +60,11 @@ export class Life {
       for (let i = 3; i < p.length; i += 3) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]));
       const path = { road, s, len: s[s.length - 1] };
       if (path.len < 4) continue;
-      this.paths.push(path);
+      this.paths.push(path); alive.set(road, path);
       for (const e of [0, 1]) { const i = e ? p.length - 3 : 0, k = this.cell(p[i], p[i + 2]), l = this.ends.get(k); if (l) l.push([path, e]); else this.ends.set(k, [[path, e]]); }
     }
-    const alive = new Set(this.paths);
-    for (const m of [...this.cars, ...this.folk]) if (m.on && !alive.has(m.on)) m.on = null;
+    // Paths are new on every arrival. Keep the traffic on roads that are still here.
+    for (const m of [...this.cars, ...this.folk]) if (m.on) m.on = alive.get(m.on.road) ?? null;
   }
   private cell = (x: number, z: number) => Math.round(x / 6) * 65536 + Math.round(z / 6);
   private at(p: Path, s: number, off: number): { x: number; y: number; z: number; dx: number; dz: number } {
