@@ -15,6 +15,7 @@ import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, ty
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
+import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
 import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { areaOf, inRing, polygons } from './rings';
@@ -161,16 +162,25 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const lines: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)) : [];
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
+  // Paths in the parks of North America are of asphalt.
+  if (near && (region.cc === 'us' || region.cc === 'ca')) for (const l of lines) if (!l.rank && !l.dirt && !l.steps && l.len > 120) {
+    let on = 0, n = 0;
+    for (let s = 5; s < l.len; s += 12, n++) { const q = spot(l, s); if (mask.at(q.x, q.z) & (LAWN | WOOD)) on++; }
+    if (on > n * 0.75) { l.tar = true; l.half = Math.max(l.half, 1.35); }
+  }
   const bricks = (region.bricked ?? []).map(([a, b, r, rank]) => { const [x, z] = toLocal(origin, a, b); return [x - x0, z - z0, r, rank]; }), bricked = (x: number, z: number, rank = 0) => bricks.some(([a, b, r, most]) => rank <= most && Math.hypot(a - x, b - z) < r);
   if (near) settle(lines, region, seed, bricked);
   // A square in a park lies on its lawn, and the flower beds of a square lie on the square. What a photo shows of a park is better than one large lawn.
   const squares = sheets.filter((s) => s.kind === SLABS).map((s) => ({ ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })), old = aged(lines, size), cellOf = (v: number) => Math.min(C - 1, Math.max(0, Math.floor((v / size) * C)));
   // The odd short lane between streets of stone is one too.
   if (near) for (const l of lines) if (l.rank < 3 && !l.dirt && !l.steps && l.clear < Infinity && !l.stone) { const q = spot(l, l.len / 2); l.stone = old[cellOf(q.z) * C + cellOf(q.x)] > 0; }
+  const trodden = near ? lines.filter((l) => !l.rank && l.dirt).flatMap((l) => Array.from({ length: Math.ceil(l.len / 15) }, (_, i) => spot(l, i * 15))) : [];
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns, fields and sand.
     if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === FIELD || kind === SAND || kind === STRAND))) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
+    // Nobody mows a large piece of grass that people only cross on trodden paths.
+    if (near && kind === GRASS && a > 25000 && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02); continue; }
     if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02);
     else if (bricks.length && bricked(r[0], r[1])) spread(green, rings, BRICK, ARCS, 0.026);
     else if (region.setts && old[cellOf(r[1]) * C + cellOf(r[0])]) spread(green, rings, region.setts[3], ARCS, 0.026);
@@ -196,8 +206,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, below, mask, lines, region, near, deck, roof, mark });
   if (near) washes(ground, water, mask, region.sea, wet);
-  const banks: number[] = [];
-  quays(ground, water, mask, deck, trim, near, region.old, banks, spans.over, (x, z) => {
+  const rims: number[] = [];
+  quays(ground, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
     let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
   for (const p of piers) pierSides(ground, p, trim, mask);
 
@@ -274,6 +284,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, walk, paved, held.over, steps));
     flights = stairs(lines, steps, g, under, curb, bits);
     fences.push(...held.solid, ...flights.solid);
+    for (const [a, b, r, turn] of region.blocks ?? []) { const [x, z] = toLocal(origin, a, b); if (x > x0 - r && z > z0 - r && x < x0 + size + r && z < z0 + size + r) fences.push(...blocks([x - x0, z - z0, r, turn], g, mask, seed, curb, green, bits, strew)); }
     yards(houses, mask);
     planted = plots.length;
     // For hand-built landmarks the aerial also shows the roof. Do not
@@ -313,7 +324,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   for (const v of hung) plots.push(v);
   solid.push(...spans.solid);
-  for (const v of banks) solid.push(v);
+  for (const v of rims) solid.push(v);
   const firm = solid.length;
   for (const v of fences) solid.push(v);
   const fixed = solid.length;

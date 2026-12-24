@@ -8,12 +8,12 @@ import { lengths, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean }
+export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false };
+  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway };
 }
 
 /** The point at s metres along, off metres to the right of it. */
@@ -291,9 +291,11 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
   const all = () => true, once = (seen: Near, lay: Put): Put => (poly, rgb, kind, f) => { for (const q of seen.left(poly, all)) lay(q, rgb, kind, f); seen.add({ poly, f, own: 0, of: lines[0] }); };
-  const foot = once(new Near(), (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(new Near(), (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
+  const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, 0.046, f), foot = once(new Near(), (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(new Near(), (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
   if (near) for (const l of lines.filter((l) => l.rank === 0).sort((a, b) => +a.dirt - +b.dirt || b.half - a.half)) {
-    const rgb = l.dirt ? 0x9c8767 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
+    // Ways for bicycles have a line along their middle, but not where a street crosses them.
+    if (l.trail && !region.snow) for (let s = 1.5; s + 1.5 < l.len; s += 3.7) { const q = spot(l, s + 0.5); if (!plan!.roads.holds(q.x, q.z) && !plan!.walks.holds(q.x, q.z)) strip(l, s, s + 1, 0, 0.1, dash, region.yellow ? YELLOW : WHITE, PAINT); }
+    const rgb = l.dirt ? 0x9c8767 : l.tar ? 0x5e5e60 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.tar ? ASPHALT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
     // Cleared paths still stand out when the surrounding paving is snowed in.
     if (region.snow && !l.dirt && !l.steps) { ribbon(l, l.half, foot, 0x99938a, SLABS); continue; }
     if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, foot, rgb, kind); continue; }

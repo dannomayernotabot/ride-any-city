@@ -31,7 +31,7 @@ export class Turf {
         float byte_ = floor(vTint.a * 255. + .5), kind = floor(byte_ / 16. + .5), sub = byte_ - kind * 16., dry = 0., on = 0.; vec2 at = vSpot.xz; vec3 c = pow(vTint.rgb, vec3(2.2));
         if (kind > 1.5 && kind < 2.5) on = 1.;
         else if (kind > 8.5 && kind < 9.5) { vec3 cv = photo_(at, vGrid.y, dFdx(at), dFdy(at)); on = cv.x < -.5 ? step(vGrid.x, .5) : 1. - smoothstep(.44, .54, cv.x + (vnoise(at * 1.7) - .5) * .13); if (cv.x > -.5 && cv.z < .5) { dry = smoothstep(.45, .95, cv.y); c = photoGreen(dry); } }
-        vec2 worn; vec3 g = green_(at, c, dry, worn); float tall = tall_(at, sub);
+        vec2 worn; vec3 g = green_(at, c, dry, worn); float tall = tall_(at, sub); if (sub > .5) worn *= .12; if (sub > .5 && sub < 1.5) g = meadow_(at, g);
         oHow = vec4(on * (1. - .8 * worn.x) * (1. - .6 * worn.y), tall, sub, vSpot.y - uBase); oWhat = vec4(g, 1.);
       }`,
   });
@@ -47,7 +47,7 @@ export class Turf {
       { float turn = floor(h21(cell.xy) * 4.) * 1.5708, one = cell.z, s = sin(turn), k = cos(turn); vec2 q = root.xy - .5, at = cell.xy + (vec2(q.x * k - q.y * s, q.x * s + q.y * k) + .5) * one; float r = fract(root.z + h21(cell.xy + 7.)), r2 = fract(root.w * 7.3 + r * 3.1);
         vec2 uv = vec2(at.x - uFrom.x, uFrom.y - at.y) / uFrom.z + .5; vec4 how = textureLod(uHow, uv, 0.); vec3 to = cameraPosition - vec3(at.x, how.a + uFrom.w, at.y); float d = length(to), thin_ = one > .75 ? smoothstep(${(CLOSE - 1.5).toFixed(1)}, ${CLOSE.toFixed(1)}, d) : 1. - smoothstep(${(CLOSE - 1.5).toFixed(1)}, ${CLOSE.toFixed(1)}, d);
         float fades = 1. - smoothstep(${(REACH * 0.62).toFixed(1)}, ${REACH.toFixed(1)}, d);
-        if (how.r > .25 + .6 * r2 && d > .35 && thin_ * uMuch * (.35 + .65 * fades) > root.w) {
+        if (how.r > .25 + .6 * r2 && d > .35 && thin_ * uMuch * (.35 + .65 * fades) * (how.g > .15 ? .5 : 1.) > root.w) {
           float a = r * 6.283, edge = 1. - smoothstep(.2, .7, textureLod(uHow, uv + vec2(cos(a), sin(a)) * .28 / uFrom.z, 0.).r), len = how.g * (.45 + 1.1 * r2 * r2 + .35 * r) * (1. + 1.1 * edge) * (.25 + .75 * fades), t = blade.y;
           vec2 wind = vec2(.8, .6), side = normalize(vec2(to.z, -to.x)); float gust = vnoise(at * .16 - wind * uTime * .55), sway = (gust - .35) * .9 + .16 * sin(uTime * (3.1 + r) + a * 5. + at.x * 1.7);
           vec2 lean = vec2(cos(a), sin(a)) * (.22 + .62 * r2) + wind * sway * min(1., len * 7.); float wide = max((.0024 + .0088 * len) * (.7 + .6 * r) * (one > .75 ? 1.35 : 1.), d * uDot);

@@ -9,6 +9,7 @@ export interface Way {
   p: number[]; y?: number[];
   rank: number; half: number; oneway: number; bridge: boolean; dirt: boolean; tram: boolean; steps: boolean;
   /** Which of several levels it is on, as the map has it. */ layer?: number;
+  /** A paved way made for bicycles. */ trail?: boolean;
   /** The kind of transit line running above the street here. */ metro?: string;
   /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
   /** A short path under a bridge. */ tunnel?: boolean;
@@ -33,7 +34,8 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
     // The map also calls it an underground where it runs above the street, as in Chicago or Berlin.
     if (sub === 'corridor' || sub === 'platform' || (sub === 'subway' && !bridges) || sub === 'funicular') continue;
     const one = Number(q.oneway ?? 0), ramp = Number(q.ramp ?? 0) === 1;
-    const half = q.class === 'path' ? (sub === 'pedestrian' ? 2.8 : sub === 'steps' ? 1.4 : 1.2) : ramp ? 3 : kind[one ? 2 : 1];
+    const trail = q.class === 'path' && q.surface !== 'unpaved' && (sub === 'cycleway' || (sub === 'path' && q.bicycle === 'designated'));
+    const half = trail ? (one ? 1.1 : 1.9) : q.class === 'path' ? (sub === 'pedestrian' ? 2.8 : sub === 'steps' ? 1.4 : 1.2) : ramp ? 3 : kind[one ? 2 : 1];
     for (const ring of f.loadGeometry()) {
       const p: number[] = [];
       for (const a of ring) {
@@ -52,7 +54,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         [p[a], p[b]] = [p[b], p[a]];
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
-      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined };
+      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined };
       if (!bridges) { if (tunnel) way.tunnel = true; out.push(way); continue; }
       for (const part of clipLine(p, 0, 0, EXT, EXT)) {
         for (let a = 0; a < part.length; a += 2) { part[a] += tx * EXT; part[a + 1] += ty * EXT; }

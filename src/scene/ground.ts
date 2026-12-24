@@ -101,13 +101,15 @@ vec3 photo_(vec2 at, float layer, vec2 dx, vec2 dy) {
 }
 /** The green of a photo, that knows no colours but only how dry the place is. */
 vec3 photoGreen(float dry) { return mix(vec3(.115, .2, .05), vec3(.235, .215, .1), dry); }
+/** Nobody mows a meadow: dry stands beside green hollows, seen from far away too. */
+vec3 meadow_(vec2 at, vec3 g) { float low = smoothstep(.42, .7, vnoise(at * .045 + 20.) * .7 + vnoise(at * .4) * .3); return mix(g, g * vec3(.55, .78, .5), low) * (.42 + .62 * vnoise(at * .13 + 3.) + .46 * vnoise(at * vec2(1.1, .6))); }
 /** How tall the grass grows. sub 1: a meadow, 2: a playing field. */
 float tall_(vec2 at, float sub) { float a = vnoise(at * .23 + 71.), b = vnoise(at * 1.1 + 5.); return sub > 1.5 ? .032 : sub > .5 ? .2 + .4 * a + .12 * b : .042 + .05 * a * a + .035 * smoothstep(.6, .9, b); }
 /** The colour of the grass. No lawn is one green: clover, moss where it is damp, yellow where it is thin. worn: bare earth, moss. */
 vec3 green_(vec2 at, vec3 c, float dry, out vec2 worn) {
   float a = fbm(at * .5), wide = vnoise(at * .055 + 9.), b = vnoise(at * .21 + 5.), t = vnoise(at * 1.3 + 17.); vec3 g = c * .5;
   g = mix(g, g * vec3(1.3, 1.06, .62), smoothstep(.5, .9, wide + dry * .6) * .55); g = mix(g, g * vec3(.72, .92, .95), smoothstep(.5, .66, b * .7 + t * .3));
-  worn = vec2(smoothstep(.69, .84, vnoise(at * .16 + 31.) * .72 + t * .28 + dry * .1), smoothstep(.56, .72, vnoise(at * .17 + 51.) * .7 + t * .3) * (1. - dry));
+  worn = vec2(smoothstep(.77, .92, vnoise(at * .16 + 31.) * .72 + t * .28 + dry * .1), smoothstep(.56, .72, vnoise(at * .17 + 51.) * .7 + t * .3) * (1. - dry));
   return mix(g, vec3(.085, .105, .018), .6 * worn.y) * (.6 + .62 * a + .2 * wide);
 }`;
 const STONES = /* glsl */ `
@@ -184,12 +186,13 @@ Look earth(vec2 at, vec3 c, float trodden, bool close_) {
 }
 /** A lawn, a meadow (sub 1), a playing field (sub 2). c: the colour of the grass in this country and season. */
 Look lawn(vec2 at, vec3 c, float dry, float sub, bool close_) {
-  Soil s = plain_(); if (close_) s = sunk_(TURF, at, .025); vec2 worn; Look o; o.hold = .5; o.r = .92; o.n = s.n; vec3 g = green_(at, c, dry, worn); if (sub > 1.5) worn = vec2(0.); o.n *= 1. - .4 * worn.y;
-  g *= mix(vec3(1.), mix(vec3(dot(s.rel, vec3(.3, .59, .11))), s.rel, .55), .95); if (sub > .5 && sub < 1.5) g = mix(g, vec3(dot(g, vec3(.3, .59, .11))) * vec3(1.6, 1.32, .72), .5 * vnoise(at * .4) + .3);
+  Soil s = plain_(); if (close_) s = sunk_(TURF, at, .025); vec2 worn; Look o; o.hold = .5; o.r = .92; o.n = s.n; vec3 g = green_(at, c, dry, worn); if (sub > .5) worn *= sub > 1.5 ? 0. : .12; o.n *= 1. - .4 * worn.y;
+  g *= mix(vec3(1.), mix(vec3(dot(s.rel, vec3(.3, .59, .11))), s.rel, .55), .95); if (sub > .5 && sub < 1.5) g = meadow_(at, mix(g, vec3(dot(g, vec3(.3, .59, .11))) * vec3(1.75, 1.36, .56), .35 * vnoise(at * .4) + .55));
   if (worn.x > 0. && close_) { Soil e = soil(EARTH, at); float bare = smoothstep(.35, .65, worn.x + (e.h - s.h) * .5); g = mix(g, vec3(.1, .074, .048) * calm(e.rel), bare * .85); o.n = mix(o.n, e.n * .8, bare); o.hold += .25 * bare; }
+  if (sub > .5 && sub < 1.5) g *= mix(vec3(1.), vec3(.93, .95, .6), smoothstep(8., 23., gFar)); // light that comes through dry blades is golden
   // Blades stand upright and catch a low sun that the ground hardly gets.
   // Between the blades it is dark. Farther off, where there are none, the ground itself has to look like them.
-  o.c = g * mix(1., .58 + .42 * smoothstep(8., 23., gFar), uBlades * (1. - worn.x)); gLean += .24 * (1. - worn.x); return o;
+  float low = sub > .5 && sub < 1.5 ? .34 : .58; o.c = g * mix(1., low + (1. - low) * smoothstep(8., 23., gFar), uBlades * (1. - worn.x)); gLean += .24 * (1. - worn.x); return o;
 }
 /** The floor of a wood: old leaves and needles, moss, here and there earth. */
 Look woodland(vec2 at, bool close_) {
@@ -266,7 +269,7 @@ const SURFACE = /* glsl */ `
   } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .2 > .5) { // the same from far away
     c = mix(vec3(.26, .25, .235), vec3(.35, .337, .305), uOld) * (.72 + .5 * fbm(at * .5)); sRough = .92; soak(rain(at, .3), .6, c, slope, sRough);
   } else if (kind < 2.5 || kind > 8.5) { // grass
-    o = lawn(at, c, 0., sub, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(at, o.hold); soak(vec2(water.x, 0.), .8, c, slope, sRough); sRough = .95; litter = many * 1.3;
+    o = lawn(at, c, 0., sub, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(at, o.hold); soak(vec2(water.x, 0.), .8, c, slope, sRough); sRough = .95; litter = many * (sub > .5 && sub < 1.5 ? .2 : 1.3);
   } else if (kind < 3.5 || kind > 7.5) { // earth, gravel, beach and what lies under trees
     if (sub > 2.5) { o = woodland(at, close_); litter = many * 1.5 + .06; }
     else if (sub > 1.5) { Soil q = plain_(); if (close_) q = sunk_(CHIPS, at, .026); o = Look(vec3(.13, .078, .046) * mix(vec3(1.), q.rel, .95) * (.6 + .6 * fbm(at * .8)), q.n, .93, .5); litter = many * 1.4; } // bark mulch
@@ -285,6 +288,10 @@ const SURFACE = /* glsl */ `
     if (close_) s = skinOf(k > 1.5 ? 12 : k > .5 ? 11 : 14, vGrid, k > 1.5 ? 2.6 : 2.2);
     c = mix(c * grey(s.rel), c * s.rel, k > .5 ? .55 : .1) * (.82 + .32 * big); slope = s.n; sRough = mix(.86, .4, uWet); c *= mix(1., .7, uWet);
   } else { // plain: kerbs, concrete, bridges
+    if (sub > .5 && upright > .5) { // cast between rough boards, no two of which left the same mark. Rain ran down over it for fifty years
+      float b = vGrid.x / .17, one = h21(vec2(floor(b), 3.)), seen = 1. - smoothstep(.2, .6, pp.x / .17);
+      c *= 1. + seen * ((one - .5) * .22 - .42 * smoothstep(.43, .5, abs(fract(b) - .5)) + .1 * (vnoise(vec2(b * 6., vGrid.y * .7)) - .5)); c *= 1. - .4 * smoothstep(.45, .8, vnoise(vec2(vGrid.x * 1.3, vGrid.y * .12)));
+    }
     Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(at, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
   }
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.

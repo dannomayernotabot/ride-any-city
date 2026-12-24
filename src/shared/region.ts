@@ -39,6 +39,7 @@ export interface Region {
   /** Share of brick row houses with steps up to the door; of small houses with a chimney of brick. */ stoops: number; chimneys: number;
   /** How strong the colours of walls may be: a saturation. */ bold: number;
   /** Where streets and squares are of brick although the rest of the town is not: lat, lon, metres around it, and the largest rank of street that still is. */ bricked?: [number, number, number, number][];
+  /** Parks built of concrete blocks: lat, lon, metres around it, and which way they are turned. */ blocks?: [number, number, number, number][];
   /** Share of the streets that are of concrete slabs. */ slabs: number; /** Beaches of stones rather than sand. */ pebbles: boolean;
 }
 
