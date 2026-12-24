@@ -1,3 +1,4 @@
+import type { World } from '../world';
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
 import { originAt, toLocal } from '../shared/geo';
@@ -17,6 +18,8 @@ export interface Landmark {
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
   body?: [number, number][][];
   build(): THREE.Object3D;
+  /** A walkable interior can supply its own floor and hide outdoor labels while inside. */
+  visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World): boolean;
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
 }
@@ -63,6 +66,7 @@ export function bodiesOf(list: Placed[]): number[] {
 }
 
 export class Landmarks {
+  indoors = false;
   readonly group = new THREE.Group();
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
@@ -80,16 +84,18 @@ export class Landmarks {
     return o;
   }
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
-  update(time: number, night: number, land: (x: number, z: number) => number | null) {
+  update(time: number, night: number, world: World, rider: { x: number; z: number }) {
+    this.indoors = false;
     let built = false;
     for (const m of this.all) {
       if (!m.placed) {
-        const y = land(m.x, m.z);
+        const y = world.tile(m.x, m.z) ? world.bed(m.x, m.z) : null;
         if (y === null || (!m.o && built)) continue;
         if (!m.o) { m.o = this.make(m); built = true; }
         m.o.position.y = y; m.o.visible = m.placed = true;
       }
       if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); this.body.update(m.o!); }
+      if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world)) this.indoors = true;
     }
   }
   /** The top of the models at a point, or -Infinity. The first question near a model takes a few milliseconds. */
@@ -105,5 +111,5 @@ export class Landmarks {
     }
     return y;
   };
-  close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
+  close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { if (o instanceof THREE.InstancedMesh) o.dispose(); o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
 }

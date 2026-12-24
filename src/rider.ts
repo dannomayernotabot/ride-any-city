@@ -178,7 +178,8 @@ export class Rider {
     this.bump = this.knock = 0;
     for (let k = 0; k < steps; k++) {
       const p = { x: this.x + (Math.sin(this.yaw) * far) / steps, z: this.z - (Math.cos(this.yaw) * far) / steps };
-      const high = this.deck && this.y > world.land(this.x, this.z) + 3;
+      // A shop floor over a hillside still has walls at the rider's height.
+      const high = this.deck && this.y > world.land(this.x, this.z) + 3 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
       let hit = Math.max(high ? 0 : world.push(p, 0.42, clear), movers?.push(p, 0.42, this.y) ?? 0);
       // The front wheel touches things long before the saddle does.
       const nx = p.x + Math.sin(this.yaw) * 0.66, nz = p.z - Math.cos(this.yaw) * 0.66, nose = { x: nx, z: nz };

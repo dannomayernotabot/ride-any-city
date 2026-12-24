@@ -444,11 +444,11 @@ function step(dt: number, real: number) {
     if (c.life.honk && !wasHonk) sound.honk();
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
-    c.marks.update(time, shared.night.value, (x, z) => (c.world.tile(x, z) ? c.world.bed(x, z) : null));
+    c.marks.update(time, shared.night.value, c.world, rider);
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);
-  labels.update(dt, city?.world as World, camera, rider, pins, !!city && mode === 'riding' && !ui.open, rider.box());
+  labels.update(dt, city?.world as World, camera, rider, pins, !!city && !city.marks.indoors && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
   sky.dome.position.copy(farCamera.position);
