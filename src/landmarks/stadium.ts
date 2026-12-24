@@ -15,7 +15,7 @@ function sheet(name: string, trim: string, accent: string) {
   const g = canvas.getContext('2d')!, ball = name === 'T-Mobile Park', rio = name === 'Maracanã';
   g.fillStyle = '#fff'; g.fillRect(0, 0, 2048, 1536);
   g.save(); g.beginPath(); g.rect(0, 0, 2048, 1024); g.clip(); g.translate(1024, 512);
-  if (ball) { g.scale(2048 / 168, 1024 / 148); g.translate(0, 54); diamond(g); }
+  if (ball) { g.scale(2048 / 152, 1024 / 148); g.fillStyle = '#985037'; g.fillRect(-76, -74, 152, 148); g.translate(-30, 49); g.rotate(.39); diamond(g); }
   else if (rio) { g.scale(2048 / 126, 1024 / 86); soccer(g); }
   else {
     g.scale(2048 / 132, 1024 / 70); football(g, name === 'Husky Stadium' ? 'WASHINGTON' : 'SEATTLE');
