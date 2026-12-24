@@ -2,43 +2,12 @@ import * as THREE from 'three';
 import { bar, box, dye, join, rod } from '../scene/models';
 import type { Landmark } from './index';
 
-type P3 = [number, number, number];
 const WHITE = 0xe9e7df;
 export const solid = (parts: THREE.BufferGeometry[], rough = 0.6, metal = 0.05) => {
   const m = new THREE.Mesh(join(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal, side: THREE.DoubleSide }));
   m.castShadow = m.receiveShadow = true;
   return m;
 };
-const lathe = (p: [number, number][], colour: number) => dye(new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), 64), colour);
-
-/** 184 metres: three pairs of legs that lean in to a waist and out again, and the saucer on top. */
-function needle(): THREE.Object3D {
-  const parts: THREE.BufferGeometry[] = [];
-  // Distance of the legs from the middle at each height.
-  const shape: [number, number][] = [[0, 17.5], [15, 14.6], [35, 11.2], [60, 7.9], [85, 5.7], [106, 4.8], [120, 5.1], [135, 6.4], [148, 9], [154, 11.5]];
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a);
-    for (const s of [-1, 1]) for (let i = 1; i < shape.length; i++) {
-      const at = ([y, r]: [number, number]): P3 => { const w = s * (0.9 + r * 0.13); return [cx * r - cz * w, y, cz * r + cx * w]; };
-      parts.push(dye(bar(at(shape[i - 1]), at(shape[i]), 1.05 - i * 0.03, 1.02 - i * 0.03, 6), WHITE));
-    }
-    for (const [y, r] of shape.slice(1, 9)) { const w = 0.9 + r * 0.13; parts.push(dye(bar([cx * r - cz * w, y, cz * r + cx * w], [cx * r + cz * w, y, cz * r - cx * w], 0.35), WHITE), dye(bar([cx * r, y, cz * r], [0, y, 0], 0.32), WHITE)); }
-  }
-  parts.push(dye(rod(3.1, 2.8, 152, 0, 0, 0, 6), 0xc9c8c1));
-  for (const s of [0, 2.1, 4.2]) parts.push(dye(box(1.9, 3, 1.7, Math.cos(s) * 3.4, 40 + s * 18, Math.sin(s) * 3.4), 0xc8902c));
-  parts.push(lathe([[3, 30], [13.6, 30.4], [13.9, 31.2], [13.7, 34.2], [3, 34.8]], WHITE));
-  parts.push(lathe([[13.75, 31.4], [13.75, 34]], 0x33444c));
-  // The saucer, from the bottom up: ring, glass floor of the restaurant, wide halo, deck, roof.
-  parts.push(lathe([[4, 150], [9, 152.5], [15.4, 155.4], [15.6, 156]], WHITE), lathe([[15.5, 156], [15.5, 158.8]], 0x2c3d46));
-  parts.push(lathe([[15.4, 158.8], [21, 159.4], [21.3, 159.9], [21, 160.3], [14.6, 160.6]], WHITE));
-  for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; parts.push(dye(bar([Math.cos(a) * 15.6, 158.6, Math.sin(a) * 15.6], [Math.cos(a) * 20.9, 159.3, Math.sin(a) * 20.9], 0.13, 0.1, 4), WHITE)); }
-  parts.push(lathe([[13.2, 160.6], [13.2, 163.6]], 0x35464e), lathe([[13.5, 163.6], [14.4, 164], [10.5, 166], [6.4, 168.4], [4.6, 171.5], [4.2, 173], [1.4, 174]], 0xd9d5c7));
-  parts.push(dye(rod(1.1, 0.12, 11, 0, 173.4, 0, 8), WHITE));
-  const g = new THREE.Group(), glow = new THREE.Mesh(new THREE.TorusGeometry(15.55, 0.5, 6, 64).rotateX(Math.PI / 2).translate(0, 157.4, 0), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6).translate(0, 184.4, 0), new THREE.MeshBasicMaterial({ color: 0xff4030 }));
-  g.add(solid(parts, 0.55), glow, tip);
-  return g;
-}
 
 /** The wheel on Pier 57: 53 metres, 42 cabins. */
 function wheel(): THREE.Object3D {
@@ -122,10 +91,6 @@ function crane(): THREE.Object3D {
 
 const m = new THREE.Matrix4();
 export const SEATTLE: Landmark[] = [
-  {
-    name: 'Space Needle', lat: 47.620506, lon: -122.349277, clear: 32, look: 20, build: needle,
-    move(o, t, night) { o.children[1].visible = night > 0.1; o.children[2].visible = Math.sin(t * 2.4) > 0; },
-  },
   {
     name: 'Seattle Great Wheel', lat: 47.60612, lon: -122.34252, look: 330, build: wheel,
     move(o, t, night) {
