@@ -168,14 +168,14 @@ export class Post {
   }
 
   /** The card still has to put each shader together with its input and output the first time it draws. Let it do that while the streets load. */
-  async rehearse(near: THREE.Scene, camera: THREE.Camera, samples: THREE.Group) {
+  async rehearse(near: THREE.Scene, camera: THREE.Camera, samples: THREE.Group, weather: THREE.Points[]) {
     const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, scene = new THREE.Scene();
-    r.setRenderTarget(this.full); r.compile(samples, camera, near); r.setRenderTarget(null); gl.flush();
+    r.setRenderTarget(this.full); r.compile(only([...samples.children, ...weather]), camera, near); r.setRenderTarget(null); gl.flush();
     await this.finished(4000);
     if (samples.parent?.parent !== near) return;
     scene.environment = near.environment; scene.fog = near.fog;
     for (const o of near.children) if (o instanceof THREE.DirectionalLight) { o.shadow.needsUpdate = true; scene.children.push(o); }
-    scene.children.push(samples); samples.visible = true;
+    scene.children.push(samples, ...weather); samples.visible = true;
     samples.traverse((o) => { const p = o instanceof THREE.Mesh && this.program(o.material); if (p) this.shown.add(p); });
     const to = new THREE.WebGLRenderTarget(1, 1, { count: 2, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
     r.setRenderTarget(to);

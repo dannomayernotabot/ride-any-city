@@ -48,12 +48,12 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
   const m = moving(new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.6, alphaToCoverage: true, side: THREE.DoubleSide }));
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, back);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind;`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying float vLamp;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         vec4 now_ = me_(0), top_ = me_(1), legs_ = me_(2), own_ = me_(3); mat4 pose = bend_(now_, own_.w); objectNormal = mat3(pose) * objectNormal;`)
       .replace('#include <begin_vertex>', /* glsl */ `
         vec3 bind = position; float cloth_ = mod(wear, 4.), part_ = mod(floor(wear / 4. + .01), 4.), zone_ = floor(wear / 16. + .01), style_ = floor(top_.a * .5 + .01), long_ = step(1.5, legs_.a);
-        vBind = position; vKind = vec4(cloth_, part_, zone_, 0.); vDye = vec4(0.);
+        vBind = position; vLamp = me_(4).w; vKind = vec4(cloth_, part_, zone_, 0.); vDye = vec4(0.);
         if (zone_ > 2.5) {
           // A thing: its picture place says which colour it has and how bright.
           float ink = floor(uv.x * 16. + .5), k = uv.y * 2.; vec3 c = ink < .5 ? hex_(own_.x) : ink < 1.5 ? hex_(own_.y) : ink < 2.5 ? top_.rgb : ink < 3.5 ? vec3(.012) : ink < 4.5 ? vec3(.8, .78, .72) : ink < 5.5 ? vec3(.33, .19, .09) : ink < 6.5 ? vec3(.3) : ink < 7.5 ? vec3(.3, .12, .04) : vec3(.55, .75, 1.);
@@ -67,7 +67,7 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
         // How far they have come since the last frame, and close by also how far each limb has.
         vec4 drift = me_(5), was_ = me_(6); ${DRIFTED} if (was_.w > .5) { vec3 old_ = (bend_(was_, own_.w) * vec4(bind, 1.)).xyz; hill_(old_); moved_ += mat3(instanceMatrix) * (transformed - old_); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
-        flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; uniform vec2 uLight; uniform vec4 uArm; uniform float uWetness;
+        flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying float vLamp; uniform vec2 uLight; uniform vec4 uArm; uniform float uWetness;
         float lum_(vec3 c) { return dot(c, vec3(.3, .59, .11)); } float n_(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
         float noise_(vec2 p) { vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(n_(p), n_(p + vec2(1., 0.)), f.x), mix(n_(p + vec2(0., 1.)), n_(p + 1.), f.x), f.y); }`)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -106,8 +106,11 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }`)
       .replace('#include <emissivemap_fragment>', 'if (cloth_ > 8. && vDye.a > 7.5) totalEmissiveRadiance += vDye.rgb * .35;')
+      // Under a roof no sky reaches them, only the lamps above and what sun comes in at the side: INSIDE in light.ts, but for one person at a time.
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/#ifdef INSIDE\s+(litAround = [^\n]+)\s+#endif/, 'if (vLamp > .5) $1').replace('irradiance += lxLamps', 'if (vLamp < .5) irradiance += lxLamps'))
       // Light gets a little way into skin and comes out red.
-      .replace('#include <opaque_fragment>', `if (part > .5 && part < 1.5) outgoingLight += diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `if (vLamp > .5) outgoingLight = outgoingLight * .47 + (diffuseColor.rgb * vec3(.5, .39, .31) + vec3(.011, .0085, .0065)) * (.75 + .45 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+ if (part > .5 && part < 1.5) outgoingLight += diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'folk';
   return m;
@@ -170,16 +173,34 @@ export interface Dress { who: number; size: number; /** Colours, one after the o
 export function dress(seed: number, p: Person, who: number, chill: number, sporty = false, has: Item[] = []): Dress {
   const h = (k: number) => hash(Math.floor(seed * 1e6), k), ink = new Float32Array(10), warm = h(1) < chill, style = !warm ? 0 : sporty ? (h(2) < 0.7 ? 2 : 3) : h(2) < 0.36 ? 1 : h(2) < 0.72 ? 2 : 3;
   // Every third garment stays as it was.
-  const top = style ? pick(COATS[style - 1], h(3)) : pick(TOPS, h(3)), legs = pick(LEGS, h(4)), long = warm && !(p.woman && h(5) < 0.3);
+  const top = style ? pick(COATS[style - 1], h(3)) : pick(TOPS, h(3)), legs = pick(LEGS, h(4)), long = chill === 1 || warm && !(p.woman && h(5) < 0.3);
   inkOf.set(top).toArray(ink, 0); ink[3] = style * 2 + (style ? 1 : h(6) < 0.34 || p.dye[0] < 0.6 ? 0 : 1);
   inkOf.set(legs).toArray(ink, 4); ink[7] = (long ? 2 : 0) + (h(7) < 0.34 || !(p.dye[1] >= 0.6) ? 0 : 1);
   const items = new Set(has); let hat = pick(HATS, h(8));
   if (items.has('helmet')) hat = pick(HELMETS, h(8));
+  else if (!p.wild && chill === 1) { if (h(9) < 0.8) items.add('beanie'); }
   else if (!p.wild) { if (sporty) { if (h(9) < 0.45) items.add(chill > 0.3 ? 'beanie' : 'cap'); } else if (h(9) < chill * 0.3) items.add('beanie'); else if (h(9) > 0.92) items.add('cap'); }
   if (style === 2 || (style === 1 && h(10) < 0.4)) items.add('collar');
-  if (!sporty) { if (h(11) < 0.24) items.add('pack'); else if (h(11) < (p.woman ? 0.52 : 0.3)) items.add('purse'); if (h(12) < chill * 0.17 && !items.has('collar')) items.add('scarf'); }
+  if (!sporty) { if (h(11) < 0.24) items.add('pack'); else if (h(11) < (p.woman ? 0.52 : 0.3)) items.add('purse'); if (h(12) < (chill === 1 ? 0.65 : chill * 0.17) && !items.has('collar')) items.add('scarf'); }
   ink[8] = hat; ink[9] = pick(BAGS, h(13));
   return { who, size: 0.94 + h(14) * 0.1, ink, kit: [...items].reduce((a, k) => a | bit(k), 0) };
+}
+
+const HATTED = bit('beanie') | bit('cap');
+/** Dresses somebody so that they look like none of those who stand next to them: near lists those, the closest first. */
+export function unlike(near: Dress[], cast: Person[], chill: number, has: Item[] = [], child = false): Dress {
+  let best!: Dress, least = Infinity;
+  for (let k = 0; k < 24; k++) {
+    const who = Math.floor(Math.random() * cast.length), d = dress(Math.random(), cast[who], who, chill, false, has); let same = child && !cast[who].young ? 20 : 0;
+    near.forEach((o, i) => {
+      const by = 1 / (1 + i); if (o.who === who) same += i < 7 ? 6 : 1.5 * by;
+      if (i > 3) return;
+      const c = Math.hypot(...[0, 1, 2].map((j) => Math.sqrt(o.ink[j]) - Math.sqrt(d.ink[j])));
+      same += by * (Math.max(0, 0.45 - c) * 5 + (o.ink[3] >> 1 === d.ink[3] >> 1 ? 0.7 : 0) + (o.kit & d.kit & HATTED ? 1 : 0) + (cast[o.who].woman === cast[who].woman ? 0.25 : 0));
+    });
+    if (same < least) { least = same; best = d; }
+  }
+  return best;
 }
 
 /** What somebody does right now, and how they go over to it from what they did before. */
@@ -231,11 +252,11 @@ export class Crowd {
   /** Whether somebody at this place can be seen. */ sees(x: number, y: number, z: number) { return this.eye.in(x, y + 0.9, z, 1.5); }
   /** How everybody stood in the last frame. */ private acts = new WeakMap<Dress, Float32Array>();
   /** look: how far they turn their head to the left. more: what they carry besides. */
-  put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT) {
+  put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT, /** 1 under a roof, in the light of lamps. */ lamp = 0) {
     const s = this.sets[d.who]; if (!s || this.n >= this.most) return;
-    const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30; if (!seen && !dark) return;
+    const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30 && !lamp; if (!seen && !dark) return;
     const row = this.n++, a = this.data, o = row * WIDE * 4, kit = d.kit | more, last = 32 - Math.clz32(kit);
-    act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1]; a[o + 18] = d.head ?? 0;
+    act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1]; a[o + 18] = d.head ?? 0; a[o + 19] = lamp;
     const had = since(d, x, y, z, yaw, a, o + 20); let was = this.acts.get(d); if (!was) this.acts.set(d, (was = new Float32Array(3)));
     for (let i = 0; i < 3; i++) { a[o + 24 + i] = was[i]; was[i] = a[o + i]; } a[o + 27] = had && away < 24 ? 1 : 0;
     const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };

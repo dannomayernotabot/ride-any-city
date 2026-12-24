@@ -14,7 +14,7 @@ const CLICKS = 30 / 2.17;
 
 /** All sound is made here from noise and simple waves; there are no recordings. */
 export class Sound {
-  private ac: AudioContext | null = null;
+  /** There from the first key or touch on. */ private ac: AudioContext | null = null; /** The same, built ahead. It sleeps until then, and nothing may be played on it: all of that would be heard at once when it wakes. */ private asleep: AudioContext | null = null;
   private out!: GainNode; private echo!: GainNode; private white!: AudioBuffer; private click!: AudioBuffer;
   private layers: Record<string, Layer> = {};
   private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private drop = 0; private gust = 0; private time = 0; private wasAir = false; private fan = 0; private wasFan = false;
@@ -22,11 +22,12 @@ export class Sound {
   muted = remember() === '1';
 
   /** Browsers only allow sound after a key or a touch. */
-  wake() {
-    if (this.ac) { void this.ac.resume(); return; }
+  wake() { this.build(); this.ac = this.asleep; void this.ac?.resume(); }
+  /** The first time, the browser needs about 150 ms to start its part of the sound, and nothing moves meanwhile. So that is done ahead, while the streets are still loading. */
+  build() {
     const Ctx = window.AudioContext;
-    if (!Ctx) return;
-    const ac = (this.ac = new Ctx());
+    if (!Ctx || this.asleep) return;
+    const ac = (this.asleep = new Ctx()); void ac.suspend(); // some browsers would let it run at once
     this.out = ac.createGain();
     this.out.gain.value = this.muted ? 0 : 0.8;
     const press = ac.createDynamicsCompressor(); press.threshold.value = -16; press.ratio.value = 4; press.attack.value = 0.004; press.release.value = 0.2;

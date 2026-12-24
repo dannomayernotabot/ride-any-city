@@ -1,0 +1,368 @@
+[
+  {
+    "at": [47.661136, -122.314031],
+    "name": "Neptune Theatre",
+    "address": "1303 Northeast 45th Street",
+    "signs": [
+      { "text": "NEPTUNE", "shape": "marquee", "board": "#172129", "ink": "#4bddcd", "light": "neon", "street": "Northeast 45th Street" }
+    ],
+    "source": "https://photos.bandsintown.com/large/19698255.jpeg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.657858, -122.313441],
+    "name": "Big Time Brewery and Alehouse",
+    "address": "4133 University Way Northeast",
+    "signs": [
+      { "text": "BIG TIME BREWERY ALEHOUSE", "shape": "blade", "board": "#144835", "ink": "#ef5143", "light": "neon", "street": "University Way Northeast" }
+    ],
+    "source": "https://cdn.vox-cdn.com/uploads/chorus_asset/file/746774/BigTimeBrewery-_20Eater-Nataworry0003.0.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.655535, -122.313119],
+    "name": "College Inn Pub",
+    "address": "4006 University Way Northeast",
+    "signs": [
+      { "text": "COLLEGE INN PUB", "shape": "blade", "board": "#126153", "ink": "#8bed47", "light": "neon", "street": "University Way Northeast" }
+    ],
+    "source": "https://s.hdnux.com/photos/43/11/43/9214194/4/rawImage.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.660422, -122.311533],
+    "name": "Burke Museum",
+    "address": "4303 Memorial Way Northeast",
+    "signs": [
+      { "text": "BURKE", "shape": "letters", "ink": "#46474a", "light": "lit", "w": 2, "h": 11, "street": "15th Avenue Northeast" }
+    ],
+    "source": "https://www.burkemuseum.org/news/sign-new-burke-way",
+    "sure": 0.96
+  },
+  {
+    "at": [47.665923, -122.317073],
+    "name": "Scarecrow Video",
+    "address": "5030 Roosevelt Way Northeast",
+    "signs": [
+      { "text": "SCARECROW video", "shape": "roof", "board": "#25252d", "ink": "#f1cb47", "street": "Roosevelt Way Northeast" },
+      { "text": "SCARECROW video", "shape": "band", "board": "#25252d", "ink": "#f1cb47", "street": "Roosevelt Way Northeast" }
+    ],
+    "source": "https://craft.scarecrowvideo.org/assets/content/_1200xAUTO_fit_center-center_none/21e02509-6c48-63aa-340b-a9b8e117721e.jpeg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.658557, -122.313044],
+    "name": "Bulldog News",
+    "address": "4208 University Way Northeast",
+    "signs": [
+      { "text": "BULLDOG NEWS", "shape": "awning", "board": "#922c3b", "ink": "#fff6e7", "light": "bulbs", "street": "University Way Northeast" }
+    ],
+    "source": "https://images.happycow.net/venues/1024/33/34/hcmp333485_1948766.jpeg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.657410, -122.313057],
+    "name": "Cafe Solstice",
+    "address": "4116 University Way Northeast",
+    "signs": [
+      { "text": "SOLSTICE", "shape": "blade", "board": "#202029", "ink": "#f24740", "light": "neon", "street": "University Way Northeast" },
+      { "text": "CAFE SOLSTICE", "shape": "letters", "ink": "#4e292b", "street": "University Way Northeast" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/30/cb/f6/89/travel-photo.jpg?h=500&s=1&w=900",
+    "sure": 0.91
+  },
+  {
+    "at": [47.660399, -122.312983],
+    "name": "University Book Store",
+    "address": "4326 University Way Northeast",
+    "signs": [
+      { "text": "The HUSKY SHOP", "shape": "letters", "board": "#332074", "ink": "#eeecdf", "street": "University Way Northeast" },
+      { "text": "University Book Store", "shape": "band", "board": "#251844", "ink": "#f4eddc", "street": "University Way Northeast" }
+    ],
+    "source": "https://www.kuow.org/stories/barnes-and-noble-university-book-store-seattle-u-district-taking-over",
+    "sure": 0.97
+  },
+  {
+    "at": [47.661613, -122.314615],
+    "name": "Graduate by Hilton Seattle",
+    "address": "4507 Brooklyn Avenue Northeast",
+    "signs": [
+      { "text": "Graduate SEATTLE", "shape": "marquee", "board": "#241e23", "ink": "#f2e6d8", "street": "Brooklyn Avenue Northeast" }
+    ],
+    "source": "https://media.cntraveler.com/photos/61a8f0b773309f8fb92c5aa6/4%3A3/w_1280%2Cc_limit/Graduate%2520Seattle_GSW-EXTERIORS-0248.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.659937, -122.312999],
+    "name": "Crossroads Trading",
+    "address": "4300 University Way Northeast",
+    "signs": [
+      { "text": "CROSSROADS", "shape": "awning", "board": "#29304b", "ink": "#f6f0e7", "street": "University Way Northeast" },
+      { "text": "CROSSROADS", "shape": "awning", "board": "#29304b", "ink": "#f6f0e7", "street": "Northeast 43rd Street" },
+      { "text": "RECYCLED FASHION", "shape": "band", "board": "#fcfaf1", "ink": "#1b1b20", "street": "Northeast 43rd Street" }
+    ],
+    "source": "https://uploads.visitseattle.org/2023/06/28154607/Feat-CrossroadsTrading_cNateWatters.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.661137, -122.313464],
+    "name": "Raising Cane's",
+    "address": "4345 University Way Northeast",
+    "signs": [
+      { "text": "RAISING CANE'S", "shape": "letters", "ink": "#fff7ea", "street": "University Way Northeast" },
+      { "text": "RAISING CANE'S", "shape": "letters", "ink": "#fff7ea", "street": "Northeast 45th Street" }
+    ],
+    "source": "https://www.real-retail.net/news/2026/2/18/people-line-up-overnight-in-seattles-u-district-for-raising-canes-grand-opening",
+    "sure": 0.99
+  },
+  {
+    "at": [47.664214, -122.314006],
+    "name": "Safeway",
+    "address": "4732 Brooklyn Avenue Northeast",
+    "signs": [
+      { "text": "SAFEWAY", "shape": "blade", "board": "#f1f1ec", "ink": "#29292c", "street": "Brooklyn Avenue Northeast" }
+    ],
+    "source": "https://kuow-prod.imgix.net/store/282d64ff2e1c092f14ce17a7f85b0b14.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.661048, -122.315776],
+    "name": "WSECU",
+    "address": "1121 Northeast 45th Street",
+    "signs": [
+      { "text": "WSECU", "shape": "blade", "board": "#127d78", "ink": "#f7f5eb", "street": "Northeast 45th Street" },
+      { "text": "WSECU", "shape": "letters", "ink": "#f4f1e6", "street": "Northeast 45th Street" }
+    ],
+    "source": "https://www.bee-engineers.com/projects/wsecu",
+    "sure": 0.96
+  },
+  {
+    "at": [47.660002, -122.313998],
+    "name": "U District Station South Entrance",
+    "address": "4300 Brooklyn Avenue Northeast",
+    "signs": [
+      { "text": "U District Station", "shape": "hanging", "board": "#194779", "ink": "#f2f4ef", "street": "Northeast 43rd Street" }
+    ],
+    "source": "https://facilities.uw.edu/blog/files/media/2023/ts-survey-hero.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.658883, -122.313370],
+    "name": "Finn MacCool's",
+    "address": "4217 University Way Northeast",
+    "signs": [
+      { "text": "Finn MacCools PUB AT THE DUB", "shape": "hanging", "board": "#f6dc44", "ink": "#1c1c24", "light": "lit", "street": "University Way Northeast" },
+      { "text": "FISH & CHIPS", "shape": "hanging", "board": "#edeae0", "ink": "#1c1c24", "street": "University Way Northeast" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/5babfc308d9740491da6e68b/729b9b2e-5ffc-4d5d-a5a4-ce9f28663211/Finns%2Bat%2BNight.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.658424, -122.312780],
+    "name": "Magus Books",
+    "address": "1408 Northeast 42nd Street",
+    "signs": [
+      { "text": "Magus Books", "shape": "awning", "board": "#1c6052", "ink": "#f7f5e6", "street": "Northeast 42nd Street" }
+    ],
+    "source": "https://explorewashingtonstate.com/10-independent-bookstores-in-seattle-to-visit-on-a-rainy-day/",
+    "sure": 0.99
+  },
+  {
+    "at": [47.659680, -122.313826],
+    "name": "Ugly Mug Cafe",
+    "address": "1309 Northeast 43rd Street",
+    "signs": [
+      { "text": "UGLY MUG", "shape": "hanging", "board": "#53413b", "ink": "#b5d1cb", "street": "Northeast 43rd Street" }
+    ],
+    "source": "https://pub-ba1a74be17d7442a9f2541946eb9510e.r2.dev/shops/99f95990-1c36-492f-b375-c1c0afb3c526/3.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.659968, -122.313340],
+    "name": "The Woolly Mammoth",
+    "address": "4303 University Way Northeast",
+    "signs": [
+      { "text": "The WOOLLY MAMMOTH", "shape": "awning", "board": "#333848", "ink": "#f6f4ec", "street": "University Way Northeast" }
+    ],
+    "source": "https://arnoldzwicky.org/2022/05/27/woolly-mammoths-in-birkenstocks/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.662960, -122.312911],
+    "name": "Red Light Vintage",
+    "address": "4560 University Way Northeast",
+    "signs": [
+      { "text": "RED LIGHT", "shape": "window", "ink": "#ebd7bd", "street": "University Way Northeast" }
+    ],
+    "source": "https://gem.app/stories/the-seattle-vintage-guide",
+    "sure": 0.94
+  },
+  {
+    "at": [47.665371, -122.312807],
+    "name": "Morsel",
+    "address": "5000 University Way Northeast",
+    "signs": [
+      { "text": "morsel", "shape": "letters", "ink": "#f6cc5c", "street": "University Way Northeast" }
+    ],
+    "source": "https://seattleunexplored.com/morsel-vs-biscuit-bean-seattle-best-biscuit/",
+    "sure": 0.95
+  },
+  {
+    "at": [47.656648, -122.313597],
+    "name": "Floyd and Delores Jones Playhouse",
+    "address": "4045 University Way Northeast",
+    "signs": [
+      { "text": "JONES PLAYHOUSE", "shape": "letters", "ink": "#eeeff2", "street": "University Way Northeast" }
+    ],
+    "source": "https://artsci.washington.edu/sites/default/files/Drama_JonesPlayhouse_nighttime_photo%20by%20Tom%20Dempsey.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.656519, -122.311737],
+    "name": "Henry Art Gallery",
+    "address": "4100 15th Avenue Northeast",
+    "signs": [
+      { "text": "Henry", "shape": "letters", "ink": "#37373c" },
+      { "text": "Henry Art Gallery", "shape": "letters", "ink": "#c4c4c0" }
+    ],
+    "source": "https://henryart.org/assets/img/_largeImage2x/230331_henry_art_gallery_139.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.659550, -122.312841],
+    "name": "University Post Office",
+    "address": "4244 University Way Northeast",
+    "signs": [
+      { "text": "UNITED STATES POST OFFICE SEATTLE WASHINGTON", "shape": "letters", "ink": "#514e4b", "street": "University Way Northeast" },
+      { "text": "UNIVERSITY STATION", "shape": "letters", "ink": "#514e4b", "street": "University Way Northeast" }
+    ],
+    "source": "https://d2cbe6qj96hbor.cloudfront.net/puzzles/BEUSB0YHKPZ0TXD5.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.657302, -122.313059],
+    "name": "Shultzy's Bar & Grill",
+    "address": "4114 University Way Northeast",
+    "signs": [
+      { "text": "SHULTZY'S", "shape": "letters", "ink": "#58262a", "street": "University Way Northeast" },
+      { "text": "BAR & GRILL", "shape": "letters", "ink": "#58262a", "street": "University Way Northeast" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/0e/a3/71/61/shelty-s-bar-grill-seattle.jpg?h=1200&s=1&w=1200",
+    "sure": 0.96
+  },
+  {
+    "at": [47.658693, -122.312716],
+    "name": "Cafe Allegro",
+    "address": "4214 University Way Northeast",
+    "signs": [
+      { "text": "CAFE ALLEGRO", "shape": "hanging", "board": "#e7ddbb", "ink": "#823b32" }
+    ],
+    "source": "https://seattleunexplored.com/cafe-allegro-seattle-oldest-secret-cafe/",
+    "sure": 0.9
+  },
+  {
+    "at": [47.658900, -122.313035],
+    "name": "H Mart",
+    "address": "4216 University Way Northeast",
+    "signs": [
+      { "text": "H MART", "shape": "letters", "ink": "#3452a2", "street": "University Way Northeast" },
+      { "text": "ASIAN SUPERMARKET", "shape": "band", "board": "#334a98", "ink": "#f5f4ea", "street": "University Way Northeast" }
+    ],
+    "source": "https://www.hmartus.com/uwstore",
+    "sure": 0.98
+  },
+  {
+    "at": [47.660816, -122.313310],
+    "name": "Earl's on the Ave",
+    "address": "4333 University Way Northeast",
+    "signs": [
+      { "text": "EARL'S ON THE AVE", "shape": "awning", "board": "#78478b", "ink": "#f3cf76", "street": "University Way Northeast" },
+      { "text": "OPEN", "shape": "window", "ink": "#ff4940", "light": "neon", "street": "University Way Northeast" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/59dfa74529f18710fd655ba5/1508430592879-80UOP07RF7VUP466HG60/Front%2BOf%2BEarls%2B3.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.661026, -122.313322],
+    "name": "Pink Gorilla Games",
+    "address": "4341 University Way Northeast",
+    "signs": [
+      { "text": "pink gorilla", "shape": "band", "board": "#64cedf", "ink": "#f482b6", "street": "University Way Northeast" }
+    ],
+    "source": "https://cdn.arcgis.com/sharing/rest/content/items/3af3af72f39c4859a3ae7b2d59cec28f/resources/dfig1X6Na7Rl6KigH9M72.jpeg?w=1200",
+    "sure": 0.92
+  },
+  {
+    "at": [47.662514, -122.313285],
+    "name": "Thai Tom",
+    "address": "4543 University Way Northeast",
+    "signs": [
+      { "text": "Thai Tom THAI CUISINE", "shape": "band", "board": "#3b4151", "ink": "#a6cc70", "street": "University Way Northeast" },
+      { "text": "Thai Tom", "shape": "hanging", "board": "#253336", "ink": "#b4ce75", "street": "University Way Northeast" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/2b/5a/66/d5/caption.jpg?h=500&s=1&w=500",
+    "sure": 0.96
+  },
+  {
+    "at": [47.662651, -122.313283],
+    "name": "Al's Music & Games",
+    "address": "4547 University Way Northeast",
+    "signs": [
+      { "text": "AL'S MUSIC & GAMES", "shape": "painted", "ink": "#f6ede2", "light": "spots", "street": "University Way Northeast" },
+      { "text": "BUY SELL TRADE", "shape": "painted", "ink": "#b64a46", "street": "University Way Northeast" }
+    ],
+    "source": "https://images.vinylworld.org/record-store/s600/tU2ELmbtcgJk2ZoW-w600.webp",
+    "sure": 0.93
+  },
+  {
+    "at": [47.664004, -122.313436],
+    "name": "Tweedy and Popp Hardware",
+    "address": "4731 University Way Northeast",
+    "signs": [
+      { "text": "TWEEDY AND POPP HARDWARE", "shape": "band", "board": "#1e2025", "ink": "#f4eee2", "street": "University Way Northeast" }
+    ],
+    "source": "https://crexi.com/images/format%3Dauto%2Cwidth%3D716%2Cheight%3D444%2Cfit%3Dcover/assets/2316764/623d13ed5bd54a768652a264e6fa46e1.PNG",
+    "sure": 0.93
+  },
+  {
+    "at": [47.664132, -122.313342],
+    "name": "Jewel of India",
+    "address": "4735 University Way Northeast",
+    "signs": [
+      { "text": "Jewel of India Indian Cuisine", "shape": "band", "board": "#19181b", "ink": "#f5f1e7", "street": "University Way Northeast" }
+    ],
+    "source": "https://crexi.com/images/format%3Dauto%2Cwidth%3D716%2Cheight%3D444%2Cfit%3Dcover/assets/2316764/623d13ed5bd54a768652a264e6fa46e1.PNG",
+    "sure": 0.96
+  },
+  {
+    "at": [47.664331, -122.312940],
+    "name": "Lucky Vintage",
+    "address": "4742 University Way Northeast",
+    "signs": [
+      { "text": "VINTAGE", "shape": "band", "board": "#edb23f", "ink": "#c74332", "street": "University Way Northeast" },
+      { "text": "Lucky", "shape": "window", "ink": "#ff463b", "light": "neon", "street": "University Way Northeast" }
+    ],
+    "source": "https://luckyvintageseattle.com/pages/locations",
+    "sure": 0.98
+  },
+  {
+    "at": [47.661120, -122.313818],
+    "name": "Leon Coffee House",
+    "address": "1309 Northeast 45th Street",
+    "signs": [
+      { "text": "LEON COFFEE HOUSE", "shape": "band", "board": "#e8eee6", "ink": "#4b343a", "street": "Northeast 45th Street" }
+    ],
+    "source": "https://pub-ba1a74be17d7442a9f2541946eb9510e.r2.dev/shops/e8f5923c-5817-4974-a69e-158485611dfb/0.jpg",
+    "sure": 0.9
+  },
+  {
+    "at": [47.661408, -122.313624],
+    "name": "TP Tea",
+    "address": "1312 Northeast 45th Street",
+    "signs": [
+      { "text": "TP TEA", "shape": "band", "board": "#171719", "ink": "#f6f1e8", "street": "Northeast 45th Street" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/31/bd/0d/60/travel-photo.jpg?h=1100&s=1&w=1100",
+    "sure": 0.94
+  }
+]

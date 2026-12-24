@@ -1,0 +1,424 @@
+[
+  {
+    "at": [47.601543, -122.335215],
+    "name": "Pioneer Square Hotel",
+    "address": "77 Yesler Way",
+    "signs": [
+      { "text": "PIONEER SQUARE HOTEL", "shape": "blade", "board": "#462b31", "ink": "#ff5e66", "light": "neon", "street": "Yesler Way" },
+      { "text": "BEST WESTERN PIONEER SQUARE", "shape": "marquee", "board": "#0d3534", "ink": "#f9f4e6", "light": "lit", "street": "Yesler Way" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/2a/a5/7d/11/caption.jpg?h=-1&s=1&w=500",
+    "sure": 0.99
+  },
+  {
+    "at": [47.599901, -122.334578],
+    "name": "Bread of Life Mission",
+    "address": "97 South Main Street",
+    "signs": [
+      { "text": "COME UNTO ME BREAD of LIFE MISSION", "shape": "blade", "board": "#321f1b", "ink": "#ff4c3a", "light": "neon", "street": "South Main Street" },
+      { "text": "The Mission with a Heart", "shape": "band", "board": "#4d2b21", "ink": "#f3e5bf", "street": "South Main Street" }
+    ],
+    "source": "https://kuow-prod.imgix.net/store/b4853f8a782f52ef952c05682ba0aa15.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.600774, -122.335056],
+    "name": "Emerald City Guitars",
+    "address": "83 South Washington Street",
+    "signs": [
+      { "text": "EMERALD CITY GUITARS", "shape": "figure", "thing": "guitar", "board": "#9c3124", "ink": "#f4eee1", "light": "neon", "street": "South Washington Street" }
+    ],
+    "source": "https://www.seattle.gov/documents/departments/neighborhoods/historicpreservation/historicdistricts/pioneersquare/meetingdocuments/signs_set.pdf#page=2",
+    "sure": 0.98
+  },
+  {
+    "at": [47.598450, -122.329954],
+    "name": "King Street Station",
+    "address": "303 South Jackson Street",
+    "signs": [
+      { "text": "KING STREET STATION", "shape": "roof", "ink": "#df4237", "light": "neon", "street": "South Jackson Street" }
+    ],
+    "source": "https://www.seattle.gov/documents/Departments/Neighborhoods/HistoricPreservation/HistoricDistricts/PioneerSquare/MeetingDocuments/2024/PSB102324KingStatArtPP.pdf#page=3",
+    "sure": 0.99
+  },
+  {
+    "at": [47.598948, -122.332488],
+    "name": "Washington Shoe Building",
+    "address": "159 South Jackson Street",
+    "signs": [
+      { "text": "THE WASHINGTON SHOE MFG. CO.", "shape": "painted", "board": "#423938", "ink": "#c6b9a7", "light": "none", "street": "South Jackson Street" },
+      { "text": "THE WASHINGTON SHOE MFG. CO.", "shape": "painted", "board": "#b3997e", "ink": "#5b483d", "light": "none", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/5e30718e1a9bab7950f632b2/1583214119389-P26VM97RDM7P3LFQH7UC/washington-shoe-building.jpg?format=1500w",
+    "sure": 0.96
+  },
+  {
+    "at": [47.601548, -122.333428],
+    "name": "Merchants Cafe & Saloon",
+    "address": "109 Yesler Way",
+    "signs": [
+      { "text": "MERCHANTS CAFE", "shape": "band", "board": "#233835", "ink": "#ffedb9", "light": "bulbs", "street": "Yesler Way" },
+      { "text": "HAVANA CIGARS LOVERA FIVE CENTS", "shape": "window", "ink": "#e1dbcc", "light": "none", "street": "Yesler Way" }
+    ],
+    "source": "https://static.spotapps.co/website_images/ab_websites/115156_website/about/slide_3.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.599381, -122.331864],
+    "name": "Cadillac Hotel – Klondike Gold Rush National Historical Park",
+    "address": "319 2nd Avenue South",
+    "signs": [
+      { "text": "Cadillac HOTEL", "shape": "hanging", "board": "#17382e", "ink": "#eee4d5", "street": "South Jackson Street" },
+      { "text": "KLONDIKE GOLD RUSH", "shape": "hanging", "board": "#19191d", "ink": "#eee9df", "street": "South Jackson Street" }
+    ],
+    "source": "https://www.nps.gov/common/uploads/grid_builder/klse/crop16_9/20E62944-9D57-0E46-5E0739349427A197.jpg?mode=crop&quality=90&width=1300",
+    "sure": 0.99
+  },
+  {
+    "at": [47.600603, -122.334404],
+    "name": "The Central Saloon",
+    "address": "207 1st Avenue South",
+    "signs": [
+      { "text": "THE CENTRAL", "shape": "band", "board": "#e8e2d8", "ink": "#164941", "light": "none", "street": "1st Avenue South" },
+      { "text": "CENTRAL EST 1892 SEATTLE'S OLDEST SALOON", "shape": "window", "ink": "#ff4633", "light": "neon", "street": "1st Avenue South" },
+      { "text": "COCKTAILS", "shape": "window", "ink": "#ff4938", "light": "neon", "street": "1st Avenue South" }
+    ],
+    "source": "https://npr.brightspotcdn.com/legacy/sites/kplu/files/202010/hl_sea_1091_plr.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.602875, -122.332802],
+    "name": "Courtyard Seattle Downtown / Pioneer Square",
+    "address": "612 2nd Avenue",
+    "signs": [
+      { "text": "COURTYARD Marriott", "shape": "blade", "board": "#856832", "ink": "#25211d", "light": "neon", "street": "2nd Avenue" },
+      { "text": "COURTYARD Marriott", "shape": "awning", "board": "#105239", "ink": "#ece7d9", "street": "2nd Avenue" }
+    ],
+    "source": "https://www.seattle.gov/documents/Departments/Neighborhoods/HistoricPreservation/HistoricDistricts/PioneerSquare/2026/PSB100726CourtyardsignPP.pdf#page=3",
+    "sure": 0.95
+  },
+  {
+    "at": [47.601004, -122.331813],
+    "name": "Barney's Jewelry & Loan",
+    "address": "401 2nd Avenue Extension South",
+    "signs": [
+      { "text": "BARNEY'S LOANS 401 2nd MA3-6654", "shape": "hanging", "board": "#244938", "ink": "#eee9dd", "light": "neon", "street": "2nd Avenue South" }
+    ],
+    "source": "https://img77.uenicdn.com/image/upload/v1718298624/business/d60e4cf1-8d30-42f1-afab-d1b6fe17df00.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.600544, -122.330583],
+    "name": "Seattle's Union Gospel Mission",
+    "address": "318 2nd Avenue Extension South",
+    "signs": [
+      { "text": "UNION GOSPEL MISSION", "shape": "hanging", "board": "#888480", "ink": "#a3332c", "light": "neon", "street": "2nd Avenue Extension South" }
+    ],
+    "source": "https://kuow-prod.imgix.net/store/c4d1cfc00a6358b2415e23458d22847d.jpg",
+    "sure": 0.9
+  },
+  {
+    "at": [47.600163, -122.331005],
+    "name": "Flatstick Pub",
+    "address": "240 2nd Avenue South",
+    "signs": [
+      { "text": "FLATSTICK PUB", "shape": "round", "board": "#102a1d", "ink": "#fff1cd", "light": "bulbs", "street": "South Main Street", "up": 2.74 }
+    ],
+    "source": "https://www.seattle.gov/documents/departments/neighborhoods/historicpreservation/historicdistricts/pioneersquare/meetingdocuments/signs_set.pdf#page=2",
+    "sure": 0.97
+  },
+  {
+    "at": [47.602235, -122.333706],
+    "name": "Bill Speidel's Underground Tour",
+    "address": "608 1st Avenue",
+    "signs": [
+      { "text": "UNDERGROUND TOUR", "shape": "band", "board": "#2d2523", "ink": "#f0c36a", "street": "1st Avenue" },
+      { "text": "UNDERGROUND TOUR", "shape": "window", "ink": "#5ada95", "light": "neon", "street": "1st Avenue" }
+    ],
+    "source": "https://travelwithgrant.com/wp-content/uploads/2014/10/Seattle-Underground-Tour-Front-Door.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.601597, -122.332352],
+    "name": "Tat's Delicatessen",
+    "address": "159 Yesler Way",
+    "signs": [
+      { "text": "TAT'S DELICATESSEN EAST COAST STEAKS & SUBS", "shape": "hanging", "board": "#211f1d", "ink": "#f4f0e6", "street": "Yesler Way" },
+      { "text": "TAT'S DELI", "shape": "letters", "ink": "#f1e8d0", "street": "Yesler Way" },
+      { "text": "TAT'S", "shape": "window", "ink": "#fff9e8", "light": "neon", "street": "Yesler Way" }
+    ],
+    "source": "https://roadfood.com/wp-content/uploads/2016/03/rfl_26030-e1532603161428.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.601003, -122.333457],
+    "name": "Lady Yum",
+    "address": "116 South Washington Street",
+    "signs": [
+      { "text": "LADY YUM", "shape": "window", "ink": "#a6ecf9", "light": "neon", "street": "South Washington Street" },
+      { "text": "Macarons & Mischief", "shape": "band", "board": "#171518", "ink": "#f1ede3", "street": "South Washington Street" }
+    ],
+    "source": "https://ladyyum.com/cdn/shop/files/pioneer_sq.jpg?v=1719852740&width=1080",
+    "sure": 0.98
+  },
+  {
+    "at": [47.601616, -122.334668],
+    "name": "Café Paloma",
+    "address": "93 Yesler Way",
+    "signs": [
+      { "text": "Café Paloma", "shape": "hanging", "board": "#25242a", "ink": "#cfb498", "street": "Yesler Way" },
+      { "text": "Cafe", "shape": "window", "ink": "#ff5541", "light": "neon", "street": "Yesler Way" }
+    ],
+    "source": "https://cdn.wherevi.com/9318-wvphoto-1.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.601621, -122.334410],
+    "name": "Caffé D'Arte",
+    "address": "99 Yesler Way",
+    "signs": [
+      { "text": "Caffé D'arte", "shape": "hanging", "board": "#f1eee4", "ink": "#342d27", "street": "1st Avenue South" },
+      { "text": "Caffé D'arte", "shape": "hanging", "board": "#f1eee4", "ink": "#342d27", "street": "Yesler Way" },
+      { "text": "Caffé D'arte ITALIAN COFFEE ROASTERS", "shape": "band", "board": "#33282a", "ink": "#f4ebda", "street": "1st Avenue South" },
+      { "text": "Italy Via Seattle", "shape": "band", "board": "#33282a", "ink": "#f4ebda", "street": "Yesler Way" }
+    ],
+    "source": "https://pub-ba1a74be17d7442a9f2541946eb9510e.r2.dev/shops/ca8cdb90-3ab0-447e-b299-224c3184ce03/3.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.598112, -122.331207],
+    "name": "13 Coins",
+    "address": "255 South King Street",
+    "signs": [
+      { "text": "13 COINS RESTAURANT", "shape": "round", "board": "#211e1b", "ink": "#efe8cb", "street": "South King Street" }
+    ],
+    "source": "https://13coins.com/13-coins-pioneer-square",
+    "sure": 0.98
+  },
+  {
+    "at": [47.600706, -122.331819],
+    "name": "McCoy's Firehouse Bar & Grill",
+    "address": "173 South Washington Street",
+    "signs": [
+      { "text": "McCOY'S FIREHOUSE BAR & GRILL", "shape": "awning", "board": "#8d3543", "ink": "#f3e8df", "street": "South Washington Street" }
+    ],
+    "source": "https://unsplash.com/photos/the-image-shows-the-exterior-of-a-bar-A_shCKZOKO4",
+    "sure": 0.98
+  },
+  {
+    "at": [47.599091, -122.331856],
+    "name": "Zeitgeist Coffee",
+    "address": "171 South Jackson Street",
+    "signs": [
+      { "text": "ZEITGEIST COFFEE", "shape": "awning", "board": "#e4dccc", "ink": "#211e1a", "street": "South Jackson Street" },
+      { "text": "ZEITGEIST COFFEE", "shape": "window", "ink": "#eee5d4", "street": "South Jackson Street" }
+    ],
+    "source": "https://fulcrumcoffee.com/cdn/shop/articles/Zeitgeist_main.jpg?v=1719411282",
+    "sure": 0.99
+  },
+  {
+    "at": [47.601324, -122.333105],
+    "name": "Saveway Market",
+    "address": "109 Occidental Avenue South",
+    "signs": [
+      { "text": "SAVEWAY MARKET", "shape": "hanging", "board": "#f1d334", "ink": "#c32b2a", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://tcdn.mindtrip.ai/images/32300/32300.1751yx2.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.602474, -122.331847],
+    "name": "Chuck's Hole in the Wall Barbecue",
+    "address": "215 James Street",
+    "signs": [
+      { "text": "BARBECUE", "shape": "band", "board": "#eae1cd", "ink": "#933f31", "street": "James Street" },
+      { "text": "BBQ", "shape": "window", "ink": "#ff8233", "light": "neon", "street": "James Street" },
+      { "text": "BBQ", "shape": "window", "ink": "#fcf8ee", "light": "neon", "street": "James Street" }
+    ],
+    "source": "https://www.tastingtable.com/img/gallery/the-best-hole-in-the-wall-restaurants-in-every-state/washington-hole-in-the-wall-bbq-1733768837.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.602497, -122.331790],
+    "name": "Rojo's Mexican Food",
+    "address": "217 James Street",
+    "signs": [
+      { "text": "ROJO'S", "shape": "letters", "ink": "#c52539", "street": "James Street" }
+    ],
+    "source": "https://images.happycow.net/venues/1024/30/14/hcmp301449_2142681.jpeg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.601577, -122.333161],
+    "name": "Trinity",
+    "address": "117 Yesler Way",
+    "signs": [
+      { "text": "TRINITY", "shape": "letters", "ink": "#b27a54", "street": "Yesler Way" },
+      { "text": "OPEN", "shape": "window", "light": "neon", "street": "Yesler Way" }
+    ],
+    "source": "https://www.seattle.gov/documents/Departments/Neighborhoods/HistoricPreservation/HistoricDistricts/PioneerSquare/2026/PSB050626BikecorralsPP.pdf#page=24",
+    "sure": 0.98
+  },
+  {
+    "at": [47.601590, -122.333095],
+    "name": "Parlour Pioneer Square",
+    "address": "119 Yesler Way",
+    "signs": [
+      { "text": "PARLOUR", "shape": "letters", "ink": "#34565b", "street": "Yesler Way" },
+      { "text": "WINE BEER COFFEE FOOD", "shape": "window", "ink": "#edeade", "street": "Yesler Way" }
+    ],
+    "source": "https://parlourpioneersquare.com/images/parlour-exterior-web.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.600162, -122.331341],
+    "name": "Good Bar",
+    "address": "240 2nd Avenue South",
+    "signs": [
+      { "text": "GOOD BAR PIONEER SQUARE", "shape": "hanging", "board": "#18191b", "ink": "#eeeae3", "street": "2nd Avenue South" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/5d24a89bd3076f0001472844/1562716900272-JE8ZKD4I8LCKTD7NTIBD/gb_image_20.jpg",
+    "sure": 0.91
+  },
+  {
+    "at": [47.599386, -122.332689],
+    "name": "Caffè Umbria",
+    "address": "320 Occidental Avenue South",
+    "signs": [
+      { "text": "CAFFÈ UMBRIA", "shape": "letters", "ink": "#cba45f", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://caffeumbria.com/cdn/shop/files/cafe-1.jpg?v=1613569961&width=1600",
+    "sure": 0.99
+  },
+  {
+    "at": [47.599345, -122.333977],
+    "name": "Arundel Books",
+    "address": "322 1st Avenue South",
+    "signs": [
+      { "text": "ARUNDEL BOOKS", "shape": "window", "ink": "#d9b454", "street": "1st Avenue South" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/5ab959d189c17212dbefbac3/d1a07a91-6d26-4624-8331-bf42bf287d30/Screenshot%2B2026-04-23%2Bat%2B7.34.48%2BPM.png?format=2500w",
+    "sure": 0.97
+  },
+  {
+    "at": [47.600676, -122.334398],
+    "name": "Mediterranean Mix",
+    "address": "205 1st Avenue South",
+    "signs": [
+      { "text": "Mediterranean Mix", "shape": "awning", "board": "#395571", "ink": "#f4e5d7", "street": "1st Avenue South" },
+      { "text": "PIZZA", "shape": "window", "ink": "#ff6341", "light": "neon", "street": "1st Avenue South" }
+    ],
+    "source": "https://media-cdn.tripadvisor.com/media/photo-s/0e/e6/81/87/mediterranean-mix.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.601111, -122.333961],
+    "name": "Damn the Weather",
+    "address": "116 1st Avenue South",
+    "signs": [
+      { "text": "DAMN THE WEATHER", "shape": "band", "board": "#263343", "ink": "#f1ebe0", "street": "1st Avenue South" }
+    ],
+    "source": "https://cdn.vox-cdn.com/uploads/chorus_asset/file/752250/Damn_2005.0.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.601154, -122.333961],
+    "name": "Dead Line",
+    "address": "114 1st Avenue South",
+    "signs": [
+      { "text": "DEAD LINE", "shape": "letters", "ink": "#272121", "street": "1st Avenue South" }
+    ],
+    "source": "https://media.licdn.com/dms/image/v2/C4E12AQHvkPqQ5cnYqQ/article-cover_image-shrink_720_1280/article-cover_image-shrink_720_1280/0/1520131308426?e=2147483647&t=TLOuySdfweR-PhZWmBlaI5C6KyQ2o1CGoy7ohPzCmRs&v=beta",
+    "sure": 0.93
+  },
+  {
+    "at": [47.598506, -122.334426],
+    "name": "Cowgirls Inc.",
+    "address": "421 1st Avenue South",
+    "signs": [
+      { "text": "COWGIRLS INC.", "shape": "awning", "board": "#221e1c", "ink": "#eee8d4", "street": "1st Avenue South" }
+    ],
+    "source": "https://img.p2bars.com/d17/2509/2580742953931353.webp",
+    "sure": 0.96
+  },
+  {
+    "at": [47.601462, -122.332653],
+    "name": "Nirmal’s",
+    "address": "106 Occidental Avenue South",
+    "signs": [
+      { "text": "NIRMAL'S", "shape": "band", "board": "#252e40", "ink": "#f0ece1", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://s3-media0.fl.yelpcdn.com/bphoto/nlb7JLH2G5dWifkdABuinQ/l.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.599922, -122.332691],
+    "name": "Darkalino's",
+    "address": "300 Occidental Avenue South",
+    "signs": [
+      { "text": "DARKALINOS", "shape": "letters", "ink": "#d2b264", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://pub-ba1a74be17d7442a9f2541946eb9510e.r2.dev/shops/f377c72a-5f17-4c5f-a31a-be2c41c733c0/0.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.599670, -122.333119],
+    "name": "Glasshouse Studio",
+    "address": "311 Occidental Avenue South",
+    "signs": [
+      { "text": "GLASSHOUSE STUDIO", "shape": "letters", "ink": "#d3b680", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/0c/e4/25/17/from-the-outside.jpg?h=1200&s=1&w=1200",
+    "sure": 0.98
+  },
+  {
+    "at": [47.599099, -122.332663],
+    "name": "Long Brothers Fine & Rare Books",
+    "address": "400 Occidental Avenue South",
+    "signs": [
+      { "text": "LONG BROS. FINE & RARE BOOKS", "shape": "band", "board": "#c21a27", "ink": "#faf0e5", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://www.bookclubofwashington.org/post/hello-2025",
+    "sure": 0.98
+  },
+  {
+    "at": [47.598983, -122.332672],
+    "name": "Salumi Artisan Cured Meats",
+    "address": "404 Occidental Avenue South",
+    "signs": [
+      { "text": "SALUMI", "shape": "awning", "board": "#222222", "ink": "#f5f4ee", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://www.thetakeout.com/img/gallery/the-seattle-restaurant-anthony-bourdain-called-a-holy-place/why-anthony-bourdain-adored-salumi-in-seattle-1747954476.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.598825, -122.332662],
+    "name": "Taylor Shellfish Oyster Bar",
+    "address": "410 Occidental Avenue South",
+    "signs": [
+      { "text": "TAYLOR SHELLFISH OYSTER BAR", "shape": "band", "board": "#211f1e", "ink": "#efece2", "street": "Occidental Avenue South" }
+    ],
+    "source": "https://familydestinationsguide.com/wp-content/uploads/2025/02/5a.-Taylor-Shellfish-Oyster-Bar-Seattle.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.601985, -122.331971],
+    "name": "Shawn O'Donnell's American Grill and Irish Pub",
+    "address": "508 2nd Avenue",
+    "signs": [
+      { "text": "SHAWN O'DONNELL'S AMERICAN GRILL & IRISH PUB", "shape": "awning", "board": "#202321", "ink": "#f5f3e4", "street": "2nd Avenue" }
+    ],
+    "source": "https://3.bp.blogspot.com/-b7nG0SmtlEg/WC92tnoPsaI/AAAAAAAAMhs/J0feJKpJuKQpKlhnmmjCBGC1dNazid8vwCLcB/s1600/IMG_5162.JPG",
+    "sure": 0.94
+  },
+  {
+    "at": [47.603342, -122.335675],
+    "name": "Owl 'N Thistle",
+    "address": "808 Post Avenue",
+    "signs": [
+      { "text": "OWL 'N THISTLE IRISH PUB 808 POST AVE.", "shape": "hanging", "board": "#164538", "ink": "#f0db98", "street": "Post Avenue" }
+    ],
+    "source": "https://media-cdn.tripadvisor.com/media/photo-s/14/ad/16/52/photo0jpg.jpg",
+    "sure": 0.96
+  }
+]

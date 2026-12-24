@@ -51,14 +51,20 @@ export const minus = (l: [number, number][], [a, b]: [number, number]) => l.flat
 /** Finds shapes near a place. */
 export class Near {
   private cells = new Map<number, number[]>(); private seen: number[] = []; private turn = 0;
-  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[][] = [];
+  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[][] = []; /** The sides, a centimetre further in. */ private tight: number[][] = [];
   add(p: Piece) {
     p.poly = turned(p.poly);
     const id = this.list.push(p) - 1, all = box(p.poly), [a, b, c, d] = all;
-    this.all.push([p, sides(p.poly), id]); this.boxes.push(all);
+    this.all.push([p, sides(p.poly), id]); this.boxes.push(all); this.tight.push(this.all[id][1].map((v, i) => (i % 3 === 2 ? v - 0.01 : v)));
     for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) { const k = (i + 512) * 4096 + j + 512, l = this.cells.get(k); if (l) l.push(id); else this.cells.set(k, [id]); }
   }
   holds(x: number, z: number): boolean { return this.at([x, z]).some(([, s]) => { for (let i = 0; i < s.length; i += 3) if (s[i] * x + s[i + 1] * z + s[i + 2] < 0) return false; return true; }); }
+  /** What is left of a shape beside those that go before it. They reach a centimetre under each other, so that no hairline shows between them. */
+  left(p: number[], before: (o: Piece, id: number) => boolean): number[][] {
+    let parts = [p];
+    for (const [o, , id] of this.at(p)) if (before(o, id)) { parts = parts.flatMap((q) => without(q, o.poly, this.tight[id])); if (!parts.length) break; }
+    return parts;
+  }
   /** All shapes that may touch the box around q, each with its sides and its number. */
   at(q: number[]): [Piece, number[], number][] {
     const [a, b, c, d] = box(q), t = ++this.turn, out: [Piece, number[], number][] = [];
@@ -170,7 +176,7 @@ export function belongs(plan: Plan, x: number, z: number): boolean {
   for (let i = 0; i < 8 && n < 3; i++) if (paved(x + Math.cos(i * 0.785) * 0.7, z + Math.sin(i * 0.785) * 0.7)) n++;
   return n >= 3;
 }
-export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave: number, stone: number, road: Surf) {
+export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave: number, stone: number, road: Surf, snow = 0) {
   const off = (p: number[]) => { const [a, b, c, d] = box(p); return c < 0 || d < 0 || a > g.size || b > g.size; };
   for (const [n, w] of plan.walks.list.entries()) {
     let parts = [w.poly];
@@ -218,13 +224,26 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
     const dx = e.bx - e.ax, dz = e.bz - e.az, len = Math.hypot(dx, dz) || 1, f = { x: e.ax, z: e.az, dx: dx / len, dz: dz / len };
     for (const [a, b] of free) {
       if ((b - a) * len < 0.03 || ((b - a) * len < 1.2 && !belongs(plan, e.ax + dx * (a + b) * 0.5 + e.nx * 0.3, e.az + dz * (a + b) * 0.5 + e.nz * 0.3))) continue;
+      // The snowplough leaves a scalloped ridge along the exposed kerb, never across a junction.
+      if (snow && (b - a) * len > 1.4) {
+        const steps = Math.ceil((b - a) * len / 2.8), flip = dz * e.nx < dx * e.nz;
+        for (let i = 0; i <= steps; i++) {
+          const t = a + (b - a) * i / steps, x = e.ax + dx * t, z = e.az + dz * t;
+          const deep = snow * (.92 + .25 * Math.sin(x * .53 + z * .71) + .17 * Math.cos(z - x * 1.8)) * (i && i < steps ? 1 : .38);
+          for (let j = 0; j <= 4; j++) {
+            const u = (j - 2) * .5, d = .12 + u * (.35 + deep * .65), X = x + d * e.nx, Z = z + d * e.nz;
+            const v = curb.vert(X, g.height(X, Z) + (1 - u * u) * (deep + .14), Z, e.nx * u, Math.sqrt(1 - u * u), e.nz * u, t * len, u, 0xbcc2c8, KERBSTONE);
+            if (j && i) { if (flip) curb.quad(v - 6, v - 5, v, v - 1); else curb.quad(v - 6, v - 1, v, v - 5); }
+          }
+        }
+      }
       upright(curb, e, a, b, 0.0, RISE.walk + 0.018, -e.nx, -e.nz, stone, KERBSTONE);
       const [x0, z0, x1, z1] = [e.ax + dx * a, e.az + dz * a, e.ax + dx * b, e.az + dz * b], [ox, oz] = [e.nx * STONE, e.nz * STONE];
       g.drape(curb, [x0, z0, x1, z1, x1 + ox, z1 + oz, x0 + ox, z0 + oz], stone, KERBSTONE, RISE.walk + 0.018, f);
       const l = e.of, q = e.ins;
       if (!l || !q || l.stone || l.dirt) continue;
       // Seen from the kerb the roadway lies on the side where v grows.
-      const w = 0.95, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
+      const w = 1.4, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
       g.drape(road, [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)], l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f);
     }
   }

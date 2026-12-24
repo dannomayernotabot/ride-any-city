@@ -12,7 +12,7 @@ interface Pole { x: number; z: number; y: number; dx: number; dz: number; to: nu
 export function wire(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, walls: Wall[], posts: number[], under: (x: number, z: number) => boolean, x0: number, z0: number, seed: number): { poles: number[]; wires: number[] } {
   const poles: number[] = [], wires: number[] = [], { share, town, wood } = region.street.poles;
   if (!share) return { poles, wires };
-  const C = 24, id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C), all: Pole[] = [], cells = new Map<number, number[]>(), held = roadways(lines), step = wood ? 38 : 31;
+  const C = 24, id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C), all: Pole[] = [], cells = new Map<number, number[]>(), held = roadways(lines, true), step = wood ? 38 : 31;
   const full = new Map<number, number[]>(); for (let i = 0; i < posts.length; i += 4) { const k = id(posts[i] - x0, posts[i + 1] - z0), c = full.get(k); if (c) c.push(posts[i] - x0, posts[i + 1] - z0); else full.set(k, [posts[i] - x0, posts[i + 1] - z0]); }
   const free = (x: number, z: number) => { for (const i of [-1, 1]) for (const j of [-1, 1]) { const c = full.get(id(x + i * 1.3, z + j * 1.3)); if (c) for (let k = 0; k < c.length; k += 2) if (Math.hypot(c[k] - x, c[k + 1] - z) < 1.3) return false; } return true; };
   lines.forEach((l, n) => {

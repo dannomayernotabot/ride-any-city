@@ -1,4 +1,5 @@
 import type { VectorTile, VectorTileLayer } from '@mapbox/vector-tile';
+import type { Page } from './book';
 import { clamp } from '../shared/geo';
 import { areaOf, polygons } from './rings';
 
@@ -10,6 +11,7 @@ export interface Raw {
   /** Height in metres, 0 if nobody knows. */ hi: number;
   /** Number of storeys, 0 if nobody knows. */ floors: number;
   given: string; hidden: boolean; use: Use; mat: string; shape: string; tile: string;
+  /** Shared by an outline and all its parts. */ group?: string; book?: Page;
   /** Christian, muslim and so on for a house of prayer. */ faith: string;
 }
 
@@ -60,7 +62,7 @@ export function fromOverture(tile: VectorTile, size: number): Raw[] {
     if (layer === whole) use.set(id, kind);
     const floors = clamp(Math.round(number(q.num_floors)), 0, 160), lo = number(q.min_height) || number(q.min_floor) * 3.3, hi = clamp(number(q.height), 0, 830);
     if (lo && (hi || floors * 3.3) && (hi || floors * 3.3) <= lo) continue;
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '' });
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '' });
   }
   return out;
 }

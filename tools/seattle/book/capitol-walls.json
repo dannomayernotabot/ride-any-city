@@ -1,0 +1,188 @@
+[
+  {
+    "at": [47.614892, -122.324200], "name": "AVA Capitol Hill", "address": "1530 Belmont Avenue",
+    "wall": "panels", "color": "#c7c8c5", "trim": "#454850", "floors": 7,
+    "ground": { "wall": "brick", "color": "#905f50" }, "windows": "punched", "top": "flat",
+    "source": "https://ankrommoisan.com/projects/ava-capitol-hill/", "sure": 0.88
+  },
+  {
+    "at": [47.613866, -122.319229], "name": "Triangle Auto Parts Building", "address": "1001 East Pike Street",
+    "wall": "stucco", "color": "#98978b", "trim": "#373736", "floors": 2,
+    "ground": { "wall": "stucco", "color": "#98978b" }, "windows": "loft", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2082694338", "sure": 0.93
+  },
+  {
+    "at": [47.615085, -122.318465], "name": "White Motor Company Building", "address": "1021 East Pine Street",
+    "wall": "terracotta", "color": "#dedbd0", "trim": "#467477", "floors": 3,
+    "ground": { "wall": "terracotta", "color": "#dedbd0" }, "windows": "loft", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=475", "sure": 0.99
+  },
+  {
+    "at": [47.614926, -122.324788], "name": "Belmont Apartments", "address": "1527 Belmont Avenue",
+    "wall": "shingle", "color": "#bc9f94", "trim": "#e0dbcf", "floors": 2,
+    "ground": { "wall": "shingle", "color": "#bc9f94" }, "windows": "bay",
+    "source": "https://www.metmgmt.net/properties/details/belmont", "sure": 0.93
+  },
+  {
+    "at": [47.615512, -122.320399], "name": "Boone & Company Pontiac Building", "address": "900 East Pine Street",
+    "wall": "terracotta", "color": "#dbd7c8", "trim": "#393b39", "floors": 2,
+    "ground": { "wall": "terracotta", "color": "#dbd7c8" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=482", "sure": 0.98
+  },
+  {
+    "at": [47.614250, -122.321182], "name": "Broadway State Bank", "address": "824 East Pike Street",
+    "wall": "brick", "color": "#a18d75", "trim": "#827e70", "floors": 2,
+    "ground": { "wall": "brick", "color": "#a18d75" }, "windows": "punched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=488", "sure": 0.96
+  },
+  {
+    "at": [47.614762, -122.318537], "name": "Kelly Springfield Building", "address": "1525 11th Avenue",
+    "wall": "glass", "color": "#8ca6af", "trim": "#dbd9ce", "floors": 5,
+    "ground": { "wall": "brick", "color": "#734c40" }, "windows": "curtain", "top": "flat",
+    "source": "https://cplinc.com/project/kelly-springfield-building/", "sure": 0.97
+  },
+  {
+    "at": [47.615007, -122.317788], "name": "Sunset Electric", "address": "1111 East Pine Street",
+    "wall": "metal", "color": "#535c66", "trim": "#383e46", "floors": 7,
+    "ground": { "wall": "brick", "color": "#884f40" }, "windows": "loft", "top": "flat",
+    "source": "https://www.weberthompson.com/project/sunset-electric/", "sure": 0.95
+  },
+  {
+    "at": [47.614666, -122.322786], "name": "Pike Motorworks", "address": "714 East Pike Street",
+    "wall": "panels", "color": "#4c585f", "trim": "#b9b8ae", "floors": 7,
+    "ground": { "wall": "brick", "color": "#9b5947" }, "windows": "punched", "top": "flat",
+    "source": "https://www.weberthompson.com/project/pike-motorworks/", "sure": 0.9
+  },
+  {
+    "at": [47.614342, -122.325197], "name": "Greenus Building", "address": "500 East Pike Street",
+    "wall": "brick", "color": "#c7b292", "trim": "#50483f", "floors": 2,
+    "ground": { "wall": "brick", "color": "#c7b292" }, "windows": "loft", "top": "parapet",
+    "source": "https://cbaimage.commercialmls.com/content/upload/photos/pdf/FL/6626f56409f3fe3c19f61701_greenus_100c_online_.pdf", "sure": 0.94
+  },
+  {
+    "at": [47.620089, -122.320486], "name": "The Capitol Building", "address": "200 Broadway East",
+    "wall": "brick", "color": "#8b5143", "trim": "#d4c4aa", "floors": 5,
+    "ground": { "wall": "brick", "color": "#8b5143" }, "windows": "punched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=401", "sure": 0.97
+  },
+  {
+    "at": [47.619572, -122.321268], "name": "Hollywood Lofts", "address": "127 Broadway East",
+    "wall": "brick", "color": "#a36c57", "trim": "#494d4b", "floors": 3,
+    "ground": { "wall": "brick", "color": "#a36c57" }, "windows": "arched", "top": "parapet",
+    "source": "https://cbaimage.commercialmls.com/content/upload/photos/pdf/FL/64b6e81041f99e0001b0a971_hollywood_lofts_flier.pdf", "sure": 0.96
+  },
+  {
+    "at": [47.621688, -122.321283], "name": "Casa del Rey", "address": "321 Broadway East",
+    "wall": "painted brick", "color": "#d7cfc2", "trim": "#b8aa96", "floors": 4,
+    "ground": { "wall": "painted brick", "color": "#d7cfc2" }, "windows": "bay", "top": "cornice",
+    "source": "https://cbaimage.commercialmls.com/content/upload/photos/pdf/FS/69309347430bff0caafd0462_casa_del_rey_apartments_om_12.1.25.pdf", "sure": 0.94
+  },
+  {
+    "at": [47.618578, -122.321174], "name": "Capitol Crest Apartments", "address": "1833 Broadway",
+    "wall": "painted brick", "color": "#bca28e", "trim": "#5a463b", "floors": 3,
+    "ground": { "wall": "painted brick", "color": "#bca28e" }, "windows": "bay", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=921508932", "sure": 0.93
+  },
+  {
+    "at": [47.623369, -122.320332], "name": "All Pilgrims Christian Church", "address": "500 Broadway East",
+    "wall": "brick", "color": "#805342", "trim": "#d8d2bf",
+    "ground": { "wall": "brick", "color": "#805342" }, "windows": "arched", "top": "gable",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_All_Pilgrims_Church_01.jpg", "sure": 0.93
+  },
+  {
+    "at": [47.622234, -122.312343], "name": "Former Fire Station No. 7", "address": "400 15th Avenue East",
+    "wall": "brick", "color": "#935749", "trim": "#d5cbbb", "floors": 2,
+    "ground": { "wall": "brick", "color": "#935749" }, "windows": "punched", "top": "parapet",
+    "source": "https://octopup.org/seattle/before-after/capitol-hill/15th-ave-e/300-499", "sure": 0.96
+  },
+  {
+    "at": [47.622117, -122.312926], "name": "Piggly Wiggly Market Building", "address": "401–405 15th Avenue East",
+    "wall": "brick", "color": "#997251", "trim": "#d2c5af", "floors": 1,
+    "ground": { "wall": "brick", "color": "#997251" }, "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=406", "sure": 0.91
+  },
+  {
+    "at": [47.622665, -122.312982], "name": "Ada’s Technical Books", "address": "425 15th Avenue East",
+    "wall": "shingle", "color": "#656e78", "trim": "#d7d3ca",
+    "ground": { "wall": "wood", "color": "#c8c4b8" }, "windows": "punched", "top": "gable",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_September_8_(2024)_-_007.jpg", "sure": 0.94
+  },
+  {
+    "at": [47.618975, -122.325670], "name": "Faneuil Hall Apartments", "address": "1562 East Olive Way",
+    "wall": "brick", "color": "#a77c54", "trim": "#d9cdb5", "floors": 5,
+    "ground": { "wall": "brick", "color": "#a77c54" }, "windows": "punched", "top": "parapet",
+    "source": "https://commons.wikimedia.org/wiki/File:Faneuil_Hall_Apartments_-_Seattle,_WA.jpg", "sure": 0.97
+  },
+  {
+    "at": [47.618324, -122.325560], "name": "The Reef", "address": "1525 East Olive Way",
+    "wall": "painted brick", "color": "#474747", "trim": "#282b2b",
+    "ground": { "wall": "painted brick", "color": "#474747" }, "windows": "loft", "top": "parapet",
+    "source": "https://www.architectmagazine.com/project-gallery/the-reef/", "sure": 0.94
+  },
+  {
+    "at": [47.614245, -122.319704], "name": "Comet Tavern Building", "address": "922 East Pike Street",
+    "wall": "painted brick", "color": "#aaa195", "trim": "#6f5146", "floors": 3,
+    "ground": { "wall": "painted brick", "color": "#303537" }, "windows": "punched", "top": "parapet",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_November_2023_-_02.jpg", "sure": 0.96
+  },
+  {
+    "at": [47.614275, -122.317868], "name": "Annex Theatre Building", "address": "1100 East Pike Street",
+    "wall": "brick", "color": "#8c4941", "trim": "#683c38", "floors": 3,
+    "ground": { "wall": "brick", "color": "#8c4941" }, "windows": "punched", "top": "parapet",
+    "source": "https://commons.wikimedia.org/wiki/File:Annex_Theatre,_Capitol_Hill,_Seattle.jpg", "sure": 0.95
+  },
+  {
+    "at": [47.613926, -122.316437], "name": "1205 East Pike Building", "address": "1205 East Pike Street",
+    "wall": "stucco", "color": "#d5cfc0", "trim": "#595853", "floors": 2,
+    "ground": { "wall": "stucco", "color": "#d5cfc0" }, "windows": "loft", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=490", "sure": 0.92
+  },
+  {
+    "at": [47.613930, -122.315932], "name": "S. L. Savidge Building", "address": "1221 East Pike Street",
+    "wall": "concrete", "color": "#c8c5b7", "trim": "#80483c", "floors": 3,
+    "ground": { "wall": "concrete", "color": "#c8c5b7" }, "windows": "loft", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=477", "sure": 0.94
+  },
+  {
+    "at": [47.615562, -122.315146], "name": "Seattle Fire Station 25", "address": "1300 East Pine Street",
+    "wall": "concrete", "color": "#a18b72", "trim": "#50483c", "floors": 2,
+    "ground": { "wall": "concrete", "color": "#a18b72" }, "windows": "ribbon", "top": "flat",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Fire_Station_25_-_1300_E_Pine_-_01.jpg", "sure": 0.94
+  },
+  {
+    "at": [47.613864, -122.324785], "name": "Motor Building", "address": "517 East Pike Street",
+    "wall": "stucco", "color": "#c4ae83", "trim": "#383534", "floors": 2,
+    "ground": { "wall": "stucco", "color": "#c4ae83" }, "windows": "loft", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147012276", "sure": 0.88
+  },
+  {
+    "at": [47.613867, -122.319051], "name": "Caffè Vita", "address": "1005 East Pike Street",
+    "wall": "concrete", "color": "#bcbca9", "trim": "#3b4140", "floors": 2,
+    "ground": { "wall": "concrete", "color": "#bcbca9" }, "windows": "loft", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147012279", "sure": 0.86
+  },
+  {
+    "at": [47.613872, -122.322435], "name": "St. John Apartments", "address": "725 East Pike Street",
+    "wall": "stucco", "color": "#888c80", "trim": "#d2cdbf", "floors": 3,
+    "ground": { "wall": "stucco", "color": "#888c80" }, "windows": "bay", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147012285", "sure": 0.85
+  },
+  {
+    "at": [47.614989, -122.325907], "name": "Portofino", "address": "417 East Pine Street",
+    "wall": "brick", "color": "#985542", "trim": "#c4b9a5",
+    "ground": { "wall": "brick", "color": "#985542" }, "windows": "loft", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147012277", "sure": 0.94
+  },
+  {
+    "at": [47.615049, -122.324809], "name": "Annapolis Apartments", "address": "1531 Belmont Avenue",
+    "wall": "brick", "color": "#9f6352", "trim": "#39716f", "floors": 3,
+    "ground": { "wall": "brick", "color": "#9f6352" }, "windows": "punched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147012316", "sure": 0.94
+  },
+  {
+    "at": [47.625460, -122.320680], "name": "Broadway Apartments", "address": "700 Broadway East",
+    "wall": "brick", "color": "#ac765e", "trim": "#666b69", "floors": 4,
+    "ground": { "wall": "brick", "color": "#ac765e" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_700_Broadway_E_01.jpg", "sure": 0.91
+  }
+]

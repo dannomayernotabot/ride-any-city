@@ -1,0 +1,357 @@
+[
+  {
+    "at": [47.623049, -122.340148],
+    "name": "Athletic Awards",
+    "address": "817 Republican Street",
+    "signs": [
+      { "shape": "figure", "thing": "rooftop trophy cup", "ink": "#bd903e", "street": "Republican Street" },
+      { "text": "ATHLETIC AWARDS", "shape": "painted", "ink": "#f3f1ea", "street": "Republican Street" },
+      { "text": "TROPHIES", "shape": "band", "board": "#362520", "ink": "#ede3ce", "street": "Republican Street" },
+      { "text": "PROMOTIONAL PRODUCTS", "shape": "band", "board": "#362520", "ink": "#ede3ce", "street": "Republican Street" }
+    ],
+    "source": "https://landofthebigs.com/worlds-largest-trophy-cup-seattle-wa/",
+    "sure": 0.99
+  },
+  {
+    "at": [47.623384, -122.336882],
+    "name": "Ba Bar",
+    "address": "500 Terry Avenue North",
+    "signs": [
+      { "text": "STREET FOOD BA BAR COLD DRINK", "shape": "round", "board": "#302e2c", "ink": "#f4f1e6", "light": "neon", "street": "Terry Avenue North" },
+      { "shape": "figure", "thing": "downward arrow", "board": "#302e2c", "ink": "#ffe3a0", "light": "bulbs", "street": "Terry Avenue North" },
+      { "text": "STREET FOOD", "shape": "hanging", "board": "#302e2c", "ink": "#faf8ee", "street": "Terry Avenue North" }
+    ],
+    "source": "https://cdn.vox-cdn.com/uploads/chorus_asset/file/7718021/Pratt_Ba_Bar_SLU_35.0.jpeg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.625847, -122.338945],
+    "name": "Buca di Beppo",
+    "address": "701 Westlake Avenue North",
+    "signs": [
+      { "text": "BUCA di BEPPO ITALIAN Restaurant", "shape": "blade", "board": "#ce3651", "ink": "#fff1bf", "light": "neon", "street": "Westlake Avenue North" }
+    ],
+    "source": "https://dineatbuca.com/wp-content/uploads/2024/11/seattle.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.626431, -122.339454],
+    "name": "Art Marble 21",
+    "address": "731 Westlake Avenue North",
+    "signs": [
+      { "text": "ART MARBLE 21", "shape": "band", "board": "#282625", "ink": "#fff3df", "light": "lit", "street": "Westlake Avenue North" }
+    ],
+    "source": "https://wedgwoodinseattlehistory.com/wp-content/uploads/2022/10/art-marble-21-pub-at-731-westlake.jpeg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.621450, -122.334750],
+    "name": "Troy Laundry Building",
+    "address": "311 Fairview Avenue North",
+    "signs": [
+      { "text": "TROY LAUNDRY", "shape": "letters", "ink": "#47544c", "light": "none", "street": "Fairview Avenue North" }
+    ],
+    "source": "https://www.troyh.us/OurMovetoSeattle/Troy%20Laundry/IMG_5414.JPG",
+    "sure": 0.96
+  },
+  {
+    "at": [47.622622, -122.336214],
+    "name": "Van Vorst Building",
+    "address": "415 Boren Avenue North",
+    "signs": [
+      { "text": "FREDERICK AND NELSON FURNITURE WAREHOUSE", "shape": "painted", "ink": "#a8968d", "light": "none" }
+    ],
+    "source": "https://www.dci-engineers.com/uploads/projects/_1200x630_crop_center-center_none/Van20Vorst201sm_s.jpg",
+    "sure": 0.86
+  },
+  {
+    "at": [47.618771, -122.329387],
+    "name": "El Corazón and Funhouse",
+    "address": "109 Eastlake Avenue East",
+    "signs": [
+      { "text": "EL CORAZÓN", "shape": "painted", "ink": "#2d2423", "street": "Eastlake Avenue East" },
+      { "shape": "figure", "thing": "clown head", "ink": "#edece4", "street": "Eastlake Avenue East" },
+      { "text": "FUNHOUSE", "shape": "band", "board": "#cd3035", "ink": "#2e2729", "street": "Eastlake Avenue East" }
+    ],
+    "source": "https://rockstage.com.br/wp-content/uploads/2024/04/El-Corazon-Seattle-.webp",
+    "sure": 0.93
+  },
+  {
+    "at": [47.623095, -122.340667],
+    "name": "Glazer's Camera",
+    "address": "811 Republican Street",
+    "signs": [
+      { "text": "Glazer's", "shape": "blade", "board": "#f4f3f1", "ink": "#b31932", "street": "Republican Street" }
+    ],
+    "source": "https://www.glazerscamera.com/cdn/shop/files/Glzr_building_on_Repub_054980e5-fe9d-4625-b898-da4c56e1246e_1500x1000.jpg?v=1720206142",
+    "sure": 0.99
+  },
+  {
+    "at": [47.625015, -122.338768],
+    "name": "Flatstick Pub",
+    "address": "609 Westlake Avenue North",
+    "signs": [
+      { "text": "FLATSTICK PUB", "shape": "letters", "ink": "#158252", "light": "neon", "street": "Westlake Avenue North" }
+    ],
+    "source": "https://media.bizj.us/view/img/10990568/dsc09086%2A900x506x2738-1540-0-143.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.620695, -122.333986],
+    "name": "El Grito Taqueria",
+    "address": "234 Fairview Avenue North",
+    "signs": [
+      { "text": "el GRITO", "shape": "letters", "ink": "#83c6bd", "street": "Fairview Avenue North" },
+      { "text": "TAQUERIA", "shape": "letters", "ink": "#ca8374", "street": "Fairview Avenue North" },
+      { "text": "COCKTAILS", "shape": "hanging", "board": "#392c27", "ink": "#ff6141", "light": "neon", "street": "Fairview Avenue North" }
+    ],
+    "source": "https://media.king5.com/assets/KING/images/f0258dae-d87c-4efe-90d7-eadd0c663d56/20240509T211840/f0258dae-d87c-4efe-90d7-eadd0c663d56_1920x1080.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.622884, -122.338694],
+    "name": "Re:Public",
+    "address": "429 Westlake Avenue North",
+    "signs": [
+      { "text": "RE:PUBLIC RESTAURANT & BAR", "shape": "hanging", "board": "#19191b", "ink": "#edeae0", "street": "Westlake Avenue North" },
+      { "text": "RE:PUBLIC", "shape": "letters", "ink": "#b99559", "street": "Westlake Avenue North" }
+    ],
+    "source": "https://cdn.carmel-apartments.com/system/uploads/fae/image/asset/27428/republic-restaurant-slu.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.623371, -122.336225],
+    "name": "Moxy Seattle Downtown",
+    "address": "1016 Republican Street",
+    "signs": [
+      { "text": "moxy", "shape": "letters", "ink": "#cf347b", "street": "Republican Street" },
+      { "text": "moxy", "shape": "letters", "ink": "#cf347b", "street": "Boren Avenue North" }
+    ],
+    "source": "https://fearey.agency/wp-content/uploads/2018/02/Moxy-1.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.627593, -122.336624],
+    "name": "Museum of History & Industry",
+    "address": "860 Terry Avenue North",
+    "signs": [
+      { "text": "MUSEUM OF HISTORY & INDUSTRY", "shape": "letters", "board": "#273b52", "ink": "#ede8d9" }
+    ],
+    "source": "https://assets.simpleviewinc.com/sv-bellevue/image/fetch/c_limit%2Cq_75%2Cw_1200/https%3A/assets.simpleviewinc.com/simpleview/image/upload/crm/bellevue/MOHAI_Ext_Daffodil__44972356-5056-A36A-0B1958A36908A0DD-4496b41e5056a36_449723ff-5056-a36a-0b6e0974f59a556c.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.626377, -122.336507],
+    "name": "The Center for Wooden Boats – Wagner Education Center",
+    "address": "1002 Valley Street",
+    "signs": [
+      { "text": "THE CENTER FOR WOODEN BOATS", "shape": "painted", "ink": "#efede5", "street": "Valley Street" },
+      { "text": "WAGNER EDUCATION CENTER", "shape": "letters", "ink": "#514d46" }
+    ],
+    "source": "https://archinect.gumlet.io/uploads/c6/c6rxwkqhffgbr1e3.jpg?auto=compress%2Cformat&fit=crop&w=1500",
+    "sure": 0.96
+  },
+  {
+    "at": [47.620276, -122.329792],
+    "name": "REI Seattle Flagship",
+    "address": "222 Yale Avenue North",
+    "signs": [
+      { "text": "REI", "shape": "band", "board": "#202124", "ink": "#f4f5f4", "street": "Eastlake Avenue East" },
+      { "text": "RECREATIONAL EQUIPMENT, INC.", "shape": "letters", "ink": "#efeeec", "street": "Eastlake Avenue East" }
+    ],
+    "source": "https://s3.amazonaws.com/images.gearjunkie.com/uploads/2020/04/REI_Seattle_Close_up.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.617542, -122.338531],
+    "name": "The Butcher's Table",
+    "address": "2121 Westlake Avenue",
+    "signs": [
+      { "text": "THE BUTCHER'S TABLE", "shape": "painted", "ink": "#f7f3e8" }
+    ],
+    "source": "https://images.skyscrapercenter.com/building/enso2.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.617016, -122.338426],
+    "name": "Shake Shack",
+    "address": "2115 Westlake Avenue",
+    "signs": [
+      { "text": "SHAKE SHACK", "shape": "letters", "ink": "#f4f4ed", "street": "Westlake Avenue" },
+      { "text": "BURGERS FROZEN CUSTARD FRIES SHAKES HOT DOGS", "shape": "band", "board": "#26282a", "ink": "#f0f1ec", "street": "Westlake Avenue" }
+    ],
+    "source": "https://media.bizj.us/view/img/11074302/shake-shack-seattle-02%2A900xx5093-2867-0-207.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.618340, -122.338000],
+    "name": "Whole Foods Market",
+    "address": "2210 Westlake Avenue",
+    "signs": [
+      { "text": "WHOLE FOODS MARKET", "shape": "letters", "ink": "#38a755", "light": "lit", "street": "Westlake Avenue" }
+    ],
+    "source": "https://www.djc.com/stories/images/20221021/2200_Hero_big.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.618386, -122.339661],
+    "name": "west elm",
+    "address": "2201 Westlake Avenue",
+    "signs": [
+      { "text": "west elm", "shape": "letters", "ink": "#f8f7f2", "light": "lit", "street": "Westlake Avenue" }
+    ],
+    "source": "https://www.djc.com/stories/images/20150722/2201_big.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.625211, -122.339095],
+    "name": "Allen Institute",
+    "address": "615 Westlake Avenue North",
+    "signs": [
+      { "text": "ALLEN INSTITUTE", "shape": "letters", "ink": "#353637", "street": "Westlake Avenue North" }
+    ],
+    "source": "https://mir-s3-cdn-cf.behance.net/project_modules/2800_opt_1/076294128377861.6154cc1256da5.jpg",
+    "sure": 0.92
+  },
+  {
+    "at": [47.621010, -122.334753],
+    "name": "Victrola Coffee Roasters",
+    "address": "1130 Thomas Street",
+    "signs": [
+      { "text": "VICTROLA COFFEE", "shape": "window", "ink": "#eee8d7", "street": "Thomas Street" }
+    ],
+    "source": "https://pub-ba1a74be17d7442a9f2541946eb9510e.r2.dev/shops/68127e17-e285-43ef-a5b8-7f54fef2a38b/0.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.621820, -122.337434],
+    "name": "Portage Bay Cafe",
+    "address": "391 Terry Avenue North",
+    "signs": [
+      { "text": "portage bay CAFE", "shape": "hanging", "board": "#dc692e", "ink": "#fff4dd", "street": "Terry Avenue North" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/544ab456e4b0f3ba72eb800a/1592600203470-W2IRJKMDMO2TAQYNXF0H/pbc%2Bslu%2Bnew.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.621729, -122.336935],
+    "name": "Cactus",
+    "address": "350 Terry Avenue North",
+    "signs": [
+      { "text": "CACTUS SOUTH LAKE UNION", "shape": "band", "board": "#c98461", "ink": "#66bcd3", "street": "Terry Avenue North" }
+    ],
+    "source": "https://assets.aboutamazon.com/dims4/default/37ea010/2147483647/strip/true/crop/2000x1332%2B0%2B0/resize/1116x743%21/quality/90/?url=https%3A%2F%2Famazon-blogs-brightspot.s3.amazonaws.com%2F87%2F36%2F5f8e18ac4572a66b2512c2c1f03f%2F20200316smallbizrelieffund-blog-11.JPG",
+    "sure": 0.98
+  },
+  {
+    "at": [47.622192, -122.336938],
+    "name": "LOCAL Public Eatery",
+    "address": "404 Terry Avenue North",
+    "signs": [
+      { "text": "LOCAL", "shape": "letters", "ink": "#dbb36e", "street": "Terry Avenue North" }
+    ],
+    "source": "https://s3-media0.fl.yelpcdn.com/bphoto/4tb75Ujinx6RlVnE8KEXsA/l.jpg",
+    "sure": 0.92
+  },
+  {
+    "at": [47.621128, -122.336788],
+    "name": "Astra Hotel Seattle",
+    "address": "300 Terry Avenue North",
+    "signs": [
+      { "text": "ASTRA", "shape": "letters", "ink": "#80b4c7", "street": "Terry Avenue North" },
+      { "text": "HOTEL", "shape": "letters", "ink": "#f0f0e9", "street": "Terry Avenue North" }
+    ],
+    "source": "https://hotelmedia.s3.amazonaws.com/720/480/646ba0001fbd753278a83e8d50ed64e53c866be4",
+    "sure": 0.97
+  },
+  {
+    "at": [47.624196, -122.338664],
+    "name": "Paju",
+    "address": "513 Westlake Avenue North",
+    "signs": [
+      { "text": "PAJU", "shape": "letters", "ink": "#ecd5a4", "light": "lit", "street": "Westlake Avenue North" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/66bc4ebb647db3215362f325/b803afac-920a-461c-bebd-0f8160512f81/AD_Paju-10275-web.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.620931, -122.333274],
+    "name": "Kati Vegan Thai",
+    "address": "1190 Thomas Street",
+    "signs": [
+      { "text": "kati vegan thai", "shape": "hanging", "board": "#e7b932", "ink": "#242020", "street": "Thomas Street" }
+    ],
+    "source": "https://images.happycow.net/venues/1024/10/15/hcmp101505_338935.jpeg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.623044, -122.334573],
+    "name": "Vitality Bowls",
+    "address": "429 Fairview Avenue North",
+    "signs": [
+      { "text": "VITALITY BOWLS SUPERFOOD CAFE", "shape": "round", "board": "#27262b", "ink": "#ec875e", "street": "Fairview Avenue North" }
+    ],
+    "source": "https://vitalitybowls.com/wp-content/uploads/2020/08/Vitality-Bowls-of-Seattle-Storefront.jpeg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.628571, -122.339823],
+    "name": "Kenmore Air",
+    "address": "950 Westlake Avenue North",
+    "signs": [
+      { "text": "KENMORE AIR", "shape": "band", "board": "#f0efe9", "ink": "#24554f", "street": "Westlake Avenue North" }
+    ],
+    "source": "https://a4.pbase.com/o9/93/329493/1/157164246.l0d1npQw.SeattleAug13137.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.626720, -122.334893],
+    "name": "Daniel's Broiler",
+    "address": "809 Fairview Place North",
+    "signs": [
+      { "text": "DANIEL'S BROILER", "shape": "letters", "ink": "#f6f3e4", "light": "lit" }
+    ],
+    "source": "https://media-cdn.tripadvisor.com/media/photo-s/02/1b/a7/ee/daniel-s.jpg",
+    "sure": 0.84
+  },
+  {
+    "at": [47.618282, -122.334740],
+    "name": "Recovery Café",
+    "address": "2022 Boren Avenue",
+    "signs": [
+      { "text": "Recovery Café HOME OF THE SCHOOL FOR RECOVERY", "shape": "awning", "board": "#191b19", "ink": "#f1ece1", "street": "Boren Avenue" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/68f5498dac6e1d10ec75ff09/6ccd2b1c-7f6e-47fa-a504-cf18c2436ae5/RECOVERY%2BCAFE_TIDEWAY_0.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.617855, -122.334824],
+    "name": "Raisbeck Performance Hall",
+    "address": "2015 Boren Avenue",
+    "signs": [
+      { "text": "Raisbeck Performance Hall", "shape": "band", "board": "#202126", "ink": "#f4f1ee", "street": "Boren Avenue" }
+    ],
+    "source": "https://www.nps.gov/articles/images/1024px-Seattle_-_Old_Norway_Hall_05.jpg?autorotate=false&maxwidth=650",
+    "sure": 0.96
+  },
+  {
+    "at": [47.617498, -122.336210],
+    "name": "Cornish Commons",
+    "address": "2025 Terry Avenue",
+    "signs": [
+      { "text": "CORNISH", "shape": "letters", "ink": "#f5bb23" }
+    ],
+    "source": "https://www.djc.com/stories/images/20150818/CornishTwo_big.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.619907, -122.340729],
+    "name": "Seattle Unity",
+    "address": "200 8th Avenue North",
+    "signs": [
+      { "text": "Seattle Unity", "shape": "letters", "ink": "#353738", "street": "8th Avenue North" }
+    ],
+    "source": "https://www.architecturalrecord.com/ext/resources/news/2025/July/Seattle-Unity/16033_00_N691_high300.webp?t=1753731248",
+    "sure": 0.98
+  }
+]

@@ -1,0 +1,242 @@
+[
+  {
+    "at": [47.597120, -122.326632], "name": "Uwajimaya Village", "address": "600 5th Avenue South",
+    "wall": "panels", "color": "#87969b", "trim": "#e1ddd1",
+    "ground": { "wall": "concrete", "color": "#b49f94" }, "windows": "punched",
+    "source": "https://www.wood-solution.com/uwajimaya-village-apartments.html", "sure": 0.93
+  },
+  {
+    "at": [47.597735, -122.326606], "name": "Old Uwajimaya (Nagomi Plaza)", "address": "519 6th Avenue South",
+    "wall": "panels", "color": "#a69683", "trim": "#393737", "floors": 1,
+    "ground": { "wall": "stone", "color": "#918b80" }, "windows": "ribbon",
+    "source": "https://commons.wikimedia.org/wiki/File:February_1%2C_2023_-_Seattle_-_26.jpg", "sure": 0.86
+  },
+  {
+    "at": [47.598974, -122.326061], "name": "United Savings and Loan Building", "address": "601 South Jackson Street",
+    "wall": "brick", "color": "#b49d78", "trim": "#9e653e", "floors": 2,
+    "ground": { "wall": "brick", "color": "#b49d78" }, "windows": "ribbon",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=72", "sure": 0.97
+  },
+  {
+    "at": [47.597345, -122.326005], "name": "Happy Lamb Hot Pot", "address": "609 South Weller Street",
+    "wall": "painted brick", "color": "#d4ceca", "trim": "#72594c", "floors": 2,
+    "ground": { "wall": "painted brick", "color": "#d4ceca" }, "windows": "ribbon", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=92", "sure": 0.9
+  },
+  {
+    "at": [47.598982, -122.326701], "name": "Seattle First National Bank Building", "address": "525 South Jackson Street",
+    "wall": "brick", "color": "#995a43", "trim": "#595752", "floors": 1,
+    "ground": { "wall": "glass", "color": "#52616a" }, "windows": "curtain", "top": "flat",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=69", "sure": 0.96
+  },
+  {
+    "at": [47.599439, -122.326596], "name": "The Governor", "address": "514 South Jackson Street",
+    "wall": "terracotta", "color": "#d8d4c7", "trim": "#bdb7aa", "floors": 2,
+    "ground": { "wall": "terracotta", "color": "#d1cabb" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=75", "sure": 0.99
+  },
+  {
+    "at": [47.599465, -122.324680], "name": "Rainier Heat and Power Company Building", "address": "650 South Jackson Street",
+    "wall": "terracotta", "color": "#ded9cb", "trim": "#c6bfab", "floors": 2,
+    "ground": { "wall": "terracotta", "color": "#d6d1c4" }, "windows": "loft", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Maynard_%26_Jackson_NE_corner_01.jpg", "sure": 0.99
+  },
+  {
+    "at": [47.599019, -122.325441], "name": "Bush Hotel", "address": "409 Maynard Avenue South",
+    "wall": "concrete", "color": "#d2b77f", "trim": "#584635", "floors": 6,
+    "ground": { "wall": "concrete", "color": "#cbb078" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Bush_Hotel_01.jpg", "sure": 0.96
+  },
+  {
+    "at": [47.598529, -122.326745], "name": "American Hotel", "address": "520 South King Street",
+    "wall": "stucco", "color": "#c4c1b4", "trim": "#88483c", "floors": 4,
+    "ground": { "wall": "stucco", "color": "#b5b2a7" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=68", "sure": 0.98
+  },
+  {
+    "at": [47.598109, -122.327441], "name": "Publix Hotel", "address": "504 5th Avenue South",
+    "wall": "stucco", "color": "#d3d1c8", "trim": "#aaa89f", "floors": 6,
+    "ground": { "wall": "stucco", "color": "#c9c7c0" }, "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=65", "sure": 0.98
+  },
+  {
+    "at": [47.598194, -122.322831], "name": "East Kong Yick Building (Wing Luke Museum)", "address": "719 South King Street",
+    "wall": "brick", "color": "#8c5143", "trim": "#948377", "floors": 4,
+    "ground": { "wall": "brick", "color": "#7b473b" }, "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=85", "sure": 0.97
+  },
+  {
+    "at": [47.598190, -122.323381], "name": "West Kong Yick Building", "address": "705½ South King Street",
+    "wall": "brick", "color": "#985948", "trim": "#a89582", "floors": 4,
+    "ground": { "wall": "brick", "color": "#955645" }, "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=83", "sure": 0.96
+  },
+  {
+    "at": [47.598202, -122.324184], "name": "Louisa Hotel", "address": "669 South King Street",
+    "wall": "brick", "color": "#975746", "trim": "#d8cca9", "floors": 3,
+    "ground": { "wall": "brick", "color": "#8f5041" }, "windows": "bay", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=81", "sure": 0.99
+  },
+  {
+    "at": [47.598520, -122.324150], "name": "Milwaukee Hotel (Goon Dip Building)", "address": "664 South King Street",
+    "wall": "brick", "color": "#b39b81", "trim": "#ddd6c3", "floors": 5,
+    "ground": { "wall": "brick", "color": "#b29a80" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=78", "sure": 0.99
+  },
+  {
+    "at": [47.598187, -122.325450], "name": "Alps Hotel", "address": "615 South King Street",
+    "wall": "brick", "color": "#795951", "trim": "#d3cbb8", "floors": 6,
+    "ground": { "wall": "brick", "color": "#c5baa0" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Alps_Hotel_01.jpg", "sure": 0.95
+  },
+  {
+    "at": [47.598535, -122.324838], "name": "Atlas Hotel", "address": "416 Maynard Avenue South",
+    "wall": "brick", "color": "#b49d7c", "trim": "#dbd2ba", "floors": 4,
+    "ground": { "wall": "brick", "color": "#b39c7d" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Atlas_Hotel_01.jpg", "sure": 0.98
+  },
+  {
+    "at": [47.598181, -122.324684], "name": "Rex Hotel", "address": "651 South King Street",
+    "wall": "brick", "color": "#964d3e", "trim": "#d4c6a7", "floors": 4,
+    "ground": { "wall": "brick", "color": "#975341" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Rex_Apartments_01.jpg", "sure": 0.98
+  },
+  {
+    "at": [47.597674, -122.323414], "name": "Chong Wa Benevolent Association", "address": "522 7th Avenue South",
+    "wall": "brick", "color": "#a75c49", "trim": "#dfd6c1", "floors": 2,
+    "ground": { "wall": "brick", "color": "#9f5542" }, "windows": "arched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=84", "sure": 0.99
+  },
+  {
+    "at": [47.598533, -122.322737], "name": "Uncle Bob's Place", "address": "417 8th Avenue South",
+    "wall": "brick", "color": "#c9bda0", "trim": "#393939", "floors": 8,
+    "ground": { "wall": "brick", "color": "#c2b599" }, "windows": "punched", "top": "flat",
+    "source": "https://commons.wikimedia.org/wiki/File:October_2023%2C_Seattle%2C_Washington%2C_US_-_29.jpg", "sure": 0.97
+  },
+  {
+    "at": [47.598607, -122.328540], "name": "Union Station", "address": "401 South Jackson Street",
+    "wall": "brick", "color": "#904c3b", "trim": "#c2b5a1", "floors": 4,
+    "ground": { "wall": "brick", "color": "#874636" }, "windows": "punched", "top": "gable",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1327127288", "sure": 0.97
+  },
+  {
+    "at": [47.599868, -122.326128], "name": "Panama Hotel", "address": "605 South Main Street",
+    "wall": "brick", "color": "#8c493c", "trim": "#c2a675", "floors": 5,
+    "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=76", "sure": 0.98
+  },
+  {
+    "at": [47.599698, -122.326134], "name": "N.P. Hotel", "address": "306 6th Avenue South",
+    "wall": "brick", "color": "#724034", "trim": "#d5ceba", "floors": 6,
+    "ground": { "wall": "brick", "color": "#754337" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=77", "sure": 0.99
+  },
+  {
+    "at": [47.599862, -122.326732], "name": "H. T. Kubota Building", "address": "513 South Main Street",
+    "wall": "stucco", "color": "#a68973", "trim": "#574943", "floors": 2,
+    "ground": { "wall": "stucco", "color": "#9c806c" }, "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=76", "sure": 0.94
+  },
+  {
+    "at": [47.599414, -122.326075], "name": "Jackson Building", "address": "600 South Jackson Street",
+    "wall": "brick", "color": "#c6ae83", "trim": "#9f8462", "floors": 2,
+    "ground": { "wall": "brick", "color": "#c1a77d" }, "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=77", "sure": 0.98
+  },
+  {
+    "at": [47.599005, -122.327295], "name": "Buty Building", "address": "501 South Jackson Street",
+    "wall": "brick", "color": "#86534b", "trim": "#ae8f78", "floors": 3,
+    "ground": { "wall": "brick", "color": "#85544a" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=64", "sure": 0.97
+  },
+  {
+    "at": [47.598586, -122.315602], "name": "Victorian Row Apartments", "address": "1234 South King Street",
+    "wall": "wood", "color": "#d1c89f", "trim": "#af854d", "floors": 2,
+    "ground": { "wall": "wood", "color": "#cfc69e" }, "windows": "bay", "top": "gable",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Victorian_Row_01.jpg", "sure": 0.95
+  },
+  {
+    "at": [47.598596, -122.316564], "name": "NVC Memorial Hall", "address": "1212 South King Street",
+    "wall": "wood", "color": "#443f3d", "trim": "#343336", "floors": 1,
+    "ground": { "wall": "metal", "color": "#898d8e" }, "windows": "none", "top": "gable",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147010510", "sure": 0.93
+  },
+  {
+    "at": [47.598121, -122.314787], "name": "JW Architects Office", "address": "1257 South King Street",
+    "wall": "panels", "color": "#d1d1cf", "trim": "#35363a", "floors": 2,
+    "ground": { "wall": "panels", "color": "#d1d1cf" }, "windows": "curtain", "top": "flat",
+    "source": "https://jwaseattle.com/project/our-office/", "sure": 0.94
+  },
+  {
+    "at": [47.598515, -122.314560], "name": "1264 South King Street", "address": "1264 South King Street",
+    "wall": "brick", "color": "#8f5342", "trim": "#b9b6a3", "floors": 2,
+    "ground": { "wall": "brick", "color": "#8f5342" }, "windows": "loft", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147010644", "sure": 0.86
+  },
+  {
+    "at": [47.598960, -122.315484], "name": "Saigon Center", "address": "1237 South Jackson Street",
+    "wall": "stucco", "color": "#b1a48a", "trim": "#514a40", "floors": 1,
+    "ground": { "wall": "stucco", "color": "#b1a48a" }, "windows": "ribbon", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2147010642", "sure": 0.8
+  },
+  {
+    "at": [47.598018, -122.324815], "name": "Eastern Hotel", "address": "506 Maynard Avenue South",
+    "wall": "brick", "color": "#944d3a", "trim": "#563f32", "floors": 4,
+    "ground": { "wall": "brick", "color": "#934e3c" }, "windows": "arched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Eastern_Hotel_01.jpg", "sure": 0.98
+  },
+  {
+    "at": [47.598021, -122.325315], "name": "Mar Hotel", "address": "507 Maynard Avenue South",
+    "wall": "brick", "color": "#90493b", "trim": "#baaa8d", "floors": 4,
+    "ground": { "wall": "brick", "color": "#bba079" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Freedman_Building_and_north_01.jpg", "sure": 0.95
+  },
+  {
+    "at": [47.597858, -122.325301], "name": "Freedman Building", "address": "513 Maynard Avenue South",
+    "wall": "brick", "color": "#85796a", "trim": "#b3aa95", "floors": 4,
+    "ground": { "wall": "stone", "color": "#8f897e" }, "windows": "arched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Freedman_Building_and_north_01.jpg", "sure": 0.97
+  },
+  {
+    "at": [47.597693, -122.325383], "name": "Ohio Hotel", "address": "616 South Weller Street",
+    "wall": "concrete", "color": "#bc795d", "trim": "#773d33", "floors": 3,
+    "ground": { "wall": "concrete", "color": "#bb7658" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Maynard_Ave_between_Weller_%26_King_Streets_west_side_01.jpg", "sure": 0.94
+  },
+  {
+    "at": [47.597344, -122.324786], "name": "New Central Building", "address": "651 South Weller Street",
+    "wall": "brick", "color": "#8c6053", "trim": "#514742", "floors": 3,
+    "ground": { "wall": "brick", "color": "#8c6053" }, "windows": "punched", "top": "cornice",
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_New_Central_Building_01.jpg", "sure": 0.96
+  },
+  {
+    "at": [47.597686, -122.324028], "name": "Eclipse Hotel", "address": "670 South Weller Street",
+    "wall": "brick", "color": "#8b5546", "trim": "#524740", "floors": 3,
+    "ground": { "wall": "brick", "color": "#895344" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=80", "sure": 0.97
+  },
+  {
+    "at": [47.597852, -122.324065], "name": "Gee How Oak Tin Hotel", "address": "519 7th Avenue South",
+    "wall": "brick", "color": "#975d4c", "trim": "#3e685e", "floors": 3,
+    "ground": { "wall": "brick", "color": "#935648" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=80", "sure": 0.97
+  },
+  {
+    "at": [47.598855, -122.324149], "name": "China Garage", "address": "413 7th Avenue South",
+    "wall": "stucco", "color": "#d4ad63", "trim": "#6c3938", "floors": 1,
+    "ground": { "wall": "stucco", "color": "#d4ad63" }, "windows": "arched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=79", "sure": 0.96
+  },
+  {
+    "at": [47.598687, -122.323542], "name": "Republic Hotel", "address": "412 7th Avenue South",
+    "wall": "brick", "color": "#ac9379", "trim": "#a79c84", "floors": 4,
+    "ground": { "wall": "brick", "color": "#ad977c" }, "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=85", "sure": 0.91
+  },
+  {
+    "at": [47.598494, -122.323510], "name": "Bing Kung Association Building", "address": "420 7th Avenue South",
+    "wall": "brick", "color": "#a08972", "trim": "#d3c5aa", "floors": 4,
+    "ground": { "wall": "brick", "color": "#9f896e" }, "windows": "punched", "top": "parapet",
+    "source": "https://www.soundtransit.org/sites/default/files/documents/11c-BLE-draft-EIS-appendix-n5-part-3.pdf#page=86", "sure": 0.96
+  }
+]

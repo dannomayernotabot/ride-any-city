@@ -8,6 +8,8 @@ import { bodiesOf, Landmarks, landmarksNear, railsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
+import { inSteamboat } from './shared/region';
+import { Flurries, capLandmark } from './scene/snow';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { extrasFor, type Extra } from './scene/extras';
@@ -24,7 +26,7 @@ import { Signs } from './scene/signs';
 import { loadMaterials, sendLayers } from './scene/textures';
 import { settle } from './shared/ask';
 import { FARTHER } from './scene/shade';
-import { LIGHTS, Sky } from './scene/sky';
+import { lightFor, LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { bestLocals, heartOf, livelier } from './shared/locals';
 import { symbol, Ui } from './ui';
@@ -49,12 +51,19 @@ const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new
 near.add(rider.rig);
 camera.layers.enable(FARTHER);
 
-interface City { extras: Extra[]; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
+let summer = false;
+interface City { extras: Extra[]; flakes?: Flurries; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 
 const ui = new Ui({
   go,
   jump,
+  season: () => {
+    if (!city || mode !== 'riding') return;
+    summer = !summer;
+    const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z);
+    void load({ ...city.place, lat, lon, exact: true, look: rider.yaw * 180 / Math.PI });
+  },
   light: () => setLight((lightNo + 1) % LIGHTS.length),
   mute: () => { sound.wake(); sound.mute(); return sound.muted; },
   share: () => { const u = new URL(location.href); if (city) { const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); u.hash = writeHash({ ...city.place, lat, lon, look: ((rider.yaw * 180) / Math.PI + 3600) % 360 }); } return u.href; },
@@ -149,24 +158,25 @@ const known = (p: Place): Known[] => stopsNear(p.lat, p.lon).flatMap((s) => { co
 let bound: Stop | null = null;
 /** How far to look up there, in degrees. */
 const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
-function arrived() { if (bound) ui.arrive(bound.name, say(bound.kind)); bound = null; }
+function arrived() { if (bound) ui.arrive(bound.name, bound.everyday ?? say(bound.kind)); bound = null; }
 
 function setLight(n: number) {
   lightNo = n;
-  sky.set(LIGHTS[n]);
-  ui.lightName(LIGHTS[n].name);
-  city?.props.night(LIGHTS[n].night > 0.8);
+  sky.set(lightFor(n, city?.world));
+  ui.lightName(sky.light.name);
+  city?.props.night(sky.light.night > 0.8);
 }
 
 function closeCity() {
   const old = city;
   city = null; turnOfCity++;
-  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); for (const e of old.extras) e.close(); old.horizon?.close(); old.world.close(); }
+  if (old) { old.flakes?.close(); old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); for (const e of old.extras) e.close(); old.horizon?.close(); old.world.close(); }
 }
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
 async function load(place: Place) {
+  const wasAlpine = city?.world.region.alpine;
   closeCity();
   const turn = turnOfCity, began = performance.now();
   passed('asked for');
@@ -180,25 +190,36 @@ async function load(place: Place) {
     const [marks] = await Promise.all([landmarksNear(place.lat, place.lon, 1200), post.finished(2000)]), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks');
-    sky.place(place.lat);
-    await new Promise((ok) => setTimeout(ok, 0));
-    if (turn !== turnOfCity) return;
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
-    const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages);
-    near.add(world.group);
+    const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages, summer);
+    sky.place(place.lat, lightFor(lightNo, world));
     world.start(railsOf(marks));
-    const drawn = post.rehearse(near, camera, world.samples);
-    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound), horizon: null, extras: [] };
+    await new Promise((ok) => setTimeout(ok, 0));
+    if (turn !== turnOfCity) { world.close(); return; }
+    near.add(world.group);
+    const flakes = world.region.snow ? new Flurries() : undefined;
+    const drawn = post.rehearse(near, camera, world.samples, flakes ? [flakes.cloud, flakes.smoke, flakes.breath] : []);
+    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined), horizon: null, extras: [] };
     world.marks = now.marks.top;
+    if (flakes) {
+      now.flakes = flakes;
+      near.add(now.flakes.cloud, now.flakes.smoke);
+      rider.rig.add(now.flakes.breath);
+    }
+    ui.season(world.hasWinter, !!world.region.snow);
+    ui.lightName(sky.light.name);
     far.add(world.skyline);
     near.add(props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
+    if (world.region.alpine || wasAlpine) { low = 1e4; lowWait = 0; }
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
-    shared.fall.value = world.region.fall ? 0.45 : 0.08;
-    props.night(LIGHTS[lightNo].night > 0.8);
+    shared.snow.value = world.region.snow;
+    shared.fall.value = world.region.snow ? 0 : world.region.fall ? 0.45 : 0.08;
+    props.night(sky.light.night > 0.8);
     post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');
+    soon(0, () => sound.build());
     if (!rider.outside) setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera, rider.rig); }, 40);
     const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
     // In a town the ride begins in its middle, wherever the map has put its name.
@@ -206,7 +227,10 @@ async function load(place: Place) {
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     const reach = place.see ? 340 : 110, search = place.exact ? 175 : 900;
     world.update(to.x, to.z, { reach });
-    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region, world.origin); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
+    const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
+    Promise.all([world.horizon(), forest]).then(([d, cover]) => {
+      if (turn !== turnOfCity) { cover?.map.dispose(); return; }
+      now.horizon = new Horizon(d, world.region, origin, cover); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
@@ -275,7 +299,7 @@ function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCa
 async function strap() { try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
 function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
-  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
+  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z, to); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
   return s && { look: s.yaw, ...s };
@@ -473,7 +497,7 @@ function step(dt: number, real: number) {
     }
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     const m = rider.manner;
-    sound.update(dt, { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
+    sound.update(dt, { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
     tips.update(dt, mode === 'riding' && !ui.busy && !rider.flight.on);
     c.world.update(rider.x, rider.z, { camera });
     c.world.grow(dt);
@@ -498,6 +522,12 @@ function step(dt: number, real: number) {
   labels.update(dt, city?.world as World, camera, rider, pins, !!city && !city.marks.indoors && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
+  if (city?.world.region.alpine && mode === 'riding') city.world.alpineView(camera, rider.x, rider.z);
+  if (city?.flakes) {
+    city.flakes.update(farCamera.position, sky.light.night > 0.8, city.world);
+    city.flakes.breath.visible = mode === 'riding';
+    city.flakes.breath.material.uniforms.speed.value = Math.abs(rider.v);
+  }
   sky.dome.position.copy(farCamera.position);
   city?.props.flora.frame(renderer, camera, dt);
   camera.getWorldDirection(ahead).setY(0).normalize();
@@ -517,7 +547,7 @@ const shot = (dt: number): Shot => {
     for (let i = 0; i < 48; i++) { const a = i * 2.4, r = 40 + 26 * i, x = rider.x + Math.cos(a) * r, z = rider.z + Math.sin(a) * r; if (city.world.tile(x, z)) found = Math.min(found, city.world.land(x, z)); }
     low = Math.abs(found - low) > 150 ? found : low + (found - low) * 0.2;
   }
-  return { far, farCamera, near, camera, sky, me: rider.rig, low, dt };
+  return { far, farCamera, near, camera, sky, me: rider.rig, low: Math.min(low, city?.horizon?.valley ?? Infinity), dt };
 };
 let low = 1e4, lowWait = 0;
 let area = '', areaWait = 0;

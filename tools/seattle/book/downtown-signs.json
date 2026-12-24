@@ -1,0 +1,410 @@
+[
+  {
+    "at": [47.609168, -122.333984],
+    "name": "The 5th Avenue Theatre",
+    "address": "1308 5th Avenue",
+    "signs": [
+      { "text": "5TH AVENUE THEATRE", "shape": "blade", "board": "#b32224", "ink": "#fff1d3", "light": "bulbs", "h": 18.3, "street": "5th Avenue" },
+      { "text": "THE FIFTH AVENUE THEATRE", "shape": "marquee", "board": "#17171a", "ink": "#fff8e6", "light": "bulbs", "street": "5th Avenue" }
+    ],
+    "source": "https://www.5thavenue.org/media/c54pkbw3/20211109-122403.jpg?center=0.10536741618022043%2C0.53101286421487182&height=1290.5766871165645&mode=crop&rnd=132871645426830000&width=1366",
+    "sure": 0.99
+  },
+  {
+    "at": [47.613249, -122.331397],
+    "name": "Paramount Theatre",
+    "address": "911 Pine Street",
+    "signs": [
+      { "text": "PARAMOUNT", "shape": "blade", "board": "#163c59", "ink": "#f6d28a", "light": "neon", "h": 19.8, "w": 2.64, "street": "Pine Street" },
+      { "text": "PARAMOUNT", "shape": "marquee", "board": "#22264a", "ink": "#ff6252", "light": "neon", "street": "Pine Street" }
+    ],
+    "source": "https://www.soundtransit.org/sites/default/files/styles/post_images_tablet/public/2025-10/Paramount_20190829-5.jpg?itok=ro2Hu0ib",
+    "sure": 0.99
+  },
+  {
+    "at": [47.608514, -122.339473],
+    "name": "The Showbox",
+    "address": "1426 1st Avenue",
+    "signs": [
+      { "text": "SHOWBOX", "shape": "blade", "board": "#ae1e3b", "ink": "#ff6558", "light": "neon", "street": "1st Avenue" },
+      { "text": "KERNS MUSIC SHOP", "shape": "marquee", "board": "#15333c", "ink": "#faf3d9", "light": "bulbs", "street": "1st Avenue" }
+    ],
+    "source": "https://photos.bandsintown.com/large/23286819.jpeg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.612293, -122.334423],
+    "name": "Hotel Theodore",
+    "address": "1531 7th Avenue",
+    "signs": [
+      { "text": "ROOSEVELT", "shape": "roof", "ink": "#ff512d", "light": "neon" }
+    ],
+    "source": "https://downtownseattle.org/app/uploads/2018/04/teo_property_exterior_1597a-e1524782202412.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.612305, -122.336297],
+    "name": "Nordstrom",
+    "address": "500 Pine Street",
+    "signs": [
+      { "text": "NORDSTROM", "shape": "blade", "board": "#202127", "ink": "#f4efe2", "street": "5th Avenue" },
+      { "text": "NORDSTROM", "shape": "blade", "board": "#202127", "ink": "#f4efe2", "street": "Pine Street" }
+    ],
+    "source": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Nordstrom-flagship-store.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.611688, -122.333699],
+    "name": "Regal Meridian 16",
+    "address": "1501 7th Avenue",
+    "signs": [
+      { "text": "REGAL CINEMAS", "shape": "blade", "board": "#abaeaf", "ink": "#dc2731", "light": "lit", "street": "Pike Street" },
+      { "text": "REGAL CINEMAS 16", "shape": "letters", "ink": "#e42e36", "light": "lit", "street": "7th Avenue" }
+    ],
+    "source": "https://www.djc.com/stories/images/20240108/Regal%2016%20pic_big.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.608738, -122.337386],
+    "name": "The Triple Door",
+    "address": "216 Union Street",
+    "signs": [
+      { "text": "THE triple door", "shape": "hanging", "board": "#211e26", "ink": "#ff4d27", "light": "neon", "street": "Union Street" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/594974f13a0411b118f16c57/1727032666408-Q06JA8F2E4JSBKSS51Q9/the-triple-door.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.607701, -122.338557],
+    "name": "Seattle Art Museum",
+    "address": "1300 1st Avenue",
+    "signs": [
+      { "text": "SAM", "shape": "blade", "ink": "#c8c9c8", "street": "1st Avenue" },
+      { "text": "SAM", "shape": "blade", "ink": "#c8c9c8", "street": "Union Street" }
+    ],
+    "source": "https://www.cascadepbs.org/content/images/sites/default/files/styles/max_2000x2000/public/uploads/2024/09/sam-exterior-north.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.612062, -122.337376],
+    "name": "Westlake Center",
+    "address": "400 Pine Street",
+    "signs": [
+      { "text": "WESTLAKE CENTER", "shape": "band", "board": "#282728", "ink": "#f4ecdd", "light": "lit", "street": "Pine Street" }
+    ],
+    "source": "https://cloudfront-us-east-1.images.arcpublishing.com/brookfieldproperties/MOLGRC6E3BERVNPVFQD5N6Y5EQ.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.612873, -122.335286],
+    "name": "Pacific Place",
+    "address": "600 Pine Street",
+    "signs": [
+      { "text": "PACIFIC PLACE", "shape": "letters", "ink": "#f8fbff", "light": "lit", "street": "Olive Way" },
+      { "text": "amc", "shape": "blade", "board": "#352533", "ink": "#ff4139", "light": "lit", "street": "7th Avenue" }
+    ],
+    "source": "https://seattlerefined.com/resources/media2/16x9/full/1015/center/80/2855a278-6040-4832-9d45-e1dc742bec3b-large16x9_PacificPlace7th_OliveFR002.jpg",
+    "sure": 0.92
+  },
+  {
+    "at": [47.608117, -122.337011],
+    "name": "Benaroya Hall",
+    "address": "200 University Street",
+    "signs": [
+      { "text": "BENAROYA HALL", "shape": "letters", "ink": "#55504c", "street": "3rd Avenue" },
+      { "text": "HOME OF THE SEATTLE SYMPHONY", "shape": "letters", "ink": "#5d5852", "street": "3rd Avenue" }
+    ],
+    "source": "https://cmg-cmg-tv-10090-prod.cdn.arcpublishing.com/resizer/v2/X6OVAOVAPFHINAVEP5OI2GESIM.jpeg?auth=c3be875ce58e13e974ee618029a4f46725dfd74d14d8ce78dbf12cd8321edb59&height=450&smart=true&width=800",
+    "sure": 0.96
+  },
+  {
+    "at": [47.607082, -122.333387],
+    "name": "Executive Hotel Pacific",
+    "address": "400 Spring Street",
+    "signs": [
+      { "text": "EXECUTIVE HOTEL PACIFIC", "shape": "blade", "board": "#702439", "ink": "#fff7eb", "light": "lit", "street": "4th Avenue" },
+      { "text": "EXECUTIVE HOTEL PACIFIC", "shape": "letters", "ink": "#fff8eb", "light": "lit", "street": "4th Avenue" }
+    ],
+    "source": "https://executivehotelseattle.com/images/advance.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.609359, -122.339208],
+    "name": "The State Hotel",
+    "address": "1501 2nd Avenue",
+    "signs": [
+      { "text": "THE STATE HOTEL", "shape": "roof", "ink": "#af3024", "street": "2nd Avenue" }
+    ],
+    "source": "https://cdn.bfldr.com/UTM69Z3S/at/6fm7rbrkvz79k8nb788c3rpc/t212520_Seattle_-_Pike_Place_Market_Chef_Guided_Food_Tour-53.jpg?auto=webp&crop=1280%3A720%2Csmart&disable=upscale&format=pjpg&height=720&quality=60&width=1280",
+    "sure": 0.94
+  },
+  {
+    "at": [47.609644, -122.338768],
+    "name": "West Edge Garage",
+    "address": "1500 2nd Avenue",
+    "signs": [
+      { "text": "STAY AND PLAY", "shape": "painted", "ink": "#319bd6", "light": "spots", "street": "2nd Avenue" }
+    ],
+    "source": "https://downtownseattle.org/app/uploads/2017/05/affordable-parking-feature-3360x2520-v1.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.610966, -122.335302],
+    "name": "Monorail Espresso",
+    "address": "510 Pike Street",
+    "signs": [
+      { "text": "Caffeine", "shape": "window", "ink": "#ff533d", "light": "neon", "street": "Pike Street" },
+      { "text": "MONORAIL ESPRESSO", "shape": "window", "ink": "#151515", "street": "Pike Street" }
+    ],
+    "source": "https://monorailespresso.com/pages/pike-st",
+    "sure": 0.99
+  },
+  {
+    "at": [47.609387, -122.337928],
+    "name": "Kress Building",
+    "address": "1423 3rd Avenue",
+    "signs": [
+      { "text": "KRESS", "shape": "letters", "ink": "#c6bfac", "light": "none", "street": "3rd Avenue" }
+    ],
+    "source": "https://www.knkx.org/business/2011-08-30/downtown-shoppers-will-see-jc-penny-after-30-year-hiatus",
+    "sure": 0.93
+  },
+  {
+    "at": [47.609802, -122.333680],
+    "name": "Washington Athletic Club",
+    "address": "1325 6th Avenue",
+    "signs": [
+      { "text": "WASHINGTON ATHLETIC CLUB", "shape": "marquee", "board": "#514a3e", "ink": "#c2a46b", "street": "6th Avenue" }
+    ],
+    "source": "https://s9.localdatacdn.com/wa/seattle/5905862/original/nhNkbV6SZw.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.609844, -122.340501],
+    "name": "Palihotel Seattle",
+    "address": "107 Pine Street",
+    "signs": [
+      { "text": "PALIHOTEL", "shape": "letters", "ink": "#272623", "light": "bulbs", "street": "1st Avenue" }
+    ],
+    "source": "https://media.cntraveler.com/photos/5dc9aaea2774af00084384e7/16%3A9/w_2560%2Cc_limit/Palihotel-Seattle-Palisociety-2019-8.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.613150, -122.333640],
+    "name": "The Paramount Hotel",
+    "address": "724 Pine Street",
+    "signs": [
+      { "text": "THE PARAMOUNT HOTEL", "shape": "marquee", "board": "#453c36", "ink": "#ffeac3", "light": "lit", "street": "Pine Street" }
+    ],
+    "source": "https://image-tc.galaxy.tf/wijpeg-azz5dvfpo07wwbsikeg0rg1tg/1-9113.jpg?width=1920",
+    "sure": 0.96
+  },
+  {
+    "at": [47.612713, -122.336623],
+    "name": "Medical Dental Building",
+    "address": "509 Olive Way",
+    "signs": [
+      { "text": "MEDICAL DENTAL BUILDING MDB", "shape": "blade", "board": "#e4dfd4", "ink": "#796343", "street": "Olive Way" }
+    ],
+    "source": "https://s3-us-west-2.amazonaws.com/issuewireassets/primg/189523/medical-dental-building-where-emergency-dentist-moritis-shin-dentistry-of-seattle-is-located1948115183.jpg",
+    "sure": 0.88
+  },
+  {
+    "at": [47.607439, -122.332416],
+    "name": "Tulio Ristorante",
+    "address": "1100 5th Avenue",
+    "signs": [
+      { "text": "TULIO RISTORANTE est. 1992", "shape": "hanging", "board": "#322329", "ink": "#ff592d", "light": "neon", "street": "Spring Street" }
+    ],
+    "source": "https://digital.ihg.com/is/image/ihg/kimpton-seattle-4815955329-4x3",
+    "sure": 0.97
+  },
+  {
+    "at": [47.606639, -122.338304],
+    "name": "Von's 1000 Spirits",
+    "address": "1225 1st Avenue",
+    "signs": [
+      { "text": "VON'S 1000 SPIRITS", "shape": "letters", "ink": "#ffe7bc", "light": "neon", "street": "1st Avenue" },
+      { "text": "VON'S 1000 SPIRITS", "shape": "hanging", "board": "#231d1e", "ink": "#ff9a4e", "light": "neon", "street": "1st Avenue" }
+    ],
+    "source": "https://4.bp.blogspot.com/-oOQ0BiqhRXQ/WMsENJQZENI/AAAAAAAAMX4/4f6oG5172HM1gh-e83CUa1DZA9DZ8hL6ACLcB/s1600/March%2B2017%2BDate%2BNight%2B020.JPG",
+    "sure": 0.94
+  },
+  {
+    "at": [47.608947, -122.336808],
+    "name": "Gelatiamo",
+    "address": "1400 3rd Avenue",
+    "signs": [
+      { "text": "GELATIAMO", "shape": "letters", "ink": "#faf7ee", "street": "3rd Avenue" },
+      { "text": "GELATIAMO Italian Ice Cream & Pastries", "shape": "hanging", "board": "#202127", "ink": "#f6f2e9", "street": "3rd Avenue" },
+      { "text": "GELATIAMO Italian Ice Cream & Pastries", "shape": "round", "board": "#292628", "ink": "#faf5e2", "light": "neon", "street": "3rd Avenue" }
+    ],
+    "source": "https://upload.wikimedia.org/wikipedia/commons/5/5c/Seattle%2C_April_25%2C_2024_-_01.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.608782, -122.337196],
+    "name": "Wild Ginger",
+    "address": "1401 3rd Avenue",
+    "signs": [
+      { "text": "WILD GINGER", "shape": "hanging", "board": "#734635", "ink": "#e2c08a", "street": "3rd Avenue" }
+    ],
+    "source": "https://media.bizj.us/view/img/12209015/rick-yoder-owner-wild-ginger-11%2A1200xx3449-3456-572-0.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.610943, -122.340751],
+    "name": "Ludi's",
+    "address": "120 Stewart Street",
+    "signs": [
+      { "text": "Ludi's", "shape": "hanging", "board": "#f4d63e", "ink": "#244a91", "street": "Stewart Street" }
+    ],
+    "source": "https://images.gmanews.tv/webpics/2024/10/Untitled2_2024_10_01_21_28_53.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.608263, -122.335190],
+    "name": "The Capital Grille",
+    "address": "1301 4th Avenue",
+    "signs": [
+      { "text": "THE CAPITAL GRILLE", "shape": "marquee", "board": "#241e19", "ink": "#ffd782", "light": "bulbs", "street": "4th Avenue" }
+    ],
+    "source": "https://uploads.visitseattle.org/simpleview/image/upload/f_webp/dpr_auto/q_auto%3Agood/w_720/crm/seattle/24548_421_62f5fcf1-5056-a36a-08dfed90a87a0257.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.607669, -122.334149],
+    "name": "Shuckers Oyster Bar",
+    "address": "411 University Street",
+    "signs": [
+      { "text": "Shuckers", "shape": "awning", "board": "#1d2130", "ink": "#e4e2d9", "street": "4th Avenue" }
+    ],
+    "source": "https://images.getbento.com/accounts/61f5646c1bec937e58d4cf69feaaab59/media/images/24144Shuckers_exterior.jpg?auto=compress%2Cformat&cs=origin&fit=crop&h=600&w=1200",
+    "sure": 0.98
+  },
+  {
+    "at": [47.611595, -122.336179],
+    "name": "Ben Bridge Jeweler",
+    "address": "1530 5th Avenue",
+    "signs": [
+      { "text": "Ben Bridge", "shape": "letters", "ink": "#fcf5ea", "street": "5th Avenue" },
+      { "text": "Ben Bridge", "shape": "letters", "ink": "#fcf5ea", "street": "Pine Street" }
+    ],
+    "source": "https://www.watchpro.com/cloud/2025/08/11/ben-bridge-seattle.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.611377, -122.336510],
+    "name": "AllSaints",
+    "address": "1511 5th Avenue",
+    "signs": [
+      { "text": "ALLSAINTS", "shape": "letters", "ink": "#c2bdb1", "street": "5th Avenue" },
+      { "text": "ALLSAINTS", "shape": "letters", "ink": "#c2bdb1", "street": "Pine Street" }
+    ],
+    "source": "https://static.wixstatic.com/media/f88017_861fe95e094944f79162af892a0dbaef~mv2.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.611363, -122.336757],
+    "name": "Sephora",
+    "address": "415 Pine Street",
+    "signs": [
+      { "text": "SEPHORA", "shape": "blade", "board": "#151518", "ink": "#fafafa", "street": "Pine Street" },
+      { "text": "SEPHORA", "shape": "letters", "ink": "#fafafa", "street": "Pine Street" }
+    ],
+    "source": "https://static.wixstatic.com/media/f88017_861fe95e094944f79162af892a0dbaef~mv2.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.611198, -122.334787],
+    "name": "Barnes & Noble",
+    "address": "520 Pike Street",
+    "signs": [
+      { "text": "BARNES & NOBLE", "shape": "letters", "ink": "#faf8f0", "light": "lit", "street": "Pike Street" }
+    ],
+    "source": "https://downtownseattle.org/app/uploads/2026/04/IMG_5038-web-2.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.610605, -122.335226],
+    "name": "Cedar Hall",
+    "address": "1420 5th Avenue",
+    "signs": [
+      { "text": "CEDAR HALL", "shape": "letters", "ink": "#403d38", "street": "5th Avenue" }
+    ],
+    "source": "https://komonews.com/resources/media2/16x9/full/1015/center/80/89aa5105-4b35-4dad-9ab9-9599572daf45-large16x9_IMG_3336.JPG",
+    "sure": 0.97
+  },
+  {
+    "at": [47.611846, -122.333840],
+    "name": "GameWorks",
+    "address": "1511 7th Avenue",
+    "signs": [
+      { "text": "GAMEWORKS", "shape": "letters", "ink": "#efb74c", "light": "lit", "street": "7th Avenue" }
+    ],
+    "source": "https://thevirtuaplanet.com/wp-content/uploads/2022/08/img_3466.jpg?w=768",
+    "sure": 0.96
+  },
+  {
+    "at": [47.611548, -122.334592],
+    "name": "AT&T",
+    "address": "1504 6th Avenue",
+    "signs": [
+      { "text": "AT&T", "shape": "blade", "board": "#1b212b", "ink": "#f4f5f5", "street": "6th Avenue" }
+    ],
+    "source": "https://downtownseattle.org/app/uploads/2026/04/IMG_5038-web-2.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.610701, -122.338391],
+    "name": "McDonald's",
+    "address": "1530 3rd Avenue",
+    "signs": [
+      { "text": "McDonald's", "shape": "letters", "ink": "#f5f4f2", "street": "3rd Avenue" },
+      { "text": "McDonald's", "shape": "letters", "ink": "#f5f4f2", "street": "Pine Street" }
+    ],
+    "source": "https://kuow-prod.imgix.net/store/2c38d1404b824b8d6dc0fb5ed8318c73.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.609410, -122.336232],
+    "name": "Joseph Jewelry",
+    "address": "1413 4th Avenue",
+    "signs": [
+      { "text": "Joseph JEWELRY", "shape": "band", "board": "#1c1c1d", "ink": "#f5f4f1", "street": "4th Avenue" }
+    ],
+    "source": "https://www.josephjewelry.com/blog/photos/64/64-DSC08087-5524.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.610431, -122.335165],
+    "name": "Olympia Coffee",
+    "address": "1420 5th Avenue",
+    "signs": [
+      { "text": "OLYMPIA COFFEE", "shape": "hanging", "board": "#f4f1e8", "ink": "#201f1e", "street": "5th Avenue" },
+      { "text": "COFFEE", "shape": "window", "board": "#f4c759", "ink": "#191817", "street": "5th Avenue" }
+    ],
+    "source": "https://artisansgroup.com/asset/66cd6bf75d25e?fit=max&w=1600",
+    "sure": 0.98
+  },
+  {
+    "at": [47.609129, -122.339684],
+    "name": "Luke's Lobster",
+    "address": "110 Pike Street",
+    "signs": [
+      { "text": "LUKE'S LOBSTER", "shape": "band", "board": "#62574a", "ink": "#f5efe3", "light": "spots", "street": "Pike Street" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/2d/a7/69/db/caption.jpg?h=-1&s=1&w=1400",
+    "sure": 0.98
+  },
+  {
+    "at": [47.606159, -122.337826],
+    "name": "Reuben’s Brews",
+    "address": "1201 1st Avenue",
+    "signs": [
+      { "text": "Reuben's BREWS", "shape": "letters", "ink": "#ffbb26", "street": "1st Avenue" }
+    ],
+    "source": "https://reubensbrews.com/wp-content/uploads/2025/06/ReubensBrewsDowntownFacade.jpg",
+    "sure": 0.99
+  }
+]

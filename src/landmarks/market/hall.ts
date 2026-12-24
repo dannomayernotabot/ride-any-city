@@ -4,7 +4,7 @@ import { Batch, canvas, cream, finish, iron, type Land, mid, pitch, surface, tea
 import { rachel } from './rachel';
 import { seafood } from './fish';
 import { stalls } from './stalls';
-import { people } from './life';
+import { people, type Folk } from './life';
 import { shops } from './shops';
 import type { Sound } from '../../audio';
 import { Stock } from './stock';
@@ -186,7 +186,7 @@ function* arcade(group: THREE.Group, land: Land, night: THREE.IUniform) {
   };
 }
 
-export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Grid): Tick {
+export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Grid, folk?: Folk): Tick {
   const hall = new THREE.Group(), road = new THREE.Group(), shell = new THREE.Group(), night = { value: 0 };
   road.rotation.y = hall.rotation.y = 16 * Math.PI / 180;
   root.add(hall, shell, road);
@@ -206,7 +206,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Gr
     produce = yield* stalls(hall, night);
     stores = yield* shops(hall, night);
     yield;
-    visit = people(road,night,sound,land);
+    visit = people(road,root.position,night,sound,land,folk);
   }
   const jobs = prepare();
   let done = false;

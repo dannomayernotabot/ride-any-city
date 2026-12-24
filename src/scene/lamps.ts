@@ -8,7 +8,7 @@ import { pass, warm } from './shade';
 
 /** What each light needs: where it is, how strong it is, how far it reaches, the way it faces (0, 0: down, like a street lamp), its colour. */
 const EACH = 10, MOST = 1600;
-/** Moving headlights: x, z, turn, strength: 1 for a car, less than .8 for a bicycle, which has one lamp. Whoever moves them writes them here anew for each picture. */
+/** Moving headlights: x, z, turn, strength: 1 for a car, less than 0 for a bicycle, which has one lamp that lights the road closer to it, and wide enough to be seen on both sides of the rider. Whoever moves them writes them here anew for each picture. */
 export const beams: number[] = [];
 
 /** The lights of one square of the map. */
@@ -48,7 +48,8 @@ export class Lamps {
   private moving = spots(/* glsl */ `
     varying vec2 vOn; flat varying vec3 vWay; uniform float uWay;
     void main(){
-      float far_ = vOn.y, a = (abs(vOn.x) - (vWay.z > .8 ? .55 : 0.)) / (.55 + far_ * .2), I = far_ < 0. ? 0. : 8. * exp(-a * a * 1.6) * smoothstep(.4, 3.5, far_) / (1. + far_ * far_ * .012) * smoothstep(38., 20., far_) * vWay.z;
+      bool one = vWay.z < 0.; float far_ = vOn.y, a = one ? abs(vOn.x) / (.8 + far_ * .32) : (abs(vOn.x) - .55) / (.55 + far_ * .2);
+      float I = far_ < 0. ? 0. : 8. * exp(-a * a * 1.6) * smoothstep(.4, one ? 2.6 : 3.5, far_) / (1. + far_ * far_ * (one ? .008 : .012)) * smoothstep(38., 20., far_) * abs(vWay.z);
       gl_FragColor = uWay > .5 ? vec4(vWay.x, .42, vWay.y, 1.) * I : vec4(vec3(1., .95, .86) * I, 1.);
     }`, /* glsl */ `
     attribute vec4 aBeam; varying vec2 vOn; flat varying vec3 vWay; uniform vec4 uFrame;

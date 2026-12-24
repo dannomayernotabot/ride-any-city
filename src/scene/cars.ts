@@ -1,3 +1,4 @@
+import { frost, skiRack } from './snow';
 import * as THREE from 'three';
 import type { Taxi } from '../shared/street';
 import { back, DRIFT, DRIFTED, moving } from './film/marks';
@@ -147,7 +148,7 @@ export interface Vehicle { kind: number; colour: THREE.Color; x: number; y: numb
 export const standing = (kind: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, roll: number): Vehicle => ({ kind, colour, x, y, z, yaw, pitch, roll, rolled: 0, brake: 0, driver: 0, taxi: 0, dip: 0, lean: 0, steer: 0, blink: 0 });
 
 /** One kind of vehicle at one distance. */
-class Row extends Many {
+export class Row extends Many {
   readonly feel: THREE.InstancedBufferAttribute;
   constructor(g: THREE.BufferGeometry, m: THREE.Material, max: number) { super(g, m, max, false, true, 'go', true); this.mesh.receiveShadow = true; this.feel = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.feel.setUsage(THREE.DynamicDrawUsage); g.setAttribute('feel', this.feel); }
   put(v: Vehicle) { const i = this.add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll); this.tint(i, v.colour); this.own!.setXYZ(i, v.rolled, v.brake, v.driver + 4 * v.taxi); this.feel.setXYZW(i, v.dip, v.lean, v.steer, v.blink); this.follow(i, v.who ?? null, v.yaw); return i; }
@@ -156,12 +157,23 @@ class Row extends Many {
 /** All vehicles, those that stand and those that drive. Each frame only those in view are drawn, with as many triangles as one can see from there. */
 export class Fleet {
   /** Filled anew every few metres, and every frame. */ readonly parked: Vehicle[] = []; readonly moving: Vehicle[] = [];
+  private rack?: Many;
   private rows: Row[][] = []; private dark: Many[] = []; private under = new Under(140); private cabs: Many; private roofs: [number, number][] = []; private cancel: () => void; private closest = 24;
   get ready() { return this.rows.length > 0; }
-  constructor(private group: THREE.Group, private eye: Eye, ready?: () => void) {
+  constructor(private group: THREE.Group, private eye: Eye, ready?: () => void, snowy = false) {
+    if (snowy) { this.rack = skiRack(); group.add(this.rack.mesh); }
     this.cabs = new Many(...cabSign(), 60, false, false, undefined, true); this.group.add(this.under.mesh, this.cabs.mesh);
     this.cancel = cars((all) => {
-      this.rows = all.map((c) => c.shapes.map((g, i) => new Row(g.clone(), c.look, [20, 90, 260][i]))); this.roofs = all.map((c) => c.roof);
+      this.rows = all.map((c) => {
+        const mat = snowy ? c.look.clone() : c.look;
+        if (snowy) {
+          moving(mat).onBeforeCompile = c.look.onBeforeCompile;
+          mat.customProgramCacheKey = c.look.customProgramCacheKey;
+          frost(mat, 'car');
+        }
+        return c.shapes.map((g, i) => new Row(g.clone(), mat, [20, 90, 260][i]));
+      });
+      this.roofs = all.map((c) => c.roof);
       // Shadows come from a plain body that is not drawn itself.
       this.dark = all.map((c) => { const m = new Many(c.shapes[2].clone(), new THREE.MeshBasicMaterial(), 60, true); m.mesh.layers.set(NEARER); return m; });
       for (const m of [...this.rows.flat(), ...this.dark]) { m.done(); group.add(m.mesh); }
@@ -171,6 +183,7 @@ export class Fleet {
   show() {
     const { eye, rows } = this; if (!rows.length) return;
     for (const m of [...rows.flat(), ...this.dark, this.under, this.cabs]) m.n = 0;
+    if (this.rack) this.rack.n = 0;
     let fine = 0;
     for (const v of [...this.moving, ...this.parked]) {
       const away = Math.hypot(v.x - eye.at.x, v.z - eye.at.z), { long, wide } = KINDS[v.kind], seen = eye.in(v.x, v.y + 1, v.z, long * 0.6);
@@ -180,17 +193,23 @@ export class Fleet {
       if (!lod) fine++;
       const i = m.put(v);
       if (away < 90) this.under.put(wide * 1.3, long * 1.1, 0.72, v.x, v.y, v.z, v.yaw, v.pitch, v.roll);
-      if (!v.taxi || this.cabs.full) continue;
+      const top = v.taxi ? this.cabs : this.rack && !v.who && v.kind !== 3 && away < 85 && Math.abs(Math.sin(v.x * 23 + v.z * 6)) < .34 ? this.rack : null;
+      if (!top || top.full) continue;
       const a = m.mesh.instanceMatrix.array, o = i * 16, [up, back] = this.roofs[v.kind];
-      this.cabs.add(v.x + a[o + 4] * up + a[o + 8] * back, v.y + a[o + 5] * up + a[o + 9] * back, v.z + a[o + 6] * up + a[o + 10] * back, v.yaw, v.pitch, 1, v.roll);
+      top.add(v.x + a[o + 4] * up + a[o + 8] * back, v.y + a[o + 5] * up + a[o + 9] * back, v.z + a[o + 6] * up + a[o + 10] * back, v.yaw, v.pitch, 1, v.roll);
     }
     // Few are drawn finest: where many stand close together, that begins closer.
     this.closest = Math.max(8, Math.min(22, this.closest + (fine > 7 ? -0.4 : 0.2)));
     for (const m of [...rows.flat(), ...this.dark, this.under, this.cabs]) m.done();
+    this.rack?.done();
     (this.cabs.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.2 + shared.night.value * 1.6;
   }
   close() {
     this.cancel();
+    if (this.rack) {
+      const m = this.rack.mesh; m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose();
+      for (const rows of this.rows) (rows[0].mesh.material as THREE.Material).dispose();
+    }
     const l = this.cabs.mesh.material as THREE.MeshStandardMaterial; l.map?.dispose(); l.dispose();
     for (const m of [...this.rows.flat(), ...this.dark, this.under, this.cabs]) { m.mesh.removeFromParent(); m.mesh.geometry.dispose(); m.mesh.dispose(); }
   }

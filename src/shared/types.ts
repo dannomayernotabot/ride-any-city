@@ -13,6 +13,12 @@ export interface Shop { x: number; y: number; z: number; nx: number; nz: number;
 export interface Corner { x: number; y: number; z: number; px: number; pz: number; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
 /** A sign that stands out from a wall or hangs high on it, or a screen. n: which way it looks. */
 export interface Hang { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; deep: number; name: string; seed: number; /** Painted, with no lamp inside. */ dull?: boolean; screen?: boolean }
+/** A sign from the book of fronts. Its lower edge starts on the wall or the edge of the roof. */
+export interface Emblem {
+  x: number; y: number; z: number; /** The way the wall looks. */ nx: number; nz: number; w: number; h: number;
+  shape: 'blade' | 'hanging' | 'marquee' | 'band' | 'letters' | 'awning' | 'painted' | 'roof' | 'round' | 'window' | 'pole' | 'figure';
+  text: string; board: string; ink: string; light: 'none' | 'lit' | 'neon' | 'bulbs' | 'spots'; thing?: string;
+}
 export interface Named { name: string; pts: Float32Array }
 
 /** How far streets lie above the bare ground. Pavements are a step higher than the roadway, and streets without cars have none. */
@@ -41,6 +47,7 @@ export const PLOT = { bush: 0, bloom: 1, fern: 2, agave: 3, hedge: 4, fence: 5, 
 export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall' | /** Woods far away. */ 'woods';
 
 export interface TileData {
+  /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;
   /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array; /** The cover is only a guess (see soilOf), and what is paved is of concrete (1) or of slabs (2). */ paving: number;
@@ -60,7 +67,7 @@ export interface TileData {
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
   /** x, y, z, turn, seed */ poles: Float32Array; /** Both ends of a wire, and whether it is a single one to a house. */ wires: Float32Array;
-  roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; corners: Corner[]; streets: Named[];
+  roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; emblems: Emblem[]; corners: Corner[]; streets: Named[];
   /** How many shops are close by, twice the number, on a grid of BUSY by BUSY squares. */ busy: Uint8Array;
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
@@ -82,7 +89,7 @@ export interface HorizonData {
 export type Known = [number, number, string, string, number];
 /** A modelled shop supplies its own signs. Leave space at the kerb for its queue. */
 export interface Frontage { x: number; z: number; width: number; noParking: number }
-export interface Setup { frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
+export interface Setup { snow?: number; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
 
 export type Ask =
   | { do: 'net'; port: MessagePort }
@@ -95,5 +102,7 @@ export type Ask =
 export type Answer = { id: number; ok?: unknown; error?: string; /** Not an answer: something that comes by itself. */ late?: Late };
 /** Bit of TileData.missing: this square has surveyed trees, and they did not come in time. */
 export const LATE = 8192;
+/** The same for the page of the book of fronts: its real walls and signs. 32768 belongs to the streets. */
+export const BOOK = 65536;
 /** The trees of a square that was built without them. grown: as in TileData, posts and yard are only what is new. None if there are no trees to be had. */
 export interface Late { key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }

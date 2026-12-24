@@ -10,7 +10,7 @@ export interface City {
   /** A street to start on, looking this many degrees clockwise from north. */
   start: Pick<Place, 'name' | 'cc' | 'lat' | 'lon' | 'exact'> & { look: number };
   /** Where to stand and which way to look, in menu order. */
-  stops: (Stop & { look: number })[];
+  stops: (Stop & ({ look: number } | { everyday: string }))[];
 }
 
 export const slugOf = (name: string) => name.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -34,7 +34,9 @@ export function readCities(existing: Place[], files: Record<string, { default: C
       if (typeof p?.name !== 'string' || !p.name.trim()) fail(`${where} needs a name.`);
       if (!Number.isFinite(p.lat) || Math.abs(p.lat) > 85 || !Number.isFinite(p.lon) || Math.abs(p.lon) > 180)
         fail(`${p.name} needs latitude from −85 to 85 and longitude from −180 to 180.`);
-      if (!(Number.isFinite(p.look) && p.look >= 0 && p.look < 360)) fail(`${p.name} needs a bearing from 0 to just under 360 degrees.`);
+      // An everyday address can point at the shop itself. Find a street facing it on arrival.
+      const address = i && city.stops[i - 1].everyday?.trim() && p.look === undefined;
+      if (!address && !(p.look !== undefined && Number.isFinite(p.look) && p.look >= 0 && p.look < 360)) fail(`${p.name} needs a bearing from 0 to just under 360 degrees.`);
       if (!i) continue;
       const s = city.stops[i - 1];
       if (!s.kind) fail(`${s.name} needs a kind, such as Landmark.`);

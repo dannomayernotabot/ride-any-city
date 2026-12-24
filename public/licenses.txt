@@ -55,6 +55,9 @@ WALLS AND MOUNTAINS OF SEATTLE
 Where retaining walls stand, what they are made of and how high they are: Retaining Walls, by the City of Seattle, Seattle Department of Transportation, https://data-seattlecitygis.opendata.arcgis.com, made smaller for this game. The City of Seattle makes no representation or warranty as to the accuracy of the data.
 The shape of the mountains around the city was worked out from the Terrain Tiles on AWS, https://registry.opendata.aws/terrain-tiles, with data of the U.S. Geological Survey among others.
 
+FRONTS AND SIGNS OF SEATTLE
+What the walls of well known buildings are made of, how many storeys they have, and what their signs say and look like was noted down by looking at public pages: the landmark reports and historic sites survey of the City of Seattle, the National Park Service, Wikimedia Commons, local history societies, and the pages of the places themselves. Every entry names its page in tools/seattle/book. The game keeps only these facts and draws everything itself. No picture was copied. Names belong to their owners, who have nothing to do with this game.
+
 CITY GUIDES
 Street maps © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).
 The site includes the city-specific credits from the Sources sections of cities/*/NOTES.md below.

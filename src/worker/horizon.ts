@@ -79,7 +79,7 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
     paint('water', (q) => css(q.class === 'ocean' ? site.region.sea[0] : q.class === 'lake' ? LAKE : 0x4a6664));
     g.restore();
   }).catch(() => undefined));
-  const [m, f] = await Promise.all([grid(mid, 256, false), grid(far, 320, true), Promise.all(jobs)]);
+  const [m, f] = await Promise.all([grid(mid, 256, false), grid(far, site.region.alpine ? 160 : 320, true), Promise.all(jobs)]);
   despike(m.heights, m.n);
   // Around the city every reading counts: with one point every 400 metres a mountain is a pyramid.
   const K = 3, part = 72, start = (v: number, t: number) => clamp(Math.round(((v * 1024 - t) * 256) / K - part / 2), 0, m.n - part), near = { i: start(mercX(origin.lon), tx), j: start(mercY(origin.lat), ty), n: part, k: K, heights: new Float32Array((part * K + 1) ** 2) }, W = part * K + 1;

@@ -91,11 +91,13 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
       }
     });
     world.version++;
-    import('./market/hall').then(({ build }) => {
+    const group: (typeof world.bystanders)[number] = { x: p.x, z: p.z, bodies: [] }; world.bystanders.push(group);
+    // Without a connection, or after a new version has replaced the file, asking again at once would help nobody.
+    const open = () => void import('./market/hall').then(({ build }) => {
       const t = world.tile(p.x,p.z)?.data;
-      if (o.parent?.parent && t) state.tick = build(o, land, sound, {x:t.x-p.x, z:t.z-p.z, step:t.size/t.cells});
-    })
-      .catch((e) => { state.loading = false; console.warn('Market', e); });
+      if (o.parent?.parent && t) state.tick = build(o, land, sound, {x:t.x-p.x, z:t.z-p.z, step:t.size/t.cells}, (show) => { group.show = show; });
+    }).catch((e) => { console.warn('Market', e); setTimeout(() => { if (o.parent?.parent) open(); }, 15000); });
+    open();
   }
   state.tick?.(x, z, time, night);
   return x > -104 && x < 5 && z > -1.5 && z < 6.7;

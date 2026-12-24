@@ -22,7 +22,7 @@ export class Life {
 
   constructor(world: World, private props: Props, private eye: Eye, most = 60, folk = small() ? 160 : 340) {
     // Where leaves turn yellow people wear jackets.
-    const chill = smooth(0, 0.2, world.region.fall) * 0.72;
+    const chill = world.region.snow ? 1 : smooth(0, 0.2, world.region.fall) * 0.72;
     this.streets = new Streets(world); this.transit = new Transit(this.streets, eye); this.walkers = new Walkers(this.streets, props, eye, folk, chill);
     this.cars = new Traffic(this.streets, props, props.fleet, eye, most, this.transit, this.wheels, this.walkers.crowd, this.wake, chill);
     this.group.add(this.walkers.group, this.transit.group, this.wheels.group, this.wake.group);
@@ -43,7 +43,8 @@ export class Life {
     }
     // Whoever rides a bike belongs to the traffic, but is drawn with all the other people.
     const { crowd } = this.walkers; this.eye.look(camera); crowd.begin(); this.wheels.begin(); this.wake.begin();
-    beams.length = 0; beams.push(me.x, me.z, me.yaw, 0.65);
+    // Snow throws back so much light that a weak lamp is enough.
+    beams.length = 0; beams.push(me.x, me.z, me.yaw, shared.snow.value ? -0.42 : -1.6);
     this.cars.update(dt, me, (fn) => this.walkers.crossing(fn)); this.props.fleet.show();
     this.walkers.update(dt, me, this.busy); for (const b of this.streets.world.bystanders) b.show?.(dt, this.walkers, me); this.transit.hired(this.wheels);
     crowd.done(); this.wheels.done(); this.wake.done(); this.wild?.update(dt, me, shared.night.value > 0.5);

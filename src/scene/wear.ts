@@ -4,7 +4,7 @@ import { Body, BONES } from './poses';
 // the graphics card folds away what somebody does not have. So a crowd with hats and bags is still one draw for each person.
 
 /** Each thing has a number, from 3 on in the zones of a body (see tools/people.mjs), and a bit that says who has it. What many have comes first: a drawing stops after the last thing that anybody has. */
-export const KIT = ['collar', 'hood', 'pack', 'beanie', 'cup', 'phone', 'purse', 'cap', 'scarf', 'helmet', 'umbrella', 'guitar'] as const;
+export const KIT = ['collar', 'hood', 'pack', 'beanie', 'cup', 'phone', 'purse', 'cap', 'scarf', 'helmet', 'umbrella', 'guitar', 'apron'] as const;
 export type Item = (typeof KIT)[number];
 export const bit = (k: Item) => 1 << KIT.indexOf(k);
 /** Where a thing gets its colour from: the hat's, the bag's or the jacket's, or one of a few that never change. The shader in people.ts has the same list. */
@@ -134,6 +134,14 @@ export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: r
     for (const [d, a, c] of [[-0.12, 0.19, 0.17], [0.1, 0.145, 0.13]]) w.lump(add(at, x, d), [a, c, 0.048], WOOD, 0.35, fine ? 18 : 8, fine ? 5 : 3, x, y);
     if (fine) { w.lathe(add(add(at, x, 0.05), [0, 0, -1], 0.047), [0, 0, -1], [[0, 0.04], [0.002, 0.04], [0.002, 0.001]], DARK, 14); w.lump(add(at, x, -0.14), [0.012, 0.05, 0.056], DARK, 0.8, 6, 3, x, y); }
     w.lump(add(add(at, x, 0.47), [0, 0, -1], 0.03), [0.26, 0.026, 0.013], DARK, 0.8, 6, 3, x, y); if (fine) w.lump(add(add(at, x, 0.78), [0, 0, -1], 0.022), [0.075, 0.035, 0.01], WOOD, 0.75, 8, 3, x, y);
+  }
+  // For those who sell: a skirt that hangs from the hips, and a bib with straps over the shoulders.
+  const waist = j('Pelvis')[1] + 0.13 * size, belly = neck[2] - Math.min(...[0, 0.06, 0.12, 0.18].map((d) => chest(waist - d, -1, 0, 0.14))), row = (y: number, wide: number, off: number): V[] => Array.from({ length: fine ? 13 : 7 }, (_, i) => { const a = (i / (fine ? 6 : 3) - 1) * wide; return [Math.sin(a) * (0.205 * size + off), y, neck[2] - Math.cos(a) * (belly + off)]; });
+  if (start('apron', 'Pelvis')) w.net([0, 0.2, 0.5, 1].map((t) => row(waist - t * 0.47 * size, 1.35 - 0.1 * t, 0.026 + 0.035 * t)), BAG, (_, i) => 0.92 + 0.08 * Math.cos(i * 2.1), false, true);
+  if (start('apron', 'Spine1')) {
+    const at = (y: number, x: number): V => [x, y, Math.min(...[-0.04, 0, 0.04].map((d) => chest(y + d, -1, x, 0.05))) - 0.026], high = waist + 0.27 * size;
+    w.net([0, 0.3, 0.65, 1].map((t) => Array.from({ length: fine ? 7 : 4 }, (_, i) => at(waist - 0.02 + t * (high - waist), (i / (fine ? 3 : 1.5) - 1) * (0.17 - 0.05 * t) * size))), BAG, 1, false);
+    if (fine) for (const e of [-1, 1]) w.tube([at(high, e * 0.11 * size), at(high + 0.08, e * 0.105 * size), [e * 0.085 * size, neck[1] + 0.002, neck[2] - 0.03], [e * 0.05, neck[1] - 0.005, chest(neck[1] - 0.05, 1) + 0.01]], 0.011, BAG, 5, 0.4);
   }
   return w.out;
 }

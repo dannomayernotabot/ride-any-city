@@ -15,7 +15,7 @@ import { things } from './things.mjs';
 import { trees } from './trees.mjs';
 import { glyphs } from './glyphs.mjs';
 import { bridgesAt } from './bridges.mjs';
-import { Pack } from './pack.mjs';
+import { Pack, indexOfSquares } from './pack.mjs';
 
 const OUT = fileURLToPath(new URL('../../public/seattle/', import.meta.url));
 /** What lies this far beyond a square is looked at too, so that neighbours fit together. */
@@ -86,9 +86,7 @@ if (isMainThread) {
     w.on('error', no);
     next();
   })));
-  // Which squares there are, so that the game never asks for one in vain.
-  const all = fs.readdirSync(OUT).map((f) => /^s-((streets|trees)-\d+-\d+)\.bin$/.exec(f)?.[1]).filter(Boolean).sort();
-  fs.writeFileSync(`${OUT}s-index.json`, JSON.stringify(all));
+  indexOfSquares(OUT);
   const v = Object.values(sizes);
   console.log(`${v.length} squares, ${(v.reduce((a, b) => a + b, 0) / 1e6).toFixed(1)} MB, largest ${(Math.max(...v) / 1000).toFixed(0)} kB, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 } else parentPort.on('message', async (k) => { const t = Date.now(), [tx, ty] = k.split('-').map(Number); parentPort.postMessage({ k, r: await square(workerData.dir, tx, ty, workerData.wood), ms: Date.now() - t }); });

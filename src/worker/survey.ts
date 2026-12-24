@@ -1,3 +1,4 @@
+import type { Entry } from './book';
 import type { Net } from './net';
 import { again, type Answered, pull, type Wanted } from './pull';
 import { TILES } from '../shared/geo';
@@ -47,7 +48,7 @@ const url = (name: string) => new URL(`${import.meta.env.BASE_URL}seattle/s-${na
 /** The list of files saves asking for squares that have none. */
 const INDEX = (): Wanted => ({ url: url('index.json'), ms: 8000 }), listed = (r: Answered) => new Set(r.body ? (JSON.parse(new TextDecoder().decode(r.body)) as string[]) : []);
 /** No square waits for its file longer than for anything else, but on a slow line it may still come later. */
-const FILE = (name: string, tx: number, ty: number): Wanted => ({ url: url(`${name}.bin`), ms: 60000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] });
+const FILE = (name: string, tx: number, ty: number): Wanted => ({ url: url(name + (name.startsWith('book') ? '.json' : '.bin')), ms: 60000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] });
 /** Asks for the trees of the first square together with the map, before there is a worker. */
 export async function askEarly(net: Net, lat: number, lon: number, tx: number, ty: number) {
   if (!inTown(lat, lon)) return;
@@ -56,18 +57,25 @@ export async function askEarly(net: Net, lat: number, lon: number, tx: number, t
 }
 
 export class Survey {
-  private kept = new Map<string, Promise<Sheet | null>>();
+  private kept = new Map<string, Promise<Sheet | Entry[] | null>>();
   private there: Promise<Set<string>>;
+  readonly near: boolean;
   constructor(lat: number, lon: number) {
-    this.there = inTown(lat, lon) ? again(() => pull(INDEX()), 3).then(listed, () => new Set<string>()) : Promise.resolve(new Set());
+    this.near = inTown(lat, lon);
+    this.there = this.near ? again(() => pull(INDEX()), 3).then(listed, () => new Set<string>()) : Promise.resolve(new Set());
   }
   /** Whether there is a file, even if it can't be had right now. */
-  has(kind: 'streets' | 'trees', tx: number, ty: number) { return this.there.then((all) => all.has(`${kind}-${tx}-${ty}`)); }
-  /** The file about the streets or the trees of a square, or null if there is none. */
-  get(kind: 'streets' | 'trees', tx: number, ty: number): Promise<Sheet | null> {
+  has(kind: 'streets' | 'trees' | 'book', tx: number, ty: number) { return this.there.then((all) => all.has(`${kind}-${tx}-${ty}`)); }
+  /** The survey or the fronts of a square, or null if there is no file. */
+  get(kind: 'book', tx: number, ty: number): Promise<Entry[] | null>;
+  get(kind: 'streets' | 'trees', tx: number, ty: number): Promise<Sheet | null>;
+  get(kind: 'streets' | 'trees' | 'book', tx: number, ty: number): Promise<Sheet | Entry[] | null> {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
     if (have) return have;
-    const p = this.there.then((all) => (all.has(name) ? pull(FILE(name, tx, ty)) : null)).then((r) => { if (r && !r.body) throw new Error(`${name}: ${r.status}`); return r?.body ? unpack(r.body) : null; });
+    const p = this.there.then((all) => (all.has(name) ? pull(FILE(name, tx, ty)) : null)).then(async (r): Promise<Sheet | Entry[] | null> => {
+      if (r && !r.body) throw new Error(`${name}: ${r.status}`);
+      return !r?.body ? null : kind === 'book' ? JSON.parse(new TextDecoder().decode(r.body)) as Entry[] : unpack(r.body);
+    });
     p.catch(() => this.kept.delete(name));
     this.kept.set(name, p);
     if (this.kept.size > 40) this.kept.delete(this.kept.keys().next().value!);

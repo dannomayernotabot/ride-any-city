@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { cars } from '../../scene/cars';
-import { Many, Under } from '../../scene/many';
+import { cars, Row, standing } from '../../scene/cars';
+import { Under } from '../../scene/many';
 import { within } from '../../worker/geom';
 import { made, type P3 } from '../kit';
 import { arcade, grid, type Frame, pavement, vans } from '../pikeplace';
@@ -53,12 +53,11 @@ function deliveries(hall: THREE.Object3D, land: Land) {
   const shadow=new Under(vans.length);
   group.add(shadow.mesh);
   const cancel=cars(all=>{
-    const truck=all[5], fleet=new Many(truck.shapes[1].clone(),truck.look,vans.length,false,true,'go',true);
+    const truck=all[5], fleet=new Row(truck.shapes[1].clone(),truck.look,vans.length);
     for (const [i,[x,z]] of vans.entries()) {
       const h=land(x,z)+0.228;
       const pitch=Math.atan2(land(x-2,z)-land(x+2,z),4);
-      const j=fleet.add(x,h,z,-Math.PI/2,pitch);
-      fleet.tint(j,new THREE.Color(i?0x9d4630:0xe8e5d8)); fleet.own!.setXYZ(j,0,0,0);
+      fleet.put(standing(5,new THREE.Color(i?0x9d4630:0xe8e5d8),x,h,z,-Math.PI/2,pitch,0));
       shadow.put(2.47,6.5,0.59,x,h,z,-Math.PI/2,pitch);
     }
     fleet.done();shadow.done();group.add(fleet.mesh);

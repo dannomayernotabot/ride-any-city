@@ -1,0 +1,242 @@
+[
+  {
+    "at": [47.603492, -122.335617], "name": "Colman Building", "address": "811 1st Avenue",
+    "wall": "brick", "color": "#924f40", "trim": "#baab92", "floors": 6,
+    "ground": { "wall": "stone", "color": "#938b79" }, "windows": "punched", "top": "cornice",
+    "source": "https://cbaimage.commercialmls.com/content/upload/photos/pdf/FL/686c3f49767f8b4c28c032a6_colman_building.pdf#page=1", "sure": 0.97
+  },
+  {
+    "at": [47.601547, -122.333150], "name": "Korn Building", "address": "119 Yesler Way",
+    "wall": "brick", "color": "#a85e4e", "trim": "#baa68b", "floors": 3,
+    "ground": { "wall": "brick", "color": "#a36254" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-1752391582", "sure": 0.95
+  },
+  {
+    "at": [47.602844, -122.331938], "name": "Lyon Building", "address": "607 3rd Avenue",
+    "wall": "brick", "color": "#884c40", "trim": "#c5b399", "floors": 6,
+    "ground": { "wall": "brick", "color": "#baa98e" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.seattle.gov/Documents/Departments/Neighborhoods/HistoricPreservation/Landmarks/RelatedDocuments/lyon-building-nomination.pdf#page=9", "sure": 0.96
+  },
+  {
+    "at": [47.603184, -122.332077], "name": "St. Charles Hotel", "address": "619 3rd Avenue",
+    "wall": "brick", "color": "#774b42", "trim": "#d3c9b5", "floors": 6,
+    "ground": { "wall": "terracotta", "color": "#cfc5b3" }, "windows": "punched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1160262245", "sure": 0.95
+  },
+  {
+    "at": [47.601060, -122.334577], "name": "Maynard Building", "address": "119 1st Avenue South",
+    "wall": "brick", "color": "#baa990", "trim": "#aca08d", "floors": 5,
+    "ground": { "wall": "stone", "color": "#9c907b" }, "windows": "arched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105075461", "sure": 0.98
+  },
+  {
+    "at": [47.599793, -122.333187], "name": "Union Trust Building", "address": "119 South Main Street",
+    "wall": "brick", "color": "#b4ad9e", "trim": "#91897a", "floors": 4,
+    "ground": { "wall": "metal", "color": "#4b4941" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1557088567", "sure": 0.96
+  },
+  {
+    "at": [47.599794, -122.333406], "name": "Union Trust Annex", "address": "117 South Main Street",
+    "wall": "brick", "color": "#bfb7a8", "trim": "#9f9788", "floors": 4,
+    "ground": { "wall": "metal", "color": "#49463e" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-192705018", "sure": 0.96
+  },
+  {
+    "at": [47.600581, -122.333786], "name": "City Loan Building", "address": "206 1st Avenue South",
+    "wall": "brick", "color": "#c6c2b7", "trim": "#90473c", "floors": 5,
+    "ground": { "wall": "metal", "color": "#924338" }, "windows": "loft", "top": "parapet",
+    "source": "https://www.seattle.gov/documents/departments/neighborhoods/historicpreservation/historicdistricts/pioneersquare/meetingdocuments/grand_central_block_board_briefing.pdf#page=28", "sure": 0.93
+  },
+  {
+    "at": [47.601602, -122.334472], "name": "Yesler Building", "address": "95 Yesler Way",
+    "wall": "stone", "color": "#887f6e", "trim": "#b3ab9b", "floors": 4,
+    "ground": { "wall": "stone", "color": "#817868" }, "windows": "arched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=634473539", "sure": 0.97
+  },
+  {
+    "at": [47.598949, -122.333793], "name": "Heritage Building", "address": "101 South Jackson Street",
+    "wall": "stone", "color": "#b6a78e", "trim": "#c3b59e", "floors": 5,
+    "ground": { "wall": "stone", "color": "#a89983" }, "windows": "loft", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-976529160", "sure": 0.98
+  },
+  {
+    "at": [47.600462, -122.332497], "name": "200 Occidental", "address": "200 Occidental Avenue South",
+    "wall": "glass", "color": "#687d88", "trim": "#41484a", "floors": 8,
+    "ground": { "wall": "glass", "color": "#48585f" }, "windows": "curtain", "top": "flat",
+    "source": "https://cbaimage.commercialmls.com/content/upload/photos/pdf/FL/689e3cf4969c383075f96cd0_200_occidental_project_package_8_14_25.pdf#page=1", "sure": 0.96
+  },
+  {
+    "at": [47.602011, -122.331733], "name": "Smith Tower", "address": "506 2nd Avenue",
+    "wall": "terracotta", "color": "#ddd9cc", "trim": "#c9c1ad", "floors": 38,
+    "ground": { "wall": "stone", "color": "#a59f93" }, "windows": "punched",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1241706640", "sure": 0.96
+  },
+  {
+    "at": [47.602201, -122.333489], "name": "Pioneer Building", "address": "606 1st Avenue",
+    "wall": "brick", "color": "#a8563e", "trim": "#9b9d96", "floors": 6,
+    "ground": { "wall": "stone", "color": "#ab957c" }, "windows": "bay", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-1119623451", "sure": 0.98
+  },
+  {
+    "at": [47.601977, -122.334523], "name": "Mutual Life Building", "address": "605 1st Avenue",
+    "wall": "brick", "color": "#c3b599", "trim": "#975b4d", "floors": 6,
+    "ground": { "wall": "stone", "color": "#935449" }, "windows": "arched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=522301057", "sure": 0.98
+  },
+  {
+    "at": [47.601470, -122.332477], "name": "Interurban Building", "address": "102 Occidental Avenue South",
+    "wall": "brick", "color": "#a3543e", "trim": "#b56e50", "floors": 6,
+    "ground": { "wall": "stone", "color": "#965943" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105427232", "sure": 0.96
+  },
+  {
+    "at": [47.598416, -122.329863], "name": "King Street Station", "address": "303 South Jackson Street",
+    "wall": "brick", "color": "#914a3b", "trim": "#c4b79e", "floors": 3,
+    "ground": { "wall": "stone", "color": "#a39f95" }, "windows": "punched",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1657836700", "sure": 0.97
+  },
+  {
+    "at": [47.598948, -122.332488], "name": "Washington Shoe Building", "address": "400 Occidental Avenue South",
+    "wall": "brick", "color": "#ac6045", "trim": "#bdab8f", "floors": 6,
+    "ground": { "wall": "stone", "color": "#aa9b83" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=2108681764", "sure": 0.97
+  },
+  {
+    "at": [47.601546, -122.333800], "name": "Olympic Block", "address": "101 Yesler Way",
+    "wall": "concrete", "color": "#bfae9d", "trim": "#8f8073", "floors": 7,
+    "ground": { "wall": "stone", "color": "#817568" }, "windows": "punched", "top": "cornice",
+    "source": "https://www.broderickgroup.com/wp-content/uploads/2024/05/Olympic-Block.pdf#page=1", "sure": 0.93
+  },
+  {
+    "at": [47.601471, -122.330653], "name": "Frye Hotel", "address": "223 Yesler Way",
+    "wall": "brick", "color": "#978876", "trim": "#d1c8b6", "floors": 11,
+    "ground": { "wall": "concrete", "color": "#b8b1a3" }, "windows": "punched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=436338513", "sure": 0.96
+  },
+  {
+    "at": [47.601543, -122.335215], "name": "Pioneer Square Hotel", "address": "77 Yesler Way",
+    "wall": "brick", "color": "#894d42", "trim": "#434d47", "floors": 4,
+    "ground": { "wall": "brick", "color": "#79433a" }, "windows": "punched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-1203521349", "sure": 0.93
+  },
+  {
+    "at": [47.601495, -122.334568], "name": "Gatzert and Schwabacher Building", "address": "105 1st Avenue South",
+    "wall": "brick", "color": "#99533b", "trim": "#ae9074", "floors": 4,
+    "ground": { "wall": "stone", "color": "#9b907d" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1261395710", "sure": 0.96
+  },
+  {
+    "at": [47.601548, -122.333428], "name": "Sanderson Block (Merchants Cafe)", "address": "109 Yesler Way",
+    "wall": "brick", "color": "#945340", "trim": "#c2b59d", "floors": 3,
+    "ground": { "wall": "wood", "color": "#594237" }, "windows": "punched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105417527", "sure": 0.95
+  },
+  {
+    "at": [47.600335, -122.333787], "name": "Grand Central Building", "address": "216 1st Avenue South",
+    "wall": "brick", "color": "#9f5949", "trim": "#a38c77", "floors": 4,
+    "ground": { "wall": "stone", "color": "#837967" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105259869", "sure": 0.96
+  },
+  {
+    "at": [47.599787, -122.333786], "name": "Globe Building", "address": "107 South Main Street",
+    "wall": "brick", "color": "#915244", "trim": "#a59783", "floors": 4,
+    "ground": { "wall": "stone", "color": "#958b79" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1812527310", "sure": 0.95
+  },
+  {
+    "at": [47.599791, -122.332485], "name": "State Building", "address": "300 Occidental Avenue South",
+    "wall": "brick", "color": "#944f40", "trim": "#b09a80", "floors": 4,
+    "ground": { "wall": "metal", "color": "#918e82" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105485232", "sure": 0.96
+  },
+  {
+    "at": [47.599375, -122.331976], "name": "Cadillac Hotel", "address": "319 2nd Avenue South",
+    "wall": "brick", "color": "#ad654b", "trim": "#99513c", "floors": 3,
+    "ground": { "wall": "brick", "color": "#a65b42" }, "windows": "arched", "top": "parapet",
+    "source": "https://historicseattle.org/project/cadillac/", "sure": 0.98
+  },
+  {
+    "at": [47.602556, -122.333821], "name": "Lowman Building", "address": "107 Cherry Street",
+    "wall": "brick", "color": "#bfbbb0", "trim": "#d0cabd", "floors": 10,
+    "windows": "arched", "top": "gable",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-119358042", "sure": 0.97
+  },
+  {
+    "at": [47.601288, -122.334573], "name": "Terry Denny Building", "address": "109 1st Avenue South",
+    "wall": "brick", "color": "#904334", "trim": "#b5a38a", "floors": 5,
+    "ground": { "wall": "stone", "color": "#8b8274" }, "windows": "arched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105081104", "sure": 0.95
+  },
+  {
+    "at": [47.601379, -122.333800], "name": "Lippy Building", "address": "104 1st Avenue South",
+    "wall": "brick", "color": "#bab4a6", "trim": "#53655f", "floors": 4,
+    "ground": { "wall": "stone", "color": "#a79b87" }, "windows": "punched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-1675430088", "sure": 0.97
+  },
+  {
+    "at": [47.601089, -122.333802], "name": "Delmar Building", "address": "108 South Washington Street",
+    "wall": "brick", "color": "#935342", "trim": "#ab9983", "floors": 4,
+    "ground": { "wall": "brick", "color": "#8c4c3b" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1213485036", "sure": 0.95
+  },
+  {
+    "at": [47.600716, -122.334575], "name": "J&M Hotel", "address": "201 1st Avenue South",
+    "wall": "brick", "color": "#914c40", "trim": "#b69b84", "floors": 3,
+    "ground": { "wall": "brick", "color": "#87473d" }, "windows": "arched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105163976", "sure": 0.95
+  },
+  {
+    "at": [47.600708, -122.333786], "name": "Buttnick Building", "address": "202 1st Avenue South",
+    "wall": "brick", "color": "#867064", "trim": "#ae9986", "floors": 3,
+    "ground": { "wall": "brick", "color": "#534b47" }, "windows": "loft", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1108593418", "sure": 0.92
+  },
+  {
+    "at": [47.600218, -122.334579], "name": "New England Hotel", "address": "219 1st Avenue South",
+    "wall": "brick", "color": "#955340", "trim": "#aa9279", "floors": 3,
+    "ground": { "wall": "brick", "color": "#8f4d3b" }, "windows": "punched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105229645", "sure": 0.95
+  },
+  {
+    "at": [47.599020, -122.334618], "name": "Schwabacher Hardware Building", "address": "401 1st Avenue South",
+    "wall": "brick", "color": "#80564d", "trim": "#ac9983", "floors": 5,
+    "ground": { "wall": "brick", "color": "#73473e" }, "windows": "punched", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-240291524", "sure": 0.96
+  },
+  {
+    "at": [47.598947, -122.331977], "name": "Northcoast Building", "address": "171 South Jackson Street",
+    "wall": "brick", "color": "#927260", "trim": "#af9d83", "floors": 4,
+    "ground": { "wall": "stone", "color": "#9d8d78" }, "windows": "loft", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105496741", "sure": 0.95
+  },
+  {
+    "at": [47.599546, -122.333288], "name": "Waltham Block", "address": "311 1/2 Occidental Avenue South",
+    "wall": "brick", "color": "#a66350", "trim": "#bbac93", "floors": 3,
+    "ground": { "wall": "stone", "color": "#b1a48f" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-824966132", "sure": 0.97
+  },
+  {
+    "at": [47.600215, -122.331079], "name": "Corgiat Building", "address": "222 South Main Street",
+    "wall": "brick", "color": "#b69b81", "trim": "#a89680", "floors": 3,
+    "ground": { "wall": "wood", "color": "#47453d" }, "windows": "punched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1105995953", "sure": 0.95
+  },
+  {
+    "at": [47.599458, -122.333793], "name": "Seattle Quilt Building", "address": "316 1st Avenue South",
+    "wall": "brick", "color": "#a2513c", "trim": "#b5785c", "floors": 6,
+    "ground": { "wall": "stone", "color": "#938b80" }, "windows": "loft", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=1493188364", "sure": 0.96
+  },
+  {
+    "at": [47.598518, -122.334610], "name": "Hambach Building", "address": "419 1st Avenue South",
+    "wall": "brick", "color": "#bcae96", "trim": "#8e8372", "floors": 7,
+    "ground": { "wall": "brick", "color": "#af9f87" }, "windows": "loft", "top": "cornice",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-2006758139", "sure": 0.94
+  },
+  {
+    "at": [47.599581, -122.333802], "name": "Nord Hotel", "address": "314 1st Avenue South",
+    "wall": "brick", "color": "#924e3e", "trim": "#746c5e", "floors": 3,
+    "ground": { "wall": "brick", "color": "#864839" }, "windows": "arched", "top": "parapet",
+    "source": "https://web.seattle.gov/DPD/HistoricalSite/QueryResult.aspx?ID=-1406079572", "sure": 0.95
+  }
+]

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { latOf, lonOf, TILES } from '../src/shared/geo';
+import { readBook } from '../src/worker/book';
 import { regionFor } from '../src/shared/region';
 import { BANDS, DECKS, GLASS, HOME, MODERN, readHouses, SHED } from '../src/worker/buildings';
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
@@ -41,6 +43,12 @@ describe('what a building is', () => {
   it('hides the outline of a building that has parts, and what lies under ground', () => {
     const out = fromOverture({ layers: { building: layer([{ id: 'a', class: 'office', height: 90 }, { id: 'b', height: 5, is_underground: true }]), building_part: layer([{ building_id: 'a', height: 90, min_height: 20 }, { building_id: 'a', num_floors: 6 }]) } } as never, 4096);
     expect(out.map((o) => [o.hidden, o.use, o.lo, o.hi, o.floors])).toEqual([[true, 'office', 0, 90, 0], [false, 'office', 20, 90, 0], [false, 'office', 0, 0, 6]]);
+  });
+  it('shares a front across parts but not across a courtyard or a gap over six metres', () => {
+    const outline = raw(0, 0, 60, { hidden: true, rings: [box(0, 0, 60), box(20, 20, 20)] }), left = raw(0, 0, 18), right = raw(42, 0, 18), shed = raw(25, 25, 10), next = raw(100, 0, 10);
+    const at = (x: number, z: number): [number, number] => [latOf(z / 1024 / TILES), lonOf(x / 1024 / TILES)];
+    readBook([left, right, shed, next, outline], [{ at: at(10, 10), wall: 'brick' }, { at: at(29, 29), wall: 'wood' }, { at: at(94, 5), wall: 'glass' }, { at: at(117, 5), wall: 'metal' }], 0, 0, 1024);
+    expect([left, right, shed, next].map((b) => b.book?.front?.wall)).toEqual(['brick', 'brick', 'wood', 'glass']);
   });
   it('makes unknown houses about as high as those around them', () => {
     const tall = [0, 1, 2, 3, 4, 5].map((i) => raw(i * 20, 0, 15, { hi: 36 })), lost = raw(40, 25, 15), far = raw(900, 900, 15);

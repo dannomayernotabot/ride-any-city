@@ -1,0 +1,291 @@
+[
+  {
+    "at": [47.623536, -122.357107],
+    "name": "SIFF Cinema Uptown",
+    "address": "511 Queen Anne Avenue North",
+    "signs": [
+      { "text": "siff cinema UPTOWN", "shape": "marquee", "board": "#238ca8", "ink": "#e9f4ff", "light": "neon", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:SIFF_Uptown_Cinema_marque%E2%80%94Escape_to_the_Reel_World.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.6241, -122.35651],
+    "name": "Mecca Cafe & Bar",
+    "address": "526 Queen Anne Avenue North",
+    "signs": [
+      { "text": "CAFE MECCA BAR", "shape": "blade", "board": "#292529", "ink": "#ff695e", "light": "neon", "street": "Queen Anne Avenue North" },
+      { "text": "SALOON", "shape": "window", "ink": "#ed584f", "light": "neon", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_366.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.632555, -122.356661],
+    "name": "5 Spot",
+    "address": "1502 Queen Anne Avenue North",
+    "signs": [
+      { "text": "5 SPOT", "shape": "figure", "thing": "coffee pot pouring a stream of coffee into a cup and saucer", "board": "#a86c58", "ink": "#fff1d7", "light": "neon", "street": "Queen Anne Avenue North" },
+      { "text": "REGIONAL AMERICAN FOOD", "shape": "window", "ink": "#803e2c", "street": "Galer Street" }
+    ],
+    "source": "https://5spotseattle.com/story",
+    "sure": 0.99
+  },
+  {
+    "at": [47.623467, -122.356393],
+    "name": "Dick's Drive-In",
+    "address": "500 Queen Anne Avenue North",
+    "signs": [
+      { "text": "Dick's", "shape": "letters", "ink": "#f43a29", "light": "neon", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://ddir.com/locations/queen-anne/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.624431, -122.358285],
+    "name": "Ozzie's Bar",
+    "address": "105 West Mercer Street",
+    "signs": [
+      { "text": "Ozzie's DINER", "shape": "blade", "board": "#29252a", "ink": "#ff5232", "light": "neon", "street": "West Mercer Street" },
+      { "text": "RESTAURANT & BAR", "shape": "letters", "ink": "#ff632d", "light": "neon", "street": "1st Avenue West" }
+    ],
+    "source": "https://www.flickr.com/photos/ffwoodycooks/50827714751/",
+    "sure": 0.91
+  },
+  {
+    "at": [47.632158, -122.359485],
+    "name": "Hobb's Hilltop Auto",
+    "address": "205 West Galer Street",
+    "signs": [
+      { "text": "HOBBS HILLTOP AUTO", "shape": "roof", "ink": "#de5162", "street": "West Galer Street" }
+    ],
+    "source": "https://www.qahistory.org/articles/where-did-all-the-service-stations-go",
+    "sure": 0.98
+  },
+  {
+    "at": [47.625029, -122.356429],
+    "name": "MarQueen Hotel",
+    "address": "600 Queen Anne Avenue North",
+    "signs": [
+      { "text": "MARQUEEN HOTEL", "shape": "awning", "board": "#1e1b1c", "ink": "#dfbe88", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://www.marqueen.com/",
+    "sure": 0.97
+  },
+  {
+    "at": [47.638806, -122.356654],
+    "name": "Queen Anne Dispatch",
+    "address": "2212 Queen Anne Avenue North",
+    "signs": [
+      { "text": "QUEEN ANNE Mail UPS DISPATCH Boutique", "shape": "blade", "board": "#1d4882", "ink": "#d5e9e9", "light": "neon", "street": "Queen Anne Avenue North" },
+      { "text": "GIFTS BOUTIQUE SHOES", "shape": "letters", "ink": "#8f5049", "light": "spots", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://www.queenannedispatch.com/about",
+    "sure": 0.97
+  },
+  {
+    "at": [47.624769, -122.355058],
+    "name": "Metropolitan Market",
+    "address": "100 Mercer Street",
+    "signs": [
+      { "text": "metropolitanmarket", "shape": "band", "board": "#292425", "ink": "#f6f2eb", "street": "Mercer Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_126.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.638214, -122.356614],
+    "name": "Café Hagen",
+    "address": "2128 Queen Anne Avenue North",
+    "signs": [
+      { "text": "CAFE HAGEN", "shape": "letters", "ink": "#faf7ed", "light": "spots", "street": "Queen Anne Avenue North" },
+      { "text": "CAFE HAGEN", "shape": "letters", "ink": "#faf7ed", "light": "spots", "street": "Boston Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_333.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.634985, -122.357374],
+    "name": "Moonrise Bakery",
+    "address": "1805 Queen Anne Avenue North",
+    "signs": [
+      { "text": "MOONRISE BAKERY", "shape": "pole", "board": "#c84243", "ink": "#fff6e8", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_336.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.635134, -122.357421],
+    "name": "Queen Anne Book Company",
+    "address": "1811 Queen Anne Avenue North",
+    "signs": [
+      { "text": "Queen Anne Book Company", "shape": "pole", "board": "#f3efdf", "ink": "#344022", "street": "Queen Anne Avenue North" },
+      { "text": "Queen Anne Book Company", "shape": "band", "board": "#f3efdf", "ink": "#344022", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/Category:Queen_Anne_Book_Company",
+    "sure": 0.97
+  },
+  {
+    "at": [47.638079, -122.357259],
+    "name": "Hilltop Ale House",
+    "address": "2129 Queen Anne Avenue North",
+    "signs": [
+      { "text": "Hilltop ALE HOUSE", "shape": "band", "board": "#191938", "ink": "#ffcd66", "light": "spots", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://www.hilltopalehouse.com/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.639284, -122.357195],
+    "name": "Queen Càphê",
+    "address": "2231 Queen Anne Avenue North",
+    "signs": [
+      { "text": "Queen Càphê", "shape": "letters", "ink": "#ecd22e", "street": "Queen Anne Avenue North" },
+      { "text": "PHỞ", "shape": "window", "ink": "#ffda24", "light": "lit", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_330.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.623782, -122.356969],
+    "name": "Blue Water Taco Grill",
+    "address": "515 Queen Anne Avenue North",
+    "signs": [
+      { "text": "BLUE WATER TACO GRILL", "shape": "hanging", "board": "#038eae", "ink": "#262739", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_368.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.624162, -122.35651],
+    "name": "Athina Grill",
+    "address": "528 Queen Anne Avenue North",
+    "signs": [
+      { "text": "ATHINA GRILL", "shape": "marquee", "board": "#f3f2eb", "ink": "#234a89", "street": "Queen Anne Avenue North" },
+      { "text": "ATHINA GRILL", "shape": "hanging", "board": "#f2eee3", "ink": "#344366", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_365.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.624363, -122.356499],
+    "name": "Queens Smoke Shop",
+    "address": "534 Queen Anne Avenue North",
+    "signs": [
+      { "text": "QUEENS SMOKE SHOP", "shape": "band", "board": "#edcd41", "ink": "#271f21", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_364.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.625302, -122.356508],
+    "name": "Caffe Ladro – Lower Queen Anne",
+    "address": "600 Queen Anne Avenue North",
+    "signs": [
+      { "text": "ESPRESSO Caffè Ladro BAKERY", "shape": "awning", "board": "#302f33", "ink": "#ffcc43", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://caffeladro.com/pages/locations-1",
+    "sure": 0.95
+  },
+  {
+    "at": [47.624763, -122.356253],
+    "name": "Sal Y Limón",
+    "address": "10 Mercer Street",
+    "signs": [
+      { "text": "Sal Y Limón Bar Restaurant", "shape": "blade", "board": "#1d201b", "ink": "#c8db51", "street": "Mercer Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_125.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.624748, -122.35614],
+    "name": "Racha Thai",
+    "address": "12 Mercer Street",
+    "signs": [
+      { "text": "RACHA THAI CUISINE", "shape": "awning", "board": "#242226", "ink": "#ede9dd", "street": "Mercer Street" },
+      { "text": "RACHA", "shape": "hanging", "board": "#3d2229", "ink": "#fff2dc", "street": "Mercer Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_122.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.624758, -122.356103],
+    "name": "Henry's Gymnasium",
+    "address": "14 Mercer Street",
+    "signs": [
+      { "text": "Henry's GYMNASIUM", "shape": "blade", "board": "#201f20", "ink": "#f4f0e9", "street": "Mercer Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_125.jpg",
+    "sure": 0.92
+  },
+  {
+    "at": [47.625609, -122.355608],
+    "name": "The UPS Store",
+    "address": "24 Roy Street",
+    "signs": [
+      { "text": "The UPS Store", "shape": "letters", "ink": "#f4f3f0", "street": "Roy Street" }
+    ],
+    "source": "https://a.mktgcdn.com/p/AoS6EquN492I32OT6xoP97FzxxVMazJcJY4F9Id7BVI/2292x1719.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.625864, -122.357142],
+    "name": "Shiki",
+    "address": "4 West Roy Street",
+    "signs": [
+      { "text": "Shiki Japanese Restaurant", "shape": "hanging", "board": "#eee7d4", "ink": "#2d2527", "street": "West Roy Street" }
+    ],
+    "source": "https://recordbuilds.com/seattle-record-stores/",
+    "sure": 0.93
+  },
+  {
+    "at": [47.634895, -122.357263],
+    "name": "Stuhlberg's",
+    "address": "1801 Queen Anne Avenue North",
+    "signs": [
+      { "text": "STUHLBERGS", "shape": "band", "board": "#252423", "ink": "#c9ae84", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://blog.lafco.com/stuhlbergs/",
+    "sure": 0.96
+  },
+  {
+    "at": [47.635211, -122.357336],
+    "name": "Queen Anne Coffee Co.",
+    "address": "1811 Queen Anne Avenue North",
+    "signs": [
+      { "text": "queen anne coffee co.", "shape": "band", "board": "#989d9e", "ink": "#f5f5f0", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_337.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.638683, -122.357198],
+    "name": "Caffe Ladro – Upper Queen Anne",
+    "address": "2205 Queen Anne Avenue North",
+    "signs": [
+      { "text": "ESPRESSO BAR Caffè Ladro BAKERY", "shape": "band", "board": "#292526", "ink": "#f4c744", "street": "Queen Anne Avenue North" }
+    ],
+    "source": "https://caffeladro.com/pages/locations-1",
+    "sure": 0.98
+  },
+  {
+    "at": [47.636376, -122.35792],
+    "name": "Queen Anne Aquatic Center",
+    "address": "1920 1st Avenue West",
+    "signs": [
+      { "text": "Queen Anne Aquatic Center", "shape": "awning", "board": "#3977af", "ink": "#f2f3ee", "street": "1st Avenue West" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_362.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.626532, -122.35957],
+    "name": "Olympic Arms",
+    "address": "201 West Olympic Place",
+    "signs": [
+      { "text": "OLYMPIC ARMS", "shape": "awning", "board": "#284c3e", "ink": "#f0efdb", "street": "West Olympic Place" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle,_September_7,_2024_-_157.jpg",
+    "sure": 0.94
+  }
+]
