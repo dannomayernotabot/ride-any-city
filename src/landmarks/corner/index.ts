@@ -47,7 +47,7 @@ function scene(name: string, lat: number, lon: number, look: number, load: () =>
             folk: (show) => { group.show = show; }, at: () => ({ x: p.x, y: p.y, z: p.z, turn: a }),
             far: (u, v) => ({ x: p.x + c * u - s * v, y: p.y, z: p.z + s * u + c * v }),
             near: (i, j) => ({ x: (i - p.x) * c + (j - p.z) * s, z: (j - p.z) * c - (i - p.x) * s }) });
-        }).catch((e) => { state.loading = false; console.warn(name, e); });
+        }).catch((e) => { console.warn(name, e); setTimeout(() => { state.loading = false; }, 15000); });
       }
       if (state.work) {
         const start = performance.now();
