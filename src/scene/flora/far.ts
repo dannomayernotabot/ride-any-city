@@ -65,8 +65,11 @@ export class Far {
   prepare(r: THREE.WebGLRenderer, g: THREE.BufferGeometry) {
     const was = r.getRenderTarget(), cam = new THREE.Camera();
     r.setRenderTarget(this.big);
-    r.compile(new THREE.Mesh(g, this.shot), cam); r.compile(new THREE.Mesh(SHEET, this.copy.material as THREE.Material), cam);
+    const shot = r.compileAsync(new THREE.Mesh(g, this.shot), cam);
+    r.setRenderTarget(this.all);
+    const copy = r.compileAsync(new THREE.Mesh(SHEET, this.copy.material as THREE.Material), cam);
     r.setRenderTarget(was);
+    return Promise.all([shot, copy]);
   }
 
   /** Takes the pictures of one plant. g: its fullest shape. */

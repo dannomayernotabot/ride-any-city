@@ -204,7 +204,11 @@ export class Flora {
   }
   /** Takes the pictures of all plants, one plant each time, and has the graphics card get everything ready before it is shown. */
   private prepare(r: THREE.WebGLRenderer, camera: THREE.Camera, s: Stock) {
-    if (s.taken < 0) { s.far.prepare(r, s.shapes[0][0]); s.taken = 0; return; }
+    // The first tree may have to wait several frames for both shaders.
+    if (s.taken < 0) {
+      s.warm ??= s.far.prepare(r, s.shapes[0][0]).catch(() => {}).then(() => { s.taken = 0; s.warm = undefined; });
+      return;
+    }
     if (s.taken < NAMES.length) { s.far.take(r, s.taken, s.shapes[s.taken][0]); s.taken++; return; }
     if (s.warm) return;
     s.far.done();
