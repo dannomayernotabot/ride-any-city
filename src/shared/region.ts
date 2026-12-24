@@ -21,6 +21,8 @@ export interface Region {
   /** Share of fronts with balconies. */ balconies: number;
   /** Share of small houses with a porch. */ porch: number;
   /** Water tanks on the roofs and iron fire escapes, as in New York. */ tanks: boolean;
+  /** Streets of setts or bricks: all where the houses stand closer to the middle of the street than the first number of metres, of the quiet ones up to the second number the given share; and their colour. */
+  setts?: [number, number, number, number];
 }
 
 const list = (s: string) => s.split(' ');
@@ -30,6 +32,14 @@ const NORTH = list('gb ie nl be de dk se no fi is pl cz sk at ch lu ee lv lt hu 
 const ASIA = list('jp kr cn tw hk mo sg my th vn id ph mm kh la');
 const YELLOW = list('us ca mx br ar cl co pe ec ve uy py bo cr pa gt hn sv ni do pr vi gu');
 const MILES = list('us gb lr mm pr vi gu as mp bs bz ag dm gd kn ky lc vc vg ms tc ai fk sh im je gg');
+
+const GRANITE = 0x7a7772, BASALT = 0x5d5c5f;
+const SETTS: Record<string, Region['setts']> = {
+  it: [6.5, 0, 0, BASALT], pt: [7, 10, 0.7, 0x827d74], es: [4.5, 0, 0, 0x8d877c], fr: [4.6, 0, 0, GRANITE], be: [6.5, 11, 0.5, 0x72706d], nl: [7, 40, 0.88, 0x86604f], lu: [5.5, 0, 0, GRANITE],
+  de: [6, 13, 0.35, GRANITE], at: [5.2, 0, 0, GRANITE], ch: [5, 0, 0, GRANITE], cz: [8, 12, 0.6, GRANITE], sk: [6.5, 9, 0.4, GRANITE], pl: [6.5, 12, 0.35, GRANITE], hu: [5.5, 0, 0, GRANITE], dk: [5.5, 9, 0.25, 0x7f7a76], se: [5.5, 0, 0, 0x7f7a76], fi: [6, 12, 0.35, 0x7f7672],
+  no: [5, 0, 0, GRANITE], ee: [6.5, 0, 0, GRANITE], lv: [7, 11, 0.4, GRANITE], lt: [6.5, 0, 0, GRANITE], si: [5, 0, 0, GRANITE], hr: [5, 0, 0, 0x9a958a], ba: [5, 0, 0, GRANITE], me: [4.5, 0, 0, 0x9a958a], mk: [5, 0, 0, GRANITE], rs: [5, 0, 0, GRANITE], ro: [5.5, 0, 0, GRANITE], bg: [5.5, 8, 0.4, GRANITE],
+  gr: [4.2, 0, 0, 0x8f8a80], mt: [4.2, 0, 0, 0x9a958a], ua: [6, 11, 0.3, BASALT], tr: [5, 8, 0.4, 0x74716e], gb: [3.4, 0, 0, 0x62605f], ie: [3.4, 0, 0, 0x62605f], je: [3.4, 0, 0, GRANITE],
+};
 
 const BRICKS = [0x8d4a38, 0x9c5843, 0x7d4636, 0xa46a50, 0x85503f, 0xb08a6c, 0x6e4438];
 const LOOK = {
@@ -70,6 +80,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     porch: american ? 0.65 : cc === 'au' || cc === 'nz' ? 0.5 : 0,
     balconies: cc === 'fr' ? 0.85 : look === LOOK.med ? 0.6 : look === LOOK.warm ? 0.4 : look === LOOK.asia ? 0.3 : look === LOOK.north ? 0.12 : 0,
     tanks: york, rows: york ? 0.82 : east ? 0.5 : look === LOOK.north ? 0.25 : 0.04,
+    setts: SETTS[cc],
     snowline: a < 25 ? 5000 : a < 48 ? 5000 - (a - 25) * 144 : Math.max(400, 1690 - (a - 48) * 80),
     ...characterOf(lat, lon),
   };

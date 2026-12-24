@@ -3,7 +3,7 @@ import type { Region } from './region';
 // What makes a city look like itself and no map says: the brick of Bogotá, the limestone of Jerusalem, the stucco of Phoenix.
 // Written from general knowledge. The lists for whole countries in region.ts apply wherever nothing is said here.
 
-type Look = Partial<Pick<Region, 'walls' | 'bricks' | 'roofs' | 'brick' | 'glass' | 'modern' | 'piers' | 'rows' | 'homes' | 'hip' | 'attic' | 'porch' | 'balconies' | 'gable' | 'fall' | 'palm' | 'conifer'>>;
+type Look = Partial<Pick<Region, 'walls' | 'bricks' | 'roofs' | 'brick' | 'glass' | 'modern' | 'piers' | 'rows' | 'homes' | 'hip' | 'attic' | 'porch' | 'balconies' | 'gable' | 'fall' | 'palm' | 'conifer' | 'setts'>>;
 
 // Shares of the small houses with boards, with shingles, with brick; the rest is plastered.
 const WOOD: Look['homes'] = [0.72, 0.16, 0.08], BRICKY: Look['homes'] = [0.3, 0.05, 0.6], STUCCO: Look['homes'] = [0.08, 0, 0.06], PLASTER: Look['homes'] = [0, 0, 0.03];
@@ -60,7 +60,7 @@ const AT: [number, number, number, Look][] = [
   [-34.61, -58.42, 0.4, { walls: [...LIMESTONE, ...WHITE], brick: 0.15, glass: 0.25, modern: 0.3, homes: PLASTER, gable: 0.1, balconies: 0.85, attic: 0.12, palm: 0.05, fall: 0.15 }], // Buenos Aires
   // Britain and Ireland
   [51.51, -0.12, 0.45, { brick: 0.68, bricks: STOCK, walls: [...WHITE, ...LIMESTONE], roofs: SLATE, glass: 0.62, piers: 0.3, modern: 0.25, homes: [0, 0, 0.75], rows: 0.95, attic: 0.35, porch: 0.1 }], // London
-  [55.9, -3.7, 0.75, { brick: 0.04, walls: [0xb29c78, 0xa08c6c, 0x8d7b62, 0xbfa884, 0x9b6a54], roofs: SLATE, glass: 0.3, homes: [0, 0, 0.05], rows: 0.1, attic: 0.6 }], // Edinburgh and Glasgow
+  [55.9, -3.7, 0.75, { brick: 0.04, walls: [0xb29c78, 0xa08c6c, 0x8d7b62, 0xbfa884, 0x9b6a54], roofs: SLATE, glass: 0.3, homes: [0, 0, 0.05], rows: 0.1, attic: 0.6, setts: [5, 14, 0.5, 0x6f6b67] }], // Edinburgh and Glasgow
   [53.45, -2.4, 0.9, { brick: 0.88, bricks: [0x8f3f2e, 0x9a4836, 0x7c382c, 0xa55842], roofs: SLATE, glass: 0.45, homes: [0, 0, 0.92], rows: 0.95, attic: 0.25 }], // Manchester and Liverpool
   [51.42, -2.45, 0.3, { brick: 0.1, walls: [0xd9c08c, 0xcfb47e, 0xe2cc9c], roofs: SLATE, homes: [0, 0, 0.2], rows: 0.15, attic: 0.45 }], // Bath and Bristol
   [51.75, -1.26, 0.15, { brick: 0.3, walls: [0xd6bd88, 0xcbb07a, 0xdec89a], roofs: SLATE, homes: [0, 0, 0.6], attic: 0.4 }], // Oxford

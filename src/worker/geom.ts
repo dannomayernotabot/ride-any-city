@@ -13,7 +13,7 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
 }
 
 /** What a surface is made of. The number travels in the fourth colour byte and the shader draws from it. */
-export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11, STONE = 12;
+export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11, STONE = 12, /** Setts in rows, on roadways. */ SETTS = 13, /** Smaller ones in arcs, on squares. */ ARCS = 14, /** One rail in the street. */ TRACK = 15;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));
@@ -171,17 +171,17 @@ export const ROAD = 1, HOUSE = 2, WATER = 4, WOOD = 8, LAWN = 16, YARD = 32, BLO
 /** What stands where, one byte for each spot of about 0.8 m: keeps trees off the streets and streets off the houses. */
 export class Mask {
   static readonly N = 2048;
-  readonly a = new Uint8Array(Mask.N * Mask.N);
+  readonly a: Uint8Array;
   readonly k: number;
-  constructor(size: number) { this.k = Mask.N / size; }
+  constructor(size: number, readonly n = Mask.N) { this.k = n / size; this.a = new Uint8Array(n * n); }
 
   at(x: number, z: number): number {
     const i = Math.floor(x * this.k), j = Math.floor(z * this.k);
-    return i < 0 || j < 0 || i >= Mask.N || j >= Mask.N ? 0 : this.a[j * Mask.N + i];
+    return i < 0 || j < 0 || i >= this.n || j >= this.n ? 0 : this.a[j * this.n + i];
   }
   /** Sets a mark on everything inside, or with `off` takes it away. */
   fill(rings: number[][], bit: number, off = false) {
-    const N = Mask.N, k = this.k, xs: number[] = [];
+    const N = this.n, k = this.k, xs: number[] = [];
     let z0 = Infinity, z1 = -Infinity;
     for (const r of rings) for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }
     for (let j = Math.max(0, Math.floor(z0 * k)); j <= Math.min(N - 1, Math.floor(z1 * k)); j++) {
@@ -197,9 +197,10 @@ export class Mask {
     }
   }
   disc(x: number, z: number, r: number, bit: number) {
-    const N = Mask.N, k = this.k, cx = x * k, cz = z * k, q = r * k;
-    for (let j = Math.max(0, Math.floor(cz - q)); j <= Math.min(N - 1, cz + q); j++)
-      for (let i = Math.max(0, Math.floor(cx - q)); i <= Math.min(N - 1, cx + q); i++)
-        if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2 <= q * q) this.a[j * N + i] |= bit;
+    const N = this.n, k = this.k, cx = x * k, cz = z * k, q = r * k;
+    for (let j = Math.max(0, Math.floor(cz - q)); j <= Math.min(N - 1, cz + q); j++) {
+      const w = Math.sqrt(q * q - (j + 0.5 - cz) ** 2), end = Math.min(N - 1, cx + w - 0.5);
+      for (let i = Math.max(0, Math.ceil(cx - w - 0.5)); i <= end; i++) this.a[j * N + i] |= bit;
+    }
   }
 }

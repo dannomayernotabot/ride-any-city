@@ -17,6 +17,8 @@ export const world = {
   low: { value: new THREE.Color() },
   /** 1 where pavements are laid with slabs and roofs with tiles, 0 for poured concrete and shingles. */
   old: { value: 0 },
+  /** The colour of the setts on old squares. */
+  stone: { value: new THREE.Color() },
   /** How many fallen leaves lie around, 0 to 1. */
   fall: { value: 0 },
 };
@@ -75,7 +77,7 @@ vec3 street_(vec3 r) {
 }
 `;
 
-const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, uFall: world.fall, ...mats, ...cover });
+const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
 
 export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, string], fragment: [string, string, string], last = (s: string) => s, own: Record<string, THREE.IUniform> = {}) {
   m.onBeforeCompile = (s) => {
@@ -107,11 +109,28 @@ vec4 fallen(vec2 at, float more) {
   return o;
 }`;
 const PLOT = /* glsl */ `
-/** How surely the ground is paved here and how light it is, from the aerial photo. x is -1 where there is none. */
-vec2 photo_(vec2 at, float layer, vec2 dx, vec2 dy) {
-  if (layer < .5) return vec2(-1.);
-  int i = int(layer - .5); vec2 u = (at - uPlot[i].xy) * uPlot[i].z; if (any(lessThan(u, vec2(-1e-3))) || any(greaterThan(u, vec2(1.001)))) return vec2(-1.);
-  return textureGrad(uPlots, vec3(u, float(i)), dx * uPlot[i].z, dy * uPlot[i].z).rg;
+/** How surely the ground is paved here and how light it is, from the aerial photo. x is -1 where nothing is known. z is above 0 where there is no photo: then x is a guess, and y says whether the quarter is an old one. */
+vec3 photo_(vec2 at, float layer, vec2 dx, vec2 dy) {
+  if (layer < .5) return vec3(-1.);
+  int i = int(layer - .5); vec2 u = (at - uPlot[i].xy) * uPlot[i].z; if (any(lessThan(u, vec2(-1e-3))) || any(greaterThan(u, vec2(1.001)))) return vec3(-1.);
+  return vec3(textureGrad(uPlots, vec3(u, float(i)), dx * uPlot[i].z, dy * uPlot[i].z).rg, uPlot[i].w);
+}`;
+const STONES = /* glsl */ `
+/** Stones laid in rows: how light the place is (x) and which way it leans (yz). one: length and width of a stone. dx and dy: how far p moves to the next pixel.
+ * Joints this fine would flicker, so every pixel takes four looks along its longer side, and what is smaller than that turns into the mean. */
+vec3 rows_(vec2 p, vec2 one, float bond, vec2 dx, vec2 dy) {
+  vec2 far_ = dot(dx, dx) > dot(dy, dy) ? dx : dy, thin = dot(dx, dx) > dot(dy, dy) ? dy : dx, wide = (abs(far_) * .3 + abs(thin)) / one, seen = 1. - smoothstep(vec2(.22), vec2(.75), wide); vec3 sum = vec3(0.);
+  for (int k = 0; k < 4; k++) {
+    vec2 q = (p + far_ * (float(k) - 1.5) * .25) / one; float row = floor(q.y); q.x += row * bond + .3 * h21(vec2(row, 3.)); vec2 i = floor(q), f = fract(q) - .5, e = (.5 - abs(f)) * one, gap = 1. - smoothstep(vec2(.003), vec2(.011) + wide * one * .6, e);
+    sum += vec3((1. - .62 * max(gap.x * seen.x, gap.y * seen.y)) * (1. + (h21(i + 11.) - .5) * .44 * min(seen.x, seen.y)), sign(f) * smoothstep(vec2(.22), vec2(.5), abs(f)) * seen);
+  }
+  sum *= .25; sum.x *= 1. - .16 * (1. - min(seen.x, seen.y)); return sum;
+}
+/** Setts across the street, or in arcs as on old squares; and bricks where the colour is that of bricks. */
+vec3 setts_(vec2 p, bool arcs, vec3 c, vec2 dx, vec2 dy) {
+  if (c.r > c.g * 1.5) return rows_(p.yx, vec2(.21, .1), .5, dx.yx, dy.yx);
+  if (!arcs) return rows_(p.yx, vec2(.19, .145), .5, dx.yx, dy.yx);
+  float x = (fract(p.x / 1.36) - .5) * 1.36, up = .9 * (1. - sqrt(max(.05, 1. - x * x))); return rows_(vec2(x + floor(p.x / 1.36) * 7.7, p.y - up * 1.25), vec2(.1), .5, dx, dy);
 }`;
 const SURFACE = /* glsl */ `
   float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.);
@@ -119,7 +138,13 @@ const SURFACE = /* glsl */ `
   vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(normalize(vNormal * mat3(viewMatrix)).y), .5);
   vec2 pp = fwidth(vGrid), atX = dFdx(at), atY = dFdy(at); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
-  if (kind > 11.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
+  if (kind > 14.5) { // a rail in the street: worn steel with a groove beside it, sealed with tar. Far away the three are one dark line
+    float o = abs(vGrid.y) - .72, near_ = 1. - smoothstep(.012, .05, pp.y), e = .004 + pp.y * .5, steel = 1. - smoothstep(.026 - e, .026 + e, abs(o)), groove = smoothstep(-.062 - e, -.062 + e, o) * (1. - step(-.024, o));
+    c = mix(vec3(.075), mix(mix(vec3(.05, .05, .049), vec3(.008), groove), vec3(.3, .3, .31) * (.8 + .4 * vnoise(vec2(vGrid.x * .7, 2.))), steel), near_); sMetal = .85 * steel * near_; sRough = mix(.85, mix(.36, .24, uWet), steel * near_);
+  } else if (kind > 12.5) { // setts and bricks
+    vec3 t = setts_(kind > 13.5 ? at : vGrid, kind > 13.5, c, kind > 13.5 ? atX : dFdx(vGrid), kind > 13.5 ? atY : dFdy(vGrid)); if (close_) s = skinFree(3, at, 1.7);
+    c *= mix(vec3(1.), s.rel, .55) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)); slope = t.yz * .55 + s.n * .4; sRough = mix(.8 - .16 * smoothstep(.9, 1.15, t.x), .3, uWet); c *= mix(1., .55, uWet);
+  } else if (kind > 11.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
     vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
     if (uOld > .5) { float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1); vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46); c *= .8 + .34 * h21(vec2(one, row)); c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y))); }
     else c *= 1. - .3 * fine * (1. - smoothstep(.01, .03, (.5 - abs(fract(b.x / 6.) - .5)) * 6.));
@@ -152,8 +177,22 @@ const SURFACE = /* glsl */ `
       float gum = smoothstep(.86, .9, vnoise(at * 9.) * .8 + .2 * vnoise(at * 31.)); c *= 1. - .16 * gum * fine;
     }
     slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); sRough = mix(sRough, .42, uWet); c *= mix(1., .62, uWet);
+  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).z > .5) { // open ground as far as it can be guessed: old stones, slabs, worn concrete or lawn
+    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine); vec3 grass = c;
+    if (pv < .99) {
+      if (close_) s = skinFree(9, at, 2.3);
+      grass *= mix(vec3(1.), vec3(grey(s.rel)) * mix(vec3(1.), s.rel / max(grey(s.rel), .05), .45), .95) * (.62 + .55 * fbm(at * .55) + .22 * big); grass = mix(grass, grass * vec3(1.25, 1.1, .6), smoothstep(.55, .8, vnoise(at * .06 + 9.)) * .5); slope = s.n * 1.1; sRough = 1.;
+    }
+    if (pv > .01) {
+      vec3 hard; vec2 n; float r = .86;
+      if (cv.y > .5) { vec3 t = setts_(at, true, uStone, atX, atY); if (close_) s = skinFree(3, at, 1.7); hard = uStone * mix(vec3(1.), s.rel, .55) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)); n = t.yz * .55 + s.n * .4; r = .75; }
+      else if (cv.z > 1.5) { if (close_) s = skinOf(2, at, 2.4); hard = vec3(.31, .298, .272) * s.rel * (.72 + .3 * big + .26 * fbm(at * .33)); n = s.n * .8; }
+      else { if (close_) s = skinFree(3, at, 3.); vec2 g = (.5 - abs(fract(at / 3.2) - .5)) * 3.2; hard = vec3(.3, .29, .265) * mix(vec3(1.), s.rel, .7) * (.72 + .5 * fbm(at * .5)) * (1. - .4 * fine * (1. - smoothstep(.01, .03, min(g.x, g.y)))); n = s.n * .7; }
+      c = mix(grass, hard * mix(1., .62, uWet), pv); slope = mix(slope, n, pv); sRough = mix(sRough, mix(r, .42, uWet), pv);
+    } else c = grass;
+    c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5)));
   } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).x > -.5) { // open ground as the aerial photo has it: asphalt, concrete, lawn or dry grass
-    vec2 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine), tar = 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06); vec3 grass = c;
+    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine), tar = 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06); vec3 grass = c;
     if (pv < .99) {
       if (close_) s = skinFree(9, at, 2.3); float a = fbm(at * .55), dry = smoothstep(.45, .95, cv.y);
       grass = mix(vec3(.15, .235, .06), vec3(.33, .27, .13), dry) * mix(vec3(1.), vec3(grey(s.rel)) * mix(vec3(1.), s.rel / max(grey(s.rel), .05), .45), .95) * (.62 + .55 * a + .22 * big); slope = s.n * 1.1; sRough = 1.;
@@ -165,9 +204,9 @@ const SURFACE = /* glsl */ `
       c = mix(grass, hard * mix(1., .62, uWet), pv); slope = mix(slope, q.n * .85, pv); sRough = mix(sRough, mix(.92, .45, uWet) - .3 * oil, pv);
     } else c = grass;
     c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5)));
-  } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .5 > .5) { // open ground between city blocks: worn concrete
+  } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .2 > .5) { // the same from far away
     if (close_) s = skinFree(3, at, 3.); vec2 g = (.5 - abs(fract(at / 3.2) - .5)) * 3.2; float joint = (1. - smoothstep(.01, .03, min(g.x, g.y))) * fine;
-    c = vec3(.29, .28, .26) * mix(vec3(1.), s.rel, .7) * (.72 + .5 * fbm(at * .5)) * (1. - .4 * joint); slope = s.n * .7; sRough = mix(.92, .42, uWet); c *= mix(1., .65, uWet);
+    c = mix(vec3(.29, .28, .26), vec3(.35, .337, .305), uOld) * mix(vec3(1.), s.rel, .7) * (.72 + .5 * fbm(at * .5)) * (1. - .4 * joint); slope = s.n * .7; sRough = mix(.92, .42, uWet); c *= mix(1., .65, uWet);
   } else if (kind < 2.5 || kind > 8.5) { // grass
     float a = fbm(at * .55); if (close_) s = skinFree(9, at, 2.3);
     c *= mix(vec3(1.), vec3(grey(s.rel)) * mix(vec3(1.), s.rel / max(grey(s.rel), .05), .45), .95) * (.62 + .55 * a + .22 * big); c = mix(c, c * vec3(1.25, 1.1, .6), smoothstep(.55, .8, vnoise(at * .06 + 9.)) * .5);
@@ -208,7 +247,7 @@ export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
   return patch(m, iron ? 'surface+iron' : 'surface', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;',
     'vTint = tint; vGrid = grid; vSpot = (modelMatrix * vec4(position, 1.)).xyz;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;\n' + LEAVES + PLOT, SURFACE + (iron ? RAILING : ''), TILT]);
+  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot; uniform vec3 uStone;\n' + LEAVES + PLOT + STONES, SURFACE + (iron ? RAILING : ''), TILT]);
 }
 
 /** Colours of awnings, shop fronts and doors; what stands in a room; what a pane of glass shows. */

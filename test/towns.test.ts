@@ -136,7 +136,8 @@ describe('sidewalks in the suburbs', () => {
     // The path runs 7 metres from the middle of the street and 3 from its kerb: a strip of lawn, and behind it the sidewalk.
     expect(lines[1].walk).toBeCloseTo(3.8, 5);
     expect(lines[1].verge).toBeCloseTo(2.2, 5);
-    expect([lines[3].walk, lines[3].verge]).toEqual([2, 0]);
+    // No path on the map and no house near it: the larger road has none either.
+    expect([lines[3].walk, lines[3].verge]).toEqual([0, 0]);
   });
   it('have no lawn at the kerb between shops', () => {
     const lines = [way([10, 100, 390, 100], 3), way([10, 107, 390, 107], 0)].map((w) => lineOf(w, 1)), town = new Mask(400);

@@ -140,7 +140,7 @@ async function load(place: Place) {
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
-    shared.old.value = world.region.old ? 1 : 0;
+    shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
     shared.fall.value = world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
     world.start();

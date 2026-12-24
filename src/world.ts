@@ -160,6 +160,10 @@ export class World {
       lanes.add(laneSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + road.walk);
       laneSegs.push({ road, i });
     }
+    for (let i = 0, c = d.courts; i < c.length; i += 5) {
+      lanes.add(laneSegs.length, c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4]);
+      laneSegs.push({ road: { pts: new Float32Array([c[i], 0, c[i + 1], c[i + 2], 0, c[i + 3]]), rank: 0, half: 0, walk: c[i + 4], verge: 0, oneway: 0, bridge: false }, i: 0 });
+    }
     for (let i = 0; i < s.length; i += 4) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 2);
     for (const road of d.roads) if (road.bridge) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);

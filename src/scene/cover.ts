@@ -7,7 +7,7 @@ export const PLOTS = 12;
 /** The mesh of the ground keeps the number of its layer. Should another square take the layer over, the shader sees that its points lie outside of it. */
 interface Plot { land: THREE.BufferGeometry; x: number; z: number }
 const plots: (Plot | null)[] = Array(PLOTS).fill(null);
-/** x and z of the corner of each square and one over its size. */
+/** x and z of the corner of each square, one over its size, and with what its open ground is paved: see paving in types.ts. */
 export const cover: { uPlots: THREE.IUniform<THREE.DataArrayTexture | null>; uPlot: THREE.IUniform<THREE.Vector4[]> } = { uPlots: { value: null }, uPlot: { value: Array.from({ length: PLOTS }, () => new THREE.Vector4()) } };
 
 function make(): THREE.DataArrayTexture {
@@ -27,7 +27,7 @@ export function lay(d: TileData, land: THREE.BufferGeometry) {
   if (step === 1) to.set(from, i * n * n * 2);
   else for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const c of [0, 1]) to[(i * n * n + y * n + x) * 2 + c] = from[(Math.floor(y * step) * m + Math.floor(x * step)) * 2 + c];
   t.addLayerUpdate(i); t.needsUpdate = true;
-  cover.uPlot.value[i].set(d.x, d.z, 1 / d.size, 0);
+  cover.uPlot.value[i].set(d.x, d.z, 1 / d.size, d.paving);
   const grid = land.getAttribute('grid') as THREE.BufferAttribute;
   for (let k = 0; k < grid.count; k++) grid.setY(k, i + 1);
   d.cover = undefined;

@@ -10,14 +10,15 @@ import { trim } from './buildings';
 
 const Z = 12;
 
-/** The woods in one square of the map at zoom 14, in metres from its corner. Nothing if they can't be had. */
-export async function woodsOf(land: Overture, tx: number, ty: number, size: number): Promise<number[][][]> {
+export const TREES = ['forest', 'mangrove'], FIELDS = ['crop', 'grass', 'shrub', 'wetland', 'barren', 'moss', 'snow'];
+/** The woods, or what else satellites see there, in one square of the map at zoom 14, in metres from its corner. Nothing if they can't be had. */
+export async function woodsOf(land: Overture, tx: number, ty: number, size: number, kinds = TREES): Promise<number[][][]> {
   const deep = 2 ** (14 - Z), t = await land.get(Z, Math.floor(tx / deep), Math.floor(ty / deep)).catch(() => null), l = t?.layers.land_cover, out: number[][][] = [];
   if (!l) return out;
   const k = (size * deep) / l.extent, dx = (((tx % deep) + deep) % deep) * size, dz = (((ty % deep) + deep) % deep) * size;
   for (let i = 0; i < l.length; i++) {
-    const f = l.feature(i), kind = f.properties.subtype;
-    if (f.type !== 3 || (kind !== 'forest' && kind !== 'mangrove')) continue;
+    const f = l.feature(i);
+    if (f.type !== 3 || !kinds.includes(String(f.properties.subtype))) continue;
     for (const rings of polygons(f.loadGeometry(), k)) {
       // The edge must be met exactly. A clearing that sticks out of its wood by a rounding error would be lost.
       const own = (r: number[]) => trim(r.map((v, q) => v - (q % 2 ? dz : dx)), size).map((v) => (Math.abs(v) < 1e-6 ? 0 : Math.abs(v - size) < 1e-6 ? size : v)), wood = own(rings[0]);

@@ -25,7 +25,7 @@ export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road
 export interface TileData {
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;
-  /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array;
+  /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array; /** The cover is only a guess (see soilOf), and what is paved is of concrete (1) or of slabs (2). */ paving: number;
   heights: Float32Array;
   meshes: Partial<Record<Layer, Mesh>>;
   /** x, y, z, size, kind, turn */ trees: Float32Array;
@@ -37,7 +37,7 @@ export interface TileData {
   /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers of it belong to houses. The rest are cars. */ firm: number;
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
-  roads: Road[]; shops: Shop[]; corners: Corner[]; streets: Named[];
+  roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; corners: Corner[]; streets: Named[];
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
   map?: ImageBitmap;
