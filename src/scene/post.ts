@@ -36,7 +36,7 @@ export class Post {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.step = small() ? 3 : 1;
-    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; });
+    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; });
     this.clock = new Clock(renderer);
     const half = { type: THREE.HalfFloatType, depthBuffer: false };
     this.full = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
@@ -172,8 +172,21 @@ export class Post {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     try { r.render(far, camera); }
     finally { gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); r.setRenderTarget(null); }
+    this.practise();
     await this.idle(gl);
   }
+
+  /** The steps of the film have a first time too. So each one runs once on the picture of the hills, into the picture that it will always fill, before there is anything to see. The page itself gets one point. */
+  private practise() {
+    if (this.practised) return;
+    const r = this.renderer, pic = this.full.textures[0], o = new THREE.Vector3(), sun = new THREE.Vector4(0.5, 0.5, 0, 1);
+    this.touch.run(r, o, o, 1, 1, this.steady.pair.now.texture, 0); this.air.draw(r, o, this.in, true, false); this.compose.run(r, this.whole); this.steady.run(r, 0, true, this.scale); this.eye.run(r, pic, sun, 0, 0, true);
+    r.setScissor(0, 0, 1, 1); r.setScissorTest(true);
+    try { this.film.run(r, pic, this.eye.pair.now.texture, sun, new THREE.Color(), 0, 0.5); }
+    finally { r.setScissorTest(false); }
+    this.practised = this.fresh = true;
+  }
+  private practised = false;
 
   private async idle(gl: WebGL2RenderingContext) {
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), until = performance.now() + 6000;
