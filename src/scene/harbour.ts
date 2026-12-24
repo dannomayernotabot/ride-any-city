@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, hash, mix, smooth, toLocal } from '../shared/geo';
 import { box, bar, dye, prism, rod, type P2, type Parts } from '../landmarks/kit';
 import type { World } from '../world';
+import { back, DRIFT, DRIFTED, moving } from './film/marks';
 import { patch, world as light } from './materials';
 import { Many } from './many';
 import { wakes } from './water';
@@ -154,9 +155,11 @@ function bird(back: number, tip: number, head: number, tail: number): THREE.Buff
   return g;
 }
 
-const painted = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.7 }), 'harbour', ['attribute float part; varying float vPart;', 'vPart = part;'], ['varying float vPart;', /* glsl */ `
-  float sRough = .55, sMetal = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb; if (vPart > 1.5) { sRough = .12; sGlow = vec3(1., .72, .4) * .55 * uNight; } else if (vPart > .5) sGlow = c * 5. * uNight; diffuseColor.rgb = c;`, '']);
-const feathers = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.6 }), 'bird', ['attribute float part; attribute vec3 go; uniform float uTime;', 'float beat = sin(uTime * go.y + go.x - part * 2.4) * go.z + .16; transformed.y += part * beat - part * part * beat * .5;'], ['', 'float sRough = .8, sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = vColor.rgb;', '']);
+const PAINT = { vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.7 };
+/** goes: for what moves by itself. */
+const painted = (goes = false) => patch(goes ? moving(new THREE.MeshStandardMaterial(PAINT)) : new THREE.MeshStandardMaterial(PAINT), 'harbour' + goes, [`attribute float part; varying float vPart; ${goes ? DRIFT : ''}`, `vPart = part; ${goes ? DRIFTED : ''}`], ['varying float vPart;', /* glsl */ `
+  float sRough = .55, sMetal = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb; if (vPart > 1.5) { sRough = .12; sGlow = vec3(1., .72, .4) * .55 * uNight; } else if (vPart > .5) sGlow = c * 5. * uNight; diffuseColor.rgb = c;`, ''], undefined, goes ? back : {});
+const feathers = () => patch(moving(new THREE.MeshStandardMaterial({ ...PAINT, envMapIntensity: 0.6 })), 'bird', [`attribute float part; attribute vec3 go; uniform float uTime; ${DRIFT}`, `float beat = sin(uTime * go.y + go.x - part * 2.4) * go.z + .16; transformed.y += part * beat - part * part * beat * .5; ${DRIFTED}`], ['', 'float sRough = .8, sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = vColor.rgb;', ''], undefined, back);
 
 interface Boat { x: number; z: number; yaw: number; far: boolean; tint: number }
 interface Round { kind: Hull; v: number; p: number[]; long: number; s: number }
@@ -166,16 +169,16 @@ const WIND = (225 * Math.PI) / 180;
 export class Shipping {
   readonly group = new THREE.Group();
   private hulls = new Map<Hull, Many>(); private many: Record<'open' | 'folded' | 'port' | 'starboard' | 'moored' | 'mast' | 'motor' | 'plane' | 'buoy' | 'dock' | 'gull' | 'eagle', Many>;
-  private wake = wakes(40); private skin = painted(); private down = feathers();
+  private wake = wakes(40); private skin = painted(); private hull = painted(true); private down = feathers(); /** Where everything that moves was in the last picture. */ private was = new Map<string, [number, number, number, number]>();
   private fixed: { kind: Hull | 'open' | 'folded'; x: number; z: number; yaw: number }[] = []; private boats: Boat[] = []; private docks: [number, number, number, number][] = [];
   private waiting: (() => boolean)[] = []; private rounds: Round[] = []; private sails: { x: number; z: number; reach: number; seed: number }[] = []; private time = 0; private seen = 1; private shore = 0; private near = 0;
   private levels = new Map<string, number>();
 
   constructor(private w: World, plan: Harbour) {
-    const o = w.origin, at = (a: number, b: number) => toLocal(o, a, b), many = (g: THREE.BufferGeometry, n: number, tint = false) => { const m = new Many(g, this.skin, n, false, tint); this.group.add(m.mesh); return m; };
-    for (const k of ['container', 'bulk', 'tug', 'trawler', 'launch'] as Hull[]) this.hulls.set(k, many(ship(k), 14));
-    const wing = (g: THREE.BufferGeometry, n: number) => { const m = new Many(g, this.down, n, false, false, 'go'); this.group.add(m.mesh); return m; };
-    this.many = { open: many(gantry(false), 30), folded: many(gantry(true), 30), port: many(yacht(-1), 40), starboard: many(yacht(1), 40), moored: many(yacht(0), 160), mast: many(yacht(0, true), 700), motor: many(cruiser(), 260, true), plane: many(seaplane(), 6), buoy: many(buoy(), 24, true), dock: many(merged([dye(box(1, 0.5, 1, 0, 0.25, 0), 0x8d8779)]), 80), gull: wing(bird(0x9aa1a6, 0x1d1f21, 0xf4f3ee, 0xf4f3ee), 40), eagle: wing(bird(0x2b1d13, 0x1a120d, 0xf4f1e6, 0xf4f1e6), 1) };
+    const o = w.origin, at = (a: number, b: number) => toLocal(o, a, b), many = (g: THREE.BufferGeometry, n: number, tint = false, goes = false) => { const m = new Many(g, goes ? this.hull : this.skin, n, false, tint, undefined, goes); this.group.add(m.mesh); return m; };
+    for (const k of ['container', 'bulk', 'tug', 'trawler', 'launch'] as Hull[]) this.hulls.set(k, many(ship(k), 14, false, true));
+    const wing = (g: THREE.BufferGeometry, n: number) => { const m = new Many(g, this.down, n, false, false, 'go', true); this.group.add(m.mesh); return m; };
+    this.many = { open: many(gantry(false), 30), folded: many(gantry(true), 30), port: many(yacht(-1), 40, false, true), starboard: many(yacht(1), 40, false, true), moored: many(yacht(0), 160), mast: many(yacht(0, true), 700), motor: many(cruiser(), 260, true), plane: many(seaplane(), 6, false, true), buoy: many(buoy(), 24, true), dock: many(merged([dye(box(1, 0.5, 1, 0, 0.25, 0), 0x8d8779)]), 80), gull: wing(bird(0x9aa1a6, 0x1d1f21, 0xf4f3ee, 0xf4f3ee), 40), eagle: wing(bird(0x2b1d13, 0x1a120d, 0xf4f1e6, 0xf4f1e6), 1) };
     this.group.add(this.wake.mesh);
 
     // Nothing is put down before the ground there is known, because only that says where the water really begins.
@@ -234,6 +237,13 @@ export class Shipping {
   /** Whatever is known about the water closest by, as long as nothing better is. */
   private lake(x: number, z: number) { let y = 0, d = 1500; for (const [k, v] of this.levels) { const [i, j] = k.split('/').map(Number), e = Math.hypot(i * 300 - x, j * 300 - z); if (e < d) { d = e; y = v; } } return y; }
 
+  /** Says how far a copy has come since the last picture. who: the same name for the same thing in every picture; without one it lies still. */
+  private went(m: Many, i: number, yaw = 0, who = '') {
+    const a = m.mesh.instanceMatrix.array, o = i * 16 + 12, had = this.was.get(who), x = a[o], y = a[o + 1], z = a[o + 2];
+    if (had && Math.hypot(x - had[0], z - had[2]) < 20) m.drift!.setXYZW(i, x - had[0], y - had[1], z - had[2], Math.atan2(Math.sin(yaw - had[3]), Math.cos(yaw - had[3]))); else m.drift!.setXYZW(i, 0, 0, 0, 0);
+    if (who) this.was.set(who, [x, y, z, yaw]);
+  }
+
   update(dt: number, me: { x: number; y: number; z: number; yaw: number }) {
     this.time += dt;
     const t = this.time, m = this.many, c = new THREE.Color();
@@ -263,17 +273,18 @@ export class Shipping {
     }
     for (const h of this.hulls.values()) h.n = 0;
     this.wake.clear();
-    for (const f of this.fixed) if (f.kind !== 'open' && f.kind !== 'folded') this.hulls.get(f.kind)!.add(f.x, this.level(f.x, f.z), f.z, f.yaw);
-    for (const r of this.rounds) {
+    for (const f of this.fixed) if (f.kind !== 'open' && f.kind !== 'folded') { const h = this.hulls.get(f.kind)!; if (!h.full) this.went(h, h.add(f.x, this.level(f.x, f.z), f.z, f.yaw)); }
+    for (const [who, r] of this.rounds.entries()) {
       r.s = (r.s + r.v * dt) % r.long;
       const n = r.p.length / 2 - 1, u = (r.s / r.long) * n, i = Math.floor(u), a = u - i, x = mix(r.p[i * 2], r.p[i * 2 + 2], a), z = mix(r.p[i * 2 + 1], r.p[i * 2 + 3], a), j = (i + 1) % n;
       const yaw = Math.atan2(mix(r.p[i * 2 + 2] - r.p[i * 2], r.p[j * 2 + 2] - r.p[j * 2], a), -mix(r.p[i * 2 + 3] - r.p[i * 2 + 1], r.p[j * 2 + 3] - r.p[j * 2 + 1], a)), y = this.level(x, z);
-      this.hulls.get(r.kind)!.add(x, y + swell(x, z, 0.08), z, yaw, 0.012 + swell(x, z, 0.008));
+      const h = this.hulls.get(r.kind)!;
+      if (!h.full) this.went(h, h.add(x, y + swell(x, z, 0.08), z, yaw, 0.012 + swell(x, z, 0.008)), yaw, `round ${who}`);
       this.wake.add(x, y, z, yaw, r.kind === 'launch' ? 24 : 26, r.kind === 'launch' ? 7 : 9, r.v);
     }
     for (const h of this.hulls.values()) h.done();
     m.port.n = m.starboard.n = 0;
-    for (const s of this.sails) {
+    for (const [who, s] of this.sails.entries()) {
       if (Math.hypot(s.x - me.x, s.z - me.z) > 6500) continue;
       // To and fro across the wind, with a wide turn at each end.
       const a = t * (3.1 / s.reach) * (s.seed > 0.5 ? 1 : -1) + s.seed * 6.28, along = Math.sin(a) * s.reach, off = Math.sin(a * 2) * s.reach * 0.16, vx = Math.cos(a) * s.reach, vz = Math.cos(a * 2) * 2 * s.reach * 0.16, way = WIND + Math.PI / 2, wx = Math.sin(way), wz = -Math.cos(way);
@@ -281,7 +292,7 @@ export class Shipping {
       if (this.known(x, z) && !this.w.wet(x, z)) continue;
       // The sails stand on the side away from the wind, and the boat leans that way.
       const lee = Math.sin(yaw - WIND) > 0 ? 1 : -1, k = lee > 0 ? m.starboard : m.port;
-      if (!k.full) k.add(x, this.level(x, z) + swell(x, z, 0.12), z, yaw, swell(z, x, 0.02), 0.9 + 0.5 * s.seed, -lee * 0.2);
+      if (!k.full) this.went(k, k.add(x, this.level(x, z) + swell(x, z, 0.12), z, yaw, swell(z, x, 0.02), 0.9 + 0.5 * s.seed, -lee * 0.2), yaw, `sail ${who}`);
     }
     m.port.done(); m.starboard.done();
     this.fly(t, m.plane);
@@ -291,7 +302,7 @@ export class Shipping {
 
   private fly(t: number, m: Many) {
     m.n = 0;
-    for (const [x, z, yaw] of this.parked) m.add(x, this.level(x, z), z, yaw, 0.03);
+    for (const [x, z, yaw] of this.parked) this.went(m, m.add(x, this.level(x, z), z, yaw, 0.03));
     const f = this.flight, all = f[f.length - 1]?.[0];
     if (all) {
       const at = (s: number) => {
@@ -304,7 +315,7 @@ export class Shipping {
       const s = t % all, [x, z, h] = at(s), [x1, z1, h1] = at(s + 0.4), [x2, z2] = at(s + 1.6), go = Math.hypot(x1 - x, z1 - z) / 0.4, y = this.level(x, z);
       if (go > 0.3) this.last = Math.atan2(x1 - x, -(z1 - z));
       const next = Math.hypot(x2 - x1, z2 - z1) > 0.4 ? Math.atan2(x2 - x1, -(z2 - z1)) : this.last, bank = Math.atan2(Math.sin(next - this.last), Math.cos(next - this.last)) * smooth(4, 25, h) * go * 0.05, up = Math.max(0, h);
-      m.add(x, y + up, z, this.last, Math.atan2(h1 - h, Math.max(4, go * 0.4)) + 0.04 + 0.07 * smooth(6, 22, go) * (1 - smooth(0, 60, h)), 1, clamp(bank, -0.6, 0.6));
+      this.went(m, m.add(x, y + up, z, this.last, Math.atan2(h1 - h, Math.max(4, go * 0.4)) + 0.04 + 0.07 * smooth(6, 22, go) * (1 - smooth(0, 60, h)), 1, clamp(bank, -0.6, 0.6)), this.last, 'plane');
       if (up < 0.6 && go > 1.5) this.wake.add(x, y, z, this.last, 9, 4, go);
     }
     m.done();
@@ -321,7 +332,8 @@ export class Shipping {
       const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r * 0.8, y = Math.max(this.w.land(x, z), me.y - 6) + 7 + 24 * hash(i, 73) + Math.sin(t * 0.4 + i) * 2.5, yaw = Math.atan2(-Math.sin(a) * w, -Math.cos(a) * w * 0.8);
       // A few beats, then a long glide.
       const beat = smooth(0.35, 0.6, Math.sin(t * 0.55 + i * 1.7)) * 0.75;
-      g.own!.setXYZ(g.add(x, y, z, yaw, 0, 1.35, w > 0 ? -0.35 : 0.35), i * 1.3, 17, beat);
+      const at = g.add(x, y, z, yaw, 0, 1.35, w > 0 ? -0.35 : 0.35);
+      g.own!.setXYZ(at, i * 1.3, 17, beat); this.went(g, at, yaw, `gull ${i}`);
     }
     g.done();
     // Once in a while an eagle comes over, high up, and hardly moves a wing.
@@ -329,12 +341,13 @@ export class Shipping {
     const s = (t % 210) - 25;
     if (s > 0 && s < 70 && this.shore < 420 && light.night.value < 0.5) {
       if (s < dt * 1.5 || !this.pass) this.pass = [me.x + Math.sin(me.yaw) * 60, me.z - Math.cos(me.yaw) * 60, me.yaw + 1.9, me.y + 34];
-      const [px, pz, way, h] = this.pass, k = (s - 26) * 11, bend = Math.sin(s * 0.12) * 45, x = px + Math.sin(way) * k + Math.cos(way) * bend, z = pz - Math.cos(way) * k + Math.sin(way) * bend;
-      e.own!.setXYZ(e.add(x, h + Math.sin(s * 0.3) * 3, z, way + Math.atan2(Math.cos(s * 0.12) * 5.4, 11), 0, 2.1, Math.sin(s * 0.12) * 0.3), 0, 9, 0.5 * smooth(0.86, 0.97, Math.sin(s * 0.45)));
+      const [px, pz, way, h] = this.pass, k = (s - 26) * 11, bend = Math.sin(s * 0.12) * 45, x = px + Math.sin(way) * k + Math.cos(way) * bend, z = pz - Math.cos(way) * k + Math.sin(way) * bend, yaw = way + Math.atan2(Math.cos(s * 0.12) * 5.4, 11);
+      this.went(e, e.add(x, h + Math.sin(s * 0.3) * 3, z, yaw, 0, 2.1, Math.sin(s * 0.12) * 0.3), yaw, 'eagle');
+      e.own!.setXYZ(0, 0, 9, 0.5 * smooth(0.86, 0.97, Math.sin(s * 0.45)));
     } else this.pass = null;
     e.done();
   }
   private home = { x: 0, z: 0 }; private pass: number[] | null = null;
 
-  close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); } }); this.skin.dispose(); this.down.dispose(); (this.wake.mesh.material as THREE.Material).dispose(); }
+  close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); } }); this.skin.dispose(); this.hull.dispose(); this.down.dispose(); (this.wake.mesh.material as THREE.Material).dispose(); }
 }

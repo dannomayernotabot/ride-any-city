@@ -43,12 +43,12 @@ export class Ranges {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx);
     // Not called transparent, or it would be drawn after the land in front of it.
-    const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, roughness: 1, envMapIntensity: 0 });
+    const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthFunc: THREE.AlwaysDepth, roughness: 1, envMapIntensity: 0 });
     m.defines!.SHEET = '';
     m.onBeforeCompile = (q) => {
-      Object.assign(q.uniforms, { uFace: { value: this.maps[0] }, uCover: { value: this.maps[1] }, uTop: world.top, uSun: world.sun, uSunColour: world.sunColour, uNight: world.night });
-      q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt; varying vec3 vWay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = uv; vWay = (modelMatrix * vec4(position, 1.)).xyz - cameraPosition;');
-      q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt; varying vec3 vWay; uniform sampler2D uFace, uCover; uniform vec3 uTop, uSun, uSunColour; uniform float uNight;')
+      Object.assign(q.uniforms, { uFace: { value: this.maps[0] }, uCover: { value: this.maps[1] }, uSun: world.sun, uNight: world.night });
+      q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = uv;');
+      q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt; uniform sampler2D uFace, uCover; uniform vec3 uSun; uniform float uNight;')
         .replace('#include <map_fragment>', /* glsl */ `
           float solid = texture2D(uCover, vAt).r; if (solid < .01) discard; vec4 f = texture2D(uFace, vAt); diffuseColor.a = solid;
           float kind = f.b, far_ = ${d.from.toFixed(1)} * exp(f.a * ${Math.log(d.to / d.from).toFixed(5)}), up = ${d.eye.toFixed(1)} + far_ * tan((${d.low.toFixed(4)} + vAt.y * ${(h * d.step).toFixed(4)}) * .0174533) + far_ * far_ / 14.8e6;
@@ -56,12 +56,9 @@ export class Ranges {
         .replace('#include <normal_fragment_maps>', 'vec2 lie = (f.rg * 255. - 128.) / 127.; normal = normalize((viewMatrix * vec4(lie.x, sqrt(max(.02, 1. - dot(lie, lie))), lie.y, 0.)).xyz);')
         // When the sun has set in town, the summits still see it.
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .47, .38) * 5. * uNight * (1. - uNight) * smoothstep(1100., 2600., up) * max(dot(normal, (viewMatrix * vec4(uSun, 0.)).xyz) + .15, 0.);')
-        // In a town the air is made thicker than it is, to give depth to a street. Over a hundred kilometres that would leave nothing to see, so only part of it counts here.
-        // The haze lies in the valleys. Looking up at a high mountain one soon leaves it behind, so the snow stands clear above a foot that is almost gone.
-        .replace('#include <fog_fragment>', /* glsl */ `
-          float thick = max(up, 60.) / 1300., veil = 1. - exp(-far_ * pow(fogDensity * 62000., .55) / 54000. * (1. - exp(-thick)) / thick); vec3 way = normalize(vWay);
-          float glow = pow(max(dot(way, uSun), 0.), 5.); vec3 air = mix(mix(fogColor, uTop, .42) * vec3(.82, .93, 1.06), fogColor, veil * veil) + uSunColour * glow * .12 * (1. - uNight);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, air, veil);`);
+        // The sheet hangs in one place, but every ridge on it says how far away it really is. So the camera puts the right air in front of it: less before a summit than before its foot.
+        .replace('#include <fog_fragment>', /* glsl */ `#include <fog_fragment>
+          float deep_ = far_ * vViewPosition.z / length(vViewPosition); gl_FragDepth = gl_DepthRange.near + gl_DepthRange.diff * clamp(.5 - .5 * projectionMatrix[2][2] + .5 * projectionMatrix[3][2] / deep_, 0., .99999);`);
     };
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;

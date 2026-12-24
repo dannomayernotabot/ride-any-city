@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { hash } from '../shared/geo';
+import { Pass, WHERE } from './film/kit';
 import { Many } from './many';
 import { patch, world } from './materials';
 
@@ -58,42 +59,37 @@ class Waves {
 
 /**
  * The picture before this one, small, with the distance of every point: a mirror for the water. Whatever is worth being mirrored in it, the far shore,
- * the towers, ships and trees, stands in the picture just above it. So it costs next to nothing, and everything finds its own reflection.
+ * the towers, ships and trees, stands in the picture just above it. So it costs next to nothing, and everything finds its own reflection, with the air in front of it.
  */
 class Past {
-  private to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter });
-  private quad = new FullScreenQuad(new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tPic: { value: null }, tDepth: { value: null }, uLens: { value: new THREE.Vector2() } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv; uniform sampler2D tPic, tDepth; uniform vec2 uLens;
-      void main(){ vec3 c = texture2D(tPic, vUv).rgb; if (!(c.r + c.g + c.b >= 0.)) c = vec3(.1); float d = texture2D(tDepth, vUv).x; gl_FragColor = vec4(min(c, vec3(4.)), d > .999995 ? 60000. : min(60000., uLens.y / (d * 2. - 1. + uLens.x))); }`,
-  }));
-  keep(r: THREE.WebGLRenderer, full: THREE.WebGLRenderTarget, camera: THREE.PerspectiveCamera) {
-    const w = Math.max(2, full.width >> 1), h = Math.max(2, full.height >> 1), u = (this.quad.material as THREE.ShaderMaterial).uniforms, p = camera.projectionMatrix.elements;
+  private to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter }); private pass: Pass | null = null;
+  keep(r: THREE.WebGLRenderer, pic: THREE.Texture, lens: Record<string, THREE.IUniform>, camera: THREE.PerspectiveCamera) {
+    const from = pic.image as { width: number; height: number }, w = Math.max(2, from.width >> 1), h = Math.max(2, from.height >> 1);
     if (this.to.width !== w || this.to.height !== h) this.to.setSize(w, h);
-    u.tPic.value = full.texture; u.tDepth.value = full.depthTexture; u.uLens.value.set(p[10], p[14]);
-    r.setRenderTarget(this.to); this.quad.render(r);
-    water.uPast.value = this.to.texture;
-    water.uPastM.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.pass ??= new Pass({ tPic: { value: null }, tDepth: lens.tDepth, uLens: lens.uLens, uLensFar: lens.uLensFar }, /* glsl */ `
+      varying vec2 vUv; uniform sampler2D tPic; ${WHERE}
+      void main(){ float d = texture2D(tDepth, vUv).x; gl_FragColor = vec4(min(texture2D(tPic, vUv).rgb, vec3(6.)), d > .999999 ? 60000. : min(60000., away(d))); }`);
+    this.pass.on.tPic.value = pic; this.pass.run(r, this.to);
+    water.uMirror.value = this.to.texture;
+    water.uMirrorM.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   }
 }
 
 /** Shared by all water, near and far. */
 export const water = {
-  uWaveA: { value: null as THREE.Texture | null }, uWaveB: { value: null as THREE.Texture | null }, uPast: { value: null as THREE.Texture | null }, uPastM: { value: new THREE.Matrix4() },
+  uWaveA: { value: null as THREE.Texture | null }, uWaveB: { value: null as THREE.Texture | null }, uMirror: { value: null as THREE.Texture | null }, uMirrorM: { value: new THREE.Matrix4() },
   /** How many steps to look for things close by that are mirrored: fewer on weak computers. */ uSteps: { value: 14 },
 };
 /** wanted: for how many more pictures the waves move and the last picture is kept. Streets without water in sight do not pay for either; the far sea is content with waves that stand still. */
 let waves: Waves | null = null, past: Past | null = null, wanted = 2;
 /** Before anything is drawn. */
 export function stir(r: THREE.WebGLRenderer) { if (wanted > 0) (waves ??= new Waves()).draw(r, world.time.value); }
-/** After everything is drawn, before the picture is developed. */
-export function keep(r: THREE.WebGLRenderer, full: THREE.WebGLRenderTarget, camera: THREE.PerspectiveCamera) { if (wanted-- > 0) (past ??= new Past()).keep(r, full, camera); }
+/** After the air is in the picture. lens: the camera's depth picture and what is needed to read it. */
+export function mirror(r: THREE.WebGLRenderer, pic: THREE.Texture, lens: Record<string, THREE.IUniform>, camera: THREE.PerspectiveCamera) { if (wanted-- > 0) (past ??= new Past()).keep(r, pic, lens, camera); }
 
 /** For any material with an environment, once the environment is declared. Everything here is in the axes of the world. */
 export const WATER = /* glsl */ `
-uniform sampler2D uWaveA, uWaveB, uPast; uniform mat4 uPastM; uniform int uSteps;
+uniform sampler2D uWaveA, uWaveB, uMirror; uniform mat4 uMirrorM; uniform int uSteps;
 const vec2 WIND = vec2(${(-Math.sin(WIND)).toFixed(4)}, ${Math.cos(WIND).toFixed(4)});
 /** The slope of the surface at a point, and how much slope there is in waves too small to be seen from here. rest: 1 in a breeze, less where it is sheltered. */
 vec3 wavesAt(vec2 p, float rest) {
@@ -116,7 +112,7 @@ vec3 skyFrom(vec3 r, float rough) {
   #endif
 }
 /** The distance of whatever stands at a point of the last picture. Never blended: between a tree and the water behind it there is nothing. */
-float pastAt(vec2 u) { ivec2 s = textureSize(uPast, 0); return texelFetch(uPast, min(ivec2(u * vec2(s)), s - 1), 0).a; }
+float pastAt(vec2 u) { ivec2 s = textureSize(uMirror, 0); return texelFetch(uMirror, min(ivec2(u * vec2(s)), s - 1), 0).a; }
 /** What comes to a point of the water out of a direction. sg: how much the small waves spread it, which draws every reflection out up and down. */
 vec3 mirrorAt(vec3 at, vec3 r, float sg, float away_) {
   vec3 c = skyFrom(r, clamp(sg * 1.5, .06, .4)), sum = vec3(0.); float all = 0.;
@@ -127,18 +123,18 @@ vec3 mirrorAt(vec3 at, vec3 r, float sg, float away_) {
   float close_ = 1. - smoothstep(140., 260., away_);
   if (close_ > 0.) for (int i = 0; i < 16; i++) {
     if (i >= uSteps) break;
-    vec4 q = uPastM * vec4(at + r * t, 1.); vec2 u = q.xy / q.w * .5 + .5; if (q.w < .1 || u.x < 0. || u.x > 1. || u.y > 1.) break;
+    vec4 q = uMirrorM * vec4(at + r * t, 1.); vec2 u = q.xy / q.w * .5 + .5; if (q.w < .1 || u.x < 0. || u.x > 1. || u.y > 1.) break;
     float o = pastAt(u), behind = q.w - o;
     // Whatever stands no higher than the water is the water itself, just behind the wave.
     float tall = cameraPosition.y + (at.y + r.y * t - cameraPosition.y) * o / q.w - at.y;
-    if (behind > 0. && behind < t * .6 + 1.5 && o > 2.5 && tall > .15 + o * .01) { found = textureLod(uPast, u, 0.).rgb; hit = close_ * smoothstep(0., .06, min(min(u.x, 1. - u.x), 1. - u.y)); break; }
+    if (behind > 0. && behind < t * .6 + 1.5 && o > 2.5 && tall > .15 + o * .01) { found = textureLod(uMirror, u, 0.).rgb; hit = close_ * smoothstep(0., .06, min(min(u.x, 1. - u.x), 1. - u.y)); break; }
     t *= step_;
   }
   // Things far away: they stand in the picture where the ray points to.
   if (hit < 1.) for (int i = 0; i < 4; i++) {
-    vec3 d = r + vec3(0., sg * (float(i) * .8 - .7), 0.); d.y = max(d.y, .004 + .004 * float(i)); vec4 q = uPastM * vec4(normalize(d), 0.); if (q.w <= 0.) continue;
+    vec3 d = r + vec3(0., sg * (float(i) * .8 - .7), 0.); d.y = max(d.y, .004 + .004 * float(i)); vec4 q = uMirrorM * vec4(normalize(d), 0.); if (q.w <= 0.) continue;
     vec2 u = q.xy / q.w * .5 + .5; float ok = smoothstep(0., .08, min(u.x, 1. - u.x)) * smoothstep(0., .05, 1. - u.y) * step(0., u.y); if (ok <= 0.) continue;
-    ok *= step(max(away_ * 1.02, 2.5), pastAt(u)); sum += min(textureLod(uPast, u, 0.).rgb, vec3(2.2)) * ok; all += ok;
+    ok *= step(max(away_ * 1.02, 2.5), pastAt(u)); sum += min(textureLod(uMirror, u, 0.).rgb, vec3(2.2)) * ok; all += ok;
   }
   c = mix(c, sum / max(all, .001), all / 4.);
   return mix(c, found, hit);
