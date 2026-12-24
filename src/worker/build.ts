@@ -63,7 +63,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
     buildHouses(readHouses(fromStreets(layers.building, size), size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -241,6 +241,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   solid.push(...spans.solid);
   const firm = solid.length;
   for (const v of fences) solid.push(v);
+  const fixed = solid.length;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
   for (let i = 0; i < props.cars.length; i += 7) {
     const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);
@@ -276,7 +277,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

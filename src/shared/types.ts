@@ -45,7 +45,7 @@ export interface TileData {
   /** x, y, z, turn, how far behind the stop line it stands */ signals: Float32Array;
   /** x, y, z, turn, kind, seed */ things: Float32Array;
   /** Boxes on the houses, BIT numbers each and measured from the corner of the tile, sorted by block; and where each block starts. */ bits: Float32Array; bitStarts: Uint32Array;
-  /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers of it belong to houses. The rest are cars. */ firm: number;
+  /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers belong to walls, then walls and fences. The rest are cars. */ firm: number; fixed: number;
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
   /** x, y, z, turn, seed */ poles: Float32Array; /** Both ends of a wire, and whether it is a single one to a house. */ wires: Float32Array;
