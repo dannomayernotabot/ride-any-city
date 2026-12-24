@@ -22,11 +22,18 @@ export function openStands(list: Pitch[], raw: Raw[], g: Ground) {
     if (m.l < p.l + 13) continue;
     const house = raw.filter(b => !b.hidden && b.x1 - b.x0 > 60 && b.z1 - b.z0 > 60 && inRing(arena, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2));
     if (!house.length) continue;
-    for (const b of house) if (b.use === 'stand' || b.use === 'cover' || inRing(b.rings[0], x, z) || b.rings[0].some((v, i, r) => i % 2 && inRing(p.ring, r[i - 1], v))) {
+    // A U-shaped grandstand may touch the sidelines without a vertex inside.
+    const wraps = (b: Raw) => {
+      const a = b.x1 - b.x0, d = b.z1 - b.z0;
+      return b.hi > 7 && Math.min(a, d) > Math.min(m.l, m.w) * 1.3 && Math.max(a, d) > Math.max(m.l, m.w) * 1.3;
+    };
+    for (const b of house) if (wraps(b) || b.use === 'stand' || b.use === 'cover' || inRing(b.rings[0], x, z) || b.rings[0].some((v, i, r) => i % 2 && inRing(p.ring, r[i - 1], v))) {
       b.hidden = true;
       p.height = Math.max(p.height ?? 0, b.hi);
     }
     if (p.height === undefined) continue;
+    // Small, separately mapped pieces of the old stand can sit on the painted end zone.
+    for (const b of raw) if (!b.hidden && inRing(p.ring, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)) b.hidden = true;
     bowls.push(p);
     level(g, { look: Math.atan2(p.uz, p.ux) * 180 / Math.PI, floor: [p.l + 5, p.w + 6] }, x, z, g.height(x, z));
   }
