@@ -107,22 +107,25 @@ function facing(page: Page, streets: Named[], x: number, z: number, s: Sign, wid
     for (let i = 2; i < p.length; i += 2) if (gap(x, z, p[i - 2], p[i - 1], p[i], p[i + 1]) < 100) return true;
     return false;
   }), named = street ? near.filter((r) => streetOf(r.name) === street) : [], roads = named.length ? named : near;
-  let best: { x: number; y: number; z: number; nx: number; nz: number } | undefined, least = Infinity;
+  const row = roof ? page.signs.filter((q) => q.sign.shape === 'roof' && q.sign.street === s.street) : [];
+  let best: { x: number; y: number; z: number; nx: number; nz: number; w: number } | undefined, least = Infinity;
   const wall = (r: number[], top: number, penalty: number) => {
     const turn = Math.sign(areaOf(r));
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
       const ax = r[j], az = r[j + 1], dx = r[i] - ax, dz = r[i + 1] - az, len = Math.hypot(dx, dz);
       if (len < 0.15) continue;
       const nx = turn * dz / len, nz = -turn * dx / len, end = Math.min(len / 2, wide / 2 + 0.15);
-      let t = clamp(((x - ax) * dx + (z - az) * dz) / len, end, len - end);
+      const span = len / (row.length || 1), w = s.w ?? Math.min(wide, Math.max(1, span - 0.25));
+      let t = row.length > 1 ? (row.findIndex((q) => q.sign === s) + 0.5) * span : clamp(((x - ax) * dx + (z - az) * dz) / len, end, len - end), lift = 0;
       // Two boards of the same shop often face the same street.
       for (const q of taken) {
         if (q.nx * nx + q.nz * nz < 0.98) continue;
-        const u = q.x - ax, v = q.z - az, mid = (u * dx + v * dz) / len, space = (wide + q.w) / 2 + 0.2;
+        const u = q.x - ax, v = q.z - az, mid = (u * dx + v * dz) / len, space = (w + q.w) / 2 + 0.2;
         if (Math.abs(u * nx + v * nz) > 0.2 || Math.abs(t - mid) >= space) continue;
         const y = roof && top ? top : g.height(ax + dx * t / len, az + dz * t / len) + RISE.walk + up;
         if (q.y + q.h <= y || q.y >= y + height) continue;
         if (mid + space <= len - end) t = mid + space; else if (mid - space >= end) t = mid - space;
+        else if (s.up === undefined && !roof) lift = Math.max(lift, q.y + q.h - y + 0.12);
       }
       const a = ax + dx * t / len, b = az + dz * t / len;
       let far = 150;
@@ -136,7 +139,7 @@ function facing(page: Page, streets: Named[], x: number, z: number, s: Sign, wid
       if (cost >= least) continue;
       least = cost;
       const ground = g.height(a, b) + RISE.walk;
-      best = { x: a, z: b, nx, nz, y: roof ? top || ground + (page.high || s.up || (page.front?.floors ?? 1) * 3.5) : ground + up };
+      best = { x: a, z: b, nx, nz, w, y: roof ? top || ground + (page.high || s.up || (page.front?.floors ?? 1) * 3.5) : ground + up + lift };
     }
   };
   for (const b of page.built) wall(b.rings[0], b.ref + b.h, roof ? Math.abs(b.h - (s.up ?? page.high)) : up < b.min || up >= b.h ? 80 : 0);
@@ -152,12 +155,16 @@ export function emblemsOf(pages: Page[], streets: Named[], pois: Shop[], g: Grou
     for (const { x, z, sign, name } of page.signs) {
       const shop = shopAt(page.outline, pois, x, z, name, sign.text), { shape, text = '', board = '#252525', ink = '#ffffff', light = 'none', thing } = sign;
       const [width, height] = sizes[shape], h = sign.h ?? height, w = sign.w ?? (width || clamp(text.length * h * 0.52, 2, shape === 'roof' ? 12 : 6));
+      if (shop) {
+        // The map sometimes lists a single business twice, for example as a café and as a bar.
+        const key = shopOf(shop.name);
+        for (const p of pois) if (Math.hypot(p.x - shop.x, p.z - shop.z) < 18 && shopOf(p.name) === key) signed.add(p);
+      }
       // Both squares may know the front. Only the square with the address puts up the sign.
-      if (x < 0 || z < 0 || x >= g.size || z >= g.size) { if (shop) signed.add(shop); continue; }
+      if (x < 0 || z < 0 || x >= g.size || z >= g.size) continue;
       const spot = facing(page, streets, shop?.x ?? x, shop?.z ?? z, sign, w, h, g, taken);
       if (!spot) continue;
-      if (shop) signed.add(shop);
-      taken.push({ ...spot, shape, text, w, h, board, ink, light, thing });
+      taken.push({ ...spot, shape, text, h, board, ink, light, thing });
     }
     for (const e of taken) { e.x += x0; e.z += z0; emblems.push(e); }
   }
