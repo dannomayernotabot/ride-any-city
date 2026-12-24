@@ -1078,4 +1078,44 @@ town.push({
   }
 });
 
+// Bus stops in pairs along Lincoln, local metres along and across the
+// street from Ninth. Set the northbound bench at Ninth a few metres
+// along the same curb to keep the entrance steps clear.
+const stops:P2[]=[[739,12],[649,-15],[495,12],[419,-16],[265,15],[186,-16],
+  [37,12],[-44.6,-11.6],[-183,12],[-276,-12],[-479,14]];
+town.push({
+  name:'Lincoln Avenue bus stops',lat:40.486779,lon:-106.835722,look:38,
+  build(){return new THREE.Group();},
+  fit(o,land){
+    if(o.children.length)return;
+    const frame=0x203e37, seat=0x81583a, parts:Parts=[];
+    for(const [x,z] of stops){
+      const side=Math.sign(z);
+      const y=land(o.position.x+.788*x-.616*z,o.position.z+.616*x+.788*z);
+      if(y===null)continue;
+      const base=y-o.position.y+.1, back=z+side*.69;
+      for(const a of [-1.73,1.73]){
+        for(const b of [-.59,.59])parts.push(block(frame,.094,2.56,.094,x+a,base+1.17,z+b));
+        for(let i=0;i<3;i++)parts.push(block(frame,.075,.064,1.2,x+a,base+.25+i*.34,z));
+        parts.push(block(iron,.09,.55,.53,x+a*.58,base+.19,z+side*.25));
+      }
+      for(let i=0;i<4;i++)parts.push(block(seat,2.7,.075,.106,x,base+.48,z+side*(.1+i*.125)));
+      for(const h of [.76,.94])parts.push(block(seat,2.7,.15,.07,x,base+h,back-side*.17));
+      for(const h of [.4,1.06,2.1])parts.push(block(frame,3.48,.07,.075,x,base+h,back));
+      parts.push(block(frame,3.91,.18,1.82,x,base+2.4,z),
+        prism(rect(3.89,1.81),0,.32,0x304f42,rect(2.95,.14)).translate(x,base+2.48,z));
+      // A timetable on the end post and a small stop flag at the kerb.
+      const X=x+side*2.28, Z=z-side*.51;
+      parts.push(block(cream,.078,.84,.67,x+1.73,base+1.57,z),
+        dye(rod(.044,.044,2.83,X,base-.18,Z),frame),block(frame,.56,.75,.086,X,base+2.36,Z),
+        block(cream,.44,.43,.092,X,base+2.43,Z),block(0x436994,.44,.108,.092,X,base+2.13,Z));
+    }
+    o.add(made(parts,'paint'));
+  },
+  visit(o,_t,night){
+    if(o.userData.night!==night){ flood(o,night,0xffda9c,.45,3); o.userData.night=night; }
+    return false;
+  }
+});
+
 export default town;

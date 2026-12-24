@@ -16,7 +16,7 @@ it('offers Steamboat after Seattle and keeps addresses after its landmarks', () 
   expect(READY[1]).toBe(city.start);
   const stops = stopsOf(city.start);
   expect(stops.findIndex((s) => s.everyday)).toBe(12);
-  expect(stops.slice(12)).toHaveLength(15);
+  expect(stops.slice(12)).toHaveLength(32);
   expect(stops.slice(12).every((s) => s.everyday)).toBe(true);
 });
 

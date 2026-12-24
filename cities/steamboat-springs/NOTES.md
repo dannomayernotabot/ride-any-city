@@ -34,3 +34,5 @@ Lift tower spacing, jump profiles, building heights and colours are estimates. T
 At Howelsen compare the tree line around the jumps with the winter photo. From Thunderhead look down the cuts toward town. The distant woods are groups of silhouettes. Individual trunks, heights and the split between aspens and conifers are estimates. The same strips follow the mapped clearings in both seasons.
 
 The reach by Fifth has scattered boulders and broken ice like the edges of the river, with a dark channel between. The tubers follow a repeating summer drift. The split rails are illustrative, on the mapped trail alignment. The banks are less leafy than in the river photographs.
+
+Everyday stops use OSM points or building centres. For Lincoln, one mapped stop represents each cross street, from Third to Thirteenth. The shelters and benches use the downtown photo as a reference. Their dimensions and fittings are estimates. Use these as landmarks. The ride does not track schedules or direction of service.
