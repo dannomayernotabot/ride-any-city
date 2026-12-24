@@ -131,15 +131,16 @@ export class Elevation {
     const p = (async () => {
       let out: Float32Array | null = null;
       if (this.laser && y >= 0 && y < n) out = await this.fine(wrap(x, n), y).catch((e) => { this.laser = false; console.info('Going on without laser heights.', e instanceof Error ? e.message : e); return null; });
-      if (!out) {
-        const b = y < 0 || y >= n ? null : await get(`${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, middle(this.z, wrap(x, n), y), 1800).catch(() => null);
-        if (!b) { this.kept.set(key, null); return; }
-        await this.bottom;
-        const { w, h, ch, px } = await decodePng(b);
-        out = new Float32Array(w * h);
-        for (let i = 0; i < out.length; i++) out[i] = Math.max(this.floor, px[i * ch] * 256 + px[i * ch + 1] + px[i * ch + 2] / 256 - 32768);
-        // From far away no roof can be told from the ground.
-        if (!BARE.has(this.cc) && this.z > 11) this.rough.add(key);
+      if (!out && y >= 0 && y < n) {
+        const png = await get(`${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, middle(this.z, wrap(x, n), y), 1800).then((b) => b && decodePng(b)).catch(() => null);
+        if (png?.w === 256 && png.h === 256) {
+          await this.bottom;
+          const { ch, px } = png;
+          out = new Float32Array(65536);
+          for (let i = 0; i < out.length; i++) out[i] = Math.max(this.floor, px[i * ch] * 256 + px[i * ch + 1] + px[i * ch + 2] / 256 - 32768);
+          // From far away no roof can be told from the ground.
+          if (!BARE.has(this.cc) && this.z > 11) this.rough.add(key);
+        }
       }
       if (this.map && bumps(out, 256, this.step) > 0.66) this.rough.add(key);
       this.kept.set(key, out);
