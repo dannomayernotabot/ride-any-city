@@ -148,7 +148,7 @@ export function roadways(lines: Line[]): Taken {
   };
 }
 
-type Put = (poly: number[], rgb: number, kind: number, f: Spot) => void;
+export type Put = (poly: number[], rgb: number, kind: number, f: Spot) => void;
 
 /** Calls put for each straight bit of the strip between s0 and s1, off metres to the right, w wide. */
 export function strip(l: Line, s0: number, s1: number, off: number, w: number, put: Put, rgb: number, kind: number) {
@@ -252,7 +252,7 @@ function paint(l: Line, put: Put, region: Region, taken: Taken) {
     end = Math.max(end, b);
   }
 }
-function lane(l: Line, a: number, b: number, lanes: number, put: Put, region: Region, taken: Taken) {
+export function lane(l: Line, a: number, b: number, lanes: number, put: Put, region: Region, taken: Taken) {
   // Only the stretches that no other street covers.
   const line = (off: number, w: number, rgb: number) => {
     let from = a;

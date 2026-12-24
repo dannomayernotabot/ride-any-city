@@ -1,6 +1,5 @@
 import type { VectorTile } from '@mapbox/vector-tile';
-import { mercX, mercY, mix, smooth, TILES } from '../shared/geo';
-import type { Elevation, MapTiles } from './sources';
+import { mercX, mercY, smooth, TILES } from '../shared/geo';
 
 export const EXT = 4096;
 export const RAIL = 8;
@@ -9,6 +8,9 @@ export const RAIL = 8;
 export interface Way {
   p: number[]; y?: number[];
   rank: number; half: number; oneway: number; bridge: boolean; dirt: boolean; tram: boolean; steps: boolean;
+  /** Which of several levels it is on, as the map has it. */ layer?: number;
+  /** An underground line that runs above the street here. */ metro?: boolean;
+  /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
 }
 
 /** Class of road: rank, half width in metres when two-way, half width when one-way. */
@@ -26,7 +28,8 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
     const f = layer.feature(i), q = f.properties, sub = String(q.subclass ?? '');
     const kind = KINDS[String(q.class)];
     if (f.type !== 2 || !kind || q.brunnel === 'tunnel' || (q.brunnel === 'bridge') !== bridges) continue;
-    if (sub === 'corridor' || sub === 'platform' || sub === 'subway' || sub === 'funicular') continue;
+    // The map also calls it an underground where it runs above the street, as in Chicago or Berlin.
+    if (sub === 'corridor' || sub === 'platform' || (sub === 'subway' && !bridges) || sub === 'funicular') continue;
     const one = Number(q.oneway ?? 0), ramp = Number(q.ramp ?? 0) === 1;
     const half = q.class === 'path' ? (sub === 'pedestrian' ? 2.8 : sub === 'steps' ? 1.4 : 1.2) : ramp ? 3 : kind[one ? 2 : 1];
     for (const ring of f.loadGeometry()) {
@@ -40,7 +43,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         [p[a], p[b]] = [p[b], p[a]];
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
-      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps' };
+      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' };
       if (!bridges) { out.push(way); continue; }
       for (const part of clipLine(p, 0, 0, EXT, EXT)) {
         for (let a = 0; a < part.length; a += 2) { part[a] += tx * EXT; part[a + 1] += ty * EXT; }
@@ -72,62 +75,78 @@ export function clipLine(p: number[], x0: number, y0: number, x1: number, y1: nu
 /** Ends this close together, in map units, are the same end: two tiles do not round a point in quite the same way. */
 const JOIN = 4;
 
-export interface Span { a: number; b: number; len: number; s: number }
+/** Finds the pieces of lines near a place. Answers with pairs: which line, and where in it the piece begins. */
+export class Pieces {
+  private cells = new Map<number, number[]>();
+  constructor(ways: { p: number[] }[], private pad = JOIN) {
+    ways.forEach(({ p }, i) => { for (let k = 0; k + 3 < p.length; k += 2) this.over(p[k], p[k + 1], p[k + 2], p[k + 3], (id) => { const c = this.cells.get(id); if (c) c.push(i, k); else this.cells.set(id, [i, k]); }); });
+  }
+  private over(ax: number, ay: number, bx: number, by: number, fn: (id: number) => void) {
+    const C = 160, { pad } = this;
+    for (let i = Math.floor((Math.min(ax, bx) - pad) / C); i <= Math.floor((Math.max(ax, bx) + pad) / C); i++) for (let j = Math.floor((Math.min(ay, by) - pad) / C); j <= Math.floor((Math.max(ay, by) + pad) / C); j++) fn(i * 2 ** 21 + j);
+  }
+  at(x: number, y: number): number[] { return this.cells.get(Math.floor(x / 160) * 2 ** 21 + Math.floor(y / 160)) ?? []; }
+  /** Everything near a piece, each only once. */
+  along(ax: number, ay: number, bx: number, by: number): number[] {
+    const out: number[] = [], seen = new Set<number>();
+    this.over(ax, ay, bx, by, (id) => { const c = this.cells.get(id); if (c) for (let n = 0; n < c.length; n += 2) { const key = c[n] * 65536 + c[n + 1]; if (!seen.has(key)) { seen.add(key); out.push(c[n], c[n + 1]); } } });
+    return out;
+  }
+}
 
+/** How fast a deck may climb: gently where it has room, and more steeply between its end and the first thing it crosses. */
+const gentle = (w: Way) => (w.rank === RAIL ? 0.02 : w.rank > 5 ? 0.045 : w.rank ? 0.055 : 0.02), steep = (w: Way) => (w.rank === RAIL ? 0.035 : w.rank > 5 ? 0.065 : w.rank ? 0.09 : 0.11);
+
+interface Link { to: number; len: number; way: number }
 /**
  * The map says that something is a bridge but not how high it is. All bridge pieces that touch make one net:
  * where it ends it lies on the ground, in between it runs straight from end to end, and it keeps clear of what is below.
  */
 export class BridgeNet {
   private xy: number[] = [];
-  private grid = new Map<string, number[]>();
-  private byWay: Span[][] = [];
-  private h: number[] = [];
-  private away: number[] = [];
+  private grid = new Map<number, number[]>();
+  private at: { s: number; node: number }[][]; private links: Link[][];
+  private h: number[]; private away: number[]; private land: number[]; readonly fixed: boolean[];
+  /** Places where a deck has to be so high, because something passes below. */
+  private pins: { s: number; y: number; hard: boolean }[][];
+  /** How high each point has to be for that, and how high it can be so soon after the end of the bridge. */
+  private want: number[] = []; private most: number[] = [];
+  /** How far the ground at each end has to rise, and how it slopes up from there. */
+  readonly rise: number[]; private climb: number[];
 
   constructor(readonly ways: Way[], private unit: number, ground: (x: number, y: number) => number, open: (x: number, y: number) => boolean, above: (x: number, y: number) => number = () => 6) {
     const cum = ways.map((w) => lengths(w.p));
-    const at: { s: number; node: number }[][] = ways.map((w, i) => [
+    const at = this.at = ways.map((w, i) => [
       { s: 0, node: this.node(w.p[0], w.p[1]) },
       { s: cum[i][cum[i].length - 1], node: this.node(w.p[w.p.length - 2], w.p[w.p.length - 1]) },
     ]);
     // A ramp often ends in the middle of a longer piece.
-    const boxes = ways.map((w) => box(w.p));
-    for (let n = 0; n < this.xy.length / 2; n++) {
-      const x = this.xy[n * 2], y = this.xy[n * 2 + 1];
-      ways.forEach((w, i) => {
-        const b = boxes[i];
-        if (x < b[0] - 3 || x > b[2] + 3 || y < b[1] - 3 || y > b[3] + 3 || at[i].some((q) => q.node === n)) return;
-        for (let k = 0; k + 3 < w.p.length; k += 2) {
-          const dx = w.p[k + 2] - w.p[k], dy = w.p[k + 3] - w.p[k + 1], l = dx * dx + dy * dy || 1;
-          const t = ((x - w.p[k]) * dx + (y - w.p[k + 1]) * dy) / l;
-          if (t < 0 || t > 1 || Math.hypot(w.p[k] + dx * t - x, w.p[k + 1] + dy * t - y) > 2.5) continue;
-          at[i].push({ s: cum[i][k / 2] + t * Math.sqrt(l), node: n });
-          return;
-        }
-      });
+    const pieces = new Pieces(ways), n = this.xy.length / 2;
+    for (let q = 0; q < n; q++) {
+      const x = this.xy[q * 2], y = this.xy[q * 2 + 1], near = pieces.at(x, y);
+      for (let c = 0; c < near.length; c += 2) {
+        const i = near[c], k = near[c + 1], w = ways[i];
+        if (at[i].some((o) => o.node === q)) continue;
+        const dx = w.p[k + 2] - w.p[k], dy = w.p[k + 3] - w.p[k + 1], l = dx * dx + dy * dy || 1, t = ((x - w.p[k]) * dx + (y - w.p[k + 1]) * dy) / l;
+        if (t < 0 || t > 1 || Math.hypot(w.p[k] + dx * t - x, w.p[k + 1] + dy * t - y) > 2.5) continue;
+        at[i].push({ s: cum[i][k / 2] + t * Math.sqrt(l), node: q });
+      }
     }
-    const n = this.xy.length / 2, links: { to: number; len: number }[][] = Array.from({ length: n }, () => []);
+    const links: Link[][] = this.links = Array.from({ length: n }, () => []);
     at.forEach((list, way) => {
       list.sort((a, b) => a.s - b.s);
-      this.byWay[way] = [];
       for (let i = 1; i < list.length; i++) {
-        const a = list[i - 1], b = list[i], len = Math.max(0.5, (b.s - a.s) * unit);
-        const span = { a: a.node, b: b.node, len, s: a.s };
-        this.byWay[way].push(span);
-        links[a.node].push({ to: b.node, len });
-        links[b.node].push({ to: a.node, len });
+        const a = list[i - 1].node, b = list[i].node, len = Math.max(0.5, (list[i].s - list[i - 1].s) * unit);
+        links[a].push({ to: b, len, way });
+        links[b].push({ to: a, len, way });
       }
     });
-    const land = Array.from({ length: n }, (_, i) => ground(this.xy[i * 2], this.xy[i * 2 + 1]));
-    const fixed = links.map((l, i) => l.length < 2 && !open(this.xy[i * 2], this.xy[i * 2 + 1]));
+    const land = this.land = Array.from({ length: n }, (_, i) => ground(this.xy[i * 2], this.xy[i * 2 + 1]));
+    const fixed = this.fixed = links.map((l, i) => l.length < 2 && !open(this.xy[i * 2], this.xy[i * 2 + 1]));
     this.h = land.slice();
     const caps = land.map((_, i) => above(this.xy[i * 2], this.xy[i * 2 + 1]));
     this.away = fixed.map((f) => (f ? 0 : 1e6));
-    for (let go = 0, moved = true; moved && go < 200; go++) {
-      moved = false;
-      links.forEach((l, i) => { for (const { to, len } of l) if (this.away[to] + len < this.away[i] - 0.01) { this.away[i] = this.away[to] + len; moved = true; } });
-    }
+    this.flow(this.away, (v, l) => v + l.len, (a, b) => a < b - 0.01);
     for (let go = 0; go < 500; go++) {
       let most = 0;
       links.forEach((l, i) => {
@@ -140,35 +159,98 @@ export class BridgeNet {
       });
       if (most < 0.01) break;
     }
+    this.pins = ways.map(() => []);
+    this.rise = land.map(() => 0);
+    this.climb = links.map((l) => (l.length ? steep(ways[l[0].way]) : 0));
+    this.settle();
+  }
+
+  /** Lets a value run from point to point as long as it is better than what is there. */
+  private flow(v: number[], next: (v: number, l: Link, from: number) => number, better: (a: number, b: number) => boolean, taken?: (to: number, from: number, l: Link) => void) {
+    let turn = v.map((_, i) => i).filter((i) => Number.isFinite(v[i]) && v[i] < 1e6);
+    for (let go = 0; turn.length && go < 400; go++) {
+      const then = new Set<number>();
+      for (const i of turn) for (const l of this.links[i]) { const q = next(v[i], l, i); if (better(q, v[l.to])) { v[l.to] = q; taken?.(l.to, i, l); then.add(l.to); } }
+      turn = [...then];
+    }
   }
 
   private node(x: number, y: number): number {
-    const gx = Math.round(x / 4), gy = Math.round(y / 4);
+    const gx = Math.round(x / 4), gy = Math.round(y / 4), key = (i: number, j: number) => i * 2 ** 26 + j;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
-      for (const n of this.grid.get(`${gx + i},${gy + j}`) ?? []) if (Math.hypot(this.xy[n * 2] - x, this.xy[n * 2 + 1] - y) < JOIN) return n;
-    const id = this.xy.length / 2;
+      for (const n of this.grid.get(key(gx + i, gy + j)) ?? []) if (Math.hypot(this.xy[n * 2] - x, this.xy[n * 2 + 1] - y) < JOIN) return n;
+    const id = this.xy.length / 2, cell = this.grid.get(key(gx, gy));
     this.xy.push(x, y);
-    const key = `${gx},${gy}`, cell = this.grid.get(key);
-    if (cell) cell.push(id); else this.grid.set(key, [id]);
+    if (cell) cell.push(id); else this.grid.set(key(gx, gy), [id]);
     return id;
   }
+  /** The two points of the net around a place on a way, and how far it is to each. */
+  private span(way: number, s: number): [number, number, number, number] {
+    const list = this.at[way];
+    let i = 1;
+    while (i < list.length - 1 && list[i].s <= s) i++;
+    const len = Math.max(0.5, (list[i].s - list[i - 1].s) * this.unit), d = Math.min(len, Math.max(0, (s - list[i - 1].s) * this.unit));
+    return [list[i - 1].node, list[i].node, d, len - d];
+  }
 
+  /** Something passes below, so here the deck has to be so high. hard: even if the ground at its ends has to rise for that. */
+  pin(way: number, s: number, y: number, hard: boolean) { this.pins[way].push({ s, y, hard }); }
+  /** Works out what the pins mean for everything around them. lies: how far the ground at an end has been raised in the end. */
+  settle(lies?: (x: number, y: number) => number) {
+    const { ways, land, fixed, rise, climb } = this, none = () => land.map(() => -Infinity), must = none(), far = land.map(() => 0);
+    this.want = none();
+    this.pins.forEach((list, i) => { for (const { s, y, hard } of list) {
+      const [a, b, da, db] = this.span(i, s);
+      for (const [n, d] of [[a, da], [b, db]]) {
+        this.want[n] = Math.max(this.want[n], y - gentle(ways[i]) * d);
+        const v = y - steep(ways[i]) * d;
+        if (hard && v > must[n]) { must[n] = v; far[n] = d; }
+      }
+    } });
+    this.flow(must, (v, l) => v - steep(ways[l.way]) * l.len, (a, b) => a > b + 0.01, (to, from, l) => { far[to] = far[from] + l.len; });
+    fixed.forEach((f, i) => {
+      if (!f) return;
+      const w = ways[this.links[i][0].way], g = steep(w), lack = Math.max(0, must[i] - land[i]);
+      // Who walks takes the stairs. Everybody else needs a ramp, and that begins on the ground before the bridge.
+      if (!w.rank) { climb[i] = lack < 0.3 ? g : w.steps ? Math.min(1, Math.max(0.35, (lack + g * far[i]) / this.links[i][0].len)) : 0.62; return; }
+      rise[i] = lies ? lies(this.xy[i * 2], this.xy[i * 2 + 1]) : Math.min(8, lack);
+      climb[i] = Math.min(0.2, g + Math.max(0, lack - rise[i]) / Math.max(8, far[i]));
+      if (rise[i] > 0) this.want[i] = Math.max(this.want[i], land[i] + rise[i]);
+    });
+    this.flow(this.want, (v, l) => v - gentle(ways[l.way]) * l.len, (a, b) => a > b + 0.01);
+    const by = climb.slice();
+    this.most = land.map((v, i) => (fixed[i] ? v + rise[i] : Infinity));
+    this.flow(this.most, (v, l, from) => v + by[from] * l.len, (a, b) => a < b - 0.01, (to, from) => { by[to] = by[from]; });
+    this.slope = by;
+  }
+  private slope: number[] = [];
+  /** The ends that lie on the ground, with how far the ground has to rise there and on which way they are. */
+  ends(): { x: number; y: number; rise: number; way: Way }[] { return this.fixed.flatMap((f, i) => (f ? [{ x: this.xy[i * 2], y: this.xy[i * 2 + 1], rise: this.rise[i], way: this.ways[this.links[i][0].way] }] : [])); }
+
+  /** How far one has to go from a place on one way to a place on another, in metres, if it is less than far. */
+  apart(a: number, s: number, b: number, t: number, far: number): number {
+    const [p, q, dp, dq] = this.span(a, s), [u, v, du, dv] = this.span(b, t), d = new Map([[p, dp]]);
+    d.set(q, Math.min(dq, d.get(q) ?? Infinity));
+    let turn = [...d.keys()];
+    while (turn.length) {
+      const then: number[] = [];
+      for (const i of turn) for (const { to, len } of this.links[i]) { const n = d.get(i)! + len; if (n < far && n < (d.get(to) ?? Infinity) - 0.01) { d.set(to, n); then.push(to); } }
+      turn = then;
+    }
+    const n = Math.min((d.get(u) ?? Infinity) + du, (d.get(v) ?? Infinity) + dv);
+    return n < far ? n : Infinity;
+  }
   /** How far it is along the bridge to where it ends on land, in metres. */
   toLand(way: number, s: number): number {
-    const list = this.byWay[way];
-    let q = list[0];
-    for (const o of list) if (o.s <= s) q = o;
-    const d = Math.min(q.len, Math.max(0, (s - q.s) * this.unit));
-    return Math.min(this.away[q.a] + d, this.away[q.b] + q.len - d);
+    const [a, b, da, db] = this.span(way, s);
+    return Math.min(this.away[a] + da, this.away[b] + db);
   }
   /** Height of a way at distance s (map units) along it, over ground of height g. */
   height(way: number, s: number, g: number, most = 6): number {
-    const list = this.byWay[way];
-    let q = list[0];
-    for (const o of list) if (o.s <= s) q = o;
-    const d = Math.min(q.len, Math.max(0, (s - q.s) * this.unit));
-    const line = this.h[q.a] + (this.h[q.b] - this.h[q.a]) * (d / q.len);
-    return Math.max(line, g + lift(Math.min(this.away[q.a] + d, this.away[q.b] + q.len - d), most));
+    const [a, b, da, db] = this.span(way, s), line = this.h[a] + (this.h[b] - this.h[a]) * (da / (da + db)), e = gentle(this.ways[way]);
+    let want = Math.max(this.want[a] - e * da, this.want[b] - e * db);
+    for (const p of this.pins[way]) want = Math.max(want, p.y - e * Math.abs(p.s - s) * this.unit);
+    return Math.max(line, g + lift(Math.min(this.away[a] + da, this.away[b] + db), most), Math.min(want, this.most[a] + this.slope[a] * da, this.most[b] + this.slope[b] * db));
   }
 }
 /**
@@ -179,12 +261,12 @@ const AFLOAT = [
   [47.6405, -122.275, 47.6405, -122.2438], // SR 520, Seattle
   [47.59, -122.2835, 47.5897, -122.2565], // I-90, Seattle
 ];
-/** Bridges that hang from their towers: where the towers stand, and how high the deck is if the city around does not let one guess. */
+/** Bridges that hang from their towers: where the towers stand, how high the deck is if the city around does not let one guess, and how far the cables hang from the middle where that is known. */
 const HIGH = [
-  [40.707269, -73.998335, 40.704104, -73.994353, 41], // Brooklyn Bridge
-  [40.70945, -73.99175, 40.70555, -73.98935, 41], // Manhattan Bridge
-  [37.82565, -122.47915, 37.81405, -122.47775, 6], // Golden Gate Bridge
-  [42.314459, -83.075675, 42.309887, -83.072719, 47], // Ambassador Bridge
+  [40.707269, -73.998335, 40.704104, -73.994353, 41, 12], // Brooklyn Bridge
+  [40.70945, -73.99175, 40.70555, -73.98935, 41, 99], // Manhattan Bridge
+  [37.82565, -122.47915, 37.81405, -122.47775, 6, 13.7], // Golden Gate Bridge
+  [42.314459, -83.075675, 42.309887, -83.072719, 47, 99], // Ambassador Bridge
 ];
 export function deckOver(x: number, y: number, unit: number): number {
   const size = EXT * TILES;
@@ -195,6 +277,16 @@ export function deckOver(x: number, y: number, unit: number): number {
     if (side * unit < 60) most = Math.max(most, h - past * 0.055);
   }
   return most;
+}
+/** How much room there is beside a point up to the cables of such a bridge, in metres. */
+export function toCables(x: number, y: number, unit: number): number {
+  const size = EXT * TILES;
+  let least = 99;
+  for (const [la, lo, lb, lp, , half] of HIGH) {
+    const ax = mercX(lo) * size, ay = mercY(la) * size, dx = mercX(lp) * size - ax, dy = mercY(lb) * size - ay, l = Math.hypot(dx, dy), along = ((x - ax) * dx + (y - ay) * dy) / l, side = (Math.abs((x - ax) * dy - (y - ay) * dx) / l) * unit;
+    if (side < half && along > -l && along < l * 2) least = Math.min(least, half - side);
+  }
+  return least;
 }
 /** Between the towers of such a bridge nothing stands in the water. */
 export function hangs(x: number, y: number, unit: number): boolean {
@@ -216,11 +308,6 @@ export function afloat(x: number, y: number, unit: number): number {
   return most;
 }
 const lift = (away: number, most = 6) => Math.min(most, away * (most > 6 ? 0.075 : 0.045));
-const box = (p: number[]) => {
-  const b = [Infinity, Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i += 2) { b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]); }
-  return b;
-};
 export function lengths(p: number[]): number[] {
   const s = [0];
   for (let i = 2; i < p.length; i += 2) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
@@ -236,67 +323,27 @@ export function finer(p: number[], step: number): number[] {
   return out;
 }
 
-/** The bridges of one tile with their heights. Long bridges are followed into the tiles around until they reach land. */
-export async function bridgesOf(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, ground: (x: number, y: number) => number, land = ground): Promise<Way[]> {
-  const own = await tiles.get(14, tx, ty), mine = own ? waysOf(own, tx, ty, true) : [];
-  if (!mine.length) return [];
-  const seen = new Set<string>([`${tx}/${ty}`]);
-  // A piece may hang together with the rest only through a tile that comes later, so all of them are kept.
-  const all = [...mine];
-  let ways = all;
-  // Follows whatever hangs together with the bridges of this tile, so that the tiles on both sides of an edge see the same bridge.
-  for (let go = 0; go < 14; go++) {
-    const next = new Set<string>();
-    for (const w of ways) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
-    if (!next.size || seen.size > 24) break;
-    const more = await Promise.all([...next].map(async (o) => {
-      seen.add(o);
-      const [x, y] = o.split('/').map(Number), t = await tiles.get(14, x, y).catch(() => null);
-      return t ? waysOf(t, x, y, true) : [];
-    }));
-    all.push(...more.flat());
-    ways = connected(all, mine.length);
-  }
-  // Always in the same order, so that every tile works out exactly the same heights.
-  ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
-  const size = EXT * TILES;
-  await Promise.all(ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size))));
-  const net = new BridgeNet(ways, unit, (x, y) => elev.at(x / size, y / size, 1.6), (x, y) => touching(x, y).some((o) => !seen.has(o)), (x, y) => deckOver(x, y, unit));
-  const places = mine.map((w) => ways.indexOf(w));
-  mine.forEach((w, n) => {
-    const i = places[n];
-    w.p = finer(w.p, 10 / unit);
-    w.y = lengths(w.p).map((s, k) => {
-      const x = w.p[k * 2], y = w.p[k * 2 + 1], g = ground(x, y);
-      // Where it ends, it ends exactly on the street as it was built, not on the height that was measured there.
-      const y0 = net.height(i, s, g, deckOver(x, y, unit)), end = 1 - smooth(0, 32, net.toLand(i, s));
-      return mix(end ? mix(y0, Math.max(land(x, y), y0 - 4), end) : y0, g + 6, afloat(x, y, unit));
-    });
-  });
-  return mine;
-}
 /** All tiles that a point lies in or on the edge of. */
 export function touching(x: number, y: number): string[] {
   const out = new Set<string>();
   for (const a of [-1, 1]) for (const b of [-1, 1]) out.add(`${Math.floor((x + a) / EXT)}/${Math.floor((y + b) / EXT)}`);
   return [...out];
 }
+/** For each way those that it touches with one of its ends, or that touch it with one of theirs. */
+export function touches(ways: Way[]): Set<number>[] {
+  const pieces = new Pieces(ways), out = ways.map(() => new Set<number>());
+  ways.forEach(({ p }, i) => { for (const e of [0, p.length - 2]) {
+    const x = p[e], y = p[e + 1], near = pieces.at(x, y);
+    for (let c = 0; c < near.length; c += 2) {
+      const j = near[c], k = near[c + 1], q = ways[j].p, dx = q[k + 2] - q[k], dy = q[k + 3] - q[k + 1], t = Math.min(1, Math.max(0, ((x - q[k]) * dx + (y - q[k + 1]) * dy) / (dx * dx + dy * dy || 1)));
+      if (j !== i && Math.hypot(q[k] + dx * t - x, q[k + 1] + dy * t - y) < JOIN) { out[i].add(j); out[j].add(i); }
+    }
+  } });
+  return out;
+}
 /** The ways that hang together with the first few, directly or through others. The first few stay in front. */
 export function connected(ways: Way[], first: number): Way[] {
-  const boxes = ways.map((w) => box(w.p)), taken = ways.map((_, i) => i < first), todo = ways.slice(0, first).map((_, i) => i);
-  const touches = (x: number, y: number, i: number) => {
-    const b = boxes[i], p = ways[i].p;
-    if (x < b[0] - JOIN || x > b[2] + JOIN || y < b[1] - JOIN || y > b[3] + JOIN) return false;
-    for (let k = 0; k + 3 < p.length; k += 2) {
-      const dx = p[k + 2] - p[k], dy = p[k + 3] - p[k + 1], t = Math.min(1, Math.max(0, ((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy || 1)));
-      if (Math.hypot(p[k] + dx * t - x, p[k + 1] + dy * t - y) < JOIN) return true;
-    }
-    return false;
-  };
-  const ends = (i: number) => { const p = ways[i].p; return [[p[0], p[1]], [p[p.length - 2], p[p.length - 1]]]; };
-  while (todo.length) {
-    const i = todo.pop()!;
-    ways.forEach((_, j) => { if (!taken[j] && (ends(i).some(([x, y]) => touches(x, y, j)) || ends(j).some(([x, y]) => touches(x, y, i)))) { taken[j] = true; todo.push(j); } });
-  }
+  const next = touches(ways), taken = ways.map((_, i) => i < first), todo = ways.slice(0, first).map((_, i) => i);
+  while (todo.length) for (const j of next[todo.pop()!]) if (!taken[j]) { taken[j] = true; todo.push(j); }
   return ways.filter((_, i) => taken[i]);
 }

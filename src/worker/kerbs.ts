@@ -8,12 +8,12 @@ import { RAIL } from './ways';
 // that is left between the two gets a kerbstone. All shapes here are convex, which keeps the cutting simple.
 
 interface Piece { poly: number[]; f: Spot; own: number; dirt: boolean }
-interface Edge { ax: number; az: number; bx: number; bz: number; /** Away from the shape it bounds. */ nx: number; nz: number }
+export interface Edge { ax: number; az: number; bx: number; bz: number; /** Away from the shape it bounds. */ nx: number; nz: number }
 
 export const area2 = (p: number[]) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a; };
-const turned = (p: number[]) => { if (area2(p) >= 0) return p; const o: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
+export const turned = (p: number[]) => { if (area2(p) >= 0) return p; const o: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
 /** The sides of a convex shape as a*x + b*z + c >= 0, with (a, b) of length one. */
-function sides(p: number[]): number[] {
+export function sides(p: number[]): number[] {
   const o: number[] = [];
   for (let i = 0; i < p.length; i += 2) {
     const k = (i + 2) % p.length, ex = p[k] - p[i], ez = p[k + 1] - p[i + 1], l = Math.hypot(ex, ez);
@@ -44,7 +44,7 @@ export function inside(e: Edge, s: number[], eps: number): [number, number] | nu
   }
   return [t0, t1];
 }
-const minus = (l: [number, number][], [a, b]: [number, number]) => l.flatMap(([c, d]): [number, number][] => (b <= c || a >= d ? [[c, d]] : [...(a > c ? [[c, a] as [number, number]] : []), ...(b < d ? [[b, d] as [number, number]] : [])]));
+export const minus = (l: [number, number][], [a, b]: [number, number]) => l.flatMap(([c, d]): [number, number][] => (b <= c || a >= d ? [[c, d]] : [...(a > c ? [[c, a] as [number, number]] : []), ...(b < d ? [[b, d] as [number, number]] : [])]));
 
 /** Finds shapes near a place. */
 class Near {
