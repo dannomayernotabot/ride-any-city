@@ -4,7 +4,7 @@ import type { Ground } from './geom';
 import { inRing } from './rings';
 import { within } from './pull';
 import type { Elevation, MapTiles } from './sources';
-import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, lengths, Pieces, RAIL, steep, touches, touching, waysOf, type Way } from './ways';
+import { BridgeNet, clipLine, connected, deckOver, EXT, finer, floats, lengths, Pieces, RAIL, steep, touches, touching, waysOf, type Way } from './ways';
 
 // What passes over what. The map gives each bridge a level, but no height. From where lines cross follows how high every deck has to be,
 // where the ground has to rise toward a bridge, and where stairs lead up. All of it is worked out from the map and the bare height data alone,
@@ -81,9 +81,20 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   const paths = ways.filter((w) => !w.rank), walks = ground.filter((w) => !w.rank && !w.tunnel), streets = ground.filter((w) => w.rank || w.tunnel), below = new Pieces(streets), drop = new Set<Way>();
   const above = (x: number, y: number) => deckOver(x, y, unit), cross = (list: Way[], on: Way[], under = true) => crossings(list, on, under ? streets : [], under ? below : new Pieces([]), unit, reach, close);
   let decks = ways.filter((w) => w.rank);
+  const begins = (x: number, y: number, dirs: [number, number][]) => {
+    const c = below.at(x, y);
+    for (let n = 0; n < c.length; n += 2) {
+      const { rank, p } = streets[c[n]], z = p.length;
+      if (rank > 1 && rank !== RAIL) for (const [e, i] of [[0, 2], [z - 2, z - 4]]) {
+        const dx = p[i] - p[e], dy = p[i + 1] - p[e + 1], l = Math.hypot(dx, dy) || 1;
+        if (Math.hypot(p[e] - x, p[e + 1] - y) < 4 && dirs.every(([a, b]) => (a * dx + b * dy) / l / (Math.hypot(a, b) || 1) < -0.3)) return true;
+      }
+    }
+    return false;
+  };
   const feet = afoot(paths, walks, streets, stands, decks, unit, below, cross);
   for (const w of feet.drop) drop.add(w);
-  let net = new BridgeNet(decks, unit, raw, open, above), x = cross(decks, decks);
+  let net = new BridgeNet(decks, unit, raw, open, above, begins), x = cross(decks, decks);
   // Of two decks above each other the lower one may be too short to dive below the other. Then only the upper one is there.
   const both = new Map<Way, [number, number]>();
   for (const c of x) if (c.along && c.deck >= 0) { const n = both.get(c.low) ?? [0, 0], w = decks[c.up]; n[0]++; if (net.toLand(c.up, c.from) * (w.rank > 5 ? 0.065 : 0.09) > 4) n[1]++; both.set(c.low, n); }
@@ -120,7 +131,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   const banks = net.ends().filter((e) => e.rise > 0.5 && !e.way.tram).flatMap((e) => bankOf(e, streets, below, unit));
   if (banks.length) {
     decks = [...decks, ...banks];
-    net = new BridgeNet(decks, unit, raw, open, above); x = cross(decks, decks).filter((c) => !decks[c.up].bank && !c.low.bank);
+    net = new BridgeNet(decks, unit, raw, open, above, begins); x = cross(decks, decks).filter((c) => !decks[c.up].bank && !c.low.bank);
     pinAll(net, x, net); pinAll(net, beneath, net);
   }
   const knolls: Knoll[] = [];
@@ -156,13 +167,15 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         const around = [0, 1, 2, 3, 4, 5, 6, 7].map((a) => bed(x + Math.cos((a * Math.PI) / 4) * r, y + Math.sin((a * Math.PI) / 4) * r)).sort((a, b) => a - b);
         return Math.min(g, around[4]);
       };
+      // The tile next door has to come to the same height, and neither knows how the other one shapes its ground. So toward the edge and beyond it only what was measured counts.
+      const lies = (x: number, y: number) => { const t = smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit); return t > 0 ? mix(soil(x, y), bed(x, y), t) : soil(x, y); };
       return list.map(({ w, net: n, i }) => {
         const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1, slope = steep(w) * unit;
-        const bare = s.map((_, k) => bed(p[k * 2], p[k * 2 + 1])), away = s.map((v) => n.toLand(i, v));
+        const bare = s.map((_, k) => lies(p[k * 2], p[k * 2 + 1])), away = s.map((v) => n.toLand(i, v));
         const y = s.map((v, k) => {
-          const px = p[k * 2], py = p[k * 2 + 1], end = 1 - smooth(0, w.rank ? 32 : 9, away[k]), g = end < 1 ? calm(px, py, bare[k]) : bare[k], top = land(px, py);
+          const px = p[k * 2], py = p[k * 2 + 1], end = 1 - smooth(0, w.rank ? 32 : 9, away[k]), g = mix(end < 1 ? calm(px, py, bare[k]) : 0, soil(px, py), end), top = land(px, py);
           // Where it ends, it ends exactly on the street as it was built, not on the height that was measured there.
-          const y0 = mix(n.height(i, v, w.bank ? soil(px, py) : g, flat(n, i) ? 0 : above(px, py)), g + 6, afloat(px, py, unit) * (1 - end)), off = end ? clamp(top - soil(px, py), -5, 5) * end : 0;
+          const float = floats(px, py, unit), y0 = mix(n.height(i, v, w.bank ? soil(px, py) : g, flat(n, i) ? 0 : above(px, py)), g + float[1], float[0] * (1 - end)), off = end ? clamp(top - soil(px, py), -5, 5) * end : 0;
           return w.bank ? Math.max(top - 0.3, y0 + off) : y0 + off;
         });
         // Boats pass below a bridge over a canal, so it bulges as far as its ramps let it.

@@ -126,7 +126,7 @@ export class BridgeNet {
   /** How far the ground at each end has to rise, and how it slopes up from there. */
   readonly rise: number[]; private climb: number[];
 
-  constructor(readonly ways: Way[], private unit: number, ground: (x: number, y: number) => number, open: (x: number, y: number) => boolean, above: (x: number, y: number) => number = () => 6) {
+  constructor(readonly ways: Way[], private unit: number, ground: (x: number, y: number) => number, open: (x: number, y: number) => boolean, above: (x: number, y: number) => number = () => 6, /** Whether a street ends at a point from which bridges lead away in these directions, and none goes on beside it. */ begins: (x: number, y: number, ways: [number, number][]) => boolean = () => false) {
     const cum = ways.map((w) => lengths(w.p));
     const at = this.at = ways.map((w, i) => [
       { s: 0, node: this.node(w.p[0], w.p[1]) },
@@ -154,7 +154,18 @@ export class BridgeNet {
       }
     });
     const land = this.land = Array.from({ length: n }, (_, i) => ground(this.xy[i * 2], this.xy[i * 2 + 1]));
-    const fixed = this.fixed = links.map((l, i) => l.length < 2 && !open(this.xy[i * 2], this.xy[i * 2 + 1]));
+    const fixed = this.fixed = links.map((l, i) => {
+      const x = this.xy[i * 2], y = this.xy[i * 2 + 1], dirs: [number, number][] = [];
+      if (open(x, y)) return false;
+      if (l.length < 2) return true;
+      // Two bridges can begin at the same end of a street.
+      for (const { way } of l) {
+        const p = ways[way].p, z = p.length, k = Math.hypot(p[0] - x, p[1] - y) < JOIN ? 2 : Math.hypot(p[z - 2] - x, p[z - 1] - y) < JOIN ? z - 4 : -1;
+        if (k < 0) return false;
+        dirs.push([p[k] - x, p[k + 1] - y]);
+      }
+      return begins(x, y, dirs);
+    });
     this.h = land.slice();
     const caps = land.map((_, i) => above(this.xy[i * 2], this.xy[i * 2 + 1]));
     this.away = fixed.map((f) => (f ? 0 : 1e6));
@@ -267,11 +278,11 @@ export class BridgeNet {
 }
 /**
  * Some bridges float. The map does not say so, and all their decks lie equally low over the water instead of running from shore to shore.
- * To add one, give both ends of the floating part: latitude, longitude, latitude, longitude.
+ * To add one, give both ends of the floating part (latitude, longitude, latitude, longitude) and how high the deck lies above the water. A low one lies on its floats, a high one stands on columns on top of them.
  */
 const AFLOAT = [
-  [47.6405, -122.275, 47.6405, -122.2438], // SR 520, Seattle
-  [47.59, -122.2835, 47.5897, -122.2565], // I-90, Seattle
+  [47.6433, -122.275, 47.6384, -122.2438, 7], // SR 520, Seattle
+  [47.59, -122.2835, 47.5897, -122.2565, 3.4], // I-90, Seattle
 ];
 /** Bridges that hang from their towers: where the towers stand, how high the deck is if the city around does not let one guess, and how far the cables hang from the middle where that is known. */
 const HIGH = [
@@ -309,15 +320,16 @@ export function hangs(x: number, y: number, unit: number): boolean {
   });
 }
 /** How much of a floating bridge there is at a point: 1 on the water, 0 from 350 metres beyond its ends. */
-export function afloat(x: number, y: number, unit: number): number {
-  const size = EXT * TILES;
-  let most = 0;
-  for (const [la, lo, lb, lp] of AFLOAT) {
+export const afloat = (x: number, y: number, unit: number) => floats(x, y, unit)[0];
+/** The same, and how high the deck lies above the water there. */
+export function floats(x: number, y: number, unit: number): [number, number] {
+  const size = EXT * TILES, out: [number, number] = [0, 0];
+  for (const [la, lo, lb, lp, deck] of AFLOAT) {
     const ax = mercX(lo) * size, ay = mercY(la) * size, dx = mercX(lp) * size - ax, dy = mercY(lb) * size - ay, l = Math.hypot(dx, dy);
-    const along = ((x - ax) * dx + (y - ay) * dy) / l, side = Math.abs((x - ax) * dy - (y - ay) * dx) / l, past = Math.max(0, -along, along - l) * unit;
-    if (side * unit < 160) most = Math.max(most, 1 - smooth(0, 350, past));
+    const along = ((x - ax) * dx + (y - ay) * dy) / l, side = Math.abs((x - ax) * dy - (y - ay) * dx) / l, past = Math.max(0, -along, along - l) * unit, v = 1 - smooth(0, 350, past);
+    if (side * unit < 160 && v > out[0]) { out[0] = v; out[1] = deck; }
   }
-  return most;
+  return out;
 }
 const lift = (away: number, most = 6) => Math.min(most, away * (most > 6 ? 0.075 : 0.045));
 export function lengths(p: number[]): number[] {

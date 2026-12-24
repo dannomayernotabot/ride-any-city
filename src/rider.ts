@@ -191,14 +191,14 @@ export class Rider {
     this.climb = climb;
 
     // Even in a tight turn the front wheel must not step right through a wall.
-    const steps = Math.max(1, Math.ceil((speed + 0.66 * Math.abs(this.rate)) * dt / 0.2)), h = dt / steps, clear = this.air ? Math.max(0, this.y - this.base) : 0;
+    const steps = Math.max(1, Math.ceil((speed + 0.66 * Math.abs(this.rate)) * dt / 0.2)), h = dt / steps, clear = Math.max(0, this.air ? this.y - this.base : 0, this.deck ? this.y - world.land(this.x, this.z) : 0);
     this.bump = this.knock = 0;
     for (let k = 0; k < steps; k++) {
       this.yaw += this.rate * h;
       const x = Math.sin(this.yaw), z = -Math.cos(this.yaw), far = this.v * h;
       const p = { x: this.x + x * far, z: this.z + z * far };
       // A shop floor over a hillside still has walls at the rider's height.
-      const high = this.deck && this.y > world.land(this.x, this.z) + 3 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
+      const high = this.deck && this.y > world.land(this.x, this.z) + 2.2 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
       let hit = Math.max(high ? 0 : world.push(p, 0.42, clear), movers?.push(p, 0.42, this.y) ?? 0);
       // The front wheel touches things long before the saddle does.
       const nx = p.x + x * 0.66, nz = p.z + z * 0.66, nose = { x: nx, z: nz };

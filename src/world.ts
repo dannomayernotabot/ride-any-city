@@ -423,6 +423,8 @@ export class World {
       // At the join the bank can be a little higher than the span between
       // two samples. A coarse water cell here must not cut off the trail.
       else if (this.region.alpine && !road.rank && h <= best && h > best - 1.2) deck = true;
+      // The shore can stand a little above a low deck. That is still no water.
+      else if (h > best - 1.5 && h < y + 1.3 && this.wet(x, z)) deck = true;
     }
     const h = this.walkways.length ? this.walkway(x, z, best, y) : undefined;
     if (h !== undefined) return { y: h, deck: true, rise: RISE.road };
@@ -495,6 +497,8 @@ export class World {
       };
       for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
         const { solid, fixed, cars } = t.data;
+        // Whoever rides on a deck is above fences and cars.
+        if (i >= t.data.firm && clear >= 1.6) continue;
         // Three lines for each parked car follow after the fences: see build.ts.
         if (i >= fixed && (!this.parked || !this.canPark(cars, Math.floor((i - fixed) / 12) * 7))) continue;
         touch(solid, i);
