@@ -77,7 +77,7 @@ export class Rider {
     const solid = cockpit();
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.073, 0.0425), new THREE.MeshBasicMaterial({ map: this.map, toneMapped: false }));
     face.rotation.x = -Math.PI / 2 + 0.757; face.position.set(0, 0.033 + 0.0131 * Math.cos(0.757), 0.0131 * Math.sin(0.757));
-    this.front.add(solid, face);
+    solid.add(face); this.front.add(solid);
     this.front.position.set(0, -0.375, -0.8);
     this.front.rotation.order = 'YXZ';
     this.front.traverse((o) => { o.frustumCulled = false; });

@@ -17,7 +17,7 @@ const melt = (a: number, b: number, k: number) => { const h = Math.max(k - Math.
  * Melts bars together like clay and returns the skin around them, smooth all over.
  * cell is the size of the smallest detail, fuse how far neighbours flow into each other, crinkle may push the skin in or out.
  */
-export function sculpt(bits: Bit[], cell: number, fuse: number, crinkle?: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
+export function* sculpt(bits: Bit[], cell: number, fuse: number, crinkle?: (x: number, y: number, z: number) => number): Generator<void, THREE.BufferGeometry> {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const q of bits) if ((q.sign ?? 1) > 0) for (const [p, r] of [[q.a, q.r0], [q.b, q.r1]] as const) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k] - r - fuse); hi[k] = Math.max(hi[k], p[k] + r + fuse); }
   const n = lo.map((l, k) => Math.ceil((hi[k] - l) / cell) + 2), at = (i: number, j: number, k: number) => (k * n[1] + j) * n[0] + i;
@@ -27,11 +27,15 @@ export function sculpt(bits: Bit[], cell: number, fuse: number, crinkle?: (x: nu
     return d + (crinkle?.(x, y, z) ?? 0);
   };
   const f = new Float32Array(n[0] * n[1] * n[2]);
-  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) f[at(i, j, k)] = field(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+  for (let k = 0; k < n[2]; k++) {
+    yield;
+    for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) f[at(i, j, k)] = field(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+  }
   // One point in every small cube that the skin passes through, in the middle of where it crosses the edges.
   const id = new Int32Array(f.length).fill(-1), pos: number[] = [], nor: number[] = [], idx: number[] = [], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const v = new Float32Array(8), offset = Array.from(v, (_, c) => at(c & 1, (c >> 1) & 1, c >> 2));
   for (let k = 0; k + 1 < n[2]; k++) for (let j = 0; j + 1 < n[1]; j++) for (let i = 0; i + 1 < n[0]; i++) {
+    if (!i && !j) yield;
     const start = at(i, j, k);
     let inside = 0;
     for (let c = 0; c < 8; c++) { v[c] = f[start + offset[c]]; if (v[c] < 0) inside++; }
@@ -45,6 +49,7 @@ export function sculpt(bits: Bit[], cell: number, fuse: number, crinkle?: (x: nu
   }
   const face = (a: number, b: number, c: number, d: number, flip: boolean) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) idx.push(a, c, b, a, d, c); else idx.push(a, b, c, a, c, d); };
   for (let k = 1; k + 1 < n[2]; k++) for (let j = 1; j + 1 < n[1]; j++) for (let i = 1; i + 1 < n[0]; i++) {
+    if (i === 1 && j === 1) yield;
     const v = f[at(i, j, k)] < 0;
     if (v !== f[at(i + 1, j, k)] < 0) face(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], !v);
     if (v !== f[at(i, j + 1, k)] < 0) face(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], !v);
