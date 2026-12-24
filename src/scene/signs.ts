@@ -163,9 +163,10 @@ export class Signs {
   /** Finds everything around. */
   private look(x: number, z: number) {
     const all: Board[] = [], { plate } = this.world.region.street, posts: [number, number, number, number][] = [];
+    const style = 'p' + [plate.cut, plate.point, plate.framed, plate.on === 'blade', plate.ink === '#16181a'].map((v) => +!!v).join('');
     const add = (b: Omit<Board, 'key' | 'tone' | 'ink' | 'deep' | 'shape'> & { deep?: number }, [back, ink]: [string, string]) => {
       const shape: [number, number] = b.kind === SCREEN ? [Math.min(8, Math.max(2.2, letters(b.text) * 0.6)), 1] : [b.w, b.h];
-      all.push({ deep: 0.05, ...b, shape, tone: tone(back), ink: tone(ink), key: b.text && `${b.text}|${typeof b.face === 'number' ? b.face : 'p'}${b.seed > 0.72 && b.kind !== SCREEN ? 'r' : ''}|${across(...shape).toFixed(2)}${shape[1] > shape[0] ? 'u' : ''}` });
+      all.push({ deep: 0.05, ...b, shape, tone: tone(back), ink: tone(ink), key: b.text && `${b.text}|${typeof b.face === 'number' ? b.face : style}${b.seed > 0.72 && b.kind !== SCREEN ? 'r' : ''}|${across(...shape).toFixed(2)}${shape[1] > shape[0] ? 'u' : ''}` });
     };
     const name: [string, string] = [plate.back, plate.ink], sort = plate.point ? POINTED : plate.framed ? FRAMED : PAINTED;
     for (const t of this.world.around(x, z, 460)) {
