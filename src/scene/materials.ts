@@ -64,6 +64,15 @@ vec3 mirrored(vec3 r, float where) {
   vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5); house *= 1. - .38 * smoothstep(.3, .2, w.x) * smoothstep(.36, .26, w.y);
   return mix(house, sky, smoothstep(roof - .03, roof + .03, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
 }
+/** What curved lacquer mirrors: the same street, but nothing in it has a sharp edge, and below the horizon lies the road. */
+vec3 street_(vec3 r) {
+  float flat_ = length(r.xz) + 1e-3, high = r.y / flat_; vec2 d = r.xz / flat_;
+  float roof = .2 + .5 * vnoise(d * 2.1 + 9.) + .16 * vnoise(d * 6.7 + 3.), clouds = smoothstep(.42, .8, fbm(r.xz / (abs(r.y) + .3) * 1.3));
+  vec3 sky = mix(mix(uLow, uTop, 1. - pow(1. - clamp(r.y, 0., 1.), 3.)), uLow * 1.1 + uSunColour * .12, clouds * .55);
+  vec3 front = mix(vec3(.17, .14, .11), vec3(.27, .25, .21), vnoise(d * 3.4 + 21.)) * (uLow + .15) * (.6 + .3 * vnoise(d * 11. + 5.)), road = vec3(.13, .13, .135) * (uLow + uSunColour * .25 + .1);
+  vec3 all = mix(front, sky, smoothstep(roof - .16, roof + .2, high));
+  return mix(road, all, smoothstep(-.12, .07, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
+}
 `;
 
 const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, uFall: world.fall, ...mats, ...cover });

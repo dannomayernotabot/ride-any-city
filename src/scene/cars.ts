@@ -40,7 +40,8 @@ vec3 cabin_(vec3 o, vec3 d) {
   float deep = uCab.w - uCab.z;
   for (int i = 0; i < 4; i++) {
     vec2 at = vec2(i < 2 ? -.5 : .5, i == 0 || i == 2 ? .5 : .84); vec3 m = vec3(at.x * uCabX, uCab.x - .06, uCab.z + min(at.y * deep, at.y * 2.7));
-    if (hits_(o - m, d, vec3(.23, .27, .07)) || hits_(o - m - vec3(0., .33, .02), d, vec3(.12, .065, .045))) c = vec3(.026, .025, .025) * (1.2 - .5 * float(i & 1));
+    // A box within a ball has round corners.
+    vec3 h = o - m - vec3(0., .355, .03); if ((hits_(o - m, d, vec3(.235, .29, .075)) && ball_(o - m + vec3(0., .1, 0.), d, vec3(.275, .425, .12))) || (hits_(h, d, vec3(.13, .075, .05)) && ball_(h, d, vec3(.15, .092, .07)))) c = vec3(.026, .025, .025) * (1.2 - .5 * float(i & 1));
     if (abs(vGo.z) > .5 && i == (vGo.z < 0. ? 0 : 2)) { if (ball_(o - m - vec3(0., .36, -.16), d, vec3(.095, .13, .11))) c = vec3(.085, .058, .045) * (1. - .85 * uNight); else if (ball_(o - m - vec3(0., .02, -.14), d, vec3(.24, .24, .13))) c = vec3(.03, .038, .05) * (1. - .8 * uNight); }
   }
   return c;
@@ -79,7 +80,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       float soft_ = clamp(fwidth(vPic.y) * 2., .02, .5), ink = figure_(g, int(h21(vec2(i * 7., floor(vColor.r * 90.) + floor(vWhich * 977.))) * 9.99), soft_) * sign_ * step(-.1, g.x) * step(g.x, 1.1); c = mix(vec3(.05), mix(vec3(.66, .67, .66), vec3(.05, .07, .16), ink), edge); sRough = .45; }
     diffuseColor.rgb = c;`,
   // Varnish and glass mirror the street, more so at a low angle.
-  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = mirrored(rw, 3.); float to = 1. - max(dot(vw, normal), 0.);
+  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = street_(rw); float to = 1. - max(dot(vw, normal), 0.);
     sGlow += mix(mi, vec3(grey(mi)), .3 * pane) * mix(lack * mix(.07, .8, pow(to, 4.)), mix(.06, .8, pow(to, 4.)), pane); }`], undefined, own);
 }
 
