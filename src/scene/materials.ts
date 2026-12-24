@@ -69,7 +69,8 @@ vec3 mirrored(vec3 r, float where, float up, vec4 other) {
   vec3 sky = lxSkyAt(r, .6);
   vec3 city = mix(vec3(.19, .18, .17), vec3(.08, .09, .085), vnoise(vec2(a * 3., high * 9.))) * (uLow * .7 + uSunColour * .5); sky = mix(sky, mix(uLow * .55, city, smoothstep(-.05, -.7, high)), smoothstep(.03, -.12, high));
   vec3 house = other.rgb * mix(vec3(1.15, .95, .8), vec3(.9, 1., 1.1), h21(vec2(floor(a), 8.)));
-  vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5); house *= 1. - .38 * smoothstep(.3, .2, w.x) * smoothstep(.36, .26, w.y); house = mix(house, city, over);
+  // Panes are never quite flat: the windows opposite are soft patches in them.
+  vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5); house *= 1. - .22 * smoothstep(.44, .1, w.x) * smoothstep(.46, .12, w.y); house = mix(house, city, over);
   return mix(house, sky, smoothstep(roof - .03 - over * .1, roof + .03 + over * .1, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
 }
 vec3 mirrored(vec3 r, float where) { return mirrored(r, where, 40., vec4(vec3(.17, .135, .11) * (uLow + .15), 0.)); }
@@ -78,7 +79,7 @@ vec3 street_(vec3 r) {
   float flat_ = length(r.xz) + 1e-3, high = r.y / flat_; vec2 d = r.xz / flat_;
   float roof = .2 + .5 * vnoise(d * 2.1 + 9.) + .16 * vnoise(d * 6.7 + 3.);
   vec3 sky = lxSkyAt(r, 1.5);
-  vec3 front = mix(vec3(.17, .14, .11), vec3(.27, .25, .21), vnoise(d * 3.4 + 21.)) * (uLow + .15) * (.6 + .3 * vnoise(d * 11. + 5.)), road = vec3(.13, .13, .135) * (uLow + uSunColour * .25 + .1);
+  vec3 front = mix(vec3(.17, .14, .11), vec3(.27, .25, .21), vnoise(d * 3.4 + 21.)) * (uLow + .15) * (.6 + .3 * vnoise(d * 4. + 5.)) * (1. - .6 * uNight), road = vec3(.13, .13, .135) * (uLow + uSunColour * .25 + .1);
   vec3 all = mix(front, sky, smoothstep(roof - .16, roof + .2, high));
   return mix(road, all, smoothstep(-.12, .07, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
 }

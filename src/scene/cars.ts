@@ -35,12 +35,13 @@ float figure_(vec2 g, int n, float w) {
   if ((s & 16) > 0) d = min(d, max(abs(g.x - .12), abs(g.y - .28) - .22)); if ((s & 32) > 0) d = min(d, max(abs(g.x - .88), abs(g.y - .28) - .22));
   return 1. - smoothstep(.09 - w, .09 + w, d);
 }
-/** What fresh varnish mirrors: sky, the roofs on both sides, and the road, with sharp edges. */
+/** What varnish mirrors: sky, the roofs on both sides, and the road. A bent sheet draws all of it out into long soft bands, so nothing in it is as small as a window. */
 vec3 gloss_(vec3 r, float dull) {
-  float flat_ = length(r.xz) + 1e-3, high = r.y / flat_, a = atan(r.x, r.z) * 5.5, e = .025 + dull * .3; vec2 d = r.xz / flat_;
-  float roof = .16 + .42 * vnoise(d * 2.1 + 9.) + .1 * step(.5, vnoise(d * 9. + 3.)), clouds = smoothstep(.45, .7, fbm(r.xz / (abs(r.y) + .3) * 1.7));
-  vec3 sky = mix(mix(uLow * 1.15, uTop, 1. - pow(1. - clamp(r.y, 0., 1.), 3.)), uLow * 1.2 + uSunColour * .2, clouds * .6), front = mix(vec3(.13, .1, .08), vec3(.25, .23, .19), vnoise(d * 3.4 + 21.)) * (uLow + .12) * (.55 + .5 * step(.5, fract(a * 1.3)) * step(.45, fract(high * 9.)) * (1. - dull)), road = vec3(.1, .1, .105) * (uLow + uSunColour * .3 + .08);
-  front = mix(front, front + vec3(.9, .62, .3) * .3 * step(.55, h21(floor(vec2(a * 1.3, high * 9.)))), uNight);
+  float flat_ = length(r.xz) + 1e-3, high = r.y / flat_, a = atan(r.x, r.z) * 5.5, e = .07 + dull * .3; vec2 d = r.xz / flat_;
+  float roof = .16 + .42 * vnoise(d * 2.1 + 9.) + .1 * vnoise(d * 6. + 3.), clouds = smoothstep(.45, .7, fbm(r.xz / (abs(r.y) + .3) * 1.7));
+  vec3 sky = mix(mix(uLow * 1.15, uTop, 1. - pow(1. - clamp(r.y, 0., 1.), 3.)), uLow * 1.2 + uSunColour * .2, clouds * .6), front = mix(vec3(.13, .1, .08), vec3(.25, .23, .19), vnoise(d * 3.4 + 21.)) * (uLow + .12) * (.55 + .4 * vnoise(vec2(a * .8, high * 2.5)) * (1. - dull)), road = vec3(.1, .1, .105) * (uLow + uSunColour * .3 + .08);
+  // At night the shops along the street are one warm band low down, stronger here and weaker there. The walls above them are dark.
+  front = mix(front, front * .4 + vec3(.9, .6, .32) * .3 * smoothstep(.3, .02, high) * smoothstep(.25, .8, vnoise(vec2(a * .7, 5.))), uNight);
   return mix(road, mix(front, sky, smoothstep(roof - e, roof + e, high)), smoothstep(-.02 - e, .01 + e, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 1400.) * 22. * (1. - dull);
 }
 bool hits_(vec3 o, vec3 d, vec3 r) { vec3 a = (-r - o) / d, b = (r - o) / d, lo = min(a, b), hi = max(a, b); return max(max(lo.x, lo.y), lo.z) < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.; }
