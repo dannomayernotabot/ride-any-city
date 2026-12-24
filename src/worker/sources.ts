@@ -38,7 +38,13 @@ export class MapTiles {
   get(z: number, x: number, y: number): Promise<VectorTile | null> {
     const key = `${z}/${x}/${y}`, have = this.kept.get(key);
     if (have) return have;
-    const tile = this.where().then((url) => get(url.replace('{z}', `${z}`).replace('{x}', `${wrap(x, 2 ** z)}`).replace('{y}', `${y}`), middle(z, wrap(x, 2 ** z), y))).then((b) => (b && b.byteLength ? new VectorTile(new PbfReader(new Uint8Array(b))) : null));
+    const tile = this.where().then(async (path) => {
+      const u = wrap(x, 2 ** z), url = path.replace('{z}', `${z}`).replace('{x}', `${u}`).replace('{y}', `${y}`);
+      const b = await get(url, middle(z, u, y));
+      if (!b?.byteLength) return null;
+      try { return new VectorTile(new PbfReader(new Uint8Array(b))); }
+      catch (e) { unreadable(url); throw e; }
+    });
     tile.catch(() => this.kept.delete(key));
     this.kept.set(key, tile);
     if (this.kept.size > 60) this.kept.delete(this.kept.keys().next().value!);
