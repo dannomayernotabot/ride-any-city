@@ -38,7 +38,7 @@ export function treeHeight(kind: number, size: number) {
 /** What stands in the gardens. The last four are pieces of a row and point along it. */
 export const PLOT = { bush: 0, bloom: 1, fern: 2, agave: 3, hedge: 4, fence: 5, picket: 6, wall: 7 };
 
-export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall' | /** Woods far away. */ 'woods';
+export type Layer = 'land' | 'use' | 'green' | 'fields' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall' | /** Woods far away. */ 'woods';
 
 export interface TileData {
   key: string; tx: number; ty: number; lod: number;

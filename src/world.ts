@@ -10,6 +10,7 @@ import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops } from './scene/materials';
+import { fieldPaint } from './scene/fields';
 import { waterMaterial } from './scene/water';
 import { Tops } from './tops';
 import { FLOOR } from './scene/turf';
@@ -235,13 +236,15 @@ export class World {
     this.version++;
   }
   private sheet(d: TileData, name: Layer, m: Mesh) {
+    if (name === 'fields') this.mats.fields ??= fieldPaint();
     const mesh = new THREE.Mesh(geometry(m), this.mats[name === 'woods' && !d.lod ? 'wood' : name]);
+    if (name === 'fields') mesh.geometry.setAttribute('uv', mesh.geometry.getAttribute('grid'));
     if (name === 'land') lay(d, mesh.geometry);
     mesh.castShadow = d.lod === 0 && (name === 'wall' || name === 'roof' || name === 'deck');
     mesh.receiveShadow = true;
     mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
     mesh.matrixAutoUpdate = false;
-    if (name === 'land' || name === 'water' || STEP[name]) mesh.layers.enable(FLOOR);
+    if (name === 'land' || name === 'fields' || name === 'water' || STEP[name]) mesh.layers.enable(FLOOR);
     return mesh;
   }
   /** Trees that came later than their square. They are added to it as it stands, and grow from near to far (scene/sprout.ts). */

@@ -14,6 +14,7 @@ import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, ty
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
+import { paint, pitches, type Plot, type Sport } from './pitches';
 import { level, reserved } from './grounds';
 import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
@@ -115,13 +116,21 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   /** What helps to guess where the bare ground is paved, for where no photo shows it. */
   const soil = new Mask(size, 512);
   /** Lawns and squares. They can be drawn only once all are known, because a small one may lie in the middle of a large one. */
-  const sheets: Sheet[] = [];
+  const sheets: Sheet[] = [], plotsOfSport: Plot[] = [], sports: Sport[] = [];
   each(layers, 'landuse', (q, geo, s) => {
     const c = String(q.class), paved = PAVED.has(c);
     if (!paved && !(c in GREEN)) return;
     for (const rings of polygons(geo, size / s)) {
       if (paved) soil.fill(rings, HARD);
-      else { sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * 0.6), kind: c === 'pitch' || c === 'stadium' ? FIELD : c === 'track' ? PLAIN : c !== 'playground' ? GRASS : region.yellow ? MULCH : SAND, park: false }); if (c === 'pitch' || c === 'track' || c === 'stadium') { fields.push([rings[0]]); soil.fill(rings, OTHER); } else mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
+      else {
+        const play = c === 'pitch' || c === 'stadium' || c === 'track';
+        sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * .6), kind: play ? c === 'track' ? PLAIN : FIELD : c !== 'playground' ? GRASS : region.yellow ? MULCH : SAND, park: false });
+        if (play) {
+          fields.push([rings[0]]); soil.fill(rings, OTHER);
+          plotsOfSport.push({ ring: rings[0], kind: c, tag: String(q.sport ?? q.subclass ?? '') });
+        } else mask.fill(rings, LAWN);
+        map?.area(rings, '#c3d3a4');
+      }
     }
   });
   const [seen, fallow] = await coverMap ?? [], listed = await listing !== false, known = await grown, trees = known && treesOf(known, size), forms: number[] = [];
@@ -144,7 +153,15 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
-  if (near) each(layers, 'poi', (q, geo, s) => { for (const r of geo) for (const p of r) sights.push({ x: (p.x * size) / s, z: (p.y * size) / s, cls: String(q.class), sub: String(q.subclass) }); });
+  if (near || plotsOfSport.length) each(layers, 'poi', (q, geo, s) => {
+    const cls = String(q.class), sub = String(q.subclass ?? '');
+    for (const r of geo) for (const p of r) {
+      const x = p.x * size / s, z = p.y * size / s;
+      if (near) sights.push({ x, z, cls, sub });
+      if (cls === 'pitch' || cls === 'stadium' || cls === 'track') sports.push({ x, z, kind: cls, tag: String(q.sport ?? sub) });
+    }
+  });
+  const games = pitches(plotsOfSport, sports, region.cc === 'us', inside);
   const more = await facts, houses = readHouses(more ? fromOverture(more, size) : fromStreets(layers.building, size), size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
@@ -346,7 +363,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(), use: use.mesh(), green: green.mesh(), woods: blanket?.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
-      road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
+      fields: paint(g, games), road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
