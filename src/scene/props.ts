@@ -121,16 +121,34 @@ export class Props {
     this.bins.set(id, out);
     return out;
   }
-  private each(name: Kind, width: number, x: number, z: number, reach: number, fn: (a: Float32Array, i: number, d: number) => void) {
+  /** All blocks of things within reach, the nearest first, whichever square of the map they belong to. */
+  private blocks(name: Kind, width: number, x: number, z: number, reach: number): [number, Float32Array][] {
+    const out: [number, Float32Array][] = [];
     for (const [key, t] of this.world.tiles) {
       const d = t.data;
       if (d.lod || x < d.x - reach || z < d.z - reach || x > d.x + d.size + reach || z > d.z + d.size + reach) continue;
       for (const [k, a] of this.bin(key, name, width)) {
-        const bx = d.x + Math.floor(k / 64) * BIN + BIN / 2, bz = d.z + (k % 64) * BIN + BIN / 2;
-        if (Math.hypot(bx - x, bz - z) > reach + BIN * 0.71) continue;
-        for (let i = 0; i < a.length; i += width) { const q = Math.hypot(a[i] - x, a[i + 2] - z); if (q < reach) fn(a, i, q); }
+        const away = Math.hypot(d.x + Math.floor(k / 64) * BIN + BIN / 2 - x, d.z + (k % 64) * BIN + BIN / 2 - z);
+        if (away <= reach + BIN * 0.71) out.push([away, a]);
       }
     }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+  private each(name: Kind, width: number, x: number, z: number, reach: number, fn: (a: Float32Array, i: number, d: number) => void, blocks = this.blocks(name, width, x, z, reach)) {
+    for (const [, a] of blocks) for (let i = 0; i < a.length; i += width) { const q = Math.hypot(a[i] - x, a[i + 2] - z); if (q < reach) fn(a, i, q); }
+  }
+  /** How many trees of each kind stand in a block. */
+  private counts = new WeakMap<Float32Array, Uint32Array>();
+  /** The share of each kind of tree that is drawn beyond FROM_AFAR. Where a kind has more trees than can be drawn, all of the farther ones stand thinner, and none are missing nearby. */
+  private thinned(blocks: [number, Float32Array][]): number[] {
+    const near = new Uint32Array(this.crowns.length), far = new Uint32Array(this.crowns.length);
+    for (const [away, a] of blocks) {
+      let c = this.counts.get(a);
+      if (!c) { c = new Uint32Array(this.crowns.length); for (let i = 4; i < a.length; i += 6) c[a[i]]++; this.counts.set(a, c); }
+      const to = away < FROM_AFAR ? near : far;
+      for (let k = 0; k < c.length; k++) to[k] += c[k];
+    }
+    return this.crowns.map((c, k) => Math.min(1, Math.max(0, c.far.max - near[k]) / Math.max(1, far[k])));
   }
 
   /** The nearest lamps give light. One that is about to be replaced by a nearer one has faded by then, so nothing jumps. */
@@ -162,7 +180,8 @@ export class Props {
     };
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
-    this.each('trees', 6, p.x, p.z, high ? 2200 : 1100, (a, i, d) => { if (d < CLOSE && !high) first.push([d, a, i]); else tree(a, i, d); });
+    const reach = high ? 2200 : 1100, blocks = this.blocks('trees', 6, p.x, p.z, reach), share = this.thinned(blocks);
+    this.each('trees', 6, p.x, p.z, reach, (a, i, d) => { if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
     first.length = 0;
     if (!high) this.each('yard', 8, p.x, p.z, 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
