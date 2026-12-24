@@ -120,7 +120,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
   },
   {
     lat: 47.61, lon: -122.33, list: [
-      { name: 'Pike Place Market', kind: 'Market', lat: 47.60932, lon: -122.33942, look: 239 },
+      { name: 'Pike Place Market', kind: 'Market', lat: 47.608735, lon: -122.340135, look: 254, exact: true, up: 16, lift: 1 },
       { name: 'Inside Pike Place Market', kind: 'Market', lat: 47.60866434, lon: -122.34075475, look: 311, exact: true, up: 4 },
       { name: 'Flying Fish at Pike Place', kind: 'Market', lat: 47.6086452, lon: -122.3406691, look: 219, exact: true },
       { name: 'Rachel the Pig', kind: 'Market', lat: 47.60865146, lon: -122.34066384, look: 180, exact: true, up: -8 },
@@ -131,9 +131,9 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'Kerry Park', kind: 'Viewpoint', lat: 47.62946, lon: -122.35992, look: 148, exact: true, up: 5, lift: 1.35 },
       { name: 'Pioneer Square', kind: 'Square', lat: 47.60205, lon: -122.33395, look: 350 },
       { name: 'Capitol Hill', kind: 'Neighborhood', lat: 47.6142, lon: -122.3203, look: 270 },
-      { name: 'Gas Works Park', kind: 'Park', lat: 47.6467, lon: -122.3344, look: 125 },
+      { name: 'Gas Works Park', kind: 'Park', lat: 47.64435, lon: -122.33618, look: 180, exact: true, up: 10, lift: 1.2 },
       { name: 'Fremont', kind: 'Neighborhood', lat: 47.6511, lon: -122.3502, look: 180 },
-      { name: 'Alki Avenue', kind: 'Beach', lat: 47.5915, lon: -122.3815, look: 62 },
+      { name: 'Alki Avenue', kind: 'Beach', lat: 47.591713, lon: -122.38199, look: 61, exact: true, up: 6, lift: 1.25 },
     ],
   },
   {
