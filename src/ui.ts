@@ -42,7 +42,7 @@ export class Ui {
     $('light').onclick = () => act.light();
     $('sound').onclick = () => this.sound(act.mute());
     $('back').onclick = () => act.reset();
-    $('names').onclick = () => this.names(act.names());
+    $('names').onclick = $('tags').onclick = () => { const on = act.names(); this.names(on); this.say(on ? 'Place labels are on' : 'Place labels are off'); };
     $('seat').onclick = () => this.view(act.view());
     $('pack').onclick = () => act.pack();
     $('again').onclick = () => act.again();
@@ -167,7 +167,7 @@ export class Ui {
     document.body.classList.toggle('stuck', failed);
   }
   riding(on: boolean) { document.body.classList.toggle('riding', on); }
-  names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); }
+  names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); $('tags').setAttribute('aria-checked', String(on)); }
   view(outside: boolean) { swap('seat', outside ? 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : 'View: from the saddle'); }
   /** With the jetpack on, keys and buttons mean something else. */
   flying(on: boolean) {

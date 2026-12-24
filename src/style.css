@@ -84,6 +84,12 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .quiet { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--faint); }
 .quiet:hover { background: var(--wash); color: var(--ink); }
 .quiet svg { width: 16px; height: 16px; }
+#tags { display: flex; align-items: center; justify-content: space-between; margin: 0 6px 4px; padding: 8px 10px; border-radius: 9px; font-size: 13px; color: var(--soft); text-align: left; }
+#tags:hover { background: var(--wash); }
+#tags i { flex: none; width: 30px; height: 18px; border-radius: 9px; background: #c9d0d9; transition: background .15s; }
+#tags i::after { content: ""; display: block; width: 14px; height: 14px; margin: 2px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(18 26 40 / .3); transition: transform .15s; }
+#tags[aria-checked=true] i { background: var(--accent); }
+#tags[aria-checked=true] i::after { transform: translateX(12px); }
 #sights { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: rgb(18 26 40 / .2) transparent; }
 #guide footer { padding: 9px 16px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
 #guide footer a { color: var(--soft); text-underline-offset: 2px; }
