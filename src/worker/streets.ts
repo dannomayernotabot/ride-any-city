@@ -430,7 +430,7 @@ const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = 
 /** Everything that stands along the streets. */
 export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
-  const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
+  const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size && !(mask.at(q.x, q.z) & HOUSE);
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
   const held = roadways(lines, true);
@@ -444,6 +444,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (near(l, s, 5.5) || !inside(q) || [-1, 0, 1].some((e) => held(l, s + e, side * (l.half + 0.75), 0.5)) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
       const reach = l.half + l.walk + 2, w = at(reach), town = (mask.at(w.x, w.z) & BLOCK) !== 0, k = town ? 1 : 0.22, street = yawOf(q.dz * side, -q.dx * side);
       const add = (t: { id: number; r: number; h: number }, o: Spot, turn: number, long = 0) => {
+        if (mask.at(o.x, o.z) & HOUSE) return;
         put(out.things, o, turn, t.id, r(24 + side, s));
         for (let e = -long; e <= long + 0.01; e += Math.max(0.45, t.r)) post({ ...o, x: o.x + o.dx * e, z: o.z + o.dz * e }, t.r, t.h);
         taken.push(s);

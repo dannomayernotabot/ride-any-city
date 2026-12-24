@@ -58,7 +58,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   // Ground kept free for landmarks.
   const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);
-  const kept = (x: number, z: number) => away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r);
+  const kept = (x: number, z: number, rings: number[][]) => {
+    if (!away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r)) return false;
+    // Trees and gardens must still respect the footprint of the house the model replaces.
+    if (near) mask.fill(rings, HOUSE);
+    return true;
+  };
 
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
