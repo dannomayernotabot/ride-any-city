@@ -248,7 +248,12 @@ export class World {
   *around(x: number, z: number, pad: number): Generator<Loaded> {
     for (const t of this.tiles.values()) { const d = t.data; if (d.lod === 0 && x > d.x - pad && z > d.z - pad && x < d.x + d.size + pad && z < d.z + d.size + pad) yield t; }
   }
-  *locals(): Generator<Local> { if (this.early) yield* this.early; else for (const t of this.tiles.values()) yield* t.data.locals; }
+  *locals(): Generator<Local> {
+    // The first search may have heard only from the outskirts.
+    const seen = new Set<string>(), key = (l: Local) => `${l.x}/${l.z}/${l.name}`;
+    for (const l of this.early ?? []) { seen.add(key(l)); yield l; }
+    for (const t of this.tiles.values()) for (const l of t.data.locals) if (!seen.has(key(l))) yield l;
+  }
   land(x: number, z: number): number {
     const t = this.tile(x, z);
     if (!t) return 0;
