@@ -103,7 +103,9 @@ export class Rider {
 
   put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0) {
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
-    const f = world.floor(x, z, world.land(x, z) + 0.3);
+    // A street pin halfway over a river starts on the span. The ground
+    // underneath can be several metres below the road, under water.
+    const f = world.floor(x, z, world.wet(x, z) ? Infinity : world.land(x, z) + 0.3);
     this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck;
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;

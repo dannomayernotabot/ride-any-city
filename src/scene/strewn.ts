@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frost } from './snow';
 import type { World } from '../world';
 import { Many } from './many';
 import { patch } from './materials';
@@ -82,6 +83,7 @@ export class Strewn {
     ], ['varying vec3 vAt, vOwn, vTurned, vTone; varying float vTide; uniform sampler2DArray uSoilC, uSoilN; uniform vec3 uSoilMean[9]; vec3 sTilt = vec3(0.);', look, 'normal = normalize(normal + (viewMatrix * vec4(sTilt, 0.)).xyz);'], undefined, soils);
     if (!SHAPES.length) SHAPES.push(rock(3), rock(11), rock(29), log());
     const stone = skin('rock', ROCK), wood = skin('driftwood', WOOD);
+    if (world.region.snow) { frost(stone); frost(wood); }
     this.kinds = SHAPES.map((g, i) => new Many(g.clone(), i < 3 ? stone : wood, MOST[i], true, false, 'own'));
     for (const k of this.kinds) this.group.add(k.mesh);
   }

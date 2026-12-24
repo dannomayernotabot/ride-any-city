@@ -14,7 +14,7 @@ export interface Light {
   /** Colour of the light that comes from overhead and from the horizon, and how much of it. Shade gets its light from there. */ top: number; low: number; give: number;
   /** Colour of the ground on average, for what it throws back where nothing better is known. */ ground: number;
   /** How fast things fade with distance, one over metres. */ air: number;
-  night: number; wet: number; exposure: number;
+  night: number; wet: number; exposure: number; lamps?: number;
 }
 
 export const LIGHTS: Light[] = [
@@ -23,6 +23,19 @@ export const LIGHTS: Light[] = [
   { name: 'Wet night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.1, soft: 0.02, top: 0x060b18, low: 0x26304a, give: 3.2, ground: 0x2c2d33, air: 1 / 9000, night: 1, wet: 1, exposure: 1.7,
     sky: { rise: 38, sky: 0.16, haze: 1.2, pale: 0.1, cover: 0.5, thick: 900, dense: 0.014, soft: 0.25, cirrus: 0.3, glow: 1, town: 0.022 } },
 ];
+
+// Light across the slope instead of into the rider's eyes. Clear mountain air
+// keeps the cuts through the trees legible from the other side of the valley.
+const WINTER: Light[] = [
+  { ...LIGHTS[0], name: 'Winter sun', sun: [29, 125], sunColour: 0xffe6c5, sunPower: 10.5, top: 0x518ad7, low: 0xb5cdef, give: 1.12,
+    ground: 0xbacfe8, air: 1 / 48000, wet: 0.06, exposure: 0.77,
+    sky: { ...LIGHTS[0].sky, rise: 29, sky: 11, haze: 0.58, cover: 0.29, cirrus: 0.54, glow: 0.74 } },
+  { ...LIGHTS[1], name: 'Snowy night', ground: 0x839abe, wet: 0.13, air: 1 / 24500, lamps: 0.55, exposure: 1.48 },
+];
+const SUMMER: Light = { ...LIGHTS[0], name: 'Summer sun', sun: [47, 137], sunColour: 0xffebd2, sunPower: 12, air: 1 / 34000,
+  sky: { ...LIGHTS[0].sky, rise: 47, haze: 0.75, glow: 0.72 } };
+export const lightFor = (n: number, w?: { hasWinter: boolean; region: { snow: number } }) =>
+  w?.region.snow ? WINTER[n] : w?.hasWinter && !n ? SUMMER : LIGHTS[n];
 
 export class Sky {
   readonly dome: THREE.Mesh;
@@ -63,9 +76,9 @@ export class Sky {
   }
 
   /** In the south the sun stands in the north, and near the equator it goes down in the west all year. */
-  place(lat: number) {
-    if (this.lat === lat) return;
-    this.lat = lat; this.set(this.light);
+  place(lat: number, light = this.light) {
+    if (this.lat === lat && this.light === light) return;
+    this.lat = lat; this.set(light);
   }
   set(l: Light) {
     this.light = l;
@@ -85,7 +98,7 @@ export class Sky {
     // What the ground throws back on average: half of it lies in the sun.
     const g = new THREE.Color(l.ground), back = (c: 'r' | 'g' | 'b') => (g[c] * (power[c] * this.towards.y * 0.5 + (top[c] + low[c]) * 1.57 * 0.7)) / Math.PI;
     lit.set(LIT.power, power.r, power.g, power.b, 1); lit.set(LIT.top, top.r, top.g, top.b); lit.set(LIT.low, low.r, low.g, low.b); lit.set(LIT.ground, back('r'), back('g'), back('b'));
-    this.shade.aim(this.towards); lit.all[LIT.sun * 4 + 3] = l.soft; lit.all[LIT.lamps * 4 + 3] = THREE.MathUtils.smoothstep(l.night, 0.3, 0.8);
+    this.shade.aim(this.towards); lit.all[LIT.sun * 4 + 3] = l.soft; lit.all[LIT.lamps * 4 + 3] = (l.lamps ?? 1) * THREE.MathUtils.smoothstep(l.night, 0.3, 0.8);
     this.around.glow = 1.2; this.around.relight();
 
     this.near.fog = new THREE.FogExp2(0, l.air); this.far.fog = this.near.fog.clone();

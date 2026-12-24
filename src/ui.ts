@@ -15,10 +15,10 @@ const ICONS: Record<Kind, string> = {
 };
 /** The little picture that goes with a kind of place. */
 export const symbol = (k: Kind | ''): SVGElement | null => (k ? icon(ICONS[k]) : null);
-const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night': 'moon' };
+const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night': 'moon', 'Winter sun': 'sun', 'Snowy night': 'moon', 'Summer sun': 'sun' };
 
 export interface Actions {
-  go(p: Place): void; jump(s: Stop): void; light(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
+  go(p: Place): void; jump(s: Stop): void; light(): void; season(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
   /** Where the rider is, and whether distances are in miles. */ here(): { lat: number; lon: number; miles: boolean } | null;
   /** Looks for places again after it did not work. */ guide(): void;
   /** Shows or hides the name tags, and says which it is now. */ names(): boolean;
@@ -43,6 +43,7 @@ export class Ui {
     $('close').onclick = () => this.toggle(false);
     $('see').onclick = () => this.guide();
     $('guideclose').onclick = () => { this.guide(false); $('view').focus(); };
+    $('season').onclick = () => act.season();
     $('light').onclick = () => act.light();
     $('sound').onclick = () => this.sound(act.mute());
     $('back').onclick = () => act.reset();
@@ -126,7 +127,7 @@ export class Ui {
     this.act.opened(open);
     if (open) { const i = $<HTMLInputElement>('search'); i.value = ''; this.eager = false; this.results([]); this.hint(why); i.focus(); } else { this.seek?.abort(); clearTimeout(this.wait); $('view').focus(); }
   }
-  private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, town: p.town }); }
+  private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town }); }
   private hint(t: string) { $('hint').textContent = t; }
   private look(typed: string, wait = 130) {
     const text = typed.trim();
@@ -190,7 +191,10 @@ export class Ui {
       return;
     }
     const far = (s: Stop) => { if (!here) return ''; const m = distance(here, s), q = here.miles ? m / 1609.34 : m / 1000; return m < 60 ? 'Here' : `${q < 0.1 ? '< 0.1' : q < 10 ? q.toFixed(1) : Math.round(q)} ${here.miles ? 'mi' : 'km'}`; };
-    box.replaceChildren(...list.map((s) => this.row(s.name, say(s.kind), ICONS[s.kind], () => { this.guide(false); $('view').focus(); this.act.jump(s); }, far(s))));
+    const rows = list.map((s) => this.row(s.name, s.everyday ?? say(s.kind), ICONS[s.kind], () => { this.guide(false); $('view').focus(); this.act.jump(s); }, far(s)));
+    const start = list.findIndex((s) => s.everyday);
+    if (start >= 0) rows.splice(start, 0, el('li', 'everyday', 'Everyday'));
+    box.replaceChildren(...rows);
   }
 
   cover(on: boolean, text = '') { $('cover').classList.toggle('gone', !on); if (on) this.status(text, 0.04); }
@@ -211,6 +215,14 @@ export class Ui {
   }
   height(text: string) { const e = $('high'); if (e.textContent !== text) e.textContent = text; e.hidden = !text; }
   sound(muted: boolean) { swap('sound', muted ? 'mute' : 'sound'); $('sound').setAttribute('aria-pressed', String(!muted)); }
+  season(available: boolean, snow: boolean) {
+    const b = $('season');
+    b.hidden = !available;
+    b.dataset.tip = snow ? 'Switch to summer' : 'Switch to winter';
+    b.setAttribute('aria-label', b.dataset.tip);
+    b.querySelector('span')!.textContent = snow ? 'Winter' : 'Summer';
+    swap('season', snow ? 'snow' : 'sun');
+  }
   lightName(t: string) { $('light').querySelector('span')!.textContent = t; swap('light', SKIES[t] ?? 'sun'); }
   say(t: string, long = 3.2) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(this.note); this.note = window.setTimeout(() => $('note').classList.remove('on'), long * 1000); }
   /** The name of the place that you have come to, for a few seconds. */

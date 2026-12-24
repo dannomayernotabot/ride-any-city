@@ -76,9 +76,9 @@ chunk.opaque_fragment = /* glsl */ `
   diffuseColor.a = 1.;
 #endif
 ${chunk.opaque_fragment}`;
-// Shaders of our own have no fog parts, and a graphics card refuses to draw what leaves out one of the pictures.
+// Give custom shaders without fog parts a second output too. The card needs both pictures.
 THREE.ShaderMaterial.prototype.onBeforeCompile = function (s) {
-  if (!s.fragmentShader.includes('layout(location')) s.fragmentShader = `layout(location = 1) out highp vec4 gMark;\n${s.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, '$& gMark = vec4(0.);')}`;
+  if (!s.fragmentShader.includes('layout(location') && !s.fragmentShader.includes('#include <fog_pars_fragment>')) s.fragmentShader = `layout(location = 1) out highp vec4 gMark;\n${s.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, '$& gMark = vec4(0.);')}`;
 };
 
 /** For anything that comes in many copies. drift: how far a copy has come since the last frame, and how far it has turned. */

@@ -1,3 +1,4 @@
+import { frost } from './snow';
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
 import { letters, type Plate, sizeOf, standing } from '../shared/street';
@@ -151,6 +152,7 @@ export class Signs {
     const g = new THREE.BoxGeometry(1, 1, 1), own = (name: string, n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MOST * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
     this.how = own('how', 4); this.tone = own('tone', 3); this.ink = own('ink', 3);
     this.mesh = new THREE.InstancedMesh(g, patch(new THREE.MeshStandardMaterial({ envMapIntensity: 0.6 }), 'signs', VERTEX, [SHOW, FACES, ''], undefined, { uNames: { value: this.names.map } }), MOST);
+    if (world.region.snow) frost(this.mesh.material as THREE.Material);
     this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.count = 0;
     this.posts = new THREE.InstancedMesh(dye(rod(1, 1, 1, 0, 0, 0, 9), 0x7f8784), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.5 }), 160);
     this.posts.frustumCulled = false; this.posts.castShadow = true; this.posts.count = 0;
