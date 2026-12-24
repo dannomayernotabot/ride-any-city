@@ -16,6 +16,7 @@ import { Post, type Shot } from './scene/post';
 import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
 import { Turf } from './scene/turf';
+import { Tips } from './tips';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
 import { loadMaterials } from './scene/textures';
@@ -277,6 +278,7 @@ function pack() {
 /** Back on two wheels. */
 function landed() { ui.flying(false); ui.keys(rider.ridden < 60); sound.thud(1); }
 let aloft = 0;
+const tips = new Tips($('tip'));
 
 function reset() {
   if (!city || mode !== 'riding') return;
@@ -309,7 +311,7 @@ addEventListener('keydown', (e) => {
   if (c === 'KeyJ') $('pack').click();
   if (c === 'KeyM') { sound.mute(); ui.sound(sound.muted); }
   if (c === 'KeyC' || c === 'Slash') { e.preventDefault(); ui.toggle(true); }
-  if (c === 'KeyP' && mode === 'riding') ui.guide();
+  if ((c === 'KeyL' || c === 'KeyP') && mode === 'riding') ui.guide();
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 const letGo = () => { held.clear(); drag = null; Object.assign(touch, { turn: 0, brake: 0, go: false, up: false }); for (const b of document.querySelectorAll('[data-hold]')) b.classList.remove('on'); };
@@ -429,6 +431,7 @@ function step(dt: number, real: number) {
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     const m = rider.manner;
     sound.update(dt, { v: rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
+    tips.update(dt, mode === 'riding' && !ui.busy && !rider.flight.on);
     c.world.update(rider.x, rider.z, { camera });
     c.world.grow(dt);
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
@@ -503,4 +506,4 @@ void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
-Object.assign(window, { ride: { rider, held, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, camera, sound } });
+Object.assign(window, { ride: { rider, held, tips, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, camera, sound } });

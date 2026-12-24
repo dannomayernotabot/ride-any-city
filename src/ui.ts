@@ -46,7 +46,7 @@ export class Ui {
     $('light').onclick = () => act.light();
     $('sound').onclick = () => this.sound(act.mute());
     $('back').onclick = () => act.reset();
-    $('names').onclick = $('tags').onclick = () => { const on = act.names(); this.names(on); this.say(on ? 'Place labels are on' : 'Place labels are off'); };
+    $('names').onclick = $('tags').onclick = () => { const on = act.names(); this.names(on); this.say(on ? 'Labels are on' : 'Labels are off'); };
     $('seat').onclick = () => this.view(act.view());
     $('pack').onclick = () => act.pack();
     $('again').onclick = () => act.again();
@@ -115,6 +115,7 @@ export class Ui {
     clearTimeout(this.help); this.help = window.setTimeout(() => { this.asked = false; this.line(); }, 6000);
   }
 
+  /** Something is open that covers the ride. */ get busy() { return this.open || !$('guide').hidden; }
   toggle(open: boolean, why = '') {
     if (open) this.adding(false);
     this.open = open;
@@ -169,7 +170,7 @@ export class Ui {
   city(p: Place) {
     document.title = `${p.name} by bike · Ride Any City`;
     $('title').textContent = $('cityname').textContent = p.name;
-    $('guidename').textContent = `Places in ${p.name}`;
+    $('guidename').textContent = `Landmarks in ${p.name}`;
     this.guide(false);
   }
   /** Places to see: a list, null while it is on its way, 'none' when it could not be had. */
@@ -183,7 +184,7 @@ export class Ui {
     const box = $('sights'), here = this.act.here(), list = this.sights;
     if (list === null) { box.replaceChildren(...Array.from({ length: 5 }, () => { const li = el('li', 'row ghost'), t = el('span'); t.append(el('i'), el('i')); li.append(el('span', 'tile'), t); return li; })); return; }
     if (list === 'none' || !list.length) {
-      const p = el('li', 'empty', list === 'none' ? 'The list could not be loaded. ' : 'No well-known places around here. Just ride and see.');
+      const p = el('li', 'empty', list === 'none' ? 'The list could not be loaded. ' : 'No well-known landmarks around here. Just ride and see.');
       if (list === 'none') { const b = el('button', '', 'Try again'); b.onclick = () => this.act.guide(); p.append(b); }
       box.replaceChildren(p);
       return;
