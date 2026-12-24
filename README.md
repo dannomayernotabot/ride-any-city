@@ -153,6 +153,7 @@ This site sets no cookies and does no tracking, and its author sees nothing abou
 - Woods from [ESA WorldCover](https://esa-worldcover.org/) 2021 (CC BY 4.0), as part of Overture Maps. © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
 - Finer heights of the land, where there are any, from [Mapterhorn](https://mapterhorn.com/), with [these sources](https://mapterhorn.com/attribution).
 - Aerial photos of the United States from [The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the U.S. Geological Survey, in the public domain. You never see the photos themselves. Without them, trees are scattered by chance.
+- The trees of Seattle: [City of Seattle open data](https://data-seattlecitygis.opendata.arcgis.com/) (street trees; tree crowns 2021, made by the University of Vermont Spatial Analysis Laboratory for the city), published for public access and use, no formal licence stated. The files in `public/seattle/` are made from it by `tools/seattle/`.
 - Search by [Photon](https://photon.komoot.io/).
 - Suggestions for places to see from [Wikipedia](https://www.wikipedia.org/), whose text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Brick, stone, asphalt, bark and the other surfaces are scans from [Poly Haven](https://polyhaven.com/textures), free for any use under CC0. The copies in `src/assets/mat/` and, with their heights, in `src/assets/ground/` are made smaller (`tools/pack-ground.mjs`). The lawn there is Grass004 from [ambientCG](https://ambientcg.com), also CC0.
@@ -166,4 +167,4 @@ The idea comes from [bikearoundnyc.com](https://bikearoundnyc.com) and [ridearou
 
 ## License
 
-[MIT](LICENSE) for the code. The map data keeps its own licenses, listed above. The terms for the people, vehicles and surfaces are in [licenses.txt](public/licenses.txt).
+[MIT](LICENSE) for the code. The map data keeps its own licenses, listed above. The terms for the people, vehicles, surfaces and the trees of Seattle are in [licenses.txt](public/licenses.txt).
