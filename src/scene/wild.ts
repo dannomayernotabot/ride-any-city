@@ -6,7 +6,7 @@ import type { Props } from './props';
 import { band, type Streets, turnTo, yawTo } from './streets';
 import type { Sewing } from './wear';
 
-// Crows, gulls and squirrels. Birds sit on lamps or walk about on the ground, and fly up to another place when somebody comes near.
+// Crows, gulls and squirrels. Birds sit on lamps and low roofs or walk about on the ground, and fly up to another place when somebody comes near.
 
 type V = [number, number, number];
 interface Shape { /** Half the width of the body. */ r: number; long: number; /** From the shoulder to the elbow, and to the tip. */ arm: number; wing: number; chord: number; leg: number }
@@ -54,7 +54,7 @@ interface Nut { on: boolean; x: number; y: number; z: number; yaw: number; hop: 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class Wild {
-  readonly group = new THREE.Group(); private birds: Bird[] = []; private nuts: Nut[] = []; private rows: [Many, Many][]; private nut: Many; private tick = 0; private lamps: V[] = []; private trees: [number, number][] = []; private seek = 0; private time = 0;
+  readonly group = new THREE.Group(); private birds: Bird[] = []; private nuts: Nut[] = []; private rows: [Many, Many][]; private nut: Many; private tick = 0; private lamps: V[] = []; private ledges: V[] = []; private trees: [number, number][] = []; private seek = 0; private time = 0;
   constructor(private streets: Streets, private props: Props, private eye: Eye, /** From 0 to 1: how many gulls there are. */ private sea: number) {
     this.rows = ([[CROW, 'crow', [0x15161a, 0x17181d, 0x101114, 0x0c0c0d, 0x101010, 0x030303]], [GULL, 'gull', [0xe9e9e4, 0x9aa2a8, 0x25282b, 0xd9a22e, 0xcf9a86, 0x0a0a0a]]] as [Shape, string, number[]][]).map(([s, name, inks]) => { const m = alive(FLAP(s), name, name === 'crow' ? 0.55 : 0.85), all = [true, false].map((fine) => { const q = new Many(sewn(bird(s, fine), inks), m, 40, fine, false, 'go'); q.mesh.receiveShadow = true; if (fine) q.mesh.customDepthMaterial = m.userData.shade; return q; }); return all as [Many, Many]; });
     const m = alive(HOP, 'squirrel'); this.nut = new Many(sewn(squirrel, [0x6f6a63, 0xb9b0a2, 0x080808, 0x7d766c]), m, 12, true, false, 'go'); this.nut.mesh.customDepthMaterial = m.userData.shade;
@@ -66,18 +66,27 @@ export class Wild {
   private place(me: { x: number; z: number }, from: number, to: number, bird: Bird): [V, 'sit' | 'walk'] | null {
     const free = (x: number, z: number, y: number) => !this.birds.some((b) => b !== bird && b.how !== 'gone' && Math.hypot(b.x - x, b.z - z) < 0.5 && Math.abs(b.y - y) < 1);
     for (let k = 0; k < 8; k++) {
-      if (Math.random() < 0.55 && this.lamps.length) { const l = this.lamps[Math.floor(Math.random() * this.lamps.length)], d = Math.hypot(l[0] - me.x, l[2] - me.z), a = rnd(-0.2, 0.2); if (d > from && d < to && free(l[0] + a, l[2] + a, l[1])) return [[l[0] + a, l[1], l[2] + a], 'sit']; continue; }
+      const seats = this.ledges.length && Math.random() < (bird.gull ? 0.7 : 0.4) ? this.ledges : this.lamps;
+      if (Math.random() < 0.6 && seats.length) { const l = seats[Math.floor(Math.random() * seats.length)], d = Math.hypot(l[0] - me.x, l[2] - me.z), a = seats === this.lamps ? rnd(-0.2, 0.2) : 0; if (d > from && d < to && free(l[0] + a, l[2] + a, l[1])) return [[l[0] + a, l[1], l[2] + a], 'sit']; continue; }
       const l = this.streets.walks; if (!l.length) return null;
       const p = l[Math.floor(Math.random() * l.length)], [lo, hi] = band(p.road), q = this.streets.at(p, Math.random() * p.len, (p.road.rank && Math.random() < 0.5 ? -1 : 1) * rnd(lo, hi)), d = Math.hypot(q.x - me.x, q.z - me.z); if (d > from && d < to && this.streets.paved(p.road, q.x, q.z)) return [[q.x, this.streets.ground(q.x, q.z), q.z], 'walk'];
     }
     return null;
+  }
+  /** Corners of low roofs around here: a few of all there are, picked blindly. */
+  private look(me: { x: number; z: number }) {
+    const { world } = this.streets, l = this.ledges = this.ledges.filter((p) => Math.hypot(p[0] - me.x, p[2] - me.z) < 140);
+    for (const { data: d, roofs } of world.tiles.values()) if (roofs && me.x > d.x - 100 && me.z > d.z - 100 && me.x < d.x + d.size + 100 && me.z < d.z + d.size + 100) for (let k = 0; k < 900 && l.length < 40; k++) {
+      const i = Math.floor((Math.random() * roofs.pos.length) / 3) * 3, x = roofs.pos[i] + d.x, z = roofs.pos[i + 2] + d.z; if (Math.hypot(x - me.x, z - me.z) > 120) continue;
+      const y = roofs.pos[i + 1], h = y - world.land(x, z); if (h > 3 && h < 17) l.push([x, y, z]);
+    }
   }
   private fly(b: Bird, to: V, down: 'sit' | 'walk', fromX: number, fromZ: number) {
     const ax = b.x - fromX, az = b.z - fromZ, a = Math.hypot(ax, az) || 1, dx = to[0] - b.x, dz = to[2] - b.z, d = Math.hypot(dx, dz) || 1, high = Math.min(9, 2.5 + d * 0.12) + Math.max(0, to[1] - b.y);
     b.path = [b.x, b.y, b.z, b.x + (ax / a) * 4 + dx * 0.25, b.y + high, b.z + (az / a) * 4 + dz * 0.25, to[0] - (dx / d) * Math.min(6, d * 0.3), to[1] + 2.6, to[2] - (dz / d) * Math.min(6, d * 0.3), ...to]; b.t = 0; b.secs = Math.max(1.4, (d + high) / 8.5); b.how = 'fly'; b.down = down;
   }
   update(dt: number, me: { x: number; z: number; v: number }, night: boolean) {
-    const { streets } = this; this.tick++; this.time += dt; if ((this.seek -= dt) < 0) { this.seek = 2; this.lamps = []; this.trees = []; this.props.perches(me.x, me.z, 150, (x, y, z) => this.lamps.push([x, y, z]), (x, z) => { if (streets.world.rise(x + 1, z) < 0.01 && streets.world.rise(x - 1, z) < 0.01) this.trees.push([x, z]); }); }
+    const { streets } = this; this.tick++; this.time += dt; if ((this.seek -= dt) < 0) { this.seek = 2; this.look(me); this.lamps = []; this.trees = []; this.props.perches(me.x, me.z, 150, (x, y, z) => this.lamps.push([x, y, z]), (x, z) => { if (streets.world.rise(x + 1, z) < 0.01 && streets.world.rise(x - 1, z) < 0.01) this.trees.push([x, z]); }); }
     for (const r of this.rows.flat()) r.n = 0; this.nut.n = 0;
     const crows = night ? 0.4 : 1;
     this.birds.forEach((b, i) => {
