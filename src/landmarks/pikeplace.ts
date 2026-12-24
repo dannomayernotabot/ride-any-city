@@ -30,6 +30,7 @@ export const width = (i: number) => i % 3 === 2 ? 4.7 : 7.35;
 export const grade = (x: number) => 0.25 + 0.072 * Math.min(10, Math.max(0, -x - 5)) - 0.012 * Math.max(0, -x - 34) - 0.018 * Math.max(0, -x - 73);
 const stands: P2[][] = [];
 const stall = (x: number, z: number, w: number, d: number) => stands.push(rect(w, d, x, z).map(([u, v]) => arcade.at(u, v)));
+stall(-0.52, 1.36, 1.55, 0.62);
 for (const x of [-7.6, -3.8, 3.8, 7.6]) stands.push(rect(0.54, 0.54, x, -0.6), rect(0.42, 0.42, x, 7));
 for (let i = 0; i < 13; i++) {
   const x = bay(i);

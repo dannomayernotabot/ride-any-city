@@ -41,3 +41,16 @@ export class Stock {
     return show;
   }
 }
+
+// Direct sunlight is screened by the roof. Preserve the baked lamp colour even after dark.
+export function skin(roughness = 0.39, vertexColors = true) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors, roughness, envMapIntensity:0.34, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      float facing = dot(normal, normalize(vViewPosition));
+      outgoingLight = outgoingLight*.27 + diffuseColor.rgb*(.36 + .58*facing + .34*normal.y)
+        + vec3(1.,.8,.61)*pow(max(0.,dot(normal,normalize(vec3(-.28,.63,.75)))), 30.)*(1.-roughness)*.44;
+      #include <opaque_fragment>`);
+  };
+  return m;
+}

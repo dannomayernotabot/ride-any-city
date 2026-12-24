@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { bay, grade, level, width } from '../pikeplace';
 import { Batch, canvas, cream, finish, iron, type Land, mid, pitch, surface, teal, type Tick } from './batch';
+import { rachel } from './rachel';
+import { seafood } from './fish';
 import { Stock } from './stock';
 import { outside } from './outside';
 import type { P3 } from '../kit';
@@ -53,6 +55,15 @@ function* tiles(land: Land, night: THREE.IUniform) {
         c+=vec3(.092,.077,.05)*reflection*(.35+wet) * (1.-.4*smoothstep(.42,.48,max(abs(t.x),abs(t.y))));
         c*=.85+.13*aisle+.035*fract(sin(dot(q,vec2(47.,13.)))*1027.);
         c+=vec3(.12,.08,.053)*pool*(.24+wet)*(.75+.25*sin(p.x*1.7)) + vec3(.091,.014,.008)*wet*aisle;
+        vec2 pig=(q-vec2(-.46,1.36))*vec2(1.24,2.83);
+        c*=1.-.86*exp(-dot(pig,pig)*.97);
+        for (int i=0;i<4;i++) {
+          vec2 foot=vec2((i<2?-.74:-.01),1.36 + (i%2==0?-.166:.166)+(i<2?-.036:.063));
+          c*=1.-.93*exp(-dot(q-foot,q-foot)*60.);
+        }
+        float slick=wet*(1.-smoothstep(-.65,1.,p.x))*smoothstep(2.1,4.25,p.z)*smoothstep(-.05,.05,scuff+.01);
+        float streak=(fract((q.x-.31)/.82+.5)-.5);
+        c+=slick*vec3(.18,.12,.064)*(.32+exp(-streak*streak*38.));
         gl_FragColor=vec4(c,1.);
       }`,
   });
@@ -169,16 +180,22 @@ export function build(root: THREE.Object3D, land: Land): Tick {
   const hall = new THREE.Group(), shell = new THREE.Group(), night = { value: 0 };
   hall.rotation.y = 16 * Math.PI / 180;
   root.add(hall, shell);
+  let fish: THREE.Group | undefined;
+  let pig: ((x: number,z: number) => void) | undefined;
   let light: ((n: number, far: boolean) => void) | undefined;
   function* prepare() {
     light = yield* outside(shell);
     yield* arcade(hall, land, night);
+    pig = yield* rachel(hall);
+    fish = yield* seafood(hall, night);
   }
   const jobs = prepare();
   let done = false;
   return (x, z, _time, n) => {
     const near = Math.hypot(Math.max(0,x,-x-100),z-mid) < 52;
     hall.visible = near;
+    pig?.(x,z);
+    if (fish) fish.visible = Math.hypot(x+3,z-4.28) < 19 && z > -2.8;
     if (!done) {
       const start = performance.now();
       do { done = !!jobs.next().done; } while (!done && performance.now() - start < 3);
