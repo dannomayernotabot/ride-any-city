@@ -95,7 +95,8 @@ export class Pieces {
 }
 
 /** How fast a deck may climb: gently where it has room, and more steeply between its end and the first thing it crosses. */
-const gentle = (w: Way) => (w.rank === RAIL ? 0.02 : w.rank > 5 ? 0.045 : w.rank ? 0.055 : 0.02), steep = (w: Way) => (w.rank === RAIL ? 0.035 : w.rank > 5 ? 0.065 : w.rank ? 0.09 : 0.11);
+const gentle = (w: Way) => (w.rank === RAIL ? 0.02 : w.rank > 5 ? 0.045 : w.rank ? 0.055 : 0.02);
+export const steep = (w: Way) => (w.rank === RAIL ? 0.035 : w.rank > 5 ? 0.065 : w.rank ? 0.09 : 0.11);
 
 interface Link { to: number; len: number; way: number }
 /**

@@ -3,7 +3,7 @@ import { clamp, mix, smooth, TILES } from '../shared/geo';
 import type { Ground } from './geom';
 import { inRing } from './rings';
 import type { Elevation, MapTiles } from './sources';
-import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, lengths, Pieces, RAIL, touches, touching, waysOf, type Way } from './ways';
+import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, lengths, Pieces, RAIL, steep, touches, touching, waysOf, type Way } from './ways';
 
 // What passes over what. The map gives each bridge a level, but no height. From where lines cross follows how high every deck has to be,
 // where the ground has to rise toward a bridge, and where stairs lead up. All of it is worked out from the map and the bare height data alone,
@@ -34,7 +34,7 @@ interface Cross { up: number; from: number; to: number; x: number; y: number; lo
 /** A gentle rise of the ground toward the end of a bridge. */
 interface Knoll { x: number; y: number; high: number; flat: number; reach: number; /** Pieces of the roads below, which stay where they are: both ends and half the width. */ low: number[] }
 
-export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number): Way[] }
+export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean): Way[] }
 /** How high a footbridge over a street usually is. */
 const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
@@ -135,18 +135,42 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       const some = knolls.filter((k) => k.x + (k.reach + k.flat) / unit > tx * EXT && k.x - (k.reach + k.flat) / unit < (tx + 1) * EXT && k.y + (k.reach + k.flat) / unit > ty * EXT && k.y - (k.reach + k.flat) / unit < (ty + 1) * EXT);
       if (some.length) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) g.h[j * (n + 1) + i] += some.reduce((m, k) => Math.max(m, lift(k, tx * EXT + at(i), ty * EXT + at(j), unit)), 0);
     },
-    finish(bed, land) {
+    finish(bed, land, wet) {
+      // A pier or a tongue of land in the water does not lift the deck above it. Close to the edge of the tile nobody knows what lies beyond, so there it is left alone.
+      const calm = (x: number, y: number, g: number) => {
+        const r = 14 / unit;
+        if (x - r < tx * EXT || y - r < ty * EXT || x + r > (tx + 1) * EXT || y + r > (ty + 1) * EXT) return g;
+        const around = [0, 1, 2, 3, 4, 5, 6, 7].map((a) => bed(x + Math.cos((a * Math.PI) / 4) * r, y + Math.sin((a * Math.PI) / 4) * r)).sort((a, b) => a - b);
+        return Math.min(g, around[4]);
+      };
       return list.map(({ w, net: n, i }) => {
-        const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p);
+        const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1, slope = steep(w) * unit;
+        const bare = s.map((_, k) => bed(p[k * 2], p[k * 2 + 1])), away = s.map((v) => n.toLand(i, v));
         const y = s.map((v, k) => {
-          const px = p[k * 2], py = p[k * 2 + 1], g = bed(px, py), top = land(px, py), end = 1 - smooth(0, w.rank ? 32 : 9, n.toLand(i, v));
+          const px = p[k * 2], py = p[k * 2 + 1], end = 1 - smooth(0, w.rank ? 32 : 9, away[k]), g = end < 1 ? calm(px, py, bare[k]) : bare[k], top = land(px, py);
           // Where it ends, it ends exactly on the street as it was built, not on the height that was measured there.
           const y0 = mix(n.height(i, v, w.bank ? soil(px, py) : g, flat(n, i) ? 0 : above(px, py)), g + 6, afloat(px, py, unit) * (1 - end)), off = end ? clamp(top - soil(px, py), -5, 5) * end : 0;
           return w.bank ? Math.max(top - 0.3, y0 + off) : y0 + off;
         });
-        // Without sharp bends in the way up, except on stairs. The ends stay as they are, because the next piece begins there.
-        if (w.rank) for (let go = 0; go < 2; go++) { const was = y.slice(); for (let k = 1; k + 1 < y.length; k++) y[k] = (was[k - 1] + was[k] * 2 + was[k + 1]) / 4; }
-        return { ...w, p, y };
+        // Boats pass below a bridge over a canal, so it bulges as far as its ramps let it.
+        if (!w.bank) s.forEach((_, k) => { if (away[k] > 2 && away[k] < 80 && wet(p[k * 2], p[k * 2 + 1])) y[k] = Math.max(y[k], Math.min(bare[k] + (w.rank ? 2.5 : 2.2), y[k] + away[k] * (w.rank ? 0.075 : 0.09))); });
+        // Nothing sticks out of a deck, and what lifts it does so gently. The ends stay as they are, because the next piece begins there.
+        for (let k = 1; k < last; k++) if (away[k] > 9) y[k] = Math.max(y[k], bare[k] + 0.5);
+        if (w.rank) {
+          for (let k = 1; k < last; k++) y[k] = Math.max(y[k], y[k - 1] - (s[k] - s[k - 1]) * slope);
+          for (let k = last - 1; k > 0; k--) y[k] = Math.max(y[k], y[k + 1] - (s[k + 1] - s[k]) * slope);
+          for (let go = 0; go < 2; go++) { const was = y.slice(); for (let k = 1; k < last; k++) y[k] = (was[k - 1] + was[k] * 2 + was[k + 1]) / 4; }
+        }
+        // High up and straight on, a few points are enough.
+        const keep = [0], l = 1 / unit;
+        for (let k = 1; k < last; k++) {
+          const a = keep[keep.length - 1], b = k + 1, dx = p[b * 2] - p[a * 2], dy = p[b * 2 + 1] - p[a * 2 + 1], d = Math.hypot(dx, dy) || 1;
+          let need = d > 44 * l;
+          for (let m = a + 1; m <= k && !need; m++) need = y[m] - bare[m] < 4.5 || Math.abs((p[m * 2] - p[a * 2]) * dy - (p[m * 2 + 1] - p[a * 2 + 1]) * dx) / d > 0.06 * l || Math.abs(mix(y[a], y[b], (s[m] - s[a]) / (s[b] - s[a])) - y[m]) > 0.05;
+          if (need) keep.push(k);
+        }
+        if (last) keep.push(last);
+        return { ...w, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
       });
     },
   };
@@ -254,12 +278,13 @@ function bankOf(e: { x: number; y: number; rise: number; way: Way }, streets: Wa
 
 /** Sorts out the paths on bridges: which cross something, where their stairs reach the ground, and which only lead to platforms that nobody can ride to. */
 function afoot(paths: Way[], walks: Way[], streets: Way[], stands: number[][], decks: Way[], unit: number, below: Pieces, cross: (list: Way[], on: Way[]) => Cross[]) {
-  const key = (x: number, y: number) => `${x},${y}`, hang = new Set<string>(), tops = new Set<string>(), lifted = new Set<string>(), drop = new Set<Way>(), on = new Pieces(walks), under = new Pieces(decks);
+  const key = (x: number, y: number) => `${x},${y}`, hang = new Set<string>(), tops = new Set<string>(), lifted = new Set<string>(), drop = new Set<Way>(), on = new Pieces(walks), under = new Pieces(decks), onto = new Pieces(paths);
   const ends = (w: Way) => [[w.p[0], w.p[1]], [w.p[w.p.length - 2], w.p[w.p.length - 1]]];
   const meets = (list: Way[], pieces: Pieces, x: number, y: number, far: number, ok: (w: Way) => boolean) => { const c = pieces.at(x, y); for (let n = 0; n < c.length; n += 2) if (ok(list[c[n]]) && spotOn(list[c[n]].p, c[n + 1], x, y).d < far) return list[c[n]]; return null; };
-  const stand = (x: number, y: number) => stands.some((r) => inRing(r, x, y) || r.some((v, i) => i % 2 === 0 && Math.hypot(v - x, r[i + 1] - y) * unit < 2.5));
+  const rings = stands.map((r) => ({ r, b: box(r) })), rim = 2.5 / unit;
+  const stand = (x: number, y: number) => rings.some(({ r, b }) => x > b[0] - rim && x < b[2] + rim && y > b[1] - rim && y < b[3] + rim && (inRing(r, x, y) || r.some((v, i) => i % 2 === 0 && Math.hypot(v - x, r[i + 1] - y) < rim)));
   // Stairs that belong to a bridge without being one themselves.
-  const stairs = walks.filter((w) => w.steps && (w.layer ?? 0) >= 0 && ends(w).some(([x, y]) => paths.some((o) => ends(o).some(([a, b]) => Math.hypot(a - x, b - y) < 4)))).map((w) => ({ ...w, bridge: false, layer: 1 }));
+  const stairs = walks.filter((w) => w.steps && (w.layer ?? 0) >= 0 && ends(w).some(([x, y]) => meets(paths, onto, x, y, 4, (o) => ends(o).some(([a, b]) => Math.hypot(a - x, b - y) < 4)))).map((w) => ({ ...w, bridge: false, layer: 1 }));
   const all = [...paths, ...stairs], next = touches(all), group = all.map(() => -1), over = cross(all, decks), high = new Set(over.map((c) => c.up));
   let groups = 0;
   all.forEach((_, i) => { if (group[i] >= 0) return; const todo = [i]; group[i] = groups; while (todo.length) for (const j of next[todo.pop()!]) if (group[j] < 0) { group[j] = groups; todo.push(j); } groups++; });

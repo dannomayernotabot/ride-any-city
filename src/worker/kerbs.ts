@@ -22,8 +22,8 @@ export function sides(p: number[]): number[] {
   return o;
 }
 /** What is left of p without q, in convex parts. */
-export function without(p: number[], q: number[]): number[][] {
-  const s = sides(q), out: number[][] = [];
+export function without(p: number[], q: number[], s = sides(q)): number[][] {
+  const out: number[][] = [];
   let rest = p;
   for (let i = 0; i < s.length; i += 3) {
     const off = cut(rest, -s[i], -s[i + 1], -s[i + 2]);

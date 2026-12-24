@@ -9,7 +9,7 @@ import { EXT, hangs, RAIL, toCables, type Way } from './ways';
 // at its outer edges, what lies between two of them is closed, and the same piers carry all of it.
 
 /** A straight bit of a way: its shape seen from above, the same shape made wider on both sides, and where it lies. */
-interface Bit { id: number; poly: number[]; wide: number[]; planes: number[]; reach: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; half: number }
+interface Bit { id: number; /** Around the wide shape. */ box: number[]; poly: number[]; wide: number[]; planes: number[]; reach: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; half: number }
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
 export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Line[]; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
@@ -28,7 +28,13 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   const local = all.map((w) => ({ w, x: w.p.filter((_, i) => i % 2 === 0).map((v) => (v - tx * EXT) * k), z: w.p.filter((_, i) => i % 2).map((v) => (v - ty * EXT) * k), y: w.y!, half: Math.max(1, Math.min(w.half, w.rank ? w.p.reduce((m, v, i) => (i % 2 ? m : Math.min(m, toCables(v, w.p[i + 1], k) - 0.8)), 99) : 99)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2) }));
   const out: Spans = { over, joints: [], solid: [], posts: [] };
   const cellsOf = (x0: number, z0: number, x1: number, z1: number, fn: (id: number) => void) => { for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) fn(i * 4096 + j); };
-  const near_ = (x0: number, z0: number, x1: number, z1: number): Bit[] => { const o = new Set<number>(); cellsOf(x0, z0, x1, z1, (id) => { for (const b of cells.get(id) ?? []) o.add(b); }); return [...o].sort((a, b) => a - b).map((i) => bits[i]); };
+  const seen: number[] = []; let turn = 0;
+  /** All bits whose wide shape may touch a box. */
+  const near_ = (x0: number, z0: number, x1: number, z1: number): Bit[] => {
+    const o: Bit[] = []; turn++;
+    cellsOf(x0, z0, x1, z1, (id) => { const c = cells.get(id); if (c) for (const i of c) if (seen[i] !== turn) { seen[i] = turn; const b = bits[i]; if (b.box[0] <= x1 && b.box[2] >= x0 && b.box[1] <= z1 && b.box[3] >= z0) o.push(b); } });
+    return o;
+  };
   const holds = (planes: number[], x: number, z: number, pad = 0) => { for (let i = 0; i < planes.length; i += 3) if (planes[i] * x + planes[i + 1] * z + planes[i + 2] < -pad) return false; return true; };
   const yOf = (b: Bit, x: number, z: number) => mix(b.ya, b.yb, clamp(((x - b.ax) * b.dx + (z - b.az) * b.dz) / b.len, 0, 1));
 
@@ -48,9 +54,9 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     for (let i = 0, s = 0; i + 1 < n; i++) {
       const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], len = Math.hypot(dx, dz);
       if (len < 0.01) continue;
-      const [px, pz] = across[i], [qx, qz] = across[i + 1], ring = (h: number) => turned([x[i] + px * h, z[i] + pz * h, x[i + 1] + qx * h, z[i + 1] + qz * h, x[i + 1] - qx * h, z[i + 1] - qz * h, x[i] - px * h, z[i] - pz * h]), poly = ring(half), wide = ring(half + JOIN);
-      const id = bits.push({ id: bits.length, poly, wide, planes: sides(poly), reach: sides(wide), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half }) - 1;
-      cellsOf(Math.min(...wide.filter((_, j) => j % 2 === 0)), Math.min(...wide.filter((_, j) => j % 2)), Math.max(...wide.filter((_, j) => j % 2 === 0)), Math.max(...wide.filter((_, j) => j % 2)), (c) => { const l = cells.get(c); if (l) l.push(id); else cells.set(c, [id]); });
+      const [px, pz] = across[i], [qx, qz] = across[i + 1], ring = (h: number) => turned([x[i] + px * h, z[i] + pz * h, x[i + 1] + qx * h, z[i + 1] + qz * h, x[i + 1] - qx * h, z[i + 1] - qz * h, x[i] - px * h, z[i] - pz * h]), poly = ring(half), wide = ring(half + JOIN), box = [Math.min(wide[0], wide[2], wide[4], wide[6]), Math.min(wide[1], wide[3], wide[5], wide[7]), Math.max(wide[0], wide[2], wide[4], wide[6]), Math.max(wide[1], wide[3], wide[5], wide[7])];
+      const id = bits.push({ id: bits.length, box, poly, wide, planes: sides(poly), reach: sides(wide), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half }) - 1;
+      cellsOf(box[0], box[1], box[2], box[3], (c) => { const l = cells.get(c); if (l) l.push(id); else cells.set(c, [id]); });
       s += len;
     }
   });
@@ -84,19 +90,22 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     for (const up of top ? [-1, 1] : [-1]) { const o = up < 0 ? -deep : 0, v = [[ax + nx, ay, az + nz], [ax - nx, ay, az - nz], [bx - nx, by, bz - nz], [bx + nx, by, bz + nz]].map(([x, y, z], i) => s.vert(x, y + o, z, 0, up, 0, i > 1 ? l : 0, i % 3 ? 0 : half * 2, rgb, PLAIN)); if (up > 0) s.quad(v[0], v[3], v[2], v[1]); else s.quad(v[0], v[1], v[2], v[3]); }
   };
 
-  const looks = local.map(({ w }) => {
-    const metro = !!w.metro, thick = metro ? 1.15 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
-    // A path high above two roadways is a boardwalk, others are of concrete.
+  const looks = local.map(({ w, x, y, z }) => {
+    // A small bridge that lies low, over a canal for instance, is thin, so that there is room below it.
+    let tall = 0;
+    for (let i = 0; i < x.length; i++) tall = Math.max(tall, y[i] - below(x[i], z[i]));
+    const metro = !!w.metro, thick = metro ? 1.15 : tall < 4.4 ? 0.42 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
     return { metro, thick, top: w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: metro ? STEEL : CONCRETE };
   });
   const piers: Pier[] = [];
-  const fills: { planes: number[]; poly: number[]; y: number }[] = [];
+  /** What already closes a gap beside a bit, and for each side of a way the middle line of the last such piece. */
+  const fills = new Map<number, { planes: number[]; poly: number[]; y: number }[]>(), runs = new Map<number, number[]>();
   const clash = (b: Bit, o: Bit) => o.way !== b.way && Math.abs((o.ya + o.yb - b.ya - b.yb) / 2) < STEP;
 
   bits.forEach((b) => {
-    const { w } = local[b.way], look = looks[b.way], mx = (b.ax + b.bx) / 2, mz = (b.az + b.bz) / 2, r = b.len / 2 + b.half + JOIN, others = near_(mx - r, mz - r, mx + r, mz + r).filter((o) => clash(b, o));
+    const { w } = local[b.way], look = looks[b.way], others = near_(b.box[0], b.box[1], b.box[2], b.box[3]).filter((o) => clash(b, o));
     let parts = [b.poly];
-    for (const o of others) if (o.id < b.id) { parts = parts.flatMap((p) => without(p, o.poly)); if (!parts.length) break; }
+    for (const o of others) if (o.id < b.id) { parts = parts.flatMap((p) => without(p, o.poly, o.planes)); if (!parts.length) break; }
     const stairs = !w.rank && Math.abs(b.yb - b.ya) / b.len > 0.28, open = look.metro && near;
     for (const p of parts) {
       if (!stairs && !open) sheet(deck, p, b, 0.08, 1, look.top, look.kind);
@@ -135,14 +144,19 @@ export function buildSpans(ways: Way[], site: Site): Spans {
       if ((t1 - t0) * len < 0.1) continue;
       const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), far = JOIN + 0.05, band = turned([ax, az, bx, bz, bx + e.nx * far, bz + e.nz * far, ax + e.nx * far, az + e.nz * far]);
       let rest = [band];
-      for (const o of others) if (rest.length) rest = rest.flatMap((q) => without(q, o.poly));
-      for (const f of fills) if (rest.length && Math.abs(f.y - (ay + by) / 2) < STEP) rest = rest.flatMap((q) => without(q, f.poly));
+      for (const o of others) if (rest.length) rest = rest.flatMap((q) => without(q, o.poly, o.planes));
+      const mine = fills.get(b.id) ?? [];
+      for (const f of mine) if (rest.length && Math.abs(f.y - (ay + by) / 2) < STEP) rest = rest.flatMap((q) => without(q, f.poly, f.planes));
       if (!rest.length) continue;
       // From the height of this deck to that of the other.
       const y = (x: number, z: number) => { const own = yOf(b, x, z), off = (x - e.ax) * e.nx + (z - e.az) * e.nz; if (off < 0.06) return own; const o = others.find((q) => holds(q.planes, x, z, 0.06)); return o ? yOf(o, x, z) : own; };
       for (const q of rest) { sheet(deck, q, b, 0.1, 1, w.rank ? LIGHT : 0xb3aea3, PLAIN, y); sheet(deck, q, b, -0.4, -1, SHADE, PLAIN, y); }
-      fills.push({ planes: sides(band), poly: band, y: (ay + by) / 2 });
-      out.joints.push({ pts: [ax + e.nx * 0.8, ay, az + e.nz * 0.8, bx + e.nx * 0.8, by, bz + e.nz * 0.8], half: 1.3 });
+      // Whoever lies beside it finds the gap closed already.
+      const fill = { planes: sides(band), poly: band, y: (ay + by) / 2 };
+      for (const o of [b, ...others]) { const l = fills.get(o.id); if (l) l.push(fill); else fills.set(o.id, [fill]); }
+      const p0 = [ax + e.nx * 0.8, ay, az + e.nz * 0.8], p1 = [bx + e.nx * 0.8, by, bz + e.nz * 0.8], run = runs.get(b.way * 2 + (side + 1) / 2), end = run?.length ?? 0;
+      if (run && Math.hypot(run[end - 3] - p0[0], run[end - 1] - p0[2]) < 0.6) run.push(...p1);
+      else { const pts = [...p0, ...p1]; runs.set(b.way * 2 + (side + 1) / 2, pts); out.joints.push({ pts, half: 1.3 }); }
     }
     // A footway beside a roadway is a step higher.
     if (!w.rank) for (const [t0, t1] of free.reduce(minus, [[0, 1]] as [number, number][])) { const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1); wall(deck, ax, az, ay - 0.1, ay + 0.08, bx, bz, by - 0.1, by + 0.08, e.nx, e.nz, b.s, LIGHT); }
