@@ -8,7 +8,8 @@ export const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: s
 export function draw(r: THREE.WebGLRenderer, q: FullScreenQuad, to: THREE.WebGLRenderTarget) { const was = r.autoClear; r.autoClear = false; r.setRenderTarget(to); q.render(r); r.autoClear = was; }
 /** Gets the shaders ready while the page goes on. What is drawn before that would stop everything for a good part of a second. */
 export function warm(r: THREE.WebGLRenderer, all: [FullScreenQuad, THREE.WebGLRenderTarget][]): Promise<unknown> {
-  const g = new THREE.PlaneGeometry(2, 2), eye = new THREE.Camera(), was = r.getRenderTarget();
+  // Without normals, like the real thing: with them it would be another shader.
+  const g = new THREE.PlaneGeometry(2, 2).deleteAttribute('normal'), eye = new THREE.Camera(), was = r.getRenderTarget();
   // The shader depends on what it draws into.
   const jobs = all.map(([q, to]) => { r.setRenderTarget(to); return r.compileAsync(new THREE.Mesh(g, q.material as THREE.Material), eye); });
   r.setRenderTarget(was);
