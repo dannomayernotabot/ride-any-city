@@ -18,6 +18,8 @@ const plain = (n) => n.replace(/^.*?Bip01/, 'Bip01');
 const walks = { f: read('f_walk_neutral.max.fbx'), m: read('m_walk_neutral.max.fbx') };
 const { put, write } = packer();
 const people = [];
+/** All people have the same bones, in this order. src/scene/poses.ts knows it too. */
+const BONES = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['L', 'R'].flatMap((s) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', ...[0, 1, 2, 3, 4].flatMap((f) => [`Finger${f}`, `Finger${f}1`, `Finger${f}2`]), 'Thigh', 'Calf', 'Foot', 'Toe0'].map((b) => `${s}_${b}`))];
 
 for (const name of WHO) {
   const o = read(`${name}.fbx`), sex = name.includes('Female') ? 'f' : 'm';
@@ -54,7 +56,8 @@ for (const name of WHO) {
 
   // Points: once each, with the bones of the face made one with the head.
   const v = new THREE.Vector3(), nn = new THREE.Vector3(), bindN = new THREE.Matrix3().getNormalMatrix(new THREE.Matrix4().multiplyMatrices(turn, mesh.bindMatrix)), toBind = new THREE.Matrix4().multiplyMatrices(turn, mesh.bindMatrix);
-  const used = new Map(), slot = (b) => { if (isFace(bones[b])) b = head; if (!used.has(b)) used.set(b, used.size); return used.get(b); };
+  const keep = BONES.map((k) => bones.findIndex((b) => plain(b.name) === `Bip01_${k}`)), slot = (b) => { if (isFace(bones[b])) b = head; for (let o = bones[b]; o; o = o.parent) { const i = keep.indexOf(bones.indexOf(o)); if (i >= 0) return i; } return 0; };
+  if (keep.includes(-1)) throw new Error(`${name} has no ${BONES[keep.indexOf(-1)]}`);
   const mat = new Uint8Array(n); for (const q of g.groups) for (let i = q.start; i < q.start + q.count; i++) mat[i] = q.materialIndex;
   const seen = new Map(), P = [], N = [], T = [], J = [], K = [], M = [], index = [];
   let out = 0;
@@ -73,15 +76,19 @@ for (const name of WHO) {
     index.push(at);
   }
   // Which garment is it? Pieces of the picture that hang together are one: 1 top, 2 legs, 0 anything else.
-  const names = [...used.keys()].map((b) => plain(bones[b].name)), boss = M.map((_, i) => i), root = (i) => { while (boss[i] !== i) i = boss[i] = boss[boss[i]]; return i; };
+  const names = BONES, boss = M.map((_, i) => i), root = (i) => { while (boss[i] !== i) i = boss[i] = boss[boss[i]]; return i; };
   for (let i = 0; i < index.length; i += 3) { boss[root(index[i])] = root(index[i + 1]); boss[root(index[i + 1])] = root(index[i + 2]); }
   const votes = new Map(); M.forEach((m, i) => { const v = votes.get(root(i)) ?? votes.set(root(i), [0, 0, 0]).get(root(i)), b = names[J[i * 4]]; v[/Thigh|Calf/.test(b) ? 2 : /Spine|Clavicle|UpperArm|Forearm|Neck/.test(b) ? 1 : 0]++; });
   const wear = M.map((m, i) => { if (m) return 0; const [none, top, legs] = votes.get(root(i)); return none > top + legs ? 0 : legs > top ? 2 : 1; });
+  // Bare skin that a jacket (1) or trousers (2) would cover: in autumn they do.
+  const bare = M.map((m, i) => (m || wear[i] ? 0 : /Hand|Finger|Foot|Toe|Head/.test(names[J[i * 4]]) ? 0 : /Thigh|Calf|Pelvis/.test(names[J[i * 4]]) ? 2 : 1));
 
   // Fewer triangles for those who are farther off.
   const pos = new Float32Array(P), extra = new Float32Array(M.length * 5); for (let i = 0; i < M.length; i++) extra.set([N[i * 3], N[i * 3 + 1], N[i * 3 + 2], T[i * 2], T[i * 2 + 1]], i * 5);
   const full = new Uint32Array(index), lods = [full];
   for (const [tris, err] of [[2600, 0.02], [700, 0.08]]) lods.push(MeshoptSimplifier.simplifyWithAttributes(full, pos, 3, extra, 5, [0.3, 0.3, 0.3, 0.6, 0.6], null, tris * 3, err, ['Permissive'].filter(() => false))[0]);
+  // From far away only the outline counts.
+  lods.push(MeshoptSimplifier.simplifySloppy(full, pos, 3, null, 260 * 3, 0.2)[0]);
 
   // The picture: three in one. Whatever lies between the pieces takes on the colour next to it, so that no dark seams show from afar.
   const all = new Uint8Array(W * H * 4), cover = new Uint8Array(W * H), garment = new Uint8Array(W * H);
@@ -111,14 +118,15 @@ for (const name of WHO) {
   const stride = drift.length() * tall * 0.01;
 
   // Every bone in every pose: how it turns (4) and where it goes (3).
-  const keep = [...used.keys()], q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), move = new Int16Array(poses.length * keep.length * 7);
+  const q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), move = new Int16Array(poses.length * keep.length * 7);
   let worst = 0;
   poses.forEach((pose, f) => keep.forEach((b, i) => { pose[b].decompose(p, q, s); worst = Math.max(worst, Math.abs(s.x - 1), Math.abs(s.y - 1)); move.set([q.x, q.y, q.z, q.w].map((x) => Math.round(x * 32767)).concat([p.x, p.y, p.z].map((x) => Math.round(x * 8192))), (f * keep.length + i) * 7); }));
   const count = M.length;
   people.push({
     id, sex, count, bones: keep.length, stride: +stride.toFixed(3), light: light.map((l, i) => +(l / Math.max(1, many[i])).toFixed(4)), dye: many.map((m, i) => { let c = 0; for (const x of garment) if (x === i + 1) c++; return +(m / Math.max(1, c)).toFixed(2); }),
-    pos: put(new Int16Array(P.map((x) => Math.round(x * 8192)))), nor: put(new Int8Array(N.map((x) => Math.round(x * 127)))), uv: put(new Uint16Array(T.map((x) => Math.round(x * 65535)))), joint: put(new Uint8Array(J)), weight: put(new Uint8Array(K)), wear: put(new Uint8Array(wear.map((w, i) => w + M[i] * 4))),
+    pos: put(new Int16Array(P.map((x) => Math.round(x * 8192)))), nor: put(new Int8Array(N.map((x) => Math.round(x * 127)))), uv: put(new Uint16Array(T.map((x) => Math.round(x * 65535)))), joint: put(new Uint8Array(J)), weight: put(new Uint8Array(K)), wear: put(new Uint8Array(wear.map((w, i) => w + M[i] * 4 + bare[i] * 16))),
     lods: lods.map((l) => put(new Uint16Array(l))), move: put(move),
+    joints: put(new Int16Array(keep.flatMap((b) => { const e = new THREE.Matrix4().multiplyMatrices(turn, inv[b].clone().invert()).elements; return [e[12], e[13], e[14]].map((x) => Math.round(x * 8192)); }))),
   });
   console.log(name, id, 'points', count, 'triangles', lods.map((l) => l.length / 3).join('/'), 'bones', keep.length, 'stride', stride.toFixed(2), 'bind error', Math.max(...bindOf.map((m) => Math.max(...m.elements.map((x, i) => Math.abs(x - (i % 5 ? 0 : 1)))))).toFixed(4), 'scale error', worst.toFixed(4), 'uv out', out, 'dye', people.at(-1).dye.join('/'), 'share', main.map((m) => m?.share.toFixed(2)).join('/'));
 }

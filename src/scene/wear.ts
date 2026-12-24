@@ -1,0 +1,134 @@
+import { Body, BONES } from './poses';
+
+// What people wear on their heads and carry about. It is fitted to each of them once, and lies in the same shape as the body:
+// the graphics card folds away what somebody does not have. So a crowd with hats and bags is still one draw for each person.
+
+/** Each thing has a number, from 3 on in the zones of a body (see tools/people.mjs), and a bit that says who has it. */
+export const KIT = ['beanie', 'cap', 'hood', 'helmet', 'collar', 'scarf', 'pack', 'purse', 'cup', 'phone', 'umbrella', 'guitar'] as const;
+export type Item = (typeof KIT)[number];
+export const bit = (k: Item) => 1 << KIT.indexOf(k);
+/** Where a thing gets its colour from: the hat's, the bag's or the jacket's, or one of a few that never change. The shader in people.ts has the same list. */
+const HAT = 0, BAG = 1, TOP = 2, DARK = 3, PAPER = 4, KRAFT = 5, STEEL = 6, WOOD = 7, SCREEN = 8;
+
+type V = [number, number, number];
+export interface Shape { pos: ArrayLike<number>; nor: ArrayLike<number>; joint: ArrayLike<number>; weight: ArrayLike<number>; wear: ArrayLike<number>; index: ArrayLike<number> }
+/** Points of the things: each hangs on one bone. ink: which colour, and how bright. */
+export interface Extra { pos: number[]; nor: number[]; joint: number[]; ink: number[]; zone: number[]; index: number[] }
+
+const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V): V => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/** Collects surfaces. A sheet is a net of points, rows by columns; its normals come from the net itself. */
+class Sewing {
+  readonly out: Extra = { pos: [], nor: [], joint: [], ink: [], zone: [], index: [] };
+  zone = 0; joint = 0;
+  net(rows: V[][], ink: number, shade: number | ((j: number, i: number) => number) = 1, round = true, flip = false) {
+    const o = this.out, base = o.pos.length / 3, n = rows[0].length, m = rows.length;
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+      const a = rows[j][round ? (i + n - 1) % n : Math.max(0, i - 1)], b = rows[j][round ? (i + 1) % n : Math.min(n - 1, i + 1)], c = rows[Math.max(0, j - 1)][i], d = rows[Math.min(m - 1, j + 1)][i]; let v = unit(cross(sub(b, a), sub(d, c)));
+      // At a point where a whole row meets, the way out is the way up.
+      if (Math.hypot(...sub(b, a)) < 1e-5 || Math.hypot(...sub(d, c)) < 1e-5) v = unit(sub(rows[j][i], rows[j ? 0 : m - 1][(i + (n >> 1)) % n])); else if (flip) v = [-v[0], -v[1], -v[2]];
+      o.pos.push(...rows[j][i]); o.nor.push(...v); o.joint.push(this.joint); o.ink.push(ink, typeof shade === 'number' ? shade : shade(j, i)); o.zone.push(this.zone);
+    }
+    for (let j = 0; j < m - 1; j++) for (let i = 0; i < (round ? n : n - 1); i++) { const a = base + j * n + i, b = base + j * n + ((i + 1) % n), c = a + n, d = b + n; if (flip) o.index.push(a, c, b, b, c, d); else o.index.push(a, b, c, b, d, c); }
+  }
+  /** A tube along points, wide and high as told. */
+  tube(path: V[], r: number | ((i: number) => number), ink: number, n = 6, flat = 1, up: V = [0, 1, 0]) {
+    this.net(path.map((p, i) => { const t = unit(sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])), s = unit(cross(t, up)), u = cross(s, t), q = typeof r === 'number' ? r : r(i); return Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return add(add(p, s, Math.cos(a) * q), u, Math.sin(a) * q * flat); }); }), ink, 1, true, true);
+  }
+  /** Something with round corners: where its middle is, half its size, along three directions. hard: 0 is an egg, near 1 a box. */
+  lump(at: V, half: V, ink: number, hard = 0.6, n = 10, m = 6, x: V = [1, 0, 0], y: V = [0, 1, 0], shade: number | ((j: number, i: number) => number) = 1) {
+    const e = 1 - hard, z = cross(x, y), pow = (v: number) => Math.sign(v) * Math.abs(v) ** e;
+    this.net(Array.from({ length: m + 1 }, (_, j) => { const b = (j / m - 0.5) * Math.PI, cy = pow(Math.cos(b)); return Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2; return add(add(add(at, x, half[0] * cy * pow(Math.cos(a))), y, half[1] * pow(Math.sin(b))), z, half[2] * cy * pow(Math.sin(a))); }); }), ink, shade, true, true);
+  }
+  /** A round body around an axis: how far along it and how wide. */
+  lathe(at: V, axis: V, line: [number, number][], ink: number | ((i: number) => number), n = 10) {
+    const a = unit(axis), s = unit(cross(a, Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), u = cross(a, s), ring = (y: number, r: number): V[] => Array.from({ length: n }, (_, k) => { const t = (k / n) * Math.PI * 2; return add(add(add(at, a, y), s, Math.cos(t) * r), u, Math.sin(t) * r); });
+    for (let i = 1; i < line.length; i++) this.net([ring(...line[i - 1]), ring(...line[i])], typeof ink === 'number' ? ink : ink(i), 1, true, true);
+  }
+}
+
+/** Where the head is and how far it reaches, hair and all, in every direction. */
+export interface Skull { x: number; z: number; top: number; brim: number; reach: (angle: number, y: number) => number; /** Too much hair for a hat. */ wild: boolean }
+export function skullOf(s: Shape, joints: ArrayLike<number>): Skull {
+  const p: V[] = []; let top = 0; const A = 24;
+  for (let i = 0; i < s.wear.length; i++) if ((s.wear[i] >> 2) & 3 && s.wear[i] < 48) { p.push([s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]]); top = Math.max(top, s.pos[i * 3 + 1]); }
+  const neck = BONES.indexOf('Head') * 3, mid = p.filter((q) => Math.abs(q[1] - (top - 0.09)) < 0.035), span = (k: number) => [Math.min(...mid.map((q) => q[k])), Math.max(...mid.map((q) => q[k]))], [x0, x1] = span(0), [z0, z1] = span(2), x = (x0 + x1) / 2, z = Math.min((z0 + z1) / 2, joints[neck + 2] + 0.02);
+  const cache = new Map<number, number[]>(), ring = (y: number) => {
+    const k = Math.round(y * 100); let r = cache.get(k); if (r) return r; r = new Array<number>(A).fill(0);
+    for (const q of p) if (Math.abs(q[1] - y) < 0.028) { const dx = q[0] - x, dz = q[2] - z, a = (Math.atan2(dx, -dz) / (Math.PI * 2)) * A, d = Math.hypot(dx, dz); for (const i of [Math.floor(a), Math.ceil(a)]) { const j = (i + A) % A; r[j] = Math.max(r[j], d); } }
+    // Holes are filled from both sides, and no ear or lock sticks out alone.
+    for (let i = 0; i < A; i++) if (!r[i]) r[i] = Math.max(r[(i + 1) % A], r[(i + A - 1) % A], 0.05);
+    r = r.map((v, i) => (r![(i + A - 1) % A] + 2 * v + r![(i + 1) % A]) / 4); cache.set(k, r); return r;
+  };
+  return { x, z, top, brim: top - 0.098, wild: x1 - x0 > 0.215, reach: (a, y) => { const r = ring(y), f = ((a / (Math.PI * 2) + 1) % 1) * A, i = Math.floor(f); return r[i % A] * (1 - (f - i)) + r[(i + 1) % A] * (f - i); } };
+}
+
+/** Everything somebody could have. fine: with all details, or only what one can see across the street. */
+export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: readonly string[]): Extra {
+  const w = new Sewing(), b = new Body(joints), k = skullOf(s, joints), j = (n: string): V => { const i = BONES.indexOf(n) * 3; return [joints[i], joints[i + 1], joints[i + 2]]; }, size = j('L_Thigh')[1] / 0.93;
+  const start = (item: Item, on: string) => { w.zone = KIT.indexOf(item) + 3; w.joint = BONES.indexOf(on); return !only || only.includes(item); };
+  /** A cap around the head: heights from the rim up, and how far it stands off. */
+  const n = fine ? 20 : 8, shell = (rows: [y: number, off: number, shrink: number][], from = 0, to = 1, tilt = 0): V[][] => rows.map(([y, off, shrink]) => Array.from({ length: n + (to - from < 1 ? 1 : 0) }, (_, i) => { const a = (from + ((to - from) * i) / n) * Math.PI * 2, r = (k.reach(a, Math.min(y, k.top - 0.03)) + off) * shrink; return [k.x + Math.sin(a) * r, y - Math.cos(a) * -tilt, k.z - Math.cos(a) * r] as V; }));
+  const crown = (off: number, more: number, rows: number): [number, number, number][] => Array.from({ length: rows }, (_, i) => { const t = (i + 1) / rows, high = k.top + more - k.brim - 0.03; return [k.brim + 0.03 + high * Math.sin(t * Math.PI * 0.5), off, t === 1 ? 0.001 : Math.cos(t * Math.PI * 0.5) ** 0.62]; });
+  if (start('beanie', 'Head')) {
+    const cuff = shell([[k.brim - 0.004, 0.004, 1], [k.brim - 0.008, 0.013, 1], [k.brim + 0.004, 0.018, 1], [k.brim + 0.034, 0.018, 1], [k.brim + 0.046, 0.011, 1]], 0, 1, 0.012); if (fine) w.net(cuff, HAT, 0.88);
+    w.net(shell([[k.brim + (fine ? 0.03 : 0), 0.009, 1], ...crown(0.009, 0.022, fine ? 7 : 3)], 0, 1, 0.012), HAT);
+  }
+  if (start('cap', 'Head')) {
+    w.net(shell([[k.brim + 0.008, 0.008, 1], ...crown(0.008, 0.014, fine ? 6 : 3)]), HAT);
+    const visor = (y: number): V[][] => [0, 0.5, 1].map((t) => Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - 0.5) * 1.9, r = k.reach(a, k.brim + 0.01) + 0.006, far = r + t * 0.075 * Math.cos(a * 0.8); return [k.x + Math.sin(a) * far, k.brim + 0.012 + y - t * 0.018 - (Math.sin(a) ** 2) * 0.012 * t, k.z - Math.cos(a) * far] as V; }));
+    w.net(visor(0.003), HAT, 0.92, false); if (fine) w.net(visor(-0.002), HAT, 0.55, false, true);
+  }
+  if (start('hood', 'Head')) {
+    // Open at the face, a little pointed behind.
+    const low = j('Neck')[1] - 0.02, rows: [number, number, number][] = [0, 0.25, 0.5, 0.72, 0.88, 1].map((t) => { const y = low + (k.top + 0.018 - low) * t; return [y, t < 0.3 ? 0.03 : 0.022, t < 0.8 ? 1 : t < 1 ? 0.82 : 0.12]; }), open = 0.15, net = shell(rows, open, 1 - open);
+    for (const r of net) for (const [i, p] of r.entries()) { const back = Math.sin((i / (r.length - 1)) * Math.PI); p[2] += 0.02 * back; if (p[1] > k.top - 0.02) p[2] -= 0.035 * (1 - back); }
+    w.net(net, TOP, 0.94, false); if (fine) { w.net(net.map((r) => r.map((p) => [k.x + (p[0] - k.x) * 0.95, p[1], k.z + (p[2] - k.z) * 0.95] as V)), TOP, 0.4, false, true); w.tube([...net.map((r) => r[0]), ...net.map((r) => r[r.length - 1]).reverse()], 0.007, TOP, 5); }
+  }
+  if (start('helmet', 'Head')) {
+    const rows = [[k.brim - 0.004, 0.012, 1], [k.brim, 0.026, 1.02], [k.brim + 0.03, 0.028, 1.03], ...crown(0.026, 0.034, fine ? 5 : 2)] as [number, number, number][], net = shell(rows, 0, 1, -0.012); for (const r of net) for (const p of r) p[2] = k.z + (p[2] - k.z) * (p[2] > k.z ? 1.09 : 1.03);
+    // Holes for the air: dark stripes from front to back.
+    w.net(net, HAT, (r, i) => { const a = Math.abs(Math.sin((i / n) * Math.PI * 2)); return r > 2 && r < rows.length - 1 && (i + 1) % 3 === 0 && a < 0.95 ? 0.12 : 1; });
+    if (fine) for (const e of [-1, 1]) w.tube([[k.x + e * (k.reach((e * Math.PI) / 2, k.brim) + 0.008), k.brim, k.z], [k.x + e * 0.07, k.brim - 0.09, k.z - 0.02], [k.x, k.brim - 0.128, k.z - 0.045]], 0.0055, DARK, 4);
+  }
+  // The neck: the hood that lies on the back, and a scarf.
+  const neck = j('Neck'), chest = (y: number, z: number, x = 0, wide = 0.03) => { let far = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(s.pos[i * 3 + 1] - y) < 0.03 && Math.abs(s.pos[i * 3] - x) < wide) far = z > 0 ? Math.max(far, s.pos[i * 3 + 2]) : Math.min(far, s.pos[i * 3 + 2]); return far; };
+  if (start('collar', 'Spine2')) {
+    const back = chest(neck[1] - 0.03, 1);
+    w.tube(Array.from({ length: fine ? 11 : 6 }, (_, i) => { const t = i / (fine ? 10 : 5), a = (0.16 + 0.68 * t) * Math.PI * 2; return [neck[0] + Math.sin(a) * 0.092, neck[1] - 0.012 - 0.03 * Math.cos(a) ** 2 * (Math.cos(a) > 0 ? 1 : 0.2) - 0.028 * Math.sin(t * Math.PI), Math.max(neck[2] - Math.cos(a) * 0.082, -0.09) + 0.01 + Math.max(0, back - neck[2] - 0.05) * Math.sin(t * Math.PI) * 0.6] as V; }), (i) => 0.016 + 0.034 * Math.sin((i / (fine ? 10 : 5)) * Math.PI) ** 0.8, TOP, fine ? 8 : 5, 0.72);
+  }
+  if (start('scarf', 'Neck')) for (const [y, r, t] of fine ? [[0.0, 0.086, 0.031], [0.042, 0.077, 0.026]] : [[0.02, 0.083, 0.035]]) w.tube(Array.from({ length: fine ? 15 : 9 }, (_, i) => { const a = (i / (fine ? 14 : 8)) * Math.PI * 2; return [neck[0] + Math.sin(a) * r, neck[1] + y + 0.012 * Math.sin(a * 2 + y * 60) - 0.018 * Math.cos(a), neck[2] - 0.012 - Math.cos(a) * r * 0.98] as V; }), t, HAT, fine ? 7 : 4);
+  if (start('pack', 'Spine2')) {
+    const y = j('Spine2')[1] - 0.02 * size, z = chest(y, 1) + 0.012, h = 0.215 * size;
+    w.lump([0, y - 0.03, z + 0.075], [0.145 * size, h, 0.078], BAG, 0.62, fine ? 14 : 6, fine ? 8 : 3, [1, 0, 0], [0, 1, 0], (r) => (r < 2 ? 0.8 : 1));
+    if (fine) {
+      w.lump([0, y - 0.11, z + 0.152], [0.105 * size, 0.1 * size, 0.03], BAG, 0.6, 10, 5, [1, 0, 0], [0, 1, 0], 0.86); w.tube([[-0.03, y + h - 0.035, z + 0.05], [-0.02, y + h - 0.002, z + 0.05], [0.02, y + h - 0.002, z + 0.05], [0.03, y + h - 0.035, z + 0.05]], 0.007, DARK, 5);
+      for (const e of [-1, 1]) {
+        const x = 0.105 * size, over = (() => { let top = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(Math.abs(s.pos[i * 3]) - x) < 0.018 && s.pos[i * 3 + 1] > neck[1] - 0.16 && s.pos[i * 3 + 1] < neck[1] + 0.05) top = Math.max(top, s.pos[i * 3 + 1]); return top || neck[1] - 0.03; })(), at = (dy: number, dx = 0): V => [e * (x + dx), over - dy, chest(over - dy, -1, e * (x + dx)) - 0.016];
+        w.tube([[e * x * 0.8, y + h * 0.55, z + 0.02], [e * x * 0.95, over - 0.02, chest(over - 0.06, 1, e * x) * 0.75], [e * x, over + 0.017, j('L_UpperArm')[2] + 0.01], [e * x, over - 0.012, chest(over - 0.05, -1, e * x) * 0.72], at(0.09), at(0.17, 0.012), [e * (x + 0.045), over - 0.27, -0.03], [e * (x + 0.02), over - 0.33, z]], 0.021, BAG, 5, 0.34, [0, 0.4, -1]);
+      }
+    }
+  }
+  if (start('purse', 'Pelvis')) {
+    const hip = j('L_Thigh'), y = hip[1] + 0.02, x = -(Math.abs(hip[0]) + 0.135 * size), z = 0.02;
+    w.lump([x, y, z], [0.045, 0.11, 0.14], BAG, 0.55, fine ? 12 : 6, fine ? 6 : 3);
+    if (fine) for (const e of [-0.09, 0.09]) w.tube([[x, y + 0.09, z + e], [x + 0.02, y + 0.26, z + e * 0.7], [-0.17 * size, j('L_UpperArm')[1] - 0.02, z + e * 0.35], [-0.15 * size, j('L_UpperArm')[1] + 0.052, 0.0]], 0.008, BAG, 4);
+  }
+  // In the right hand, as the scan holds it: the fingers' way, the thumb's side and the palm.
+  const h = b.rest().hand(1), grip = (f: number, p: number, t = 0): V => add(add(add(h.at, h.fingers, f), h.palm, p), h.thumb, t);
+  if (start('cup', 'R_Hand')) { const at = grip(0.088, 0.05, -0.045); w.lathe(at, h.thumb, fine ? [[0, 0.001], [0, 0.027], [0.028, 0.03], [0.028, 0.0325], [0.075, 0.0365], [0.075, 0.0345], [0.098, 0.0365], [0.098, 0.039], [0.106, 0.039], [0.112, 0.034], [0.112, 0.001]] : [[0, 0.028], [0.11, 0.037], [0.11, 0.001]], (i) => (fine && i > 2 && i < 6 ? KRAFT : fine && i > 6 ? DARK : PAPER), fine ? 14 : 6); }
+  if (start('phone', 'R_Hand')) { const up = unit(add(h.fingers, h.thumb, 0.55)), side = unit(cross(h.palm, up)), at = add(grip(0.095, 0.03, 0.004), up, 0.012); w.lump(at, [0.036, 0.074, 0.0045], DARK, 0.86, 12, 4, side, up); w.net([-1, 1].map((v) => [-1, 1].map((u) => add(add(add(at, side, u * 0.033), up, v * 0.07), h.palm, 0.0052))), SCREEN, 1, false, false); w.net([-1, 1].map((v) => [-1, 1].map((u) => add(add(add(at, side, u * 0.033), up, v * 0.07), h.palm, 0.0052))), SCREEN, 1, false, true); }
+  if (start('umbrella', 'R_Hand')) {
+    const at = grip(0.082, 0.03), a = h.thumb, r = 0.56, top = 0.86, s1 = unit(cross(a, h.fingers)), s2 = cross(a, s1), m = fine ? 24 : 8;
+    w.lathe(add(at, a, -0.12), a, [[0, 0.013], [0.12, 0.013], [0.12, 0.005], [top + 0.14, 0.005]], (i) => (i < 2 ? WOOD : STEEL), 6);
+    const cloth = Array.from({ length: fine ? 6 : 3 }, (_, i) => { const t = i / (fine ? 5 : 2); return Array.from({ length: m }, (_, q) => { const g = (q / m) * Math.PI * 2, rib = Math.abs(((q / m) * 8) % 1 - 0.5) * 2, d = r * Math.sin(t * 1.18) * (1 - 0.05 * (1 - rib) * t), y = top + 0.24 * (Math.cos(t * 1.18) - 1) - 0.012 * (1 - rib) * t; return add(add(add(at, a, y), s1, Math.cos(g) * d), s2, Math.sin(g) * d); }); });
+    w.net(cloth, BAG, 1, true, false); w.net(cloth.map((q) => q.map((v) => add(v, a, -0.006))), BAG, 0.55, true, true);
+  }
+  if (start('guitar', 'Spine2')) {
+    const at: V = [0.02, j('Spine2')[1] - 0.2 * size, chest(j('Spine2')[1] - 0.18 * size, -1) - 0.062], x = unit([-0.94, 0.34, 0]), y = unit([0.34, 0.94, 0]);
+    for (const [d, a, c] of [[-0.12, 0.19, 0.17], [0.1, 0.145, 0.13]]) w.lump(add(at, x, d), [a, c, 0.048], WOOD, 0.35, fine ? 18 : 8, fine ? 5 : 3, x, y);
+    if (fine) { w.lathe(add(add(at, x, 0.05), [0, 0, -1], 0.047), [0, 0, -1], [[0, 0.04], [0.002, 0.04], [0.002, 0.001]], DARK, 14); w.lump(add(at, x, -0.14), [0.012, 0.05, 0.056], DARK, 0.8, 6, 3, x, y); }
+    w.lump(add(add(at, x, 0.47), [0, 0, -1], 0.03), [0.26, 0.026, 0.013], DARK, 0.8, 6, 3, x, y); if (fine) w.lump(add(add(at, x, 0.78), [0, 0, -1], 0.022), [0.075, 0.035, 0.01], WOOD, 0.75, 8, 3, x, y);
+  }
+  return w.out;
+}
