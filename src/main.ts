@@ -327,7 +327,8 @@ addEventListener('keydown', (e) => {
   if (ui.open || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code;
   if (/Space|Enter/.test(c) && (e.target as Element).closest?.('button, a')) return; // that key presses the button
-  sound.wake();
+  // Opening the sound device can take longer than changing the light. Leave it to the ride.
+  if (c !== 'KeyT') sound.wake();
   if (/^Arrow|^Space$/.test(c)) e.preventDefault();
   if (e.repeat) return;
   held.add(c);
