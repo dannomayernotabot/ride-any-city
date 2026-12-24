@@ -4,8 +4,8 @@ import * as THREE from 'three';
 // the sun with shadows from three maps (scene/shade.ts) and, beyond those, from a map of heights; the light of the part of the sky that can be seen from there;
 // and the light that sunny ground and walls around throw back (both from scene/around.ts).
 // Everything in it that shaders of others can see begins with lx or uLx.
-// Two marks for materials, set in material.defines. LEAF: the sun shines through it; its shader needs a varying vShade. INSIDE: a room with light of its own, from a light map, lamps
-// or a glow. No sky reaches it, only sun through its doors.
+// Three marks for materials, set in material.defines. LEAF: the sun shines through it; its shader needs a varying vShade. INSIDE: a room with light of its own, from a light map, lamps
+// or a glow. No sky reaches it, only sun through its doors. SHEET: flat, but it stands for something solid, like far mountains; light goes by its drawn normal alone.
 
 /** So many numbers in fours that all materials share. */
 const N = 22;
@@ -189,7 +189,11 @@ chunk.shadowmap_pars_fragment = SHADOWS;
   }
 #endif
 vec3 litAt = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, litFlat = cross(dFdx(vViewPosition), dFdy(vViewPosition)); litFlat *= sign(dot(litFlat, vViewPosition)) / max(length(litFlat), 1e-12); litFlat = (vec4(litFlat, 0.) * viewMatrix).xyz;
-vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz; LxAround litAround = lxAround(litAt, litFlat);
+vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz;
+#ifdef SHEET
+  litFlat = litTurn;
+#endif
+LxAround litAround = lxAround(litAt, litFlat);
 #ifdef INSIDE
   litAround = LxAround(vec4(0.), vec3(0.), vec3(0.));
 #endif

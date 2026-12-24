@@ -439,7 +439,7 @@ const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = 
 export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size && !(mask.at(q.x, q.z) & HOUSE);
-  const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
+  const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + RISE.walk, q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
   const held = roadways(lines, true);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
@@ -482,8 +482,8 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const q = spot(l, s, side * (l.half - 1.05));
         if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9, 0))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
-        const pitch = Math.atan2(g.height(q.x + q.dx * ahead * 1.4, q.z + q.dz * ahead * 1.4) - g.height(q.x - q.dx * ahead * 1.4, q.z - q.dz * ahead * 1.4), 2.8);
-        put(out.cars, q, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), Math.atan2(g.height(q.x - q.dz * ahead * 0.8, q.z + q.dx * ahead * 0.8) - g.height(q.x + q.dz * ahead * 0.8, q.z - q.dx * ahead * 0.8), 1.6));
+        const [y, pitch, lean] = g.stand(q.x, q.z, q.dx * ahead, q.dz * ahead);
+        out.cars.push(q.x + x0, y + RISE.road, q.z + z0, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), lean);
       }
     }
     if (!l.walk) return;

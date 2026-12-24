@@ -52,17 +52,6 @@ function ferry(): THREE.Object3D {
   return g;
 }
 
-/** One of the orange cranes of the harbour. */
-function crane(): THREE.Object3D {
-  const c = 0xe2602a, p: THREE.BufferGeometry[] = [];
-  for (const x of [-11, 11]) { for (const z of [-9, 9]) p.push(dye(box(1.6, 44, 1.6, x, 22, z), c)); p.push(dye(box(1.4, 1.6, 18, x, 14, 0), c), dye(box(1.4, 1.6, 18, x, 43, 0), c), dye(bar([x, 14, -9], [x, 43, 9], 0.5, 0.5, 5), c)); }
-  for (const z of [-9, 9]) p.push(dye(box(22, 1.6, 1.4, 0, 43, z), c));
-  p.push(dye(box(5, 3, 104, 0, 45, -24), c), dye(box(3, 26, 2, 0, 58, 6), c), dye(bar([0, 71, 6], [0, 46.5, -70], 0.35, 0.35, 5), c), dye(bar([0, 71, 6], [0, 46.5, 27], 0.35, 0.35, 5), c), dye(box(8, 5, 12, 0, 49, 18), 0xefece2));
-  const g = new THREE.Group();
-  g.add(solid(p));
-  return g;
-}
-
 export const SEATTLE: Landmark[] = [
   { name: 'Pike Place Market sign', lat: 47.60863, lon: -122.34065, look: 58, build: market },
   ...[0, 0.55].map((shift): Landmark => ({
@@ -70,5 +59,4 @@ export const SEATTLE: Landmark[] = [
     // Back and forth between the terminal and the island, a little faster than in life.
     move(o, t) { const f = ((t / 900 + shift) % 1) * 2, out = f < 1, k = out ? f : 2 - f, b = o.children[0]; b.position.set(-k * 5200, -o.position.y - 0.5, 260 + k * 300); b.rotation.y = out ? Math.PI / 2 + 0.06 : -Math.PI / 2 + 0.06; },
   })),
-  ...[[47.5868, -122.3428], [47.5852, -122.3429], [47.5836, -122.343], [47.5815, -122.3621], [47.5798, -122.3621]].map(([lat, lon], i): Landmark => ({ name: 'Harbour crane', lat, lon, look: i < 3 ? 270 : 90, build: crane })),
 ];

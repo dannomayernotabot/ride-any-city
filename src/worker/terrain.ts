@@ -12,7 +12,7 @@ import { EXT, RAIL, waysOf } from './ways';
 
 export interface Lake { rings: number[][]; sea: boolean; /** Rivers, canals and ponds: not clear. */ muddy: boolean; /** A basin or a fountain. */ small: boolean }
 /** g: the land, which goes on level above the water beside a quay. level: how high the water stands at each corner, or not a number. */
-export interface Terrain { g: Ground; level: Float32Array | null; /** 1 where the shore is built, 0 where it slopes. */ built: Uint8Array; /** Squares with water in them. */ wet: Set<number>; /** The colour of the water at a corner, from that of the sea and that of the sea over sand. */ hue: (i: number, j: number, sea: [number, number]) => number }
+export interface Terrain { g: Ground; level: Float32Array | null; /** 1 where the shore is built, 0 where it slopes. */ built: Uint8Array; /** Squares with water in them. */ wet: Set<number>; /** The colour of the water at a corner, from that of the sea and that of the sea over sand, and how sheltered it is: 0 at sea, 2 on a lake, 4 in a basin. */ hue: (i: number, j: number, sea: [number, number]) => [number, number] }
 
 /**
  * Coarse maps of the tile and a strip around it, with the distance to what was drawn. Every tile has to work out the same heights along its edges as
@@ -141,6 +141,23 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
   };
   if (toWater) {
     for (let j = 0; j < v; j++) for (let i = 0; i < v; i++) { const o = j * v + i, d = toWater.at(i - L, j - L); if (d > 48) continue; first[o] = open_(i - L, j - L, d) ? 0 : patch.low(X(i - 6), Y(j - 6)); deep[o] = Math.min(40, toLand!.at(i - L, j - L)); }
+    // A lake lies level. Where the data shows a hill in open water, it had a hole there that somebody filled up from the mountains around. Then the whole lake gets the height of its lowest parts.
+    const hill = (o: number) => deep[o] >= 40 && Math.max(Math.abs(first[o + 1] - first[o - 1]), Math.abs(first[o + v] - first[o - v])) > cell * 0.12;
+    let odd = 0;
+    for (let j = 1; j < v - 1; j++) for (let i = 1; i < v - 1; i++) if (hill(j * v + i)) odd++;
+    if (odd > 8) {
+      const lakes = new Far(n, cell, Math.max(2, Math.round(cell / 3.4)), RIM), todo = new Uint8Array(v * v);
+      for (const o of water) if (!o.sea && !o.muddy && !o.small) lakes.fill(o.rings);
+      for (let j = 1; j < v - 1; j++) for (let i = 1; i < v - 1; i++) { const o = j * v + i; if (first[o] === first[o] && lakes.at(i - L, j - L) === 0) todo[o] = 1; }
+      for (let o = 0; o < todo.length; o++) if (todo[o]) {
+        const all = [o]; todo[o] = 0;
+        for (let k = 0; k < all.length; k++) for (const q of [all[k] - 1, all[k] + 1, all[k] - v, all[k] + v]) if (todo[q]) { todo[q] = 0; all.push(q); }
+        const bad = all.filter(hill).length;
+        if (bad < 9 || bad < all.length * 0.1) continue;
+        const low = all.map((q) => first[q]).sort((a, b) => a - b)[Math.floor(all.length * 0.05)];
+        for (const q of all) first[q] = low;
+      }
+    }
     spread(first, second, 4, (o) => deep[o] ** 3 + 1e-6);
     for (let j = 4; j < v - 4; j++) for (let i = 4; i < v - 4; i++) {
       const o = j * v + i, d = toWater.at(i - L, j - L);
@@ -207,7 +224,7 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
   const hue: Terrain['hue'] = (i, j, [deep, sand]) => {
     const part = (q: number, f: Far | null) => (several ? (f ? 1 / (12 + f.at(i, j)) ** 2 : 0) : kinds[q] ? 1 : 0), s = part(0, toSea), m = part(1, toMud), l = part(2, toLake), all = s + m + l || 1;
     const pale = built[j * (n + 1) + i] && toBasin!.at(i, j) < 6 ? 1 : 0, shallow = 0.85 * (1 - smooth(8, 75, toSand!.at(i, j))) + 0.15 * (1 - smooth(8, 75, toLand!.at(i, j))), of = (c: number) => Math.round(pale ? (BASIN >> c) & 255 : (s * mix((deep >> c) & 255, (sand >> c) & 255, shallow) + m * ((RIVER >> c) & 255) + l * ((LAKE >> c) & 255)) / all) << c;
-    return of(16) | of(8) | of(0);
+    return [of(16) | of(8) | of(0), pale ? 4 : s / all > 0.5 ? 0 : 2];
   };
   return { g: new Ground(n, size, h), level, built, wet: new Set(), hue };
 }
@@ -255,13 +272,38 @@ export function clearCliffs(g: Ground, mask: Mask) {
 export function waterOf(t: Terrain, sea: [number, number]): Surf {
   const out = new Surf(), { g, level } = t, { n, cell } = g, w = n + 1, ids = new Map<number, number>();
   if (!level) return out;
-  const corner = (i: number, j: number, near: number) => { const o = j * w + i, have = ids.get(o); if (have !== undefined) return have; const y = level[o] === level[o] ? level[o] : near, id = out.vert(i * cell, y, j * cell, 0, 1, 0, i * cell, j * cell, t.hue(i, j, sea), 0); ids.set(o, id); return id; };
+  const corner = (i: number, j: number, near: number) => { const o = j * w + i, have = ids.get(o); if (have !== undefined) return have; const y = level[o] === level[o] ? level[o] : near, [rgb, calm] = t.hue(i, j, sea), id = out.vert(i * cell, y, j * cell, 0, 1, 0, 0, 1000, rgb, calm); ids.set(o, id); return id; };
   for (const c of t.wet) {
     const i = c % n, j = Math.floor(c / n), all = [j * w + i, j * w + i + 1, (j + 1) * w + i, (j + 1) * w + i + 1].map((o) => level[o]).filter((v) => v === v), near = all.length ? Math.min(...all) : 0;
     const a = corner(i, j, near), b = corner(i + 1, j, near), d = corner(i, j + 1, near), e = corner(i + 1, j + 1, near);
     out.tri(a, d, b); out.tri(b, d, e);
   }
   return out;
+}
+/** A strip along every shore, on which the water washes up and drains off. It is drawn like the water around it, only with foam. */
+export function washes(t: Terrain, water: Lake[], mask: Mask, sea: [number, number], out: Surf) {
+  const { g } = t, S = g.size, W = 6, wet = (x: number, z: number) => (mask.at(x, z) & WATER) !== 0;
+  if (!t.level) return;
+  for (const { rings, small } of water) if (!small) for (const r of rings) {
+    const n = r.length / 2, way: ([number, number] | null)[] = [];
+    // For each side the way out onto the water, if it is a shore at all and not the edge of a square.
+    for (let i = 0; i < n; i++) {
+      const o = i * 2, q = ((i + 1) % n) * 2, dx = r[q] - r[o], dz = r[q + 1] - r[o + 1], l = Math.hypot(dx, dz), mx = (r[o] + r[q]) / 2, mz = (r[o + 1] + r[q + 1]) / 2, ux = dz / l, uz = -dx / l;
+      const a = l > 0.01 && mx >= 0 && mz >= 0 && mx < S && mz < S && wet(mx + ux * 1.4, mz + uz * 1.4), b = l > 0.01 && mx >= 0 && mz >= 0 && mx < S && mz < S && wet(mx - ux * 1.4, mz - uz * 1.4);
+      way.push(a === b ? null : a ? [ux, uz] : [-ux, -uz]);
+    }
+    let along = 0, last: [number, number] | null = null;
+    for (let i = 0; i < n; i++) {
+      const w = way[i], q = (i + 1) % n, x0 = r[i * 2], z0 = r[i * 2 + 1], x1 = r[q * 2], z1 = r[q * 2 + 1], l = Math.hypot(x1 - x0, z1 - z0);
+      if (!w) { last = null; along += l; continue; }
+      const p = way[(i + n - 1) % n], next = way[q];
+      // At a corner both strips end on the line halfway between them.
+      const at = (x: number, z: number, o: [number, number] | null): [number, number] => { let a = w[0], b = w[1]; if (o) { a += o[0]; b += o[1]; const k = Math.max(0.5, (a * w[0] + b * w[1]) || 0.5); a /= k; b /= k; } const [rgb, calm] = t.hue(clamp(Math.round(x / g.cell), 0, g.n), clamp(Math.round(z / g.cell), 0, g.n), sea), y = levelAt(t, x, z) + 0.03, u = x === x0 && z === z0 ? along : along + l; return [out.vert(x - a * 0.4, y, z - b * 0.4, 0, 1, 0, u, -0.4, rgb, calm), out.vert(x + a * W, y, z + b * W, 0, 1, 0, u, W, rgb, calm)]; };
+      const a = last ?? at(x0, z0, p), b = at(x1, z1, next), turn = (x1 - x0) * w[1] - (z1 - z0) * w[0] > 0;
+      if (turn) out.quad(a[1], b[1], b[0], a[0]); else out.quad(a[0], b[0], b[1], a[1]);
+      last = b; along += l;
+    }
+  }
 }
 /** How high the water stands at a point on it or beside it. */
 export const levelAt = (t: Terrain, x: number, z: number) => {

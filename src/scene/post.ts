@@ -7,6 +7,7 @@ import { Steady, tremble } from './film/steady';
 import { world } from './materials';
 import { small } from './pack';
 import type { Sky } from './sky';
+import { mirror, stir, water } from './water';
 
 /** What the camera is to film. low: the lowest ground around, where haze gathers. me: the rider. dt: seconds since the last picture. */
 export interface Shot { far: THREE.Scene; farCamera: THREE.PerspectiveCamera; near: THREE.Scene; camera: THREE.PerspectiveCamera; sky: Sky; me: THREE.Object3D; low: number; dt: number }
@@ -102,6 +103,7 @@ export class Post {
     this.in.set(w, h);
     this.full.setSize(w, h); this.whole.setSize(w, h); this.shade.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.air.shafts.size(Math.ceil(w / 4), Math.ceil(h / 4));
     this.steady.pair.size(this.out.x, this.out.y); this.eye.size(this.out.x, this.out.y);
+    water.uSteps.value = this.step < 3 ? 14 : this.step < 5 ? 7 : 0;
     this.fresh = true;
   }
 
@@ -158,6 +160,8 @@ export class Post {
     u.uJit.value.set(jx, jy); u.uTurn.value.copy(camera.matrixWorld).setPosition(0, 0, 0); u.uFrame.value = this.n; u.uBase.value = r.toneMappingExposure;
     part('sky', () => this.air.ready(r, sky, s.low, at, s.dt));
 
+    part('waves', () => stir(r));
+
     // The city takes the front part of the depth range and whatever lies behind it the rest.
     const keep = P.clone(), keepFar = F.clone();
     for (const e of [p, f]) { e[8] -= (2 * jx) / this.in.x; e[9] -= (2 * jy) / this.in.y; }
@@ -182,6 +186,7 @@ export class Post {
     part('shade', () => { if (this.step < 5) this.occlude.run(r, this.shade); else { r.setRenderTarget(this.shade); r.setClearColor(0xffffff); r.clear(); r.setClearColor(0); } });
     part('shafts', () => this.air.draw(r, sky, at, this.in, fresh, this.step > 3));
     part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
+    part('mirror', () => mirror(r, this.whole.texture, u, camera));
     part('steady', () => this.steady.run(r, this.still, fresh, this.scale));
     const pic = this.steady.pair.now.texture;
     part('eye and glow', () => this.eye.run(r, pic, sun, l.night, s.dt, fresh));

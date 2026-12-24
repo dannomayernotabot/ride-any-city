@@ -376,23 +376,6 @@ export function front(flood?: { value: THREE.Vector4 }) {
     flood ? `${FRONT}\n  sGlow += wall * uFlood.rgb * (.22 + .78 * exp(-max(vUp, 0.) / uFlood.w));` : FRONT, 'normal = sNormal;'], undefined, flood ? { uFlood: flood } : {});
 }
 
-const RIPPLES = /* glsl */ `
-  { float d = length(vViewPosition); vec2 p = vSpot; float t = uTime;
-    vec2 g = vec2(vnoise(p*.5+vec2(t*.5,t*.2)) - vnoise(p*.5+vec2(.6+t*.5,t*.2)), vnoise(p*.5+vec2(t*.5,t*.2)) - vnoise(p*.5+vec2(t*.5,.6+t*.2)));
-    g += .6 * (vec2(vnoise(p*1.7-vec2(t*.7,0.)), vnoise(p*1.7+vec2(9.,t*.8))) - .5) * (1. - smoothstep(20., 160., d));
-    normal = normalize(normal + (viewMatrix * vec4(g.x, 0., g.y, 0.)).xyz * .28 / (1. + d * .004)); }`;
-
-/** The colour of open water: deep from above, the sky at a low angle. Near and far water share it, so no edge shows between them. */
-export const WATER_COLOUR = /* glsl */ `
-vec3 waterColour(vec3 body, float down, vec3 air) { return mix(body * (air.r + air.g + air.b) * .42, air * .74, pow(1. - clamp(down, 0., 1.), 3.2)); }`;
-export function water() {
-  const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -14 });
-  const shaded = (s: string) => s.replace('#include <opaque_fragment>', `outgoingLight = waterColour(pow(vTint.rgb, vec3(2.2)), dot(normalize(vViewPosition), normal), fogColor) + reflectedLight.directSpecular * .8;\n#include <opaque_fragment>`);
-  return patch(m, 'water', [
-    'attribute vec4 tint; varying vec4 vTint; varying vec2 vSpot;', 'vTint = tint; vSpot = (modelMatrix * vec4(position, 1.)).xz;',
-  ], [`varying vec4 vTint; varying vec2 vSpot;\n${WATER_COLOUR}`, 'float sRough = .2, sMetal = 0.; vec3 sGlow = vec3(0.);', RIPPLES], shaded);
-}
-
 /** Woods seen from afar: one crown beside the other, each with a light and a dark side, and shadow in between. Up close it is the undergrowth between the trees. */
 export function treetops() {
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -0.95, polygonOffsetUnits: -14 });

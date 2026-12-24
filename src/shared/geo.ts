@@ -49,3 +49,13 @@ export function tint(a: number, b: number, t: number): number {
 
 /** Metres between two points, good enough within a city. */
 export const distance = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) * 111320;
+
+/**
+ * Lays a car on the ground. at: how high the ground is so far ahead and so far to the right of its middle. The body follows both axles, and is lifted
+ * until no wheel is in the ground and the floor of the car clears the crest of a hill.
+ */
+export function standing(at: (ahead: number, right: number) => number, axle = 1.35, side = 0.75): [y: number, pitch: number, lean: number] {
+  const a = at(axle, -side), b = at(axle, side), c = at(-axle, -side), d = at(-axle, side), mean = (a + b + c + d) / 4;
+  // Four points hardly ever lie in one plane: two wheels opposite each other stand higher than the plane by this much.
+  return [Math.max(mean + Math.abs(a - b - c + d) / 4, at(0, 0) - 0.12), Math.atan2((a + b - c - d) / 2, axle * 2), Math.atan2((b + d - a - c) / 2, side * 2)];
+}

@@ -1,3 +1,4 @@
+import { standing } from '../shared/geo';
 import type { Mesh } from '../shared/types';
 
 class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
@@ -99,6 +100,8 @@ export class Ground {
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
   height(x: number, z: number) { return gridHeight(this.h, this.n, x / this.cell, z / this.cell); }
+  /** How a car stands on its four wheels, heading (dx, dz): its height, its pitch and its lean. */
+  stand(x: number, z: number, dx: number, dz: number): [number, number, number] { return standing((a, b) => this.height(x + dx * a - dz * b, z + dz * a + dx * b)); }
 
   private g(i: number, j: number) {
     const n = this.n;

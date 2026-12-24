@@ -10,6 +10,7 @@ import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
+import { extrasFor, type Extra } from './scene/extras';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
 import { Post, type Shot } from './scene/post';
@@ -48,7 +49,7 @@ const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new
 near.add(rider.rig);
 camera.layers.enable(FARTHER);
 
-interface City { place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
+interface City { extras: Extra[]; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 
 const ui = new Ui({
@@ -159,7 +160,7 @@ function setLight(n: number) {
 function closeCity() {
   const old = city;
   city = null; turnOfCity++;
-  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
+  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); for (const e of old.extras) e.close(); old.horizon?.close(); old.world.close(); }
 }
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
@@ -181,7 +182,7 @@ async function load(place: Place) {
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages);
-    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound), horizon: null };
+    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound), horizon: null, extras: [] };
     world.marks = now.marks.top;
     sky.place(place.lat);
     far.add(world.skyline);
@@ -200,7 +201,7 @@ async function load(place: Place) {
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     const reach = place.see ? 340 : 110, search = place.exact ? 175 : 900;
     world.update(to.x, to.z, { reach });
-    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
+    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region, world.origin); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
@@ -232,6 +233,8 @@ async function load(place: Place) {
     settle();
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.
     void board(turn);
+    // Ships, birds and the like come once one is riding.
+    setTimeout(() => { if (turn === turnOfCity) extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); }, 2500);
     if (!town) void lookUp().then(async (all) => {
       const h = heartOf(all, 0, 0) ?? to, since = performance.now();
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
@@ -456,6 +459,7 @@ function step(dt: number, real: number) {
     if (c.life.honk && !wasHonk) sound.honk();
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
+    for (const e of c.extras) e.update(dt, rider);
     c.marks.update(time, shared.night.value, c.world, rider);
     // An indoor stop can put the chase camera through a wall. Borrow the saddle view
     // for the visit, and leave the player's saved choice alone.

@@ -51,6 +51,10 @@ SDOT Street Signs (the signs at bus stops) and Traffic Signal Assemblies (Active
 City of Seattle open data, published for public access and use, no formal licence stated.
 The City of Seattle makes no representation or warranty as to the accuracy of the data.
 
+WALLS AND MOUNTAINS OF SEATTLE
+Where retaining walls stand, what they are made of and how high they are: Retaining Walls, by the City of Seattle, Seattle Department of Transportation, https://data-seattlecitygis.opendata.arcgis.com, made smaller for this game. The City of Seattle makes no representation or warranty as to the accuracy of the data.
+The shape of the mountains around the city was worked out from the Terrain Tiles on AWS, https://registry.opendata.aws/terrain-tiles, with data of the U.S. Geological Survey among others.
+
 CITY GUIDES
 Street maps © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).
 The site includes the city-specific credits from the Sources sections of cities/*/NOTES.md below.

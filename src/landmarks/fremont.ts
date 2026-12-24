@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { water as lake } from '../scene/materials';
+import { waterMaterial as lake } from '../scene/water';
 import type { Landmark } from './index';
 import { bar, box, dye, Facade, flood, group, join, lathe, lights, made, ngon, type P2, type P3, type Parts, plate, prism, rect, rod, shine } from './kit';
 
@@ -438,15 +438,14 @@ function locks() {
     stone.push(block(1.28, .23, 6.1, x, 1.49 + (x - 5) * .057, 99.1, white));
     for (const s of sides) p.push(block(.094, .11, 5.49, x + s * .56, 2.11 + (x - 5) * .057, 99.1, green));
   }
-  // Use the same ripples as the canal, including the wind direction.
+  // The same water as in the canal, but as calm as it gets (a quarter in the last number), and far from any shore, so that no surf runs over it.
   const surface = join(pools), col = surface.getAttribute('color'), tint = new THREE.BufferAttribute(new Float32Array(col.count * 4), 4);
-  for (let i = 0; i < col.count; i++) tint.setXYZW(i, col.getX(i) ** .455, col.getY(i) ** .455, col.getZ(i) ** .455, 1);
-  surface.setAttribute('tint', tint);
+  for (let i = 0; i < col.count; i++) tint.setXYZW(i, col.getX(i) ** .455, col.getY(i) ** .455, col.getZ(i) ** .455, .25);
+  surface.setAttribute('tint', tint); surface.setAttribute('grid', new THREE.BufferAttribute(new Float32Array(col.count * 2).fill(99), 2));
   const material = lake(), compile = material.onBeforeCompile;
   material.customProgramCacheKey = () => 'lock water';
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace(', fogColor) + reflectedLight.directSpecular', ', fogColor * (1. - .85 * uNight)) + reflectedLight.directSpecular');
     shader.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + shader.fragmentShader;
   };
   const flow = made(foam, 'paint'); flow.name = 'outflow';
