@@ -7,10 +7,13 @@ import { NOISE, WATER_COLOUR } from './materials';
 /** The land you see but cannot reach. It sinks with the curve of the earth, so far mountains stand as high as they really look. */
 export class Horizon {
   readonly group = new THREE.Group();
+  // From a summit the valley floor can lie beyond all the street tiles.
+  readonly valley = Infinity;
   private hole = { value: new THREE.Vector4(0, 0, 0, 0) };
   private curtain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private was = '';
 
   constructor(private d: HorizonData, region: Region, private forest?: { map: THREE.Texture; area: THREE.Vector4 }) {
+    if (region.alpine) for (const y of d.mid.near.heights) if (y > 0 && y < this.valley) this.valley = y;
     const drop = (x: number, z: number) => (x * x + z * z) / (2 * 7.4e6);
     const make = (s: HorizonData['far'] & Partial<HorizonData['mid']>, colour: ((h: number, slope: number) => number[]) | null, low: number, hole: { value: THREE.Vector4 }, map?: THREE.Texture) => {
       const n = s.n, w = n + 1, step = s.size / n, f = s.near, fine = f ? f.n * f.k : 0, all = w * w + (f ? (fine + 1) ** 2 : 0), pos = new Float32Array(all * 3), uv = new Float32Array(all * 2), col = new Float32Array(colour ? all * 3 : 0), idx = new Uint32Array((n * n + (f ? fine * fine - f.n * f.n : 0)) * 6);

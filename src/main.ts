@@ -196,6 +196,7 @@ async function load(place: Place) {
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
+    if (world.region.alpine || old?.world.region.alpine) { low = 1e4; lowWait = 0; }
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
     shared.fall.value = world.region.snow ? 0 : world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
@@ -500,7 +501,7 @@ const shot = (dt: number): Shot => {
     for (let i = 0; i < 48; i++) { const a = i * 2.4, r = 40 + 26 * i, x = rider.x + Math.cos(a) * r, z = rider.z + Math.sin(a) * r; if (city.world.tile(x, z)) found = Math.min(found, city.world.land(x, z)); }
     low = Math.abs(found - low) > 150 ? found : low + (found - low) * 0.2;
   }
-  return { far, farCamera, near, camera, sky, me: rider.rig, low, dt };
+  return { far, farCamera, near, camera, sky, me: rider.rig, low: Math.min(low, city?.horizon?.valley ?? Infinity), dt };
 };
 let low = 1e4, lowWait = 0;
 let area = '', areaWait = 0;
