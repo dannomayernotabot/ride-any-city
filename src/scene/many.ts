@@ -54,3 +54,17 @@ export class Under extends Many {
   }
   put(wide: number, long: number, dark: number, x: number, y: number, z: number, yaw: number, pitch = 0, lean = 0) { if (!this.full) this.own!.setXYZ(this.add(x, y, z, yaw, pitch, 1, lean), wide, long, dark); }
 }
+
+/** What the camera sees. Things that move are drawn anew each frame, so whatever is outside can be left out. */
+export class Eye {
+  private f = new THREE.Frustum(); private m = new THREE.Matrix4(); private p = new THREE.Vector3(); private on = false;
+  readonly at = new THREE.Vector3();
+  look(c: THREE.Camera) { c.updateMatrixWorld(); this.f.setFromProjectionMatrix(this.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); this.at.setFromMatrixPosition(c.matrixWorld); this.on = true; }
+  /** Whether a ball of this size can be seen, however far away. */
+  in(x: number, y: number, z: number, r: number): boolean {
+    if (!this.on) return true;
+    this.p.set(x, y, z);
+    for (let i = 0; i < 4; i++) if (this.f.planes[i].distanceToPoint(this.p) < -r) return false;
+    return true;
+  }
+}

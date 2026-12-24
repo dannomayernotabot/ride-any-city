@@ -13,6 +13,7 @@ import { Horizon } from './scene/horizon';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
 import { Post, type Shot } from './scene/post';
+import { Eye } from './scene/many';
 import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
 import { Turf } from './scene/turf';
@@ -170,7 +171,7 @@ async function load(place: Place) {
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages);
-    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
+    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
     world.marks = now.marks.top;
     sky.place(place.lat);
     far.add(world.skyline);
@@ -441,7 +442,7 @@ function step(dt: number, real: number) {
     c.props.update(v3.set(rider.x, rider.y, rider.z), high);
     c.trim.update(rider.x, rider.z, high);
     c.strewn.update(v3, high);
-    c.life.update(dt, rider.flight.on && rider.flight.high > 3 ? { x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: 0 } : rider);
+    c.life.update(dt, rider.flight.on && rider.flight.high > 3 ? { x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: 0 } : rider, camera);
     if (c.life.honk && !wasHonk) sound.honk();
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);

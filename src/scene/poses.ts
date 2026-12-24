@@ -174,7 +174,7 @@ export const CLIPS = {
   standL: { n: 10, secs: 4.2, make: (_, t, m) => void lean(m, t, 0) },
   standR: { n: 10, secs: 4.2, make: (_, t, m) => void lean(m, t, 1) },
   pockets: { n: 10, secs: 4.6, make: (_, t, m) => { const b = lean(m, t, 1); pocket(b, 0, m.k); pocket(b, 1, m.k); } },
-  folded: { n: 10, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } = m; b.arm(0, from(b, 0, k, -0.29, -0.235, -0.215), [-0.65, -1, 0.1], [0.95, 0.12, 0.1], [0, -0.1, 1], 0.12); b.arm(1, from(b, 1, k, -0.3, -0.275, -0.26), [0.65, -1, 0.1], [-0.92, 0.25, 0.25], [0, -0.1, 1], 0.12); } },
+folded: { n: 10, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } = m, c = b.at(CHEST), y = shoulder(b, 0)[1] - 0.255 * k, z = c[2] - 0.2 * k; b.arm(0, [0.07 * k, y + 0.02 * k, z - 0.035], [-0.8, -1, 0.05], [0.96, 0.1, 0.22], [0, -0.1, 1], 0.12); b.arm(1, [-0.07 * k, y - 0.02 * k, z - 0.075], [0.8, -1, 0.05], [-0.9, 0.3, 0.3], [0, -0.1, 1], 0.12); } },
   talk: { n: 40, secs: 6.5, make: (_, t, m) => talk(lean(m, (t * 2) % 1, 1), t, m.k) },
   read: { n: 10, secs: 4.8, make: (_, t, m) => { const b = lean(m, t, 0); pocket(b, 0, m.k); phone(b, 1, m.k, 30); } },
   drink: { n: 32, secs: 7, make: (_, t, m) => { const b = lean(m, (t * 2) % 1, 1), up = ease(Math.min(1, Math.max(0, 1.6 - Math.abs(t - 0.5) * 9))); pocket(b, 0, m.k); b.bow(HEAD, -7 * up); cup(b, 1, m.k, up); } },
@@ -185,8 +185,10 @@ export const CLIPS = {
   sitTalk: { n: 40, secs: 6.2, make: (_, t, m) => talk(seat(m, 4, 0.4, 0.13), t, m.k, 0.02) },
   ride: { n: 16, secs: 0, make: (_, t, m) => void ride(m, t) },
   /** A rider who rolls or waits with the pedals level. */ roll: { n: 1, secs: 1, make: (_, _t, m) => void ride(m, 0.25, 0.5) },
+  /** Stands over the bike, one foot on the ground and one on the pedal in front. */
+  wait: { n: 1, secs: 1, make: (_, _t, m) => { const b = m.stand(), { k } = m, h = b.at(LIMB[1].thigh); b.shift(-0.035, 0.885 * k - h[1], 0.03 - h[2]); b.bow(PELVIS, 16); b.bow(SPINE, 7); b.bow(NECK, -8); b.bow(HEAD, -8); b.leg(0, [-0.2, m.ankle, 0.04], 12); b.leg(1, [PEDAL.x, PEDAL.y + m.ankle + 0.02, PEDAL.z - PEDAL.r + 0.1], 2); for (const s of [0, 1]) b.arm(s, [out(s) * 0.275, 1.045, -0.19], [out(s) * 0.7, -0.9, 0.3], [-out(s) * 0.15, -0.25, -0.95], [0, -0.95, 0.2], 0.72); } },
   /** On a scooter: one foot behind the other, both hands on the bar. */
-  scoot: { n: 1, secs: 1, make: (_, _t, m) => { const b = m.stand(), { k } = m; b.shift(0, 0.1, 0.03); b.bow(PELVIS, 3); b.leg(1, [0.05 * k, m.ankle + 0.135, -0.12], 6); b.leg(0, [-0.05 * k, m.ankle + 0.135, 0.2], 24); hold(b, k, 0.2, 1.1, -0.38, [0, -1, 0.1], 0.72); } },
+  scoot: { n: 1, secs: 1, make: (_, _t, m) => { const b = m.stand(), { k } = m; b.shift(0, 0.14, 0.03); b.bow(PELVIS, 3); b.leg(1, [0.05 * k, m.ankle + 0.165, -0.12], 6); b.leg(0, [-0.05 * k, m.ankle + 0.165, 0.2], 24); hold(b, k, 0.2, 1.1, -0.38, [0, -1, 0.1], 0.72); } },
   /** For the market: behind a counter, someone who plays, a throw and a catch. */
   sell: { n: 40, secs: 6, make: (_, t, m) => { const b = lean(m, (t * 2) % 1, 1), { k } = m, g = ease(Math.min(1, Math.max(0, 1.5 - Math.abs(t - 0.35) * 5))); b.bow(SPINE, 5 + 6 * g); b.look(CHEST, 5 * Math.sin(t * TURN)); b.arm(1, blend(from(b, 1, k, -0.04, -0.4, -0.3), from(b, 1, k, -0.1, -0.2, -0.52), g), [0.7, -1, 0.3], [-0.25, 0.1, -1], [-0.5, 0.8 * g - 0.5 * (1 - g), 0], 0.3); b.arm(0, from(b, 0, k, -0.02, -0.42, -0.3), [-0.7, -1, 0.3], [0.4, -0.2, -0.9], [0.2, -1, 0], 0.2); } },
   strum: { n: 24, secs: 1.6, make: (_, t, m) => { const b = lean(m, 0, 0), { k } = m, w = Math.sin(t * 2 * TURN); b.bow(HEAD, 9); b.look(HEAD, 14); b.tip(CHEST, 1.5 * Math.sin(t * TURN)); b.arm(0, from(b, 0, k, 0.27, -0.14, -0.24), [-0.3, -1, 0.1], [0.4, 0.75, -0.25], [0.5, 0.1, 0.85], 0.5); b.arm(1, from(b, 1, k, -0.1, -0.33 + 0.05 * w, -0.2), [1, -0.2, 0.25], [-0.9, -0.35 - 0.2 * w, -0.1], [0, -0.1, 1], 0.3); } },

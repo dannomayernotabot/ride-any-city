@@ -2,11 +2,12 @@
 // Get Hatchback, Prius Hybrid, Pickup, SUV, Bus, Ambulance, Fire truck and TruckBox (all by OpenRobotics) from https://app.gazebosim.org/fuel,
 // unpack each into a folder of its own (Fire_truck for Fire truck), then: node tools/cars.mjs <folder>. Needs ffmpeg and cwebp.
 import { mkdirSync, readFileSync } from 'node:fs';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { covered, packer, picture, save, spread } from './pack.mjs';
 
 const from = process.argv[2], to = 'src/assets/cars', S = 1024, W = 1280;
 mkdirSync(to, { recursive: true });
-const { put, write } = packer();
+const { put, write } = packer(); await MeshoptSimplifier.ready;
 const small = 'Hatchback/materials/textures/wheels3.png', big = 'SUV/materials/textures/wheels_01.png';
 
 /**
@@ -26,6 +27,18 @@ const CARS = [
 ];
 
 const nums = (s) => s.trim().split(/\s+/).map(Number);
+/** The same body with a few large triangles, for the far end of the street. Each keeps the picture of the triangles it stands for. */
+function coarse(tris, most) {
+  const seen = new Map(), P = [], I = [], own = []; for (const { c } of tris) for (const v of c) { const k = v.p.map((x) => x.toFixed(3)).join(); let at = seen.get(k); if (at === undefined) { at = P.length / 3; seen.set(k, at); P.push(...v.p); own.push([]); } own[at].push(v); I.push(at); }
+  const index = MeshoptSimplifier.simplifySloppy(new Uint32Array(I), new Float32Array(P), 3, null, most * 3, 1)[0], out = [], mid = (q) => [0, 1, 2].map((k) => (q[0].p[k] + q[1].p[k] + q[2].p[k]) / 3), mids = tris.map((t) => mid(t.c));
+  for (let i = 0; i < index.length; i += 3) {
+    const p = [0, 1, 2].map((k) => P.slice(index[i + k] * 3, index[i + k] * 3 + 3)), u = p[1].map((x, k) => x - p[0][k]), v = p[2].map((x, k) => x - p[0][k]), n = unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]), m = p[0].map((x, k) => (x + p[1][k] + p[2][k]) / 3);
+    if (!n.every(Number.isFinite)) continue;
+    let best = 1e9, like = tris[0]; mids.forEach((q, k) => { const t = tris[k], d = (q[0] - m[0]) ** 2 + (q[1] - m[1]) ** 2 + (q[2] - m[2]) ** 2 + 0.6 * (1 - dot(unit([0, 1, 2].map((a) => t.c[0].n[a] + t.c[1].n[a] + t.c[2].n[a])), n)); if (d < best) { best = d; like = t; } });
+    const t = [0, 1].map((k) => (like.c[0].t[k] + like.c[1].t[k] + like.c[2].t[k]) / 3); out.push({ name: like.name, c: p.map((q) => ({ p: q, n, t, part: like.c[0].part, hub: [0, 0] })) });
+  }
+  return out;
+}
 /** Triangles with their three corners (place, direction, picture) and the name of what they belong to. */
 function readObj(f) {
   const v = [], n = [], t = [], tris = []; let name = '';
@@ -156,7 +169,7 @@ for (const car of CARS) {
   // Whatever looks at a wheel from close by is the lining of its arch, and dark.
   const arch = (t) => wheels.some((w) => t.c.every(({ p, n }) => { const y = w.y - p[1], z = w.z - p[2], d = Math.hypot(y, z); return Math.sign(p[0]) === w.side && d < w.r * 1.5 && (n[1] * y + n[2] * z) / d > 0.25; }));
   const mark = (t) => { const dark = arch(t); for (const v of t.c) { v.part = /window/i.test(t.name) ? GLASS : dark ? DARK : BODY; v.hub = [0, 0]; } return t; };
-  const lods = [[...round.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 26, true, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, false, share)), ...plates]].map((tris) => {
+  const lods = [[...round.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 26, true, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, false, share)), ...plates], [...coarse(shape.map(mark), 170), ...wheels.flatMap((w) => wheel(w, w.side, 6, false, share).filter((_, i, l) => i < l.length * 0.6))]].map((tris) => {
     const seen = new Map(), P = [], N = [], U = [], K = [], Hub = [], I = [];
     for (const { c } of tris) for (const v of c) {
       const id = [...v.p.map((x) => Math.round(x * 2000)), ...v.n.map((x) => Math.round(x * 40)), Math.round(v.t[0] * 5000), Math.round(v.t[1] * 5000), v.part].join();

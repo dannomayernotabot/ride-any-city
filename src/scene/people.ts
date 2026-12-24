@@ -1,96 +1,243 @@
 import * as THREE from 'three';
-import { hash } from '../shared/geo';
-import { back, DRIFT, DRIFTED, moving } from './film/marks';
+import { hash, smooth } from '../shared/geo';
+import { Eye, place, Under } from './many';
+import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
+import { CLIPS, COLUMNS, column, type Doing, poses, ROWS } from './poses';
+import { bit, type Extra, type Item, kit, KIT, skullOf } from './wear';
 
 // The people are scans from the Microsoft Rocketbox library, made small by tools/people.mjs. Each has a skeleton, and a walk
-// that was recorded from a real person. The graphics card bends them: a texture holds every bone in every pose.
+// that was recorded from a real person; src/scene/poses.ts makes all other moves from it. The graphics card bends them: one
+// texture holds every bone in every pose, and another one what each person does and wears right now.
 
 const FILES = import.meta.glob<string>('../assets/folk/*.{bin,webp}', { eager: true, query: '?url', import: 'default' });
-interface Sheet { id: string; sex: string; count: number; bones: number; stride: number; light: number[]; dye: number[]; pos: Piece; nor: Piece; uv: Piece; joint: Piece; weight: Piece; wear: Piece; lods: Piece[]; move: Piece }
+interface Sheet { id: string; sex: string; count: number; bones: number; stride: number; light: number[]; dye: number[]; pos: Piece; nor: Piece; uv: Piece; joint: Piece; weight: Piece; wear: Piece; joints: Piece; lods: Piece[]; move: Piece }
 
-/** Someone who can be drawn: from close by, across the street and far away. */
-export interface Person { shapes: THREE.BufferGeometry[]; look: THREE.Material; shade: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[] }
+/** A shape and how much of it to draw: up to the body, or up to the last thing that somebody has. */
+interface Shape { g: THREE.BufferGeometry; ends: number[] }
+/** Someone who can be drawn: from close by, across the street, farther down and far away. */
+export interface Person { shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; uniforms: Record<string, THREE.IUniform> }
 
-/** What each copy of a person has of its own. gait: where in the walk (0 to 1), how much of it (0 stands still), chance, how far in the walk since the last frame (0 for people far away). drift: how far they have come since then. top, legs: the colour of the cloth and how much of it shows. */
-export const OWN = ['gait', 'top', 'legs', 'drift'] as const;
-
+/** How many points of the texture belong to each person. */
+const WIDE = 5;
 const BEND = /* glsl */ `
-attribute vec4 joint, weight, gait; uniform sampler2D uMove; uniform vec2 uSize; uniform float uFrames;
-void poseAt(float u, float k, inout vec4 a, inout vec4 b, inout vec4 c) {
+attribute vec4 joint, weight; attribute float wear, row; uniform sampler2D uMove, uFolk; uniform vec2 uSize; uniform vec3 uNeck;
+vec4 me_(int k) { return texelFetch(uFolk, ivec2(k, int(row + .5)), 0); }
+void at_(float u, float k, inout vec4 a, inout vec4 b, inout vec4 c) {
   for (int i = 0; i < 4; i++) { float w = weight[i] * k; if (w <= 0.) continue; float y = joint[i] * 3.;
     a += w * textureLod(uMove, vec2(u, (y + .5) / uSize.y), 0.); b += w * textureLod(uMove, vec2(u, (y + 1.5) / uSize.y), 0.); c += w * textureLod(uMove, vec2(u, (y + 2.5) / uSize.y), 0.); }
 }
-mat4 bend_(float at) { vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
-  if (gait.y > .001) poseAt((.5 + fract(at) * uFrames) / uSize.x, gait.y, a, b, c); if (gait.y < .999) poseAt((uFrames + 1.5) / uSize.x, 1. - gait.y, a, b, c);
-  return transpose(mat4(a, b, c, vec4(0., 0., 0., 1.))); }
+vec3 joint_(float u, float b, vec3 p) { vec4 q = vec4(p, 1.); return vec3(dot(textureLod(uMove, vec2(u, (b * 3. + .5) / uSize.y), 0.), q), dot(textureLod(uMove, vec2(u, (b * 3. + 1.5) / uSize.y), 0.), q), dot(textureLod(uMove, vec2(u, (b * 3. + 2.5) / uSize.y), 0.), q)); }
+/** The bones at this point, and the head turned to whatever it looks at. */
+mat4 bend_(vec4 now, float look) { vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
+  at_(now.x / uSize.x, 1. - now.z, a, b, c); if (now.z > .002) at_(now.y / uSize.x, now.z, a, b, c);
+  mat4 m = transpose(mat4(a, b, c, vec4(0., 0., 0., 1.)));
+  float h = 0.; for (int i = 0; i < 4; i++) h += weight[i] * (abs(joint[i] - 5.) < .5 ? 1. : abs(joint[i] - 4.) < .5 ? .45 : 0.);
+  if (h > .01 && abs(look) > .01) { vec3 o = joint_(now.x / uSize.x, 4., uNeck); float s = sin(look * h), k = cos(look * h); mat4 t = mat4(k, 0., -s, 0., 0., 1., 0., 0., s, 0., k, 0., 0., 0., 0., 1.); t[3].xyz = o - mat3(t) * o; m = t * m; }
+  return m;
+}
+bool has_(float zone, float kit) { return zone < 2.5 || ((int(kit + .5) >> (int(zone + .5) - 3)) & 1) == 1; }
+/** On a hill the feet follow the ground, and the body stays upright. */
+void hill_(inout vec3 p) { vec2 h = me_(4).xy; p.y += (p.x * h.y - p.z * h.x) * (1. - smoothstep(.35, .95, p.y)); }
+vec3 hex_(float v) { vec3 c = vec3(floor(v / 65536.), mod(floor(v / 256.), 256.), mod(v, 256.)) / 255.; return c * c * (c * .305 + .682) + c * .0125; }
 `;
 
 function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
-  const m = moving(new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.55, alphaToCoverage: true, side: THREE.DoubleSide }));
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.6, alphaToCoverage: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, back);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} ${DRIFT} attribute float wear; attribute vec4 top, legs; varying float vWear; varying vec4 vDye;`)
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 pose = bend_(gait.x); objectNormal = mat3(pose) * objectNormal;')
-      .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz; vWear = wear; float cloth_ = mod(wear, 4.); vDye = cloth_ < .5 ? vec4(0.) : cloth_ < 1.5 ? top : legs; ' + DRIFTED + ' if (gait.w != 0.) moved_ += mat3(instanceMatrix) * (transformed - (bend_(gait.x - gait.w) * vec4(position, 1.)).xyz);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWear; varying vec4 vDye; uniform vec2 uLight;\nfloat lum_(vec3 c) { return dot(c, vec3(.3, .59, .11)); }')
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind;`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec4 now_ = me_(0), top_ = me_(1), legs_ = me_(2), own_ = me_(3); mat4 pose = bend_(now_, own_.w); objectNormal = mat3(pose) * objectNormal;`)
+      .replace('#include <begin_vertex>', /* glsl */ `
+        vec3 bind = position; float cloth_ = mod(wear, 4.), part_ = mod(floor(wear / 4. + .01), 4.), zone_ = floor(wear / 16. + .01), style_ = floor(top_.a * .5 + .01), long_ = step(1.5, legs_.a);
+        vBind = position; vKind = vec4(cloth_, part_, zone_, 0.); vDye = vec4(0.);
+        if (zone_ > 2.5) {
+          // A thing: its picture place says which colour it has and how bright.
+          float ink = floor(uv.x * 16. + .5), k = uv.y * 2.; vec3 c = ink < .5 ? hex_(own_.x) : ink < 1.5 ? hex_(own_.y) : ink < 2.5 ? top_.rgb : ink < 3.5 ? vec3(.012) : ink < 4.5 ? vec3(.8, .78, .72) : ink < 5.5 ? vec3(.33, .19, .09) : ink < 6.5 ? vec3(.3) : ink < 7.5 ? vec3(.3, .12, .04) : vec3(.55, .75, 1.);
+          vDye = vec4(c * k, ink); vKind = vec4(9., 0., zone_, style_);
+          if (!has_(zone_, own_.z)) bind = vec3(0.);
+        } else if (cloth_ > .5 && cloth_ < 1.5 || (zone_ > .5 && zone_ < 1.5 && style_ > .5)) {
+          // A jacket stands off a little, also over bare arms.
+          vDye = vec4(top_.rgb, top_.a - style_ * 2.); vKind = vec4(1., 0., 0., style_); bind += normal * (style_ < .5 ? 0. : style_ < 1.5 ? .017 : style_ < 2.5 ? .009 : .012);
+        } else if (cloth_ > 1.5 || (zone_ > 1.5 && long_ > .5)) { vDye = vec4(legs_.rgb, legs_.a - long_ * 2.); vKind = vec4(2., 0., 0., long_); bind += normal * long_ * .006; }
+        vec3 transformed = (pose * vec4(bind, 1.)).xyz; hill_(transformed);`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
+        flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; uniform vec2 uLight; uniform vec4 uArm; uniform float uWetness;
+        float lum_(vec3 c) { return dot(c, vec3(.3, .59, .11)); } float n_(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
+        float noise_(vec2 p) { vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(n_(p), n_(p + vec2(1., 0.)), f.x), mix(n_(p + vec2(0., 1.)), n_(p + 1.), f.x), f.y); }`)
       .replace('#include <map_fragment>', /* glsl */ `
-        vec4 texel = texture2D(map, vMapUv); float part = floor(vWear / 4. + .1), cloth_ = mod(floor(vWear + .5), 4.), away = length(vViewPosition);
-        diffuseColor.rgb = texel.rgb; diffuseColor.a = 1.;
-        if (part > 1.5) { float a = texel.a * (1. + min(away * .03, .6)); diffuseColor.a = clamp((a - .45) / max(fwidth(a), .08) + .5, 0., 1.); if (diffuseColor.a < .02) discard; }
-        else if (part < .5 && cloth_ > .5) diffuseColor.rgb = mix(texel.rgb, vDye.rgb * min(lum_(texel.rgb) / (cloth_ < 1.5 ? uLight.x : uLight.y), 3.2), texel.a * vDye.a);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = part > 1.5 ? .55 : part > .5 ? .56 : cloth_ > .5 ? .88 : .6;')
+        vec4 texel = texture2D(map, vMapUv); float part = vKind.y, cloth_ = vKind.x, zone_ = vKind.z, style_ = vKind.w, away = length(vViewPosition), near_ = clamp(1.4 - away / 9., 0., 1.), rise_ = 0., sheen_ = .9;
+        diffuseColor.rgb = texel.rgb; diffuseColor.a = 1.; float grain = sqrt(lum_(texel.rgb)) * (part > .5 ? .0025 : .006);
+        if (part > 1.5) { float a = texel.a * (1. + min(away * .03, .6)); diffuseColor.a = clamp((a - .45) / max(fwidth(a), .08) + .5, 0., 1.); if (diffuseColor.a < .02) discard; sheen_ = .72; grain = 0.; diffuseColor.rgb *= .92; }
+        else if (cloth_ > 8.) {
+          diffuseColor.rgb = vDye.rgb; grain = 0.; float ink = floor(vDye.a + .5); sheen_ = ink < 1.5 ? .85 : ink < 2.5 ? .7 : ink < 3.5 ? .4 : ink < 5.5 ? .75 : .42;
+          vec2 p = vec2(atan(vBind.x, vBind.z - uArm.z) * .1, vBind.y);
+          if (zone_ > 5.5 && zone_ < 6.5) { rise_ = .0011 * sin(p.x * 900.) * near_; diffuseColor.rgb *= .92 + .16 * noise_(p * 240.); sheen_ = 1.; }
+          else if (zone_ > 11.5 && zone_ < 12.5 && ink < .5) sheen_ = .28;
+          else if (zone_ > 4.5 && zone_ < 5.5 || zone_ > 10.5 && zone_ < 11.5) { diffuseColor.rgb *= .9 + .2 * noise_(vBind.xy * 300.); }
+        }
+        else if (part > .5) sheen_ = .5;
+        else if (cloth_ > .5 && cloth_ < 1.5 && style_ > .5) {
+          // A jacket of its own: the scan only gives the broad folds. The rest is sewn here, along the body or along the arm.
+          float side = abs(vBind.x), down = dot(vec2(side, vBind.y) - uArm.xy, vec2(.707, -.707)), arm = smoothstep(.02, .06, down) * step(uArm.x - .02, side), y = mix(vBind.y, uArm.y - down, arm), front = step(vBind.z, uArm.z - .03) * (1. - arm);
+          float fold = lum_(texture2D(map, vMapUv, 3.5).rgb) / max(uLight.x, .01); diffuseColor.rgb = vDye.rgb * mix(1., clamp(fold, .5, 1.7), .4); grain = sqrt(lum_(texture2D(map, vMapUv, 1.5).rgb)) * .008;
+          if (style_ < 1.5) { float b = y / .078, c = abs(sin(b * 3.1416)); rise_ = .013 * pow(c, .55) + .0025 * noise_(vec2(side * 60., b * 3.)); diffuseColor.rgb *= .72 + .28 * smoothstep(0., .3, c); sheen_ = .5; }
+          else if (style_ < 2.5) { // A shell: matt, with taped seams over the shoulders and down the sleeves.
+            sheen_ = .66; rise_ = .005 * noise_(vec2(side * 13., y * 8.) + 7.) + .0022 * noise_(vec2(side * 34., y * 27.)); float seam = 1. - smoothstep(.0015, .004, abs(y - uArm.y + .1 + side * .25) * (1. - arm) + arm * abs(down - .31)); rise_ -= .002 * seam; diffuseColor.rgb *= 1. - .3 * seam; }
+          else { sheen_ = 1.; rise_ = .0016 * noise_(vBind.xy * 420.) * near_; diffuseColor.rgb *= .86 + .28 * noise_(vBind.xy * 210.); }
+          float zip = front * (1. - smoothstep(.003, .006, side)), flap = front * smoothstep(.013, .011, abs(side - .004)) * .5, pocket = front * (1. - smoothstep(.0018, .0042, abs(side - .125 + (vBind.y - uArm.w) * .32))) * step(abs(vBind.y - uArm.w), .075);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * flap) * (1. - .7 * pocket), vec3(.05) + .3 * step(.5, fract(vBind.y * 170.)) * near_, zip); rise_ -= .002 * pocket;
+          sheen_ *= 1. - .45 * uWetness;
+        }
+        else if (cloth_ > .5) {
+          diffuseColor.rgb = cloth_ > 1.5 && style_ > .5 ? vDye.rgb * (.8 + .4 * noise_(vBind.xy * 60.)) : mix(texel.rgb, vDye.rgb * min(lum_(texel.rgb) / (cloth_ < 1.5 ? uLight.x : uLight.y), 3.2), texel.a * vDye.a);
+          sheen_ = .9 - .3 * uWetness * step(1.5, cloth_); rise_ = .0006 * n_(vBind.xy * 900.) * near_;
+        } else sheen_ = .6;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sheen_;')
       // Folds, seams and pores: where the picture is darker, the cloth lies a little deeper.
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        if (away < 16.) { vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv); float h = sqrt(lum_(texel.rgb)), k = (part > .5 ? .0025 : .006) * (1. - away / 16.);
-          vec2 d = vec2(sqrt(lum_(texture2D(map, vMapUv + dx).rgb)) - h, sqrt(lum_(texture2D(map, vMapUv + dy).rgb)) - h) * k; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+        if (away < 16.) { vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv), d = vec2(dFdx(rise_), dFdy(rise_));
+          if (cloth_ < 8. && part < 1.5) { float b = style_ > .5 && cloth_ < 1.5 ? 1.5 : 0., k = part > .5 ? .0025 : style_ > .5 ? .008 : .006; d += vec2(sqrt(lum_(texture2D(map, vMapUv + dx, b).rgb)) * k - grain, sqrt(lum_(texture2D(map, vMapUv + dy, b).rgb)) * k - grain) * (1. - away / 16.); }
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }`)
+      .replace('#include <emissivemap_fragment>', 'if (cloth_ > 8. && vDye.a > 7.5) totalEmissiveRadiance += vDye.rgb * .35;')
       // Light gets a little way into skin and comes out red.
       .replace('#include <opaque_fragment>', `if (part > .5 && part < 1.5) outgoingLight += diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'folk';
   return m;
 }
-/** For shadows, which must walk along. */
+/** For shadows, which must move along. */
 function shade(uniforms: Record<string, THREE.IUniform>): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial();
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', 'vec3 transformed = (bend_(gait.x) * vec4(position, 1.)).xyz;'); };
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', 'vec4 own_ = me_(3); vec3 transformed = has_(floor(wear / 16. + .01), own_.z) ? (bend_(me_(0), own_.w) * vec4(position, 1.)).xyz : vec3(0.); hill_(transformed);'); };
   m.customProgramCacheKey = () => 'folk-shade';
   return m;
 }
 
+/** Work that takes long is cut into pieces, with a picture in between. */
+const breath = () => new Promise<void>((ok) => setTimeout(ok, 0));
+async function slices(it: Iterator<unknown>, most = 4) { for (let since = performance.now(); !it.next().done; ) if (performance.now() - since > most) { await breath(); since = performance.now(); } }
+
 async function load(): Promise<Person[]> {
-  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']);
-  return Promise.all(people.map(async (p): Promise<Person> => {
-    const map = await sheet(FILES[`../assets/folk/${p.id}.webp`], half ? [768, 512] : undefined);
+  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']), maps = people.map((p) => sheet(FILES[`../assets/folk/${p.id}.webp`], half ? [768, 512] : undefined)), out: Person[] = [];
+  for (const [i, p] of people.entries()) {
+    const joints = Float32Array.from(view(Int16Array, p.joints), (x) => x / 8192), data = new Uint16Array(COLUMNS * ROWS * 4), pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), nor = Float32Array.from(view(Int8Array, p.nor), (x) => x / 127);
+    await slices(poses(joints, view(Int16Array, p.move), frames, (k, v) => { data[k] = THREE.DataUtils.toHalfFloat(v); }));
+    const bones = new THREE.DataTexture(data, COLUMNS, ROWS, THREE.RGBAFormat, THREE.HalfFloatType); bones.magFilter = bones.minFilter = THREE.LinearFilter; bones.needsUpdate = true;
 
-    // The bones: three rows for each, one column for each moment of the walk, then its first moment again, then standing.
-    const wide = frames + 2, high = p.bones * 3, data = new Uint16Array(wide * high * 4), move = view(Int16Array, p.move), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), m = new THREE.Matrix4();
-    for (let c = 0; c < wide; c++) for (let b = 0; b < p.bones; b++) {
-      const i = ((c < frames ? c : c === frames ? 0 : frames) * p.bones + b) * 7, e = m.compose(v.set(move[i + 4], move[i + 5], move[i + 6]).divideScalar(8192), q.set(move[i], move[i + 1], move[i + 2], move[i + 3]).normalize(), one).elements;
-      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) data[((b * 3 + r) * wide + c) * 4 + k] = THREE.DataUtils.toHalfFloat(e[k * 4 + r]);
-    }
-    const bones = new THREE.DataTexture(data, wide, high, THREE.RGBAFormat, THREE.HalfFloatType); bones.magFilter = bones.minFilter = THREE.LinearFilter; bones.needsUpdate = true;
-
-    const pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), whole = new THREE.BufferGeometry();
-    whole.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    whole.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(view(Int8Array, p.nor), (x) => x / 127), 3));
-    whole.setAttribute('uv', new THREE.BufferAttribute(view(Uint16Array, p.uv), 2, true));
-    whole.setAttribute('joint', new THREE.BufferAttribute(view(Uint8Array, p.joint), 4));
-    whole.setAttribute('weight', new THREE.BufferAttribute(view(Uint8Array, p.weight), 4, true));
-    whole.setAttribute('wear', new THREE.BufferAttribute(Float32Array.from(view(Uint8Array, p.wear)), 1));
-    const shapes = p.lods.map((l) => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(whole.attributes)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(view(Uint16Array, l), 1)); return g; });
-    const uniforms = { uMove: { value: bones }, uSize: { value: new THREE.Vector2(wide, high) }, uFrames: { value: frames }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) } };
-    return { shapes, look: material(map, uniforms), shade: shade(uniforms), stride: p.stride, dye: p.dye };
-  }));
+    // The body, then what one sees of its things from close by, then what one sees from across the street.
+    const body = { pos, nor, joint: view(Uint8Array, p.joint), weight: view(Uint8Array, p.weight), wear: view(Uint8Array, p.wear), index: [] }, fine = kit(body, joints, true); await breath();
+    const plain = kit(body, joints, false), n = pos.length / 3, from = [n, n + fine.pos.length / 3], all = from[1] + plain.pos.length / 3, uv = new Uint16Array(all * 2), joint = new Uint8Array(all * 4), weight = new Uint8Array(all * 4), wear = new Float32Array(all), P = new Float32Array(all * 3), N = new Float32Array(all * 3);
+    uv.set(view(Uint16Array, p.uv)); joint.set(body.joint); weight.set(body.weight); wear.set(body.wear); P.set(pos); N.set(nor);
+    [fine, plain].forEach((e, k) => { P.set(e.pos, from[k] * 3); N.set(e.nor, from[k] * 3); for (let v = 0, at = from[k]; v < e.joint.length; v++, at++) { joint[at * 4] = e.joint[v]; weight[at * 4] = 255; wear[at] = e.zone[v] * 16; uv[at * 2] = (e.ink[v * 2] / 16) * 65535; uv[at * 2 + 1] = (e.ink[v * 2 + 1] / 2) * 65535; } });
+    const whole: [string, THREE.BufferAttribute][] = [['position', new THREE.BufferAttribute(P, 3)], ['normal', new THREE.BufferAttribute(N, 3)], ['uv', new THREE.BufferAttribute(uv, 2, true)], ['joint', new THREE.BufferAttribute(joint, 4)], ['weight', new THREE.BufferAttribute(weight, 4, true)], ['wear', new THREE.BufferAttribute(wear, 1)]];
+    const shapes = p.lods.map((l, lod): Shape => {
+      const own = view(Uint16Array, l), e: Extra = lod ? plain : fine, base = from[lod ? 1 : 0], lists: number[][] = KIT.map(() => []), ends = [own.length];
+      for (let v = 0; v < e.index.length; v += 3) lists[e.zone[e.index[v]] - 3].push(base + e.index[v], base + e.index[v + 1], base + e.index[v + 2]);
+      for (const q of lists) ends.push(ends[ends.length - 1] + q.length);
+      const index = new Uint16Array(ends[ends.length - 1]); index.set(own); lists.forEach((q, k) => index.set(q, ends[k]));
+      const g = new THREE.BufferGeometry(); for (const [k, a] of whole) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(index, 1)); return { g, ends };
+    });
+    const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
+    const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(COLUMNS, ROWS) }, uNeck: { value: neck }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
+    out.push({ shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild, uniforms });
+    await breath();
+  }
+  return out;
 }
 /** Fetched once, then kept for every city. */
 export const folk = once(load);
 
 /** Jackets, coats and jumpers; trousers and skirts. Mostly what people do wear: dark, grey, blue, with some colour here and there. */
 const TOPS = [0x23262b, 0x2b3445, 0x3d434a, 0x5b4a3a, 0x8a7a62, 0x4a5240, 0x6b2f33, 0xb8b2a4, 0x46627c, 0x1b1c1f, 0x7d8288, 0xa9713d, 0x2f4f4a, 0xcfcabd], LEGS = [0x1c1e22, 0x2c3a52, 0x3f5270, 0x55503f, 0x8b8069, 0x2a2b2d, 0x4a4d52, 0x36302a];
-/** What someone wears: two colours, each with how much of it shows. Every third garment stays as it was. */
-export function outfit(i: number, p: Person): number[] {
-  const c = new THREE.Color(), pick = (l: number[], k: number, dye: number) => [...c.set(l[Math.floor(hash(i, k) * l.length)]).toArray(), hash(i, k + 10) < 0.34 || dye < 0.6 ? 0 : 1];
-  return [...pick(TOPS, 2, p.dye[0]), ...pick(LEGS, 3, p.dye[1])];
+/** What keeps people warm and dry: down, a shell, fleece. */
+const COATS = [[0x17191c, 0x1f2a3a, 0x3b4038, 0x5a2426, 0x2b2d30, 0x6d6a5e, 0x1d3a3c, 0x8a5a2c], [0x1d2a3c, 0x22262b, 0x35503f, 0x20555c, 0x9a3a22, 0xc79a2e, 0x4b5a68, 0x2f3a2c, 0x6f7a80], [0x3a4148, 0x54493a, 0x2e4438, 0x7a7468, 0x25303e, 0x6a3530, 0xa39a86]];
+const HATS = [0x22252a, 0x7a2f2a, 0x33475a, 0x8a7a3e, 0x4a4d50, 0x2f4a3c, 0xa9a294, 0xb5652b, 0x1b2230], BAGS = [0x1d1f22, 0x2b3a4c, 0x5a4a34, 0x3c4a3a, 0x6b3a2c, 0x4b4e52, 0x8a6a44, 0x20474a], HELMETS = [0xe6e6e2, 0x1b1d20, 0x9fb23a, 0x2d5f86, 0xb8402c, 0x5b6066];
+const inkOf = new THREE.Color(), pick = (l: number[], k: number) => l[Math.min(l.length - 1, Math.floor(k * l.length))];
+
+/** Who somebody is and what they wear. */
+export interface Dress { who: number; size: number; /** Colours, one after the other as the shader wants them. */ ink: Float32Array; kit: number }
+/** chill: how many wear a jacket, from 0 to 1. sporty: for runners and riders. */
+export function dress(seed: number, p: Person, who: number, chill: number, sporty = false, has: Item[] = []): Dress {
+  const h = (k: number) => hash(Math.floor(seed * 1e6), k), ink = new Float32Array(10), warm = h(1) < chill, style = !warm ? 0 : sporty ? (h(2) < 0.7 ? 2 : 3) : h(2) < 0.36 ? 1 : h(2) < 0.72 ? 2 : 3;
+  // Every third garment stays as it was.
+  const top = style ? pick(COATS[style - 1], h(3)) : pick(TOPS, h(3)), legs = pick(LEGS, h(4)), long = warm && !(p.woman && h(5) < 0.3);
+  inkOf.set(top).toArray(ink, 0); ink[3] = style * 2 + (style ? 1 : h(6) < 0.34 || p.dye[0] < 0.6 ? 0 : 1);
+  inkOf.set(legs).toArray(ink, 4); ink[7] = (long ? 2 : 0) + (h(7) < 0.34 || !(p.dye[1] >= 0.6) ? 0 : 1);
+  const items = new Set(has); let hat = pick(HATS, h(8));
+  if (items.has('helmet')) hat = pick(HELMETS, h(8));
+  else if (!p.wild) { if (sporty) { if (h(9) < 0.45) items.add(chill > 0.3 ? 'beanie' : 'cap'); } else if (h(9) < chill * 0.3) items.add('beanie'); else if (h(9) > 0.92) items.add('cap'); }
+  if (style === 2 || (style === 1 && h(10) < 0.4)) items.add('collar');
+  if (!sporty) { if (h(11) < 0.24) items.add('pack'); else if (h(11) < (p.woman ? 0.52 : 0.3)) items.add('purse'); if (h(12) < chill * 0.17 && !items.has('collar')) items.add('scarf'); }
+  ink[8] = hat; ink[9] = pick(BAGS, h(13));
+  return { who, size: 0.94 + h(14) * 0.1, ink, kit: [...items].reduce((a, k) => a | bit(k), 0) };
+}
+
+/** What somebody does right now, and how they go over to it from what they did before. */
+export class Act {
+  doing: Doing = 'walk'; private was: Doing = 'walk'; private wt = 0; private k = 0;
+  constructor(public t = 0) {}
+  to(what: Doing, at = this.t) {
+    if (what === this.doing) return;
+    this.was = this.doing; this.wt = this.t; this.k = 1; this.doing = what; this.t = at;
+  }
+  /** Goes on for a moment. way: how far, as a share of one round of the walk. */
+  step(dt: number, way: number) {
+    const on = (what: Doing, t: number) => { const { secs } = CLIPS[what]; return (t + (secs ? dt / secs : way)) % 1; };
+    this.t = on(this.doing, this.t); if (this.k) { this.wt = on(this.was, this.wt); this.k = Math.max(0, this.k - dt / 0.38); }
+  }
+  set(a: Float32Array, at: number) { a[at] = column(this.doing, this.t); a[at + 1] = column(this.was, this.wt); a[at + 2] = smooth(0, 1, this.k); }
+}
+
+const FLAT: [number, number] = [0, 0];
+interface Batch { mesh: THREE.InstancedMesh; row: THREE.InstancedBufferAttribute; ends: number[]; /** The last thing that anybody has. */ last: number }
+/** Draws people: each frame anew, only those in view, and with as many triangles as one can see from there. */
+export class Crowd {
+  readonly group = new THREE.Group();
+  cast: Person[] = [];
+  private sets: { lods: Batch[]; dark: Batch }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
+  constructor(private most: number, private eye: Eye, ready?: () => void) {
+    this.data = new Float32Array(most * WIDE * 4); this.table = new THREE.DataTexture(this.data, WIDE, most, THREE.RGBAFormat, THREE.FloatType); this.feet = new Under(Math.min(most, 260)); this.group.add(this.feet.mesh);
+    this.cancel = folk((all) => {
+      this.cast = all;
+      const max = Math.ceil(most / 3);
+      this.sets = all.map((p) => ({ lods: p.shapes.map((s, i) => this.batch(p, s, i ? max : 12, false)), dark: this.batch(p, p.shapes[2], 40, true) }));
+      ready?.();
+    });
+  }
+  private batch(p: Person, s: Shape, max: number, dark: boolean): Batch {
+    const g = new THREE.BufferGeometry(), row = new THREE.InstancedBufferAttribute(new Float32Array(max), 1), mesh = new THREE.InstancedMesh(g, dark ? p.blank : p.look, max);
+    for (const [k, a] of Object.entries(s.g.attributes)) g.setAttribute(k, a);
+    g.setIndex(s.g.index); row.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('row', row);
+    mesh.frustumCulled = false; mesh.castShadow = dark; mesh.receiveShadow = !dark; mesh.count = 0; mesh.visible = false; this.group.add(mesh);
+    // Only its shadow is wanted, so nothing of it is drawn into the picture itself.
+    if (dark) { mesh.customDepthMaterial = p.shade; let n = 0; mesh.onBeforeRender = () => { n = mesh.count; mesh.count = 0; }; mesh.onAfterRender = () => { mesh.count = n; }; }
+    return { mesh, row, ends: s.ends, last: 0 };
+  }
+  begin() {
+    // Whoever is drawn finest is few. In a throng that begins closer.
+    this.reach = Math.max(2.5, Math.min(8, this.reach + (this.close > 8 ? -0.12 : 0.05))); this.close = 0; this.n = 0; this.feet.n = 0;
+    for (const s of this.sets) for (const m of [...s.lods, s.dark]) { m.mesh.count = 0; m.last = 0; }
+  }
+  /** look: how far they turn their head to the left. more: what they carry besides. */
+  put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT) {
+    const s = this.sets[d.who]; if (!s || this.n >= this.most) return;
+    const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30; if (!seen && !dark) return;
+    const row = this.n++, a = this.data, o = row * WIDE * 4, kit = d.kit | more, last = 32 - Math.clz32(kit);
+    act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1];
+    const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };
+    if (seen) { const lod = away < this.reach ? 0 : away < 17 ? 1 : away < 46 ? 2 : 3; if (!lod) this.close++; add(s.lods[lod]); if (away < 45 && !pitch) this.feet.put(0.8, 0.8, 0.5, x, y, z, yaw); }
+    if (dark) add(s.dark);
+  }
+  done() {
+    this.feet.done(); this.table.needsUpdate = true;
+    this.sets.forEach((s, i) => {
+      this.cast[i].uniforms.uFolk.value = this.table;
+      for (const { mesh, row, ends, last } of [...s.lods, s.dark]) if ((mesh.visible = mesh.count > 0)) { mesh.geometry.setDrawRange(0, ends[last]); mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = row.needsUpdate = true; }
+    });
+  }
+  /** Shapes and materials stay: the next city has the same people. */
+  close_() { this.cancel(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.table.dispose(); this.group.removeFromParent(); for (const s of this.sets) for (const { mesh } of [...s.lods, s.dark]) { mesh.geometry.dispose(); mesh.dispose(); } }
 }

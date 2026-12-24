@@ -3,8 +3,8 @@ import { Body, BONES } from './poses';
 // What people wear on their heads and carry about. It is fitted to each of them once, and lies in the same shape as the body:
 // the graphics card folds away what somebody does not have. So a crowd with hats and bags is still one draw for each person.
 
-/** Each thing has a number, from 3 on in the zones of a body (see tools/people.mjs), and a bit that says who has it. */
-export const KIT = ['beanie', 'cap', 'hood', 'helmet', 'collar', 'scarf', 'pack', 'purse', 'cup', 'phone', 'umbrella', 'guitar'] as const;
+/** Each thing has a number, from 3 on in the zones of a body (see tools/people.mjs), and a bit that says who has it. What many have comes first: a drawing stops after the last thing that anybody has. */
+export const KIT = ['collar', 'hood', 'pack', 'beanie', 'cup', 'phone', 'purse', 'cap', 'scarf', 'helmet', 'umbrella', 'guitar'] as const;
 export type Item = (typeof KIT)[number];
 export const bit = (k: Item) => 1 << KIT.indexOf(k);
 /** Where a thing gets its colour from: the hat's, the bag's or the jacket's, or one of a few that never change. The shader in people.ts has the same list. */
@@ -18,7 +18,7 @@ export interface Extra { pos: number[]; nor: number[]; joint: number[]; ink: num
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V): V => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** Collects surfaces. A sheet is a net of points, rows by columns; its normals come from the net itself. */
-class Sewing {
+export class Sewing {
   readonly out: Extra = { pos: [], nor: [], joint: [], ink: [], zone: [], index: [] };
   zone = 0; joint = 0;
   net(rows: V[][], ink: number, shade: number | ((j: number, i: number) => number) = 1, round = true, flip = false) {
@@ -103,9 +103,13 @@ export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: r
     w.lump([0, y - 0.03, z + 0.075], [0.145 * size, h, 0.078], BAG, 0.62, fine ? 14 : 6, fine ? 8 : 3, [1, 0, 0], [0, 1, 0], (r) => (r < 2 ? 0.8 : 1));
     if (fine) {
       w.lump([0, y - 0.11, z + 0.152], [0.105 * size, 0.1 * size, 0.03], BAG, 0.6, 10, 5, [1, 0, 0], [0, 1, 0], 0.86); w.tube([[-0.03, y + h - 0.035, z + 0.05], [-0.02, y + h - 0.002, z + 0.05], [0.02, y + h - 0.002, z + 0.05], [0.03, y + h - 0.035, z + 0.05]], 0.007, DARK, 5);
+      // The straps lie on the chest and go under the arms to the back.
+      const torso = (y0: number) => { let far = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(s.pos[i * 3 + 1] - y0) < 0.025 && Math.abs(s.pos[i * 3]) < 0.215 * size && Math.abs(s.pos[i * 3 + 2] - neck[2]) < 0.07) far = Math.max(far, Math.abs(s.pos[i * 3])); return far || 0.17; };
+      const x = 0.105 * size; let over = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(Math.abs(s.pos[i * 3]) - x) < 0.018 && s.pos[i * 3 + 1] > neck[1] - 0.16 && s.pos[i * 3 + 1] < neck[1] + 0.05) over = Math.max(over, s.pos[i * 3 + 1]);
+      over ||= neck[1] - 0.03; const wide = torso(over - 0.3) + 0.022, low = over - 0.31, front = chest(low, -1, 0, 0.12);
       for (const e of [-1, 1]) {
-        const x = 0.105 * size, over = (() => { let top = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(Math.abs(s.pos[i * 3]) - x) < 0.018 && s.pos[i * 3 + 1] > neck[1] - 0.16 && s.pos[i * 3 + 1] < neck[1] + 0.05) top = Math.max(top, s.pos[i * 3 + 1]); return top || neck[1] - 0.03; })(), at = (dy: number, dx = 0): V => [e * (x + dx), over - dy, chest(over - dy, -1, e * (x + dx)) - 0.016];
-        w.tube([[e * x * 0.8, y + h * 0.55, z + 0.02], [e * x * 0.95, over - 0.02, chest(over - 0.06, 1, e * x) * 0.75], [e * x, over + 0.017, j('L_UpperArm')[2] + 0.01], [e * x, over - 0.012, chest(over - 0.05, -1, e * x) * 0.72], at(0.09), at(0.17, 0.012), [e * (x + 0.045), over - 0.27, -0.03], [e * (x + 0.02), over - 0.33, z]], 0.021, BAG, 5, 0.34, [0, 0.4, -1]);
+        const at = (dy: number, dx = 0): V => [e * (x + dx), over - dy, chest(over - dy, -1, e * (x + dx)) - 0.026];
+        w.tube([[e * x * 0.8, y + h * 0.55, z + 0.02], [e * x * 0.95, over - 0.02, chest(over - 0.06, 1, e * x) * 0.8 + 0.012], [e * x, over + 0.026, j('L_UpperArm')[2] + 0.01], [e * x, over - 0.008, chest(over - 0.05, -1, e * x) * 0.75 - 0.012], at(0.09), at(0.17, 0.008), at(0.24, 0.025), [e * (wide - 0.022), low, front * 0.55], [e * wide, low - 0.02, neck[2] - 0.02], [e * (wide - 0.03), low - 0.03, z]], 0.02, BAG, 5, 0.32, [0, 0.4, -1]);
       }
     }
   }

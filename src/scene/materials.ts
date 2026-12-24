@@ -130,8 +130,16 @@ vec3 goods_(vec2 p, float r, float s) {
   return mix(mix(vec3(.05), hue, on) + vec3(.34, .32, .28) * step(f.y, .08), hue * .62 + .03, smoothstep(.035, .1, s));
 }
 #define PUT(colour, much) o = mix(o, vec4(colour, 1.), much)
+float limb_(vec2 p, vec2 a, vec2 b, float r, float s) { vec2 d = b - a, q = p - a; return 1. - smoothstep(-s, s, length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.)) - r); }
+/** Somebody who sits at a table, seen from the side. They look to the right; some of them drink. */
 void sits_(inout vec4 o, vec2 p, float k, float s) {
-  PUT(cloth_(k) * .8, oval_(p - vec2(0., .84), vec2(.2, .33), s)); PUT(mix(vec3(.5, .33, .24), vec3(.16, .09, .06), step(.6, fract(k * 5.))), oval_(p - vec2(.015, 1.27), vec2(.088, .12), s)); PUT(mix(vec3(.03, .02, .015), vec3(.24, .14, .07), step(.55, fract(k * 9.))), oval_(p - vec2(-.02, 1.33), vec2(.1, .095), s));
+  if (abs(p.x) > .7 + s) return;
+  float a = fract(k * 13.), b = fract(k * 9.); vec3 top = cloth_(k) * .8, low_ = b < .5 ? vec3(.05, .08, .16) : vec3(.035), skin = mix(vec3(.5, .33, .24), vec3(.16, .09, .06), step(.6, fract(k * 5.))), hair = mix(vec3(.03, .02, .015), vec3(.24, .14, .07), step(.55, b));
+  vec2 neck = vec2(.02 + .07 * a, 1.1), knee = vec2(.4, .53), foot = vec2(.3 + .14 * a, .06), elbow = vec2(.13 + .05 * b, .79), hand = mix(vec2(.36, .8), neck + vec2(.15, .13), step(.72, fract(k * 17.)));
+  PUT(low_, limb_(p, vec2(0., .54), knee, .078, s)); PUT(low_ * .75, limb_(p, knee, foot, .05, s)); PUT(vec3(.03), limb_(p, foot - vec2(.03, .02), foot + vec2(.13, -.025), .036, s));
+  PUT(top, limb_(p, vec2(-.02, .6), neck - vec2(.03, .14), .128, s)); PUT(skin, limb_(p, neck - vec2(0., .04), neck + vec2(.02, .1), .044, s));
+  PUT(skin, oval_(p - neck - vec2(.04, .185), vec2(.082, .11), s)); PUT(skin, oval_(p - neck - vec2(.12, .17), vec2(.026, .02), s)); PUT(hair, oval_(p - neck - vec2(.005, .235), vec2(.098, .075), s)); PUT(hair, oval_(p - neck - vec2(-.035, .16), vec2(.06, a < .5 ? .1 : .16), s));
+  PUT(top * 1.3, limb_(p, neck - vec2(.02, .13), elbow, .05, s)); PUT(top * 1.2, limb_(p, elbow, hand, .037, s)); PUT(skin, oval_(p - hand, vec2(.043, .036), s));
 }
 /** One row of things that stand in a shop, with their outline. row 0 is right behind the glass. */
 vec4 stands_(float kind, vec2 p, float row, float r, float s) {

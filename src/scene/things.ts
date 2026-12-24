@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hash } from '../shared/geo';
 import { THING } from '../shared/types';
 import { bar, box, dye, join, rod } from './models';
+import { TWO, Wheels } from './wheels';
 
 // What stands on the pavements. White parts take the colour of the one object, the rest keep their own.
 
@@ -133,4 +134,11 @@ export function shrub(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(ln, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(lu, 2)); g.setAttribute('shade', new THREE.Float32BufferAttribute(ls, 1));
   return g;
+}
+
+/** Racks and rows of bikes as one sees them from farther off, with a tenth of the triangles. */
+export function farBikes(): { rack: THREE.BufferGeometry; bikes: THREE.BufferGeometry } {
+  const one = (x: number, z: number, turn: number, lean: number, colour = 0xffffff) => { const g = Wheels.plain(TWO.bike).toNonIndexed().rotateZ(lean).rotateY(turn).translate(x, 0, z), a = g.attributes.color.array as Float32Array, c = new THREE.Color(colour); for (let i = 0; i < a.length; i += 3) if (a[i] > 0.99 && a[i + 1] > 0.99) c.toArray(a, i); return g; };
+  const hoops = [-0.75, 0, 0.75].flatMap((x) => [[[x, 0, -0.32], [x, 0.74, -0.27]], [[x, 0.74, -0.27], [x, 0.8, 0]], [[x, 0.8, 0], [x, 0.74, 0.27]], [[x, 0.74, 0.27], [x, 0, 0.32]]].map(([p, q]) => dye(bar(p as V, q as V, 0.025, 0.025, 4), 0x8f9698)));
+  return { rack: join([...hoops, one(-0.62, 0, Math.PI, 0.05, 0x2f6d63), one(0.9, 0, Math.PI, -0.05, 0x8f2f2a)]), bikes: join([one(0.16, -1.12, 0, 0.08), one(-0.1, 0.02, 0.07, -0.07, 0x1d1f21), one(0.08, 1.14, 0.14, 0.1)]) };
 }
