@@ -42,10 +42,10 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
     lat: 40.486779, lon: -106.835722, list: [
       { name: 'Lincoln Avenue · Ninth Street', kind: 'Street', lat: 40.486779, lon: -106.835722, look: 218, exact: true, up: 4 },
       { name: 'Howelsen Hill ski jumps', kind: 'Viewpoint', lat: 40.48354, lon: -106.83913, look: 218, exact: true, up: 12 },
-      { name: 'Steamboat Square · Gondolas', kind: 'Square', lat: 40.45783, lon: -106.80356, look: 39, exact: true, up: 5 },
-      { name: 'Mount Werner · Thunderhead', kind: 'Viewpoint', lat: 40.45328, lon: -106.77447, look: 281, exact: true, up: -8 },
+      { name: 'Steamboat Square · Gondolas', kind: 'Square', lat: 40.45757, lon: -106.80395, look: 24, exact: true, up: 3 },
+      { name: 'Mount Werner · Thunderhead', kind: 'Viewpoint', lat: 40.45321, lon: -106.77461, look: 291, exact: true, up: -5 },
       { name: 'Routt County Historic Courthouse', kind: 'Landmark', lat: 40.48474, lon: -106.83177, look: 38, exact: true, up: 7 },
-      { name: 'Old Town Hot Springs', kind: 'Landmark', lat: 40.48229, lon: -106.827388, look: 305, up: 4, exact: true },
+      { name: 'Old Town Hot Springs', kind: 'Landmark', lat: 40.48227, lon: -106.827315, look: 303, up: 2, exact: true },
       { name: 'Steamboat Art Museum', kind: 'Museum', lat: 40.486143, lon: -106.834654, look: 246, exact: true, up: 6 },
       { name: 'Tread of Pioneers Museum', kind: 'Museum', lat: 40.487338, lon: -106.833715 },
       { name: 'Depot Art Center', kind: 'Museum', lat: 40.489296, lon: -106.842733 },
