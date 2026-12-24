@@ -61,7 +61,7 @@ export class Props {
     const date = region.europe || (region.dry > 0.6 && region.cc !== 'us');
     for (const kind of Object.values(TREE)) {
       const k = speciesOf(kind, date), many = kind === TREE.leaf ? 110 : kind === TREE.tall ? 170 : 150;
-      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, false, true), farTrunk: new Many(k.far.wood, wood, 9000, false) };
+      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, false, true), farTrunk: new Many(k.far.wood, wood, kind === TREE.leaf ? 9900 : 9000, false) };
       this.crowns.push(set);
       this.group.add(...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh), set.far.mesh, set.farTrunk.mesh);
     }
@@ -176,6 +176,7 @@ export class Props {
       const green = !kind && (lone ? (turn * 53) % 1 : grove(x, z, 2)) < region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2;
       const id = palm ? leaf.add(x + Math.cos(turn) * palm.lean, y + palm.h * size, z + Math.sin(turn) * palm.lean, turn * 7, 0, 0.85 + size * 0.15) : leaf.add(x, y, z, turn, 0, size);
       leaf.tint(id, green[Math.floor(hue) % green.length], 0.84 + ((turn * 37) % 1) * 0.28);
+      if (stem.full) return;
       if (palm) stem.add(x, y, z, turn, 0, 1, 0, size); else if (d < FROM_AFAR) stem.add(x, y, z, turn, 0, size);
     };
     // The closest get the full shape. So these wait until all are known.
