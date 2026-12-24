@@ -40,3 +40,7 @@ Seattle Tree Canopy 2021 Tree Crowns, by the University of Vermont Spatial Analy
 SDOT Trees (Active), by the City of Seattle, Seattle Department of Transportation.
 They are published for public access and use; no formal licence is stated.
 Neither the City of Seattle nor the University of Vermont makes any representation or warranty as to the accuracy of the data.
+
+WALLS AND MOUNTAINS OF SEATTLE
+Where retaining walls stand, what they are made of and how high they are: Retaining Walls, by the City of Seattle, Seattle Department of Transportation, https://data-seattlecitygis.opendata.arcgis.com, made smaller for this game. The City of Seattle makes no representation or warranty as to the accuracy of the data.
+The shape of the mountains around the city was worked out from the Terrain Tiles on AWS, https://registry.opendata.aws/terrain-tiles, with data of the U.S. Geological Survey among others.
