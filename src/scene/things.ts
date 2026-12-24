@@ -59,6 +59,43 @@ function cabinet() {
   return join([dye(box(0.95, 1.12, 0.42, 0, 0.62, 0), 0xffffff), dye(box(1.0, 0.05, 0.47, 0, 1.2, 0), 0xffffff), dye(box(0.98, 0.08, 0.45, 0, 0.04, 0), 0x8f8d87), dye(box(0.012, 0.98, 0.01, 0, 0.63, -0.212), 0x222527), dye(box(0.05, 0.12, 0.02, 0.09, 0.68, -0.217), 0x2b2e30), ...[0, 1, 2, 3, 4].map((i) => dye(box(0.3, 0.012, 0.01, -0.24, 0.94 + i * 0.03, -0.212), 0x2a2e30))]);
 }
 function bollard() { return join([dye(lathe([[0, 0], [0.09, 0], [0.09, 0.06], [0.058, 0.09], [0.05, 0.72], [0.07, 0.74], [0.07, 0.78], [0.05, 0.8], [0.05, 0.86], [0.035, 0.92], [0, 0.94]], 14), 0x25292b), dye(rod(0.056, 0.056, 0.05, 0, 0.6, 0, 14), 0xd8d6cc)]); }
+type V = [number, number, number];
+/** Three bikes on their stands, one behind the other along the kerb. They are plainer than those at the rack: in Amsterdam there are hundreds. */
+function bikes() {
+  const parts: THREE.BufferGeometry[] = [];
+  [[-1.12, 0.16, 0xffffff, 0.08], [0.02, -0.1, 0x1d1f21, -0.07], [1.14, 0.08, 0xffffff, 0.1]].forEach(([z, x, colour, lean], k) => {
+    const R = 0.335, one: THREE.BufferGeometry[] = [], a = -0.54, b = 0.54, dark = 0x17181a;
+    for (const w of [a, b]) {
+      one.push(dye(new THREE.TorusGeometry(R, 0.02, 4, 18).translate(w, R, 0), dark));
+      for (let i = 0; i < 4; i++) { const t = (i / 4) * Math.PI + 0.3; one.push(dye(bar([w - Math.cos(t) * R, R - Math.sin(t) * R, 0], [w + Math.cos(t) * R, R + Math.sin(t) * R, 0], 0.003, 0.003, 3), 0x9a9ea0)); }
+      // Mudguards: town bikes have them.
+      one.push(dye(new THREE.TorusGeometry(R + 0.035, 0.02, 3, 9, Math.PI * 0.8).rotateZ(w < 0 ? 0.1 : 0.35).translate(w, R, 0), colour));
+    }
+    const step = k !== 1, crank: V = [0.06, 0.3, 0], seat: V = [0.24, 0.78, 0], head: V = [-0.36, 0.82, 0];
+    for (const [p, q, r] of [[crank, seat, 0.017], [crank, step ? [-0.38, 0.68, 0] : [-0.37, 0.7, 0], 0.02], [step ? [0.14, 0.5, 0] : seat, head, 0.016], [[a, R, 0], head, 0.016], [[b, R, 0], crank, 0.013], [[b, R, 0], seat, 0.011]] as [V, V, number][]) one.push(dye(bar(p, q, r, r, 5), colour));
+    one.push(dye(bar(seat, [0.27, 0.93, 0], 0.013, 0.013, 5), 0xa0a4a7), dye(new THREE.SphereGeometry(0.11, 7, 5).scale(1.2, 0.36, 0.8).translate(0.29, 0.95, 0), k === 1 ? 0x6b4326 : dark), dye(bar(head, [-0.33, 1.04, 0], 0.014, 0.014, 5), 0xa0a4a7));
+    for (const s of [-1, 1]) one.push(dye(bar([-0.33, 1.05, 0], [-0.24, 1.08, s * 0.24], 0.012, 0.012, 5), 0xa0a4a7), dye(bar([-0.24, 1.08, s * 0.24], [-0.13, 1.06, s * 0.27], 0.017, 0.017, 5), dark), dye(box(0.09, 0.02, 0.08, crank[0] + s * 0.12, crank[1] + s * 0.09, s * 0.11), dark));
+    one.push(dye(box(0.36, 0.014, 0.13, 0.55, 0.74, 0), dark), dye(box(0.46, 0.09, 0.03, 0.3, 0.32, 0.05), dark), dye(bar([0.2, 0.28, 0], [0.26, 0, 0.17], 0.01, 0.01, 4), 0x8d9194));
+    if (!k) one.push(dye(box(0.27, 0.22, 0.36, -0.56, 0.98, 0), 0x8a6a42), dye(box(0.24, 0.01, 0.33, -0.56, 1.092, 0), 0x3d2f20)); // A crate in front.
+    parts.push(...one.map((g) => g.rotateX(lean).rotateY(-Math.PI / 2 + (k - 1) * 0.07).translate(x, 0, z)));
+  });
+  return join(parts);
+}
+function table() {
+  const parts = [dye(rod(0.022, 0.022, 0.72, 0, 0, 0), 0x2a2d2f), dye(rod(0.2, 0.18, 0.025, 0, 0, 0, 12), 0x2a2d2f), dye(rod(0.31, 0.31, 0.022, 0, 0.72, 0, 18), 0xffffff), dye(rod(0.315, 0.315, 0.012, 0, 0.717, 0, 18), 0x8f8a80)];
+  parts.push(dye(rod(0.03, 0.036, 0.07, 0.12, 0.742, 0.06, 8), 0xe9e6de), dye(rod(0.028, 0.034, 0.12, -0.1, 0.742, -0.09, 8), 0xa9b8b4));
+  return join([...parts, ...chairs()]);
+}
+/** Two chairs that face each other over a small table. */
+function chairs(): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    const x = s * 0.68, chair: THREE.BufferGeometry[] = [dye(rod(0.2, 0.2, 0.03, 0, 0.45, 0, 16), 0x9a7a4e), dye(TUBE([[0.17, 0.46, -0.13], [0.23, 0.8, -0.12], [0.24, 0.88, 0], [0.23, 0.8, 0.12], [0.17, 0.46, 0.13]], 0.012), 0x2a2d2f)];
+    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) chair.push(dye(bar([a * 0.12, 0.45, b * 0.12], [a * 0.19, 0, b * 0.19], 0.01), 0x2a2d2f));
+    parts.push(...chair.map((g) => (s < 0 ? g.rotateY(Math.PI) : g).translate(x, 0, 0)));
+  }
+  return parts;
+}
 function cafe() {
   const parts = [dye(rod(0.022, 0.022, 0.72, 0, 0, 0), 0x2a2d2f), dye(rod(0.2, 0.18, 0.025, 0, 0, 0, 16), 0x2a2d2f), dye(rod(0.33, 0.33, 0.022, 0, 0.72, 0, 22), 0xb9a582), dye(rod(0.018, 0.018, 1.75, 0, 0.74, 0), 0xe4e0d4)];
   // The parasol: eight panels that hang a little between the ribs.
@@ -76,17 +113,12 @@ function cafe() {
   for (let i = 0; i < q.length; i += 9) for (let k = 0; k < 3; k++) [q[i + k], q[i + 3 + k]] = [q[i + 3 + k], q[i + k]];
   under.computeVertexNormals();
   parts.push(dye(top, 0xffffff), dye(under, 0xffffff));
-  for (const s of [-1, 1]) {
-    const x = s * 0.68, chair: THREE.BufferGeometry[] = [dye(rod(0.2, 0.2, 0.03, 0, 0.45, 0, 16), 0x9a7a4e), dye(TUBE([[0.17, 0.46, -0.13], [0.23, 0.8, -0.12], [0.24, 0.88, 0], [0.23, 0.8, 0.12], [0.17, 0.46, 0.13]], 0.012), 0x2a2d2f)];
-    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) chair.push(dye(bar([a * 0.12, 0.45, b * 0.12], [a * 0.19, 0, b * 0.19], 0.01), 0x2a2d2f));
-    parts.push(...chair.map((g) => (s < 0 ? g.rotateY(Math.PI) : g).translate(x, 0, 0)));
-  }
-  return join(parts);
+  return join([...parts, ...chairs()]);
 }
 
 /** All kinds, in the order of THING. */
 export const thingShapes = (): THREE.BufferGeometry[] => {
-  const all: Record<keyof typeof THING, () => THREE.BufferGeometry> = { hydrant, bin, bench, planter, rack, cabinet, bollard, cafe };
+  const all: Record<keyof typeof THING, () => THREE.BufferGeometry> = { hydrant, bin, bench, planter, rack, cabinet, bollard, cafe, table, bikes };
   return (Object.keys(THING) as (keyof typeof THING)[]).map((k) => all[k]());
 };
 

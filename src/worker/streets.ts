@@ -437,13 +437,14 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     const r = (k: number, s: number) => hash(seed + n * 131 + k, Math.round(s * 10));
     if (l.rank <= 4 && l.half >= 3.3 && l.walk) for (const side of [-1, 1]) {
       if (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4)) continue;
-      for (let s = 8; s < l.len - 6; s += 6.3) {
+      // The two sides have nothing to do with each other: other cars, in other places.
+      for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += 6.3) {
         if (r(3 + side, s) > 0.6 || near(l, s, 9)) continue;
         const q = spot(l, s, side * (l.half - 1.05));
         if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
         const pitch = Math.atan2(g.height(q.x + q.dx * ahead * 1.4, q.z + q.dz * ahead * 1.4) - g.height(q.x - q.dx * ahead * 1.4, q.z - q.dz * ahead * 1.4), 2.8);
-        put(out.cars, q, yaw + (r(5, s) - 0.5) * 0.05, pitch, r(6, s), Math.atan2(g.height(q.x - q.dz * ahead * 0.8, q.z + q.dx * ahead * 0.8) - g.height(q.x + q.dz * ahead * 0.8, q.z - q.dx * ahead * 0.8), 1.6));
+        put(out.cars, q, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), Math.atan2(g.height(q.x - q.dz * ahead * 0.8, q.z + q.dx * ahead * 0.8) - g.height(q.x + q.dz * ahead * 0.8, q.z - q.dx * ahead * 0.8), 1.6));
       }
     }
     if (!l.walk) return;
@@ -468,7 +469,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       for (let s = 12 + (side > 0 ? 17 : 0); s < l.len; s += 34) {
         const q = spot(l, s, side * (l.half + 0.45));
         if (near(l, s, 2) || !inside(q) || held(l, s, side * (l.half + 0.45), 0.3)) continue;
-        put(out.lamps, q, yawOf(q.dz * side, -q.dx * side));
+        put(out.lamps, q, yawOf(q.dz * side, -q.dx * side), 0);
         post(q, 0.17, 9);
         taken.push(s);
       }

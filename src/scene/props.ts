@@ -5,7 +5,7 @@ import { world as shared } from './materials';
 import { Fleet, kindOf, paintOf } from './cars';
 import { Many } from './many';
 import { bark } from './materials';
-import { lamp, signal, signalLights } from './models';
+import { lamp, lantern, signal, signalLights } from './models';
 import { shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
 import { crown, grow, GROWN, leafPicture, sprayPicture, trunk } from './trees';
@@ -16,15 +16,16 @@ const TURNED = [0xb39a48, 0xa8923f, 0xbfa24a, 0x9f7a3a, 0x8f8a42, 0xa0603a].map(
 /** Trees along one street were planted together: they are of one kind, and turn together. */
 const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.floor(x / 95) * 127.1 + Math.floor(z / 95) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 /** Colours for each kind of thing, in the order of THING. */
-const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c]].map((l) => l.map((c) => new THREE.Color(c)));
+const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c], [0xd8d2c4, 0x6b4a30, 0x3a3f42, 0xb9a582], [0x23282c, 0x2c4a66, 0x7d2a26, 0x35584a, 0xb8b4a8, 0x1b1d1f]].map((l) => l.map((c) => new THREE.Color(c)));
 const BIN = 128;
 
 /** Trees, parked cars, lamps and signals around the rider, picked anew every few metres. */
 export class Props {
   readonly group = new THREE.Group();
   private crowns: Trees[] = []; private middle: Many;
-  private cars: Fleet; private lamps: Many; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
+  private cars: Fleet; private lamps: Many[]; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
   private glow: THREE.PointLight[] = [];
+  /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
   private bins = new Map<string, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
   private axis = { value: 0 };
@@ -57,7 +58,13 @@ export class Props {
     this.group.add(this.middle.mesh);
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.cars = new Fleet(this.group, 420, 36, () => { this.seen = -1; });
-    this.lamps = new Many(lamp(), iron, 500, true);
+    const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
+    // Only the glass of a lamp has so much red.
+    shining.onBeforeCompile = (s) => {
+      s.uniforms.uNight = shared.night;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += step(.98, vColor.r) * vColor.rgb * vec3(1., .82, .55) * uNight * 5.;');
+    };
+    this.lamps = [new Many(lamp(), shining, 500, true), new Many(lantern(), shining, 260, true)];
     const { street, left } = world.region;
     this.signals = new Many(signal(street, left), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }), 160, true);
     const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -73,7 +80,7 @@ export class Props {
     this.shrubs = new Many(shrub(), leaves(0, SPRAY), 160, true, true);
     for (const m of [...this.things, this.shrubs]) this.group.add(m.mesh);
     this.poles = [false, true].map((heavy) => new Many(pole(street, heavy), iron, 200, true));
-    this.group.add(this.lamps.mesh, this.signals.mesh, this.lights.mesh, ...this.poles.map((m) => m.mesh), this.wires.mesh);
+    this.group.add(...this.lamps.map((m) => m.mesh), this.signals.mesh, this.lights.mesh, ...this.poles.map((m) => m.mesh), this.wires.mesh);
     for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffc98a, 0, 34, 1.4); l.visible = false; this.glow.push(l); this.group.add(l); }
   }
 
@@ -109,7 +116,17 @@ export class Props {
     }
   }
 
+  /** The nearest lamps give light. One that is about to be replaced by a nearer one has faded by then, so nothing jumps. */
+  private shine(p: THREE.Vector3) {
+    if (!this.glow[0].visible) return;
+    const l = this.lit;
+    for (const c of l) c.d = Math.hypot(c.x - p.x, c.z - p.z);
+    l.sort((a, b) => a.d - b.d);
+    const end = Math.min(l[this.glow.length]?.d ?? 80, 80);
+    this.glow.forEach((g, k) => { const c = l[k]; g.intensity = c ? c.power * Math.min(1, Math.max(0, (end - c.d) / (end * 0.3))) : 0; if (c) g.position.set(c.x, c.y, c.z); });
+  }
   update(p: THREE.Vector3, high: boolean) {
+    this.shine(p);
     if (this.seen === this.world.version && this.lofty === high && p.distanceTo(this.last) < 12) return;
     this.lofty = high;
     if (this.seen !== this.world.version) for (const k of this.bins.keys()) if (!this.world.tiles.has(k.slice(k.indexOf('/') + 1))) this.bins.delete(k);
@@ -129,10 +146,14 @@ export class Props {
     this.cars.clear();
     if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
     this.cars.done();
-    this.lamps.n = this.signals.n = this.lights.n = 0;
-    const close: [number, Float32Array, number][] = [];
+    this.lamps[0].n = this.lamps[1].n = this.signals.n = this.lights.n = 0;
+    this.lit = [];
     if (!high) {
-      this.each('lamps', 4, p.x, p.z, 420, (a, i, d) => { if (!this.lamps.full) this.lamps.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (d < 70) close.push([d, a, i]); });
+      this.each('lamps', 5, p.x, p.z, 420, (a, i, d) => {
+        const wall = a[i + 4] > 0, m = this.lamps[wall ? 1 : 0], out = wall ? 0.95 : 2.1;
+        if (!m.full && (!wall || d < 200)) m.add(a[i], a[i + 1], a[i + 2], a[i + 3]);
+        if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : 26, d });
+      });
       this.each('signals', 5, p.x, p.z, 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (this.signals.n === 1) this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); } });
     }
     for (const m of [...this.things, this.shrubs, ...this.poles]) m.n = 0;
@@ -142,16 +163,15 @@ export class Props {
       this.each('wires', 7, p.x, p.z, 260, (a, i) => this.wires.add(a, i));
     }
     this.wires.done();
-    if (!high) this.each('things', 6, p.x, p.z, 170, (a, i) => {
+    if (!high) this.each('things', 6, p.x, p.z, 170, (a, i, d) => {
       const k = a[i + 4], m = this.things[k], seed = a[i + 5];
-      if (m.full) return;
+      if (m.full || (k === THING.bikes.id && d > 80)) return;
       m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3]), COATS[k][Math.floor(seed * 89) % COATS[k].length]);
       if (k === THING.planter.id) this.shrubs.tint(this.shrubs.add(a[i], a[i + 1], a[i + 2], seed * 6.28, 0, 0.85 + seed * 0.4), GREENS[0][Math.floor(seed * 53) % GREENS[0].length], 1.05);
     });
     for (const m of [...this.things, this.shrubs, ...this.poles]) m.done();
-    this.lamps.done(); this.signals.done(); this.lights.done();
-    close.sort((a, b) => a[0] - b[0]);
-    this.glow.forEach((l, k) => { const c = close[k]; l.intensity = c ? 26 : 0; if (c) l.position.set(c[1][c[2]] + Math.sin(c[1][c[2] + 3]) * 2.1, c[1][c[2] + 1] + 7.2, c[1][c[2] + 2] - Math.cos(c[1][c[2] + 3]) * 2.1); });
+    for (const m of [...this.lamps, this.signals, this.lights]) m.done();
+    this.shine(p);
   }
   /** back: how many metres before it the cars wait. */
   signalsNear(x: number, z: number, reach: number, fn: (x: number, z: number, yaw: number, back: number) => void) { this.each('signals', 5, x, z, reach, (a, i) => fn(a[i], a[i + 2], a[i + 3], a[i + 4])); }

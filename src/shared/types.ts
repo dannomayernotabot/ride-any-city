@@ -14,12 +14,15 @@ export interface Corner { x: number; y: number; z: number; px: number; pz: numbe
 export interface Hang { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; deep: number; name: string; seed: number; /** Painted, with no lamp inside. */ dull?: boolean; screen?: boolean }
 export interface Named { name: string; pts: Float32Array }
 
-/** How far streets lie above the bare ground. Pavements are a step higher than the roadway. */
-export const RISE = { road: 0.06, walk: 0.19 };
+/** How far streets lie above the bare ground. Pavements are a step higher than the roadway, and streets without cars have none. */
+export const RISE = { road: 0.06, walk: 0.19, foot: 0.035 };
+/** A street that belongs to those on foot, not just a path. */
+export const forFeet = (r: { rank: number; half: number }) => !r.rank && r.half > 2;
 /** What stands on the pavements: its number, how wide it is around its middle and how high, in metres. */
 export const THING = {
   hydrant: { id: 0, r: 0.17, h: 0.75 }, bin: { id: 1, r: 0.27, h: 0.92 }, bench: { id: 2, r: 0.3, h: 0.5 }, planter: { id: 3, r: 0.4, h: 0.6 },
   rack: { id: 4, r: 0.35, h: 0.95 }, cabinet: { id: 5, r: 0.35, h: 1.25 }, bollard: { id: 6, r: 0.09, h: 0.92 }, cafe: { id: 7, r: 0.5, h: 1 },
+  /** The same without a parasol. */ table: { id: 8, r: 0.5, h: 0.8 }, /** Three of them along the kerb. */ bikes: { id: 9, r: 0.3, h: 1 },
 };
 
 export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall' | /** Woods far away. */ 'woods';
@@ -32,7 +35,7 @@ export interface TileData {
   meshes: Partial<Record<Layer, Mesh>>;
   /** x, y, z, size, kind, turn */ trees: Float32Array;
   /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
-  /** x, y, z, turn */ lamps: Float32Array;
+  /** x, y, z, turn, and whether it hangs on a wall */ lamps: Float32Array;
   /** x, y, z, turn, how far behind the stop line it stands */ signals: Float32Array;
   /** x, y, z, turn, kind, seed */ things: Float32Array;
   /** Boxes on the houses, BIT numbers each and measured from the corner of the tile, sorted by block; and where each block starts. */ bits: Float32Array; bitStarts: Uint32Array;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, hash, smooth } from '../shared/geo';
 import type { Road } from '../shared/types';
-import { BUSY, RISE } from '../shared/types';
+import { BUSY, forFeet, RISE } from '../shared/types';
 import type { World } from '../world';
 import { folk as folkOf, outfit, OWN, type Person } from './people';
 import { Fleet, KINDS, kindOf, paintOf, taxisOf } from './cars';
@@ -54,7 +54,7 @@ export class Life {
     this.seen = this.world.version;
     this.paths = []; this.ends.clear();
     for (const t of this.world.tiles.values()) if (!t.data.lod) for (const road of t.data.roads) {
-      if (road.rank < 2 && (road.rank || road.half < 2)) continue; // paths and driveways, but not the streets that are for people alone
+      if (road.rank < 2 && !forFeet(road)) continue;
       const s = [0], p = road.pts;
       for (let i = 3; i < p.length; i += 3) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]));
       const path = { road, s, len: s[s.length - 1] };
@@ -103,10 +103,26 @@ export class Life {
     const d = this.world.tile(x, z)?.data, at = (v: number) => clamp(Math.floor((v / d!.size) * BUSY), 0, BUSY - 1);
     return d ? d.busy[at(z - d.z) * BUSY + at(x - d.x)] / 2 : 0;
   }
-  private paved(r: Road, x: number, z: number) { const up = this.world.rise(x, z); return r.rank ? up === RISE.walk : up > 0; }
+  private paved(r: Road, x: number, z: number) { const up = this.world.rise(x, z); return up === RISE.walk || (!r.rank && up === RISE.foot); }
+  /** Goes over from a street without cars to the sidewalk that lies across its end, or from a sidewalk into such a street. */
+  private turnOff(m: Mover): boolean {
+    const from = m.on!.road.rank;
+    for (const p of this.walks) if (p !== m.on && !p.road.rank !== !from) {
+      const a = p.road.pts, [lo, hi] = band(p.road);
+      for (let i = 3; i < a.length; i += 3) {
+        const k = i / 3, l = p.s[k] - p.s[k - 1] || 1, dx = (a[i] - a[i - 3]) / l, dz = (a[i + 2] - a[i - 1]) / l, ex = m.x - a[i - 3], ez = m.z - a[i - 1], t = ex * dx + ez * dz, off = ez * dx - ex * dz, s = sideOf(p.road, off);
+        if (t < 0 || t > l || s * off < lo - 0.8 || s * off > hi + 1.6) continue;
+        const along = p.s[k - 1] + t;
+        // Into the street, not back out of it onto the road.
+        Object.assign(m, { on: p, s: along, off, aside: s * clamp(s * off, lo, Math.max(lo, hi)) - off, dir: from ? (along < p.len / 2 ? 1 : -1) : Math.random() < 0.5 ? 1 : -1 });
+        return true;
+      }
+    }
+    return false;
+  }
   /** Goes along with somebody, side by side, or stands and talks. */
   private join(m: Mover, o: Mover) {
-    const r = o.on!.road, s = sideOf(r, o.off), [a, b] = band(r), way =s * o.off + 0.72 < b ? 1 : -1;
+    const r = o.on!.road, s = sideOf(r, o.off), [a, b] = band(r), way = s * o.off + 0.72 < b ? 1 : -1;
     if (s * o.off + way * 0.72 < a) return false;
     const talk = Math.random() < 0.3, off = o.off + s * way * 0.72, q = this.at(o.on!, o.s, off), side = s * way * o.dir * 1.45;
     Object.assign(m, { on: o.on, s: o.s, dir: o.dir, off, x: q.x, y: q.y, z: q.z, yaw: o.yaw, v: o.v, want: o.want, aside: 0, pitch: 0, walk: o.walk });
@@ -225,15 +241,15 @@ export class Life {
         f.brake = 0;
         const paved = (s: number) => { const a = this.at(f.on!, clamp(f.s + f.dir * s, 0, f.on!.len), f.off); return this.paved(f.on!.road, a.x, a.z); };
         if (f.want && paved(0) && !paved(0.9)) {
-          let over = false;
-          for (let s = 3; s < 24 && !over; s += 1.5) over = this.world.rise(f.x + Math.sin(f.yaw) * s, f.z - Math.cos(f.yaw) * s) === RISE.walk;
-          if (over) this.props.signalsNear(f.x, f.z, 24, () => { if (!this.props.go(f.yaw)) f.brake = 1; }); else if (f.s > 3 && f.s < f.on.len - 3) f.dir *= -1;
-        }
+          let over = false; const r = f.on.road, left = f.dir > 0 ? f.on.len - f.s : f.s;
+          for (let s = 3; s < (r.rank ? 24 : left) && !over; s += 1.5) over = this.paved(r, f.x + Math.sin(f.yaw) * s, f.z - Math.cos(f.yaw) * s);
+          if (over) this.props.signalsNear(f.x, f.z, 24, () => { if (!this.props.go(f.yaw)) f.brake = 1; }); else if (!r.rank) { if (!this.turnOff(f)) f.dir *= -1; } else if (f.s > 3 && left > 3) f.dir *= -1;
+        } else if (f.want && f.on.road.rank && Math.random() < 0.006) this.turnOff(f);
       }
       // People see you coming and make room.
       if (away < 4.5 && Math.abs(me.v) > 1.5 && Math.abs(f.aside) < 0.05) {
         const a = Math.sin(me.yaw), b = -Math.cos(me.yaw), over = -px * b + pz * a;
-        if (px * a + pz * b > 0 && Math.abs(over) < 0.95) { const r = f.on.road, [w, e] = band(r), h =this.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -b + h.dx * a) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = sideOf(r, f.off); f.aside =s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
+        if (px * a + pz * b > 0 && Math.abs(over) < 0.95) { const r = f.on.road, [w, e] = band(r), h = this.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -b + h.dx * a) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = sideOf(r, f.off); f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
       }
       const move = clamp(f.aside, -2.6 * dt, 2.6 * dt);
       f.aside -= move; f.off += move;

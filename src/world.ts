@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { originAt, tileAt, tileCorner, toLatLon, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
+import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
 import { type Crew, focusOn, takeCrew } from './crew';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
@@ -156,7 +156,7 @@ export class World {
     d.meshes = {};
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
     for (let i = 0; i < d.posts.length; i += 4) posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
-    if (!d.lod) for (const road of d.roads) if (!road.bridge && road.rank > 1) for (let i = 0; i + 5 < road.pts.length; i += 3) {
+    if (!d.lod) for (const road of d.roads) if (!road.bridge && (road.rank > 1 || forFeet(road))) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       lanes.add(laneSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + road.walk);
       laneSegs.push({ road, i });
     }
@@ -215,8 +215,8 @@ export class World {
     let up = 0;
     for (const t of this.around(x, z, 12)) for (const id of t.lanes.get(x, z)) {
       const { road, i } = t.laneSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p[i] + dx * k - x, p[i + 2] + dz * k - z);
-      if (d < road.half) return RISE.road;
-      if (d < road.half + road.walk) up = RISE.walk;
+      if (road.rank && d < road.half) return RISE.road;
+      if (d < road.half + road.walk) up = Math.max(up, road.rank ? RISE.walk : RISE.foot);
     }
     return up;
   }

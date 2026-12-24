@@ -27,6 +27,16 @@ export function lamp(): THREE.BufferGeometry {
   const g = 0x4a5450;
   return join([dye(rod(0.1, 0.06, 7.2), g), dye(rod(0.17, 0.13, 0.7), g), dye(bar([0, 7.1, 0], [0, 7.6, -1.9], 0.045), g), dye(box(0.24, 0.09, 0.62, 0, 7.58, -2.1), 0x3c4442), dye(box(0.17, 0.03, 0.46, 0, 7.52, -2.1), 0xfff0cf)]);
 }
+/** A lantern on the wall of a lane: a case of glass with a hat, on a curved arm. It reaches out to the front, and its foot is at the middle of the plate on the wall. */
+export function lantern(): THREE.BufferGeometry {
+  const g = 0x1f2422, parts = [dye(box(0.09, 0.5, 0.03, 0, 0, -0.015), g)], arm: [number, number, number][] = [[0, -0.18, -0.03], [0, 0.02, -0.28], [0, 0.2, -0.48], [0, 0.28, -0.66], [0, 0.24, -0.78]];
+  for (let i = 1; i < arm.length; i++) parts.push(dye(bar(arm[i - 1], arm[i], 0.016, 0.016, 6), g));
+  parts.push(dye(bar([0, 0.19, -0.03], [0, 0.2, -0.48], 0.012, 0.012, 6), g));
+  const z = -0.78, four = (r0: number, r1: number, h: number, y: number, c: number) => parts.push(dye(new THREE.CylinderGeometry(r1, r0, h, 4).rotateY(Math.PI / 4).translate(0, y + h / 2, z), c));
+  four(0.03, 0.03, 0.05, 0.19, g); four(0.21, 0.05, 0.12, 0.07, g); four(0.115, 0.185, 0.34, -0.27, 0xffe2b0); four(0.1, 0.13, 0.03, -0.3, g); four(0.02, 0.05, 0.05, -0.35, g);
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) parts.push(dye(bar([a * 0.083, -0.27, z + b * 0.083], [a * 0.133, 0.07, z + b * 0.133], 0.009, 0.009, 4), g));
+  return join(parts);
+}
 /** One case with three lights: where its middle is, how large, and whether they lie side by side. */
 interface Head { x: number; y: number; z: number; size: number; flat: boolean }
 /** The traffic lights of a country. They look to the front, and the arm reaches over the road: to the left of whoever comes, or to the right where people drive on the left. */

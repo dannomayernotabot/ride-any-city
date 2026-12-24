@@ -1,12 +1,13 @@
-import { localOf, type Local, waresOf } from '../shared/locals';
+import { localOf, type Local, WARES, waresOf } from '../shared/locals';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
-import { BUSY, RISE, WET, type Hang, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { BUSY, forFeet, RISE, WET, type Hang, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
+import { type Door, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
@@ -191,11 +192,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const wall = new Surf(true);
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
-  const names = new Names(streets), { shops, hangs } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [] };
+  const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
+  if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
   if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed, photo); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
   if (bridges.length) clearBelow(spans.over, props, x0, z0);
   for (let i = 0; i < spans.posts.length; i += 4) props.posts.push(spans.posts[i] + x0, spans.posts[i + 1] + z0, spans.posts[i + 2], spans.posts[i + 3]);
@@ -342,16 +344,16 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
   }
   // The map does not know every shop. Where it knows some along a street there are more of them, but none in a quiet street around the corner.
   const known = new Map<number, number>(), E = 24, many = new Map<House, number>(), all = pois.filter((p) => p.shop), few = all.length < 60;
-  const beside = new Map<number, [Line, number, number, number][]>();
-  for (const l of lines) if (l.rank > 1 && l.rank < 7) for (let s = 0; s <= l.len; s += 6) { const q = spot(l, s), key = Math.floor(q.x / E) * 4096 + Math.floor(q.z / E), c = beside.get(key); if (c) c.push([l, s, q.x, q.z]); else beside.set(key, [[l, s, q.x, q.z]]); }
-  const no = new Map(lines.map((l, i) => [l, i * 4096])), part = (l: Line, s: number) => no.get(l)! + Math.floor(s / 30);
+  const beside = new Map<number, [Line, number, number, number][]>(), open = lines.filter((l) => l.rank < 7 && (l.rank > 1 || forFeet(l)));
+  for (const l of open) for (let s = 0; s <= l.len; s += 6) { const q = spot(l, s), key = Math.floor(q.x / E) * 4096 + Math.floor(q.z / E), c = beside.get(key); if (c) c.push([l, s, q.x, q.z]); else beside.set(key, [[l, s, q.x, q.z]]); }
+  const no = new Map(open.map((l, i) => [l, i * 4096])), part = (l: Line, s: number) => no.get(l)! + Math.floor(s / 30);
   for (const p of all) {
     let best = 34, on = -1;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [l, s, x, z] of beside.get((Math.floor(p.x / E) + i) * 4096 + Math.floor(p.z / E) + j) ?? []) { const d = Math.hypot(x - p.x, z - p.z) - l.half; if (d < best) { best = d; on = part(l, s); } }
     if (on >= 0) known.set(on, (known.get(on) ?? 0) + 1);
   }
-  for (const l of lines) if (l.rank > 1 && l.rank < 7) for (let s = 3; s < l.len; s += 6) {
-    const k = part(l, s), n = few ? (l.rank > 3 ? 3 : l.rank === 3 ? 2 : 0.5) : [-1, 0, 1].reduce((a, i) => a + (known.get(k + i) ?? 0), 0);
+  for (const l of open) for (let s = 3; s < l.len; s += 6) {
+    const k = part(l, s), n = few ? (l.rank > 3 ? 3 : l.rank === 3 || !l.rank ? 2 : 0.5) : [-1, 0, 1].reduce((a, i) => a + (known.get(k + i) ?? 0), 0);
     if (n) for (const side of [-1, 1]) for (const e of [1.5, 5]) { const q = spot(l, s, side * (l.half + l.walk + e)); for (const b of at(q.x, q.z, 0)) if (n > (many.get(b) ?? 0)) many.set(b, n); }
   }
   for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'public' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.42 : 0.25) * smooth(0.6, 4.5, many.get(b) ?? 0)))) b.shop = true;
@@ -387,8 +389,8 @@ export function furnishShop(w: Wall, wall: Surf, at: number, wares: number) {
   for (let k = 0; k < 4; k++) a[w.at + k * 4 + 2] += wares * 5 ** unit;
 }
 /** Real shops, on the nearest wall that faces a street. */
-function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean): { shops: Shop[]; hangs: Hang[] } {
-  const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [], inside = new Map<Wall, Poi[]>();
+function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean): { shops: Shop[]; hangs: Hang[]; doors: Door[] } {
+  const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [], doors: Door[] = [], inside = new Map<Wall, Poi[]>();
   for (const w of walls) if (w.street && w.h > 2.6) {
     const x1 = Math.floor(Math.max(w.ax, w.bx) / C), z1 = Math.floor(Math.max(w.az, w.bz) / C);
     for (let i = Math.floor(Math.min(w.ax, w.bx) / C); i <= x1; i++) for (let j = Math.floor(Math.min(w.az, w.bz) / C); j <= z1; j++) {
@@ -398,7 +400,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
   }
   // A side wall on an alley or a car park is often nearer than the front, but signs hang where the street is.
   const E = 8, busy = new Set<number>(), fronts = new Map<Wall, boolean>();
-  for (const l of lines) if (l.rank > 1 && l.rank < RAIL) for (let s = 0; s < l.len; s += 4) { const q = spot(l, s); busy.add(Math.floor(q.x / E) * 4096 + Math.floor(q.z / E)); }
+  for (const l of lines) if (l.rank < RAIL && (l.rank > 1 || forFeet(l))) for (let s = 0; s < l.len; s += 4) { const q = spot(l, s); busy.add(Math.floor(q.x / E) * 4096 + Math.floor(q.z / E)); }
   const front = (w: Wall): boolean => {
     let f = fronts.get(w);
     if (f === undefined) { f = false; for (let d = 3; d < 30 && !f; d += 3) f = busy.has(Math.floor(((w.ax + w.bx) / 2 + w.nx * d) / E) * 4096 + Math.floor(((w.az + w.bz) / 2 + w.nz * d) / E)); fronts.set(w, f); }
@@ -423,6 +425,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
     if (!best) continue;
     best.used.push(at);
     furnishShop(best, wall, at, p.wares);
+    doors.push({ w: best, at, wide: width, table: p.wares === WARES.table && !stage });
     const x = best.ax + ((best.bx - best.ax) * at) / best.len, z = best.az + ((best.bz - best.az) * at) / best.len;
     if (stage && best.h > 5) {
       // A canopy with rows of bulbs over the doors, the name on its front, and an upright sign above it.
@@ -437,7 +440,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
     const cloth = best.cloths.find(([a, b]) => at + width / 2 > a && at - width / 2 < b), y = cloth && cloth[2] + 0.8 < best.y + best.h ? cloth[2] + 0.42 : best.board || best.y + Math.min(3.35, best.h - 0.7);
     out.push({ x: x + best.nx * 0.12 + x0, y, z: z + best.nz * 0.12 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
   }
-  return { shops: out, hangs: [...hangMore(inside, walls, wall, region, mask, bustle, under, front, pois, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, pois, x0, z0)] };
+  return { shops: out, doors, hangs: [...hangMore(inside, walls, wall, region, mask, bustle, under, front, pois, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, pois, x0, z0)] };
 }
 
 /** The little map in the corner of the screen. */
