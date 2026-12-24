@@ -43,10 +43,12 @@ export function shores(d: HorizonData, paint: THREE.Texture, hole: { value: THRE
         if (vAt.x > uHole.x && vAt.y > uHole.y && vAt.x < uHole.z && vAt.y < uHole.w) discard;
         vec3 p = sampledDiffuseColor.rgb; if (p.b - p.r > .02) discard;
         float green = smoothstep(.0, .05, p.g - p.r), stand = vnoise(vec2(vAlong.x * .006, vAlong.z)) * .55 + vnoise(vec2(vAlong.x * .021, vAlong.z + 3.)) * .45, px = fwidth(vAlong.x);
-        float full = mix(20., 36., green) * (.45 + .75 * stand) * step(mix(.42, .16, green), stand), row = mix(cones(vAlong.x, 9., vAlong.z), cones(vAlong.x + 4., 14., vAlong.z + 5.), .4), tree = full * mix(row, .62, smoothstep(4., 14., px));
+        float full = mix(20., 36., green) * (.45 + .75 * stand) * smoothstep(-.09, .09, stand - mix(.42, .16, green)), row = mix(cones(vAlong.x, 9., vAlong.z), cones(vAlong.x + 4., 14., vAlong.z + 5.), .4), tree = full * mix(row, .62, smoothstep(4., 14., px));
         vec2 lot = vec2(floor(vAlong.x / 24.), vAlong.z); float r = h21(lot), mid_ = abs(fract(vAlong.x / 24.) - .5) * 24., house = step(r, mix(.4, .07, green)) * (4.5 + 5. * fract(r * 31.) - max(0., mid_ - 3.) * .7) * step(mid_, 6.5) * (1. - smoothstep(10., 22., px));
         bool isHouse = vAlong.y < house && fract(r * 53.) > vAlong.y / max(tree, 1.) * .8; if (vAlong.y > max(tree, house)) discard;
-        diffuseColor.rgb = isHouse ? mix(vec3(.42, .4, .37), vec3(.2, .13, .1), step(.7, fract(r * 91.))) * (vAlong.y > house * .62 ? .45 : 1.) : mix(vec3(.022, .038, .024), vec3(.05, .062, .028), fract(stand * 7.) * .6) * (.55 + .6 * vAlong.y / 36.);`)
+        diffuseColor.rgb = isHouse ? mix(vec3(.42, .4, .37), vec3(.2, .13, .1), step(.7, fract(r * 91.))) * (vAlong.y > house * .62 ? .45 : 1.) : mix(vec3(.022, .038, .024), vec3(.05, .062, .028), fract(stand * 7.) * .6) * (.55 + .6 * vAlong.y / 36.);
+        // From afar one sees as much of the ground between the trees as of the trees.
+        if (!isHouse) diffuseColor.rgb = mix(diffuseColor.rgb, p * .5, .15 + .45 * smoothstep(3., 16., px));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (isHouse || (h21(lot + 9.) > .93 && vAlong.y < 7.)) && mid_ < 2.5 && vAlong.y > 1.5 && vAlong.y < 4.5 ? vec3(1., .62, .3) * uNight * 1.4 : vec3(0.);');
   };
   const mesh = new THREE.Mesh(g, m);

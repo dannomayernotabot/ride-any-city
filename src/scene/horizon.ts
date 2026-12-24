@@ -14,6 +14,7 @@ export class Horizon {
   private curtain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private was = '';
 
   private far: THREE.Object3D; private ranges: Ranges | null = null; private gone = false;
+  /** 1 where trees stand on the far shores, so that the ground between them lies in their shade. */ private woods = { value: 0 };
 
   constructor(private d: HorizonData, region: Region, origin: Origin) {
     const drop = (x: number, z: number) => (x * x + z * z) / (2 * 7.4e6);
@@ -44,7 +45,7 @@ export class Horizon {
       g.computeVertexNormals();
       const m = new THREE.MeshStandardMaterial({ vertexColors: !!colour, map: map ?? null, envMapIntensity: 0 });
       m.onBeforeCompile = (q) => {
-        Object.assign(q.uniforms, water, { uHole: hole, uTime: world.time });
+        Object.assign(q.uniforms, water, { uHole: hole, uTime: world.time, uWoods: this.woods });
         q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
         q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt; uniform vec4 uHole;')
           .replace('#include <map_fragment>', `#include <map_fragment>
@@ -59,6 +60,7 @@ export class Horizon {
             wet *= 1. - crag;
             vec2 px = fwidth(vAt); float fine = (1. - smoothstep(14., 60., max(px.x, px.y))) * (1. - crag), one = h21(floor(vAt / vec2(19., 23.))), tree = h21(floor(vAt / 13. + 7.));
             outgoingLight *= 1. + fine * (one - .5) * mix(.35, .9, town); outgoingLight = mix(outgoingLight, vec3(.05, .075, .035) * (fogColor.r + fogColor.g + fogColor.b) * .5, fine * step(.7, tree) * mix(.75, .55, town));
+            outgoingLight *= 1. - uWoods * mix(.62, .36, town) * (.75 + .5 * vnoise(vAt * .006));
             if (wet > 0.) {
               vec3 l = vec3(0., 1., 0.), sun = vec3(0.), under = totalDiffuse / max(diffuseColor.rgb, vec3(1e-3)) * sampledDiffuseColor.rgb * .55;
               #if NUM_DIR_LIGHTS > 0
@@ -68,7 +70,7 @@ export class Horizon {
             }
           #endif
           #include <opaque_fragment>`)
-          .replace('varying vec2 vAt;', `varying vec2 vAt; varying vec3 vWhere; uniform float uTime;\n${NOISE}`).replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}`);
+          .replace('varying vec2 vAt;', `varying vec2 vAt; varying vec3 vWhere; uniform float uTime, uWoods;\n${NOISE}`).replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}`);
         q.vertexShader = q.vertexShader.replace('varying vec2 vAt;', 'varying vec2 vAt; varying vec3 vWhere;').replace('vAt = position.xz;', 'vAt = position.xz; vWhere = (modelMatrix * vec4(position, 1.)).xyz;');
       };
       const mesh = new THREE.Mesh(g, m);
@@ -98,7 +100,7 @@ export class Horizon {
     const r = await rangesFor(o);
     if (!r) return;
     if (this.gone) { r.close(); return; }
-    this.ranges = r; this.far.visible = false; this.group.add(r.mesh, shores(this.d, paint, this.hole));
+    this.ranges = r; this.far.visible = false; this.woods.value = 1; this.group.add(r.mesh, shores(this.d, paint, this.hole));
   }
   /** Leaves out the part where the real city stands, and hangs a strip of land around the opening. */
   cut(r: [number, number, number, number] | null) {

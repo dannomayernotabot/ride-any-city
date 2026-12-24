@@ -53,9 +53,10 @@ export class Ranges {
           float kind = f.b, far_ = ${d.from.toFixed(1)} * exp(f.a * ${Math.log(d.to / d.from).toFixed(5)}), up = ${d.eye.toFixed(1)} + far_ * tan((${d.low.toFixed(4)} + vAt.y * ${(h * d.step).toFixed(4)}) * .0174533) + far_ * far_ / 14.8e6;
           diffuseColor.rgb = kind < .5 ? mix(vec3(.018, .03, .022), vec3(.13, .12, .115), kind * 2.) : mix(vec3(.13, .12, .115), vec3(.8, .84, .9), smoothstep(.5, .85, kind));`)
         .replace('#include <normal_fragment_maps>', 'vec2 lie = (f.rg * 255. - 128.) / 127.; normal = normalize((viewMatrix * vec4(lie.x, sqrt(max(.02, 1. - dot(lie, lie))), lie.y, 0.)).xyz);')
+        // In a town the air is made thicker than it is, to give depth to a street. Over a hundred kilometres that would leave nothing to see, so only part of it counts here.
         // The haze lies in the valleys. Looking up at a high mountain one soon leaves it behind, so the snow stands clear above a foot that is almost gone.
         .replace('#include <fog_fragment>', /* glsl */ `
-          float thick = max(up, 60.) / 1300., veil = 1. - exp(-far_ * fogDensity * 1.15 * (1. - exp(-thick)) / thick); vec3 way = normalize(vWay);
+          float thick = max(up, 60.) / 1300., veil = 1. - exp(-far_ * pow(fogDensity * 62000., .55) / 54000. * (1. - exp(-thick)) / thick); vec3 way = normalize(vWay);
           float glow = pow(max(dot(way, uSun), 0.), 5.); vec3 air = mix(mix(fogColor, uTop, .42) * vec3(.82, .93, 1.06), fogColor, veil * veil) + uSunColour * glow * .12 * (1. - uNight);
           gl_FragColor.rgb = mix(gl_FragColor.rgb, air, veil);`);
     };

@@ -114,24 +114,30 @@ vec3 skyFrom(vec3 r, float rough) {
     return fogColor;
   #endif
 }
+/** The distance of whatever stands at a point of the last picture. Never blended: between a tree and the water behind it there is nothing. */
+float pastAt(vec2 u) { ivec2 s = textureSize(uPast, 0); return texelFetch(uPast, min(ivec2(u * vec2(s)), s - 1), 0).a; }
 /** What comes to a point of the water out of a direction. sg: how much the small waves spread it, which draws every reflection out up and down. */
 vec3 mirrorAt(vec3 at, vec3 r, float sg, float away_) {
   vec3 c = skyFrom(r, clamp(sg * 1.5, .06, .4)), sum = vec3(0.); float all = 0.;
   if (uSteps == 0) return c;
   // Things close by: go along the ray until it passes behind something in the picture.
   float t = max(.6, away_ * .025), step_ = 1.55, hit = 0.; vec3 found = vec3(0.);
-  if (away_ < 5000.) for (int i = 0; i < 16; i++) {
+  // Farther out the picture is too coarse for that, and there the next step finds the same things.
+  float close_ = 1. - smoothstep(140., 260., away_);
+  if (close_ > 0.) for (int i = 0; i < 16; i++) {
     if (i >= uSteps) break;
     vec4 q = uPastM * vec4(at + r * t, 1.); vec2 u = q.xy / q.w * .5 + .5; if (q.w < .1 || u.x < 0. || u.x > 1. || u.y > 1.) break;
-    vec4 o = textureLod(uPast, u, 0.); float behind = q.w - o.a;
-    if (behind > 0. && behind < t * .6 + 1.5 && o.a > 2.5) { found = o.rgb; hit = smoothstep(0., .06, min(min(u.x, 1. - u.x), 1. - u.y)); break; }
+    float o = pastAt(u), behind = q.w - o;
+    // Whatever stands no higher than the water is the water itself, just behind the wave.
+    float tall = cameraPosition.y + (at.y + r.y * t - cameraPosition.y) * o / q.w - at.y;
+    if (behind > 0. && behind < t * .6 + 1.5 && o > 2.5 && tall > .15 + o * .01) { found = textureLod(uPast, u, 0.).rgb; hit = close_ * smoothstep(0., .06, min(min(u.x, 1. - u.x), 1. - u.y)); break; }
     t *= step_;
   }
   // Things far away: they stand in the picture where the ray points to.
   if (hit < 1.) for (int i = 0; i < 4; i++) {
-    vec4 q = uPastM * vec4(normalize(r + vec3(0., sg * (float(i) * .8 - .7), 0.)), 0.); if (q.w <= 0.) continue;
+    vec3 d = r + vec3(0., sg * (float(i) * .8 - .7), 0.); d.y = max(d.y, .004 + .004 * float(i)); vec4 q = uPastM * vec4(normalize(d), 0.); if (q.w <= 0.) continue;
     vec2 u = q.xy / q.w * .5 + .5; float ok = smoothstep(0., .08, min(u.x, 1. - u.x)) * smoothstep(0., .05, 1. - u.y) * step(0., u.y); if (ok <= 0.) continue;
-    vec4 o = textureLod(uPast, u, 0.); ok *= step(max(away_ * 1.02, 2.5), o.a); sum += min(o.rgb, vec3(2.2)) * ok; all += ok;
+    ok *= step(max(away_ * 1.02, 2.5), pastAt(u)); sum += min(textureLod(uPast, u, 0.).rgb, vec3(2.2)) * ok; all += ok;
   }
   c = mix(c, sum / max(all, .001), all / 4.);
   return mix(c, found, hit);
@@ -173,7 +179,7 @@ export function waterMaterial() {
       if (vGrid.y < 50.) { // where it runs up against the shore and drains off again
         float d = vGrid.y, turn = uTime * .55 + vnoise(vec2(vGrid.x * .06, 3.)) * 9., reach = .5 + .75 * (.5 + .5 * sin(turn)) + .8 * vnoise(vec2(vGrid.x * .35, uTime * .12)), lace = vnoise(vAt.xz * 3.1 + s.xy * 4.) * .6 + vnoise(vAt.xz * 9.7 - uTime * .1) * .4;
         float foam = smoothstep(reach + .25, reach - .3, d) * smoothstep(.36, .66, lace + .3 * smoothstep(.5, 0., d)) + .55 * smoothstep(.62, .8, lace) * smoothstep(reach * 2.8, reach, d);
-        outgoingLight = mix(outgoingLight, white * .62, clamp(foam, 0., .9) * (1. - smoothstep(90., 260., away_)));
+        outgoingLight = mix(outgoingLight, white * .62, clamp(foam, 0., .9) * (1. - smoothstep(45., 160., away_)));
       } }
     #include <opaque_fragment>`), water);
 }
