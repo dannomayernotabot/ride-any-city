@@ -258,6 +258,15 @@ export class Post {
     await done;
   }
 
+  /** A landmark first shows which parts move after it has been placed. Prepare their shaders
+   * then, so that turning towards it later does not interrupt the ride. */
+  moving(group: THREE.Group, scene: THREE.Scene, camera: THREE.Camera) {
+    const r = this.renderer, was = r.getRenderTarget();
+    r.setRenderTarget(this.full);
+    r.compile(group, camera, scene);
+    r.setRenderTarget(was);
+  }
+
   /** Films the same moment over and over, until the picture has settled. For photographs. */
   settle(s: Shot, n = 40) { this.fresh = true; for (let i = 0; i < n; i++) this.draw({ ...s, dt: 0.1 }); }
 

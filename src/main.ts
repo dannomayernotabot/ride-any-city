@@ -221,7 +221,13 @@ async function load(place: Place) {
     post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');
     soon(0, () => sound.build());
-    if (!rider.outside) setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera, rider.rig); }, 40);
+    // Build the handlebars while waiting for the first streets. Even an idle callback can
+    // hold the next picture up for a tenth of a second once the bicycle is moving.
+    setTimeout(() => {
+      if (turn !== turnOfCity || (mode !== 'loading' && rider.outside)) return;
+      rider.equip();
+      if (!rider.outside) post.prepare(far, farCamera, near, camera, rider.rig);
+    }, 40);
     const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
     // In a town the ride begins in its middle, wherever the map has put its name.
     let to = { x: 0, z: 0 };
@@ -293,7 +299,7 @@ async function load(place: Place) {
     ui.status('The map could not be loaded. Check your connection.', 0, true);
   }
 }
-function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(4500, strap); soon(8000, () => rider.equip()); }
+function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(4500, strap); }
 /** Does something a while later, when there is a moment for it. */
 function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(() => f(), { timeout: 1500 }); else f(); }, ms); } // Safari does not know it
 /** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
@@ -539,7 +545,7 @@ function step(dt: number, real: number) {
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
     for (const e of c.extras) e.update(dt, rider);
-    c.marks.update(time, shared.night.value, c.world, rider);
+    if (c.marks.update(time, shared.night.value, c.world, rider)) post.moving(c.marks.group, near, camera);
     // An indoor stop can put the chase camera through a wall. Borrow the saddle view
     // for the visit, and leave the player's saved choice alone.
     if (c.marks.indoors && bound?.exact && rider.outside) { restoreView = true; seat(false, false); ui.view(false); }

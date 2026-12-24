@@ -94,16 +94,17 @@ export class Body {
   private parts = new Map<THREE.Mesh, Part>(); private owner = new Map<THREE.Material, THREE.Mesh>(); private plain = new Map<THREE.Material, [THREE.Material['onBeforeCompile'], () => string]>();
   private bones = new Map<THREE.Skeleton, THREE.DataTexture>();
   constructor(private what = 2) {}
-  /** Call it once a frame, before anything is drawn. */
+  /** True when a part has started moving and needs a new shader. */
   update(root: THREE.Object3D) {
     const done = new Set<THREE.Skeleton>();
+    let changed = false;
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || o.material.transparent) return; // behind glass and soft shadows the street goes on
       const skin = o instanceof THREE.SkinnedMesh ? o : null;
       let p = this.parts.get(o);
       if (!p) this.parts.set(o, (p = { was: o.matrixWorld.clone(), shift: new THREE.Matrix4(), model: new THREE.Matrix4(), bind: (skin?.bindMatrixInverse ?? o.matrixWorld).clone(), bindWas: new THREE.Matrix4(), bones: { value: null } }));
       if (this.what < 2 && !this.owner.has(o.material) && p.was.equals(o.matrixWorld)) return; // most of a landmark never moves
-      if (this.owner.get(o.material) !== o) this.take(o, p);
+      if (this.owner.get(o.material) !== o) { this.take(o, p); changed = true; }
       p.model.copy(p.was);
       const a = o.matrixWorld.elements, b = p.was.elements, s = p.shift.elements;
       for (let i = 0; i < 16; i++) { s[i] = a[i] - b[i]; b[i] = a[i]; }
@@ -113,6 +114,7 @@ export class Body {
       if (!done.has(skin.skeleton)) { done.add(skin.skeleton); this.keep(skin.skeleton); }
       p.bones.value = this.bones.get(skin.skeleton) ?? null;
     });
+    return changed;
   }
   private keep(s: THREE.Skeleton) {
     if (!s.boneTexture || !s.boneMatrices) return;

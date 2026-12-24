@@ -122,7 +122,7 @@ export class Landmarks {
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
     const land = (x: number, z: number) => world.tile(x, z) ? world.bed(x, z) : null;
     this.indoors = false;
-    let built = false, busy = false;
+    let built = false, busy = false, changed = false;
     for (const m of this.all) {
       // What a jetpack has to know is found out ahead, one small step with each picture: where each model stands, and the roofs of those nearby.
       if (!busy && this.solid(m)) {
@@ -141,10 +141,11 @@ export class Landmarks {
         if (!first) { m.reach = undefined; m.tops = undefined; m.work = undefined; }
         this.finish?.(m.o!);
       }
-      if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); this.body.update(m.o!); }
+      if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); if (this.body.update(m.o!)) changed = true; }
       if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world, this.sound)) this.indoors = true;
     }
     this.version = world.version;
+    return changed;
   }
   /** Whether one can stand on it. */
   private solid(m: Landmarks['all'][number]) { return m.o && m.placed && !(m.mark.visit && !m.mark.body); }
