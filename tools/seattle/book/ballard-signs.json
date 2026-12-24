@@ -1,0 +1,425 @@
+[
+  {
+    "at": [47.668857, -122.384104],
+    "name": "Majestic Bay Theatres",
+    "address": "2044 Northwest Market Street",
+    "signs": [
+      { "text": "MAJESTIC", "shape": "blade", "board": "#1c2636", "ink": "#49a6f0", "light": "neon", "street": "Northwest Market Street" },
+      { "text": "BAY", "shape": "marquee", "board": "#f5f0df", "ink": "#242329", "light": "lit", "street": "Northwest Market Street" },
+      { "text": "BAY", "shape": "letters", "ink": "#ff4940", "light": "neon", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.weinsteinau.com/projects/majestic-bay-theaters",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668522, -122.385097],
+    "name": "Sonic Boom Records",
+    "address": "2209 Northwest Market Street",
+    "signs": [
+      { "text": "SONIC BOOM RECORDS", "shape": "blade", "board": "#201c1a", "ink": "#ffc131", "light": "neon", "street": "Northwest Market Street" },
+      { "shape": "figure", "thing": "rocket", "ink": "#ed463a", "light": "neon", "street": "Northwest Market Street" },
+      { "text": "SONIC BOOM RECORDS & CDS", "shape": "awning", "board": "#a42a25", "ink": "#fff4de", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5567-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.666125, -122.383093],
+    "name": "Hattie's Hat",
+    "address": "5231 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "HATTIE'S HAT restaurant PARKING IN REAR", "shape": "blade", "board": "#b5201d", "ink": "#fff3dd", "street": "Ballard Avenue Northwest" },
+      { "text": "COCKTAILS", "shape": "band", "board": "#202122", "ink": "#82e5de", "light": "neon", "street": "Ballard Avenue Northwest" },
+      { "text": "AUNT HARRIET'S ROOM", "shape": "band", "board": "#317b72", "ink": "#f6f2e5", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5262-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668276, -122.386084],
+    "name": "The Sunset Tavern",
+    "address": "5433 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "SUNSET Betty's Room Live Music TAVERN", "shape": "figure", "thing": "house with a peaked roof", "board": "#fff1a0", "ink": "#193c2b", "light": "lit", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/sunset_tavern_1-scaled-2-1200x806.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.668509, -122.379341],
+    "name": "Egan's Ballard Jam House",
+    "address": "1707 Northwest Market Street",
+    "signs": [
+      { "text": "EGAN'S Ballard Jam House", "shape": "marquee", "board": "#332a28", "ink": "#ff4145", "light": "neon", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5927-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.666412, -122.382768],
+    "name": "Olympic Athletic Club",
+    "address": "5232 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "OLYMPIC ATHLETIC CLUB", "shape": "blade", "board": "#1e1b19", "ink": "#e5b55c", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5290-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.664607, -122.380863],
+    "name": "Bad Albert's Tap & Grill",
+    "address": "5100 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "Bad ALBERT'S TAP & GRILL", "shape": "blade", "board": "#eeeae2", "ink": "#231d1c", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5278-scaled-1-1-1200x1200.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.665527, -122.381920],
+    "name": "The Lock & Keel",
+    "address": "5144 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "LOCK & KEEL", "shape": "figure", "thing": "sailboat hull with keel", "board": "#362e26", "ink": "#cfad83", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/VB_1409-scaled-1-1-1200x765.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.665519, -122.382580],
+    "name": "Ballard Pizza Company",
+    "address": "5205 Ballard Avenue Northwest",
+    "signs": [
+      { "shape": "figure", "thing": "pizza cutter", "street": "Ballard Avenue Northwest" },
+      { "text": "BALLARD PIZZA COMPANY", "shape": "painted", "ink": "#ede6d9", "light": "spots", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://cdn.sanity.io/images/t34vvqit/production/5f4e44ddd80dccc29a07d18aa94ebd302f232610-960x637.jpg?auto=format&fit=clip&q=75&w=1200",
+    "sure": 0.95
+  },
+  {
+    "at": [47.666226, -122.382555],
+    "name": "Hotel Ballard",
+    "address": "5216 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "Hotel Ballard", "shape": "marquee", "board": "#252633", "ink": "#e4be73", "light": "spots", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5289-scaled-1-1-1200x1200.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.665849, -122.382318],
+    "name": "MacLeod's",
+    "address": "5200 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "MACLEOD'S", "shape": "painted", "ink": "#d4aa62", "street": "Ballard Avenue Northwest" },
+      { "text": "MACLEOD'S SCOTTISH PUB", "shape": "hanging", "board": "#201f1e", "ink": "#e0bb79", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5285-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.668359, -122.386176],
+    "name": "Ballard Smoke Shop",
+    "address": "5439 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "Ballard SMOKE SHOP RESTAURANT LOUNGE", "shape": "hanging", "board": "#243b49", "ink": "#c7d3ce", "street": "Ballard Avenue Northwest" },
+      { "text": "BALLARD SMOKE SHOP", "shape": "letters", "ink": "#699fae", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/ballardsmokeshop.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.668855, -122.383953],
+    "name": "Lil Woody's",
+    "address": "2040 Northwest Market Street",
+    "signs": [
+      { "text": "Lil Woody's", "shape": "letters", "ink": "#ff5a42", "light": "neon", "street": "Northwest Market Street" },
+      { "text": "LIL WOODY'S BALLARD", "shape": "window", "ink": "#fff3e2", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5887-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.668852, -122.385549],
+    "name": "Secret Garden Books",
+    "address": "2214 Northwest Market Street",
+    "signs": [
+      { "text": "B", "shape": "hanging", "board": "#f2ede1", "ink": "#211f21", "street": "Northwest Market Street" },
+      { "text": "O", "shape": "hanging", "board": "#f2ede1", "ink": "#211f21", "street": "Northwest Market Street" },
+      { "text": "O", "shape": "hanging", "board": "#f2ede1", "ink": "#211f21", "street": "Northwest Market Street" },
+      { "text": "K", "shape": "hanging", "board": "#f2ede1", "ink": "#211f21", "street": "Northwest Market Street" },
+      { "text": "S", "shape": "hanging", "board": "#f2ede1", "ink": "#211f21", "street": "Northwest Market Street" },
+      { "text": "Secret Garden BOOKS", "shape": "window", "ink": "#f7f4e8", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5577-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668115, -122.384125],
+    "name": "Ballard Consignment",
+    "address": "5459 Leary Avenue Northwest",
+    "signs": [
+      { "text": "BALLARD CONSIGNMENT", "shape": "letters", "board": "#252122", "ink": "#f0eeea", "light": "spots", "street": "Leary Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5564-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.664987, -122.380470],
+    "name": "Mox Boarding House",
+    "address": "5105 Leary Avenue Northwest",
+    "signs": [
+      { "text": "MOX", "shape": "hanging", "board": "#48312d", "ink": "#f8eace", "street": "Leary Avenue Northwest" }
+    ],
+    "source": "https://www.moxboardinghouse.com/cdn/shop/files/mox-seattle-private-events-patio.webp?v=1752260091&width=3840",
+    "sure": 0.95
+  },
+  {
+    "at": [47.666586, -122.381790],
+    "name": "El Moose",
+    "address": "5242 Leary Avenue Northwest",
+    "signs": [
+      { "text": "El MOOSE", "shape": "awning", "board": "#475461", "ink": "#f1f0ed", "street": "Leary Avenue Northwest" }
+    ],
+    "source": "https://static.spotapps.co/website_images/ab_websites/78478_website_v1/video_poster.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.664458, -122.381124],
+    "name": "C. C. Filson Company",
+    "address": "5101 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "FILSON", "shape": "hanging", "board": "#1d1c19", "ink": "#f4efe5", "street": "Ballard Avenue Northwest" },
+      { "text": "C.C. FILSON CO.", "shape": "band", "board": "#3b3e35", "ink": "#f0ebd9", "light": "spots", "street": "Northwest Dock Place" },
+      { "text": "SINCE 1897", "shape": "band", "board": "#535446", "ink": "#ece4d3", "street": "Northwest Dock Place" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5277-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.668528, -122.386417],
+    "name": "India Bistro",
+    "address": "2301 Northwest Market Street",
+    "signs": [
+      { "text": "india BISTRO", "shape": "awning", "board": "#177893", "ink": "#fff6e6", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5942-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668850, -122.385863],
+    "name": "Ballard Stop",
+    "address": "2220 Northwest Market Street",
+    "signs": [
+      { "text": "KRESS", "shape": "letters", "ink": "#a64839", "street": "Northwest Market Street" },
+      { "text": "BALLARD STOP", "shape": "marquee", "board": "#f4f1e7", "ink": "#34435a", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.djc.com/stories/images/20230726/Kress%20pic%202023%20via%20WCCR_big.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.665709, -122.382803],
+    "name": "Tractor Tavern",
+    "address": "5213 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "est. 1994 tractor", "shape": "awning", "board": "#e2cda6", "ink": "#1f1e1c", "street": "Ballard Avenue Northwest" },
+      { "text": "tractor", "shape": "window", "ink": "#f2e4c6", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5269-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.665465, -122.381880],
+    "name": "Conor Byrne Pub",
+    "address": "5140 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "conor byrne", "shape": "hanging", "board": "#2c2820", "ink": "#cf9a50", "street": "Ballard Avenue Northwest" },
+      { "text": "conor byrne", "shape": "window", "ink": "#d9ae62", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://seattlerefined.com/resources/media/abc6bc8d-f775-4940-879e-c476b3a559e5-large16x9_CBPics3.193462.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.666111, -122.382623],
+    "name": "Stoneburner",
+    "address": "5214 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "STONEBURNER", "shape": "hanging", "board": "#d59144", "ink": "#281e18", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/601dcba8beed354b4e2e3dfd/1720117201348-CISNBPMQDZKCXOB3FNRA/image-asset.jpeg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.666020, -122.382973],
+    "name": "King's Hardware",
+    "address": "5225 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "King's HARDWARE", "shape": "window", "ink": "#f7efe3", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5264-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.666630, -122.383050],
+    "name": "Ballard Inn",
+    "address": "5300 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "BALLARD INN", "shape": "hanging", "board": "#38231f", "ink": "#f1d19a", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://lirp.cdn-website.com/bb75168c/dms3rep/multi/opt/B.Inn%2Boutside%2Bshot-a-1920w.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.666768, -122.383379],
+    "name": "Shiku Sushi",
+    "address": "5310 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "SHIKU", "shape": "round", "board": "#d03d22", "ink": "#1f1713", "light": "spots", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/shikusushi-1-1-1200x931.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.666669, -122.383767],
+    "name": "The Other Coast Cafe",
+    "address": "5315 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "THE OTHER COAST CAFE", "shape": "hanging", "board": "#312822", "ink": "#f3ecdf", "street": "Ballard Avenue Northwest" },
+      { "text": "Sandwiches", "shape": "window", "ink": "#f3ecdf", "street": "Ballard Avenue Northwest" },
+      { "text": "Beer & Soda", "shape": "window", "ink": "#f3ecdf", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5255-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.667374, -122.384123],
+    "name": "Sweet Mickey's",
+    "address": "5338 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "SWEET Mickey's CANDY SHOPPE", "shape": "hanging", "board": "#f3f1e7", "ink": "#292322", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5304-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.667250, -122.384457],
+    "name": "San Fermo",
+    "address": "5341 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "San Fermo", "shape": "hanging", "board": "#eeeee6", "ink": "#211f1b", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5242-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.667918, -122.385535],
+    "name": "KAVU",
+    "address": "5419 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "KAVU", "shape": "hanging", "board": "#164864", "ink": "#f4ede1", "light": "spots", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5226-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668050, -122.385717],
+    "name": "Hot Cakes",
+    "address": "5427 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "hot cakes MOLTEN CHOCOLATE CAKERY", "shape": "hanging", "board": "#d69d60", "ink": "#24201e", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://getyourhotcakes.com/cdn/shop/files/IMG_8145_2880x3602.jpg?v=1747270135",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668145, -122.385836],
+    "name": "Skål Beer Hall",
+    "address": "5429 Ballard Avenue Northwest",
+    "signs": [
+      { "text": "SKÅL", "shape": "hanging", "board": "#211d1b", "ink": "#c98852", "light": "spots", "street": "Ballard Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5222-scaled-2-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668835, -122.379381],
+    "name": "Twice Sold Tales",
+    "address": "1708 Northwest Market Street",
+    "signs": [
+      { "text": "You can always catch the next bus. TWICE SOLD TALES", "shape": "band", "board": "#e7be83", "ink": "#503b35", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5909-scaled-1-1-1200x1200.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.668833, -122.379941],
+    "name": "The Old Pequliar",
+    "address": "1722 Northwest Market Street",
+    "signs": [
+      { "text": "The Old Pequliar", "shape": "letters", "ink": "#d9ac65", "light": "spots", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5905-scaled-1-1-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.668920, -122.383397],
+    "name": "Kangaroo & Kiwi",
+    "address": "2026 Northwest Market Street",
+    "signs": [
+      { "text": "KANGAROO & KIWI", "shape": "band", "board": "#985b32", "ink": "#2c211c", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5892-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.668848, -122.386271],
+    "name": "Buffalo Exchange",
+    "address": "2232 Northwest Market Street",
+    "signs": [
+      { "text": "Buffalo EXCHANGE", "shape": "hanging", "board": "#68b8be", "ink": "#271e1d", "street": "Northwest Market Street" },
+      { "text": "BUFFALO EXCHANGE", "shape": "window", "ink": "#fa5a40", "light": "neon", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5871-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.668529, -122.386509],
+    "name": "Pestle Rock",
+    "address": "2305 Northwest Market Street",
+    "signs": [
+      { "text": "Pestle Rock Isan Thai Cuisine", "shape": "hanging", "board": "#4e3424", "ink": "#9aa43f", "street": "Northwest Market Street" }
+    ],
+    "source": "https://damhyul3s75yv.cloudfront.net/photos/6331/original_Best_Thai_Food_Seattle-Pestle_Rock_Thai_Restaurant.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.668834, -122.389647],
+    "name": "Ballard Beer Box",
+    "address": "2446 Northwest Market Street",
+    "signs": [
+      { "text": "BALLARD BEER BOX", "shape": "band", "board": "#564c49", "ink": "#eee8db", "street": "Northwest Market Street" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_E5963-scaled-1-1-1200x1200.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.666922, -122.382668],
+    "name": "Asadero Ballard",
+    "address": "5405 Leary Avenue Northwest",
+    "signs": [
+      { "text": "ASADERO", "shape": "hanging", "board": "#282324", "ink": "#d5b478", "light": "spots", "street": "Leary Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/Asadero-1200x1200.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.667274, -122.382517],
+    "name": "Biscuit & Bean",
+    "address": "5404 Leary Avenue Northwest",
+    "signs": [
+      { "text": "BISCUITS HERE", "shape": "hanging", "board": "#f3eee6", "ink": "#211e1b", "street": "Leary Avenue Northwest" }
+    ],
+    "source": "https://www.visitballard.com/wp-content/uploads/2025/08/IMG_5559-scaled-1-1-1200x1200.jpg",
+    "sure": 0.96
+  }
+]

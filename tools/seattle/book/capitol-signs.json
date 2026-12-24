@@ -1,0 +1,380 @@
+[
+  {
+    "at": [47.612380, -122.320412],
+    "name": "Garage Billiards & Bowl",
+    "address": "1130 Broadway",
+    "signs": [
+      { "text": "GARAGE", "shape": "pole", "board": "#30242d", "ink": "#ff4539", "light": "neon", "street": "Broadway" },
+      { "text": "GARAGE", "shape": "painted", "ink": "#d88473", "light": "none", "street": "Broadway" },
+      { "text": "BOWL", "shape": "figure", "thing": "bowling pin", "board": "#a8342d", "ink": "#ffdd95", "light": "neon", "street": "Broadway" }
+    ],
+    "source": "https://www.bowlero.com/location/garage",
+    "sure": 0.96
+  },
+  {
+    "at": [47.619321, -122.321228],
+    "name": "Dick's Drive-In",
+    "address": "115 Broadway East",
+    "signs": [
+      { "text": "Dick's DRIVE-IN RESTAURANT", "shape": "roof", "board": "#d9482d", "ink": "#fff6e7", "street": "Broadway East" },
+      { "text": "DICK'S DELUXE 1/4 LB. 100% BEEF", "shape": "roof", "board": "#c6422b", "ink": "#fff2df", "street": "Broadway East" }
+    ],
+    "source": "https://ddir.com/locations/broadway",
+    "sure": 0.98
+  },
+  {
+    "at": [47.613891, -122.319052],
+    "name": "Caffe Vita",
+    "address": "1005 East Pike Street",
+    "signs": [
+      { "text": "CAFFE VITA Coffee Roasting Co.", "shape": "blade", "board": "#282530", "ink": "#ed3c27", "light": "neon", "street": "East Pike Street" },
+      { "text": "CAFFE VITA", "shape": "band", "board": "#c1b594", "ink": "#462e32", "street": "East Pike Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Caffe_Vita.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.622158, -122.321224],
+    "name": "Broadway Market",
+    "address": "401 Broadway East",
+    "signs": [
+      { "text": "QFC QUALITY FOOD CENTERS PARKING BROADWAY MARKET", "shape": "blade", "board": "#d99a3e", "ink": "#faf2dc", "light": "bulbs", "street": "Broadway East" },
+      { "text": "BROADWAY MARKET", "shape": "blade", "board": "#403741", "ink": "#f6f3eb", "street": "Broadway East" }
+    ],
+    "source": "https://www.regencycenters.com/property/detail/60738/Broadway-Market",
+    "sure": 0.98
+  },
+  {
+    "at": [47.621253, -122.320654],
+    "name": "Julia's on Broadway",
+    "address": "300 Broadway East",
+    "signs": [
+      { "text": "JULIA'S", "shape": "blade", "board": "#b79954", "ink": "#ac3424", "light": "neon", "street": "Broadway East" }
+    ],
+    "source": "https://res.cloudinary.com/the-infatuation/image/upload/v1748996948/images/IMG_9072_ul3bkj.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.614235, -122.319201],
+    "name": "Poquitos",
+    "address": "1000 East Pike Street",
+    "signs": [
+      { "text": "Poquitos MEXICAN FOOD", "shape": "blade", "board": "#282831", "ink": "#fc4c36", "light": "neon", "street": "East Pike Street" }
+    ],
+    "source": "https://hunterscapital.com/seattle-automobile-company-building/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.613954, -122.319611],
+    "name": "Neumos",
+    "address": "925 East Pike Street",
+    "signs": [
+      { "text": "NEUMOS", "shape": "painted", "ink": "#f2ecda", "light": "spots", "street": "East Pike Street" },
+      { "text": "NEUMOS", "shape": "painted", "ink": "#f2ecda", "light": "spots", "street": "10th Avenue" }
+    ],
+    "source": "https://www.thebarboza.com/history/",
+    "sure": 0.92
+  },
+  {
+    "at": [47.614213, -122.319632],
+    "name": "Comet Tavern",
+    "address": "922 East Pike Street",
+    "signs": [
+      { "text": "COMET TAVERN", "shape": "hanging", "board": "#1c2327", "ink": "#f44a36", "light": "neon", "street": "East Pike Street" },
+      { "text": "COMET TAVERN", "shape": "window", "ink": "#ff4935", "light": "neon", "street": "10th Avenue" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle%2C_WA_%282022%29_-_151.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.614393, -122.319628],
+    "name": "Lost Lake Cafe & Lounge",
+    "address": "1505 10th Avenue",
+    "signs": [
+      { "text": "Lost Lake CAFE & LOUNGE", "shape": "hanging", "board": "#bdb6a2", "ink": "#32c8c1", "light": "neon", "street": "10th Avenue" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_%28February_2022%29_-_039.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.614666, -122.319677],
+    "name": "Elliott Bay Book Company",
+    "address": "1521 10th Avenue",
+    "signs": [
+      { "text": "Elliott Bay Book Co. Elliott Bay Cafe", "shape": "roof", "board": "#1d3942", "ink": "#ce8680", "street": "10th Avenue" },
+      { "text": "Elliott Bay Book Co.", "shape": "hanging", "board": "#193d38", "ink": "#c65d4a", "street": "10th Avenue" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/69d7d4450f1d212afde567ca/1781651534181-LC2PHKG38CR50KIEYYZU/IMG_9999.jpeg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.614239, -122.323083],
+    "name": "Pike Motorworks",
+    "address": "714 East Pike Street",
+    "signs": [
+      { "text": "PIKE MOTORWORKS BLDG.", "shape": "letters", "ink": "#263444", "light": "none", "street": "East Pike Street" }
+    ],
+    "source": "https://www.tarealty.com/investment-approach/case-studies/pike-motorworks",
+    "sure": 0.9
+  },
+  {
+    "at": [47.615124, -122.319748],
+    "name": "Molly Moon's Homemade Ice Cream",
+    "address": "917 East Pine Street",
+    "signs": [
+      { "text": "molly moon's Homemade Ice Cream", "shape": "round", "board": "#3d4146", "ink": "#66def7", "light": "neon", "street": "East Pine Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_in_October_2022_-_052_%28cropped%29.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.622352, -122.312829],
+    "name": "Victrola Coffee Roasters",
+    "address": "411 15th Avenue East",
+    "signs": [
+      { "text": "VICTROLA COFFEE", "shape": "hanging", "board": "#282e31", "ink": "#e0f0f6", "light": "neon", "street": "15th Avenue East" },
+      { "text": "VICTROLA", "shape": "letters", "ink": "#ecefe5", "street": "15th Avenue East" }
+    ],
+    "source": "https://thomasonthomas.com/capitol-hill-neighborhood",
+    "sure": 0.97
+  },
+  {
+    "at": [47.624629, -122.320736],
+    "name": "Bait Shop",
+    "address": "606 Broadway East",
+    "signs": [
+      { "text": "BAIT BAR SHOP", "shape": "blade", "board": "#469a98", "ink": "#faf8ed", "light": "neon", "street": "Broadway East" }
+    ],
+    "source": "https://onthegrid.city/seattle/capitol-hill/bait-shop/",
+    "sure": 0.97
+  },
+  {
+    "at": [47.613593, -122.314459],
+    "name": "Chop Suey",
+    "address": "1325 East Madison Street",
+    "signs": [
+      { "text": "CHOP SUEY MUSIC BOOZE FOOD", "shape": "band", "board": "#152334", "ink": "#e7edf0", "street": "East Madison Street" },
+      { "text": "CHOP SUEY", "shape": "painted", "ink": "#e6ebed", "light": "none", "street": "East Madison Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle%2C_Washington%2C_October_2022_-_227.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.613981, -122.318928],
+    "name": "Big Mario's Pizza",
+    "address": "1009 East Pike Street",
+    "signs": [
+      { "text": "Big Mario's ICE COLD BEER SLICES VINO", "shape": "awning", "board": "#9b3129", "ink": "#f2e3c6", "light": "none", "street": "East Pike Street" },
+      { "text": "NEW YORK Style PIZZA", "shape": "window", "ink": "#fa5038", "light": "neon", "street": "East Pike Street" }
+    ],
+    "source": "https://bigmariosnewyorkpizza.com/pizza-in-capitol-hill",
+    "sure": 0.99
+  },
+  {
+    "at": [47.614228, -122.322296],
+    "name": "Life on Mars",
+    "address": "722 East Pike Street",
+    "signs": [
+      { "text": "Life on Mars", "shape": "round", "board": "#17262e", "ink": "#60deff", "light": "neon", "street": "East Pike Street" }
+    ],
+    "source": "https://p2bars.com/bars-near-me/life-on-mars/",
+    "sure": 0.95
+  },
+  {
+    "at": [47.613971, -122.318296],
+    "name": "The Wildrose",
+    "address": "1021 East Pike Street",
+    "signs": [
+      { "text": "WILDROSE", "shape": "band", "board": "#242326", "ink": "#c55562", "street": "East Pike Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_in_October_2022_-_021.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.623369, -122.312828],
+    "name": "Hopvine Pub",
+    "address": "507 15th Avenue East",
+    "signs": [
+      { "text": "HOPVINE PUB", "shape": "round", "board": "#682c28", "ink": "#42e6ac", "light": "neon", "street": "15th Avenue East" },
+      { "text": "HOPVINE PUB", "shape": "hanging", "board": "#302d28", "ink": "#eedeb0", "street": "15th Avenue East" }
+    ],
+    "source": "https://www.15thaveeast.com/",
+    "sure": 0.97
+  },
+  {
+    "at": [47.625028, -122.321176],
+    "name": "De Luxe Bar & Grill",
+    "address": "625 Broadway East",
+    "signs": [
+      { "text": "De Luxe BAR & GRILL", "shape": "hanging", "board": "#412a29", "ink": "#eee5d9", "street": "Broadway East" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_%28February_2022%29_-_093.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.619876, -122.323832],
+    "name": "Hot Cakes",
+    "address": "1650 East Olive Way",
+    "signs": [
+      { "text": "hot cakes MOLTEN CHOCOLATE CAKERY", "shape": "letters", "ink": "#fb4e47", "light": "neon", "street": "East Olive Way" }
+    ],
+    "source": "https://getyourhotcakes.com/pages/cap",
+    "sure": 0.97
+  },
+  {
+    "at": [47.618387, -122.325929],
+    "name": "Dino's Tomato Pie",
+    "address": "1524 East Olive Way",
+    "signs": [
+      { "text": "BAR", "shape": "hanging", "board": "#e8d8a7", "ink": "#f5f1d2", "street": "East Olive Way" },
+      { "text": "Dinos FAMOUS", "shape": "hanging", "board": "#d2c9a6", "ink": "#373632", "street": "East Denny Way" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_in_August_2024_-_019.jpg",
+    "sure": 0.92
+  },
+  {
+    "at": [47.614234, -122.317246],
+    "name": "Unicorn",
+    "address": "1118 East Pike Street",
+    "signs": [
+      { "text": "UNICORN", "shape": "hanging", "board": "#dfa954", "ink": "#ae3e32", "street": "East Pike Street" },
+      { "text": "UNICORN", "shape": "window", "ink": "#edc985", "light": "none", "street": "East Pike Street" }
+    ],
+    "source": "https://en.wikipedia.org/wiki/Unicorn_(Seattle)",
+    "sure": 0.92
+  },
+  {
+    "at": [47.620125, -122.321040],
+    "name": "Nacho Borracho",
+    "address": "209 Broadway East",
+    "signs": [
+      { "text": "NACHO BORRACHO BOOZE NACHOS", "shape": "hanging", "board": "#212127", "ink": "#46dac7", "light": "neon", "street": "Broadway East" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Nacho_Borracho%2C_Seattle_%282022%29_-_1.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.614954, -122.319650],
+    "name": "Oddfellows Cafe & Bar",
+    "address": "1525 10th Avenue",
+    "signs": [
+      { "text": "CAFE ODDFELLOWS BAR", "shape": "awning", "board": "#202435", "ink": "#f2f0e6", "light": "none", "street": "10th Avenue" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Oddfellows_Cafe_01.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.619717, -122.323332],
+    "name": "CC's Seattle",
+    "address": "1701 East Olive Way",
+    "signs": [
+      { "text": "CC's est. 1993", "shape": "window", "ink": "#1c1b1b", "light": "none", "street": "East Olive Way" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle%2C_Washington%2C_October_2022_-_252.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.623567, -122.312827],
+    "name": "Liberty",
+    "address": "517 15th Avenue East",
+    "signs": [
+      { "text": "Liberty", "shape": "hanging", "board": "#ba3130", "ink": "#faf5e9", "street": "15th Avenue East" }
+    ],
+    "source": "https://www.cntraveler.com/bars/seattle/liberty",
+    "sure": 0.96
+  },
+  {
+    "at": [47.622500, -122.312833],
+    "name": "The Red Balloon Company",
+    "address": "417 15th Avenue East",
+    "signs": [
+      { "text": "The Red Balloon Company", "shape": "band", "board": "#dfb22e", "ink": "#fff9f0", "street": "15th Avenue East" }
+    ],
+    "source": "https://www.redballoon.com/about",
+    "sure": 0.96
+  },
+  {
+    "at": [47.623292, -122.312813],
+    "name": "Angel's Shoe Repair",
+    "address": "501 15th Avenue East, Unit B",
+    "signs": [
+      { "text": "SHOE REPAIR", "shape": "hanging", "board": "#233f39", "ink": "#eed290", "light": "neon", "street": "15th Avenue East" }
+    ],
+    "source": "https://www.sbhopper.com/on-the-streets-spring-in-seattle/",
+    "sure": 0.96
+  },
+  {
+    "at": [47.619534, -122.312899],
+    "name": "Bakery Nouveau",
+    "address": "137 15th Avenue East",
+    "signs": [
+      { "text": "BAKERY NOUVEAU", "shape": "hanging", "board": "#e4c998", "ink": "#41342b", "light": "none", "street": "15th Avenue East" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/06/e5/2a/30/bakery-nouveau-capitol.jpg?h=-1&s=1&w=1100",
+    "sure": 0.97
+  },
+  {
+    "at": [47.615357, -122.323178],
+    "name": "Hot Mama's Pizza",
+    "address": "700 East Pine Street",
+    "signs": [
+      { "text": "Hot MAMA'S PIZZA", "shape": "hanging", "board": "#f1eddf", "ink": "#235441", "street": "East Pine Street" },
+      { "text": "PIZZA BY THE SLICE", "shape": "window", "ink": "#f24830", "light": "neon", "street": "East Pine Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:December_28%2C_2022%2C_Seattle_-_004_%28cropped%29.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.613980, -122.318751],
+    "name": "Bimbo's Cantina",
+    "address": "1013 East Pike Street",
+    "signs": [
+      { "text": "BIMBOS CANTINA", "shape": "window", "board": "#ac3029", "ink": "#f3deab", "light": "none", "street": "East Pike Street" },
+      { "text": "", "shape": "figure", "thing": "downward arrow", "board": "#ac372b", "ink": "#ffd59d", "light": "bulbs", "street": "East Pike Street" }
+    ],
+    "source": "https://darbythevegan.com/blog/best-vegan-mexican-food-in-seattle",
+    "sure": 0.93
+  },
+  {
+    "at": [47.615032, -122.323027],
+    "name": "Linda's Tavern",
+    "address": "707 East Pine Street",
+    "signs": [
+      { "text": "Linda's COCKTAILS GOOD FOOD", "shape": "window", "ink": "#dfc58b", "light": "none", "street": "East Pine Street" }
+    ],
+    "source": "https://i0.wp.com/www.capitolhillseattle.com/wp-content/uploads/2019/02/Lindas25th-16.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.618570, -122.321079],
+    "name": "Annapurna Cafe",
+    "address": "1833 Broadway",
+    "signs": [
+      { "text": "ANNAPURNA", "shape": "letters", "ink": "#264254", "street": "Broadway" },
+      { "text": "ANNAPURNA Cafe INDIAN NEPALI TIBETAN", "shape": "hanging", "board": "#75aace", "ink": "#273340", "street": "Broadway" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_in_January_2023_-_458.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.622988, -122.312817],
+    "name": "Caffè Ladro",
+    "address": "435 15th Avenue East",
+    "signs": [
+      { "text": "ESPRESSO BAR Caffè Ladro BAKERY", "shape": "band", "board": "#342621", "ink": "#e5b948", "street": "East Republican Street" }
+    ],
+    "source": "https://caffeladro.com/pages/locations-1",
+    "sure": 0.88
+  },
+  {
+    "at": [47.622287, -122.312828],
+    "name": "Rainbow Natural Remedies",
+    "address": "409 15th Avenue East",
+    "signs": [
+      { "text": "RAINBOW NATURAL REMEDIES", "shape": "round", "board": "#ece9db", "ink": "#3e3836", "light": "none", "street": "15th Avenue East" },
+      { "text": "RAINBOW NATURAL REMEDIES", "shape": "letters", "ink": "#f4efdf", "street": "15th Avenue East" }
+    ],
+    "source": "https://thomasonthomas.com/capitol-hill-neighborhood",
+    "sure": 0.9
+  }
+]

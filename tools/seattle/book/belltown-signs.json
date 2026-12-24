@@ -1,0 +1,390 @@
+[
+  {
+    "at": [47.611731, -122.341425],
+    "name": "Moore Theatre",
+    "address": "1932 2nd Avenue",
+    "signs": [
+      { "text": "THE MOORE", "shape": "marquee", "board": "#14151a", "ink": "#ffb334", "light": "neon", "street": "2nd Avenue" }
+    ],
+    "source": "https://culturetrekking.com/images/img_UHpMuXZTZRd5aBUvvWPJCy/img_6391.jpg?dpr=2&fit=outside&h=1200&w=1600",
+    "sure": 0.99
+  },
+  {
+    "at": [47.614201, -122.341350],
+    "name": "SIFF Cinema Downtown",
+    "address": "2100 4th Avenue",
+    "signs": [
+      { "text": "siff cinema", "shape": "blade", "board": "#161a24", "ink": "#f4f4f4", "light": "lit", "street": "4th Avenue" },
+      { "text": "siff cinema", "shape": "blade", "board": "#161a24", "ink": "#f4f4f4", "light": "lit", "street": "Lenora Street" },
+      { "text": "siff.net", "shape": "marquee", "board": "#151928", "ink": "#eeeeff", "light": "lit", "street": "Lenora Street" }
+    ],
+    "source": "https://donate.siff.net/_next/image?q=75&url=https%3A%2F%2Fassets.classy.org%2F22776902%2Fe0174ecc-aece-11f0-a0b3-0a58a9feac02.gif&w=1920",
+    "sure": 0.96
+  },
+  {
+    "at": [47.614647, -122.349073],
+    "name": "The Crocodile",
+    "address": "2505 1st Avenue",
+    "signs": [
+      { "text": "The CROCODILE", "shape": "blade", "board": "#13302b", "ink": "#ffca50", "light": "neon", "street": "1st Avenue" }
+    ],
+    "source": "https://www.thecrocodile.com/the-crocodile",
+    "sure": 0.99
+  },
+  {
+    "at": [47.616646, -122.351633],
+    "name": "Labor Temple",
+    "address": "2800 1st Avenue",
+    "signs": [
+      { "text": "LABOR TEMPLE", "shape": "letters", "ink": "#202e35", "light": "none", "street": "1st Avenue" }
+    ],
+    "source": "https://www.labourtemple.com/",
+    "sure": 0.99
+  },
+  {
+    "at": [47.615150, -122.341243],
+    "name": "Top Pot Doughnuts",
+    "address": "2124 5th Avenue",
+    "signs": [
+      { "text": "TOP POT DOUGHNUTS", "shape": "blade", "board": "#682624", "ink": "#9dffb4", "light": "neon", "street": "5th Avenue" }
+    ],
+    "source": "https://www.tasteatlas.com/Images/Restaurants/762dd39e9b4245789ef8ee11d31ddc8c.jpg?mw=1300",
+    "sure": 0.98
+  },
+  {
+    "at": [47.612563, -122.345547],
+    "name": "Queen City",
+    "address": "2201 1st Avenue",
+    "signs": [
+      { "text": "QUEEN CITY GRILL", "shape": "blade", "board": "#221c20", "ink": "#ff6a37", "light": "neon", "street": "1st Avenue" }
+    ],
+    "source": "https://queencitybelltown.com/",
+    "sure": 0.97
+  },
+  {
+    "at": [47.614524, -122.340174],
+    "name": "Palace Kitchen",
+    "address": "2030 5th Avenue",
+    "signs": [
+      { "text": "PALACE KITCHEN COCKTAILS", "shape": "blade", "board": "#182446", "ink": "#ffcd23", "light": "neon", "street": "5th Avenue" }
+    ],
+    "source": "https://andrewwicklunddesign.com/copy-of-7-eleven-fresh-food-3",
+    "sure": 0.98
+  },
+  {
+    "at": [47.614668, -122.345133],
+    "name": "Belltown Inn",
+    "address": "2301 3rd Avenue",
+    "signs": [
+      { "text": "BELLTOWN INN", "shape": "blade", "board": "#226379", "ink": "#fff4dc", "light": "lit", "street": "3rd Avenue" }
+    ],
+    "source": "https://www.belltown-inn.com/contact/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.615609, -122.342969],
+    "name": "Seattle Glassblowing Studio",
+    "address": "2227 5th Avenue",
+    "signs": [
+      { "text": "SEATTLE GLASSBLOWING STUDIO", "shape": "figure", "thing": "glassblower", "board": "#281e1e", "ink": "#ffad28", "light": "neon", "street": "5th Avenue" }
+    ],
+    "source": "https://ghosty-production.s3.amazonaws.com/fotospot_spots/c691f419c030a696a1502b5f7a8b5505/medium.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.612290, -122.344339],
+    "name": "Federal Army & Navy Surplus",
+    "address": "2112 1st Avenue",
+    "signs": [
+      { "text": "FEDERAL ARMY & NAVY SURPLUS", "shape": "blade", "board": "#172236", "ink": "#bb3e38", "street": "1st Avenue" },
+      { "text": "GENUINE GOV'T. SURPLUS CAMPING & HUNTING SUPPLIES", "shape": "band", "board": "#243b55", "ink": "#f6f5e7", "street": "1st Avenue" }
+    ],
+    "source": "https://www.cascadepbs.org/culture/2018/04/so-seattle-military-surplus-store-thats-mainstay-belltown/",
+    "sure": 0.96
+  },
+  {
+    "at": [47.614506, -122.348751],
+    "name": "Cyclops",
+    "address": "2421 1st Avenue",
+    "signs": [
+      { "shape": "round", "light": "neon", "street": "1st Avenue", "board": "#f6eee2" },
+      { "text": "CYCLOPS", "shape": "band", "board": "#c0aea0", "ink": "#ff4939", "light": "neon", "street": "1st Avenue" },
+      { "text": "CAFE", "shape": "window", "ink": "#ff402b", "light": "neon", "street": "1st Avenue" }
+    ],
+    "source": "https://www.tripadvisor.com/Restaurant_Review-g60878-d433094-Reviews-Cyclops_Cafe_And_Lounge-Seattle_Washington.html",
+    "sure": 0.97
+  },
+  {
+    "at": [47.614508, -122.346087],
+    "name": "Shorty's",
+    "address": "2316 2nd Avenue",
+    "signs": [
+      { "text": "SHORTYS", "shape": "letters", "ink": "#fa4733", "light": "neon", "street": "2nd Avenue" }
+    ],
+    "source": "https://www.hubconstructiongroup.com/commercial/shortys",
+    "sure": 0.98
+  },
+  {
+    "at": [47.614472, -122.346030],
+    "name": "Rocco's",
+    "address": "2312 2nd Avenue",
+    "signs": [
+      { "text": "ROCCO'S", "shape": "band", "board": "#211d1a", "ink": "#fff2cc", "light": "bulbs", "street": "2nd Avenue" }
+    ],
+    "source": "https://assets.letsbatch.io/partners/06145c9a-87dc-4029-963a-383a56ae0857/media/48d990d5-92a1-4f20-94e2-4c9c709977ca/4427fbb3b6899d4ff3897e55996cac43.jpeg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.614532, -122.349227],
+    "name": "Here-After",
+    "address": "2505 1st Avenue",
+    "signs": [
+      { "text": "HERE-AFTER", "shape": "hanging", "board": "#192129", "ink": "#f5f4e9", "street": "Wall Street" },
+      { "shape": "figure", "thing": "curved arrow", "board": "#d76132", "ink": "#fff1c8", "light": "bulbs", "street": "Wall Street" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/60d4fc96eb0b895c1360c93d/1692135229151-PCMWRVZQPH9390HK4IMA/DSC_3996_websize.jpg",
+    "sure": 0.9
+  },
+  {
+    "at": [47.613214, -122.343868],
+    "name": "Jupiter Bar",
+    "address": "2126 2nd Avenue",
+    "signs": [
+      { "text": "Jupiter", "shape": "band", "board": "#434b54", "ink": "#56caff", "light": "neon", "street": "2nd Avenue" }
+    ],
+    "source": "https://www.thehotelcrocodile.com/neighborhood",
+    "sure": 0.98
+  },
+  {
+    "at": [47.611568, -122.341138],
+    "name": "Moore Hotel",
+    "address": "1926 2nd Avenue",
+    "signs": [
+      { "text": "THE MOORE HOTEL", "shape": "blade", "board": "#1f1f24", "ink": "#e9e9e6", "street": "2nd Avenue" },
+      { "text": "THE MOORE HOTEL", "shape": "blade", "board": "#1f1f24", "ink": "#e9e9e6", "street": "2nd Avenue" },
+      { "text": "MOORE HOTEL", "shape": "letters", "ink": "#e9e1d5", "street": "2nd Avenue" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/2a/4c/6d/13/caption.jpg?h=1100&s=1&w=1100",
+    "sure": 0.98
+  },
+  {
+    "at": [47.611682, -122.341058],
+    "name": "Moore Building",
+    "address": "1926 2nd Avenue",
+    "signs": [
+      { "text": "MOORE COFFEE SHOP Open All Night", "shape": "painted", "board": "#211f22", "ink": "#eee9e3", "light": "none", "street": "3rd Avenue" },
+      { "text": "MOORE HOTEL", "shape": "painted", "board": "#211f22", "ink": "#eee9e3", "light": "none", "street": "3rd Avenue" },
+      { "text": "MOORE THEATRE", "shape": "painted", "board": "#211f22", "ink": "#eee9e3", "light": "none", "street": "3rd Avenue" }
+    ],
+    "source": "https://tb-static.uber.com/prod/udam-assets/4b4901de-624e-57b4-a3bb-71d774d2ea2c.jpg",
+    "sure": 0.91
+  },
+  {
+    "at": [47.615618, -122.341858],
+    "name": "Hotel Five",
+    "address": "2200 5th Avenue",
+    "signs": [
+      { "text": "HOTEL FIVE", "shape": "blade", "board": "#e6e3df", "ink": "#d1343e", "light": "lit", "street": "5th Avenue" }
+    ],
+    "source": "https://cdn.vacatia.com/property/8/5/8504/hotel-front-785_wm_thumb_1600x645.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.612054, -122.341690],
+    "name": "Kimpton Palladian Hotel",
+    "address": "2000 2nd Avenue",
+    "signs": [
+      { "text": "PALLADIAN", "shape": "blade", "board": "#17191a", "ink": "#d2b679", "street": "2nd Avenue" },
+      { "text": "PALLADIAN", "shape": "letters", "ink": "#c39850", "street": "2nd Avenue" }
+    ],
+    "source": "https://www.jennabechtholt.com/content/uploads/2017/10/10-13819-post/Sodo-Park-Wedding2.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.613917, -122.340893],
+    "name": "Warwick Seattle Hotel",
+    "address": "401 Lenora Street",
+    "signs": [
+      { "text": "WARWICK", "shape": "band", "ink": "#f7f6f3", "light": "lit", "street": "Lenora Street", "board": "#292329" },
+      { "text": "WARWICK", "shape": "band", "ink": "#f7f6f3", "light": "lit", "street": "4th Avenue", "board": "#292329" }
+    ],
+    "source": "https://warwick.hotelsofseattle.com/data/Photos/OriginalPhoto/7011/701103/701103754.JPEG",
+    "sure": 0.94
+  },
+  {
+    "at": [47.617934, -122.347594],
+    "name": "Tilikum Place Cafe",
+    "address": "407 Cedar Street",
+    "signs": [
+      { "text": "Tilikum", "shape": "blade", "board": "#552631", "ink": "#e8ddbe", "street": "Cedar Street" },
+      { "text": "Tilikum Place Cafe", "shape": "window", "ink": "#f6f2df", "street": "Cedar Street" }
+    ],
+    "source": "https://www.tilikumplacecafe.com/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.614725, -122.348396],
+    "name": "Belltown Market",
+    "address": "2424 1st Avenue",
+    "signs": [
+      { "text": "BELLTOWN MARKET", "shape": "awning", "board": "#f3eee1", "ink": "#b53630", "street": "1st Avenue" },
+      { "text": "DELI & MARKET", "shape": "awning", "board": "#f3eee1", "ink": "#b53630", "street": "Wall Street" }
+    ],
+    "source": "https://ssl.cdn-redfin.com/photo/1/mbphotov3/139/genMid.1782139_32_0.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.612034, -122.343901],
+    "name": "Patagonia",
+    "address": "2100 1st Avenue",
+    "signs": [
+      { "text": "patagonia", "shape": "letters", "ink": "#223b49", "street": "1st Avenue" }
+    ],
+    "source": "https://s5.localdatacdn.com/wa/seattle/2997409/original/Vh6Q54y32n.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.612677, -122.345684],
+    "name": "Ohana Belltown",
+    "address": "2207 1st Avenue",
+    "signs": [
+      { "text": "OHANA", "shape": "hanging", "board": "#45444a", "ink": "#ebdcff", "light": "neon", "street": "1st Avenue" }
+    ],
+    "source": "https://fooddiscoveryapp.com/_next/image?q=70&url=https%3A%2F%2Fd3azhvew791s0n.cloudfront.net%2Frestaurants%2Fefd4de38-4149-4bc2-aeb5-f05adb9fdeb2%2Fimage-5.jpg&w=1536",
+    "sure": 0.95
+  },
+  {
+    "at": [47.614624, -122.346296],
+    "name": "Rendezvous",
+    "address": "2322 2nd Avenue",
+    "signs": [
+      { "text": "Rendezvous", "shape": "band", "board": "#242022", "ink": "#e98e4c", "street": "2nd Avenue" },
+      { "text": "Rendezvous", "shape": "window", "ink": "#e5e2dd", "street": "2nd Avenue" }
+    ],
+    "source": "https://www.historylink.org/File/20456",
+    "sure": 0.91
+  },
+  {
+    "at": [47.614585, -122.346917],
+    "name": "Buckley's",
+    "address": "2331 2nd Avenue",
+    "signs": [
+      { "text": "BUCKLEY'S", "shape": "band", "board": "#282522", "ink": "#d4b995", "street": "2nd Avenue" }
+    ],
+    "source": "https://www.king5.com/article/entertainment/television/programs/evening/catch-mariners-game-buckleys-seattle/281-849ea6a4-3f85-41dc-b451-46615f6e37e4",
+    "sure": 0.98
+  },
+  {
+    "at": [47.614797, -122.347296],
+    "name": "Shiro's Sushi",
+    "address": "2401 2nd Avenue",
+    "signs": [
+      { "text": "SHIRO'S SUSHI", "shape": "awning", "street": "2nd Avenue" },
+      { "text": "Shiro's Sushi", "shape": "window", "street": "2nd Avenue" }
+    ],
+    "source": "https://shiros.com/about/",
+    "sure": 0.93
+  },
+  {
+    "at": [47.614470, -122.347980],
+    "name": "Macrina Bakery - Belltown",
+    "address": "2408 1st Avenue",
+    "signs": [
+      { "text": "MACRINA BAKERY", "shape": "awning", "board": "#eee8d7", "ink": "#302a27", "street": "1st Avenue" }
+    ],
+    "source": "https://macrinabakery.com/belltown-cafe",
+    "sure": 0.99
+  },
+  {
+    "at": [47.614381, -122.348812],
+    "name": "Ace Hotel",
+    "address": "2423 1st Avenue",
+    "signs": [
+      { "text": "ACE HOTEL", "shape": "hanging", "board": "#17191a", "ink": "#f6f6f4", "street": "1st Avenue" }
+    ],
+    "source": "https://d2v76fz8ke2yrd.cloudfront.net/media/hotels/slideshow_images_staged/large/1076601.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.613942, -122.347125],
+    "name": "Vindicktive Wings",
+    "address": "2322 1st Avenue",
+    "signs": [
+      { "text": "VINDICKTIVE", "shape": "band", "board": "#16161b", "ink": "#f7f5ef", "street": "1st Avenue" },
+      { "text": "BAR WINGS", "shape": "hanging", "board": "#16161b", "ink": "#f7f5ef", "street": "1st Avenue" }
+    ],
+    "source": "https://familydestinationsguide.com/buffalo-wings-restaurant-washington/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.613295, -122.346055],
+    "name": "Umi Sake House",
+    "address": "2230 1st Avenue",
+    "signs": [
+      { "text": "umi SAKE HOUSE", "shape": "band", "board": "#ba1e2d", "ink": "#fff4ea", "light": "lit", "street": "1st Avenue" }
+    ],
+    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/32/b1/2e/97/caption.jpg?h=1400&s=1&w=1400",
+    "sure": 0.97
+  },
+  {
+    "at": [47.614084, -122.346258],
+    "name": "Wasabi",
+    "address": "2311 2nd Avenue",
+    "signs": [
+      { "text": "WASABI", "shape": "letters", "ink": "#dddeda", "street": "2nd Avenue" }
+    ],
+    "source": "https://wasabiseattle.com/",
+    "sure": 0.99
+  },
+  {
+    "at": [47.613144, -122.340525],
+    "name": "Dahlia Bakery",
+    "address": "2001 4th Avenue",
+    "signs": [
+      { "text": "dahlia bakery", "shape": "hanging", "board": "#e9e7cf", "ink": "#514833", "street": "4th Avenue" },
+      { "text": "dahlia bakery", "shape": "window", "board": "#d8e9b1", "ink": "#544a3b", "street": "4th Avenue" }
+    ],
+    "source": "https://img.heavenlydelightsbakery.com/d20/2510/114627115917282.webp",
+    "sure": 0.95
+  },
+  {
+    "at": [47.616790, -122.346698],
+    "name": "La Parisienne",
+    "address": "2507 4th Avenue",
+    "signs": [
+      { "text": "LA PARISIENNE", "shape": "hanging", "board": "#f4f2e9", "ink": "#262128", "street": "4th Avenue" }
+    ],
+    "source": "https://laparisienneseattle.com/",
+    "sure": 0.96
+  },
+  {
+    "at": [47.614378, -122.341884],
+    "name": "The Sound Hotel Seattle Belltown",
+    "address": "2120 4th Avenue",
+    "signs": [
+      { "text": "THE SOUND HOTEL", "shape": "letters", "ink": "#f4f1ee", "light": "lit", "street": "4th Avenue" }
+    ],
+    "source": "https://www.hilton.com/en/hotels/seacsup-the-sound-hotel-seattle-belltown/gallery/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.617266, -122.349484],
+    "name": "Street Bean Cafe",
+    "address": "2711 3rd Avenue",
+    "signs": [
+      { "text": "STREET BEAN COFFEE ROASTERS", "shape": "awning", "board": "#65666a", "ink": "#f5f5f3", "street": "3rd Avenue" }
+    ],
+    "source": "https://pub-ba1a74be17d7442a9f2541946eb9510e.r2.dev/shops/8e9ffd30-614f-447c-82fc-db5ebbffd118/4.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.616171, -122.344900],
+    "name": "Seattle Fire Station No. 2",
+    "address": "2320 4th Avenue",
+    "signs": [
+      { "text": "FIRE STATION No 2", "shape": "letters", "ink": "#534336", "light": "none", "street": "4th Avenue" }
+    ],
+    "source": "https://www.sandymossphotography.com/photo/seattle-17/",
+    "sure": 0.96
+  }
+]
