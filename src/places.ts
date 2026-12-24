@@ -33,7 +33,7 @@ export const SOON: Place[] = [...existing.slice(1), ...added.filter((c) => c.sta
 export const CITIES: Place[] = [...READY, ...SOON];
 
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
-export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
+export interface Stop extends Sight { /** Short description for a useful address after the sights. */ everyday?: string; look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
   {

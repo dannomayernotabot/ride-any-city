@@ -10,13 +10,16 @@ import { water, WATER } from './water';
 /** The land you see but cannot reach. It sinks with the curve of the earth, so far mountains stand as high as they really look. */
 export class Horizon {
   readonly group = new THREE.Group();
+  // From a summit the valley floor can lie beyond all the street tiles.
+  readonly valley = Infinity;
   private hole = { value: new THREE.Vector4(0, 0, 0, 0) };
   private curtain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private was = '';
 
   private far: THREE.Object3D; private ranges: Ranges | null = null; private gone = false;
   /** 1 where trees stand on the far shores, so that the ground between them lies in their shade. */ private woods = { value: 0 };
 
-  constructor(private d: HorizonData, region: Region, origin: Origin) {
+  constructor(private d: HorizonData, region: Region, origin: Origin, private forest?: { map: THREE.Texture; area: THREE.Vector4 }) {
+    if (region.alpine) for (const y of d.mid.near.heights) if (y > 0 && y < this.valley) this.valley = y;
     const drop = (x: number, z: number) => (x * x + z * z) / (2 * 7.4e6);
     const make = (s: HorizonData['far'] & Partial<HorizonData['mid']>, colour: ((h: number, slope: number) => number[]) | null, low: number, hole: { value: THREE.Vector4 }, map?: THREE.Texture) => {
       const n = s.n, w = n + 1, step = s.size / n, f = s.near, fine = f ? f.n * f.k : 0, all = w * w + (f ? (fine + 1) ** 2 : 0), pos = new Float32Array(all * 3), uv = new Float32Array(all * 2), col = new Float32Array(colour ? all * 3 : 0), idx = new Uint32Array((n * n + (f ? fine * fine - f.n * f.n : 0)) * 6);
@@ -44,12 +47,35 @@ export class Horizon {
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeVertexNormals();
       const m = new THREE.MeshStandardMaterial({ vertexColors: !!colour, map: map ?? null, envMapIntensity: 0 });
+      if (region.snow) m.defines = { ...m.defines, WINTER: 1 };
+      if (map && forest) m.defines = { ...m.defines, SKI: 1 };
       m.onBeforeCompile = (q) => {
+        if (map && forest) {
+          q.uniforms.uForest = { value: forest.map };
+          q.uniforms.uArea = { value: forest.area };
+        }
         Object.assign(q.uniforms, water, { uHole: hole, uTime: world.time, uWoods: this.woods });
         q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
         q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt; uniform vec4 uHole;')
           .replace('#include <map_fragment>', `#include <map_fragment>
             if (vAt.x > uHole.x && vAt.y > uHole.y && vAt.x < uHole.z && vAt.y < uHole.w) discard;
+            #ifdef SKI
+              vec2 uv_ = (vAt - uArea.xy) / uArea.zw;
+              float edge_ = 1. - smoothstep(.435,.5,max(abs(uv_.x),abs(uv_.y)));
+              float woods_ = texture2D(uForest,uv_ + .5).r;
+              diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.17,.225,.092),vec3(.047,.087,.035),woods_),edge_);
+            #endif
+            #ifdef WINTER
+              float grove = 0.;
+              #ifdef USE_MAP
+                grove = 1. - smoothstep(.073,.165,sampledDiffuseColor.g);
+              #endif
+              #ifdef SKI
+                grove = mix(grove, woods_, edge_);
+              #endif
+              vec3 cold = mix(vec3(.68,.77,.9),vec3(.075,.125,.145),grove);
+              diffuseColor.rgb = cold * (.68 + .45 * vnoise(vAt * .004) + .19 * vnoise(vAt * .028));
+            #endif
             // Too steep for soil: rock in layers, darker where the rain runs down.
             float crag = smoothstep(.84, .7, abs(normalize(vNormal * mat3(viewMatrix)).y) + (vnoise(vAt * .004) - .5) * .1);
             if (crag > 0.) { float side_ = vnoise(vAt * .02), layer = vnoise(vec2(vAt.x * .001, vWhere.y * .035)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.19, .17, .145), vec3(.38, .335, .285), layer * .6 + .4 * side_), crag); }`)
@@ -59,8 +85,16 @@ export class Horizon {
             float wet = smoothstep(.02, .045, sampledDiffuseColor.b - sampledDiffuseColor.r), town = 1. - smoothstep(.0, .06, sampledDiffuseColor.g - sampledDiffuseColor.r);
             wet *= 1. - crag;
             vec2 px = fwidth(vAt); float fine = (1. - smoothstep(14., 60., max(px.x, px.y))) * (1. - crag), one = h21(floor(vAt / vec2(19., 23.))), tree = h21(floor(vAt / 13. + 7.));
+            #ifdef WINTER
+              outgoingLight *= 1. + fine * (vnoise(vAt * .108) - .5) * (.25 + .65 * grove);
+            #else
+            #ifdef SKI
+              outgoingLight *= 1. + fine * (vnoise(vAt * .108) - .5) * .52;
+            #else
             outgoingLight *= 1. + fine * (one - .5) * mix(.35, .9, town); outgoingLight = mix(outgoingLight, vec3(.05, .075, .035) * (fogColor.r + fogColor.g + fogColor.b) * .5, fine * step(.7, tree) * mix(.75, .55, town));
             outgoingLight *= 1. - uWoods * mix(.62, .36, town) * (.75 + .5 * vnoise(vAt * .006));
+            #endif
+            #endif
             if (wet > 0.) {
               vec3 l = vec3(0., 1., 0.), sun = vec3(0.), under = totalDiffuse / max(diffuseColor.rgb, vec3(1e-3)) * sampledDiffuseColor.rgb * .55;
               #if NUM_DIR_LIGHTS > 0
@@ -70,7 +104,11 @@ export class Horizon {
             }
           #endif
           #include <opaque_fragment>`)
-          .replace('varying vec2 vAt;', `varying vec2 vAt; varying vec3 vWhere; uniform float uTime, uWoods;\n${NOISE}`).replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}`);
+          .replace('varying vec2 vAt;', `varying vec2 vAt; varying vec3 vWhere; uniform float uTime, uWoods;
+          #ifdef SKI
+            uniform sampler2D uForest;
+            uniform vec4 uArea;
+          #endif\n${NOISE}`).replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}`);
         q.vertexShader = q.vertexShader.replace('varying vec2 vAt;', 'varying vec2 vAt; varying vec3 vWhere;').replace('vAt = position.xz;', 'vAt = position.xz; vWhere = (modelMatrix * vec4(position, 1.)).xyz;');
       };
       // In blocks, so that only those in view are drawn.
@@ -145,6 +183,7 @@ export class Horizon {
   close() {
     this.gone = true;
     this.ranges?.close();
+    this.forest?.map.dispose();
     this.group.removeFromParent();
     this.group.add(this.curtain);
     this.group.traverse((o) => { const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; if (m.isMesh) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } });

@@ -170,6 +170,12 @@ describe('streets', () => {
     expect(taken(a, 50, -south)).toBe(false);
     expect(taken(a, 50, 0)).toBe(false);
   });
+  it('keeps a lamp out of the bend of its own street', () => {
+    const a = lineOf(way([0, 50, 50, 50, 50, 100]), 1), held = roadways([a], true);
+    expect(held(a, 48, 4.45)).toBe(true);
+    expect(held(a, 48, -4.45)).toBe(false);
+    expect(held(a, 25, 4.45)).toBe(false);
+  });
   it('takes a street that goes on under another number for the same street', () => {
     const a = lineOf(way([0, 50, 50, 50]), 1), b = lineOf(way([50, 50, 100, 50]), 1), taken = roadways([a, b]);
     for (const s of [40, 49, 50]) expect(taken(a, s, 0)).toBe(false);

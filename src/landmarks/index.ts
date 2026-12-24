@@ -26,12 +26,15 @@ export interface Landmark {
   build(): THREE.Object3D;
   /** Offset from the landmark in world metres, for details that appear on approach. A walkable interior can supply its own floor, and says true while the rider is inside. */
   visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World, sound?: Sound): boolean;
+  /** For structures spanning several tiles, refit when the land changes. */
+  fit?(o: THREE.Object3D, land: (x: number, z: number) => number | null): void;
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
 }
 
 /** Each file is fetched only by those who ride near one of its places. */
 export const FILES: { at: [number, number][]; load(): Promise<Record<string, unknown>> }[] = [
+  { at: [[40.48, -106.83]], load: () => import('./lifts').then(m => m.lifts()) },
   { at: [[47.61, -122.34]], load: () => import('./seattle') },
   { at: [[40.75, -73.98]], load: () => import('./newyork') },
   { at: [[41.88, -87.63]], load: () => import('./chicago') },
@@ -88,9 +91,10 @@ export function bodiesOf(list: Placed[]): number[] {
 export class Landmarks {
   indoors = false;
   readonly group = new THREE.Group();
+  private version = -1;
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf> }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
-  constructor(list: Placed[], private sound?: Sound) {
+  constructor(list: Placed[], private sound?: Sound, private finish?: (o: THREE.Object3D) => void) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const until = performance.now() + 60;
     for (const m of this.all) { if (performance.now() > until) break; m.o = this.make(m); }
@@ -105,6 +109,7 @@ export class Landmarks {
   }
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
+    const land = (x: number, z: number) => world.tile(x, z) ? world.bed(x, z) : null;
     this.indoors = false;
     let built = false, busy = false;
     for (const m of this.all) {
@@ -113,15 +118,22 @@ export class Landmarks {
         if (!m.reach) { this.measure(m); busy = true; }
         else if (m.tops === undefined && rider.x > m.reach.min.x - 90 && rider.z > m.reach.min.z - 90 && rider.x < m.reach.max.x + 90 && rider.z < m.reach.max.z + 90) { this.roof(m, false); busy = true; }
       }
-      if (!m.placed) {
-        const y = world.tile(m.x, m.z) ? world.bed(m.x, m.z) : null;
+      const first = !m.placed;
+      if (first) {
+        const y = land(m.x, m.z);
         if (y === null || (!m.o && built)) continue;
         if (!m.o) { m.o = this.make(m); built = true; }
         m.o.position.y = y; m.o.visible = m.placed = true;
       }
+      if (first || (m.mark.fit && this.version !== world.version)) {
+        m.mark.fit?.(m.o!, land);
+        if (!first) { m.reach = undefined; m.tops = undefined; m.work = undefined; }
+        this.finish?.(m.o!);
+      }
       if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); this.body.update(m.o!); }
       if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world, this.sound)) this.indoors = true;
     }
+    this.version = world.version;
   }
   /** Whether one can stand on it. */
   private solid(m: Landmarks['all'][number]) { return m.o && m.placed && !(m.mark.visit && !m.mark.body); }
@@ -147,7 +159,7 @@ export class Landmarks {
     this.group.removeFromParent();
     const maps = new Set<THREE.Texture>();
     this.group.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
       if (o instanceof THREE.InstancedMesh) o.dispose();
       o.geometry.dispose();
       if (o.userData.shared) return;

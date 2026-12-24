@@ -64,7 +64,7 @@ export function buildSpans(ways: Way[], site: Site): Spans {
 
   /** Roads on the ground, so that no pier stands on one. */
   const lanes = new Set<number>(), G = 1.6, cell = (x: number, z: number) => Math.floor(x / G) * 8192 + Math.floor(z / G);
-  if (bits.length) for (const l of lines) if (l.rank > 0 && l.rank !== RAIL) for (let s = 0; s <= l.len; s += 1.4) { const q = spot(l, s); for (let o = -l.half; o <= l.half; o += 1.4) lanes.add(cell(q.x - q.dz * o, q.z + q.dx * o)); }
+  if (bits.length) for (const l of lines) if ((l.rank > 0 || region.alpine) && l.rank !== RAIL) for (let s = 0; s <= l.len; s += 1.4) { const q = spot(l, s); for (let o = -l.half; o <= l.half; o += 1.4) lanes.add(cell(q.x - q.dz * o, q.z + q.dx * o)); }
 
   function over(x: number, z: number, pad: number): number {
     let low = Infinity;
@@ -164,8 +164,15 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     for (const [t0, t1] of free) {
       if ((t1 - t0) * len < 0.12) continue;
       const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), u = b.s + t0 * len, ga = below(ax + e.nx * 0.4, az + e.nz * 0.4), gb = below(bx + e.nx * 0.4, bz + e.nz * 0.4), wetA = wet(ax, az), wetB = wet(bx, bz);
+      // A river trail can pass directly under an abutment on the steep banks.
+      // Keep the deck and its railing, but leave the space underneath open.
+      let passage = false;
+      if (region.alpine) for (let j = 0, n = Math.ceil(len * (t1 - t0)); j <= n; j++) {
+        const x = mix(ax, bx, j / n), z = mix(az, bz, j / n);
+        if ((mask.at(x, z) & ROAD) || lanes.has(cell(x, z))) { passage = true; break; }
+      }
       // Near its ends a bridge stands on solid walls, not on air.
-      const foot = (y: number, g: number, water: boolean) => (w.bank || (y - look.thick - g < 2.1 && !water) ? Math.min(y - look.thick, g - 0.5) : y - look.thick), fa = foot(ay, ga, wetA), fb = foot(by, gb, wetB), solid = fa < ay - look.thick - 0.01 || fb < by - look.thick - 0.01;
+      const foot = (y: number, g: number, water: boolean) => (!passage && (w.bank || (y - look.thick - g < 2.1 && !water)) ? Math.min(y - look.thick, g - 0.5) : y - look.thick), fa = foot(ay, ga, wetA), fb = foot(by, gb, wetB), solid = fa < ay - look.thick - 0.01 || fb < by - look.thick - 0.01;
       const low = Math.min(ay - ga, by - gb), high = Math.max(ay - ga, by - gb);
       if (solid && high > 0.55 && low < 3) out.solid.push(ax, az, bx, bz);
       const street = low < 0.4 && !wetA && !wetB, kerb = street ? 0.08 : look.metro ? 0.1 : w.rank > 5 ? 0.92 : w.rank ? 0.3 : 0.2, wide = street ? 0 : w.rank > 5 ? 0.28 : 0.24;
@@ -260,7 +267,9 @@ export function buildSpans(ways: Way[], site: Site): Spans {
         const u = Math.atan2(b.dz, b.dx) + turn + (i / n) * Math.PI * 2, v = u + (Math.PI * 2) / n, m = (u + v) / 2;
         wall(deck, px + Math.cos(u) * R, pz + Math.sin(u) * R, Math.min(g, low) - 2, top - deep, px + Math.cos(v) * R, pz + Math.sin(v) * R, Math.min(g, low) - 2, top - deep, Math.cos(m), Math.sin(m), i * 0.4, rgb);
       }
-      out.posts.push(px, pz, r, 30);
+      // A pier in the river is only reachable on its deck. Don't let
+      // its collision cylinder stick through a low wooden footbridge.
+      if (!region.alpine || !wet(px, pz)) out.posts.push(px, pz, r, 30);
     }
     return true;
   }

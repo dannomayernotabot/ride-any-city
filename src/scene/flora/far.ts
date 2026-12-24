@@ -103,7 +103,7 @@ export class Far {
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
     moving(m).defines!.LEAF = '';
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uShots: { value: this.all.textures[0] }, uTurns: { value: this.all.textures[1] }, ...this.form, uCome: shared.come });
+      Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uShots: { value: this.all.textures[0] }, uTurns: { value: this.all.textures[1] }, ...this.form, uCome: shared.come, uSnow: shared.snow });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)
         .replace('#include <begin_vertex>', POSE.replace('TO', 'cameraPosition - mid'))
         .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(transformed, 1.); gl_Position = projectionMatrix * mvPosition;');
@@ -117,7 +117,8 @@ export class Far {
     vec4 c = textureGrad(uShots, u, gx, gy), t = textureGrad(uTurns, u, gx, gy); if (c.a < .05) discard;
     float lod = log2(max(max(length(gx * vec2(${W}., ${H}.)), length(gy * vec2(${W}., ${H}.))), 1.)); c.rgb /= c.a; t /= c.a;
     vShade = clamp(t.a, 0., 1.); vec3 n = t.xyz * 2. - 1.; turn_ = vec3(n.x * vYaw.x - n.z * vYaw.y, n.y, n.x * vYaw.y + n.z * vYaw.x);
-    diffuseColor = vec4(c.rgb * c.rgb * 2.5 * vColor.rgb * (.55 + .45 * vShade), min(1., c.a * (1. + .22 * lod))); }`)
+    diffuseColor = vec4(c.rgb * c.rgb * 2.5 * vColor.rgb * (.55 + .45 * vShade), min(1., c.a * (1. + .22 * lod)));
+    diffuseColor.rgb = frosted(diffuseColor.rgb, turn_.y, vShade, c.g * c.g * .75); }`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(turn_, 0.)).xyz);');
     };
     m.customProgramCacheKey = () => 'flora far';

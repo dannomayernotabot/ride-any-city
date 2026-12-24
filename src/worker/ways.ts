@@ -11,6 +11,7 @@ export interface Way {
   /** Which of several levels it is on, as the map has it. */ layer?: number;
   /** The kind of transit line running above the street here. */ metro?: string;
   /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
+  /** A short path under a bridge. */ tunnel?: boolean;
 }
 
 /** Class of road: rank, half width in metres when two-way, half width when one-way. */
@@ -20,14 +21,15 @@ const KINDS: Record<string, [number, number, number]> = {
   rail: [RAIL, 1.5, 1.5], transit: [RAIL, 1.5, 1.5],
 };
 
-export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolean): Way[] {
+export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolean, metres = 0): Way[] {
   const layer = tile.layers.transportation, out: Way[] = [];
   if (!layer) return out;
   const k = EXT / layer.extent;
   for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i), q = f.properties, sub = String(q.subclass ?? '');
     const kind = KINDS[String(q.class)];
-    if (f.type !== 2 || !kind || q.brunnel === 'tunnel' || (q.brunnel === 'bridge') !== bridges) continue;
+    const tunnel = q.brunnel === 'tunnel';
+    if (f.type !== 2 || !kind || (tunnel && (!metres || q.class !== 'path')) || (q.brunnel === 'bridge') !== bridges) continue;
     // The map also calls it an underground where it runs above the street, as in Chicago or Berlin.
     if (sub === 'corridor' || sub === 'platform' || (sub === 'subway' && !bridges) || sub === 'funicular') continue;
     const one = Number(q.oneway ?? 0), ramp = Number(q.ramp ?? 0) === 1;
@@ -39,12 +41,19 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         if (!n || p[n - 2] !== x || p[n - 1] !== y) p.push(x, y);
       }
       if (p.length < 4) continue;
+      // Short river-trail underpasses already have the road or railway
+      // above them on a deck. Reserve the ground underneath for the trail.
+      if (tunnel) {
+        let length = 0;
+        for (let j = 2; j < p.length; j += 2) length += Math.hypot(p[j] - p[j - 2], p[j + 1] - p[j - 1]);
+        if (length * metres > 45) continue;
+      }
       if (one < 0) for (let a = 0, b = p.length - 2; a < b; a += 2, b -= 2) {
         [p[a], p[b]] = [p[b], p[a]];
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
       const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined };
-      if (!bridges) { out.push(way); continue; }
+      if (!bridges) { if (tunnel) way.tunnel = true; out.push(way); continue; }
       for (const part of clipLine(p, 0, 0, EXT, EXT)) {
         for (let a = 0; a < part.length; a += 2) { part[a] += tx * EXT; part[a + 1] += ty * EXT; }
         out.push({ ...way, p: part });

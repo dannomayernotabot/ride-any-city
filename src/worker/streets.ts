@@ -207,19 +207,23 @@ export function roadways(lines: Line[], paths = false): Taken {
   const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
     if ((!paths && !l.rank) || l.rank === RAIL) return;
-    for (let s = 0; s <= l.len; s += 1.5) {
-      const q = spot(l, s), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
+    const last = paths ? Math.ceil(l.len / 1.5) : Math.floor(l.len / 1.5);
+    for (let i = 0; i <= last; i++) {
+      const q = spot(l, Math.min(l.len, i * 1.5)), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
       if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
     }
   });
   return (l, s, off, pad = 0, least = 1, walks = false) => {
+    const outside = paths && Math.abs(off) > l.half;
     const q = spot(l, s, off), m = spot(l, s), u = Math.floor(q.x / C), v = Math.floor(q.z / C);
     for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
       const c = cells.get(key(i, j));
       if (c) for (let k = 0; k < c.length; k += 5) {
         const ex = q.x - c[k], ez = q.z - c[k + 1], dx = c[k + 2], dz = c[k + 3];
-        if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         const o = lines[c[k + 4]];
+        // A post can stand in the rounded end of a street, or on the next bend of its own.
+        if (outside && o.rank >= 2 && ex * ex + ez * ez < (o.half + 0.18) ** 2) return true;
+        if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
         // A path along the street is mostly its own sidewalk. There only the middle has to stay free.
         if (!o.rank && Math.abs(q.dx * dx + q.dz * dz) > 0.9 && Math.abs(ex * dz - ez * dx) > pad + 0.45) continue;
@@ -277,7 +281,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   let nth = 0;
   const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK;
   if (plan) {
-    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road);
+    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road, region.snow);
     for (const p of plan.roads.list) {
       // Asphalt goes on over a crossing, setts end there.
       let parts = [p.poly];
@@ -296,6 +300,8 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (l.rank === 0) {
       if (!near) continue;
       const rgb = l.dirt ? 0x9c8767 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
+      // Cleared paths still stand out when the surrounding paving is snowed in.
+      if (region.snow && !l.dirt && !l.steps) { ribbon(l, l.half, walk, 0x99938a, SLABS); continue; }
       if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, walk, rgb, kind); continue; }
       // Over ground that is paved already a path cannot be seen.
       for (let s = 0, from = -1; ; s += 2) {

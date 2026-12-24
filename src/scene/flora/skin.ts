@@ -43,7 +43,13 @@ const vertex = (s: { vertexShader: string }) => { s.vertexShader = s.vertexShade
 export const SWAP = /* glsl */ `
   // Another pattern in each picture. The camera puts many of them together, so that no dots are seen.
   #define grain2_() sift_()
-  uniform float uCome;
+  uniform float uCome, uSnow;
+  // Use the same crown exposure and upward normal on a bough and in its distant picture.
+  vec3 frosted(vec3 c, float up, float open_, float grain) {
+    if (uSnow <= 0.) return c;
+    float coat = smoothstep(.35, .82, up * .51 + open_ * .52 + grain * .32);
+    return mix(c * vec3(.67,.76,.98), vec3(.56,.68,.86) * (.48 + .52 * open_), coat);
+  }
   void swap_(float f) { if (f >= 0.) f = min(f, uCome); if (f < 1.5) { float g = grain2_(); if (f >= 0. ? g >= f : g < -f) discard; } }
   /** For leaves: one bough after the other changes, so that dots are seen only on the one that is changing. beat: another number for each. */
   void swap_(float f, float beat) { if (f >= 0.) f = min(f, uCome); if (f < 1.5) { float b = fract(beat * 7.31) * .8, g = clamp((abs(f) - b) * 5., 0., 1.), d = grain2_(); if (f >= 0. ? d >= g : d < g) discard; } }`;
@@ -57,7 +63,7 @@ export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
   moving(m).defines!.LEAF = '';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCome: shared.come });
+    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCome: shared.come, uSnow: shared.snow });
     vertex(s);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; float vShade; vec3 bent_;`)
@@ -69,6 +75,7 @@ export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
     diffuseColor.a = min(1., c.a * (1. + .13 * lod)) * smoothstep(.03, .16, abs(dot(flat_, normalize(vViewPosition))));
     // On the cards are twigs too. They keep their colour, and no light comes through them.
     diffuseColor.rgb = mix(c.rgb * .8, vColor.rgb * c.rgb * ${(1 / MEAN).toFixed(4)}, green) * (.55 + .45 * vLeaf.x);
+    diffuseColor.rgb = frosted(diffuseColor.rgb, (normalize(vNormal) * mat3(viewMatrix)).y, vLeaf.x, c.g);
     vShade = vLeaf.x * green; bent_ = (along_ * (s.r - .502) + up_ * (s.g - .502)) * 1.5; }`)
       // Leaves never turn a dark side to you: what counts is where they are on the crown.
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normalize(vNormal) + bent_ * faceDirection);');
@@ -81,7 +88,7 @@ export function barkSkin(p: Pictures, wood: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), tone = new THREE.Color(wood);
   moving(m);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uBark: { value: p.bark }, uWood: { value: tone }, uCome: shared.come });
+    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uBark: { value: p.bark }, uWood: { value: tone }, uCome: shared.come, uSnow: shared.snow });
     vertex(s);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform mediump sampler2DArray uBark; uniform vec3 uWood; vec3 bent_;`)
@@ -93,7 +100,9 @@ export function barkSkin(p: Pictures, wood: number): THREE.MeshLambertMaterial {
     vec3 turn = (vec4(normalize(vNormal), 0.) * viewMatrix).xyz;
     float moss = vOwn.y * smoothstep(.35, .75, vOwn.y * .5 + turn.y * .55 - turn.z * .16 + (texture(uBark, vec3(vCard * .37, ${BARKS - 1}.)).g - .35) * 1.1 - n.b * .18 + .12);
     vec3 green = texture(uBark, vec3(vCard * 1.6, ${BARKS - 1}.)).rgb; c = mix(pow(c, vec3(2.2)) * uWood, pow(green, vec3(2.2)) * vec3(.62, .55, .5), moss); // from what a screen shows to light
-    diffuseColor.rgb = c * (.45 + .55 * n.b) * (.45 + .55 * vLeaf.x); bent_ = (along_ * (n.r - .502) + up_ * (n.g - .502)) * 2.2; }`)
+    diffuseColor.rgb = c * (.45 + .55 * n.b) * (.45 + .55 * vLeaf.x);
+    if (uSnow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.56,.68,.86), smoothstep(.46,.9,turn.y + (n.b - .5) * .3));
+    bent_ = (along_ * (n.r - .502) + up_ * (n.g - .502)) * 2.2; }`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normalize(vNormal) + bent_);');
   };
   m.customProgramCacheKey = () => 'flora bark';

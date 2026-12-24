@@ -11,6 +11,15 @@ it('keeps the menu and the sights together when a city moves to a folder', () =>
   expect(stopsOf(detroit.start)).toBe(detroit.stops);
 });
 
+it('offers Steamboat after Seattle and keeps addresses after its landmarks', () => {
+  const city = FOLDERS.get('steamboat-springs')!;
+  expect(READY[1]).toBe(city.start);
+  const stops = stopsOf(city.start);
+  expect(stops.findIndex((s) => s.everyday)).toBe(12);
+  expect(stops.slice(12)).toHaveLength(15);
+  expect(stops.slice(12).every((s) => s.everyday)).toBe(true);
+});
+
 it('catches a slug already on the menu and a misplaced sight before showing a ride', () => {
   const city = FOLDERS.get('detroit')!;
   expect(() => readCities([HOME], { 'seattle/city.ts': { default: city } })).toThrow(/already in use/);

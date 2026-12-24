@@ -173,14 +173,15 @@ export interface Dress { who: number; size: number; /** Colours, one after the o
 export function dress(seed: number, p: Person, who: number, chill: number, sporty = false, has: Item[] = []): Dress {
   const h = (k: number) => hash(Math.floor(seed * 1e6), k), ink = new Float32Array(10), warm = h(1) < chill, style = !warm ? 0 : sporty ? (h(2) < 0.7 ? 2 : 3) : h(2) < 0.36 ? 1 : h(2) < 0.72 ? 2 : 3;
   // Every third garment stays as it was.
-  const top = style ? pick(COATS[style - 1], h(3)) : pick(TOPS, h(3)), legs = pick(LEGS, h(4)), long = warm && !(p.woman && h(5) < 0.3);
+  const top = style ? pick(COATS[style - 1], h(3)) : pick(TOPS, h(3)), legs = pick(LEGS, h(4)), long = chill === 1 || warm && !(p.woman && h(5) < 0.3);
   inkOf.set(top).toArray(ink, 0); ink[3] = style * 2 + (style ? 1 : h(6) < 0.34 || p.dye[0] < 0.6 ? 0 : 1);
   inkOf.set(legs).toArray(ink, 4); ink[7] = (long ? 2 : 0) + (h(7) < 0.34 || !(p.dye[1] >= 0.6) ? 0 : 1);
   const items = new Set(has); let hat = pick(HATS, h(8));
   if (items.has('helmet')) hat = pick(HELMETS, h(8));
+  else if (!p.wild && chill === 1) { if (h(9) < 0.8) items.add('beanie'); }
   else if (!p.wild) { if (sporty) { if (h(9) < 0.45) items.add(chill > 0.3 ? 'beanie' : 'cap'); } else if (h(9) < chill * 0.3) items.add('beanie'); else if (h(9) > 0.92) items.add('cap'); }
   if (style === 2 || (style === 1 && h(10) < 0.4)) items.add('collar');
-  if (!sporty) { if (h(11) < 0.24) items.add('pack'); else if (h(11) < (p.woman ? 0.52 : 0.3)) items.add('purse'); if (h(12) < chill * 0.17 && !items.has('collar')) items.add('scarf'); }
+  if (!sporty) { if (h(11) < 0.24) items.add('pack'); else if (h(11) < (p.woman ? 0.52 : 0.3)) items.add('purse'); if (h(12) < (chill === 1 ? 0.65 : chill * 0.17) && !items.has('collar')) items.add('scarf'); }
   ink[8] = hat; ink[9] = pick(BAGS, h(13));
   return { who, size: 0.94 + h(14) * 0.1, ink, kit: [...items].reduce((a, k) => a | bit(k), 0) };
 }

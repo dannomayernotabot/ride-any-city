@@ -114,6 +114,7 @@ async function ride({ metres, wander }) {
     line = best ?? []; k = 0; last = went; idle = 0;
     return !!line.length;
   };
+  const reached = (q) => Math.hypot(q.x - r.x, q.z - r.z) < 4.5;
   const from = performance.now();
   let steps = 0, missing = 0, told = from;
   while (went < metres && performance.now() - from < 150000) {
@@ -122,10 +123,14 @@ async function ride({ metres, wander }) {
       const q = line[0];
       if (!(await ready(q.x, q.z))) { note('no city', q.x, q.z, q.yaw, 'the tile did not come in 15 s'); if (++missing > 5) break; k = line.length; seen.add(cell(q.x, q.z)); continue; }
       survey();
-      if (Math.hypot(q.x - r.x, q.z - r.z) > 7 || Math.abs(turnTo(line[Math.min(2, line.length - 1)].x, line[Math.min(2, line.length - 1)].z)) > 1.9) { r.put(q.x, q.z, q.yaw, w); r.v = 5; lastY = r.base; }
+      // A short segment can put the third point under the wheels. Judge the turn
+      // by a point we will actually steer towards, or we can start backwards.
+      let ahead = Math.min(2, line.length - 1);
+      while (ahead + 1 < line.length && reached(line[ahead])) ahead++;
+      if (Math.hypot(q.x - r.x, q.z - r.z) > 7 || Math.abs(turnTo(line[ahead].x, line[ahead].z)) > 1.9) { r.put(q.x, q.z, q.yaw, w); r.v = 5; lastY = r.base; }
     }
     if (steps++ % 40 === 0) { if (!(await ready(r.x, r.z))) { note('no city', r.x, r.z, r.yaw, 'the tile did not come in 15 s'); k = line.length; continue; } await nap(0); }
-    while (k < line.length && Math.hypot(line[k].x - r.x, line[k].z - r.z) < 4.5) { seen.add(cell(line[k].x, line[k].z)); k++; idle = 0; }
+    while (k < line.length && reached(line[k])) { seen.add(cell(line[k].x, line[k].z)); k++; idle = 0; }
     if (k >= line.length) continue;
     const q = line[k], turn = turnTo(q.x, q.z), was = { x: r.x, z: r.z };
     pedal(turn * 2.4, Math.abs(turn) > 0.9 && r.v > 3 ? 0 : r.v < 9 ? 1 : 0, r.v > 10 || (Math.abs(turn) > 0.9 && r.v > 4) ? 0.5 : 0);
