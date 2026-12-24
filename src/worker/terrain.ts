@@ -273,7 +273,7 @@ export const levelAt = (t: Terrain, x: number, z: number) => {
 const isBuilt = (t: Terrain, x: number, z: number) => { const { n, cell } = t.g; return t.built[clamp(Math.round(z / cell), 0, n) * (n + 1) + clamp(Math.round(x / cell), 0, n)] === 1; };
 
 /** Walls along the water where there is a town, with a rim of stone and, beside streets, a railing. */
-export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: Trim, near: boolean, old: boolean, street: (x: number, z: number) => number) {
+export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: Trim, near: boolean, old: boolean, banks: number[], over: (x: number, z: number, pad: number) => number, street: (x: number, z: number) => number) {
   const { g } = t, S = g.size, stone = old ? 0x9c9384 : 0x97948c, rim = old ? 0xb5ab99 : 0xaaa79f, wet = (x: number, z: number) => (mask.at(x, z) & WATER) !== 0;
   if (!t.level) return;
   for (const { rings, small } of water) for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
@@ -299,7 +299,11 @@ export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: 
       trim.face(at(p0[0], p0[1], ya + high, 0.12), at(p1[0], p1[1], yb + high, 0.12), at(p1[0], p1[1], yb + high, -1), at(p0[0], p0[1], ya + high, -1), [0, 1, 0], rim, PLAIN);
       trim.face(at(p0[0], p0[1], ya - 0.2, 0.12), at(p1[0], p1[1], yb - 0.2, 0.12), at(p1[0], p1[1], yb + high, 0.12), at(p0[0], p0[1], ya + high, 0.12), [nx, 0, nz], rim, PLAIN);
       if (near) trim.face(at(p0[0], p0[1], ya - 0.1, -1), at(p1[0], p1[1], yb - 0.1, -1), at(p1[0], p1[1], yb + high, -1), at(p0[0], p0[1], ya + high, -1), [-nx, 0, -nz], rim, PLAIN);
-      if (near && !small && Math.min(ya, yb) - foot > 2.1 && street(mx - nx * 6, mz - nz * 6) < 14 && !(mask.at(mx + nx * 2.5, mz + nz * 2.5) & ROAD)) trim.railing(at(ax, az, ya + high, -0.45), at(bx, bz, yb + high, -0.45), 0x2c3134);
+      // Stop the front wheel at the rim, before the coarse water grid can catch it.
+      if (near && !(mask.at(mx + nx * 2.5, mz + nz * 2.5) & ROAD) && !(mask.at(mx, mz) & ROAD) && over(mx, mz, 5) === Infinity) {
+        banks.push(ax - nx * 0.6, az - nz * 0.6, bx - nx * 0.6, bz - nz * 0.6);
+        if (!small && Math.min(ya, yb) - foot > 2.1 && street(mx - nx * 6, mz - nz * 6) < 14) trim.railing(at(ax, az, ya + high, -0.45), at(bx, bz, yb + high, -0.45), 0x2c3134);
+      }
     }
   }
 }

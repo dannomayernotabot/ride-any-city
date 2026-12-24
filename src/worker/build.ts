@@ -178,9 +178,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
   }
   const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, below, mask, lines, region, near, deck, roof, mark });
-  quays(ground, water, mask, deck, trim, near, region.old, (x, z) => {
-    // Leave a gap in the railing at each end of a footbridge.
-    if (region.alpine && spans.over(x, z, 11) < Infinity) return Infinity;
+  const banks: number[] = [];
+  quays(ground, water, mask, deck, trim, near, region.old, banks, spans.over, (x, z) => {
     let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
   for (const p of piers) pierSides(ground, p, trim, mask);
 
@@ -284,6 +283,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
 
   solid.push(...spans.solid);
+  for (const v of banks) solid.push(v);
   const firm = solid.length;
   for (const v of fences) solid.push(v);
   // Keep entrances clear before adding the collision lines for the parked cars.
