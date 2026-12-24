@@ -24,6 +24,8 @@ const USES: Record<string, Use> = {
   grandstand: 'stand', stadium: 'stand',
   roof: 'cover', carport: 'cover', shelter: 'cover', canopy: 'cover',
 };
+/** What is never large. An outline of more than 500 square metres that claims to be one of these is a mistake in the map. */
+const TINY = new Set(['cabin', 'hut', 'toilets', 'guardhouse', 'kiosk', 'static_caravan']);
 const KINDS: Record<string, Use> = { residential: 'flats', commercial: 'office', industrial: 'works', outbuilding: 'small', agricultural: 'works', education: 'public', medical: 'public', civic: 'public', religious: 'public', entertainment: 'public', transportation: 'public' };
 const FAITH: Record<string, string> = { church: 'christian', cathedral: 'christian', chapel: 'christian', monastery: 'christian', presbytery: '', mosque: 'muslim', temple: 'buddhist', shrine: 'shinto', synagogue: 'jewish' };
 export const useOf = (cls: string, sub: string): Use => USES[cls] ?? (cls ? 'public' : (KINDS[sub] ?? ''));
@@ -58,7 +60,7 @@ export function fromOverture(tile: VectorTile, size: number): Raw[] {
     if (layer === whole) use.set(id, kind);
     const floors = clamp(Math.round(number(q.num_floors)), 0, 160), lo = number(q.min_height) || number(q.min_floor) * 3.3, hi = clamp(number(q.height), 0, 830);
     if (lo && (hi || floors * 3.3) && (hi || floors * 3.3) <= lo) continue;
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '' });
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '' });
   }
   return out;
 }

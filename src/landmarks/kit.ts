@@ -122,7 +122,8 @@ export class Facade {
   mesh(): THREE.Mesh {
     const g = new THREE.BufferGeometry(), put = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
     put('position', this.pos, 3); put('normal', this.nor, 3); put('grid', this.grid, 2); put('tint', this.tint, 4); put('info', this.info, 4);
-    const m = new THREE.Mesh(g, front()); m.castShadow = m.receiveShadow = true;
+    const lit = { value: new THREE.Vector4(0, 0, 0, 40) }, m = new THREE.Mesh(g, front(lit)); m.castShadow = m.receiveShadow = true;
+    m.userData.flood = lit;
     return m;
   }
 }

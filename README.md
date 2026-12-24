@@ -38,7 +38,7 @@ On a phone or tablet, use the buttons on the screen.
 
 Houses, trees, lamps and parked cars are solid. You can ride into them, but not through them.
 
-**Places** lists what is worth a visit in the city you are in, and takes you there. For the eleven cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia and the map. In a big city those are the best-known sights around you. In a small town its own main street, park, theater and library come first.
+**Places** lists what is worth a visit in the city you are in, and takes you there. For the thirteen cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia and the map. In a big city those are the best-known sights around you. In a small town its own main street, park, theater and library come first.
 
 The button with the city's name takes you to any other city, neighborhood, address or pair of coordinates. If you pick a whole town, you start in the middle of it, on the street with the most shops. **Copy link** gives you a link to the exact spot where you are.
 
@@ -64,7 +64,7 @@ Made up, because open maps do not have it:
 - **Lamps, signals and parked cars.** They stand where they plausibly would. In car parks the lanes are on the map and the asphalt in the photo, but the bays and the cars in them are made up. Which cars you meet depends on the country: pickups in the United States, small cars in Europe and Japan.
 - **Traffic and people.** Nobody you meet lives there. The crowd is made of fourteen people in clothes of different colors.
 
-Some landmarks are modelled by hand, among them the Space Needle, the Empire State Building, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
+Some landmarks are modelled by hand, among them the Space Needle, the Empire State Building, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House, Cloud Gate and four more sights of Chicago, the Capitol, the White House and the memorials of Washington, and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
 
 If something in your city is missing or wrong, you can fix it at [OpenStreetMap](https://www.openstreetmap.org/). The change shows up here after the map tiles are next rebuilt.
 

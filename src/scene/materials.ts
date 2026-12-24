@@ -430,13 +430,14 @@ const FRONT = /* glsl */ `
   diffuseColor.rgb = wall;
 `;
 
-/** House fronts. */
-export function front() {
+/** House fronts. flood: colour and reach of floodlights from below, for landmarks. */
+export function front(flood?: { value: THREE.Vector4 }) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.6 });
-  return patch(m, 'front', [
-    'attribute vec4 tint; attribute vec2 grid; attribute vec4 info; varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN;',
-    'vTint = tint; vGrid = grid; vInfo = info; vWallN = mat3(modelMatrix) * normal;',
-  ], [`varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN;\n${FRONT_PARTS}`, FRONT, 'normal = sNormal;']);
+  return patch(m, flood ? 'front lit' : 'front', [
+    'attribute vec4 tint; attribute vec2 grid; attribute vec4 info; varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp;',
+    'vTint = tint; vGrid = grid; vInfo = info; vWallN = mat3(modelMatrix) * normal; vUp = position.y;',
+  ], [`varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp; ${flood ? 'uniform vec4 uFlood;' : ''}\n${FRONT_PARTS}`,
+    flood ? `${FRONT}\n  sGlow += wall * uFlood.rgb * (.22 + .78 * exp(-max(vUp, 0.) / uFlood.w));` : FRONT, 'normal = sNormal;'], undefined, flood ? { uFlood: flood } : {});
 }
 
 const RIPPLES = /* glsl */ `

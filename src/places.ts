@@ -10,6 +10,8 @@ export const CITIES: Place[] = [
   HOME,
   { name: 'New York', lat: 40.74185, lon: -73.98935, cc: 'us', look: 209 },
   { name: 'San Francisco', lat: 37.79205, lon: -122.41035, cc: 'us', look: 81 },
+  { name: 'Chicago', lat: 41.88690, lon: -87.62445, cc: 'us', look: 2 },
+  { name: 'Washington', lat: 38.8929, lon: -77.0200, cc: 'us', look: 112 },
   { name: 'Detroit', lat: 42.3309, lon: -83.0459, cc: 'us', look: 330 },
   { name: 'Paris', lat: 48.8722, lon: 2.3003, cc: 'fr', look: 296 },
   { name: 'Tokyo', lat: 35.65955, lon: 139.70055, cc: 'jp', look: 320 },
@@ -24,6 +26,32 @@ export const CITIES: Place[] = [
 export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
+  {
+    lat: 41.885, lon: -87.625, list: [
+      { name: 'Cloud Gate', kind: 'Landmark', lat: 41.88268, lon: -87.62302, look: 268, exact: true, up: 4 },
+      { name: 'Buckingham Fountain', kind: 'Landmark', lat: 41.87579, lon: -87.61960, look: 90, exact: true, up: 7 },
+      { name: 'Wrigley Building', kind: 'Landmark', lat: 41.88835, lon: -87.62440, look: 335, exact: true, up: 22 },
+      { name: 'Willis Tower', kind: 'Tower', lat: 41.87935, lon: -87.63960, look: 95, up: 38 },
+      { name: 'Tribune Tower', kind: 'Tower', lat: 41.88975, lon: -87.62440, look: 60, exact: true, up: 32 },
+      { name: '875 North Michigan Avenue', kind: 'Tower', lat: 41.89690, lon: -87.62420, look: 20, exact: true, up: 38 },
+      { name: 'Marina City', kind: 'Tower', lat: 41.88690, lon: -87.62795, look: 352, exact: true, up: 24 },
+      { name: 'Navy Pier', kind: 'Water', lat: 41.89165, lon: -87.61150, look: 90 },
+      { name: 'Art Institute of Chicago', kind: 'Museum', lat: 41.87960, lon: -87.62445, look: 90, exact: true, up: 4 },
+      { name: 'Lincoln Park', kind: 'Park', lat: 41.91820, lon: -87.63340, look: 170, exact: true, up: 4 },
+    ],
+  },
+  {
+    lat: 38.895, lon: -77.03, list: [
+      { name: 'United States Capitol', kind: 'Landmark', lat: 38.88985, lon: -77.01450, look: 90, exact: true, up: 8 },
+      { name: 'Washington Monument', kind: 'Monument', lat: 38.88950, lon: -77.03750, look: 90, exact: true, up: 20 },
+      { name: 'Lincoln Memorial', kind: 'Monument', lat: 38.88930, lon: -77.04895, look: 270, exact: true, up: 6 },
+      { name: 'White House', kind: 'Landmark', lat: 38.89890, lon: -77.03655, look: 180, exact: true, up: 3 },
+      { name: 'Jefferson Memorial', kind: 'Monument', lat: 38.88235, lon: -77.03640, look: 178, exact: true, up: 6 },
+      { name: 'Tidal Basin', kind: 'Water', lat: 38.88640, lon: -77.04040, look: 160 },
+      { name: 'Georgetown', kind: 'Neighborhood', lat: 38.90520, lon: -77.06240, look: 270 },
+      { name: 'Dupont Circle', kind: 'Square', lat: 38.90960, lon: -77.04340, look: 0 },
+    ],
+  },
   {
     lat: 42.34, lon: -83.05, list: [
       { name: 'Campus Martius', kind: 'Square', lat: 42.3309, lon: -83.0459, look: 330 },
