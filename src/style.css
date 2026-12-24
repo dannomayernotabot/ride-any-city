@@ -126,7 +126,24 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #hint { padding: 8px 10px; color: var(--soft); }
 #hint:empty { display: none; }
 #panel h3 { padding: 6px 10px 6px; font-size: 12.5px; font-weight: 550; color: var(--soft); }
-#cities { display: grid; grid-template-columns: 1fr 1fr; }
+#cities { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+#ready + h3 { margin-top: 10px; }
+#panel .fine { padding: 0 10px 4px; margin-top: -4px; font-size: 12.5px; color: var(--faint); }
+#add { margin-top: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+#add .tile { color: var(--accent); }
+#add > svg { color: var(--faint); }
+#adding { padding: 4px 10px 12px; font-size: 14px; line-height: 1.5; }
+#adding header { display: flex; align-items: center; gap: 4px; margin: 0 0 6px -8px; }
+#adding h3 { padding: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+#adding p { color: var(--soft); }
+#adding label { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 550; }
+#addcity { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 9px; box-shadow: inset 0 0 0 1px rgb(18 26 40 / .16); font: inherit; font-size: 16px; color: var(--ink); background: #fff; user-select: text; -webkit-user-select: text; }
+#addcity:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+#prompt { margin: 12px 0; padding: 12px 14px; border-radius: 9px; background: #f5f7f9; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.acts { display: flex; align-items: center; gap: 16px; }
+#addcopy { height: 36px; min-width: 116px; padding: 0 16px; border-radius: 9px; background: var(--accent); color: #fff; font-weight: 550; }
+#addcopy:hover { background: #095c42; }
+#addguide { color: var(--soft); text-underline-offset: 3px; }
 
 /* While riding. */
 #hud { opacity: 0; transition: opacity .6s; pointer-events: none; color: #fff; }

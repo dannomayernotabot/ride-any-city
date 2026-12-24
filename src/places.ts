@@ -26,6 +26,11 @@ export const CITIES: Place[] = [
   { name: 'Cape Town', lat: -33.9253, lon: 18.4195, cc: 'za', look: 215 },
 ];
 
+/** Cities that are built with care, down to their landmarks. */
+export const READY: Place[] = [HOME];
+/** Cities that are being built. One can ride there already, but much is still only what the map says. */
+export const SOON: Place[] = CITIES.filter((c) => !READY.includes(c));
+
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
 export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */

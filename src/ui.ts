@@ -1,6 +1,6 @@
 import { say, type Kind } from './guide';
 import { fits, join, suggest, type Found } from './cities';
-import { CITIES, search, type Place, type Stop } from './places';
+import { READY, search, SOON, type Place, type Stop } from './places';
 import { distance, tileAt, toLocal } from './shared/geo';
 import type { World } from './world';
 
@@ -25,6 +25,10 @@ export interface Actions {
   /** Changes between the view from behind and the one from the saddle; true for the first. */ view(): boolean;
   /** On with the jetpack, or down again. */ pack(): void;
 }
+
+/** Where the project lives, and what an agent needs to know to add a city to it. */
+const REPO = 'https://github.com/dannomayernotabot/ride-any-city';
+const promptFor = (city: string) => `Clone ${REPO}, read cities/README.md and do what it says. The city I want: ${city || 'Portland, Oregon'}. Keep going until it passes the checklist there, then open a pull request.`;
 
 export class Ui {
   open = false;
@@ -65,7 +69,19 @@ export class Ui {
       this.mark();
     };
     const lands = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; } })();
-    $('cities').append(...CITIES.map((c) => this.row(c.name, c.cc === 'hk' ? 'China' : (lands?.of(c.cc.toUpperCase()) ?? ''), '', () => this.choose(c))));
+    const land = (c: Place) => (c.cc === 'hk' ? 'China' : (lands?.of(c.cc.toUpperCase()) ?? ''));
+    $('ready').append(...READY.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
+    $('cities').append(...SOON.map((c) => this.row(c.name, '', '', () => this.choose(c))));
+    const wish = $<HTMLInputElement>('addcity'), tell = () => { $('prompt').textContent = promptFor(wish.value.trim()); };
+    $('add').onclick = () => { wish.value = ''; tell(); this.adding(true); wish.focus(); };
+    $('addback').onclick = () => { this.adding(false); $('add').focus(); };
+    wish.oninput = tell;
+    ($('addguide') as HTMLElement as HTMLAnchorElement).href = `${REPO}/blob/main/cities/README.md`;
+    $('addcopy').onclick = () => {
+      // Some browsers have no clipboard here, or do not allow it: then select the text, so that it can be copied by hand.
+      (navigator.clipboard?.writeText($('prompt').textContent ?? '') ?? Promise.reject()).then(() => { $('addcopy').textContent = 'Copied'; setTimeout(() => { $('addcopy').textContent = 'Copy prompt'; }, 2000); }, () => getSelection()?.selectAllChildren($('prompt')));
+    };
+    addEventListener('pointermove', (e) => this.wave(e));
   }
 
   /** One line of a list: a picture, a name, a few words more, and something at the end. */
@@ -82,7 +98,25 @@ export class Ui {
     return li;
   }
 
+  /** The page of the panel that says how to add a city. */
+  private adding(on: boolean) { $('adding').hidden = !on; $('popular').hidden = on; $('form').hidden = on; this.hint(''); }
+  /** Whoever waves the mouse about looks for something: then the line comes back that says which key does what. */
+  private wave(e: PointerEvent) {
+    const w = this.waved;
+    if (this.open || e.pointerType !== 'mouse' || e.buttons || e.timeStamp - w.t > 350) { Object.assign(w, { t: e.timeStamp, x: e.clientX, y: e.clientY, dx: 0, dy: 0, way: 0, turns: 0 }); return; }
+    const dx = e.clientX - w.x, dy = e.clientY - w.y, d = Math.hypot(dx, dy);
+    w.t = e.timeStamp;
+    if (d < 24) return;
+    if (dx * w.dx + dy * w.dy < 0) w.turns++;
+    Object.assign(w, { x: e.clientX, y: e.clientY, dx, dy, way: w.way + d });
+    // Two changes of direction: on the way to a button there is hardly ever more than one.
+    if (w.turns < 2 || w.way < 220) return;
+    this.asked = true; this.line();
+    clearTimeout(this.help); this.help = window.setTimeout(() => { this.asked = false; this.line(); }, 6000);
+  }
+
   toggle(open: boolean, why = '') {
+    if (open) this.adding(false);
     this.open = open;
     $('panel').hidden = !open;
     if (open) this.guide(false);
@@ -186,7 +220,9 @@ export class Ui {
     clearTimeout(this.hello);
     this.hello = window.setTimeout(() => $('arrive').classList.remove('on'), 4200);
   }
-  keys(on: boolean) { $('keys').classList.toggle('gone', !on); }
+  keys(on: boolean) { if (on !== this.taught) { this.taught = on; this.line(); } }
+  private taught = true; private asked = false; private help = 0; private waved = { t: 0, x: 0, y: 0, dx: 0, dy: 0, way: 0, turns: 0 };
+  private line() { $('keys').classList.toggle('gone', !this.taught && !this.asked); }
 
   hud(street: string, detail: string, speed: string, unit: string) {
     const set = (id: string, t: string) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };

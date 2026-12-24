@@ -25,6 +25,7 @@
   <symbol id="i-down" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
   <symbol id="i-left" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></symbol>
   <symbol id="i-right" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></symbol>
   <symbol id="i-close" viewBox="0 0 20 20"><path d="m5.5 5.5 9 9m0-9-9 9"/></symbol>
   <symbol id="i-tag" viewBox="0 0 20 20"><path d="M3.5 9.6V4.5a1 1 0 0 1 1-1h5.1a1.5 1.5 0 0 1 1.06.44l5.4 5.4a1.5 1.5 0 0 1 0 2.12l-4.6 4.6a1.5 1.5 0 0 1-2.12 0l-5.4-5.4A1.5 1.5 0 0 1 3.5 9.6Z"/><circle cx="7" cy="7" r="1"/></symbol>
   <symbol id="i-pin" viewBox="0 0 20 20"><path d="M10 17.25s5.25-4.6 5.25-8.75a5.25 5.25 0 0 0-10.5 0c0 4.15 5.25 8.75 5.25 8.75Z"/><circle cx="10" cy="8.5" r="1.9"/></symbol>
@@ -127,7 +128,22 @@
     <div id="body">
       <p id="hint" role="status"></p>
       <ul id="results"></ul>
-      <div id="popular"><h3>Popular cities</h3><ul id="cities"></ul></div>
+      <div id="popular">
+        <h3>Currently available</h3>
+        <ul id="ready"></ul>
+        <h3>Coming soon</h3>
+        <p class="fine">These are next. You can already ride an early version.</p>
+        <ul id="cities"></ul>
+        <button id="add" class="row" type="button" hidden><span class="tile"><svg><use href="#i-plus"/></svg></span><span><strong>Add your own city</strong><small>Let your coding agent build it</small></span><svg><use href="#i-right"/></svg></button>
+      </div>
+      <div id="adding" hidden>
+        <header><button id="addback" class="quiet" type="button" aria-label="Back to the cities"><svg><use href="#i-left"/></svg></button><h3>Add your own city</h3></header>
+        <p>Give this to Claude Code, Codex or another coding agent. It builds the city, checks it, and opens a pull request for us to review.</p>
+        <label for="addcity">Which city?</label>
+        <input id="addcity" type="text" placeholder="Portland, Oregon" autocomplete="off" spellcheck="false" maxlength="80">
+        <pre id="prompt" tabindex="0" aria-label="Prompt for your agent"></pre>
+        <div class="acts"><button id="addcopy" type="button">Copy prompt</button><a id="addguide" target="_blank" rel="noopener">Read the guide</a></div>
+      </div>
     </div>
   </section>
 </div>
