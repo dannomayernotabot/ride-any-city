@@ -41,13 +41,13 @@ export class Sky {
   constructor(private renderer: THREE.WebGLRenderer, private near: THREE.Scene, private far: THREE.Scene) {
     const h = this.heaven = new Heaven(renderer); world.sky.value = h.mirror.texture;
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { ...this.uniforms, uSky: world.sky, tNow: h.now, tNext: h.next, uMix: h.mix },
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { ...this.uniforms, uLxSky: world.sky, tNow: h.now, tNext: h.next, uMix: h.mix },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position * 1000., 1.); }',
       fragmentShader: /* glsl */ `
         uniform vec3 uSun, uSunColour; uniform sampler2D tNow, tNext; uniform float uMix, uDisc, uNight; varying vec3 vDir; ${NOISE} ${DOME}
         void main(){
           // sky.a: how much of whatever stands behind the clouds is seen.
-          vec3 d = normalize(vDir); float s = max(dot(d, uSun), 0.); vec2 at = domeAt(d); vec4 sky = mix(textureLod(tNow, at, 0.), textureLod(tNext, at, 0.), uMix); vec3 c = sky.rgb; float veil = sky.a;
+          vec3 d = normalize(vDir); float s = max(dot(d, uSun), 0.); vec2 at = lxDomeAt(d); vec4 sky = mix(textureLod(tNow, at, 0.), textureLod(tNext, at, 0.), uMix); vec3 c = sky.rgb; float veil = sky.a;
           // The sun itself is far too bright for any film, and the air around it shines. Clouds dim it. a: how far away from its middle, in degrees.
           if (uDisc > 0. && s > .9) { float a = degrees(acos(min(s, 1.))); c += uSunColour * uDisc * veil * (smoothstep(.42, .34, a) + .04 / (a * a + .5) * smoothstep(30., 5., a)); }
           if (uNight > .8 && d.y > .02) { vec2 g = floor(d.xz / (d.y + .3) * 260.); c += step(.9975, h21(g)) * vec3(.7,.8,1.) * h21(g + 3.) * smoothstep(.02,.3,d.y) * veil; }

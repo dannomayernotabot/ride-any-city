@@ -20,10 +20,10 @@ export interface Weather {
 
 /** Where a direction is found in the picture. There are more rows near the horizon, where clouds are small. The seam of the picture shows no line, because the level is named and not worked out from the neighbours. */
 export const DOME = /* glsl */ `
-uniform sampler2D uSky;
-vec2 domeAt(vec3 d) { return vec2(atan(d.z, d.x) * .15915494 + .5, sqrt(clamp(asin(clamp(d.y, 0., 1.)) * .63661977, 0., 1.))); }
+uniform sampler2D uLxSky;
+vec2 lxDomeAt(vec3 d) { return vec2(atan(d.z, d.x) * .15915494 + .5, sqrt(clamp(asin(clamp(d.y, 0., 1.)) * .63661977, 0., 1.))); }
 /** The sky that something mirrors. r: unit direction. blur: 0 is a clean pane, 5 is damp ground. */
-vec3 skyAt(vec3 r, float blur) { return textureLod(uSky, domeAt(r), blur).rgb; }`;
+vec3 lxSkyAt(vec3 r, float blur) { return textureLod(uLxSky, lxDomeAt(r), blur).rgb; }`;
 
 const NOISE3 = /* glsl */ `
 float h31(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }

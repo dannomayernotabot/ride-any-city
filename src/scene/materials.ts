@@ -56,28 +56,30 @@ mat3 frameOf(vec3 p, vec3 n, vec2 uv) {
   float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); return mat3(T * k, B * k, n);
 }
 float grey(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
+/** What stands on the other side of the street, seen from a wall: rgb: the light that comes from there, a: how high its roofs reach, height over distance. See scene/light.ts. */
+vec4 lxAcross(vec3 p, vec3 n, vec3 r);
 /** What a window mirrors: sky above, the other side of the street below. up: how high over the street it is. From the upper floors one looks over the roofs opposite at the haze of the horizon and, below that, at the sunlit city. */
-vec3 mirrored(vec3 r, float where, float up) {
-  float high = r.y / (length(r.xz) + 1e-3), a = atan(r.x, r.z) * 5. + where, roof = .3 + .5 * h21(vec2(floor(a), 3.)) - max(up - 4., 0.) / 30., over = smoothstep(8., 45., up);
-  vec3 sky = skyAt(r, .6);
+vec3 mirrored(vec3 r, float where, float up, vec4 other) {
+  float high = r.y / (length(r.xz) + 1e-3), a = atan(r.x, r.z) * 5. + where, roof = other.a * (.8 + .4 * h21(vec2(floor(a), 3.))), over = smoothstep(8., 45., up);
+  vec3 sky = lxSkyAt(r, .6);
   vec3 city = mix(vec3(.19, .18, .17), vec3(.08, .09, .085), vnoise(vec2(a * 3., high * 9.))) * (uLow * .7 + uSunColour * .5); sky = mix(sky, mix(uLow * .55, city, smoothstep(-.05, -.7, high)), smoothstep(.03, -.12, high));
-  vec3 house = mix(vec3(.2, .13, .09), vec3(.27, .25, .21), h21(vec2(floor(a), 8.))) * (uLow + .15) * .7;
+  vec3 house = other.rgb * mix(vec3(1.15, .95, .8), vec3(.9, 1., 1.1), h21(vec2(floor(a), 8.)));
   vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5); house *= 1. - .38 * smoothstep(.3, .2, w.x) * smoothstep(.36, .26, w.y); house = mix(house, city, over);
   return mix(house, sky, smoothstep(roof - .03 - over * .1, roof + .03 + over * .1, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
 }
-vec3 mirrored(vec3 r, float where) { return mirrored(r, where, 40.); }
+vec3 mirrored(vec3 r, float where) { return mirrored(r, where, 40., vec4(vec3(.17, .135, .11) * (uLow + .15), 0.)); }
 /** What curved lacquer mirrors: the same street, but nothing in it has a sharp edge, and below the horizon lies the road. */
 vec3 street_(vec3 r) {
   float flat_ = length(r.xz) + 1e-3, high = r.y / flat_; vec2 d = r.xz / flat_;
   float roof = .2 + .5 * vnoise(d * 2.1 + 9.) + .16 * vnoise(d * 6.7 + 3.);
-  vec3 sky = skyAt(r, 1.5);
+  vec3 sky = lxSkyAt(r, 1.5);
   vec3 front = mix(vec3(.17, .14, .11), vec3(.27, .25, .21), vnoise(d * 3.4 + 21.)) * (uLow + .15) * (.6 + .3 * vnoise(d * 11. + 5.)), road = vec3(.13, .13, .135) * (uLow + uSunColour * .25 + .1);
   vec3 all = mix(front, sky, smoothstep(roof - .16, roof + .2, high));
   return mix(road, all, smoothstep(-.12, .07, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
 }
 `;
 
-const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uSky: world.sky, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
+const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uLxSky: world.sky, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
 
 export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, string], fragment: [string, string, string], last = (s: string) => s, own: Record<string, THREE.IUniform> = {}) {
   m.onBeforeCompile = (s) => {
@@ -341,7 +343,7 @@ const FRONT = /* glsl */ `
         float day = (1. - uNight) * mix(.03, .15, sh); vec3 warm = mix(vec3(1., .62, .3), vec3(.85, .92, 1.), step(.7, r2) * step(2.5, style));
         vec3 seenIn = mix(inside, cloth, drape_) * (day * mix(vec3(1.), uLow + .3, .5) * (drape_ > .5 ? 5. * (.35 + .65 * shade) : 1.) + lit * uNight * warm * (sh > .5 ? 1.5 : .95) + sh * .15 * (1. - uNight) * vec3(1., .85, .66));
         float calm_ = mix(.25, 1., seen); vec3 gn = normalize(vec3((h21(cell + 3.) - .5) * .02 * calm_ + (vnoise(q * 1.3 + cell * 5.) - .5) * .008, (h21(cell + 9.) - .5) * .014 * calm_ + (vnoise(q * 1.2 + 40.) - .5) * .008, 1.)), mir = reflect(-see, gn);
-        vec3 back = mirrored(normalize(T * mir.x + vec3(0., mir.y, 0.) + N * mir.z), seed * 40., UP); float fres = mix(skin_ ? mix(.24, .46, smoothstep(.04, .3, grey(tone))) : sh > .5 ? .1 : door > 2.5 ? .08 : .17, 1., pow(1. - clamp(see.z, 0., 1.), 4.5));
+        vec3 out_ = normalize(T * mir.x + vec3(0., mir.y, 0.) + N * mir.z), back = mirrored(out_, seed * 40., UP, lxAcross(cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, N, out_)); float fres = mix(skin_ ? mix(.24, .46, smoothstep(.04, .3, grey(tone))) : sh > .5 ? .1 : door > 2.5 ? .08 : .17, 1., pow(1. - clamp(see.z, 0., 1.), 4.5));
         vec3 dyedGlass = skin_ ? (tone * 2. + .22) * (.72 + .4 * fract(seed * 91.)) : vec3(1.);
         sGlow = (seenIn * (1. - fres) * mix(vec3(1.), tone * 1.5 + .1, style > 2.5 && style < 3.5 ? .7 : 0.) + back * fres * dyedGlass) * glass; pane = vec3(.012);
         // Between two floors the glass has a solid back. From afar only these lines are left of a tower's floors.
