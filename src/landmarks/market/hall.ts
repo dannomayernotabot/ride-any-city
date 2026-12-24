@@ -3,6 +3,7 @@ import { bay, grade, level, width } from '../pikeplace';
 import { Batch, canvas, cream, finish, iron, type Land, mid, pitch, surface, teal, type Tick } from './batch';
 import { rachel } from './rachel';
 import { seafood } from './fish';
+import { stalls } from './stalls';
 import { Stock } from './stock';
 import { outside } from './outside';
 import type { P3 } from '../kit';
@@ -180,6 +181,7 @@ export function build(root: THREE.Object3D, land: Land): Tick {
   const hall = new THREE.Group(), shell = new THREE.Group(), night = { value: 0 };
   hall.rotation.y = 16 * Math.PI / 180;
   root.add(hall, shell);
+  let produce: Tick | undefined;
   let fish: THREE.Group | undefined;
   let pig: ((x: number,z: number) => void) | undefined;
   let light: ((n: number, far: boolean) => void) | undefined;
@@ -188,6 +190,7 @@ export function build(root: THREE.Object3D, land: Land): Tick {
     yield* arcade(hall, land, night);
     pig = yield* rachel(hall);
     fish = yield* seafood(hall, night);
+    produce = yield* stalls(hall, night);
   }
   const jobs = prepare();
   let done = false;
@@ -195,6 +198,7 @@ export function build(root: THREE.Object3D, land: Land): Tick {
     const near = Math.hypot(Math.max(0,x,-x-100),z-mid) < 52;
     hall.visible = near;
     pig?.(x,z);
+    produce?.(x,z,_time,n);
     if (fish) fish.visible = Math.hypot(x+3,z-4.28) < 19 && z > -2.8;
     if (!done) {
       const start = performance.now();
