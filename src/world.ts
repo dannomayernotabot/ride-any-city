@@ -304,6 +304,14 @@ export class World {
       if (h !== undefined && h >= ground) return h;
     }
   }
+  /** A model's walkway replaces the map's parking spaces. Test the same car
+   * when placing the model and when checking its three solid lines. */
+  canPark(cars: Float32Array, i: number) {
+    if (!this.walkways.length) return true;
+    const x = cars[i], z = cars[i + 2], dx = 1.85 * Math.sin(cars[i + 3]), dz = 1.85 * Math.cos(cars[i + 3]);
+    for (const side of [0, -1, 1]) if (this.walkway(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined) return false;
+    return true;
+  }
   /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
   floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number } {
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false;
@@ -351,7 +359,16 @@ export class World {
           if (above > -1e6) { const q = Math.sqrt(l), sx = (-dz / q) * 1.6, sz = (dx / q) * 1.6, mx = s[i] + dx * k, mz = s[i + 1] + dz * k; if (this.top(mx + sx, mz + sz) < above && this.top(mx - sx, mz - sz) < above) return; }
           deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
-      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) if (this.parked || i < t.data.firm) touch(t.data.solid, i);
+      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
+        const { solid, firm, cars } = t.data;
+        if (i >= firm) {
+          if (!this.parked) continue;
+          // build.ts appends the three lines of each parked car after the fences.
+          const first = solid.length - cars.length / 7 * 12;
+          if (i >= first && !this.canPark(cars, Math.floor((i - first) / 12) * 7)) continue;
+        }
+        touch(solid, i);
+      }
       for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
       if (deep <= 0) break;
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);

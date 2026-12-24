@@ -88,6 +88,7 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
         if (inRing(deck,x,z)) return p.y-1.45;
       }
     });
+    world.version++;
     import('./market/hall').then(({ build }) => {
       const t = world.tile(p.x,p.z)?.data;
       if (o.parent?.parent && t) state.tick = build(o, land, sound, {x:t.x-p.x, z:t.z-p.z, step:t.size/t.cells});

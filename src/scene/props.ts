@@ -204,7 +204,7 @@ export class Props {
     }
     for (const m of all) m.done();
     this.cars.clear();
-    if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
+    if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => { if (!this.world.canPark(a, i)) return; const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
     this.cars.done();
     this.lamps[0].n = this.lamps[1].n = this.signals.n = this.lights.n = 0;
     this.lit = [];
