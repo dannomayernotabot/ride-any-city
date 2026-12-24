@@ -219,7 +219,9 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   function carry(way: number) {
     const { w } = local[way], look = looks[way], apart = look.metro ? 16 : w.rank ? 32 : 20;
     if (w.bank || w.tram) return;
-    const mine = bits.filter((b) => b.way === way), all = mine.at(-1)!;
+    const mine = bits.filter((b) => b.way === way);
+    if (!mine.length) return;
+    const all = mine.at(-1)!;
     for (let next = Math.min(apart / 2, (all.s + all.len) / 2), tries = 0; next < all.s + all.len; ) {
       const b = mine.find((q) => next <= q.s + q.len) ?? all, t = next - b.s, x = b.ax + b.dx * t, z = b.az + b.dz * t, y = mix(b.ya, b.yb, t / b.len), low = below(x, z), tall = y - look.thick - low, gap = Math.max(apart, tall * 1.7);
       const have = piers.find((p) => Math.abs(p.y - y) < STEP + 0.6 && Math.abs((x - p.x) * p.dx + (z - p.z) * p.dz) < gap * 0.55 && ((o) => o > p.lo - 1 && o < p.hi + 1)((z - p.z) * p.dx - (x - p.x) * p.dz));
