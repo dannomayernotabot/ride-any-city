@@ -8,6 +8,8 @@ import { mats } from './textures';
 /** Shared by all shaders, changed once a frame. */
 export const world = {
   time: { value: 0 },
+  /** The time in the last frame. */ was: { value: 0 },
+  /** From where a point lies in front of the camera now to where it was in the last picture. */ back: { value: new THREE.Matrix4() },
   night: { value: 0 },
   wet: { value: 0 },
   /** Towards the sun, and the colours of the sky, for reflections in glass. */
@@ -22,13 +24,6 @@ export const world = {
   /** How many fallen leaves lie around, 0 to 1. */
   fall: { value: 0 },
 };
-
-// Air: things fade into the colour of the horizon with distance.
-THREE.ShaderChunk.fog_fragment = /* glsl */ `
-#ifdef USE_FOG
-  float airFade = 1.0 - exp( - vFogDepth * fogDensity );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, airFade );
-#endif`;
 
 export const NOISE = /* glsl */ `
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

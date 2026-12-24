@@ -13,8 +13,9 @@ export function place(a: Float32Array, i: number, x: number, y: number, z: numbe
 export class Many {
   readonly mesh: THREE.InstancedMesh;
   /** Three numbers that each one has of its own. */ readonly own?: THREE.InstancedBufferAttribute;
+  /** For what drives: how far each one has come since the last frame, and how far it has turned. */ readonly drift?: THREE.InstancedBufferAttribute;
   n = 0;
-  constructor(g: THREE.BufferGeometry, m: THREE.Material, readonly max: number, shadow: boolean, coloured = false, own?: string) {
+  constructor(g: THREE.BufferGeometry, m: THREE.Material, readonly max: number, shadow: boolean, coloured = false, own?: string, drifts = false) {
     this.mesh = new THREE.InstancedMesh(g, m, max);
     this.mesh.count = 0; this.mesh.visible = false;
     this.mesh.frustumCulled = false;
@@ -22,6 +23,7 @@ export class Many {
     this.mesh.receiveShadow = true;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (own) { this.own = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); this.own.setUsage(THREE.DynamicDrawUsage); g.setAttribute(own, this.own); }
+    if (drifts) { this.drift = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.drift.setUsage(THREE.DynamicDrawUsage); g.setAttribute('drift', this.drift); }
     if (coloured) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
   }
   get full() { return this.n >= this.max; }
@@ -34,6 +36,7 @@ export class Many {
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     if (this.own) this.own.needsUpdate = true;
+    if (this.drift) this.drift.needsUpdate = true;
     this.mesh.visible = this.n > 0;
   }
 }

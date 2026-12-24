@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Body } from '../scene/film/marks';
 import { originAt, toLocal } from '../shared/geo';
 import { type Tops, topsOf } from '../tops';
 import { within } from '../worker/pull';
@@ -63,7 +64,7 @@ export function bodiesOf(list: Placed[]): number[] {
 
 export class Landmarks {
   readonly group = new THREE.Group();
-  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null }[];
+  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
   constructor(list: Placed[]) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
@@ -88,7 +89,7 @@ export class Landmarks {
         if (!m.o) { m.o = this.make(m); built = true; }
         m.o.position.y = y; m.o.visible = m.placed = true;
       }
-      m.mark.move?.(m.o!, time, night);
+      if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); this.body.update(m.o!); }
     }
   }
   /** The top of the models at a point, or -Infinity. The first question near a model takes a few milliseconds. */

@@ -194,6 +194,7 @@ export class Life {
     this.fleet.clear();
     if (this.fleet.ready) this.cars.forEach((c, i) => {
       if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if (i < this.room && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
+      const bx = c.x, by = c.y, bz = c.z, turned = c.yaw;
       // Keep a gap to whatever is ahead: other cars, the rider, a red light.
       const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw);
       let free = 60;
@@ -221,7 +222,7 @@ export class Life {
       const y0 = this.world.floor(c.x, c.z, c.y + 0.6).y, y1 = this.world.floor(c.x + fx * 1.5, c.z + fz * 1.5, c.y + 0.9).y;
       c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
       const rx = Math.cos(c.yaw) * 0.8, rz = Math.sin(c.yaw) * 0.8, l = this.world, lean = Math.abs(c.y - l.land(c.x, c.z)) < 0.5 ? Math.atan2(l.land(c.x + rx, c.z + rz) - l.land(c.x - rx, c.z - rz), 1.6) : 0;
-      this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), lean, c.step, c.brake, this.world.region.left ? 1 : -1, c.taxi);
+      this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), lean, c.step, c.brake, this.world.region.left ? 1 : -1, c.taxi, [c.x - bx, c.y - by, c.z - bz, c.yaw - turned]);
     });
     this.fleet.done();
 
@@ -237,6 +238,7 @@ export class Life {
         if (i < Math.min(this.crowd, 170 + 170 * this.busy) && (this.tick + i) % 7 === 0 && !(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, me.x, me.z, least, i % 3 && this.busy > 0.2 && this.here < 60 ? 70 : 125, true);
       }
       if (!f.on) return;
+      const ox = f.x, oy = f.y, oz = f.z, turned = f.yaw, stepped = f.step;
       const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), near = (away < 1.6 && Math.abs(me.v) < 1.5) || f.brake > 0;
       // At the kerb: cross if the pavement goes on over there and the light is green, or else turn back.
       if ((this.tick + i) % 8 === 0) {
@@ -270,7 +272,8 @@ export class Life {
       const { mesh, own } = this.crowds[who * 3 + (away < 13 ? 0 : away < 42 ? 1 : 2)], at = mesh.count++;
       place(mesh.instanceMatrix.array as Float32Array, at, f.x, f.y, f.z, f.yaw + idle * 0.09, 0, size, idle * 0.012);
       if (away < 45) this.feet.put(0.8, 0.8, 0.5, f.x, f.y, f.z, f.yaw);
-      own[0].setXYZW(at, f.step, f.walk, f.seed, 0);
+      own[0].setXYZW(at, f.step, f.walk, f.seed, away < 24 && f.step > stepped ? f.step - stepped : 0);
+      own[3].setXYZW(at, f.x - ox, f.y - oy, f.z - oz, f.yaw - turned);
       for (const k of [0, 1]) (own[k + 1].array as Float32Array).set(this.dress.subarray(i * 8 + k * 4, i * 8 + k * 4 + 4), at * 4);
     });
     this.feet.done();

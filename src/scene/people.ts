@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
+import { back, DRIFT, DRIFTED, moving } from './film/marks';
 import { once, type Piece, sheet, small, unpack } from './pack';
 
 // The people are scans from the Microsoft Rocketbox library, made small by tools/people.mjs. Each has a skeleton, and a walk
@@ -11,8 +12,8 @@ interface Sheet { id: string; sex: string; count: number; bones: number; stride:
 /** Someone who can be drawn: from close by, across the street and far away. */
 export interface Person { shapes: THREE.BufferGeometry[]; look: THREE.Material; shade: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[] }
 
-/** What each copy of a person has of its own. gait: where in the walk (0 to 1), how much of it (0 stands still), chance. top, legs: the colour of the cloth and how much of it shows. */
-export const OWN = ['gait', 'top', 'legs'] as const;
+/** What each copy of a person has of its own. gait: where in the walk (0 to 1), how much of it (0 stands still), chance, how far in the walk since the last frame (0 for people far away). drift: how far they have come since then. top, legs: the colour of the cloth and how much of it shows. */
+export const OWN = ['gait', 'top', 'legs', 'drift'] as const;
 
 const BEND = /* glsl */ `
 attribute vec4 joint, weight, gait; uniform sampler2D uMove; uniform vec2 uSize; uniform float uFrames;
@@ -20,18 +21,18 @@ void poseAt(float u, float k, inout vec4 a, inout vec4 b, inout vec4 c) {
   for (int i = 0; i < 4; i++) { float w = weight[i] * k; if (w <= 0.) continue; float y = joint[i] * 3.;
     a += w * textureLod(uMove, vec2(u, (y + .5) / uSize.y), 0.); b += w * textureLod(uMove, vec2(u, (y + 1.5) / uSize.y), 0.); c += w * textureLod(uMove, vec2(u, (y + 2.5) / uSize.y), 0.); }
 }
-mat4 bend_() { vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
-  if (gait.y > .001) poseAt((.5 + fract(gait.x) * uFrames) / uSize.x, gait.y, a, b, c); if (gait.y < .999) poseAt((uFrames + 1.5) / uSize.x, 1. - gait.y, a, b, c);
+mat4 bend_(float at) { vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
+  if (gait.y > .001) poseAt((.5 + fract(at) * uFrames) / uSize.x, gait.y, a, b, c); if (gait.y < .999) poseAt((uFrames + 1.5) / uSize.x, 1. - gait.y, a, b, c);
   return transpose(mat4(a, b, c, vec4(0., 0., 0., 1.))); }
 `;
 
 function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.55, alphaToCoverage: true, side: THREE.DoubleSide });
+  const m = moving(new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.55, alphaToCoverage: true, side: THREE.DoubleSide }));
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} attribute float wear; attribute vec4 top, legs; varying float vWear; varying vec4 vDye;`)
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 pose = bend_(); objectNormal = mat3(pose) * objectNormal;')
-      .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz; vWear = wear; float cloth_ = mod(wear, 4.); vDye = cloth_ < .5 ? vec4(0.) : cloth_ < 1.5 ? top : legs;');
+    Object.assign(s.uniforms, uniforms, back);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} ${DRIFT} attribute float wear; attribute vec4 top, legs; varying float vWear; varying vec4 vDye;`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 pose = bend_(gait.x); objectNormal = mat3(pose) * objectNormal;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz; vWear = wear; float cloth_ = mod(wear, 4.); vDye = cloth_ < .5 ? vec4(0.) : cloth_ < 1.5 ? top : legs; ' + DRIFTED + ' if (gait.w != 0.) moved_ += mat3(instanceMatrix) * (transformed - (bend_(gait.x - gait.w) * vec4(position, 1.)).xyz);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWear; varying vec4 vDye; uniform vec2 uLight;\nfloat lum_(vec3 c) { return dot(c, vec3(.3, .59, .11)); }')
       .replace('#include <map_fragment>', /* glsl */ `
         vec4 texel = texture2D(map, vMapUv); float part = floor(vWear / 4. + .1), cloth_ = mod(floor(vWear + .5), 4.), away = length(vViewPosition);
@@ -53,7 +54,7 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
 /** For shadows, which must walk along. */
 function shade(uniforms: Record<string, THREE.IUniform>): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial();
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', 'vec3 transformed = (bend_() * vec4(position, 1.)).xyz;'); };
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', 'vec3 transformed = (bend_(gait.x) * vec4(position, 1.)).xyz;'); };
   m.customProgramCacheKey = () => 'folk-shade';
   return m;
 }

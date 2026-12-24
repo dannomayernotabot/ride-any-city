@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { back } from './film/marks';
 import type { Street } from '../shared/street';
 import { bar, box, dye, join, rod } from './models';
 
@@ -42,8 +43,8 @@ export class Wires {
     for (const t of [this.a, this.b]) t.setUsage(THREE.DynamicDrawUsage);
     this.g.setAttribute('a', this.a); this.g.setAttribute('b', this.b); this.g.instanceCount = 0;
     this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uSize: this.size }, vertexShader: /* glsl */ `
-      attribute vec4 a; attribute vec3 b; uniform vec2 uSize; varying float vInk;
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uSize: this.size, ...back }, vertexShader: /* glsl */ `
+      attribute vec4 a; attribute vec3 b; uniform vec2 uSize; uniform mat4 uBack; varying float vInk; varying vec3 vNow, vThen;
       vec3 on_(float t, float k) {
         vec3 d = b - a.xyz, side = normalize(vec3(-d.z, 0., d.x)); float l = length(d);
         if (a.w > .5) return mix(a.xyz, b, t) - vec3(0., .018 * l * 4. * t * (1. - t), 0.);
@@ -55,12 +56,14 @@ export class Wires {
         float thick = k > 2.5 ? .024 : .013, dot_ = 2. / (projectionMatrix[1][1] * uSize.y) * max(-p.z, .3), wide = max(thick, dot_ * 1.15);
         vInk = min(1., thick / wide) * step(k, a.w > .5 ? .5 : 5.5) * smoothstep(260., 170., -p.z);
         vec2 way = normalize(q.xy / -q.z - p.xy / -p.z + 1e-6); p.xy += vec2(-way.y, way.x) * position.y * wide * .5;
+        vNow = vec3(projectionMatrix[0][0] * p.x, projectionMatrix[1][1] * p.y, -p.z); vThen = (uBack * p).xyw;
         gl_Position = vInk > 0. ? projectionMatrix * p : vec4(2., 2., 2., 1.);
       }`.replace(/(\d+\.\d+)\./g, '$1'),
-      fragmentShader: 'varying float vInk; void main() { gl_FragColor = vec4(.012, .013, .015, vInk); }',
+      // They leave no depth, so that they have to say themselves where they were on the screen.
+      fragmentShader: 'layout(location = 1) out highp vec4 gMark; varying float vInk; varying vec3 vNow, vThen; void main() { gl_FragColor = vec4(.012, .013, .015, vInk); gMark = vec4((vNow.xy / vNow.z - vThen.xy / vThen.z) * .5, 3., step(.02, vInk)); }',
     }));
     this.mesh.frustumCulled = false;
-    this.mesh.onBeforeRender = (r) => { r.getDrawingBufferSize(this.size.value); };
+    this.mesh.onBeforeRender = (r) => { const t = r.getRenderTarget(); if (t) this.size.value.set(t.width, t.height); else r.getDrawingBufferSize(this.size.value); };
   }
   add(w: Float32Array, i: number) { if (this.n >= this.most) return; this.a.setXYZW(this.n, w[i], w[i + 1], w[i + 2], w[i + 6]); this.b.setXYZ(this.n++, w[i + 3], w[i + 4], w[i + 5]); }
   done() { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; for (const t of [this.a, this.b]) t.needsUpdate = true; }

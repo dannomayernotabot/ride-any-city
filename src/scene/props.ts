@@ -4,6 +4,7 @@ import { PLOT, THING, TREE, type TileData } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
 import { Fleet, kindOf, paintOf } from './cars';
+import { back, moving } from './film/marks';
 import { Many } from './many';
 import { bark } from './materials';
 import { lamp, lantern, signal, signalLights } from './models';
@@ -50,10 +51,10 @@ export class Props {
     const leaves = (picture: number) => {
       const m = new THREE.MeshLambertMaterial({ map: PICTURES[picture] ??= leafPicture(picture), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), size = (m.map!.image as HTMLCanvasElement).width;
       m.defines = { LEAF: '' }; // the sun shines through them: see scene/light.ts
-      m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, { uTime: shared.time });
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; uniform float uTime;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; { vec3 o = instanceMatrix[3].xyz; float w = sin(uTime * 1.3 + o.x * .3 + position.y) * .5 + sin(uTime * 2.7 + o.z + position.x * 2.) * .5, far_ = max(position.y, 2.) * .3; transformed.x += w * .035 * far_; transformed.z += w * .02 * far_; }');
+      moving(m).onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, back, { uTime: shared.time, uWas: shared.was });
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; uniform float uTime, uWas;\nvec3 wind(vec3 o, float t) { float w = sin(t * 1.3 + o.x * .3 + position.y) * .5 + sin(t * 2.7 + o.z + position.x * 2.) * .5; return vec3(.035, 0., .02) * w * max(position.y, 2.) * .3; }')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; vec3 moved_ = wind(instanceMatrix[3].xyz, uTime); transformed += moved_; moved_ = mat3(instanceMatrix) * (moved_ - wind(instanceMatrix[3].xyz, uWas));');
         // Leaves never turn their dark side to you. A card seen from its edge would be a streak, so it fades out. Dry leaves are brown.
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade;')
           .replace('#include <map_fragment>', `#include <map_fragment>\nfloat lit_ = abs(vShade); diffuseColor.rgb *= (.42 + .92 * lit_) * mix(vec3(1.), vec3(2.3, 1.05, 2.1), step(vShade, -.001)); { vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(${picture === CLUMP ? '.1, .34' : '.01, .08'}, abs(dot(flat_, normalize(vViewPosition)))); vec2 px = fwidth(vMapUv) * ${size}.; diffuseColor.a *= 1. + .32 * max(0., log2(max(px.x, px.y))); }`)

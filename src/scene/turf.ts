@@ -19,7 +19,8 @@ export const FLOOR = 5;
 export class Turf {
   readonly group = new THREE.Group();
   /** 0 to 1: how much of it this computer can draw. */
-  static much = matchMedia('(pointer: coarse)').matches ? 0.35 : 1;
+  static readonly most = matchMedia('(pointer: coarse)').matches ? 0.35 : 1;
+  static much = Turf.most;
   private map = new THREE.WebGLRenderTarget(POINTS, POINTS, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   private eye = new THREE.OrthographicCamera(-WIDE / 2, WIDE / 2, WIDE / 2, -WIDE / 2, 1, 40);
   private plan = new THREE.ShaderMaterial({

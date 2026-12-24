@@ -12,7 +12,7 @@ import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
-import { Post } from './scene/post';
+import { Post, type Shot } from './scene/post';
 import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
 import { Turf } from './scene/turf';
@@ -80,7 +80,7 @@ function seat(outside: boolean, keep = true) {
   rider.outside = outside;
   if (!outside) rider.equip();
   if (!keep) return;
-  if (city) post.prepare(far, farCamera, near, camera);
+  if (city) post.prepare(far, farCamera, near, camera, rider.rig);
   try { localStorage.setItem('seat', outside ? '1' : '0'); } catch { /* not allowed here */ }
 }
 try { rider.outside = localStorage.getItem('seat') !== '0'; } catch { /* not allowed here */ }
@@ -92,7 +92,7 @@ async function board(turn: number) {
     try {
       const on = await rider.mount();
       if (inside) { inside = false; seat(true, false); ui.view(true); }
-      if (on && turn === turnOfCity) post.prepare(far, farCamera, near, camera);
+      if (on && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig);
       return;
     } catch (e) { console.warn('rider', e); }
     if (rider.outside) { inside = true; seat(false, false); ui.view(false); }
@@ -178,9 +178,9 @@ async function load(place: Place) {
     shared.fall.value = world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
     world.start();
-    post.prepare(far, farCamera, near, camera);
+    post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');
-    if (!rider.outside) setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera); }, 40);
+    if (!rider.outside) setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera, rider.rig); }, 40);
     const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
     // In a town the ride begins in its middle, wherever the map has put its name.
     let to = { x: 0, z: 0 };
@@ -263,7 +263,7 @@ function pack() {
     ui.flying(true); ui.keys(true); aloft = 0;
     if (!drag) looked = 0;
     rider.fly(true, w); sound.thud(1.2);
-    void rider.strap().then((fresh) => { if (fresh && turn === turnOfCity) post.prepare(far, farCamera, near, camera); }, (e) => console.warn('jetpack', e));
+    void rider.strap().then((fresh) => { if (fresh && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig); }, (e) => console.warn('jetpack', e));
     return;
   }
   if (f.home) { f.home = null; return; }
@@ -337,13 +337,11 @@ function input(): Input {
   return { hop, up: on('Space', 'KeyE') || touch.up, down: on('KeyQ', 'KeyX') || (air && touch.brake > 0), go: on('KeyW', 'ArrowUp') || touch.go ? 1 : 0, brake: on('KeyS', 'ArrowDown') ? 1 : air ? 0 : touch.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + touch.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') };
 }
 
-let ratio = Math.min(devicePixelRatio || 1, 1.75), rush = 0;
+let rush = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** The faster the ride, the wider the view. */
 const fov = () => { const tall = innerWidth < innerHeight, k = smooth(0, 1, rider.out); return (tall ? 82 : 70) * (1 - k) + (tall ? 72 : 55) * k + rush * 11; };
 function size() {
-  renderer.setPixelRatio(ratio);
-  renderer.setSize(innerWidth, innerHeight);
   post.size();
   for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = fov(); c.updateProjectionMatrix(); }
 }
@@ -390,7 +388,7 @@ function shore(w: World, dt: number) {
   return (sea = all);
 }
 
-let last = performance.now(), hud = 0, slowFor = 0, fastFor = 0, wasBump = 0, wasHonk = 0;
+let last = performance.now(), hud = 0, wasBump = 0, wasHonk = 0;
 const v3 = new THREE.Vector3(), ahead = new THREE.Vector3();
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -400,6 +398,7 @@ function frame(now: number) {
   step(dt, real);
 }
 function step(dt: number, real: number) {
+  shared.was.value = shared.time.value;
   shared.time.value += dt;
   const time = shared.time.value;
   if (city && mode !== 'loading') {
@@ -453,15 +452,22 @@ function step(dt: number, real: number) {
   // Shadows are worked out where they fall: down on the ground when the flyer is far above it.
   sky.follow(v3.set(rider.x, rider.y - (rider.flight.on && rider.flight.over > 45 ? rider.flight.over : 0), rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
   if (city && mode !== 'loading') city.turf.update(dt, camera, mode === 'flying' ? fly < 0.8 : rider.flight.on && rider.flight.over > 25);
-  if (city) post.draw(far, farCamera, near, camera, shared.night.value); else { renderer.setRenderTarget(null); renderer.clear(); }
+  if (city) post.draw(shot(dt)); else { renderer.setRenderTarget(null); renderer.clear(); }
 
   // Sharper on fast machines, smoother on slow ones.
-  if (mode === 'riding' && real < 0.2) {
-    slowFor = real > 1 / 38 ? slowFor + real : Math.max(0, slowFor - real * 2); fastFor = real < 1 / 56 ? fastFor + real : 0;
-    if (slowFor > 1.6 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.82); Turf.much = Math.max(0, Turf.much - 0.35); slowFor = 0; size(); }
-    if (fastFor > 14 && ratio < Math.min(devicePixelRatio || 1, 1.75)) { ratio = Math.min(devicePixelRatio || 1, 1.75, ratio * 1.12); Turf.much = Math.min(1, Turf.much + 0.15); fastFor = 0; size(); }
-  }
+  if (mode === 'riding' && real < 0.2) { post.pace(real); Turf.much = Turf.most * post.ease; }
 }
+/** What the camera films now. Haze gathers over the lowest ground around, which is looked for again every so often. */
+const shot = (dt: number): Shot => {
+  if (city && (lowWait -= dt) < 0) {
+    lowWait = 1;
+    let found = rider.y;
+    for (let i = 0; i < 48; i++) { const a = i * 2.4, r = 40 + 26 * i, x = rider.x + Math.cos(a) * r, z = rider.z + Math.sin(a) * r; if (city.world.tile(x, z)) found = Math.min(found, city.world.land(x, z)); }
+    low = Math.abs(found - low) > 150 ? found : low + (found - low) * 0.2;
+  }
+  return { far, farCamera, near, camera, sky, me: rider.rig, low, dt };
+};
+let low = 1e4, lowWait = 0;
 let area = '', areaWait = 0;
 /** The nearest name of a neighbourhood. One on the other shore is hardly ever the right one. */
 function findArea(w: World): string {
@@ -497,4 +503,4 @@ void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
-Object.assign(window, { ride: { rider, held, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio }), skip: () => { fly = 1; }, city: () => city, jump, camera, sound } });
+Object.assign(window, { ride: { rider, held, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, camera, sound } });

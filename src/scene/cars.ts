@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Taxi } from '../shared/street';
 import { Many, Under } from './many';
+import { back, DRIFT, DRIFTED, moving } from './film/marks';
 import { patch, world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 
@@ -55,12 +56,12 @@ export function taxisOf(all: Taxi[]) { all.slice(0, 6).forEach((t, i) => { const
 /** Varnish over any colour, glass that you can look through, lamps, and wheels that turn. */
 function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.MeshStandardMaterial {
   const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
-  const own = { uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO };
-  return patch(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 }), 'car', [
-    'attribute float part; attribute vec2 hub; attribute vec3 go; varying float vPart, vWhich, vCab; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
+  const own = { uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, ...back };
+  return patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'car', [
+    DRIFT + ' attribute float part; attribute vec2 hub; attribute vec3 go; varying float vPart, vWhich, vCab; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
     vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.); vGo = vec3(go.xy, go.z - 4. * vCab); vWhich = fract(float(gl_InstanceID) * .381);
     if (part > 1.5 && part < 3.5) { float a = -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c); }
-    vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz;`,
+    vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
   ], [`varying float vPart, vWhich, vCab; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
     if (part < 1.5) {
@@ -123,33 +124,37 @@ function cabSign(): [THREE.BufferGeometry, THREE.Material] {
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   // Only its front and back have letters.
   for (let i = 0; i < 16; i++) uv.setXY(i, 0.02, 0.02);
-  return [b, new THREE.MeshStandardMaterial({ map, color: 0xffe9b0, emissiveMap: map, emissive: 0xffd98a, roughness: 0.4 })];
+  const m = moving(new THREE.MeshStandardMaterial({ map, color: 0xffe9b0, emissiveMap: map, emissive: 0xffd98a, roughness: 0.4 }));
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, back); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRIFT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${DRIFTED}`); };
+  return [b, m];
 }
 
+const STANDS = [0, 0, 0, 0];
 /** Many vehicles at once. Those close by are drawn with rounder bodies. */
 export class Fleet {
   private far: Many[] = []; private near: Many[] = []; private under: Under[] = []; private cabs: Many[] = []; private roofs: [number, number][] = []; private cancel: () => void;
   get ready() { return this.near.length > 0; }
   constructor(group: THREE.Group, most: number, close: number, ready?: () => void, taxis = false) {
     this.cancel = cars((all) => {
-      for (const c of all) { this.near.push(new Many(c.shapes[0].clone(), c.look, close, true, true, 'go')); this.far.push(new Many(c.shapes[1].clone(), c.look, most, true, true, 'go')); }
+      for (const c of all) { this.near.push(new Many(c.shapes[0].clone(), c.look, close, true, true, 'go', true)); this.far.push(new Many(c.shapes[1].clone(), c.look, most, true, true, 'go', true)); }
       this.under.push(new Under(Math.min(most, 120))); this.roofs = all.map((c) => c.roof);
-      if (taxis) this.cabs.push(new Many(...cabSign(), most, false));
+      if (taxis) this.cabs.push(new Many(...cabSign(), most, false, false, undefined, true));
       for (const m of [...this.near, ...this.far, ...this.under, ...this.cabs]) { m.done(); group.add(m.mesh); }
       ready?.();
     });
   }
   clear() { for (const l of [this.near, this.far, this.under, this.cabs]) for (const m of l) m.n = 0; }
-  /** away: how far it is from the rider. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. taxi: which one of the city's, from 1 on. */
-  add(kind: number, away: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, lean: number, rolled = 0, brake = 0, driver = 0, taxi = 0) {
+  /** away: how far it is from the rider. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. taxi: which one of the city's, from 1 on. drift: how far it has come since the last frame (x, y, z) and turned. */
+  add(kind: number, away: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, lean: number, rolled = 0, brake = 0, driver = 0, taxi = 0, drift: number[] = STANDS) {
     const m = away < 38 && this.near.length && !this.near[kind].full ? this.near[kind] : this.far[kind];
     if (!m || m.full) return;
     const i = m.add(x, y, z, yaw, pitch, 1, lean);
     if (away < 90) this.under[0].put(KINDS[kind].wide * 1.3, KINDS[kind].long * 1.1, 0.72, x, y, z, yaw, pitch, lean);
-    m.tint(i, colour); m.own!.setXYZ(i, rolled, brake, driver + 4 * taxi);
+    m.tint(i, colour); m.own!.setXYZ(i, rolled, brake, driver + 4 * taxi); m.drift!.set(drift, i * 4);
     const top = this.cabs[0];
     if (!taxi || !top || top.full) return;
     const a = m.mesh.instanceMatrix.array, o = i * 16, [up, back] = this.roofs[kind];
+    top.drift!.set(drift, top.n * 4);
     top.add(x + a[o + 4] * up + a[o + 8] * back, y + a[o + 5] * up + a[o + 9] * back, z + a[o + 6] * up + a[o + 10] * back, yaw, pitch, 1, lean);
   }
   done() {
