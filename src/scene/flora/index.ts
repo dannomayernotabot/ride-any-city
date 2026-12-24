@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Region } from '../../shared/region';
+import { FORM } from '../../shared/species';
 import { PLOT, TREE } from '../../shared/types';
 import { LIT, lit } from '../light';
 import { place } from '../many';
@@ -102,7 +103,12 @@ export class Flora {
         if (kind !== PLOT.bush && kind !== PLOT.bloom && kind !== PLOT.fern) continue;
         const name: LookName = kind === PLOT.fern ? 'fern' : (seed * 23) % 1 < 0.55 ? 'shrub' : 'bush', l = LOOKS[name], high = a[i + 5] * (name === 'fern' ? 1 : 1.12) * (0.85 + own * 0.35);
         d.look = NAMES.indexOf(name); d.high = high; d.wide = (l.wide * high) / l.high * (name === 'fern' ? 1 : 1.15); d.tint.set(l.tint[Math.floor(own * l.tint.length)]).multiplyScalar(0.85 + ((own * 13) % 1) * 0.3); d.moss = 0;
-      } else if (!dress(d, this.region, a[i + 4], a[i + 3], x, z, turn, species && a[i + 6] >= 0 ? species[a[i + 6]] : undefined, wide > 6 && a[i + 6] >= 0 ? a[i + 7] : 0, wide > 6 && a[i + 6] >= 0 ? a[i + 8] : 0)) continue;
+      } else {
+        // A tree that came late grows (sprout.ts), but is the same tree from the start.
+        const known = wide > 6 && a[i + 6] >= 0, part = known ? Math.min(1, (a[i + 3] * FORM[a[i + 4]][0]) / a[i + 7]) : 1;
+        if (!dress(d, this.region, a[i + 4], a[i + 3], x, z, turn, species && known ? species[a[i + 6]] : undefined, known ? a[i + 7] : 0, known ? a[i + 8] / part : 0)) continue;
+        if (part < 0.995) { d.high *= part; d.wide *= part; }
+      }
       const l = LOOKS[NAMES[d.look]], own = !garden && wide > 6 && a[i + 6] >= 0 && a[i + 9] > 0 && l.girth ? a[i + 9] / 2 / Math.sqrt(l.stems!) / (d.wide / l.wide) : 0;
       // Within reason: boughs and roots are made for the trunk of the model.
       const thicker = own ? Math.min(1.7, Math.max(0.6, own / l.girth!)) * l.girth! - l.girth! : 0;

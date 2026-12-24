@@ -15,9 +15,9 @@ export function sprout(a: Float32Array, wide: number, age: number, x: number, z:
     if (t < 1) whole = false;
     if (t <= 0) continue;
     for (let k = 0; k < wide; k++) out[n + k] = a[i + k];
-    // Its size, and where somebody has measured it its height, crown and trunk.
+    // Its size, and where somebody has measured it its crown and trunk. The height it will reach stays, because that tells which tree it is.
     out[n + 3] *= s;
-    if (a[i + 6] >= 0) for (const k of [7, 8, 9]) out[n + k] *= s;
+    if (a[i + 6] >= 0) for (const k of [8, 9]) out[n + k] *= s;
     n += wide;
   }
   return whole ? a : out.subarray(0, n);
