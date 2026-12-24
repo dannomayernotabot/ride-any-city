@@ -15,7 +15,7 @@ const ICONS: Record<Kind, string> = {
 };
 /** The little picture that goes with a kind of place. */
 export const symbol = (k: Kind | ''): SVGElement | null => (k ? icon(ICONS[k]) : null);
-const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Silver overcast': 'rain', 'Blue hour': 'sunset', 'Wet night': 'moon' };
+const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night': 'moon' };
 
 export interface Actions {
   go(p: Place): void; jump(s: Stop): void; light(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;

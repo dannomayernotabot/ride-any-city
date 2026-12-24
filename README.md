@@ -29,7 +29,7 @@ There is nothing to install, no account and no key. Your browser downloads open 
 | `L` | Landmarks |
 | `N` | Name tags on or off |
 | `B` | Ring the bell |
-| `T` | Change the light: October afternoon, silver overcast, blue hour, wet night |
+| `T` | Switch between an October afternoon and a wet night |
 | `R` | Back to the street, if you got stuck |
 | `C` or `/` | Ride in another city |
 | `M` | Sound on or off |

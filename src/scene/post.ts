@@ -190,7 +190,7 @@ export class Post {
     // Where the sun stands in the picture.
     const q = new THREE.Vector4(sky.towards.x, sky.towards.y, sky.towards.z, 0).applyMatrix4(this.view).applyMatrix4(P), sun = new THREE.Vector4(q.x / q.w / 2 + 0.5, q.y / q.w / 2 + 0.5, 0, this.out.y / this.out.x);
     if (q.w > 0) sun.z = Math.max(0, 1 - 9 * Math.max(0, Math.abs(sun.x - 0.5) - 0.47, Math.abs(sun.y - 0.5) - 0.47));
-    const l = sky.light, tint = new THREE.Color(1, 1, 1).lerp(sky.sun.color, 0.35).multiplyScalar(Math.min(1, l.sunPower / 4) * (l.sky.cover > 0.8 ? 0 : 1));
+    const l = sky.light, tint = new THREE.Color(1, 1, 1).lerp(sky.sun.color, 0.35).multiplyScalar(Math.min(1, l.sunPower / 4));
 
     part('shade', () => { if (this.step < 5) this.occlude.run(r, this.shade); else { r.setRenderTarget(this.shade); r.setClearColor(0xffffff); r.clear(); r.setClearColor(0); } });
     part('shafts', () => this.air.draw(r, sky, at, this.in, fresh, this.step > 3));

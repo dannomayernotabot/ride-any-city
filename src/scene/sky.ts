@@ -20,10 +20,6 @@ export interface Light {
 export const LIGHTS: Light[] = [
   { name: 'October afternoon', sun: [17, 234], sunColour: 0xffc184, sunPower: 19, soft: 0.009, top: 0x2f69b0, low: 0xc6cfd6, give: 1.3, ground: 0x77736c, air: 1 / 14000, night: 0, wet: 0.35, exposure: 0.74,
     sky: { rise: 17, sky: 13, haze: 1, pale: 0.03, cover: 0.38, thick: 1100, dense: 0.016, soft: 0.2, cirrus: 0.45, glow: 0.5, town: 0 } },
-  { name: 'Silver overcast', sun: [38, 190], sunColour: 0xe6ecf0, sunPower: 0.7, soft: 0.09, top: 0xaab4bc, low: 0xc3cacf, give: 1.35, ground: 0x6f7072, air: 1 / 6000, night: 0.12, wet: 0.55, exposure: 1.1,
-    sky: { rise: 38, sky: 5, haze: 3, pale: 0.6, cover: 0.86, thick: 600, dense: 0.009, soft: 1.1, cirrus: 0, glow: 3.4, town: 0 } },
-  { name: 'Blue hour', sun: [9, 250], sunColour: 0xff9d70, sunPower: 0.3, soft: 0.06, top: 0x1b3768, low: 0x7183a6, give: 1.2, ground: 0x4e5058, air: 1 / 12000, night: 0.82, wet: 0.4, exposure: 1.7,
-    sky: { rise: -4, sky: 130, haze: 0.8, pale: 0.03, cover: 0.36, thick: 800, dense: 0.012, soft: 0.25, cirrus: 0.4, glow: 2.5, town: 0.01 } },
   { name: 'Wet night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.1, soft: 0.02, top: 0x060b18, low: 0x26304a, give: 3.2, ground: 0x2c2d33, air: 1 / 9000, night: 1, wet: 1, exposure: 1.7,
     sky: { rise: 38, sky: 0.16, haze: 1.2, pale: 0.1, cover: 0.5, thick: 900, dense: 0.014, soft: 0.25, cirrus: 0.3, glow: 1, town: 0.022 } },
 ];
@@ -79,8 +75,8 @@ export class Sky {
     const seen = this.heaven.set(this.towards, power, l.sky, top, low);
     top.multiplyScalar(l.give); low.multiplyScalar(l.give);
     u.uSun.value.copy(this.towards); u.uSunColour.value.set(l.sunColour).multiplyScalar(Math.min(1, l.sunPower / 3));
-    // Not to be seen through a closed cover of clouds or after sunset. At night it is the moon.
-    const covered = l.sky.cover > 0.8, disc = covered ? 0 : l.night > 0.9 ? 160 : l.night > 0.5 ? 0 : 600;
+    // At night it is the moon.
+    const disc = l.night > 0.5 ? 160 : 600;
     world.night.value = l.night; world.wet.value = l.wet;
     world.sun.value.copy(this.towards); world.sunColour.value.copy(u.uSunColour.value);
     for (const s of [this.sun, this.farSun]) { s.color.set(l.sunColour); s.intensity = l.sunPower; }
@@ -90,7 +86,7 @@ export class Sky {
     const g = new THREE.Color(l.ground), back = (c: 'r' | 'g' | 'b') => (g[c] * (power[c] * this.towards.y * 0.5 + (top[c] + low[c]) * 1.57 * 0.7)) / Math.PI;
     lit.set(LIT.power, power.r, power.g, power.b, 1); lit.set(LIT.top, top.r, top.g, top.b); lit.set(LIT.low, low.r, low.g, low.b); lit.set(LIT.ground, back('r'), back('g'), back('b'));
     this.shade.aim(this.towards); lit.all[LIT.sun * 4 + 3] = l.soft; lit.all[LIT.lamps * 4 + 3] = THREE.MathUtils.smoothstep(l.night, 0.3, 0.8);
-    this.around.glow = covered ? 0.2 : 1.2; this.around.relight();
+    this.around.glow = 1.2; this.around.relight();
 
     this.near.fog = new THREE.FogExp2(0, l.air); this.far.fog = this.near.fog.clone();
     this.renderer.toneMappingExposure = l.exposure;
