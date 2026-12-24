@@ -33,7 +33,7 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
   const corner = (z: number) => [Math.floor(origin.x * 2 ** z) - 1, Math.floor(origin.y * 2 ** z) - 1];
   const grid = async (e: Elevation, n: number, peak: boolean) => {
     const s = 2 ** e.z, [tx, ty] = corner(e.z), h = new Float32Array((n + 1) ** 2);
-    await e.need((tx + 0.05) / s, (ty + 0.05) / s, (tx + 2.95) / s, (ty + 2.95) / s, 0);
+    await e.need((tx + 0.05) / s, (ty + 0.05) / s, (tx + 2.95) / s, (ty + 2.95) / s, 0, false, performance.now() + 1800);
     const step = 768 / n;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const x = Math.min(767, i * step), y = Math.min(767, j * step);

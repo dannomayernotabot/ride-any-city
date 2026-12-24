@@ -23,6 +23,11 @@ async function get(url: string, at?: [number, number], ms = 20000): Promise<Arra
   if (r.status === 404 || r.status === 204) return null;
   throw new Error(`${r.status} for ${url}`);
 }
+/** Whether all of these came, and came in time. What is late goes on coming, for whoever asks next. */
+async function inTime(jobs: Promise<unknown>[], until: number): Promise<boolean> {
+  const all = Promise.allSettled(jobs).then((r) => r.every((v) => v.status === 'fulfilled'));
+  return until === Infinity ? all : (await within(all, until - performance.now())) ?? false;
+}
 const wrap = (x: number, n: number) => ((x % n) + n) % n;
 
 /** Streets, buildings, water and names: OpenStreetMap as vector tiles. */
@@ -58,7 +63,7 @@ const BARE = new Set('us ca mx gb at no nz au'.split(' '));
 /** Heights in metres = red * 256 + green + blue / 256 - 32768, on a grid of 256 points a tile. */
 export class Elevation {
   private kept = new Map<string, Float32Array | null>();
-  private gaps = new Set<string>();
+  /** Tiles that were missing when somebody read from them. */ private gaps = new Set<string>(); private tries = 0;
   private coming = new Map<string, Promise<void>>();
   /** Tiles with roofs in them, and pieces of 64 by 64 points from which the roofs have been taken out. */
   private rough = new Set<string>(); private clean = new Map<string, Float32Array>();
@@ -84,24 +89,23 @@ export class Elevation {
 
   /** Loads what a box needs, in Mercator units (0..1). pad: so many points around it as well. alone: do without the houses of the neighbours, which nobody has asked for yet. */
   async need(x0: number, y0: number, x1: number, y1: number, pad = 22, alone = false, until = Infinity) {
-    let complete = true;
-    const n = 2 ** this.z, all = async (pad: number) => {
-      const keys: string[] = [], jobs: Promise<void>[] = [];
-      for (let y = Math.floor(y0 * n - pad); y <= Math.floor(y1 * n + pad); y++) for (let x = Math.floor(x0 * n - pad); x <= Math.floor(x1 * n + pad); x++) { keys.push(`${x}/${y}`); jobs.push(this.load(x, y)); }
-      if ((await Promise.allSettled(jobs)).some((r) => r.status === 'rejected')) complete = false;
-      return keys;
-    };
-    const have = await all(pad / 256);
+    const n = 2 ** this.z, have: string[] = [], jobs: Promise<void>[] = [];
+    pad /= 256;
+    for (let y = Math.floor(y0 * n - pad); y <= Math.floor(y1 * n + pad); y++) for (let x = Math.floor(x0 * n - pad); x <= Math.floor(x1 * n + pad); x++) { have.push(`${x}/${y}`); jobs.push(this.load(x, y)); }
+    let complete = await inTime(jobs, until);
+    // Without any reading there is no ground to build on, so the first one is waited for like the map itself.
+    if (!complete && !have.some((k) => this.kept.get(k))) await Promise.any(jobs).catch(() => undefined);
     if (have.some((k) => this.rough.has(k)) && !await this.around(x0, y0, x1, y1, alone, until)) complete = false;
     await this.bottom;
-    if (!complete && !have.some((k) => this.kept.get(k))) throw new Error('No heights available yet');
+    // Where this worker never got a single one, the service is down. Then flat streets are better than none.
+    if (!complete && !have.some((k) => this.kept.get(k)) && (this.kept.size || until === Infinity || ++this.tries < 3)) throw new Error('No heights available yet');
     return complete;
   }
   /** Loads what it takes to clean a box: the roofs are taken out piece by piece, and each piece has to know the ground and the houses a little beyond its edge. */
   private async around(x0: number, y0: number, x1: number, y1: number, alone: boolean, until: number) {
-    const P = 2 ** this.z * 4, jobs: Promise<void>[] = [];
+    const P = 2 ** this.z * 4, jobs: Promise<void>[] = [], sheets: Promise<void>[] = [], late = Math.max(until, performance.now() + 1800);
     const first = (v: number, d: number, side: number) => Math.floor((Math.floor(v * P - 22 / 64) * 64 - d) / side), last = (v: number, d: number, side: number) => Math.floor((Math.floor(v * P + 22 / 64) * 64 + 63 + d) / side);
-    for (let y = first(y0, this.pad, 256); y <= last(y1, this.pad, 256); y++) for (let x = first(x0, this.pad, 256); x <= last(x1, this.pad, 256); x++) jobs.push(this.load(x, y));
+    for (let y = first(y0, this.pad, 256); y <= last(y1, this.pad, 256); y++) for (let x = first(x0, this.pad, 256); x <= last(x1, this.pad, 256); x++) sheets.push(this.load(x, y));
     const cx = Math.floor((x0 + x1) * P / 4), cy = Math.floor((y0 + y1) * P / 4);
     let complete = true;
     if (this.map && alone) jobs.push(this.learn(cx, cy));
@@ -110,7 +114,8 @@ export class Elevation {
       if (until === Infinity || (x === cx && y === cy)) jobs.push(job);
       else jobs.push(within(job, until - performance.now()).then((v) => { if (v === null) complete = false; }));
     }
-    return (await Promise.allSettled(jobs)).every((r) => r.status === 'fulfilled') && complete;
+    const [a, b] = await Promise.all([inTime(sheets, late), inTime(jobs, Infinity)]);
+    return a && b && complete;
   }
   private async learn(x: number, y: number): Promise<void> {
     const key = `${x}/${y}`;
@@ -148,7 +153,7 @@ export class Elevation {
       let out: Float32Array | null = null;
       if (this.laser && y >= 0 && y < n) out = await this.fine(wrap(x, n), y).catch((e) => { this.laser = false; console.info('Going on without laser heights.', e instanceof Error ? e.message : e); return null; });
       if (!out && y >= 0 && y < n) {
-        const url = `${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, b = await get(url, middle(this.z, wrap(x, n), y), 1800);
+        const url = `${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, b = await get(url, middle(this.z, wrap(x, n), y), 6000);
         if (b) {
           const png = await decodePng(b).catch((e) => { unreadable(url); throw e; });
           if (png.w !== 256 || png.h !== 256) { unreadable(url); throw new Error('Wrong height image size'); }
@@ -166,20 +171,22 @@ export class Elevation {
       this.kept.set(key, out);
       // A long ride must not fill the memory. What a tile needs right now was asked for last, so it stays.
       if (this.kept.size > 150) this.kept.delete(this.kept.keys().next().value!);
-    })().catch((e) => { this.gaps.add(key); throw e; }).finally(() => this.coming.delete(key));
+    })().finally(() => this.coming.delete(key));
     this.coming.set(key, p);
     return p;
   }
 
   /** As measured. Not a number where nothing is loaded. */
   private raw(ix: number, iy: number): number {
-    const t = this.kept.get(`${ix >> 8}/${iy >> 8}`);
+    const key = `${ix >> 8}/${iy >> 8}`, t = this.kept.get(key);
+    if (t === undefined) this.gaps.add(key);
     return t ? t[(iy & 255) * 256 + (ix & 255)] : NaN;
   }
 
   px(ix: number, iy: number): number {
     const key = `${ix >> 8}/${iy >> 8}`, t = this.kept.get(key);
-    if (!t && this.gaps.has(key)) {
+    if (t === undefined) {
+      this.gaps.add(key);
       // Extend the edges of the neighbouring sheets, giving the closest edge the most weight.
       const x = ix & ~255, y = iy & ~255;
       let sum = 0, weight = 0;
