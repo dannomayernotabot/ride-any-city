@@ -76,7 +76,7 @@ Around around_(vec3 p, vec3 flat_) {
     vec4 open = mix(texture2D(uOpen, A), texture2D(uOpen, B), f); float above = smoothstep(50., 160., high); vec4 back = mix(mix(texture2D(uBack, A), texture2D(uBack, B), f), vec4(ground, 1.), above * vec4(.6, .6, .6, 1.));
     // back.a: how much of that light trees let through. To the leaves of a crown more of it comes than to the ground under it.
     #ifdef LEAF
-      open *= mix(1., back.a, .35);
+      open *= mix(1., back.a, .2);
     #else
       open *= back.a;
     #endif
@@ -86,11 +86,14 @@ Around around_(vec3 p, vec3 flat_) {
 }
 /** Deep blue from straight above, paler from the side: a narrow street sees only the first. */
 vec3 skyOf_(float open) { return mix(uLit[${LIT.top}].rgb, uLit[${LIT.low}].rgb, .15 + .45 * open); }
-vec3 lightOn_(Around o, vec3 n) { return PI * (skyOf_(o.open.w) * max(o.open.w * .5 + dot(o.open.xyz, n), 0.) + o.back * max(.5 + dot(o.way, n), 0.)); }
+/** Between houses light goes back and forth: the less sky there is, the more often what comes in is thrown on before it is lost. */
+vec3 lightOn_(Around o, vec3 n) { float more = 1. / mix(.3, 1., clamp(o.open.w, 0., 1.)); return PI * (skyOf_(o.open.w) * max(o.open.w * .5 + dot(o.open.xyz, n), 0.) * more + o.back * max(.5 + dot(o.way, n), 0.) * mix(1., more, .7)); }
 `;
 
 /** The sun behind three shadow maps. Heights along the light are measured towards the sun. */
 const SHADOWS = /* glsl */ `
+/** How far below the top of whatever shades it the last point asked for lies, in metres along the light. */
+float deep_ = 0.;
 vec2 disc_(int i, float n, float turn) { float r = sqrt((float(i) + .5) / n), a = float(i) * 2.399963 + turn * 6.283185; return vec2(cos(a), sin(a)) * r; }
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2
 uniform sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
@@ -109,16 +112,16 @@ float shadow_(vec3 p, vec3 n) {
   if (first || max(b.x, b.y) < .92 + pick) {
     // How far above does the thing that throws the shadow stand? The farther, the softer its edge.
     vec4 o = uLit[first ? ${LIT.over} : ${LIT.over + 1}]; vec2 w = clamp((q.xy - o.xy) * (.5 / o.w) + .5, .003, .997); float texel = first ? ${glsl(2 / SHARP)} * uLit[${LIT.maps}].w : ${glsl(2 / SHARP)} * uLit[${LIT.maps + 1}].w;
-    float high = o.w > 0. ? o.z - texture2D(uOver, vec2((w.x + (first ? 0. : 1.)) * .5, w.y)).r - q.z : 0., r = clamp(high * uLit[${LIT.sun}].w, texel * 1.3, first ? 1.1 : 2.6);
-    int many = r < texel * 2.5 ? 5 : r < texel * 9. ? 9 : 14;
+    float high = o.w > 0. ? texture2D(uOver, vec2((w.x + (first ? 0. : 1.)) * .5, w.y)).r + o.z - q.z : 0., r = clamp(high * uLit[${LIT.sun}].w, texel * 1.3, first ? 1.1 : 2.6);
+    deep_ = max(high, 0.); int many = r < texel * 2.5 ? 5 : r < texel * 9. ? 9 : 14;
     if (first) return through_(directionalShadowMap[0], q, uLit[${LIT.maps}], slope, r, texel, many, turn);
     return through_(directionalShadowMap[1], q, uLit[${LIT.maps + 1}], slope, r, texel, many, turn);
   }
-  float far_ = max(c.x, c.y), beyond = smoothstep(-1.2, 1.2, p.y - shaded_(p.xz)); if (far_ > 1.) return beyond;
+  float far_ = max(c.x, c.y), below = shaded_(p.xz) - p.y, beyond = smoothstep(1.2, -1.2, below); deep_ = max(below, 0.); if (far_ > 1.) return beyond;
   return mix(through_(directionalShadowMap[2], q, uLit[${LIT.maps + 2}], slope, .5, uLit[${LIT.maps + 2}].w * ${glsl(2 / SHARP)}, 5, turn), beyond, smoothstep(.88, 1., far_));
 }
 #else
-float shadow_(vec3 p, vec3 n) { return smoothstep(-1.5, 1.5, p.y - shaded_(p.xz)); }
+float shadow_(vec3 p, vec3 n) { float below = shaded_(p.xz) - p.y; deep_ = max(below, 0.); return smoothstep(1.5, -1.5, below); }
 #endif
 `;
 
@@ -148,14 +151,17 @@ vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz; Around litAround = a
     directLight.color *= sun_;
     if (sun_ > 0.) RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     #ifdef LEAF
-      // The sun shines through leaves, most of all when you look towards it.
+      // The sun shines through leaves, most of all when you look towards it. Inside the crown a little of it comes from leaf to leaf, less with every metre.
       float behind = max(-dot(litFlat, uLit[${LIT.sun}].xyz) * sign(dot(litFlat, normalize(cameraPosition - litAt))), 0.), to = max(dot(normalize(litAt - cameraPosition), uLit[${LIT.sun}].xyz), 0.);
-      reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05, 1.1, .45) * RECIPROCAL_PI * (.16 + .5 * behind + .9 * to * to * to) * abs(vShade);
+      to *= to * to; reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(1.05, 1.1, .45) * RECIPROCAL_PI * (.3 + .7 * abs(vShade)) * (sun_ * (.16 + .5 * behind + .9 * to) + exp(-.3 * deep_) * (.2 + .4 * to));
     #endif
   }
 #endif
 #if defined( RE_IndirectDiffuse )
   vec3 irradiance = lightOn_(litAround, litTurn);
+  #ifdef LEAF
+    irradiance += lightOn_(litAround, -litTurn) * vec3(.85, .95, .5); // a leaf is thin: what falls on its other side comes through
+  #endif
 #endif
 #if defined( RE_IndirectSpecular )
   vec3 radiance = vec3(0.), clearcoatRadiance = vec3(0.);
