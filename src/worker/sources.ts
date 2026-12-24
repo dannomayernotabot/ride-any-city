@@ -130,6 +130,15 @@ export class Elevation {
     return c[(iy & 63) * 64 + (ix & 63)];
   }
 
+  /** How far that which was measured from space lies above the ground: about how high the houses are, streets and yards counted in. 0 where only the ground was measured. */
+  tops(X: number, Y: number): number {
+    const s = 2 ** this.z * 256, ix = Math.floor(X * s), iy = Math.floor(Y * s);
+    if (!this.rough.has(`${ix >> 8}/${iy >> 8}`)) return 0;
+    let sum = 0, all = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const v = this.raw(ix + i, iy + j) - this.px(ix + i, iy + j); if (v === v) { sum += v; all++; } }
+    return all ? Math.max(0, sum / all) : 0;
+  }
+
   /** A soft reading: the data has steps in it. */
   at(X: number, Y: number, sigma = 1.15): number {
     const s = 2 ** this.z * 256, x = X * s - 0.5, y = Y * s - 0.5, ix = Math.floor(x), iy = Math.floor(y);

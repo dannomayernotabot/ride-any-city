@@ -65,7 +65,7 @@ describe('viewpoints', () => {
 
 describe('houses that stand out', () => {
   const square = (x: number, z: number, r: number) => [x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r];
-  const part = (x: number, z: number, r: number, lo: number, hi: number, hidden = false) => ({ rings: [square(x, z, r)], x0: x - r, x1: x + r, z0: z - r, z1: z + r, lo, hi, given: '', hidden });
+  const part = (x: number, z: number, r: number, lo: number, hi: number, hidden = false) => ({ rings: [square(x, z, r)], x0: x - r, x1: x + r, z0: z - r, z1: z + r, lo, hi, given: '', hidden, floors: 0, use: '' as const, mat: '', shape: '', tile: '', faith: '' });
   it('lets nothing hang in the air', () => {
     const lone = part(0, 0, 10, 40, 90, true), tower = part(0, 0, 9, 40, 90), top = part(100, 0, 5, 20, 40), foot = part(100, 0, 8, 0, 20), skyway = part(200, 0, 4, 10, 14);
     lone.lo = 0;

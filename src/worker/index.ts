@@ -3,6 +3,7 @@ import { regionFor } from '../shared/region';
 import type { Answer, Ask } from '../shared/types';
 import { buildTile, type Site } from './build';
 import { buildHorizon } from './horizon';
+import { Overture } from './overture';
 import { Elevation, MapTiles } from './sources';
 
 let site: Promise<{ site: Site; floor: number }> | null = null;
@@ -27,7 +28,7 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
         const probe = new Elevation(10, -500), x = mercX(lon), y = mercY(lat);
         await probe.need(x, y, x, y).catch(() => undefined);
         const floor = probe.at(x, y) < -8 ? -500 : 0;
-        return { floor, site: { origin: originAt(lat, lon), region: regionFor(lat, lon, cc), tiles: new MapTiles(url), elev: new Elevation(13, floor, originAt(lat, lon).scale, cc.toLowerCase() || regionFor(lat, lon).cc, true), clear, known, floor } };
+        return { floor, site: { origin: originAt(lat, lon), region: regionFor(lat, lon, cc), tiles: new MapTiles(url), elev: new Elevation(13, floor, originAt(lat, lon).scale, cc.toLowerCase() || regionFor(lat, lon).cc, true), clear, known, floor, facts: new Overture('buildings') } };
       })();
       await site;
       post({ id: data.id, ok: true });

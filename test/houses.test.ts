@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { regionFor } from '../src/shared/region';
+import { DECKS, HOME, readHouses, SHED } from '../src/worker/buildings';
+import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
+import { directory, find, tileId } from '../src/worker/overture';
+import { attic, inset } from '../src/worker/roofs';
+import { Surf } from '../src/worker/geom';
+import { areaOf } from '../src/worker/rings';
+import { Trim } from '../src/worker/trim';
+
+const box = (x: number, z: number, w: number, d = w) => [x, z, x + w, z, x + w, z + d, x, z + d];
+const raw = (x: number, z: number, w: number, more: Partial<Raw> = {}): Raw => ({ rings: [box(x, z, w)], x0: x, x1: x + w, z0: z, z1: z + w, lo: 0, hi: 0, floors: 0, given: '', hidden: false, use: '', mat: '', shape: '', tile: '', faith: '', ...more });
+
+describe('the file with all buildings', () => {
+  it('numbers tiles along the curve that PMTiles uses', () => {
+    // From the specification.
+    expect([tileId(0, 0, 0), tileId(1, 0, 0), tileId(1, 0, 1), tileId(1, 1, 1), tileId(1, 1, 0), tileId(2, 0, 0)]).toEqual([0, 1, 2, 3, 4, 5]);
+    const all = new Set<number>();
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) all.add(tileId(4, x, y));
+    expect(all.size).toBe(256);
+    expect([Math.min(...all), Math.max(...all)]).toEqual([85, 340]);
+  });
+  it('reads a list of tiles and finds a tile in it', () => {
+    // Two entries: tile 5 (one tile, 300 bytes at 0) and tile 9 (three tiles in a row, 20 bytes right after it).
+    const list = directory(new Uint8Array([2, 5, 4, 1, 3, 0xac, 2, 20, 1, 0]));
+    expect(list).toEqual([{ id: 5, run: 1, long: 300, at: 0 }, { id: 9, run: 3, long: 20, at: 300 }]);
+    expect(find(list, 5)?.long).toBe(300);
+    expect(find(list, 11)?.long).toBe(20);
+    expect(find(list, 6)).toBeNull();
+    expect(find(list, 12)).toBeNull();
+    expect(find(list, 1)).toBeNull();
+  });
+});
+
+describe('what a building is', () => {
+  const layer = (list: object[]) => ({ extent: 4096, length: list.length, feature: (i: number) => ({ type: 3, properties: list[i], loadGeometry: () => [[[100, 100], [200, 100], [200, 200], [100, 200], [100, 100]].map(([x, y]) => ({ x, y }))] }) });
+  it('knows its use from its class, and otherwise from the wider kind', () => {
+    expect([useOf('parking', ''), useOf('', 'residential'), useOf('library', 'education'), useOf('', '')]).toEqual(['parking', 'flats', 'public', '']);
+  });
+  it('hides the outline of a building that has parts, and what lies under ground', () => {
+    const out = fromOverture({ layers: { building: layer([{ id: 'a', class: 'office', height: 90 }, { id: 'b', height: 5, is_underground: true }]), building_part: layer([{ building_id: 'a', height: 90, min_height: 20 }, { building_id: 'a', num_floors: 6 }]) } } as never, 4096);
+    expect(out.map((o) => [o.hidden, o.use, o.lo, o.hi, o.floors])).toEqual([[true, 'office', 0, 90, 0], [false, 'office', 20, 90, 0], [false, 'office', 0, 0, 6]]);
+  });
+  it('makes unknown houses about as high as those around them', () => {
+    const tall = [0, 1, 2, 3, 4, 5].map((i) => raw(i * 20, 0, 15, { hi: 36 })), lost = raw(40, 25, 15), far = raw(900, 900, 15);
+    const { likely, usual } = neighbours([...tall, lost, far], () => 0);
+    expect(likely(lost, 225, 0.5)).toBeGreaterThan(30);
+    expect(likely(lost, 225, 0.5)).toBeLessThan(42);
+    expect(likely(far, 225, 0.5)).toBe(0);
+    expect(usual(lost)).toBe(36);
+    // Where only the roofs were measured from space, those tell.
+    expect(neighbours([far], () => 18).likely(far, 225, 0.5)).toBeGreaterThan(24);
+  });
+  it('draws a car park as one, and no cottages between towers', () => {
+    const region = regionFor(42.3314, -83.0458, 'us'), towers = [0, 1, 2, 3, 4, 5].map((i) => raw(300 + i * 60, 300, 40, { hi: 70, use: 'office' }));
+    const list = readHouses([...towers, raw(320, 360, 40, { hi: 14, use: 'parking' }), raw(420, 360, 14, { hi: 5 }), raw(1200, 1200, 10, { hi: 6, use: 'house' }), raw(1000, 1000, 70, { hi: 8, use: 'works' })], 1800, region, 7, () => false, true);
+    expect(list).toHaveLength(10);
+    expect(list[6].style).toBe(DECKS);
+    expect(list[7].style).not.toBe(HOME);
+    expect(list[8].style).toBe(HOME);
+    expect([SHED, 10, 4]).toContain(list[9].style);
+  });
+  it('gives cities their own character', () => {
+    expect(regionFor(48.86, 2.34, 'fr').attic).toBeGreaterThan(0.8);
+    expect(regionFor(42.33, -83.05, 'us').piers).toBeGreaterThan(regionFor(47.61, -122.33, 'us').piers);
+    expect(regionFor(33.45, -112.05, 'us').homes[0]).toBeLessThan(0.2);
+  });
+});
+
+describe('steep roofs', () => {
+  it('moves the sides of a house inward, whichever way round it was drawn', () => {
+    const r = box(0, 0, 12, 10), back = [r[6], r[7], r[4], r[5], r[2], r[3], r[0], r[1]];
+    for (const q of [r, back]) expect(Math.abs(areaOf(inset(q, false, () => 1)!.ring))).toBeCloseTo(80, 5);
+    // A courtyard grows instead.
+    expect(Math.abs(areaOf(inset(r, true, () => 1)!.ring))).toBeCloseTo(168, 5);
+    expect(inset(box(0, 0, 12, 1.5), false, () => 1)).toBeNull();
+  });
+  it('leaves the walls between two houses upright', () => {
+    const party: number[] = [], roof = new Surf(), top = attic([box(0, 0, 12, 10)], 15, 3, 0x777777, 0xffffff, 3, roof, new Trim(roof, []), (_x, _z, nx) => Math.abs(nx) < 0.5, () => true, (...p) => party.push(p[4]));
+    expect(party.map(Math.abs)).toEqual([1, 1]);
+    const xs = top![0].filter((_, i) => i % 2 === 0);
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 12]);
+    expect(roof.count).toBeGreaterThan(20);
+  });
+});

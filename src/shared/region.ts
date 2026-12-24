@@ -64,7 +64,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     dry: desert ? 0.85 : clamp((36 - a) / 40, 0, 0.3),
     gable: a > 35 || american || ['jp', 'au', 'nz'].includes(cc) ? 0.88 : 0.35,
     trees: lat > 71.5 || lat < -56 ? 0 : 1,
-    fall: a > 31 && !desert ? (a > 38 ? 0.55 : 0.3) : 0,
+    fall: a > 31 && !desert ? (a > 38 ? 0.26 : 0.14) : 0,
     conifer: a > 58 ? 0.75 : a > 44 ? (lon < -115 ? 0.42 : 0.2) : 0.06,
     palm: a < 24 || (a < 35 && (desert || lon < -115)) ? 0.4 : 0,
     porch: american ? 0.65 : cc === 'au' || cc === 'nz' ? 0.5 : 0,

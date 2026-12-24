@@ -41,9 +41,11 @@ export class Many {
   }
 }
 
-const GREENS = [[0x6c8a40, 0x7b9748, 0x5f8038, 0x8a9f4e, 0x688846, 0x9aa64a], [0x2f4a33, 0x365439, 0x3c5a3a, 0x2b4232], [0x64803c, 0x708a44]].map((l) => l.map((c) => new THREE.Color(c)));
+const GREENS = [[0x5f7d41, 0x6c8947, 0x55753c, 0x7a9450, 0x648148, 0x869b57], [0x2f4a33, 0x365439, 0x3c5a3a, 0x2b4232], [0x64803c, 0x708a44]].map((l) => l.map((c) => new THREE.Color(c)));
 /** Leaves that have begun to turn. */
-const TURNED = [0xc99a2e, 0xd8ad3c, 0xb8742a, 0xa9512a, 0xcfa445, 0x9c8a3a].map((c) => new THREE.Color(c));
+const TURNED = [0xb39a48, 0xa8923f, 0xbfa24a, 0x9f7a3a, 0x8f8a42, 0xa0603a].map((c) => new THREE.Color(c));
+/** Trees along one street were planted together: they are of one kind, and turn together. */
+const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.floor(x / 95) * 127.1 + Math.floor(z / 95) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 const PAINTS = CAR_COLOURS.map((c) => new THREE.Color(c));
 /** Colours for each kind of thing, in the order of THING. */
 const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c]].map((l) => l.map((c) => new THREE.Color(c)));
@@ -55,7 +57,7 @@ export const carShapes = () => [0, 1, 2].map(car);
 /** Trees, parked cars, lamps and signals around the rider, picked anew every few metres. */
 export class Props {
   readonly group = new THREE.Group();
-  private crowns: Trees[] = [];
+  private crowns: Trees[] = []; private middle: Many;
   private cars: Many[]; private closeCars: Many[]; private lamps: Many; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many;
   private glow: THREE.PointLight[] = [];
   private bins = new Map<string, Map<number, Float32Array>>();
@@ -74,7 +76,7 @@ export class Props {
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform vec3 uSunAt, uSunColour;')
           .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb *= .62 + .72 * vShade; { vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(${kind || picture === SPRAY ? '.01, .08' : '.1, .34'}, abs(dot(flat_, normalize(vViewPosition)))); vec2 px = fwidth(vMapUv) * ${picture === SPRAY ? '1024.' : '512.'}; diffuseColor.a *= 1. + .32 * max(0., log2(max(px.x, px.y))); }`)
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., 1.05, .5) * uSunColour * (.26 + pow(max(dot(normalize((vec4(-vViewPosition, 0.) * viewMatrix).xyz), uSunAt), 0.), 3.) * .9) * vShade;');
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., 1.05, .5) * uSunColour * (.17 + pow(max(dot(normalize((vec4(-vViewPosition, 0.) * viewMatrix).xyz), uSunAt), 0.), 3.) * .9) * vShade;');
       };
       m.customProgramCacheKey = () => `leaves${kind}${picture}`;
       return m;
@@ -86,6 +88,8 @@ export class Props {
       this.crowns.push(set);
       this.group.add(set.far.mesh, set.farTrunk.mesh, ...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh));
     }
+    this.middle = new Many(crown(0, true), leaves(0, 0), 900, true, true);
+    this.group.add(this.middle.mesh);
     const paint = carMaterial(), iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.cars = carShapes().map((g) => new Many(g, paint, 260, true, true));
     this.closeCars = [0, 1, 2].map((k) => new Many(FINE[k] ??= fineCar(k), carPaint(k), 40, true, true));
@@ -147,14 +151,16 @@ export class Props {
     this.seen = this.world.version;
     this.last.copy(p);
     for (const c of this.crowns) for (const m of [...c.near, c.far, ...c.nearTrunk, c.farTrunk]) m.n = 0;
+    this.middle.n = 0;
     this.each('trees', 6, p.x, p.z, high ? 2200 : 1100, (a, i, d) => {
-      const kind = a[i + 4], c = this.crowns[kind], v = Math.floor(a[i + 5] * 97) % c.near.length, near = d < 80 && !high && !c.near[v].full, leaf = near ? c.near[v] : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk;
+      const kind = a[i + 4], c = this.crowns[kind], lone = (a[i + 5] * 31) % 1 < 0.22, sort = lone ? (a[i + 5] * 97) % 1 : grove(a[i], a[i + 2], 1), v = Math.floor(sort * c.near.length), near = d < 72 && !high && !c.near[v].full, leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk;
       if (leaf.full) return;
-      const turn = a[i + 5], green = !kind && (turn * 53) % 1 < this.world.region.fall ? TURNED : GREENS[kind], id = leaf.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
-      leaf.tint(id, green[Math.floor(turn * 100) % green.length], 0.86 + ((turn * 37) % 1) * 0.3);
+      const turn = a[i + 5], green = !kind && (lone ? (turn * 53) % 1 : grove(a[i], a[i + 2], 2)) < this.world.region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2, id = leaf.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
+      leaf.tint(id, green[Math.floor(hue) % green.length], 0.84 + ((turn * 37) % 1) * 0.28);
       if (d < 420) stem.add(a[i], a[i + 1] - 0.1, a[i + 2], turn, 0, a[i + 3]);
     });
     for (const c of this.crowns) for (const m of [...c.near, c.far, ...c.nearTrunk, c.farTrunk]) m.done();
+    this.middle.done();
     for (const c of [...this.cars, ...this.closeCars]) c.n = 0;
     if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => {
       const s = a[i + 5], k = s < 0.45 ? 0 : s < 0.78 ? 1 : 2, m = d < 42 && !this.closeCars[k].full ? this.closeCars[k] : this.cars[k];

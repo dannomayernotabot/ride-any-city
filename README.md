@@ -49,12 +49,12 @@ https://dannomayernotabot.github.io/ride-any-city/#48.8722,2.3003,296,fr,Paris
 
 ## What is real and what is made up
 
-From the map: where streets run and what they are called, the outlines of buildings, the names of shops, parks, water, hills and mountains. Building heights and colors are real where somebody has mapped them.
+From the map: where streets run and what they are called, the outlines of buildings, the names of shops, parks, water, hills and mountains. How high a building is, what it is used for and what it is made of are real where somebody has recorded it. In downtown Detroit that is nine heights out of ten, in central Paris seven out of ten, in Copacabana one in four.
 
 Made up, because open maps do not have it:
 
-- **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size, kind and country of the building. Churches, mosques and temples look the part, but not like the real one. Your house will have the right outline in the right place, but not its own face.
-- **Many building heights.** Where the map has none, a likely one is chosen.
+- **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size, use and city of the building: zinc attics in Paris, brick lofts and towers of the 1920s in Detroit, tiled roofs in Lisbon. About ninety cities have a [character](src/shared/character.ts) of their own, the others that of their country. Churches, mosques and temples look the part, but not like the real one. Your house will have the right outline in the right place, but not its own face.
+- **Many building heights.** Where there is none, a building becomes about as high as those around it.
 - **The ground in some countries.** Where the land was measured by laser, as in the United States, France, the Netherlands or Japan, hills are true to a metre or so. Elsewhere the only open data was measured from space and shows the tops of the houses. The ground below is worked out from the open spots between them, and can be a few metres off.
 - **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's floating bridges and a few high ones, such as the Brooklyn Bridge, are set by hand.
 - **Trees, lamps, signals and parked cars.** They stand where they plausibly would.
@@ -91,7 +91,8 @@ npm run dev
 | `src/worker/terrain.ts` | The ground: level streets, shores, quays and piers |
 | `src/worker/streets.ts` | Roads, markings, crossings, and what stands beside them |
 | `src/worker/kerbs.ts` | Sidewalks and curbs |
-| `src/worker/buildings.ts` | Walls and roofs |
+| `src/worker/overture.ts`, `src/worker/facts.ts` | What is known about each building |
+| `src/worker/buildings.ts`, `src/worker/roofs.ts` | Walls and roofs |
 | `src/worker/grand.ts` | Churches, mosques, temples and halls |
 | `src/worker/ways.ts` | Bridges and their heights |
 | `src/scene/materials.ts` | Shaders: building fronts, ground, water |
@@ -130,7 +131,8 @@ This site sets no cookies and does no tracking, and its author sees nothing abou
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, in [OpenMapTiles](https://openmaptiles.org/) form, served by [OpenFreeMap](https://openfreemap.org/).
 - Heights from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS, with [these sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
-- Finer heights, where there are any, from [Mapterhorn](https://mapterhorn.com/), with [these sources](https://mapterhorn.com/attribution).
+- Heights, uses and materials of buildings from [Overture Maps](https://overturemaps.org/), under the ODbL, with [these sources](https://docs.overturemaps.org/attribution/). If it cannot be reached, the street map has to do.
+- Finer heights of the land, where there are any, from [Mapterhorn](https://mapterhorn.com/), with [these sources](https://mapterhorn.com/attribution).
 - Search by [Photon](https://photon.komoot.io/).
 - Suggestions for places to see from [Wikipedia](https://www.wikipedia.org/), whose text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Brick, stone, asphalt, bark and the other surfaces are scans from [Poly Haven](https://polyhaven.com/textures), free for any use under CC0. The copies in `src/assets/mat/` are made smaller.

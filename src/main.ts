@@ -129,7 +129,7 @@ async function load(place: Place) {
     near.add(world.group, props.group, now.trim.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
     shared.old.value = world.region.old ? 1 : 0;
-    shared.fall.value = world.region.fall ? 1 : 0.12;
+    shared.fall.value = world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
     await world.start();
     if (turn !== turnOfCity) return;

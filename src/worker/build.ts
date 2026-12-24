@@ -9,10 +9,12 @@ import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAND, LAWN, Mask, PLAIN, RO
 import { inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { fitWidth, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line } from './streets';
+import { fromOverture, fromStreets } from './facts';
+import type { Overture } from './overture';
 import { cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
 import { bridgesOf, clipLine, EXT, finer, hangs, RAIL, waysOf, type Way } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; /** Nothing lies lower than this. */ floor: number }
+export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** Nothing lies lower than this. */ floor: number }
 export const CELLS = 128;
 
 const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging cinema theatre library museum music laundry ice_cream hairdresser pharmacy bicycle_rental butcher gift books florist'.split(' '));
@@ -23,6 +25,7 @@ const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_sta
 export async function buildTile(site: Site, tx: number, ty: number, lod: number): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
+  const facts = lod < 2 ? site.facts.get(14, tx, ty) : null;
   const beside = lod < 2 ? [0, 1, 2, 3, 5, 6, 7, 8].map((q) => site.tiles.get(14, tx + (q % 3) - 1, ty + Math.floor(q / 3) - 1).catch(() => null)) : [];
   const [tile, ...around] = await Promise.all([site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES).then(() => null)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
@@ -32,7 +35,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
 
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
-    buildHouses(readHouses(layers.building, size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
+    buildHouses(readHouses(fromStreets(layers.building, size), size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
     return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, things: none, posts: none, bits: none, bitStarts: new Uint32Array(), solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [] };
   }
 
@@ -72,7 +75,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   // Houses go on the mask before the streets, so that streets can keep clear of them.
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
   if (near) each(layers, 'poi', (q, geo, s) => { for (const r of geo) for (const p of r) sights.push({ x: (p.x * size) / s, z: (p.y * size) / s, cls: String(q.class), sub: String(q.subclass) }); });
-  const houses = readHouses(layers.building, size, region, seed, kept, near, sights);
+  const more = await facts, houses = readHouses(more ? fromOverture(more, size) : fromStreets(layers.building, size), size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
@@ -274,7 +277,7 @@ function markHouses(houses: House[], lines: Line[], pois: { x: number; z: number
     if (q.x < 0 || q.z < 0 || q.x > size || q.z > size) continue;
     for (const b of at(q.x, q.z, 0)) if (!b.ghost && inRing(b.rings[0], q.x, q.z)) b.ghost = true;
   }
-  for (const b of houses) if (b.style && !b.grand && b.seed * 7.7 % 1 < 0.2) b.shop = true;
+  for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.35 : 0.2)))) b.shop = true;
 }
 
 /** Real shops, on the nearest wall that faces a street. */

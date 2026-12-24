@@ -1,0 +1,93 @@
+import type { VectorTile, VectorTileLayer } from '@mapbox/vector-tile';
+import { clamp } from '../shared/geo';
+import { areaOf, polygons } from './rings';
+
+// What is known about each building, from Overture Maps where it can be reached and otherwise from the street map.
+
+export type Use = '' | 'house' | 'flats' | 'office' | 'shop' | 'works' | 'parking' | 'small' | 'cover' | 'public';
+export interface Raw {
+  rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
+  /** Height in metres, 0 if nobody knows. */ hi: number;
+  /** Number of storeys, 0 if nobody knows. */ floors: number;
+  given: string; hidden: boolean; use: Use; mat: string; shape: string; tile: string;
+  /** Christian, muslim and so on for a house of prayer. */ faith: string;
+}
+
+const USES: Record<string, Use> = {
+  house: 'house', detached: 'house', semidetached_house: 'house', terrace: 'house', bungalow: 'house', cabin: 'house', farm: 'house', static_caravan: 'house', houseboat: 'house', ger: 'house', dwelling_house: 'house', stilt_house: 'house',
+  apartments: 'flats', residential: 'flats', dormitory: 'flats',
+  office: 'office', hotel: 'office', commercial: 'office', government: 'office',
+  retail: 'shop', kiosk: 'shop', supermarket: 'shop',
+  industrial: 'works', warehouse: 'works', factory: 'works', manufacture: 'works', hangar: 'works', depot: 'works', barn: 'works', storage_tank: 'works', silo: 'works', cowshed: 'works', farm_auxiliary: 'works', transportation: 'works',
+  parking: 'parking',
+  garage: 'small', garages: 'small', shed: 'small', outbuilding: 'small', hut: 'small', toilets: 'small', service: 'small', guardhouse: 'small', allotment_house: 'small', boathouse: 'small', greenhouse: 'small', transformer_tower: 'small',
+  roof: 'cover', carport: 'cover', shelter: 'cover', canopy: 'cover',
+};
+const KINDS: Record<string, Use> = { residential: 'flats', commercial: 'office', industrial: 'works', outbuilding: 'small', agricultural: 'works', education: 'public', medical: 'public', civic: 'public', religious: 'public', entertainment: 'public', transportation: 'public' };
+const FAITH: Record<string, string> = { church: 'christian', cathedral: 'christian', chapel: 'christian', monastery: 'christian', presbytery: '', mosque: 'muslim', temple: 'buddhist', shrine: 'shinto', synagogue: 'jewish' };
+export const useOf = (cls: string, sub: string): Use => USES[cls] ?? (cls ? 'public' : (KINDS[sub] ?? ''));
+
+const box = (r: number[]) => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let a = 0; a < r.length; a += 2) { x0 = Math.min(x0, r[a]); x1 = Math.max(x1, r[a]); z0 = Math.min(z0, r[a + 1]); z1 = Math.max(z1, r[a + 1]); }
+  return { x0, x1, z0, z1 };
+};
+
+/** Buildings from the street map. It knows outlines, some heights and some colours. */
+export function fromStreets(layer: VectorTileLayer | undefined, size: number): Raw[] {
+  const out: Raw[] = [];
+  if (layer) for (let i = 0; i < layer.length; i++) {
+    const f = layer.feature(i), q = f.properties, high = Number(q.render_height ?? 5), lo = Number(q.render_min_height ?? 0);
+    if (f.type !== 3 || (lo && high <= lo)) continue;
+    // Five metres is what this map says when it does not know. One entry holds hundreds of houses that happen to have the same height and colour.
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), lo, hi: high === 5 && !lo ? 0 : high, floors: 0, given: String(q.colour ?? ''), hidden: !!q.hide_3d, use: '', mat: '', shape: '', tile: '', faith: '' });
+  }
+  return out;
+}
+
+const text = (v: unknown) => (v === undefined || v === null ? '' : String(v)), number = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
+/** Buildings and parts of buildings from Overture. A building that has parts is only an outline around them. */
+export function fromOverture(tile: VectorTile, size: number): Raw[] {
+  const out: Raw[] = [], whole = tile.layers.building, some = tile.layers.building_part, split = new Set<string>(), use = new Map<string, Use>();
+  if (some) for (let i = 0; i < some.length; i++) { const q = some.feature(i).properties; if (!q.is_underground) split.add(text(q.building_id)); }
+  for (const layer of [whole, some]) if (layer) for (let i = 0; i < layer.length; i++) {
+    const f = layer.feature(i), q = f.properties, id = text(layer === whole ? q.id : q.building_id);
+    if (f.type !== 3 || q.is_underground === true || q.is_underground === 'true') continue;
+    const kind = layer === whole ? useOf(text(q.class), text(q.subtype)) : (use.get(id) ?? '');
+    if (layer === whole) use.set(id, kind);
+    const floors = clamp(Math.round(number(q.num_floors)), 0, 160), lo = number(q.min_height) || number(q.min_floor) * 3.3, hi = clamp(number(q.height), 0, 830);
+    if (lo && (hi || floors * 3.3) && (hi || floors * 3.3) <= lo) continue;
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '' });
+  }
+  return out;
+}
+
+/** What stands around a building: its likely height if nobody knows it, and how high the houses near it are. */
+export interface Around { likely(o: Raw, area: number, chance: number): number; usual(o: Raw): number }
+/**
+ * Heights for buildings about which nothing is known. First from what stands around: in one street houses are about as high as each other.
+ * Then from `tops`, how far roofs measured from space lie above the ground. The answer is 0 where neither helps.
+ */
+export function neighbours(raw: Raw[], tops: (x: number, z: number) => number): Around {
+  const C = 90, cells = new Map<string, number[]>();
+  for (const o of raw) {
+    const h = o.hi || o.floors * 3.2;
+    if (!h || o.lo || o.hidden || o.use === 'small' || o.use === 'cover' || Math.abs(areaOf(o.rings[0])) < 90) continue;
+    const key = `${Math.floor((o.x0 + o.x1) / 2 / C)}/${Math.floor((o.z0 + o.z1) / 2 / C)}`, c = cells.get(key);
+    if (c) c.push(h); else cells.set(key, [h]);
+  }
+  const beside = (o: Raw) => {
+    const i = Math.floor((o.x0 + o.x1) / 2 / C), j = Math.floor((o.z0 + o.z1) / 2 / C), near: number[] = [];
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) near.push(...(cells.get(`${i + a}/${j + b}`) ?? []));
+    return near.sort((p, q) => p - q);
+  };
+  const usual = (o: Raw) => { const near = beside(o); return near.length > 3 ? near[near.length >> 1] : tops((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) * 1.65; };
+  return { usual, likely: (o, area, chance) => {
+    if (area < 90) return 0;
+    const near = beside(o);
+    // Streets lie between the houses, so on average the roofs reach only about six tenths of their height.
+    const seen = tops((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) * 1.65, spread = 0.8 + chance * 0.4;
+    if (near.length > 3) { const m = near[Math.floor(near.length * (0.3 + chance * 0.35))]; return (seen > 7 ? (m + seen) / 2 : m) * (0.9 + chance * 0.2); }
+    return seen > 7 ? clamp(seen * spread, 6, area < 200 ? 24 : 60) : 0;
+  } };
+}
