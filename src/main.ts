@@ -30,7 +30,8 @@ import { lightFor, LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { bestLocals, heartOf, livelier } from './shared/locals';
 import { symbol, Ui } from './ui';
-import { World } from './world';
+import { Cells, World } from './world';
+import { WHEELS } from './manner';
 import type { Known } from './shared/types';
 
 let renderer: THREE.WebGLRenderer;
@@ -608,6 +609,8 @@ function showHud(c: City) {
 addEventListener('hashchange', () => { const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
 size();
 ui.lightName(LIGHTS[0].name);
+// Let the test rider keep the street triangles before the first tile arrives.
+if ('rideRobot' in window && typeof window.rideRobot === 'function') window.rideRobot({ World, Cells, WHEELS, Ray: THREE.Ray, pack });
 void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 
