@@ -264,17 +264,19 @@ export function buildSpans(ways: Way[], site: Site): Spans {
 }
 
 /** Takes away trees and lamps that would stick through a deck, together with the trunks and posts that one bumps into. */
-export function clearBelow(over: Spans['over'], props: { trees: number[]; lamps: number[]; signals: number[]; posts: number[] }, x0: number, z0: number) {
-  const gone = new Set<string>(), sift = (list: number[], n: number, tall: (i: number) => number, pad: number) => {
+export function clearBelow(over: Spans['over'], props: { trees: number[]; /** Four more numbers for each tree, or none. */ forms: number[]; lamps: number[]; signals: number[]; posts: number[] }, x0: number, z0: number) {
+  const gone = new Set<string>(), sift = (list: number[], n: number, tall: (i: number) => number, pad: number, more: number[] = []) => {
     let to = 0;
     for (let i = 0; i < list.length; i += n) {
       if (over(list[i] - x0, list[i + 2] - z0, pad) < list[i + 1] + tall(i)) { gone.add(`${list[i]},${list[i + 2]}`); continue; }
       for (let k = 0; k < n; k++) list[to + k] = list[i + k];
+      if (more.length) for (let k = 0; k < 4; k++) more[(to / n) * 4 + k] = more[(i / n) * 4 + k];
       to += n;
     }
     list.length = to;
+    if (more.length) more.length = (to / n) * 4;
   };
-  sift(props.trees, 6, (i) => 5 + props.trees[i + 3] * 3.5, 2);
+  sift(props.trees, 6, (i) => (props.forms.length ? props.forms[(i / 6) * 4 + 1] : 5 + props.trees[i + 3] * 3.5), 2, props.forms);
   sift(props.lamps, 5, (i) => (props.lamps[i + 4] ? 0.4 : 7.9), 1.2); // Those on walls hang from where they are.
   sift(props.signals, 5, () => 6.4, 1.2);
   if (!gone.size) return;

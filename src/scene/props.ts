@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FORM, speciesOf as numberOf, type Species } from '../shared/species';
 import { PLOT, THING, TREE, type TileData } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
@@ -28,6 +29,10 @@ const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.flo
 /** Colours for each kind of thing, in the order of THING. */
 const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c], [0xd8d2c4, 0x6b4a30, 0x3a3f42, 0xb9a582], [0x23282c, 0x2c4a66, 0x7d2a26, 0x35584a, 0xb8b4a8, 0x1b1d1f]].map((l) => l.map((c) => new THREE.Color(c)));
 const BIN = 128;
+/** A tree has ten numbers here: those of TileData.trees and then those of TileData.forms, where a species of -1 says that nobody has measured it. */
+const WOODY = 10, SHRUB = numberOf('shrub'), EVERGREEN = new Set((['shrub', 'holly', 'madrona'] as Species[]).map(numberOf));
+/** From far away small trees are lost between the large ones. */
+const lost = (a: Float32Array, i: number, d: number) => a[i + 6] >= 0 && d > FROM_AFAR && a[i + 7] < 3.5 + (d - FROM_AFAR) / 90;
 
 /** Trees, parked cars, lamps and signals around the rider, picked anew every few metres. */
 export class Props {
@@ -113,10 +118,11 @@ export class Props {
   private bin(t: TileData, name: Kind, width: number): Map<number, Float32Array> {
     const a = t[name], have = this.bins.get(a);
     if (have) return have;
-    const lists = new Map<number, number[]>();
-    for (let i = 0; i < a.length; i += width) {
+    const lists = new Map<number, number[]>(), step = name === 'trees' ? 6 : width, f = name === 'trees' ? t.forms : undefined;
+    for (let i = 0; i < a.length; i += step) {
       const k = Math.floor((a[i] - t.x) / BIN) * 64 + Math.floor((a[i + 2] - t.z) / BIN), l = lists.get(k) ?? [];
-      for (let j = 0; j < width; j++) l.push(a[i + j]);
+      for (let j = 0; j < step; j++) l.push(a[i + j]);
+      if (step < width) for (let j = 0, q = (i / 6) * 4; j < 4; j++) l.push(f ? f[q + j] : -1);
       lists.set(k, l);
     }
     const out = new Map([...lists].map(([k, l]) => [k, new Float32Array(l)]));
@@ -145,9 +151,10 @@ export class Props {
   private thinned(blocks: [number, Float32Array][]): number[] {
     const near = new Uint32Array(this.crowns.length), far = new Uint32Array(this.crowns.length);
     for (const [away, a] of blocks) {
-      let c = this.counts.get(a);
-      if (!c) { c = new Uint32Array(this.crowns.length); for (let i = 4; i < a.length; i += 6) c[a[i]]++; this.counts.set(a, c); }
       const to = away < FROM_AFAR ? near : far;
+      if (to === far && a[6] >= 0) { for (let i = 0; i < a.length; i += WOODY) if (!lost(a, i, away)) far[a[i + 4]]++; continue; }
+      let c = this.counts.get(a);
+      if (!c) { c = new Uint32Array(this.crowns.length); for (let i = 4; i < a.length; i += WOODY) c[a[i]]++; this.counts.set(a, c); }
       for (let k = 0; k < c.length; k++) to[k] += c[k];
     }
     return this.crowns.map((c, k) => Math.min(1, Math.max(0, c.far.max - near[k]) / Math.max(1, far[k])));
@@ -171,18 +178,18 @@ export class Props {
     const all = [this.middle, this.blossoms, ...this.crowns.flatMap((c) => [...c.near, c.far, ...c.nearTrunk, c.farTrunk]), ...this.plots.flatMap((k) => (k.far ? [k.near, k.far] : [k.near]))];
     for (const m of all) m.n = 0;
     const tree = (a: Float32Array, i: number, d: number) => {
-      const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], size = a[i + 3], x = a[i], y = a[i + 1] - 0.1, z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < CLOSE && !c.near[v].full;
+      const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < CLOSE && !c.near[v].full;
       const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
       if (leaf.full) return;
-      const green = !kind && (lone ? (turn * 53) % 1 : grove(x, z, 2)) < region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2;
-      const id = palm ? leaf.add(x + Math.cos(turn) * palm.lean, y + palm.h * size, z + Math.sin(turn) * palm.lean, turn * 7, 0, 0.85 + size * 0.15) : leaf.add(x, y, z, turn, 0, size);
+      const green = !kind && !EVERGREEN.has(a[i + 6]) && (lone ? (turn * 53) % 1 : grove(x, z, 2)) < region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2;
+      const id = palm ? leaf.add(x + Math.cos(turn) * palm.lean, y + palm.h * size, z + Math.sin(turn) * palm.lean, turn * 7, 0, 0.85 + size * 0.15) : leaf.add(x, y, z, turn, 0, size, 0, tall);
       leaf.tint(id, green[Math.floor(hue) % green.length], 0.84 + ((turn * 37) % 1) * 0.28);
-      if (palm) stem.add(x, y, z, turn, 0, 1, 0, size); else if (d < FROM_AFAR) stem.add(x, y, z, turn, 0, size);
+      if (palm) stem.add(x, y, z, turn, 0, 1, 0, size); else if (d < FROM_AFAR && !low) stem.add(x, y, z, turn, 0, size, 0, tall);
     };
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
-    const reach = high ? 2200 : 1100, blocks = this.blocks('trees', 6, p.x, p.z, reach), share = this.thinned(blocks);
-    this.each('trees', 6, p.x, p.z, reach, (a, i, d) => { if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
+    const reach = high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
+    this.each('trees', WOODY, p.x, p.z, reach, (a, i, d) => { if (lost(a, i, d)) return; if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
     first.length = 0;
     if (!high) this.each('yard', 8, p.x, p.z, 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });

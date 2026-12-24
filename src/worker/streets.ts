@@ -432,7 +432,7 @@ export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kin
 const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
@@ -487,7 +487,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     const lined = dice(41) < (gap < 15 ? 0 : gap < 18 ? 0.22 : gap < 24 ? 0.6 : 0.88) * region.trees * (1 - region.dry * 0.35), thin = region.cc === 'us' && region.dry > 0.3;
     for (const side of [-1, 1]) {
       const taken: number[] = [], sea = shore[side < 0 ? 0 : 1] && region.palm > 0.1, palms = gap >= 18 && dice(42) < (sea ? 0.9 : region.palm * (l.rank > 2 ? 0.8 : 0.4)), kind = palms ? palmOf(region, sea, dice(43)) : TREE.leaf, step = palms ? 9.5 + dice(44) * 4 : photo ? 8.5 : 8 + dice(44) * 3.5;
-      if (l.walk > 1.5 && (photo ? gap > 10 : lined || palms) && !(!photo && gap < 18 && side === (dice(45) < 0.5 ? 1 : -1))) for (let s = 5 + r(7, side) * (palms ? 2 : 6); s < l.len - 3; s += step + (photo && !palms ? r(8 + side, s) * 4 : 0)) {
+      if (!known && l.walk > 1.5 && (photo ? gap > 10 : lined || palms) && !(!photo && gap < 18 && side === (dice(45) < 0.5 ? 1 : -1))) for (let s = 5 + r(7, side) * (palms ? 2 : 6); s < l.len - 3; s += step + (photo && !palms ? r(8 + side, s) * 4 : 0)) {
         // The heads of palms are too small for the photo.
         const off = l.half + (l.verge ? l.verge / 2 + 0.1 : 0.95), q = spot(l, s, side * off), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
         if ((palms ? r(10 + side, s) > (thin && crown > 0.6 ? 0.4 : 0.92) : photo ? crown < 0.35 : r(10 + side, s) > 0.92) || near(l, s, 6) || held(l, s, side * off, 0.6) || tar(q.x, q.z, l.verge > 0)) continue;

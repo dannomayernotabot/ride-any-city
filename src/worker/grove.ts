@@ -1,0 +1,60 @@
+import { hash } from '../shared/geo';
+import { FORM, SPECIES, speciesOf } from '../shared/species';
+import { RISE, TREE } from '../shared/types';
+import { DIRT, Ground, HOUSE, Mask, PLAIN, ROAD, Surf, WATER, WOOD } from './geom';
+import type { Sheet } from './survey';
+
+/** One surveyed tree: where its trunk stands, how high and how wide it is, how thick its trunk, all in metres; which species, whether somebody measured it on foot, as all trees along the streets, and whether it grows in a pit in the pavement. */
+export interface Tree { x: number; z: number; h: number; r: number; trunk: number; s: number; known: boolean; pit: boolean }
+
+export function treesOf(sheet: Sheet, size: number): Tree[] {
+  const at = sheet.spots('tree', size, 8), h = sheet.list('tree.h'), r = sheet.list('tree.r'), s = sheet.list('tree.s'), t = sheet.list('tree.t'), p = sheet.list('tree.p');
+  return Array.from(h, (_, i) => { const high = h[i] / 4, k = SPECIES[s[i]] ? s[i] : 0; return { x: at[i * 2], z: at[i * 2 + 1], h: high, r: r[i] / 10, trunk: t[i] ? t[i] / 50 : Math.max(0.06, high * SPECIES[k].trunk), s: k, known: t[i] > 0, pit: p[i] === 1 }; });
+}
+
+/** Marks as wood where crowns cover at least this share of the ground around them. A row along a street or single trees on a lawn are no wood. past: how far leaves lie beyond a crown, so that a wood has one floor and not a patch below each tree. */
+export function shade(trees: Tree[], mask: Mask, size: number, share: number, past = 0) {
+  const C = 12, n = Math.ceil(size / C) + 2, sum = new Float32Array(n * n), cell = (v: number) => Math.min(n - 2, Math.max(1, Math.floor(v / C) + 1)), high = trees.filter((t) => t.h > 4.5);
+  for (const t of high) sum[cell(t.z) * n + cell(t.x)] += Math.PI * t.r * t.r;
+  for (const t of high) {
+    let c = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) c += sum[(cell(t.z) + j) * n + cell(t.x) + i];
+    if (c > share * 9 * C * C) mask.disc(t.x, t.z, t.r * 1.05 + past, WOOD);
+  }
+}
+
+const SHRUB = speciesOf('shrub');
+/** What a tree is drawn as. */
+function kindOf(t: Tree, mask: Mask): number {
+  const k = SPECIES[t.s].kind;
+  if (k !== 1) return k ? TREE.palm : TREE.leaf;
+  if (t.r < t.h * 0.13) return TREE.cypress;
+  // Among others, or close to a street or a house, a fir has lost its lower boughs.
+  return t.h > 9 && (mask.at(t.x, t.z) & WOOD || [0, 1, 2, 3].some((q) => mask.at(t.x + [1, -1, 0, 0][q] * t.r * 0.8, t.z + [0, 0, 1, -1][q] * t.r * 0.8) & (ROAD | HOUSE))) ? TREE.tall : TREE.fir;
+}
+/** Plants what the survey knows, and nothing else. forms: see TileData; onRoad: where cars drive, without the pavements. */
+export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: number[]; posts: number[] }, forms: number[], x0: number, z0: number, floor: Surf, onRoad: (x: number, z: number) => boolean) {
+  for (const t of trees) {
+    let { x, z } = t;
+    // From the air one sees only the crown. If its middle lies above a roof, a path or a street, the trunk stands beside that. Trees along a street are where they were measured, unless a car would hit them.
+    const e = t.trunk / 2 + 0.65, free = (px: number, pz: number) => (t.known ? !(mask.at(px, pz) & (HOUSE | WATER)) && !onRoad(px, pz) : ![[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => mask.at(px + a, pz + b) & (HOUSE | WATER | ROAD)));
+    if (!free(x, z)) {
+      let to: [number, number] | null = null;
+      for (let q = 0.8; q <= t.r + 1.2 && !to; q += 0.8) for (let a = 0; a < 8 && !to; a++) { const px = x + Math.cos(a * 0.785) * q, pz = z + Math.sin(a * 0.785) * q; if (free(px, pz)) to = [px, pz]; }
+      if (!to) continue;
+      [x, z] = to;
+    }
+    if (x < 0 || z < 0 || x >= g.size || z >= g.size) continue;
+    // Between the houses and the kerb the ground lies a step higher.
+    const kind = kindOf(t, mask), raised = t.known && (mask.at(x, z) & ROAD) !== 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((a) => onRoad(x + Math.cos(a * 0.785) * 3.5, z + Math.sin(a * 0.785) * 3.5));
+    out.trees.push(x + x0, g.height(x, z) + (raised ? RISE.walk : 0), z + z0, t.h / FORM[kind][0], kind, hash(Math.round(t.x * 10), Math.round(t.z * 10), 5) * 6.28);
+    forms.push(t.s, t.h, t.r, t.trunk);
+    if (t.s !== SHRUB && t.h > 2.6) out.posts.push(x + x0, z + z0, Math.max(0.09, t.trunk / 2), 9);
+    if (raised) soil(x, z, g, floor, t.pit);
+  }
+}
+/** The open soil around a street tree: downtown a square with a rim around it, elsewhere a round patch in the pavement or the grass. */
+function soil(x: number, z: number, g: Ground, floor: Surf, pit: boolean) {
+  if (!pit) { g.drape(floor, [0, 1, 2, 3, 4, 5, 6].flatMap((a) => [x + Math.cos(a * 0.8976) * 0.58, z + Math.sin(a * 0.8976) * 0.58]), 0x57483a, DIRT, RISE.walk + 0.014); return; }
+  for (const [e, rgb, kind, up] of [[0.72, 0x6d6a63, PLAIN, 0.012], [0.62, 0x57483a, DIRT, 0.016]]) g.drape(floor, [x - e, z - e, x + e, z - e, x + e, z + e, x - e, z + e], rgb, kind, RISE.walk + up);
+}

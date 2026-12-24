@@ -6,6 +6,7 @@ import { buildTile, fetchFor, localsAround, type Site } from './build';
 import { buildHorizon } from './horizon';
 import { Overture } from './overture';
 import { through } from './pull';
+import { Survey } from './survey';
 import { Elevation, MapTiles } from './sources';
 
 let site: Site | null = null;
@@ -32,7 +33,7 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
       // The same place again, now with what has to stay free around the landmarks. What was fetched for it is kept.
       if (site && site.origin.lat === lat && site.origin.lon === lon && site.region.cc === region.cc) { Object.assign(site, { clear, known }); post({ id: data.id, ok: true }); return; }
       const tiles = new MapTiles(), elev = new Elevation(13, floor, origin.scale, cc.toLowerCase() || region.cc, true, tiles);
-      site = { origin, region, tiles, elev, clear, known, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region) };
+      site = { origin, region, tiles, elev, clear, known, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region), survey: new Survey(lat, lon) };
       post({ id: data.id, ok: true });
       return;
     }

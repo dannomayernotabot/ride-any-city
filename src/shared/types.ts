@@ -40,7 +40,7 @@ export interface TileData {
   heights: Float32Array;
   /** Heights and colours of what stands here, for light: see reliefOf. */ relief?: Uint8Array;
   meshes: Partial<Record<Layer, Mesh>>;
-  /** x, y, z, size, kind of TREE, turn */ trees: Float32Array;
+  /** x, y, z, size, kind of TREE, turn */ trees: Float32Array; /** Where trees were surveyed, four more numbers for each: species (see species.ts), height, radius of the crown and width of the trunk in metres. */ forms?: Float32Array;
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
   /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
   /** x, y, z, turn, and whether it hangs on a wall */ lamps: Float32Array;
