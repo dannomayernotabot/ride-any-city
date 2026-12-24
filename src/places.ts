@@ -6,10 +6,11 @@ export interface Place { name: string; lat: number; lon: number; cc: string; /**
 
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
+const STEAMBOAT: Place = { name: 'Steamboat Springs', lat: 40.486779, lon: -106.835722, cc: 'us', look: 218, exact: true };
+
 /** Good corners to start from in some well-mapped cities. */
 const existing: Place[] = [
   HOME,
-  { name: 'Steamboat Springs', lat: 40.486779, lon: -106.835722, cc: 'us', look: 218, exact: true },
   { name: 'New York', lat: 40.74185, lon: -73.98935, cc: 'us', look: 209 },
   { name: 'San Francisco', lat: 37.79205, lon: -122.41035, cc: 'us', look: 81 },
   { name: 'Los Angeles', lat: 34.05568, lon: -118.24876, cc: 'us', look: 214 },
@@ -29,7 +30,7 @@ const existing: Place[] = [
 
 export const FOLDERS = readCities(existing, import.meta.glob<{ default: City }>('../cities/*/city.ts', { eager: true }));
 const added = [...FOLDERS.values()];
-export const READY: Place[] = [HOME, ...added.filter((c) => c.state === 'ready').map((c) => c.start)];
+export const READY: Place[] = [HOME, STEAMBOAT, ...added.filter((c) => c.state === 'ready').map((c) => c.start)];
 export const SOON: Place[] = [...existing.slice(1), ...added.filter((c) => c.state === 'soon').map((c) => c.start)];
 export const CITIES: Place[] = [...READY, ...SOON];
 
