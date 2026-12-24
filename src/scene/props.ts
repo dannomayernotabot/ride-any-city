@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLOT, THING, TREE } from '../shared/types';
+import { PLOT, THING, TREE, type TileData } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
 import { Fleet, kindOf, paintOf } from './cars';
@@ -35,7 +35,7 @@ export class Props {
   private cars: Fleet; private lamps: Many[]; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
   private glow: THREE.PointLight[] = [];
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
-  private bins = new Map<string, Map<number, Float32Array>>();
+  private bins = new WeakMap<Float32Array, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
   private axis = { value: 0 };
 
@@ -74,7 +74,7 @@ export class Props {
     this.blossoms = new Many(plots.blossoms, rough, 160, false, true);
     this.group.add(this.middle.mesh, this.blossoms.mesh, ...this.plots.flatMap((p) => (p.far ? [p.near.mesh, p.far.mesh] : [p.near.mesh])));
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
-    this.cars = new Fleet(this.group, 420, 36, () => { this.seen = -1; });
+    this.cars = new Fleet(this.group, 420, 36, () => { world.parked = true; this.seen = -1; });
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     // Only the glass of a lamp has so much red.
     shining.onBeforeCompile = (s) => {
@@ -108,26 +108,26 @@ export class Props {
   }
   night(on: boolean) { for (const l of this.glow) l.visible = on; this.seen = -1; }
 
-  private bin(key: string, name: Kind, width: number): Map<number, Float32Array> {
-    const id = `${name}/${key}`, have = this.bins.get(id);
+  private bin(t: TileData, name: Kind, width: number): Map<number, Float32Array> {
+    const a = t[name], have = this.bins.get(a);
     if (have) return have;
-    const t = this.world.tiles.get(key)!.data, a = t[name], lists = new Map<number, number[]>();
+    const lists = new Map<number, number[]>();
     for (let i = 0; i < a.length; i += width) {
       const k = Math.floor((a[i] - t.x) / BIN) * 64 + Math.floor((a[i + 2] - t.z) / BIN), l = lists.get(k) ?? [];
       for (let j = 0; j < width; j++) l.push(a[i + j]);
       lists.set(k, l);
     }
     const out = new Map([...lists].map(([k, l]) => [k, new Float32Array(l)]));
-    this.bins.set(id, out);
+    this.bins.set(a, out);
     return out;
   }
   /** All blocks of things within reach, the nearest first, whichever square of the map they belong to. */
   private blocks(name: Kind, width: number, x: number, z: number, reach: number): [number, Float32Array][] {
     const out: [number, Float32Array][] = [];
-    for (const [key, t] of this.world.tiles) {
+    for (const t of this.world.tiles.values()) {
       const d = t.data;
       if (d.lod || x < d.x - reach || z < d.z - reach || x > d.x + d.size + reach || z > d.z + d.size + reach) continue;
-      for (const [k, a] of this.bin(key, name, width)) {
+      for (const [k, a] of this.bin(d, name, width)) {
         const away = Math.hypot(d.x + Math.floor(k / 64) * BIN + BIN / 2 - x, d.z + (k % 64) * BIN + BIN / 2 - z);
         if (away <= reach + BIN * 0.71) out.push([away, a]);
       }
@@ -164,7 +164,6 @@ export class Props {
     this.shine(p);
     if (this.seen === this.world.version && this.lofty === high && p.distanceTo(this.last) < 12) return;
     this.lofty = high;
-    if (this.seen !== this.world.version) for (const k of this.bins.keys()) if (!this.world.tiles.has(k.slice(k.indexOf('/') + 1))) this.bins.delete(k);
     this.seen = this.world.version;
     this.last.copy(p);
     const all = [this.middle, this.blossoms, ...this.crowns.flatMap((c) => [...c.near, c.far, ...c.nearTrunk, c.farTrunk]), ...this.plots.flatMap((k) => (k.far ? [k.near, k.far] : [k.near]))];

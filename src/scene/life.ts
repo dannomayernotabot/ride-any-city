@@ -22,7 +22,7 @@ const sideOf = (r: Road, off: number) => (r.rank ? Math.sign(off) || 1 : 1);
 export class Life {
   readonly group = new THREE.Group();
   private cars: Mover[] = []; private folk: Mover[] = [];
-  private fleet: Fleet; private feet: Under; private dress = new Float32Array(0); private crowds: { mesh: THREE.InstancedMesh; own: THREE.InstancedBufferAttribute[] }[] = []; private cast: Person[] = []; private gone = false;
+  private fleet: Fleet; private feet: Under; private dress = new Float32Array(0); private crowds: { mesh: THREE.InstancedMesh; own: THREE.InstancedBufferAttribute[] }[] = []; private cast: Person[] = []; private cancel: () => void;
   private paths: Path[] = []; private close: Path[] = []; private walks: Path[] = []; private ends = new Map<number, [Path, number][]>();
   private seen = -1; private wait = 0; private tick = 0; private room = 0; private crowd = 0; private here = 0; /** From 0 to 1: how much is going on around the rider. */ private busy = 0; private coats: THREE.Color[];
   honk = 0;
@@ -35,7 +35,7 @@ export class Life {
     for (let i = 0; i < cars; i++) this.cars.push(blank(i));
     for (let i = 0; i < folk; i++) this.folk.push(blank(i + 500));
 
-    folkOf().then((all) => { if (!this.gone) this.invite(all, folk); }, (e) => console.warn('No people today.', e));
+    this.cancel = folkOf((all) => this.invite(all, folk));
   }
 
   /** Everyone is one of a few people, in clothes of other colours. From farther off they are drawn with fewer triangles. */
@@ -190,7 +190,7 @@ export class Life {
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
     this.fleet.clear();
-    this.cars.forEach((c, i) => {
+    if (this.fleet.ready) this.cars.forEach((c, i) => {
       if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if (i < this.room && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
       // Keep a gap to whatever is ahead: other cars, the rider, a red light.
       const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw);
@@ -275,7 +275,7 @@ export class Life {
     for (const { mesh, own } of this.crowds) { mesh.visible = mesh.count > 0; if (mesh.visible) { mesh.instanceMatrix.needsUpdate = true; for (const o of own) o.needsUpdate = true; } }
   }
   close_() {
-    this.gone = true; this.fleet.close(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.group.removeFromParent();
+    this.cancel(); this.fleet.close(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.group.removeFromParent();
     // Shapes and materials stay: the next city has the same people.
     for (const { mesh } of this.crowds) { mesh.geometry.dispose(); mesh.dispose(); }
   }

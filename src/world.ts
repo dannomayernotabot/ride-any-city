@@ -43,6 +43,8 @@ export class World {
   /** Counts up whenever a tile comes or goes. */
   version = 0;
   failed = 0;
+  /** Parked cars only block the way once their models are here. */
+  parked = false;
   private asked = new Map<string, number>();
   private crew: Crew;
   private mats = (paints ??= mixPaints());
@@ -275,7 +277,7 @@ export class World {
         const k = Math.min(1, Math.max(0, ((p.x - s[i]) * dx + (p.z - s[i + 1]) * dz) / l)), ex = p.x - s[i] - dx * k, ez = p.z - s[i + 1] - dz * k, d = Math.hypot(ex, ez);
         if (r - d > deep) { deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
-      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) touch(t.data.solid, i);
+      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) if (this.parked || i < t.data.firm) touch(t.data.solid, i);
       for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
       if (deep <= 0) break;
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);

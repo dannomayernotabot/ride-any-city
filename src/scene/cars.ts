@@ -128,16 +128,16 @@ function cabSign(): [THREE.BufferGeometry, THREE.Material] {
 
 /** Many vehicles at once. Those close by are drawn with rounder bodies. */
 export class Fleet {
-  private far: Many[] = []; private near: Many[] = []; private under: Under[] = []; private cabs: Many[] = []; private roofs: [number, number][] = []; private gone = false;
+  private far: Many[] = []; private near: Many[] = []; private under: Under[] = []; private cabs: Many[] = []; private roofs: [number, number][] = []; private cancel: () => void;
+  get ready() { return this.near.length > 0; }
   constructor(group: THREE.Group, most: number, close: number, ready?: () => void, taxis = false) {
-    cars().then((all) => {
-      if (this.gone) return;
+    this.cancel = cars((all) => {
       for (const c of all) { this.near.push(new Many(c.shapes[0].clone(), c.look, close, true, true, 'go')); this.far.push(new Many(c.shapes[1].clone(), c.look, most, true, true, 'go')); }
       this.under.push(new Under(Math.min(most, 120))); this.roofs = all.map((c) => c.roof);
       if (taxis) this.cabs.push(new Many(...cabSign(), most, false));
       for (const m of [...this.near, ...this.far, ...this.under, ...this.cabs]) { m.done(); group.add(m.mesh); }
       ready?.();
-    }, (e) => console.warn('No cars today.', e));
+    });
   }
   clear() { for (const l of [this.near, this.far, this.under, this.cabs]) for (const m of l) m.n = 0; }
   /** away: how far it is from the rider. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. taxi: which one of the city's, from 1 on. */
@@ -157,7 +157,7 @@ export class Fleet {
     for (const m of this.cabs) (m.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.2 + shared.night.value * 1.6;
   }
   close() {
-    this.gone = true;
+    this.cancel();
     for (const m of this.cabs) { const l = m.mesh.material as THREE.MeshStandardMaterial; l.map?.dispose(); l.dispose(); }
     for (const m of [...this.near, ...this.far, ...this.under, ...this.cabs]) { m.mesh.removeFromParent(); m.mesh.geometry.dispose(); m.mesh.dispose(); }
   }

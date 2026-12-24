@@ -22,4 +22,12 @@ export async function sheet(url: string, size?: [number, number]): Promise<THREE
 /** Phones have little memory for pictures. */
 export const small = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 /** Keeps what was fetched for every city, and asks again after a failure. The first ride does not wait for it. */
-export function once<T>(make: () => Promise<T>): () => Promise<T> { let coming: Promise<T> | null = null; return () => (coming ??= settled.then(make).catch((e) => { coming = null; throw e; })); }
+export function once<T>(make: () => Promise<T>) {
+  let coming: Promise<T> | null = null;
+  return (show: (v: T) => void) => {
+    coming ??= settled.then(make).catch((e) => { coming = null; throw e; });
+    coming.then((v) => show(v), (e) => console.warn('models', e));
+    // A city may close before the first ride ever starts. Release its scene now.
+    return () => { show = () => {}; };
+  };
+}

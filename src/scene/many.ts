@@ -16,6 +16,7 @@ export class Many {
   n = 0;
   constructor(g: THREE.BufferGeometry, m: THREE.Material, readonly max: number, shadow: boolean, coloured = false, own?: string) {
     this.mesh = new THREE.InstancedMesh(g, m, max);
+    this.mesh.count = 0; this.mesh.visible = false;
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = shadow;
     this.mesh.receiveShadow = shadow;

@@ -22,7 +22,7 @@ export class Trimmings {
     const far = (cx: number, cz: number, side: number) => Math.hypot(Math.max(cx - x, 0, x - cx - side), Math.max(cz - z, 0, z - cz - side));
     for (const [id, m] of this.blocks) {
       const { x: bx, z: bz, side, thin, key } = m.userData;
-      if (this.world.tiles.has(key) && far(bx, bz, side) < REACH[thin] + 40) continue;
+      if (this.world.tiles.get(key)?.data.bits === m.userData.bits && far(bx, bz, side) < REACH[thin] + 40) continue;
       this.group.remove(m); m.dispose(); this.blocks.delete(id);
     }
     let made = 0;
@@ -33,7 +33,7 @@ export class Trimmings {
         const bx = d.x + Math.floor(k / BITS_ACROSS) * side, bz = d.z + (k % BITS_ACROSS) * side, slot = thin * n + k, from = d.bitStarts[slot], to = d.bitStarts[slot + 1], id = `${key}/${slot}`;
         if (to === from || this.blocks.has(id) || far(bx, bz, side) > REACH[thin]) continue;
         const m = this.build(d.bits, from, to);
-        m.userData = { x: bx, z: bz, side, thin, key };
+        m.userData = { x: bx, z: bz, side, thin, key, bits: d.bits };
         m.position.set(d.x, 0, d.z);
         this.blocks.set(id, m);
         this.group.add(m);

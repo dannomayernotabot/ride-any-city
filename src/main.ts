@@ -306,7 +306,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   const real = (now - last) / 1000, dt = Math.min(0.05, real);
   last = now;
-  if (document.hidden) return;
+  if (document.hidden || mode === 'loading') return;
   step(dt, real);
 }
 function step(dt: number, real: number) {
