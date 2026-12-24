@@ -151,7 +151,7 @@ const known = (p: Place): Known[] => stopsNear(p.lat, p.lon).flatMap((s) => { co
 let bound: Stop | null = null;
 /** How far to look up there, in degrees. */
 const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
-function arrived() { if (bound) ui.arrive(bound.name, say(bound.kind)); bound = null; }
+function arrived() { if (bound) ui.arrive(bound.name, bound.everyday ?? say(bound.kind)); bound = null; }
 
 function lightName(n: number, w?: World) {
   if (w?.region.snow) return ['Winter sun', 'Snowfall', 'Blue hour', 'Snowy night'][n];

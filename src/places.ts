@@ -9,6 +9,7 @@ export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc
 /** Good corners to start from in some well-mapped cities. */
 const existing: Place[] = [
   HOME,
+  { name: 'Steamboat Springs', lat: 40.486779, lon: -106.835722, cc: 'us', look: 218, exact: true },
   { name: 'New York', lat: 40.74185, lon: -73.98935, cc: 'us', look: 209 },
   { name: 'San Francisco', lat: 37.79205, lon: -122.41035, cc: 'us', look: 81 },
   { name: 'Los Angeles', lat: 34.05568, lon: -118.24876, cc: 'us', look: 214 },
@@ -33,9 +34,40 @@ export const SOON: Place[] = [...existing.slice(1), ...added.filter((c) => c.sta
 export const CITIES: Place[] = [...READY, ...SOON];
 
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
-export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
+export interface Stop extends Sight { /** Short description for a useful address after the sights. */ everyday?: string; look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
+  {
+    lat: 40.486779, lon: -106.835722, list: [
+      { name: 'Lincoln Avenue · Ninth Street', kind: 'Street', lat: 40.486779, lon: -106.835722, look: 218, exact: true, up: 4 },
+      { name: 'Howelsen Hill ski jumps', kind: 'Viewpoint', lat: 40.48354, lon: -106.83913, look: 218, exact: true, up: 12 },
+      { name: 'Steamboat Square · Gondolas', kind: 'Square', lat: 40.45783, lon: -106.80356, look: 39, exact: true, up: 5 },
+      { name: 'Mount Werner · Thunderhead', kind: 'Viewpoint', lat: 40.45328, lon: -106.77447, look: 281, exact: true, up: -8 },
+      { name: 'Routt County Historic Courthouse', kind: 'Landmark', lat: 40.48474, lon: -106.83177, look: 38, exact: true, up: 7 },
+      { name: 'Old Town Hot Springs', kind: 'Landmark', lat: 40.48229, lon: -106.827388, look: 305, up: 4, exact: true },
+      { name: 'Steamboat Art Museum', kind: 'Museum', lat: 40.486143, lon: -106.834654, look: 246, exact: true, up: 6 },
+      { name: 'Tread of Pioneers Museum', kind: 'Museum', lat: 40.487338, lon: -106.833715 },
+      { name: 'Depot Art Center', kind: 'Museum', lat: 40.489296, lon: -106.842733 },
+      { name: 'Yampa River · Fifth Street', kind: 'Bridge', lat: 40.483409, lon: -106.832229, look: 216, exact: true },
+      { name: 'Brent Romick Rodeo Arena', kind: 'Stadium', lat: 40.483418, lon: -106.8345, look: 168, exact: true },
+      { name: 'Howelsen Ice Arena', kind: 'Stadium', lat: 40.48167, lon: -106.83114, look: 216, exact: true },
+      { name: 'Natural Grocers', kind: 'Market', lat: 40.482981, lon: -106.830019, everyday: 'Groceries' },
+      { name: 'Safeway', kind: 'Market', lat: 40.465833, lon: -106.824204, everyday: 'Groceries' },
+      { name: 'City Market', kind: 'Market', lat: 40.463148, lon: -106.821592, everyday: 'Groceries' },
+      { name: 'Yampa Valley Medical Center', kind: 'Landmark', lat: 40.46305, lon: -106.814876, everyday: 'Hospital' },
+      { name: 'Bud Werner Memorial Library', kind: 'Library', lat: 40.488917, lon: -106.840383, everyday: 'Library' },
+      { name: 'Steamboat Springs Post Office', kind: 'Landmark', lat: 40.483401, lon: -106.828297, everyday: 'Post office' },
+      { name: 'Stockbridge Transit Center', kind: 'Square', lat: 40.493821, lon: -106.849991, everyday: 'Free city buses' },
+      { name: 'Gondola Transit Center', kind: 'Square', lat: 40.457728, lon: -106.805858, everyday: 'Free city buses' },
+      { name: 'Colorado Mountain College', kind: 'Landmark', lat: 40.493307, lon: -106.839697, everyday: 'Steamboat Springs campus' },
+      { name: 'West Steamboat · Laundromat', kind: 'Market', lat: 40.501739, lon: -106.858826, everyday: 'Laundry' },
+      { name: 'Orange Peel Bikes', kind: 'Market', lat: 40.500943, lon: -106.856482, everyday: 'Bike shop' },
+      { name: 'Ski Haus', kind: 'Market', lat: 40.46494, lon: -106.825122, everyday: 'Ski shop' },
+      { name: 'Yampa River Core Trail', kind: 'Park', lat: 40.482189, lon: -106.831741, look: 122, exact: true, everyday: 'River trail' },
+      { name: 'Emerald Mountain · Blackmere', kind: 'Park', lat: 40.484441, lon: -106.842873, look: 206, exact: true, everyday: 'Trailhead' },
+      { name: 'Spring Creek Trail', kind: 'Park', lat: 40.486624, lon: -106.818078, look: 68, exact: true, everyday: 'Trailhead' },
+    ],
+  },
   {
     lat: 38.70915, lon: -9.13708, list: [
       { name: 'Belém Tower', kind: 'Tower', lat: 38.69195, lon: -9.21517, look: 239, exact: true, up: 12 },
