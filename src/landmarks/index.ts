@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { originAt, toLocal } from '../shared/geo';
+import { type Tops, topsOf } from '../tops';
 import { within } from '../worker/pull';
 
 /**
@@ -60,7 +61,7 @@ export function bodiesOf(list: Placed[]): number[] {
 
 export class Landmarks {
   readonly group = new THREE.Group();
-  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean }[];
+  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null }[];
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
   constructor(list: Placed[]) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
@@ -88,5 +89,18 @@ export class Landmarks {
       m.mark.move?.(m.o!, time, night);
     }
   }
+  /** The top of the models at a point, or -Infinity. The first question near a model takes a few milliseconds. */
+  top = (x: number, z: number): number => {
+    let y = -Infinity;
+    for (const m of this.all) {
+      if (!m.o || !m.placed) continue;
+      if (!m.reach) { m.o.updateMatrixWorld(true); m.reach = new THREE.Box3().setFromObject(m.o); }
+      const b = m.reach;
+      if (x < b.min.x || z < b.min.z || x > b.max.x || z > b.max.z) continue;
+      if (m.tops === undefined) m.tops = topsOf(m.o);
+      y = Math.max(y, m.tops?.get(x, z) ?? -Infinity);
+    }
+    return y;
+  };
   close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
 }

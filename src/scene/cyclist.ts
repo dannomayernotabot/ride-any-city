@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, smooth } from '../shared/geo';
 import { bicycle, BIKE, type Bike } from './bicycle';
 import { cloth } from './cloth';
+import { GRIP, type Jetpack } from './jetpack';
 import { type Piece, sheet, unpack } from './pack';
 
 // You, from behind. The person is a scan (tools/rider.mjs) with a skeleton that is bent here, once a frame, to fit the bicycle: hips on the
@@ -21,6 +22,11 @@ export interface Ride {
   /** How far the street has gone by since the foot was set down. */ slip: number; /** The foot in the air, on its way to a new spot. */ lift: number; /** Up and down at the hips from rough ground. */ shake: number;
   time: number;
 }
+
+/** Hanging in the air under a jetpack, or standing with it on. */
+export interface Aloft { v: number; thrust: number; tilt: number; turn: number; high: number; wet: boolean; /** Feet on the ground, from 0 to 1. */ stand: number; lookYaw: number; lookPitch: number; time: number }
+/** Where the hips are, how far the back bends and how far the toes point down when there is no bicycle. */
+interface Free { hips: THREE.Vector3; bow: number; toes: (side: 1 | -1) => number }
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const about = (a: THREE.Vector3, r: number, out = new THREE.Quaternion()) => out.setFromAxisAngle(a, r);
@@ -63,6 +69,26 @@ class Figure {
     });
   }
 
+  /** A point that was at p while the person stood at rest, now that the upper back has moved. */
+  point(p: THREE.Vector3) { return p.sub(this.rest[3]).applyQuaternion(this.turn[3]).add(this.at[3]); }
+  way(d: THREE.Vector3) { return d.applyQuaternion(this.turn[3]); }
+  get back() { return this.joints[3].matrixWorld; }
+  get hips() { return this.rest[0]; }
+  foot(side: 1 | -1) { return this.legs[side > 0 ? 0 : 1].ball.clone(); }
+  private whole: THREE.BufferAttribute | null = null; private bare: THREE.BufferAttribute | null = null;
+  /** With or without the small backpack. */
+  bag(on: boolean) {
+    const g = this.mesh.geometry;
+    if (!this.whole) {
+      this.whole = g.index!;
+      const part = g.attributes.part, i = this.whole.array, keep: number[] = [];
+      for (let t = 0; t < i.length; t += 3) if (part.getX(i[t]) < 7.5 || part.getX(i[t]) > 12.5) keep.push(i[t], i[t + 1], i[t + 2]);
+      this.bare = new THREE.BufferAttribute(new Uint16Array(keep), 1);
+    }
+    const want = on ? this.whole : this.bare;
+    if (g.index !== want) g.setIndex(want);
+  }
+
   private set(name: string, q: THREE.Quaternion) { this.place(this.id.get(name)!, q); }
   /** Turns a bone and puts it at the end of its parent. */
   private place(i: number, q: THREE.Quaternion) { this.turn[i].copy(q); const p = this.parent[i]; if (p >= 0) this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.turn[p]).add(this.at[p]); }
@@ -76,12 +102,13 @@ class Figure {
     return { u, f, n, mid, end };
   }
 
-  pose(s: Ride, sway: THREE.Quaternion, grip: (side: 1 | -1) => { at: THREE.Vector3; along: THREE.Vector3 }, sole: (side: 1 | -1) => THREE.Vector3, ground: THREE.Quaternion) {
+  pose(s: Ride, sway: THREE.Quaternion, grip: (side: 1 | -1) => { at: THREE.Vector3; along: THREE.Vector3 }, sole: (side: 1 | -1) => THREE.Vector3, ground: THREE.Quaternion, free?: Free) {
     const { stand, tuck } = s, foot = smooth(0, 1, s.foot), slow = 1 - smooth(1.5, 6, Math.abs(s.v)), beat = Math.sin(s.phase), breath = Math.sin(s.time * (1.6 + s.push * 1.4)) * (0.006 + s.push * 0.01);
     // How far the back leans forward.
-    const bow = (mix(0.7, 0.5, slow) + tuck * 0.46) * (1 - stand) * (1 - foot) + stand * (0.72 + tuck * 0.12) + foot * 0.3 * (1 - stand) + s.brake * -0.07 * (1 - foot) - s.give * 1.5 + breath * 0.5;
+    const bow = free ? free.bow + breath * 0.5 : (mix(0.7, 0.5, slow) + tuck * 0.46) * (1 - stand) * (1 - foot) + stand * (0.72 + tuck * 0.12) + foot * 0.3 * (1 - stand) + s.brake * -0.07 * (1 - foot) - s.give * 1.5 + breath * 0.5;
     const hips = new THREE.Vector3(0, 1.004 + s.shake * 0.25, 0.292 + tuck * 0.012 + s.brake * 0.025), up = new THREE.Vector3(0.034 * beat, 1.1 + s.give * 0.9 + 0.012 * Math.abs(beat), 0.1), down = new THREE.Vector3(-0.055 * s.side, 0.94, 0.045);
     hips.x += 0.006 * beat * s.push; hips.y += Math.min(0, s.give) * 0.1; hips.applyQuaternion(sway).lerp(up, stand).lerp(down, foot * (1 - stand));
+    if (free) hips.copy(free.hips);
     const rock = (0.035 * s.push * (1 - stand) + 0.06 * stand) * beat, into = s.bend * 0.1 * (1 - foot);
     const spine = (share: number, turn: number, roll: number) => about(Y, -turn).multiply(about(Z, roll)).multiply(about(X, -bow * share));
     this.at[0].copy(hips); this.turn[0].copy(spine(0.66, into * 0.3 - 0.03 * beat * s.push, -rock));
@@ -114,7 +141,7 @@ class Figure {
     for (const g of this.legs) {
       const l = g.limb, a = s.phase + (g.side > 0 ? 0 : Math.PI), mine = g.side === s.side ? foot : 0;
       // The heel is lowest when the leg pushes, highest on the way up.
-      const tip = (0.2 - 0.17 * Math.sin(a - 0.25) * (0.4 + 0.6 * s.push) + stand * 0.12) * (1 - foot) + 0.05 * foot, turned = about(Y, g.out - g.side * 0.07);
+      const tip = free ? free.toes(g.side) : (0.2 - 0.17 * Math.sin(a - 0.25) * (0.4 + 0.6 * s.push) + stand * 0.12) * (1 - foot) + 0.05 * foot, turned = about(Y, g.out - g.side * 0.07);
       let sit = sway.clone().multiply(about(X, -tip)).multiply(turned), to = sole(g.side);
       if (mine > 0) {
         const flat = ground.clone().multiply(about(Y, -g.side * 0.16)).multiply(turned), lift = Math.sin(Math.min(1, mine) * Math.PI) * 0.09 + s.lift, spot = new THREE.Vector3(g.side * 0.25, lift, -0.09 + s.slip).applyQuaternion(ground);
@@ -149,6 +176,34 @@ export class Cyclist {
       return { at, along: new THREE.Vector3(BIKE.along.x * side, BIKE.along.y, BIKE.along.z).applyQuaternion(this.steer).applyQuaternion(this.sway) };
     }, (side) => { const p = pedal(side), i = side > 0 ? 0 : 1; return p.add(new THREE.Vector3(0, BIKE.sole, 0).applyAxisAngle(X, b.pedals[i].rotation.x)).applyQuaternion(this.sway); }, this.ground);
     this.figure.wind.value = clamp(Math.abs(s.v) / 16, 0, 1.3);
+  }
+
+  pack: Jetpack | null = null; private strapping: Promise<void> | null = null; private swing = 0; private swingV = 0; private was = 0;
+  /** Fetches the jetpack. */
+  strap(): Promise<void> {
+    return (this.strapping ??= import('./jetpack').then(async (m) => {
+      const p = await m.jetpack(rest);
+      p.group.matrixAutoUpdate = false; p.group.visible = false; this.group.add(p.group); this.pack = p;
+    }).catch((e) => { this.strapping = null; throw e; }));
+  }
+  /** Off the bicycle and into the straps, or back. */
+  change(aloft: boolean) {
+    this.bike.group.visible = !aloft; this.figure.bag(!aloft);
+    if (this.pack) { this.pack.group.visible = aloft; this.pack.dust.visible = aloft; }
+  }
+  aloft(dt: number, s: Aloft) {
+    // The legs hang and swing after whatever the body does.
+    const want = clamp(s.v * 0.012, -0.15, 0.55), k = 1 - s.stand;
+    this.swingV += ((want - this.swing) * 26 - this.swingV * 5.5) * dt + (s.v - this.was) * -0.035; this.was = s.v; this.swing = clamp(this.swing + this.swingV * dt, -0.35, 0.75);
+    const f = this.figure, idle = Math.sin(s.time * 1.7) * 0.025, back = this.swing, r: Ride = { side: 1, v: s.v, bars: 0, phase: 0, stand: 0, tuck: 0, foot: 0, brake: 0, push: 0, lean: 0, bend: 0, lookYaw: s.lookYaw, lookPitch: s.lookPitch, give: 0, slip: 0, lift: 0, shake: 0, time: s.time };
+    const free: Free = { hips: f.hips.clone().add(new THREE.Vector3(0, -0.012 * s.stand, 0)), bow: 0.05 * s.stand - k * (0.02 + back * 0.12), toes: (side) => k * (0.72 + back * 0.3 + side * 0.06) };
+    this.figure.pose(r, this.sway.identity(), (side) => ({ at: f.point(GRIP.at(side)), along: f.way(GRIP.along(side)) }), (side) => {
+      const p = f.foot(side), own = side > 0 ? 0.05 : 0.15;
+      p.x += side * 0.012 * s.stand - side * 0.02 * k + s.turn * 0.05 * k; p.y += k * (own + back * 0.16 + idle * side); p.z += k * (0.1 + own * 0.9 + back * 0.5 + idle * 0.6) + s.stand * side * 0.045;
+      return p;
+    }, this.ground.identity(), free);
+    f.wind.value = clamp(Math.abs(s.v) / 16 + s.thrust * 0.25, 0, 1.4);
+    if (this.pack) { this.pack.group.matrix.copy(f.back); this.pack.update(dt, { thrust: s.thrust, tilt: s.tilt, side: s.turn, height: s.high, wet: s.wet }); }
   }
 }
 

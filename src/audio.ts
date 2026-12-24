@@ -5,7 +5,7 @@ import { clamp, smooth } from './shared/geo';
 const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
 
 /** What there is to hear. push, brake, effort, stand: shares from 0 to 1. sea: how near open water is. */
-export interface Heard { v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; outside: boolean }
+export interface Heard { v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
 interface Layer { gain: GainNode; tone: BiquadFilterNode; loud: number }
 
 /** Metres between two joints, and how hard they hit. */
@@ -17,7 +17,7 @@ export class Sound {
   private ac: AudioContext | null = null;
   private out!: GainNode; private echo!: GainNode; private white!: AudioBuffer; private click!: AudioBuffer;
   private layers: Record<string, Layer> = {};
-  private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private drop = 0; private gust = 0; private time = 0; private wasAir = false;
+  private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private drop = 0; private gust = 0; private time = 0; private wasAir = false; private fan = 0;
   muted = remember() === '1';
 
   /** Browsers only allow sound after a key or a touch. */
@@ -52,6 +52,7 @@ export class Sound {
     layer('roll', brown, 'lowpass', 260, 0.5); layer('hum', white, 'bandpass', 620, 0.9); layer('grit', white, 'bandpass', 2100, 0.5); layer('spray', white, 'highpass', 3400, 0.4);
     layer('chain', white, 'bandpass', 3100, 3.2, 0.12); layer('brake', white, 'bandpass', 1900, 2.2); layer('lungs', white, 'bandpass', 1300, 1.3);
     layer('city', brown, 'lowpass', 210, 0.2); layer('far', brown, 'bandpass', 480, 0.4); layer('rain', white, 'highpass', 2600, 0.3); layer('surf', brown, 'lowpass', 700, 0.2);
+    layer('jet', brown, 'lowpass', 300, 0.6); layer('hiss', white, 'bandpass', 1500, 0.4); layer('fan', white, 'bandpass', 2400, 14, 0.1); layer('fan2', white, 'bandpass', 3700, 18, -0.1);
   }
   mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ac.currentTime, 0.05); }
 
@@ -64,7 +65,7 @@ export class Sound {
   update(dt: number, h: Heard) {
     if (!this.ac || this.ac.state !== 'running') return;
     this.time += dt;
-    const s = h.flying ? 13 : Math.abs(h.v), k = Math.min(1.25, s / 14), t = this.time, down = !h.air && !h.flying;
+    const jet = h.jet >= 0, s = h.flying ? 13 : Math.abs(h.v), k = Math.min(1.25, s / (jet ? 40 : 14)), t = this.time, down = !h.air && !h.flying && !jet;
     // Wind in the ears: it comes in gusts, and each ear hears its own.
     this.gust += ((Math.sin(t * 0.7) + Math.sin(t * 1.9 + 1) * 0.6 + Math.sin(t * 4.3 + 2) * 0.25) * 0.5 - this.gust) * Math.min(1, dt * 3);
     const wind = (0.012 + k * k * 0.3) * (h.outside ? 0.72 : 1);
@@ -77,17 +78,21 @@ export class Sound {
     if (j && down && s > 0.7) { this.joint += (s * dt) / j[0]; if (this.joint >= 1) { this.joint %= 1; const loud = j[1] * Math.min(1, 0.25 + s / 11) * 0.15; this.knock(loud, 150 + Math.random() * 50, 0.05); this.knock(loud * 0.7, 160 + Math.random() * 50, 0.05, Math.min(0.3, 1.115 / s)); } }
     // The chain runs over the teeth, louder when the leg pushes down. Whoever rolls along hears the hub tick.
     const beat = Math.abs(Math.sin(h.phase));
-    this.set('chain', h.push > 0.05 && h.pace > 0.1 && !h.flying ? h.push * (0.006 + 0.013 * beat) * Math.min(1, h.pace) : 0, 2500 + h.pace * 700, 0.03);
-    const rolls = h.push < 0.3 && s > 0.6 && !h.flying ? s * CLICKS - Math.max(0, h.pace) * 30 : 0;
+    this.set('chain', h.push > 0.05 && h.pace > 0.1 && down ? h.push * (0.006 + 0.013 * beat) * Math.min(1, h.pace) : 0, 2500 + h.pace * 700, 0.03);
+    const rolls = h.push < 0.3 && s > 0.6 && !h.flying && !jet ? s * CLICKS - Math.max(0, h.pace) * 30 : 0;
     if (rolls > 1) { let n = 0; for (this.hub += rolls * dt; this.hub >= 1 && n < 6; this.hub--, n++) this.play(this.click, (0.05 + Math.random() * 0.012) * smooth(0, 6, rolls), ((this.hub - 1) / rolls) * -1 + dt + 0.01, 0.94 + Math.random() * 0.1); if (this.hub > 1) this.hub %= 1; }
     this.set('brake', down ? h.brake * smooth(0.4, 4, s) * (0.045 + h.wet * 0.05) : 0, 1500 + s * 45 + Math.sin(t * 90) * 60, 0.03);
     // Breath: in quickly and high, out slowly and low.
     this.breath = (this.breath + dt * (0.32 + h.effort * 0.42)) % 1;
     const b = this.breath, air = b < 0.38 ? Math.sin((b / 0.38) * Math.PI) * 0.7 : b < 0.92 ? Math.sin(((b - 0.38) / 0.54) * Math.PI) ** 0.7 : 0;
-    this.set('lungs', h.flying ? 0 : smooth(0.22, 0.9, h.effort) * air * 0.05 * (h.outside ? 0.7 : 1), b < 0.38 ? 1750 : 950, 0.05);
+    this.set('lungs', h.flying || jet ? 0 : smooth(0.22, 0.9, h.effort) * air * 0.05 * (h.outside ? 0.7 : 1), b < 0.38 ? 1750 : 950, 0.05);
 
-    // The town: a low rumble all around, now and then a car a few streets away.
-    const quiet = 1 - 0.45 * h.night;
+    // The turbines: a roar that follows the thrust, and fans that sing higher the faster they turn.
+    this.fan += ((jet ? 0.35 + h.jet * 0.65 : 0) - this.fan) * Math.min(1, dt * 1.6);
+    const p = this.fan, near = h.outside ? 1 : 1.25; this.set('jet', (0.1 * p + 0.62 * Math.max(0, h.jet) ** 1.4) * p * near, 130 + p * 420, 0.08); this.set('hiss', (0.012 + 0.075 * Math.max(0, h.jet)) * p * near, 900 + p * 1500, 0.08); this.set('fan', 0.075 * p * p, 700 + p * 2100, 0.1); this.set('fan2', 0.04 * p * p, 1150 + p * 3300, 0.1);
+
+    // The town: a low rumble all around, now and then a car a few streets away. High up little of it is left.
+    const quiet = (1 - 0.45 * h.night) / (1 + h.high / 110);
     this.set('city', (0.1 + 0.16 * h.busy) * quiet, 0, 0.8); this.set('far', (0.012 + 0.03 * h.busy) * quiet * (1 + Math.sin(t * 0.23) * 0.4), 0, 0.8);
     this.set('surf', h.sea * 0.1 * (0.6 + 0.4 * Math.sin(t * 0.9) * Math.sin(t * 0.37)), 0, 0.4);
     if ((this.passing -= dt) < 0) { this.passing = (7 + Math.random() * 16) / (0.4 + h.busy); this.car(0.05 + 0.05 * Math.random()); }

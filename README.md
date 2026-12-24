@@ -25,6 +25,7 @@ There is nothing to install, no account and no key. Your browser downloads open 
 | `S` or `↓` | Brake, then roll back |
 | `Shift` | Sprint |
 | `Space` | Hop, onto a curb for example |
+| `J` | Put on the jetpack, and again to land on the nearest street and ride on |
 | `P` | Places to see |
 | `N` | Name tags on or off |
 | `B` | Ring the bell |
@@ -39,6 +40,8 @@ On a phone or tablet, use the buttons on the screen.
 Houses, trees, lamps and parked cars are solid. You can ride into them, but not through them.
 
 **Places** lists what is worth a visit in the city you are in, and takes you there. For the thirteen cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia and the map. In a big city those are the best-known sights around you. In a small town its own main street, park, theater and library come first.
+
+With the jetpack, `Space` takes you up and `Q` down, `W` flies ahead, `Shift` makes it faster, and when you let go of everything you hang in the air and can look around. You can land on roofs, too.
 
 The button with the city's name takes you to any other city, neighborhood, address or pair of coordinates. If you pick a whole town, you start in the middle of it, on the street with the most shops. **Copy link** gives you a link to the exact spot where you are.
 

@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
+import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
+import { Tops } from './tops';
 import { gridHeight } from './worker/geom';
 import { Names } from './worker/streets';
 
@@ -34,7 +35,9 @@ const RING: [number, number][] = Array.from({ length: 25 }, (_, q) => [(q % 5) -
 
 /** What there is under the wheels. */
 export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
-export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names }
+export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names;
+  /** For whoever flies: roughly how high the houses are, the roofs, and the grid that is made from them once somebody is near. */
+  relief?: Uint8Array; roofs?: Mesh; tops?: Tops; topped?: number }
 
 
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
@@ -208,6 +211,7 @@ export class World {
       }
       group.add(mesh);
     }
+    const relief = d.relief, roofs = d.lod ? undefined : d.meshes.roof;
     d.meshes = {};
     stand(d);
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
@@ -227,7 +231,7 @@ export class World {
     }
     if (!group.visible) this.hidden.push(...[base, ...layers, tall].filter((l) => l.length));
     this.group.add(group);
-    this.tiles.set(d.key, { data: d, retry: performance.now() + 5000, group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets) });
+    this.tiles.set(d.key, { data: d, retry: performance.now() + 5000, group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets), relief, roofs });
     this.version++;
   }
   private drop(t: Loaded) {
@@ -321,7 +325,7 @@ export class World {
     return null;
   }
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
-  push(p: { x: number; z: number }, r: number, clear = 0): number {
+  push(p: { x: number; z: number }, r: number, clear = 0, /** Walls that end below this height do not count. */ above = -Infinity): number {
     let hit = 0;
     for (let go = 0; go < 3; go++) {
       let deep = 0, nx = 0, nz = 0;
@@ -332,7 +336,9 @@ export class World {
       const touch = (s: ArrayLike<number>, i: number) => {
         const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], l = dx * dx + dz * dz || 1;
         const k = Math.min(1, Math.max(0, ((p.x - s[i]) * dx + (p.z - s[i + 1]) * dz) / l)), ex = p.x - s[i] - dx * k, ez = p.z - s[i + 1] - dz * k, d = Math.hypot(ex, ez);
-        if (r - d > deep) { deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
+        if (r - d > deep) {
+          if (above > -1e6) { const q = Math.sqrt(l), sx = (-dz / q) * 1.6, sz = (dx / q) * 1.6, mx = s[i] + dx * k, mz = s[i + 1] + dz * k; if (this.top(mx + sx, mz + sz) < above && this.top(mx - sx, mz - sz) < above) return; }
+          deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
       for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) if (this.parked || i < t.data.firm) touch(t.data.solid, i);
       for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
@@ -340,6 +346,29 @@ export class World {
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);
     }
     return hit;
+  }
+
+  /** The tops of the models that are not on the map. */ marks: ((x: number, z: number) => number) | null = null;
+  /** The top of whatever stands here: a roof, a model, or else the ground or the water. */
+  top(x: number, z: number): number {
+    const t = this.tile(x, z);
+    let y = this.bed(x, z);
+    if (t?.tops && !t.topped) y = Math.max(y, t.tops.get(x, z));
+    else if (t?.relief) { const d = t.data, i = Math.floor(((x - d.x) / d.size) * RELIEF), j = Math.floor(((z - d.z) / d.size) * RELIEF), h = t.relief[(j * RELIEF + i) * 4] ?? 0; y += (h / 255) ** 2 * 480; }
+    return Math.max(y, this.marks?.(x, z) ?? -Infinity);
+  }
+  /** Gets the exact roofs around a flyer ready, a little with each picture. */
+  soar(x: number, z: number) {
+    for (const t of this.tiles.values()) {
+      const d = t.data, close = x > d.x - 150 && z > d.z - 150 && x < d.x + d.size + 150 && z < d.z + d.size + 150;
+      if (!close) { t.tops = undefined; continue; }
+      if (!t.roofs || (t.tops && !t.topped)) continue;
+      if (!t.tops) { t.tops = new Tops(d.x, d.z, d.size, d.size, 1); t.topped = 1; }
+      const all = t.roofs.idx.length / 3, from = t.topped! - 1, to = Math.min(all, from + 9000);
+      t.tops.fill(t.roofs.pos, t.roofs.idx, from, to, SHIFT.makeTranslation(d.x, 0, d.z));
+      t.topped = to < all ? to + 1 : 0;
+      return;
+    }
   }
 
   /** How far one gets on a straight line from a to b, from 0 to 1, before a wall or a parked car comes closer than r. */
@@ -418,7 +447,7 @@ export class World {
 /** The distant land lies a little low, so that it never pokes through the streets, and curves away with the earth. */
 export const sunk = (far: number) => -6 - (far * far) / (2 * 7.4e6);
 
-const NOTHING = new Float32Array();
+const NOTHING = new Float32Array(), SHIFT = new THREE.Matrix4();
 /** The materials are the same in every city, and it takes a while until the graphics card knows them. So they are made once. */
 let paints: Record<string, THREE.Material> | null = null;
 function mixPaints(): Record<string, THREE.Material> {

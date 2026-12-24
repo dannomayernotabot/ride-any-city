@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { Chase, keepLeft } from './chase';
+import { Flight } from './flight';
 import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
 import { cockpit } from './scene/cockpit';
 import type { Cyclist } from './scene/cyclist';
 import type { Surface, World } from './world';
 
-export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean }
+export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean; /** With the jetpack. */ up?: boolean; down?: boolean }
 /** Whatever moves and must not be ridden through. */
 export interface Movers { push(p: { x: number; z: number }, r: number, y: number): number }
 
@@ -35,6 +36,8 @@ export class Rider {
   /** No shaking for people who asked their computer for less motion. */ calm = false;
   surface: Surface = 'road'; rate = 0;
   readonly manner: Manner; private chase = new Chase();
+  /** The jetpack, for as long as it is on. */ readonly flight = new Flight();
+  /** The camera glides from where it was when bicycle and jetpack change places. */ private cut = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), t: 1 };
   /** The person and the bicycle, as soon as they are loaded, and how far the camera has moved out to look at them, from 0 to 1. */
   private man: Cyclist | null = null; out = 0; private shown_ = true; private seen: boolean | null = null;
   private stands = { y: 0, pitch: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null;
@@ -73,6 +76,18 @@ export class Rider {
     this.front.traverse((o) => { o.frustumCulled = false; });
   }
 
+  /** Changes to the jetpack, or back to the bicycle right where one stands. */
+  fly(on: boolean, world: World) {
+    if (on === this.flight.on) return;
+    this.camera.getWorldPosition(this.cut.at); this.camera.getWorldQuaternion(this.cut.turn); this.cut.t = 0;
+    if (on) { this.flight.begin(this, Math.max(0, this.v), 9); Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
+    else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world); Object.assign(this.look, { yaw, pitch }); }
+    this.change();
+  }
+  private change() { this.man?.change(this.flight.on); this.seen = null; this.pose(0); }
+  /** Fetches the jetpack before it is needed. True when there is something new for the graphics card. */
+  async strap(): Promise<boolean> { if (!this.man || this.man.pack) return false; await this.man.strap(); this.rig.add(this.man.pack!.dust); this.man.pack!.dust.matrixAutoUpdate = false; this.change(); return true; }
+
   put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0) {
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
     const f = world.floor(x, z, world.land(x, z) + 0.3);
@@ -83,6 +98,8 @@ export class Rider {
     this.side = world.region.left ? -1 : 1; keepLeft(world.region.left);
     this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.surface = this.deck ? 'deck' : world.surface(x, z);
     this.manner.still(this.stands.y); this.chase.put(this, world);
+    // Whoever comes with the jetpack on hangs in the air there.
+    if (this.flight.on) { this.y += 14; this.flight.begin(this, 0, 0); this.flight.landed = false; this.flight.stand = 0; this.flight.film(1, this, world, true); }
     this.pose(0);
   }
 
@@ -94,7 +111,19 @@ export class Rider {
     this.stands.pitch = Math.asin(up / long); this.stands.y = back + (up * WHEELS.rear) / long;
   }
 
+  /** In the air. True when it has come down by itself and the bicycle goes on. */
+  private soar(dt: number, i: Input, world: World): boolean {
+    const f = this.flight, home = f.home, done = f.update(dt, i, this, world, this.calm);
+    this.v = f.speed; this.rate = f.rate; this.bump = 0; this.knock = f.knock; this.deck = false; this.base = this.stands.y = this.y;
+    this.move(dt); this.cut.t = Math.min(1, this.cut.t + dt / 0.9);
+    if (done && home) { const at = Math.hypot(home.x - this.x, home.z - this.z) > 4 ? home : this; this.x = at.x; this.z = at.z; return true; }
+    this.pose(0, dt);
+    return false;
+  }
+
   update(dt: number, i: Input, world: World, movers?: Movers) {
+    if (this.flight.on) { if (this.soar(dt, i, world)) this.fly(false, world); return; }
+    this.cut.t = Math.min(1, this.cut.t + dt / 0.9);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const a = world.floor(this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5).y, b = world.floor(this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5).y;
     const slope = clamp(Math.atan2(a - b, 1.6), -0.45, 0.45);
@@ -167,12 +196,41 @@ export class Rider {
     this.pose(i.go ? 1 : 0);
   }
   /** While nobody rides: breathing, looking about, and the camera on its way. */
-  idle(dt: number) { this.manner.update(dt, { v: 0, steer: 0, rate: 0, slope: this.slope, air: false, ground: this.stands.y, rough: 0, look: this.look, gazing: true }, { go: 0, brake: 0, turn: 0, sprint: false, hop: false }); this.out = this.outside && this.man ? 1 : 0; }
+  idle(dt: number) { if (this.flight.on) { this.out = this.outside && this.man ? 1 : 0; return; } this.manner.update(dt, { v: 0, steer: 0, rate: 0, slope: this.slope, air: false, ground: this.stands.y, rough: 0, look: this.look, gazing: true }, { go: 0, brake: 0, turn: 0, sprint: false, hop: false }); this.out = this.outside && this.man ? 1 : 0; }
   /** Above the ground, in a jump. */
   private get height() { return this.air ? Math.max(0, this.y - this.base) : 0; }
   private move(dt: number) { const to = this.outside && this.man ? 1 : 0; this.out = to > this.out ? Math.min(1, this.out + dt / 0.75) : Math.max(to, this.out - dt / 0.55); }
 
-  pose(effort: number) {
+  /** The body under the jetpack, and the camera behind it. */
+  private hang(dt: number) {
+    const f = this.flight, bob = Math.sin(this.manner.ride.time += dt) * 0.05 * (1 - f.stand);
+    this.rig.position.set(this.x, this.y + EYE + bob, this.z); this.rig.rotation.set(-f.pitch * 0.3, -this.yaw, -f.bank * 0.4);
+    this.camera.position.set(0, 0, 0); this.camera.rotation.set(this.look.pitch - 0.05 - smooth(15, 170, f.over) * 0.16, -this.look.yaw, 0);
+    this.rig.updateMatrix(); back.copy(this.rig.matrix).invert();
+    if (this.man) {
+      // The body turns about the chest, where the pack holds it.
+      e.set(-f.pitch, -this.yaw, -f.bank, 'YXZ'); q.setFromEuler(e); there.compose(p.set(0, -1.15, 0).applyQuaternion(q).add(up.set(this.x, this.y + 1.15 + bob, this.z)), q, one);
+      this.man.group.matrix.multiplyMatrices(back, there);
+      const drag = clamp(Math.atan2(Math.sin(this.look.yaw), Math.cos(this.look.yaw)), -0.9, 0.9) * 0.6;
+      this.man.aloft(dt, { v: f.speed, thrust: f.thrust, tilt: clamp(f.pitch * 0.5, -0.2, 0.5), turn: clamp(f.rate * 0.6, -1, 1), high: f.high, wet: f.wet, stand: f.stand, lookYaw: drag + clamp(f.rate * 0.35, -0.5, 0.5), lookPitch: clamp(f.pitch * 0.75 + this.look.pitch * 0.5 - f.over * 0.0008, -0.6, 0.7), time: this.manner.ride.time });
+      e.set(0, -this.yaw, 0); there.compose(p.set(this.x, this.y - f.high, this.z), q.setFromEuler(e), one); this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 0.6 / (1 + f.high * 5);
+      if (this.man.pack) { there.makeTranslation(this.x, this.y - f.high, this.z); this.man.pack.dust.matrix.multiplyMatrices(back, there); }
+    }
+    this.front.visible = false;
+    const k = smooth(0, 1, this.out);
+    if (k > 0 && this.shown_) { p.set(0, 0, 0).applyMatrix4(this.rig.matrix).lerp(f.at, k); q.copy(this.rig.quaternion).multiply(this.camera.quaternion).slerp(f.turn, k); this.aim(p, q); }
+    this.glide(); this.dress();
+  }
+  /** From where the camera was before the change to where it belongs now. */
+  private glide() {
+    if (this.cut.t >= 1 || !this.shown_) return;
+    const k = smooth(0, 1, this.cut.t);
+    p.copy(this.camera.position).applyMatrix4(this.rig.matrix).lerp(this.cut.at, 1 - k); q.copy(this.rig.quaternion).multiply(this.camera.quaternion).slerp(this.cut.turn, 1 - k);
+    this.aim(p, q);
+  }
+
+  pose(effort: number, dt = 0) {
+    if (this.flight.on) { this.hang(dt); return; }
     const sway = Math.sin(this.phase) * 0.011 * effort, rough = Math.min(1, Math.abs(this.v) / 9) * (0.0014 + ROUGH[this.surface] * 0.006), roll = clamp(this.lean, -0.5, 0.5);
     this.rig.position.set(this.x + Math.cos(this.yaw) * sway, this.y + EYE + this.dip + Math.abs(Math.cos(this.phase)) * 0.011 * effort + (Math.random() - 0.5) * rough, this.z + Math.sin(this.yaw) * sway);
     this.rig.rotation.set(this.slope * 0.82 + this.tilt - this.dip * 0.25, -this.yaw, -roll * 0.62 - sway * 0.5);
@@ -195,7 +253,7 @@ export class Rider {
       w.lerp(this.chase.at, k); w.y += arc * 0.42; w.x -= Math.cos(this.yaw) * arc * 0.3 * this.side; w.z -= Math.sin(this.yaw) * arc * 0.3 * this.side;
       this.aim(w, t.slerp(this.chase.turn, k));
     }
-    this.dress();
+    this.glide(); this.dress();
   }
   /** Puts the camera anywhere in the world. */
   aim(at: THREE.Vector3, turn: THREE.Quaternion) {
@@ -205,13 +263,13 @@ export class Rider {
   /** Where head and shoulders are in the picture, seen from behind. */
   box(): [number, number, number, number] | undefined {
     if (this.out < 0.5) return;
-    const c = this.camera, a = p.set(this.x, this.stands.y + 1.72, this.z).project(c), x = (a.x + 1) / 2, y = (1 - a.y) / 2, one = 0.5 / (Math.max(1, this.chase.at.distanceTo(p.set(this.x, this.stands.y + 1.4, this.z))) * Math.tan((c.fov * Math.PI) / 360));
+    const c = this.camera, a = p.set(this.x, this.stands.y + 1.72, this.z).project(c), x = (a.x + 1) / 2, y = (1 - a.y) / 2, one = 0.5 / (Math.max(1, (this.flight.on ? this.flight.at : this.chase.at).distanceTo(p.set(this.x, this.stands.y + 1.4, this.z))) * Math.tan((c.fov * Math.PI) / 360));
     return [x - (0.36 * one) / c.aspect, y - 0.04, x + (0.36 * one) / c.aspect, y + one];
   }
   /** From inside one sees only the handlebars; the rest still throws its shadow on the street. */
   private dress() {
     const seen = this.shown_ && this.out > 0.2;
-    this.front.visible = this.shown_ && !seen;
+    this.front.visible = this.shown_ && !seen && !this.flight.on;
     if (!this.man || seen === this.seen) return;
     this.seen = seen;
     this.man.group.visible = this.shade!.visible = this.shown_;
@@ -232,7 +290,7 @@ export class Rider {
   }
 }
 
-const back = new THREE.Matrix4(), there = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), turned = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+const back = new THREE.Matrix4(), there = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), turned = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3();
 /** The street gets no light from the sky right under the tyres, and less under the whole bicycle. */
 function shade(): THREE.Mesh {
   const n = [18, 40], g = new THREE.PlaneGeometry(1.1, 2.3, n[0], n[1]).rotateX(-Math.PI / 2), a = g.attributes.position, c = new Float32Array(a.count * 4);
