@@ -19,6 +19,7 @@ import { Trimmings } from './scene/trimmings';
 import { Signs } from './scene/signs';
 import { loadMaterials } from './scene/textures';
 import { settle } from './shared/ask';
+import { FARTHER } from './scene/shade';
 import { LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { bestLocals, heartOf, livelier } from './shared/locals';
@@ -42,6 +43,7 @@ const near = new THREE.Scene(), far = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 9000), farCamera = new THREE.PerspectiveCamera(70, 1, 150, 420000);
 const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new Sound(), post = new Post(renderer);
 near.add(rider.rig);
+camera.layers.enable(FARTHER);
 
 interface City { place: Place; world: World; props: Props; trim: Trimmings; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
@@ -140,6 +142,7 @@ async function load(place: Place) {
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks));
     const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
+    sky.place(place.lat);
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;

@@ -6,6 +6,7 @@ import { pickStart, type Start } from './shared/start';
 import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
+import { stand, vanish } from './scene/around';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
@@ -206,6 +207,7 @@ export class World {
       group.add(mesh);
     }
     d.meshes = {};
+    stand(d);
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
     for (let i = 0; i < d.posts.length; i += 4) posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
     if (!d.lod) for (const road of d.roads) if (!road.bridge && (road.rank > 1 || forFeet(road))) for (let i = 0; i + 5 < road.pts.length; i += 3) {
@@ -230,6 +232,7 @@ export class World {
     this.hidden = this.hidden.filter((l) => l[0].parent !== t.group);
     this.growing = this.growing.filter((g) => g.meshes[0].parent !== t.group);
     this.group.remove(t.group);
+    vanish(t.data.key);
     t.group.traverse((o) => { if (o instanceof THREE.Mesh) { lift(o.geometry); o.geometry.dispose(); } });
     t.data.map?.close();
   }

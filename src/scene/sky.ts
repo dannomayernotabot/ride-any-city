@@ -1,31 +1,35 @@
 import * as THREE from 'three';
+import { Surroundings, town } from './around';
+import { LIT, lit } from './light';
 import { NOISE, world } from './materials';
+import { Shade } from './shade';
 
 export interface Light {
   name: string;
-  /** Height of the sun above the horizon and its compass bearing, in degrees. */ sun: [number, number];
-  sunColour: number; sunPower: number;
-  /** Colour of the sky overhead and at the horizon. */ top: number; low: number;
-  /** Light from the sky, which is all that shade gets, and light thrown back by the ground. */ shade: number; ground: number; fill: number;
+  /** Height of the sun above the horizon and its compass bearing in Seattle, in degrees. Sky.place turns it for other towns. */ sun: [number, number];
+  /** The power is what arrives on a thing that faces the sun. */ sunColour: number; sunPower: number;
+  /** How much wider the soft edge of a shadow gets with each metre between a thing and its shadow. */ soft: number;
+  /** Colour of the sky overhead and at the horizon. Shade gets its light from there. */ top: number; low: number;
+  /** How much brighter the sky looks than the light it gives, so that shade can be deep below a bright sky. */ shine: number;
+  /** Colour of the ground on average, for what it throws back where nothing better is known. */ ground: number;
   /** How fast things fade with distance, one over metres. */ air: number;
   cloud: number; night: number; wet: number; exposure: number;
 }
 
 export const LIGHTS: Light[] = [
-  { name: 'Morning', sun: [31, 118], sunColour: 0xffe2b8, sunPower: 5.7, top: 0x2465bd, low: 0xc9deec, shade: 0xd6d8d8, ground: 0xa39a8a, fill: 1.42, air: 1 / 62000, cloud: 0.44, night: 0, wet: 0, exposure: 1.33 },
-  { name: 'Golden hour', sun: [10, 247], sunColour: 0xff9a48, sunPower: 6.4, top: 0x34609f, low: 0xf6cfa4, shade: 0xb9bbca, ground: 0xa08a72, fill: 1.6, air: 1 / 48000, cloud: 0.46, night: 0.28, wet: 0, exposure: 1.3 },
-  { name: 'Drizzle', sun: [40, 170], sunColour: 0xdfe6ea, sunPower: 0.7, top: 0x84919b, low: 0xb7c0c5, shade: 0xc2cace, ground: 0x7e8180, fill: 1.9, air: 1 / 5200, cloud: 1, night: 0.22, wet: 1, exposure: 1.25 },
-  { name: 'Night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.42, top: 0x060b18, low: 0x26304a, shade: 0x35425f, ground: 0x23252d, fill: 1, air: 1 / 30000, cloud: 0.4, night: 1, wet: 0.25, exposure: 1.5 },
+  { name: 'October afternoon', sun: [17, 234], sunColour: 0xffc184, sunPower: 19, soft: 0.009, top: 0x2f69b0, low: 0xc6cfd6, shine: 1.5, ground: 0x77736c, air: 1 / 14000, cloud: 0.42, night: 0, wet: 0.35, exposure: 0.62 },
+  { name: 'Silver overcast', sun: [38, 190], sunColour: 0xe6ecf0, sunPower: 0.7, soft: 0.09, top: 0xaab4bc, low: 0xc3cacf, shine: 1, ground: 0x6f7072, air: 1 / 6000, cloud: 1, night: 0.12, wet: 0.55, exposure: 1.1 },
+  { name: 'Blue hour', sun: [9, 250], sunColour: 0xff9d70, sunPower: 0.3, soft: 0.06, top: 0x1b3768, low: 0x7183a6, shine: 1.2, ground: 0x4e5058, air: 1 / 12000, cloud: 0.5, night: 0.82, wet: 0.4, exposure: 1.7 },
+  { name: 'Wet night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.1, soft: 0.02, top: 0x060b18, low: 0x26304a, shine: 1, ground: 0x2c2d33, air: 1 / 9000, cloud: 0.6, night: 1, wet: 1, exposure: 1.7 },
 ];
 
 export class Sky {
   readonly dome: THREE.Mesh;
-  readonly sun = new THREE.DirectionalLight(0xffffff, 3);
-  readonly fill = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
+  /** Lights near things. The far scene has no shadow maps and gets its shadows from the map of heights. */ readonly sun: THREE.DirectionalLight;
   readonly farSun = new THREE.DirectionalLight(0xffffff, 3);
-  readonly farFill = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
   readonly towards = new THREE.Vector3(0, 1, 0);
   private uniforms = { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunColour: { value: new THREE.Color() }, uCloud: { value: 0.4 }, uTime: world.time, uNight: world.night };
+  private shade: Shade; private around: Surroundings; private lat = 47.6; private then = 0;
   light = LIGHTS[0];
 
   constructor(private renderer: THREE.WebGLRenderer, private near: THREE.Scene, private far: THREE.Scene) {
@@ -52,50 +56,60 @@ export class Sky {
     }));
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
-    far.add(this.dome, this.farSun, this.farSun.target, this.farFill);
-    near.add(this.sun, this.sun.target, this.fill);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.06;
-    Object.assign(this.sun.shadow.camera, { left: -SPAN, right: SPAN, top: SPAN, bottom: -SPAN, near: 1, far: 700 });
+    this.shade = new Shade(renderer, near); this.sun = this.shade.lights[0]; this.around = new Surroundings(renderer);
+    far.add(this.dome, this.farSun, this.farSun.target);
   }
 
+  /** In the south the sun stands in the north, and near the equator it goes down in the west all year. */
+  place(lat: number) {
+    if (this.lat === lat) return;
+    this.lat = lat; this.set(this.light);
+  }
   set(l: Light) {
     this.light = l;
-    const rad = Math.PI / 180, [h, b] = l.sun;
+    const rad = Math.PI / 180, h = l.sun[0], turned = 270 + (l.sun[1] - 270) * Math.min(1, Math.abs(this.lat) / 38), b = this.lat < 0 ? 180 - turned : turned;
     this.towards.set(Math.sin(b * rad) * Math.cos(h * rad), Math.sin(h * rad), -Math.cos(b * rad) * Math.cos(h * rad));
-    const u = this.uniforms, low = new THREE.Color(l.low);
-    u.uTop.value.set(l.top); u.uLow.value.copy(low); u.uSun.value.copy(this.towards); u.uSunColour.value.set(l.sunColour).multiplyScalar(Math.min(1, l.sunPower / 3)); u.uCloud.value = l.cloud;
+    const u = this.uniforms, top = new THREE.Color(l.top), low = new THREE.Color(l.low), power = new THREE.Color(l.sunColour).multiplyScalar(l.sunPower);
+    const high = top.clone().multiplyScalar(l.shine), rim = low.clone().multiplyScalar(l.shine);
+    u.uTop.value.copy(high); u.uLow.value.copy(rim); u.uSun.value.copy(this.towards); u.uSunColour.value.set(l.sunColour).multiplyScalar(Math.min(1, l.sunPower / 3)); u.uCloud.value = l.cloud;
     world.night.value = l.night; world.wet.value = l.wet;
-    world.sun.value.copy(this.towards); world.top.value.copy(u.uTop.value); world.low.value.copy(low); world.sunColour.value.copy(u.uSunColour.value);
+    world.sun.value.copy(this.towards); world.top.value.copy(high); world.low.value.copy(rim); world.sunColour.value.copy(u.uSunColour.value);
     for (const s of [this.sun, this.farSun]) { s.color.set(l.sunColour); s.intensity = l.sunPower; }
-    for (const s of [this.fill, this.farFill]) { s.color.set(l.shade); s.groundColor.set(l.ground); s.intensity = l.fill; }
     this.farSun.position.copy(this.towards).multiplyScalar(1000);
-    this.near.fog = new THREE.FogExp2(low.getHex(), l.air);
-    this.far.fog = new THREE.FogExp2(low.getHex(), l.air);
+
+    // What the ground throws back on average: half of it lies in the sun.
+    const g = new THREE.Color(l.ground), back = (c: 'r' | 'g' | 'b') => (g[c] * (power[c] * this.towards.y * 0.5 + (top[c] + low[c]) * 1.57 * 0.7)) / Math.PI;
+    lit.set(LIT.power, power.r, power.g, power.b, 1); lit.set(LIT.top, top.r, top.g, top.b); lit.set(LIT.low, low.r, low.g, low.b); lit.set(LIT.ground, back('r'), back('g'), back('b'));
+    this.shade.aim(this.towards); lit.all[LIT.sun * 4 + 3] = l.soft;
+    this.around.glow = l.cloud > 0.9 ? 0.2 : 1.2; this.around.relight();
+
+    this.near.fog = new THREE.FogExp2(0, l.air); this.near.fog.color.copy(rim);
+    this.far.fog = this.near.fog.clone();
     this.renderer.toneMappingExposure = l.exposure;
 
     const pm = new THREE.PMREMGenerator(this.renderer), s = new THREE.Scene(), dome = this.dome.clone();
-    s.add(dome, new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2).translate(0, -40, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(l.ground).multiplyScalar(0.5) })));
+    s.add(dome, new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2).translate(0, -40, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(back('r'), back('g'), back('b')) })));
     const old = this.near.environment, keep = this.renderer.toneMapping;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.near.environment = pm.fromScene(s, 0.015, 0.1, 2000).texture;
     this.far.environment = this.near.environment;
-    this.far.environmentIntensity = this.near.environmentIntensity = l.night > 0.8 ? 0.6 : 0.75;
     this.renderer.toneMapping = keep;
     old?.dispose();
     pm.dispose();
   }
 
-  /** Keeps the one sharp shadow around the rider, moved in whole steps so that edges don't crawl. */
+  /** Once for each picture, before it is drawn: moves the shadows along with the rider and goes on working out the light around. */
   follow(p: THREE.Vector3, ahead: THREE.Vector3) {
-    const step = (SPAN * 2) / 2048, c = p.clone().addScaledVector(ahead, SPAN * 0.62);
-    const right = new THREE.Vector3(0, 1, 0).cross(this.towards).normalize(), up = this.towards.clone().cross(right);
-    const a = Math.round(c.dot(right) / step) * step, b = Math.round(c.dot(up) / step) * step, d = c.dot(this.towards);
-    c.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(this.towards, d);
-    this.sun.target.position.copy(c);
-    this.sun.position.copy(c).addScaledVector(this.towards, 350);
+    const now = world.time.value, dt = Math.min(0.1, Math.max(0, now - this.then));
+    this.then = now;
+    this.shade.follow(p, ahead, town.version);
+    this.around.update(p.x, p.z, p.y, dt);
   }
+  /** For the helper pages: shadows on something of this size and nothing else. */
+  frame(centre: THREE.Vector3, half: number) {
+    this.shade.wide = [half, half * 1.5, half * 2]; this.shade.aim(this.towards);
+    this.shade.follow(centre, new THREE.Vector3(), 0);
+  }
+  /** The shadow maps as they are now, the sharpest first: see Shade.maps. */
+  shades() { return this.shade.maps(); }
 }
-const SPAN = 85;

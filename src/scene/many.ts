@@ -19,7 +19,7 @@ export class Many {
     this.mesh.count = 0; this.mesh.visible = false;
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = shadow;
-    this.mesh.receiveShadow = shadow;
+    this.mesh.receiveShadow = true;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (own) { this.own = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); this.own.setUsage(THREE.DynamicDrawUsage); g.setAttribute(own, this.own); }
     if (coloured) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);

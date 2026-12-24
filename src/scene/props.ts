@@ -7,6 +7,7 @@ import { Many } from './many';
 import { bark } from './materials';
 import { lamp, lantern, signal, signalLights } from './models';
 import { plotShapes, type Plant } from './garden';
+import { FARTHER } from './shade';
 import { shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
 import { CLUMP, clumps, leafPicture, PALMS, speciesOf, SPRAY } from './trees';
@@ -43,15 +44,15 @@ export class Props {
     const wood = bark(), region = world.region;
     const leaves = (picture: number) => {
       const m = new THREE.MeshLambertMaterial({ map: PICTURES[picture] ??= leafPicture(picture), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), size = (m.map!.image as HTMLCanvasElement).width;
+      m.defines = { LEAF: '' }; // the sun shines through them: see scene/light.ts
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, { uTime: shared.time, uSunAt: shared.sun, uSunColour: shared.sunColour });
+        Object.assign(s.uniforms, { uTime: shared.time });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; uniform float uTime;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; { vec3 o = instanceMatrix[3].xyz; float w = sin(uTime * 1.3 + o.x * .3 + position.y) * .5 + sin(uTime * 2.7 + o.z + position.x * 2.) * .5, far_ = max(position.y, 2.) * .3; transformed.x += w * .035 * far_; transformed.z += w * .02 * far_; }');
-        // Leaves light up when the sun is behind them, and never turn their dark side to you. A card seen from its edge would be a streak, so it fades out. Dry leaves are brown.
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform vec3 uSunAt, uSunColour;')
+        // Leaves never turn their dark side to you. A card seen from its edge would be a streak, so it fades out. Dry leaves are brown.
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade;')
           .replace('#include <map_fragment>', `#include <map_fragment>\nfloat lit_ = abs(vShade); diffuseColor.rgb *= (.42 + .92 * lit_) * mix(vec3(1.), vec3(2.3, 1.05, 2.1), step(vShade, -.001)); { vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(${picture === CLUMP ? '.1, .34' : '.01, .08'}, abs(dot(flat_, normalize(vViewPosition)))); vec2 px = fwidth(vMapUv) * ${size}.; diffuseColor.a *= 1. + .32 * max(0., log2(max(px.x, px.y))); }`)
-          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., 1.05, .5) * uSunColour * (.17 + pow(max(dot(normalize((vec4(-vViewPosition, 0.) * viewMatrix).xyz), uSunAt), 0.), 3.) * .9) * lit_;');
+          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
       };
       m.customProgramCacheKey = () => `leaves${picture}`;
       return m;
@@ -60,7 +61,8 @@ export class Props {
     const date = region.europe || (region.dry > 0.6 && region.cc !== 'us');
     for (const kind of Object.values(TREE)) {
       const k = speciesOf(kind, date), many = kind === TREE.leaf ? 110 : kind === TREE.tall ? 170 : 150;
-      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, false, true), farTrunk: new Many(k.far.wood, wood, 9000, false) };
+      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, true, true), farTrunk: new Many(k.far.wood, wood, 9000, false) };
+      set.far.mesh.layers.set(FARTHER);
       this.crowns.push(set);
       this.group.add(...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh), set.far.mesh, set.farTrunk.mesh);
     }

@@ -260,7 +260,7 @@ const TILT = 'if (upright < .5) normal = normalize(normal + (viewMatrix * vec4(s
 
 /** Ground, streets, pavements, paint and roofs. The kind of surface is in the colour's fourth byte. */
 export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
-  const iron = side === THREE.DoubleSide, m = new THREE.MeshStandardMaterial({ side, envMapIntensity: 0.4, alphaToCoverage: iron });
+  const iron = side === THREE.DoubleSide, m = new THREE.MeshStandardMaterial({ side, alphaToCoverage: iron });
   // Layers that lie on top of each other are told apart by a small push toward the eye.
   if (step) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -step * 0.4, polygonOffsetUnits: -step * 6 });
   return patch(m, iron ? 'surface+iron' : 'surface', [
@@ -527,7 +527,7 @@ const FRONT = /* glsl */ `
 
 /** House fronts. flood: colour and reach of floodlights from below, for landmarks. */
 export function front(flood?: { value: THREE.Vector4 }) {
-  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.6 });
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
   return patch(m, flood ? 'front lit' : 'front', [
     'attribute vec4 tint; attribute vec2 grid; attribute vec4 info; varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp;',
     'vTint = tint; vGrid = grid; vInfo = info; vWallN = mat3(modelMatrix) * normal; vUp = position.y;',
