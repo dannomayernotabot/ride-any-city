@@ -1,3 +1,4 @@
+import type { World } from '../world';
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
 import { FOLDERS } from '../places';
@@ -18,6 +19,8 @@ export interface Landmark {
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
   body?: [number, number][][];
   build(): THREE.Object3D;
+  /** Offset from the landmark in world metres, for details that appear on approach. */
+  visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World): boolean;
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
 }
@@ -88,23 +91,24 @@ export class Landmarks {
     return o;
   }
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
-  update(time: number, night: number, land: (x: number, z: number) => number | null) {
+  update(time: number, night: number, world: World, rider: { x: number; z: number }) {
     let built = false;
     for (const m of this.all) {
       if (!m.placed) {
-        const y = land(m.x, m.z);
+        const y = world.tile(m.x, m.z) ? world.bed(m.x, m.z) : null;
         if (y === null || (!m.o && built)) continue;
         if (!m.o) { m.o = this.make(m); built = true; }
         m.o.position.y = y; m.o.visible = m.placed = true;
       }
       if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); this.body.update(m.o!); }
+      m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world);
     }
   }
   /** The top of the models at a point, or -Infinity. The first question near a model takes a few milliseconds. */
   top = (x: number, z: number): number => {
     let y = -Infinity;
     for (const m of this.all) {
-      if (!m.o || !m.placed) continue;
+      if (!m.o || !m.placed || (m.mark.visit && !m.mark.body)) continue;
       if (!m.reach) { m.o.updateMatrixWorld(true); m.reach = new THREE.Box3().setFromObject(m.o); }
       const b = m.reach;
       if (x < b.min.x || z < b.min.z || x > b.max.x || z > b.max.z) continue;
@@ -113,5 +117,13 @@ export class Landmarks {
     }
     return y;
   };
-  close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
+  close() {
+    this.group.removeFromParent();
+    this.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      o.geometry.dispose();
+      if (!o.userData.shared) (o.material as THREE.Material).dispose();
+    });
+  }
 }

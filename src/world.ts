@@ -326,6 +326,8 @@ export class World {
     }
     return null;
   }
+  /** Small groups of people attached to landmarks, in triples of x, z and radius. */
+  readonly bystanders: { x: number; z: number; bodies: number[] }[] = [];
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
   push(p: { x: number; z: number }, r: number, clear = 0, /** Walls that end below this height do not count. */ above = -Infinity): number {
     let hit = 0;
@@ -334,6 +336,16 @@ export class World {
       for (const t of this.around(p.x, p.z, 60)) for (const i of t.posts.get(p.x, p.z)) {
         const a = t.data.posts, ex = p.x - a[i], ez = p.z - a[i + 1], d = Math.hypot(ex, ez), far = r * 0.75 + a[i + 2];
         if (far - d > deep && clear < a[i + 3] - 0.12) { deep = far - d; nx = d ? ex / d : 1; nz = d ? ez / d : 0; }
+      }
+      if (clear < 1.7) for (const group of this.bystanders) {
+        const a = group.bodies;
+        if (!a.length || Math.abs(group.x - p.x) > 40 || Math.abs(group.z - p.z) > 40) continue;
+        for (let i = 0; i < a.length; i += 3) {
+          const ex = p.x - a[i], ez = p.z - a[i + 1], far = r * 0.7 + a[i + 2];
+          if (ex * ex + ez * ez >= far * far) continue;
+          const d = Math.hypot(ex, ez);
+          if (far - d > deep) { deep = far - d; nx = d ? ex / d : 1; nz = d ? ez / d : 0; }
+        }
       }
       const touch = (s: ArrayLike<number>, i: number) => {
         const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], l = dx * dx + dz * dz || 1;

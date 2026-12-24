@@ -1,0 +1,56 @@
+import * as THREE from 'three';
+import { settled } from '../../shared/ask';
+import type { World } from '../../world';
+import type { Landmark } from '..';
+
+type Tick = (seconds: number, night: number, x: number, z: number) => void;
+export interface Site {
+  ground(x: number, z: number): number;
+  solid(x: number, z: number, r: number): void;
+  clear(x: number, z: number, r: number): boolean;
+}
+export type Model = Generator<void, { object: THREE.Object3D; move: Tick }>;
+type Builder = (site: Site) => Model;
+
+// The market's survey point also fixes the theatre frontage. Measure distance from the
+// middle of the gum, not from the clock. Each visitor has a fresh scene on changing city.
+function scene(name: string, lat: number, lon: number, look: number, load: () => Promise<Builder>, cx = 0, cz = 0): Landmark {
+  const a = look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return { name, lat, lon, look, build: () => new THREE.Group(),
+    visit(o, t, night, east, south, world: World) {
+      const x = east * c + south * s, z = south * c - east * s, d = Math.hypot(x - cx, z - cz);
+      const state = o.userData, p = o.position;
+      const bodies: number[] = state.bodies ??= [];
+      bodies.length = 0;
+      if (d > 245 || (!state.loading && !world.tile(p.x + c * cx - s * cz, p.z + s * cx + c * cz))) { o.visible = false; return false; }
+      if (!state.loading) {
+        state.loading = true;
+        o.name = 'Corner ' + name;
+        settled.then(load).then((build) => {
+          if (!o.parent?.parent) return;
+          const ground = (u: number, v: number) => {
+            const i = p.x + c * u - s * v, j = p.z + s * u + c * v;
+            return world.land(i, j) + world.rise(i, j) - p.y;
+          };
+          const solid = (u: number, v: number, r: number) => bodies.push(p.x + c * u - s * v, p.z + s * u + c * v, r);
+          const clear = (u: number, v: number, r: number) => !world.push({ x: p.x + c * u - s * v, z: p.z + s * u + c * v }, r);
+          world.bystanders.push({ x: p.x + c * cx - s * cz, z: p.z + s * cx + c * cz, bodies });
+          state.work = build({ ground, solid, clear });
+        }).catch((e) => { state.loading = false; console.warn(name, e); });
+      }
+      if (state.work) {
+        const start = performance.now();
+        do {
+          const next = state.work.next();
+          if (next.done) { o.add(next.value.object); state.tick = next.value.move; state.work = null; break; }
+        } while (performance.now() - start < 2);
+      }
+      o.visible = !!state.tick;
+      state.tick?.(t, night, x, z);
+      return false;
+    } };
+}
+
+export const CORNERS = [
+  scene('Gum Wall', 47.60863, -122.34065, 58, () => import('./gum').then((m) => m.gum), 27, -2),
+];

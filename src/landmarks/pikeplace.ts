@@ -3,6 +3,8 @@ import { within } from '../worker/geom';
 import type { Landmark } from './index';
 import { dye, Facade, flood, group, lights, made, type P2, type P3, type Parts, prism, rect, rod, shine } from './kit';
 
+export { CORNERS } from './corner';
+
 // The clock in seattle.ts is the survey point. x follows First Avenue, z goes down Pike to the bay.
 const corner: P2[] = [[-40.4, -39.5], [-12, -39], [-12, -15.1], [-40.4, -6.7]];
 const sanitary: P2[] = [[-76.7, -39.5], corner[0], corner[3], [-46, -6], [-76.7, -4.8]];
@@ -361,16 +363,6 @@ function south(m: Market) {
   }
   paint.box(grid, red, 34, -1.36, -0.21, 5, 0.81, 0.6);
   signs.put(grid, 'MARKET THEATER', 34, -1.36, -0.52, 4.61, 0.76);
-  // Lumps of gum, thickest at shoulder level, with a few long pulled strands.
-  const colours = [0xf08ca1, 0xda314a, 0xe8b6b2, 0xc82d68, 0xde705f, 0x66b5ac, 0xb0bd5c, 0x633667, 0xd79a2a, 0xd0bd9a];
-  for (let j = 0; j < 1350; j++) {
-    const x = 21.18 + m.rand() * 11.63, y = -0.45 - (x - 20) * 0.218 + (m.rand() + m.rand() - 1) * 1.93;
-    const r = 0.019 + 0.068 * m.rand(), k = colours[Math.floor(m.rand() * colours.length)], h = j % 19 ? r : r * 4.5;
-    const tip: P3 = [x, y, 0.18 - r * 0.45], a: P3 = [x - r, y - r * 0.38, 0.202], b: P3 = [x + r, y + r * 0.31, 0.202];
-    for (const v of [[x - 0.43 * r, y + r, 0.202], [x + 0.34 * r, y - h, 0.202]] as P3[]) {
-      paint.tri(k, a, tip, v); paint.tri(k, b, tip, v);
-    }
-  }
 }
 
 const main: P2[] = [arcade.at(-99.7, 6.7), arcade.at(-5.6, 6.7), [0.6, 8.2], [13.8, 8.2], [13.8, 22.4], [5.7, 22.4], [5.7, 40.2],
