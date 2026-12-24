@@ -1,4 +1,18 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
+
+// Keep the credits with each city. Serve the same public licences in development and on Pages.
+function licenses() {
+  let text = readFileSync('public/licenses.txt', 'utf8');
+  for (const dir of readdirSync('cities', { withFileTypes: true })) {
+    const path = join('cities', dir.name, 'NOTES.md');
+    if (!dir.isDirectory() || !existsSync(path)) continue;
+    const sources = readFileSync(path, 'utf8').split(/^## Sources\s*$/m)[1]?.split(/^## /m)[0].trim();
+    if (sources) text += `\n${dir.name.toUpperCase()}\n${sources}\n`;
+  }
+  return text;
+}
 
 // Relative paths, so the build works at any address (GitHub Pages serves it from /ride-any-city/).
 export default defineConfig({
@@ -7,4 +21,14 @@ export default defineConfig({
   // A busy computer needs longer than five seconds for the tests that build a piece of a city.
   test: { testTimeout: 30000 },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+  plugins: [{
+    name: 'city-credits',
+    configureServer(server) {
+      server.middlewares.use('/licenses.txt', (_, res) => {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.end(licenses());
+      });
+    },
+    writeBundle({ dir }) { if (dir) writeFileSync(join(dir, 'licenses.txt'), licenses()); },
+  }],
 });
