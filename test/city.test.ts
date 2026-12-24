@@ -3,10 +3,10 @@ import { readCities } from '../src/city';
 import { landmarksNear } from '../src/landmarks';
 import { CITIES, FOLDERS, HOME, READY, SOON, stopsOf } from '../src/places';
 
-it('keeps the menu and Places together when a city moves to a folder', () => {
+it('keeps the menu and the sights together when a city moves to a folder', () => {
   const detroit = FOLDERS.get('detroit')!;
   expect(READY[0]).toBe(HOME);
-  expect(SOON).toContain(detroit.start);
+  expect(detroit.state === 'soon' ? SOON : READY).toContain(detroit.start);
   expect(CITIES.filter((c) => c.name === 'Detroit')).toEqual([detroit.start]);
   expect(stopsOf(detroit.start)).toBe(detroit.stops);
 });

@@ -28,7 +28,7 @@ Work only in `cities/<slug>/`. [Detroit](detroit/city.ts) is a complete example.
 
 ## Build the ride in this order
 
-1. **Start with the view.** Pick a public street where a local would recognise the city in a second. Look up coordinates on [OpenStreetMap](https://www.openstreetmap.org/). Put the rider on clear ground, with room to pedal. Run `npm run dev`, open the printed URL and choose your city. Stop the server with Ctrl+C when finished.
+1. **Start with the view.** Pick a public street where a local would recognise the city in a second. Look up coordinates on [OpenStreetMap](https://www.openstreetmap.org/). Put the rider on clear ground, with room to pedal. Run `npm run dev`, open the printed URL and choose your city. Press `L` for Landmarks and `T` to change the light. Stop the server with Ctrl+C when finished.
 2. **Choose 10–15 sights.** Mix famous buildings with streets, parks, neighbourhoods and long views. Put each within 30 km of the start. Give the rider a real standing point and a bearing, then ride away from it. Try this shape in `stops` with your own values.
 
    ```ts
@@ -69,8 +69,8 @@ export default [
 
 - Put the model at its real centre. Use the same name as its sight so the checker can test the direction. Model in metres. Ground is `y = 0`. East is +x, south is +z. Build the front towards −z. Here `look` is the direction the **front** faces. To see an east-facing front, stand east of it looking west.
 - Measure width and depth on an open map. Check height against published dimensions. Extend the base into slopes. `body` holds solid x,z outlines **before** rotation. Leave openings between piers. Use the smallest `clear` radius in metres that removes the old map building by its centre. Check the neighbours from above.
-- Try `Facade.ring(...).mesh()` for windows, `lathe` for a dome, `plate` for an arch and `bar` for beams. Combine coloured parts with `made` once per material. Use `lights` with `shine` or `flood` for night. Never rebuild geometry in `move`.
-- Stay within **60,000 triangles, 24 draws and 16 ms per model**, and **300,000 triangles and 100 draws per city**. Aim well below these ceilings. The game gives nearby builds a 60 ms opening slice, then starts at most one more per frame. Split a large complex into independent pieces. Each `build()` runs synchronously.
+- Try `new Facade().ring(...).mesh()` for windows, `lathe` for a dome, `plate` for an arch and `bar` for beams. Combine coloured parts with `made` once per material. Use `lights` with `shine` or `flood` for night. Never rebuild geometry in `move`.
+- Stay within **60,000 triangles, 24 draws and 16 ms per model**, and **300,000 triangles and 100 draws per city**. Aim well below these ceilings. The game gives nearby builds a 60 ms opening slice, then starts at most one more per frame. Split a large complex into independent pieces. Each `build()` runs synchronously. The check reports the median of three builds per model.
 
 ## Look, fix, repeat
 

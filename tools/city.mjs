@@ -213,7 +213,7 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
   page.on('pageerror', (e) => issues.push(e.message));
   if (looking) mkdirSync(dir, { recursive: true });
   await page.goto(base + writeHash(city.start), { waitUntil: 'domcontentloaded' });
-  await page.addStyleTag({ content: '#hud,#bar,#labels { display:none!important }' });
+  await page.addStyleTag({ content: '#hud,#bar,#labels,#tip { display:none!important }' });
   const points = [city.start, ...city.stops];
   for (const [i, point] of points.entries()) {
     const title = `${i || 'Start'} · ${point.name} · ${point.look}°`;

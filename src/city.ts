@@ -39,7 +39,7 @@ export function readCities(existing: Place[], files: Record<string, { default: C
       const s = city.stops[i - 1];
       if (!s.kind) fail(`${s.name} needs a kind, such as Landmark.`);
       if (s.up !== undefined && (!Number.isFinite(s.up) || Math.abs(s.up) >= 90)) fail(`${s.name} needs an up angle between −90 and 90 degrees.`);
-      if (names.has(s.name)) fail(`${s.name} appears twice in Places.`);
+      if (names.has(s.name)) fail(`${s.name} appears twice in Landmarks.`);
       names.add(s.name);
       const metres = distance(city.start, s);
       if (metres >= 30000) fail(`${s.name} is ${Math.round(metres / 1000)} km away. Keep sights within 30 km of the start.`);

@@ -39,7 +39,7 @@ On a phone or tablet, use the buttons on the screen.
 
 Houses, trees, lamps and parked cars are solid. You can ride into them, but not through them.
 
-**Landmarks** lists what is worth a visit in the city you are in, and takes you there. For the thirteen cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia and the map. In a big city those are the best-known sights around you. In a small town its own main street, park, theater and library come first.
+**Landmarks** lists what is worth a visit in the city you are in, and takes you there. For cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia and the map. In a big city those are the best-known sights around you. In a small town its own main street, park, theater and library come first.
 
 With the jetpack, `Space` takes you up and `Q` down, `W` flies ahead, `Shift` makes it faster, and when you let go of everything you hang in the air and can look around. You can land on roofs, too.
 

@@ -270,7 +270,7 @@ export function stopsNear(lat: number, lon: number): Stop[] {
 }
 /** The same for a place that somebody asked for. A town next to a big city has its own name and its own places. */
 export function stopsOf(p: Place): Stop[] {
-  // A jump to a sight may cross into the next town. Keep the original Places menu.
+  // A jump to a sight may cross into the next town. Keep the original list of sights.
   const own = added.find(({ start }) => start.name === p.name && start.cc === p.cc && distance(start, p) < 30000);
   if (own) return own.stops;
   const list = stopsNear(p.lat, p.lon);
