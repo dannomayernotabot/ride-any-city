@@ -64,7 +64,7 @@ export class Rider {
     if (this.man) return false;
     const man = await (await import('./scene/cyclist')).cyclist();
     if (this.man) return false;
-    man.group.matrixAutoUpdate = false; this.rig.add(man.group, man.beam, man.beam.target); this.shade = shade(); this.rig.add(this.shade); this.man = man; this.seen = null;
+    man.group.matrixAutoUpdate = false; this.rig.add(man.group); this.shade = shade(); this.rig.add(this.shade); this.man = man; this.seen = null;
     this.pose(0);
     return true;
   }

@@ -3,7 +3,6 @@ import { clamp, smooth } from '../shared/geo';
 import { bicycle, BIKE, type Bike } from './bicycle';
 import { cloth } from './cloth';
 import { GRIP, type Jetpack } from './jetpack';
-import { world } from './materials';
 import { type Piece, sheet, unpack } from './pack';
 
 // You, from behind. The person is a scan (tools/rider.mjs) with a skeleton that is bent here, once a frame, to fit the bicycle: hips on the
@@ -197,9 +196,7 @@ class Figure {
 export class Cyclist {
   readonly group = new THREE.Group();
   private sway = new THREE.Quaternion(); private ground = new THREE.Quaternion(); private steer = new THREE.Quaternion(); private roll = 0;
-  /** What the front lamp throws on the street at night. It is not part of the group: when the group is hidden, all materials would have to be made anew for one light less. */
-  readonly beam = new THREE.SpotLight(0xffe6bd, 90, 34, 0.4, 0.8, 1.5);
-  constructor(readonly bike: Bike, readonly figure: Figure) { this.group.add(bike.group, figure.mesh); this.beam.visible = false; }
+  constructor(readonly bike: Bike, readonly figure: Figure) { this.group.add(bike.group, figure.mesh); }
 
   /** roll: how the group leans, so that the foot finds the ground. rolled: metres since the start. */
   pose(s: Ride, roll: number, rolled: number) {
@@ -207,8 +204,6 @@ export class Cyclist {
     const beat = Math.sin(s.phase), tilt = beat * 0.115 * s.stand * s.push; this.roll = roll;
     about(Z, tilt, this.sway); about(Z, -this.roll, this.ground); about(BIKE.axis, -s.bars, this.steer);
     b.group.quaternion.copy(this.sway); b.front.quaternion.copy(this.steer);
-    this.beam.visible = world.night.value > 0.8; this.beam.intensity = 90;
-    if (this.beam.visible) for (const [o, y, z] of [[this.beam, 0.852, -0.475], [this.beam.target, 0.06, -7.5]] as const) o.position.set(0, y, z).sub(BIKE.steer).applyQuaternion(this.steer).add(BIKE.steer).applyQuaternion(this.sway).applyMatrix4(this.group.matrix);
     b.cranks.rotation.x = -s.phase; b.chain.value = (s.phase * BIKE.ring) % 0.0508; b.brake.value = s.brake;
     b.wheels.forEach((w) => { w.rotation.x = -(rolled / BIKE.wheel) % (Math.PI * 2); });
     b.blur.value = b.haze.opacity = smooth(2.5, 7, Math.abs(s.v)); b.haze.visible = b.blur.value > 0.01; for (const w of b.wheels) (w.userData.spokes as THREE.Object3D).visible = b.blur.value < 0.92;
@@ -259,7 +254,6 @@ export class Cyclist {
     this.pack.group.matrix.makeTranslation(0, y + this.lift.x, z).multiply(m1.makeScale(out, down, deep)).multiply(m1.makeTranslation(0, -y, -z)).premultiply(this.figure.back);
   }
   aloft(dt: number, s: Aloft) {
-    this.beam.visible = world.night.value > 0.8; this.beam.intensity = 0; // the lamp stays with the bicycle
     const f = this.figure, k = 1 - s.stand, p = s.pull;
     // The legs hang where they are pulled to. The thighs have muscles and don't go all the way, the shins swing after them, and a leg that weighs more is straighter.
     const heavy = clamp(p.length() / 9.81, 0, 2.4), fore = Math.atan2(p.z, Math.max(3.5, 5 - p.y)), aside = Math.atan2(p.x, Math.max(3.5, 5 - p.y)), bend = mix(1.2, 0.16, smooth(0.1, 1.95, heavy)) + Math.max(0, -fore) * 0.75, t = s.time;

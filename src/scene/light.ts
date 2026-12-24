@@ -115,10 +115,12 @@ vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
   vec3 sum = vec3(0.); vec4 q = uLxAll[${LIT.near}], b = uLxAll[${LIT.base}], m = uLxAll[${LIT.beams}]; float on = uLxAll[${LIT.lamps}].w * q.w; if (on <= 0.) return sum;
   vec2 u = (p.xz + flat_.xz * b.z * .5 - q.xy) * q.z; if (any(lessThan(u, vec2(.005))) || any(greaterThan(u, vec2(.995)))) return sum;
   float high = p.y - b.x - texture2D(uLxWay, u * .5).a, f = clamp((high - ${glsl(LAMP_AT[0])}) / ${glsl(LAMP_AT[1] - LAMP_AT[0])}, 0., 1.), rows = ${glsl(POINTS * 2 + BEAMS)}; vec2 c = vec2(u.x * .5, u.y * ${glsl(POINTS)} / rows), r = vec2(.5, 0.), a = vec2(0., ${glsl(POINTS)} / rows);
+  f *= f; // under a lamp it gets brighter faster and faster on the way up
   if (high < 18.) sum = lxLampOn(mix(texture2D(uLxLamps, c).rgb, texture2D(uLxLamps, c + r).rgb, f), mix(texture2D(uLxLamps, c + a), texture2D(uLxLamps, c + a + r), f), n) * smoothstep(18., 7., high);
   vec2 v = (p.xz - m.xy) * m.z;
-  if (m.w > 0. && high < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lxLampOn(texture2D(uLxLamps, d).rgb, texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * smoothstep(4., 1.2, high); }
-  return sum * on;
+  if (m.w > 0. && high < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lxLampOn(texture2D(uLxLamps, d).rgb, texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * smoothstep(2.6, .8, high); }
+  // Several lights on one spot add up. The more there is, the less another one adds, so that no road turns white and no coat glows.
+  float most = max(sum.r, max(sum.g, sum.b)), over = max(most - 2., 0.); return sum * on * (most - over + over / (1. + over * .5)) / max(most, 1e-4);
 }
 `;
 

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import type { TileData } from '../shared/types';
 import { BEAMS, BEAM, kept, LAMP_AT, LIT, lit, POINTS } from './light';
-import { pass } from './shade';
+import { pass, warm } from './shade';
 
 // The lights of the night: street lamps, shop windows and headlights. Each one is painted as a pool of light into a map of the ground, from where all materials read it.
 // So any number of them costs a point of the picture no more than one. For each place the map knows the colour of the light and, on average, where it comes from.
 
 /** What each light needs: where it is, how strong it is, how far it reaches, the way it faces (0, 0: down, like a street lamp), its colour. */
 const EACH = 10, MOST = 1600;
-/** Moving headlights: x, z, turn, strength. Whoever moves a car writes it here anew for each picture. */
+/** Moving headlights: x, z, turn, strength: 1 for a car, less than .8 for a bicycle, which has one lamp. Whoever moves them writes them here anew for each picture. */
 export const beams: number[] = [];
 
 /** The lights of one square of the map. */
@@ -48,7 +48,7 @@ export class Lamps {
   private moving = spots(/* glsl */ `
     varying vec2 vOn; flat varying vec3 vWay; uniform float uWay;
     void main(){
-      float far_ = vOn.y, a = (abs(vOn.x) - .55) / (.55 + far_ * .2), I = far_ < 0. ? 0. : 60. * exp(-a * a * 1.6) * smoothstep(.4, 3.5, far_) / (1. + far_ * far_ * .012) * smoothstep(38., 20., far_) * vWay.z;
+      float far_ = vOn.y, a = (abs(vOn.x) - (vWay.z > .8 ? .55 : 0.)) / (.55 + far_ * .2), I = far_ < 0. ? 0. : 8. * exp(-a * a * 1.6) * smoothstep(.4, 3.5, far_) / (1. + far_ * far_ * .012) * smoothstep(38., 20., far_) * vWay.z;
       gl_FragColor = uWay > .5 ? vec4(vWay.x, .42, vWay.y, 1.) * I : vec4(vec3(1., .95, .86) * I, 1.);
     }`, /* glsl */ `
     attribute vec4 aBeam; varying vec2 vOn; flat varying vec3 vWay; uniform vec4 uFrame;
@@ -56,7 +56,12 @@ export class Lamps {
   { uFrame: { value: new THREE.Vector4() }, uWay: { value: 0 } }, [['aBeam', 4]], 80, 4);
   private wipe = pass({}, 'void main(){ gl_FragColor = vec4(0.); }');
 
-  constructor(private renderer: THREE.WebGLRenderer) {}
+  constructor(private renderer: THREE.WebGLRenderer) {
+    // Made ready by day, so that nothing has to be made when night falls.
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(kept.lamps);
+    for (const s of [this.still, this.moving]) void renderer.compileAsync(s.scene, none);
+    renderer.setRenderTarget(was); void warm(renderer, [[this.wipe, kept.lamps]]);
+  }
   private fill(s: ReturnType<typeof spots>, x: number, y: number, w: number, h: number) {
     const r = this.renderer, to = kept.lamps, was = r.autoClear;
     to.viewport.set(x, y, w, h); r.autoClear = false; r.setRenderTarget(to); this.wipe.render(r); r.render(s.scene, none); r.autoClear = was;
