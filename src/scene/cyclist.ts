@@ -208,7 +208,8 @@ export class Cyclist {
     b.group.quaternion.copy(this.sway); b.front.quaternion.copy(this.steer);
     b.cranks.rotation.x = -s.phase; b.chain.value = (s.phase * BIKE.ring) % 0.0508; b.brake.value = s.brake;
     b.wheels.forEach((w) => { w.rotation.x = -(rolled / BIKE.wheel) % (Math.PI * 2); });
-    b.blur.value = b.haze.opacity = smooth(2.5, 7, Math.abs(s.v)); b.haze.visible = b.blur.value > 0.01; for (const w of b.wheels) (w.userData.spokes as THREE.Object3D).visible = b.blur.value < 0.92;
+    // Draw the transparent spokes at rest so both sides are ready when the wheels spin.
+    b.blur.value = b.haze.opacity = smooth(2.5, 7, Math.abs(s.v)); b.haze.visible = !rolled || b.blur.value > 0.01; for (const w of b.wheels) (w.userData.spokes as THREE.Object3D).visible = b.blur.value < 0.92;
     const [cy, cz] = BIKE.crank, pedal = (side: 1 | -1) => { const a = s.phase + (side > 0 ? 0 : Math.PI); return new THREE.Vector3(BIKE.pedal * side, cy + Math.cos(a) * BIKE.arm, cz - Math.sin(a) * BIKE.arm); };
     b.pedals.forEach((p, i) => { const side = i ? -1 : 1, a = s.phase + (side > 0 ? 0 : Math.PI); p.position.copy(pedal(side)); p.rotation.set(-(0.2 - 0.17 * Math.sin(a - 0.25) * (0.4 + 0.6 * s.push) + s.stand * 0.12) * (1 - s.foot) - 0.05 * s.foot, 0, 0); if (side < 0) p.scale.x = -1; });
     this.figure.pose(s, this.sway, (side) => {
