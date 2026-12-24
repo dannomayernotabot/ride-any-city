@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Air, COVER } from './film/air';
-import { Clock, Pass, SIFT, SPLIT, WHERE } from './film/kit';
+import { Clock, Pass, SHEET, SIFT, SPLIT, steps, WHERE } from './film/kit';
 import { Eye, Film } from './film/lens';
 import { Body } from './film/marks';
 import { Steady, tremble } from './film/steady';
@@ -127,11 +127,27 @@ export class Post {
 
   /** Lets the graphics card get ready for what is in the scenes while the map is still on its way. Otherwise it would do that when the first street should appear. */
   prepare(far: THREE.Scene, farCamera: THREE.Camera, near: THREE.Scene, camera: THREE.Camera, me: THREE.Object3D) {
+    const r = this.renderer, only = (list: THREE.Object3D[]) => Object.assign(new THREE.Object3D(), { traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible: () => {} });
     this.body.update(me);
-    this.renderer.setRenderTarget(this.full);
-    this.renderer.compile(far, farCamera);
-    this.renderer.compile(near, camera);
-    this.renderer.setRenderTarget(null);
+    r.setRenderTarget(this.full);
+    r.compile(far, farCamera); r.compile(near, camera);
+    r.compile(only([...steps].map((q) => new THREE.Mesh(SHEET, q.material as THREE.Material))), camera, this.nothing);
+    // Whatever throws a shadow is drawn with a shader of its own for that, and without haze.
+    const casts: THREE.Mesh[] = [], looks: THREE.Mesh['material'][] = [], fog = near.fog;
+    near.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow && !Array.isArray(o.material)) casts.push(o); });
+    for (const o of casts) { const m = o.material as THREE.Material, side = m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side], own = o.customDepthMaterial; looks.push(m); if (own) own.side = side; o.material = own ?? this.dark[side]; }
+    near.fog = null; r.compile(only(casts), camera, near); near.fog = fog;
+    casts.forEach((o, i) => { o.material = looks[i]; });
+    r.setRenderTarget(null);
+    r.compile(only([new THREE.Mesh(SHEET, this.film.look)]), camera, this.nothing);
+    r.getContext().flush(); // or all of it would lie in the browser until the first picture
+  }
+  private nothing = new THREE.Scene(); private dark = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshDepthMaterial({ side }));
+
+  /** Waits until the graphics card has everything it was asked for, but not for ever. The page goes on meanwhile. */
+  async finished(most: number) {
+    const all = this.renderer.info.programs as unknown as { isReady(): boolean }[], until = performance.now() + most;
+    while (performance.now() < until && all.some((p) => !p.isReady())) await new Promise((ok) => setTimeout(ok, 16));
   }
 
   /** The same for a part of the rider that joins later. Done when the graphics card is, without holding up a picture. */

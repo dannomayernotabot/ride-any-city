@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { SHEET, steps } from './film/kit';
 import { DEEP, kept, LIT, lit, OVER, SHARP, SOFT, TOWARDS } from './light';
 
 const FILL = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-export const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, more: THREE.ShaderMaterialParameters = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: FILL, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, ...more }));
+export const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, more: THREE.ShaderMaterialParameters = {}) => { const q = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: FILL, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, ...more })); steps.add(q); return q; };
 /** Fills a picture, or the part of it that its viewport names, and leaves the rest as it is. */
 export function draw(r: THREE.WebGLRenderer, q: FullScreenQuad, to: THREE.WebGLRenderTarget) { const was = r.autoClear; r.autoClear = false; r.setRenderTarget(to); q.render(r); r.autoClear = was; }
 /** Gets the shaders ready while the page goes on. What is drawn before that would stop everything for a good part of a second. */
 export function warm(r: THREE.WebGLRenderer, all: [FullScreenQuad, THREE.WebGLRenderTarget][]): Promise<unknown> {
-  const g = new THREE.PlaneGeometry(2, 2), eye = new THREE.Camera(), was = r.getRenderTarget();
+  const eye = new THREE.Camera(), was = r.getRenderTarget();
   // The shader depends on what it draws into.
-  const jobs = all.map(([q, to]) => { r.setRenderTarget(to); return r.compileAsync(new THREE.Mesh(g, q.material as THREE.Material), eye); });
+  const jobs = all.map(([q, to]) => { r.setRenderTarget(to); return r.compileAsync(new THREE.Mesh(SHEET, q.material as THREE.Material), eye); });
   r.setRenderTarget(was);
   return Promise.all(jobs);
 }

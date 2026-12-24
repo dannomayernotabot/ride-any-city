@@ -230,6 +230,10 @@ async function load(place: Place) {
     }
     if (turn !== turnOfCity) return;
     if (!s) { closeCity(); bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
+    // The first picture needs dozens of shaders. A card that has never seen them takes seconds, so they are all asked for before, and side by side.
+    post.prepare(far, farCamera, near, camera, rider.rig); await post.finished(4000);
+    if (turn !== turnOfCity) return;
+    passed('shaders');
     showPlaces(place);
     settle();
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.

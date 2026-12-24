@@ -60,7 +60,7 @@ export class Eye {
 
 /** The lens and the film: sharpening, glow, the star of the sun, darker corners, the curve from light to picture, colours, grain. */
 export class Film {
-  private pass: Pass;
+  private pass: Pass; get look() { return this.pass.look; }
   constructor(common: Record<string, THREE.IUniform>, glow: THREE.Texture) {
     this.pass = new Pass({ ...common, tPic: { value: null }, tEye: { value: null }, tGlow: { value: glow }, uSun: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uSharp: { value: 0.5 }, uGlow: { value: 0.1 }, uNight: { value: 0 }, uGrain: { value: 1 } }, /* glsl */ `
       varying vec2 vUv; flat varying vec2 vEye; uniform sampler2D tPic, tGlow; uniform vec4 uSun; uniform vec3 uTint; uniform float uSharp, uGlow, uBase, uNight, uGrain, uFrame;
