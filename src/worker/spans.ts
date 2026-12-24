@@ -1,4 +1,5 @@
 import { clamp, mix } from '../shared/geo';
+import { treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
 import { ASPHALT, GRAVEL, HOUSE, IRON, type Mask, PAINT, PLAIN, ROAD, type Surf, WATER } from './geom';
 import { type Edge, inside, minus, sides, turned, without } from './kerbs';
@@ -274,7 +275,7 @@ export function clearBelow(over: Spans['over'], props: { trees: number[]; lamps:
     }
     list.length = to;
   };
-  sift(props.trees, 6, (i) => 5 + props.trees[i + 3] * 3.5, 2);
+  sift(props.trees, 6, (i) => treeHeight(props.trees[i + 4], props.trees[i + 3]), 2);
   sift(props.lamps, 5, (i) => (props.lamps[i + 4] ? 0.4 : 7.9), 1.2); // Those on walls hang from where they are.
   sift(props.signals, 5, () => 6.4, 1.2);
   if (!gone.size) return;

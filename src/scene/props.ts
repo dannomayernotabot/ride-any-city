@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLOT, THING, TREE, type TileData } from '../shared/types';
+import { PALMS, PLOT, THING, TREE, type TileData } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
 import { Fleet, kindOf, paintOf } from './cars';
@@ -9,7 +9,7 @@ import { lamp, lantern, signal, signalLights } from './models';
 import { plotShapes, type Plant } from './garden';
 import { shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
-import { CLUMP, clumps, leafPicture, PALMS, speciesOf, SPRAY } from './trees';
+import { CLUMP, clumps, leafPicture, speciesOf, SPRAY } from './trees';
 
 const mixed = (l: number[][]) => l.map((k) => k.map((c) => new THREE.Color(c)));
 const FIRS = [0x435d36, 0x4b663b, 0x3d5635, 0x546e3f, 0x465f3f];
