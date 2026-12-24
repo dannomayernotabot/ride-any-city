@@ -6,6 +6,7 @@ import type { World } from '../world';
 import { folk as folkOf, outfit, OWN, type Person } from './people';
 import { Fleet, KINDS, kindOf, paintOf, taxisOf } from './cars';
 import { place, Under } from './many';
+import { beams } from './lamps';
 import { small } from './pack';
 import type { Props } from './props';
 
@@ -192,6 +193,7 @@ export class Life {
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
     this.fleet.clear();
+    beams.length = 0; beams.push(me.x, me.z, me.yaw, 0.4);
     if (this.fleet.ready) this.cars.forEach((c, i) => {
       if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if (i < this.room && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
       const bx = c.x, by = c.y, bz = c.z, turned = c.yaw;
@@ -223,6 +225,7 @@ export class Life {
       c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
       const rx = Math.cos(c.yaw) * 0.8, rz = Math.sin(c.yaw) * 0.8, l = this.world, lean = Math.abs(c.y - l.land(c.x, c.z)) < 0.5 ? Math.atan2(l.land(c.x + rx, c.z + rz) - l.land(c.x - rx, c.z - rz), 1.6) : 0;
       this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), lean, c.step, c.brake, this.world.region.left ? 1 : -1, c.taxi, [c.x - bx, c.y - by, c.z - bz, c.yaw - turned]);
+      if (Math.hypot(c.x - me.x, c.z - me.z) < 75) beams.push(c.x, c.z, c.yaw, 1);
     });
     this.fleet.done();
 

@@ -44,6 +44,7 @@ export interface TileData {
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
   /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
   /** x, y, z, turn, and whether it hangs on a wall */ lamps: Float32Array;
+  /** Shop windows that light the sidewalk at night: x, y, z and the way they face. */ glows?: Float32Array;
   /** x, y, z, turn, how far behind the stop line it stands */ signals: Float32Array;
   /** x, y, z, turn, kind, seed */ things: Float32Array;
   /** Boxes on the houses, BIT numbers each and measured from the corner of the tile, sorted by block; and where each block starts. */ bits: Float32Array; bitStarts: Uint32Array;

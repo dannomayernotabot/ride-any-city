@@ -1,0 +1,83 @@
+import * as THREE from 'three';
+import type { TileData } from '../shared/types';
+import { BEAMS, BEAM, kept, LAMP_AT, LIT, lit, POINTS } from './light';
+import { pass } from './shade';
+
+// The lights of the night: street lamps, shop windows and headlights. Each one is painted as a pool of light into a map of the ground, from where all materials read it.
+// So any number of them costs a point of the picture no more than one. For each place the map knows the colour of the light and, on average, where it comes from.
+
+/** What each light needs: where it is, how strong it is, how far it reaches, the way it faces (0, 0: down, like a street lamp), its colour. */
+const EACH = 10, MOST = 1600;
+/** Moving headlights: x, z, turn, strength. Whoever moves a car writes it here anew for each picture. */
+export const beams: number[] = [];
+
+/** The lights of one square of the map. */
+export function lightsOf(d: TileData): Float32Array {
+  const out: number[] = [], l = d.lamps, g = d.glows;
+  for (let i = 0; i < l.length; i += 5) {
+    const wall = l[i + 4] > 0, off = wall ? 0.95 : 2.1; // as in Props, where the lamp itself hangs
+    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 26 : 95, wall ? 15 : 27, 0, 0, 1, 0.62, 0.3);
+  }
+  if (g) for (let i = 0; i < g.length; i += 5) { const cool = (Math.abs(g[i] * 7.3 + g[i + 2] * 3.1) % 1) > 0.6; out.push(g[i], g[i + 1], g[i + 2], 9, 13, g[i + 3], g[i + 4], ...(cool ? [0.8, 0.92, 1] : [1, 0.74, 0.45])); }
+  return new Float32Array(out);
+}
+
+const spots = (fragmentShader: string, vertexShader: string, uniforms: Record<string, THREE.IUniform>, attributes: [string, number][], most: number, each: number) => {
+  const g = new THREE.InstancedBufferGeometry(), data = new THREE.InstancedInterleavedBuffer(new Float32Array(most * each), each).setUsage(THREE.DynamicDrawUsage); let at = 0;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (const [name, n] of attributes) { g.setAttribute(name, new THREE.InterleavedBufferAttribute(data, n, at)); at += n; }
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }));
+  mesh.frustumCulled = false;
+  const scene = new THREE.Scene(); scene.add(mesh);
+  return { scene, data, uniforms, geometry: g };
+};
+const none = new THREE.Camera();
+
+export class Lamps {
+  private still = spots(/* glsl */ `
+    varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform sampler2D tHigh; uniform vec4 uFrame; uniform float uUp, uBase, uWay;
+    void main(){
+      vec3 L = vLamp - vec3(vAt.x, texture2D(tHigh, (vAt - uFrame.xy) / uFrame.z).r + uBase + uUp, vAt.y); float r2 = dot(L, L), r = sqrt(r2), w = max(1. - pow(r / vKind.y, 4.), 0.);
+      float aim = dot(vKind.zw, vKind.zw) > .1 ? .12 + .88 * max(dot(-L.xz, vKind.zw) / r, 0.) : smoothstep(-.25, .3, L.y / r), I = vKind.x * aim * w * w / (r2 + 1.);
+      gl_FragColor = uWay > .5 ? vec4(L / r, 1.) * I : vec4(vHue * I, 1.);
+    }`, /* glsl */ `
+    attribute vec3 aLamp, aHue; attribute vec4 aKind; varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform vec4 uFrame;
+    void main(){ vAt = aLamp.xz + position.xy * aKind.y; vLamp = aLamp; vHue = aHue; vKind = aKind; gl_Position = vec4((vAt - uFrame.xy) / uFrame.z * 2. - 1., 0., 1.); }`,
+  { tHigh: { value: null }, uFrame: { value: new THREE.Vector4() }, uUp: { value: 0 }, uBase: { value: 0 }, uWay: { value: 0 } }, [['aLamp', 3], ['aKind', 4], ['aHue', 3]], MOST, EACH);
+  /** Two beams that lie on the road ahead, bright near the car and wider and weaker farther on. */
+  private moving = spots(/* glsl */ `
+    varying vec2 vOn; flat varying vec3 vWay; uniform float uWay;
+    void main(){
+      float far_ = vOn.y, a = (abs(vOn.x) - .55) / (.55 + far_ * .2), I = far_ < 0. ? 0. : 16. * exp(-a * a * 1.6) * smoothstep(.4, 3.5, far_) / (1. + far_ * far_ * .012) * smoothstep(38., 20., far_) * vWay.z;
+      gl_FragColor = uWay > .5 ? vec4(vWay.x, .42, vWay.y, 1.) * I : vec4(vec3(1., .95, .86) * I, 1.);
+    }`, /* glsl */ `
+    attribute vec4 aBeam; varying vec2 vOn; flat varying vec3 vWay; uniform vec4 uFrame;
+    void main(){ vec2 go = vec2(sin(aBeam.z), -cos(aBeam.z)); vOn = vec2(position.x * 9., position.y * 20. + 18.); vWay = vec3(-go, aBeam.w); vec2 p = aBeam.xy + go * (vOn.y + 1.9) + vec2(-go.y, go.x) * vOn.x; gl_Position = vec4((p - uFrame.xy) / uFrame.z * 2. - 1., 0., 1.); }`,
+  { uFrame: { value: new THREE.Vector4() }, uWay: { value: 0 } }, [['aBeam', 4]], 80, 4);
+  private wipe = pass({}, 'void main(){ gl_FragColor = vec4(0.); }');
+
+  constructor(private renderer: THREE.WebGLRenderer) {}
+  private fill(s: ReturnType<typeof spots>, x: number, y: number, w: number, h: number) {
+    const r = this.renderer, to = kept.lamps, was = r.autoClear;
+    to.viewport.set(x, y, w, h); r.autoClear = false; r.setRenderTarget(to); this.wipe.render(r); r.render(s.scene, none); r.autoClear = was;
+  }
+
+  /** All lamps and windows around, for the same square of the ground as the light grid. high: the heights of the ground there, above base. */
+  lay(all: Iterable<Float32Array>, x: number, z: number, size: number, base: number, high: THREE.Texture) {
+    const { data, uniforms: u, geometry } = this.still, a = data.array as Float32Array, near: [number, Float32Array, number][] = [];
+    for (const l of all) for (let i = 0; i < l.length; i += EACH) { const R = l[i + 4]; if (l[i] > x - R && l[i] < x + size + R && l[i + 2] > z - R && l[i + 2] < z + size + R) near.push([Math.hypot(l[i] - x - size / 2, l[i + 2] - z - size / 2), l, i]); }
+    if (near.length > MOST) near.sort((p, q) => p[0] - q[0]).length = MOST;
+    near.forEach(([, l, i], k) => { for (let j = 0; j < EACH; j++) a[k * EACH + j] = l[i + j]; });
+    data.needsUpdate = true; geometry.instanceCount = near.length;
+    u.tHigh.value = high; u.uFrame.value.set(x, z, size, 0); u.uBase.value = base;
+    for (const [k, up] of LAMP_AT.entries()) for (const way of [0, 1]) { u.uUp.value = up; u.uWay.value = way; this.fill(this.still, k * POINTS, way * POINTS, POINTS, POINTS); }
+  }
+  /** Headlights, once for each picture. */
+  move(px: number, pz: number) {
+    const { data, uniforms: u, geometry } = this.moving, half = (BEAMS * BEAM) / 2, x = Math.round((px - half) / BEAM) * BEAM, z = Math.round((pz - half) / BEAM) * BEAM, a = data.array as Float32Array, n = Math.min(80, beams.length / 4);
+    for (let i = 0; i < n * 4; i++) a[i] = beams[i];
+    data.needsUpdate = true; geometry.instanceCount = n; u.uFrame.value.set(x, z, half * 2, 0);
+    for (const way of [0, 1]) { u.uWay.value = way; this.fill(this.moving, way * BEAMS, POINTS * 2, BEAMS, BEAMS); }
+    this.renderer.setRenderTarget(null); lit.set(LIT.beams, x, z, 1 / (half * 2), 1);
+  }
+}

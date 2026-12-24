@@ -21,6 +21,8 @@ export const LIT = {
   /** The height that heights in it are measured from, how many points it has along a side and how far they are apart. w: the height for the larger square. */ base: 12,
   /** The larger square in which only long shadows are known. */ wide: 13,
   /** What the ground throws back where nothing is known. */ ground: 14,
+  /** w: how much the lamps in the map of night lights count. */ lamps: 15,
+  /** The square with moving headlights: its corner, one over its side, how much it counts. */ beams: 16,
 };
 export const lit = {
   all,
@@ -37,11 +39,16 @@ const little = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse
 export const POINTS = little ? 256 : 512, APART = little ? 5 : 2.5;
 /** Points along the side of the map that shows what stands above, and of a shadow map. */
 export const OVER = 256, SHARP = little ? 1024 : 2048;
+/** The heights above the ground for which the light of lamps is known. */
+export const LAMP_AT = [0.3, 5.3];
+/** Points along the side of the square with headlights, and how far they are apart. */
+export const BEAMS = 256, BEAM = 0.5;
 const half = { type: THREE.HalfFloatType, depthBuffer: false };
 /** The pictures that light is kept in. All materials read them, so each stays the same object and only what is in it changes. */
 export const kept = {
   /** For each of the four levels, side by side: how much sky is open and where, what is thrown back, and from where. */ around: new THREE.WebGLRenderTarget(POINTS * 2, POINTS * 2, { ...half, count: 3 }),
   /** Heights up to which there is shadow: left around the rider, right for the whole town. */ long: new THREE.WebGLRenderTarget(POINTS * 2, POINTS, { ...half, format: THREE.RedFormat }),
+  /** Lights of the night, see scene/lamps.ts. Below the colours, above them where the light comes from; left near the ground, right higher up. In the last rows the same for headlights. */ lamps: new THREE.WebGLRenderTarget(POINTS * 2, POINTS * 2 + BEAMS, half),
   /** The highest thing above each spot, for the first two shadow maps. */ over: new THREE.WebGLRenderTarget(OVER * 2, OVER, { ...half, format: THREE.RedFormat }),
 };
 // Three makes copies of the textures of its own materials, unless they don't look like textures to it.
@@ -49,7 +56,7 @@ const read = (t: THREE.Texture) => { (t as { isTexture: boolean }).isTexture = f
 
 const glsl = (v: number) => v.toFixed(9);
 const LIGHTS = /* glsl */ `
-uniform vec4 uLit[${N}]; uniform sampler2D uOpen, uBack, uWay, uLong, uOver; uniform mat4 projectionMatrix;
+uniform vec4 uLit[${N}]; uniform sampler2D uOpen, uBack, uWay, uLong, uOver, uLamps; uniform mat4 projectionMatrix;
 /** Another number for each point of the picture, and for each picture while it is smoothed over time. */
 float grain_() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + dot(projectionMatrix[2].xy, vec2(7919., 6101.))); }
 /** The highest point at a place that still lies in the shadow of something. Read a step and a half towards the sun, or every wall and roof would lie in its own shadow. */
@@ -88,6 +95,23 @@ Around around_(vec3 p, vec3 flat_) {
 vec3 skyOf_(float open) { return mix(uLit[${LIT.top}].rgb, uLit[${LIT.low}].rgb, .15 + .45 * open); }
 /** Between houses light goes back and forth: the less sky there is, the more often what comes in is thrown on before it is lost. */
 vec3 lightOn_(Around o, vec3 n) { float more = 1. / mix(.3, 1., clamp(o.open.w, 0., 1.)); return PI * (skyOf_(o.open.w) * max(o.open.w * .5 + dot(o.open.xyz, n), 0.) * more + o.back * max(.5 + dot(o.way, n), 0.) * mix(1., more, .7)); }
+/** Light of lamps, windows and headlights. way: where it comes from on average, the longer the clearer. */
+vec3 lampOn_(vec3 colour, vec4 way, vec3 n) { vec3 to = way.xyz / max(way.w, 1e-4);
+  #ifdef LEAF
+    return colour * .5;
+  #else
+    return colour * max(dot(to, n) + .3 * (1. - length(to)), 0.);
+  #endif
+}
+vec3 lamps_(vec3 p, vec3 flat_, vec3 n) {
+  vec3 sum = vec3(0.); vec4 q = uLit[${LIT.near}], b = uLit[${LIT.base}], m = uLit[${LIT.beams}]; float on = uLit[${LIT.lamps}].w * q.w; if (on <= 0.) return sum;
+  vec2 u = (p.xz + flat_.xz * b.z * .5 - q.xy) * q.z; if (any(lessThan(u, vec2(.005))) || any(greaterThan(u, vec2(.995)))) return sum;
+  float high = p.y - b.x - texture2D(uWay, u * .5).a, f = clamp((high - ${glsl(LAMP_AT[0])}) / ${glsl(LAMP_AT[1] - LAMP_AT[0])}, 0., 1.), rows = ${glsl(POINTS * 2 + BEAMS)}; vec2 c = vec2(u.x * .5, u.y * ${glsl(POINTS)} / rows), r = vec2(.5, 0.), a = vec2(0., ${glsl(POINTS)} / rows);
+  if (high < 18.) sum = lampOn_(mix(texture2D(uLamps, c).rgb, texture2D(uLamps, c + r).rgb, f), mix(texture2D(uLamps, c + a), texture2D(uLamps, c + a + r), f), n) * smoothstep(18., 7., high);
+  vec2 v = (p.xz - m.xy) * m.z;
+  if (m.w > 0. && high < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lampOn_(texture2D(uLamps, d).rgb, texture2D(uLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * smoothstep(4., 1.2, high); }
+  return sum * on;
+}
 `;
 
 /** The sun behind three shadow maps. Heights along the light are measured towards the sun. */
@@ -133,7 +157,12 @@ chunk.shadowmap_pars_fragment = SHADOWS;
 {
   const from = chunk.lights_fragment_begin, sun = from.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), after = from.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )'), rest = from.indexOf('#if defined( RE_IndirectDiffuse )');
   if (sun < 0 || after < sun || rest < after) throw new Error('three has changed its light code');
-  chunk.lights_fragment_begin = `${from.slice(0, sun)}
+  // Point lights are only for the gleam of the nearest lamps: what they throw on things is in the map of night lights already. In a room they do both.
+  chunk.lights_fragment_begin = `vec3 litSoFar = reflectedLight.directDiffuse;
+${from.slice(0, sun)}
+#if NUM_POINT_LIGHTS > 0 && !defined( INSIDE )
+  if (uLit[${LIT.lamps}].w > 0.) reflectedLight.directDiffuse = litSoFar;
+#endif
 vec3 litAt = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, litFlat = cross(dFdx(vViewPosition), dFdy(vViewPosition)); litFlat *= sign(dot(litFlat, vViewPosition)) / max(length(litFlat), 1e-12); litFlat = (vec4(litFlat, 0.) * viewMatrix).xyz;
 vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz; Around litAround = around_(litAt, litFlat);
 #ifdef INSIDE
@@ -159,6 +188,9 @@ vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz; Around litAround = a
 #endif
 #if defined( RE_IndirectDiffuse )
   vec3 irradiance = lightOn_(litAround, litTurn);
+  #ifndef INSIDE
+    irradiance += lamps_(litAt, litFlat, litTurn);
+  #endif
   #ifdef LEAF
     irradiance += lightOn_(litAround, -litTurn) * vec3(.85, .95, .5); // a leaf is thin: what falls on its other side comes through
   #endif
@@ -180,4 +212,4 @@ vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz; Around litAround = a
   #endif
 #endif`;
 }
-for (const k of ['standard', 'physical', 'lambert'] as const) Object.assign(THREE.ShaderLib[k].uniforms, { uLit: { value: all }, uOpen: read(kept.around.textures[0]), uBack: read(kept.around.textures[1]), uWay: read(kept.around.textures[2]), uLong: read(kept.long.texture), uOver: read(kept.over.texture) });
+for (const k of ['standard', 'physical', 'lambert'] as const) Object.assign(THREE.ShaderLib[k].uniforms, { uLit: { value: all }, uOpen: read(kept.around.textures[0]), uBack: read(kept.around.textures[1]), uWay: read(kept.around.textures[2]), uLong: read(kept.long.texture), uOver: read(kept.over.texture), uLamps: read(kept.lamps.texture) });

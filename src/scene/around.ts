@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import type { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RELIEF, type TileData } from '../shared/types';
 import { APART, kept, LEVELS, LIT, lit, POINTS } from './light';
+import { Lamps, lightsOf } from './lamps';
 import { draw, pass } from './shade';
 
 // Works out how light spreads between the houses. The workers say how high everything is (worker/relief.ts). From that the graphics card finds, for a grid of points around the rider
 // at four heights, how much of the sky can be seen and from which side, and how much light the ground and the walls all around throw back. It does so a little at a time, in the background.
 
-interface Block { x: number; z: number; size: number; cells: number; heights: THREE.DataTexture; relief: THREE.DataTexture }
+interface Block { x: number; z: number; size: number; cells: number; heights: THREE.DataTexture; relief: THREE.DataTexture; lights: Float32Array }
 const blocks = new Map<string, Block>();
 /** Not on the graphics card yet. One goes there with each picture. */
 let fresh: Block[] = [];
@@ -18,7 +19,7 @@ const plain = (data: Float32Array | Uint8Array, n: number, format: THREE.PixelFo
 export function stand(d: TileData) {
   if (!d.relief) return;
   vanish(d.key);
-  const b = { x: d.x, z: d.z, size: d.size, cells: d.cells, heights: plain(d.heights, d.cells + 1, THREE.RedFormat, THREE.FloatType), relief: plain(d.relief, RELIEF, THREE.RGBAFormat, THREE.UnsignedByteType) };
+  const b = { x: d.x, z: d.z, size: d.size, cells: d.cells, heights: plain(d.heights, d.cells + 1, THREE.RedFormat, THREE.FloatType), relief: plain(d.relief, RELIEF, THREE.RGBAFormat, THREE.UnsignedByteType), lights: lightsOf(d) };
   blocks.set(d.key, b); fresh.push(b);
   d.relief = undefined;
   town.version++;
@@ -44,7 +45,10 @@ export class Surroundings {
   private lay: FullScreenQuad; private start: FullScreenQuad; private stretch: FullScreenQuad; private keep: FullScreenQuad; private trace: FullScreenQuad; private hand: FullScreenQuad;
   /** Milliseconds of the main thread for one round, for the checks. */ took = 0;
 
+  private lamps: Lamps;
+
   constructor(private renderer: THREE.WebGLRenderer) {
+    this.lamps = new Lamps(renderer);
     for (const r of [...this.relief]) r.textures[1].type = THREE.UnsignedByteType;
     // One square of the map drawn into the picture of heights: ground, house and tree in metres, and the colour.
     this.lay = pass({ tHeights: { value: null }, tRelief: { value: null }, uBlock: { value: new THREE.Vector4() }, uFrame: { value: new THREE.Vector4() } }, /* glsl */ `
@@ -119,6 +123,7 @@ export class Surroundings {
   private lightNo = -1;
   /** One step of the work, if there is any. */
   update(x: number, z: number, ground: number, dt: number) {
+    if (lit.all[LIT.lamps * 4 + 3] > 0) this.lamps.move(x, z);
     const next = fresh.shift(), near = LIT.near * 4 + 3;
     if (next) { this.renderer.initTexture(next.heights); this.renderer.initTexture(next.relief); }
     if (!blocks.size) { if (this.known) { this.known = this.jobs.length = 0; lit.all[near] = lit.all[LIT.wide * 4 + 3] = 0; this.at.set(1e9, 0); } return; }
@@ -160,7 +165,8 @@ export class Surroundings {
       () => { const u = uniforms(this.trace); u.tHigh.value = this.relief[0].textures[0]; u.tHue.value = this.relief[0].textures[1]; u.tLong.value = this.rough[0].texture; u.uSun.value.copy(sun); u.uPower.value.copy(v(LIT.power)); u.uTop.value.copy(v(LIT.top)); u.uLow.value.copy(v(LIT.low)); u.uGlow.value = this.glow; },
     );
     for (let i = 0; i < SLICES; i++) this.jobs.push(() => { const h = (POINTS * 2) / SLICES; this.draft.scissorTest = true; this.draft.scissor.set(0, i * h, POINTS * 2, h); run(this.trace, this.draft); });
-    this.jobs.push(() => { store(0); run(this.hand, kept.around); lit.set(LIT.near, nx, nz, 1 / fine); lit.set(LIT.base, base, POINTS, APART); this.at.set(x, z); this.known++; });
+    // As the last thing before the change, so that lamps and grid belong to the same square.
+    this.jobs.push(() => { if (lit.all[LIT.lamps * 4 + 3] > 0) this.lamps.lay([...blocks.values()].map((b) => b.lights), nx, nz, fine, base, this.relief[0].textures[0]); store(0); run(this.hand, kept.around); lit.set(LIT.near, nx, nz, 1 / fine); lit.set(LIT.base, base, POINTS, APART); this.at.set(x, z); this.known++; });
   }
   /** How much brighter the sky is around the sun. */ glow = 1;
 }

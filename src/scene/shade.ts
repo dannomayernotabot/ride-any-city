@@ -6,6 +6,14 @@ const FILL = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positi
 export const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, more: THREE.ShaderMaterialParameters = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: FILL, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, ...more }));
 /** Fills a picture, or the part of it that its viewport names, and leaves the rest as it is. */
 export function draw(r: THREE.WebGLRenderer, q: FullScreenQuad, to: THREE.WebGLRenderTarget) { const was = r.autoClear; r.autoClear = false; r.setRenderTarget(to); q.render(r); r.autoClear = was; }
+/** Gets the shaders ready while the page goes on. What is drawn before that would stop everything for a good part of a second. */
+export function warm(r: THREE.WebGLRenderer, all: [FullScreenQuad, THREE.WebGLRenderTarget][]): Promise<unknown> {
+  const g = new THREE.PlaneGeometry(2, 2), eye = new THREE.Camera(), was = r.getRenderTarget();
+  // The shader depends on what it draws into.
+  const jobs = all.map(([q, to]) => { r.setRenderTarget(to); return r.compileAsync(new THREE.Mesh(g, q.material as THREE.Material), eye); });
+  r.setRenderTarget(was);
+  return Promise.all(jobs);
+}
 /** Things on this layer throw shadows only into the widest map. The camera has to see it too. */
 export const FARTHER = 1;
 

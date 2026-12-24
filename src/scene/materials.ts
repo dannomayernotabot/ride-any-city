@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cover } from './cover';
+import { DOME } from './heaven';
 import { mats } from './textures';
 
 // Every surface is a scanned material (scene/textures.ts) that a shader tints, wears down and varies from place to place.
@@ -17,6 +18,8 @@ export const world = {
   sunColour: { value: new THREE.Color() },
   top: { value: new THREE.Color() },
   low: { value: new THREE.Color() },
+  /** The picture of the sky with its clouds, for whatever mirrors it. */
+  sky: { value: null as THREE.Texture | null },
   /** 1 where pavements are laid with slabs and roofs with tiles, 0 for poured concrete and shingles. */
   old: { value: 0 },
   /** The colour of the setts on old squares. */
@@ -32,7 +35,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
 float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<4;i++){ s += a*vnoise(p); p = p*2.03+17.; a *= .5; } return s; }
 `;
 
-const SKIN = /* glsl */ `
+const SKIN = /* glsl */ `${DOME}
 uniform sampler2DArray uMatC, uMatN; uniform vec3 uMean[15]; uniform vec3 uSun, uSunColour, uTop, uLow; uniform float uOld, uFall;
 /** One material at a point: its colour as it is, its colour compared with its mean, its slope and its roughness. */
 struct Skin { vec3 raw; vec3 rel; vec2 n; float r; };
@@ -56,7 +59,7 @@ float grey(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 /** What a window mirrors: sky above, the other side of the street below. up: how high over the street it is. From the upper floors one looks over the roofs opposite at the haze of the horizon and, below that, at the sunlit city. */
 vec3 mirrored(vec3 r, float where, float up) {
   float high = r.y / (length(r.xz) + 1e-3), a = atan(r.x, r.z) * 5. + where, roof = .3 + .5 * h21(vec2(floor(a), 3.)) - max(up - 4., 0.) / 30., over = smoothstep(8., 45., up);
-  vec3 sky = mix(uLow, uTop, 1. - pow(1. - clamp(r.y, 0., 1.), 3.)); sky = mix(sky, uLow * 1.1 + uSunColour * .12, smoothstep(.45, .75, fbm(r.xz / (abs(r.y) + .25) * 1.6)) * .6);
+  vec3 sky = skyAt(r, .6);
   vec3 city = mix(vec3(.19, .18, .17), vec3(.08, .09, .085), vnoise(vec2(a * 3., high * 9.))) * (uLow * .7 + uSunColour * .5); sky = mix(sky, mix(uLow * .55, city, smoothstep(-.05, -.7, high)), smoothstep(.03, -.12, high));
   vec3 house = mix(vec3(.2, .13, .09), vec3(.27, .25, .21), h21(vec2(floor(a), 8.))) * (uLow + .15) * .7;
   vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5); house *= 1. - .38 * smoothstep(.3, .2, w.x) * smoothstep(.36, .26, w.y); house = mix(house, city, over);
@@ -66,15 +69,15 @@ vec3 mirrored(vec3 r, float where) { return mirrored(r, where, 40.); }
 /** What curved lacquer mirrors: the same street, but nothing in it has a sharp edge, and below the horizon lies the road. */
 vec3 street_(vec3 r) {
   float flat_ = length(r.xz) + 1e-3, high = r.y / flat_; vec2 d = r.xz / flat_;
-  float roof = .2 + .5 * vnoise(d * 2.1 + 9.) + .16 * vnoise(d * 6.7 + 3.), clouds = smoothstep(.42, .8, fbm(r.xz / (abs(r.y) + .3) * 1.3));
-  vec3 sky = mix(mix(uLow, uTop, 1. - pow(1. - clamp(r.y, 0., 1.), 3.)), uLow * 1.1 + uSunColour * .12, clouds * .55);
+  float roof = .2 + .5 * vnoise(d * 2.1 + 9.) + .16 * vnoise(d * 6.7 + 3.);
+  vec3 sky = skyAt(r, 1.5);
   vec3 front = mix(vec3(.17, .14, .11), vec3(.27, .25, .21), vnoise(d * 3.4 + 21.)) * (uLow + .15) * (.6 + .3 * vnoise(d * 11. + 5.)), road = vec3(.13, .13, .135) * (uLow + uSunColour * .25 + .1);
   vec3 all = mix(front, sky, smoothstep(roof - .16, roof + .2, high));
   return mix(road, all, smoothstep(-.12, .07, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
 }
 `;
 
-const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
+const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uSky: world.sky, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
 
 export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, string], fragment: [string, string, string], last = (s: string) => s, own: Record<string, THREE.IUniform> = {}) {
   m.onBeforeCompile = (s) => {

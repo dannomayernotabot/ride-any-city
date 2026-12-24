@@ -296,9 +296,16 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(), use: use.mesh(), green: green.mesh(), woods: blanket?.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
-    trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
+    trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
+}
+
+/** A light every six metres along the windows of each shop. */
+function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
+  const out: number[] = [];
+  for (const w of walls) if (w.board && w.street) for (let n = Math.max(1, Math.round(w.len / 6)), i = 0; i < n; i++) { const t = (i + 0.5) / n; out.push(w.ax + (w.bx - w.ax) * t + x0 + w.nx * 0.3, w.y + 1.9, w.az + (w.bz - w.az) * t + z0 + w.nz * 0.3, w.nx, w.nz); }
+  return out;
 }
 
 interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean }
