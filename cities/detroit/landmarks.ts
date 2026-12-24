@@ -71,11 +71,12 @@ function guardian() {
     const n = Math.max(2, Math.round(w / 3.3)), m = Math.max(2, Math.round(d / 3.3)), rows = Math.floor((y1 - y0 - 1) / 3.75);
     for (let i = 0; i <= n; i++) for (const s of [-1, 1]) p.push(dye(box(0.95, y1 - y0 + 0.8, 0.6, x - w / 2 + (i * w) / n, (y0 + y1) / 2 + 0.4, (s * d) / 2 + s * 0.22), light));
     for (let i = 0; i <= m; i++) for (const s of [-1, 1]) p.push(dye(box(0.6, y1 - y0 + 0.8, 0.95, x + (s * w) / 2 + s * 0.22, (y0 + y1) / 2 + 0.4, -d / 2 + (i * d) / m), light));
-    for (let j = 0; j < rows; j++) {
-      const y = y0 + 1 + j * 3.75 + 1.1;
-      for (let i = 0; i < n; i++) for (const s of [-1, 1]) glass.push(dye(box((w / n) * 0.56, 2.1, 0.2, x - w / 2 + ((i + 0.5) * w) / n, y, (s * d) / 2 + s * 0.06), 0x2d3439));
-      for (let i = 0; i < m; i++) for (const s of [-1, 1]) glass.push(dye(box(0.2, 2.1, (d / m) * 0.56, x + (s * w) / 2 + s * 0.06, y, -d / 2 + ((i + 0.5) * d) / m), 0x2d3439));
-    }
+    // Build one storey of windows and lift copies into place. Thousands of separate boxes stalled the ride.
+    const panes: Parts = [];
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) panes.push(dye(box((w / n) * 0.56, 2.1, 0.2, x - w / 2 + ((i + 0.5) * w) / n, 0, (s * d) / 2 + s * 0.06), 0x2d3439));
+    for (let i = 0; i < m; i++) for (const s of [-1, 1]) panes.push(dye(box(0.2, 2.1, (d / m) * 0.56, x + (s * w) / 2 + s * 0.06, 0, -d / 2 + ((i + 0.5) * d) / m), 0x2d3439));
+    const row = join(panes);
+    for (let j = 0; j < rows; j++) glass.push(row.clone().translate(0, y0 + 1 + j * 3.75 + 1.1, 0));
     // A crown of tiles.
     tile.forEach((c, i) => p.push(dye(box(w + 0.5, 0.42, d + 0.5, x, y1 - 2.6 + i * 0.62, 0), c)));
   };
