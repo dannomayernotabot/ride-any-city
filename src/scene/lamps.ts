@@ -16,9 +16,9 @@ export function lightsOf(d: TileData): Float32Array {
   const out: number[] = [], l = d.lamps, g = d.glows;
   for (let i = 0; i < l.length; i += 5) {
     const wall = l[i + 4] > 0, off = wall ? 0.95 : 2.1; // as in Props, where the lamp itself hangs
-    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 26 : 95, wall ? 15 : 27, 0, 0, 1, 0.62, 0.3);
+    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : 160, wall ? 15 : 27, 0, 0, 1, 0.62, 0.3);
   }
-  if (g) for (let i = 0; i < g.length; i += 5) { const cool = (Math.abs(g[i] * 7.3 + g[i + 2] * 3.1) % 1) > 0.6; out.push(g[i], g[i + 1], g[i + 2], 9, 13, g[i + 3], g[i + 4], ...(cool ? [0.8, 0.92, 1] : [1, 0.74, 0.45])); }
+  if (g) for (let i = 0; i < g.length; i += 5) { const cool = (Math.abs(g[i] * 7.3 + g[i + 2] * 3.1) % 1) > 0.6; out.push(g[i], g[i + 1], g[i + 2], 17, 14, g[i + 3], g[i + 4], ...(cool ? [0.8, 0.92, 1] : [1, 0.74, 0.45])); }
   return new Float32Array(out);
 }
 
@@ -48,7 +48,7 @@ export class Lamps {
   private moving = spots(/* glsl */ `
     varying vec2 vOn; flat varying vec3 vWay; uniform float uWay;
     void main(){
-      float far_ = vOn.y, a = (abs(vOn.x) - .55) / (.55 + far_ * .2), I = far_ < 0. ? 0. : 16. * exp(-a * a * 1.6) * smoothstep(.4, 3.5, far_) / (1. + far_ * far_ * .012) * smoothstep(38., 20., far_) * vWay.z;
+      float far_ = vOn.y, a = (abs(vOn.x) - .55) / (.55 + far_ * .2), I = far_ < 0. ? 0. : 60. * exp(-a * a * 1.6) * smoothstep(.4, 3.5, far_) / (1. + far_ * far_ * .012) * smoothstep(38., 20., far_) * vWay.z;
       gl_FragColor = uWay > .5 ? vec4(vWay.x, .42, vWay.y, 1.) * I : vec4(vec3(1., .95, .86) * I, 1.);
     }`, /* glsl */ `
     attribute vec4 aBeam; varying vec2 vOn; flat varying vec3 vWay; uniform vec4 uFrame;

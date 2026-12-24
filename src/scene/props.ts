@@ -9,6 +9,7 @@ import { Many } from './many';
 import { bark } from './materials';
 import { lamp, lantern, signal, signalLights } from './models';
 import { plotShapes, type Plant } from './garden';
+import { LIT, lit } from './light';
 import { FARTHER } from './shade';
 import { shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
@@ -40,7 +41,7 @@ export class Props {
   readonly group = new THREE.Group();
   private crowns: Trees[] = []; private middle: Many; private plots: { plant: Plant; near: Many; far?: Many }[]; private blossoms: Many; private walls: THREE.Color[];
   private cars: Fleet; private lamps: Many[]; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
-  private glow: THREE.PointLight[] = [];
+  private dark = false;
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
   private bins = new WeakMap<Float32Array, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
@@ -106,7 +107,6 @@ export class Props {
     for (const m of [...this.things, this.shrubs]) this.group.add(m.mesh);
     this.poles = [false, true].map((heavy) => new Many(pole(street, heavy), iron, 200, true));
     this.group.add(...this.lamps.map((m) => m.mesh), this.signals.mesh, this.lights.mesh, ...this.poles.map((m) => m.mesh), this.wires.mesh);
-    for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffc98a, 0, 34, 1.4); l.visible = false; this.glow.push(l); this.group.add(l); }
   }
 
   /** Whether traffic going this way has green. Must match the shader above. */
@@ -114,7 +114,7 @@ export class Props {
     const across = (Math.sin(yaw) * Math.cos(this.axis.value) - Math.cos(yaw) * Math.sin(this.axis.value)) ** 2 >= 0.5 ? 1 : 0;
     return (shared.time.value + (across * CYCLE) / 2) % CYCLE < GREEN;
   }
-  night(on: boolean) { for (const l of this.glow) l.visible = on; this.seen = -1; }
+  night(on: boolean) { this.dark = on; this.seen = -1; }
 
   private bin(t: TileData, name: Kind, width: number): Map<number, Float32Array> {
     const a = t[name], have = this.bins.get(a);
@@ -163,12 +163,12 @@ export class Props {
 
   /** The nearest lamps give light. One that is about to be replaced by a nearer one has faded by then, so nothing jumps. */
   private shine(p: THREE.Vector3) {
-    if (!this.glow[0].visible) return;
+    if (!this.dark) return;
     const l = this.lit;
     for (const c of l) c.d = Math.hypot(c.x - p.x, c.z - p.z);
     l.sort((a, b) => a.d - b.d);
-    const end = Math.min(l[this.glow.length]?.d ?? 80, 80);
-    this.glow.forEach((g, k) => { const c = l[k]; g.intensity = c ? c.power * Math.min(1, Math.max(0, (end - c.d) / (end * 0.3))) : 0; if (c) g.position.set(c.x, c.y, c.z); });
+    const end = Math.min(l[5]?.d ?? 80, 80);
+    for (let k = 0; k < 5; k++) { const c = l[k]; lit.set(LIT.gleam + k, c?.x ?? 0, c?.y ?? 0, c?.z ?? 0, c ? c.power * Math.min(1, Math.max(0, (end - c.d) / (end * 0.3))) : 0); }
   }
   update(p: THREE.Vector3, high: boolean) {
     this.shine(p);

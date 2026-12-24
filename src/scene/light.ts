@@ -8,7 +8,7 @@ import * as THREE from 'three';
 // or a glow. No sky reaches it, only sun through its doors.
 
 /** So many numbers in fours that all materials share. */
-const N = 18;
+const N = 22;
 const all = new Float32Array(N * 4);
 /** Names for them. at[k] is where each four begins. */
 export const LIT = {
@@ -24,6 +24,7 @@ export const LIT = {
   /** What the ground throws back where nothing is known. */ ground: 14,
   /** w: how much the lamps in the map of night lights count. */ lamps: 15,
   /** The square with moving headlights: its corner, one over its side, how much it counts. */ beams: 16,
+  /** The five nearest lamps, whose gleam lies on wet ground and varnish: where they are, how strong. */ gleam: 17,
 };
 export const lit = {
   all,
@@ -173,11 +174,19 @@ chunk.shadowmap_pars_fragment = SHADOWS;
 {
   const from = chunk.lights_fragment_begin, sun = from.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), after = from.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )'), rest = from.indexOf('#if defined( RE_IndirectDiffuse )');
   if (sun < 0 || after < sun || rest < after) throw new Error('three has changed its light code');
-  // Point lights are only for the gleam of the nearest lamps: what they throw on things is in the map of night lights already. In a room they do both.
-  chunk.lights_fragment_begin = `vec3 litSoFar = reflectedLight.directDiffuse;
-${from.slice(0, sun)}
-#if NUM_POINT_LIGHTS > 0 && !defined( INSIDE )
-  if (uLxAll[${LIT.lamps}].w > 0.) reflectedLight.directDiffuse = litSoFar;
+  // Of the nearest lamps only the gleam: what they throw on things is in the map of night lights already. They are no lights of three's, because all shaders would have to be made anew at nightfall.
+  chunk.lights_fragment_begin = `${from.slice(0, sun)}
+#if defined( RE_Direct ) && !defined( INSIDE )
+  if (uLxAll[${LIT.lamps}].w > 0.) {
+    vec3 litSoFar = reflectedLight.directDiffuse;
+    for (int i = 0; i < 5; i++) {
+      vec4 one = uLxAll[${LIT.gleam} + i]; if (one.w <= 0.) continue;
+      vec3 to = (viewMatrix * vec4(one.xyz, 1.)).xyz + vViewPosition; float away = length(to), edge = clamp(1. - pow(away / 34., 4.), 0., 1.); if (edge <= 0.) continue;
+      directLight.direction = to / away; directLight.color = vec3(1., .584, .254) * one.w * edge * edge * pow(away, -1.4); directLight.visible = true;
+      RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+    }
+    reflectedLight.directDiffuse = litSoFar;
+  }
 #endif
 vec3 litAt = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, litFlat = cross(dFdx(vViewPosition), dFdy(vViewPosition)); litFlat *= sign(dot(litFlat, vViewPosition)) / max(length(litFlat), 1e-12); litFlat = (vec4(litFlat, 0.) * viewMatrix).xyz;
 vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz; LxAround litAround = lxAround(litAt, litFlat);
