@@ -82,16 +82,17 @@ export class Walkers {
     const r = f.on!.road, s = Math.sin(me.yaw), c = -Math.cos(me.yaw); let near = Infinity, far = -Infinity, low = Infinity, high = -Infinity;
     // The bike as it lies in their way: how far ahead it begins and ends, and from where to where it reaches across.
     for (const k of [-0.7, 0.8]) { const x = me.x + s * k - f.x, z = me.z + c * k - f.z, a = (x * dx + z * dz) * f.dir, b = z * dx - x * dz; near = Math.min(near, a); far = Math.max(far, a); low = Math.min(low, b); high = Math.max(high, b); }
-    const room = 0.74, ahead = near - room, lies = low - room < 0 && high + room > 0;
-    if (far < -0.35 || ahead > 3.4 || !lies) { if (far < -0.35 || ahead > 3.4) f.side = 0; f.stuck = 0; return 1; }
+    const room = 0.74, ahead = near - room, lies = low - room < 0 && high + room > 0, sees = 2.6 + f.want * 0.7;
+    if (far < -0.35 || ahead > sees || !lies) { if (far < -0.35 || ahead > sees) f.side = 0; f.stuck = 0; return 1; }
     const [w, e] = band(r), side = sideOf(r, f.off), fits = (by: number) => { const to = side * (f.off + by), q = this.streets.at(f.on!, clamp(f.s + f.dir * Math.max(0, near), 0, f.on!.len), f.off + by); return to > w - 0.25 && to < Math.max(w, e) + 0.3 && this.streets.paved(r, q.x, q.z); };
     const ways = [low - room, high + room], [a, b] = ways.map(fits);
     if (!f.side || !(f.side < 0 ? a : b)) f.side = a && (!b || -ways[0] < ways[1]) ? -1 : b ? 1 : 0;
-    // Nowhere to go: they stop in front of the bike, and after a while they turn back.
-    if (!f.side) { if (ahead > 0.25) return 1; if ((f.stuck += dt) > 2.5 + f.seed * 3) { f.stuck = 0; f.dir *= -1; } return 0; }
+    // So fast that they can still stop in front of it. Nowhere to go: they do stop, and after a while they turn back.
+    const brake = Math.min(1, Math.sqrt(5 * Math.max(0, ahead - 0.12)) / f.want);
+    if (!f.side) { if (ahead < 0.35 && (f.stuck += dt) > 2.5 + f.seed * 3) { f.stuck = 0; f.dir *= -1; } return brake; }
     f.aside = ways[f.side < 0 ? 0 : 1]; f.stuck = 0;
     // Close by they first step to the side and only then go on.
-    return clamp((ahead - 0.1) / Math.max(0.3, Math.abs(f.aside) * 0.8), 0, 1);
+    return Math.min(brake, clamp((ahead - 0.1) / Math.max(0.25, Math.abs(f.aside) * f.want * 0.85), 0, 1));
   }
   /** Goes along with somebody, side by side. */
   private join(m: Walker, o: Walker) {
@@ -182,7 +183,7 @@ export class Walkers {
         else if (!look) look = 0.5 * Math.sin(this.time * 0.21 + f.seed * 40) * (doing === 'read' ? 0.1 : 1);
         if (steps) doing = 'walk';
       } else {
-        const slow = !riding && away < 5.5 && Math.abs(f.y - me.y) < 1.3;
+        const slow = !riding && away < 6.5 && Math.abs(f.y - me.y) < 1.3;
         if ((this.tick + i) % 8 === 0) this.kerb(f);
         // People see you coming and make room.
         if (away < 5.5 && coming && Math.abs(f.aside) < 0.05) { const r = f.on.road, [w, e] = band(r), h = streets.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -mz + h.dx * mx) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = sideOf(r, f.off); f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
