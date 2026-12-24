@@ -3,8 +3,8 @@ import * as THREE from 'three';
 // How light falls on everything. Three's own light code is replaced in one place, so houses, streets, trees, cars, people, landmarks and the rider all get:
 // the sun with shadows from three maps (scene/shade.ts) and, beyond those, from a map of heights; the light of the part of the sky that can be seen from there;
 // and the light that sunny ground and walls around throw back (both from scene/around.ts).
-// Two marks for materials, set in material.defines. LEAF: the sun shines through it; its shader needs a varying vShade. INSIDE: a room with light of its own, from a light map, lamps
-// or a glow. No sky reaches it, only sun through its doors.
+// Three marks for materials, set in material.defines. LEAF: the sun shines through it; its shader needs a varying vShade. INSIDE: a room with light of its own, from a light map, lamps
+// or a glow. No sky reaches it, only sun through its doors. SHEET: flat, but it stands for something solid, like far mountains; light goes by its drawn normal alone.
 
 /** So many numbers in fours that all materials share. */
 const N = 18;
@@ -135,7 +135,11 @@ chunk.shadowmap_pars_fragment = SHADOWS;
   if (sun < 0 || after < sun || rest < after) throw new Error('three has changed its light code');
   chunk.lights_fragment_begin = `${from.slice(0, sun)}
 vec3 litAt = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, litFlat = cross(dFdx(vViewPosition), dFdy(vViewPosition)); litFlat *= sign(dot(litFlat, vViewPosition)) / max(length(litFlat), 1e-12); litFlat = (vec4(litFlat, 0.) * viewMatrix).xyz;
-vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz; Around litAround = around_(litAt, litFlat);
+vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz;
+#ifdef SHEET
+  litFlat = litTurn;
+#endif
+ Around litAround = around_(litAt, litFlat);
 #ifdef INSIDE
   litAround = Around(vec4(0.), vec3(0.), vec3(0.));
 #endif

@@ -170,6 +170,8 @@ export function waterMaterial() {
       vec3 under = totalDiffuse, white = totalDiffuse / max(diffuseColor.rgb, vec3(1e-3)), l = vec3(0., 1., 0.), sun = vec3(0.);
       #if NUM_DIR_LIGHTS > 0
         l = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix); sun = directionalLights[0].color;
+        // No glitter in the shade of a house: how much of the sun reached the water says so.
+        sun *= clamp(reflectedLight.directDiffuse.g * PI / max(diffuseColor.g * sun.g * max(l.y, .03), 1e-5), 0., 1.);
       #endif
       if (uWet > .4 && away_ < 40.) { // rings where drops fall
         for (int k = 0; k < 2; k++) { vec2 p = vAt.xz * (1.7 + float(k) * 1.1) + float(k) * 7.3, i = floor(p); float o = h21(i + float(k)), t = fract(uTime * .9 + o * 9.); vec2 d = fract(p) - .5 - (vec2(h21(i + 3.), h21(i + 5.)) - .5) * .5; float e = length(d) - t * .42;

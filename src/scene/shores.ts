@@ -33,6 +33,7 @@ export function shores(d: HorizonData, paint: THREE.Texture, hole: { value: THRE
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('along', new THREE.Float32BufferAttribute(along, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx);
   const m = new THREE.MeshLambertMaterial({ map: paint, side: THREE.DoubleSide });
+  m.defines = { SHEET: '' };
   m.onBeforeCompile = (q) => {
     Object.assign(q.uniforms, { uHole: hole, uNight: world.night });
     q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 along; varying vec3 vAlong; varying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlong = along; vAt = position.xz;');

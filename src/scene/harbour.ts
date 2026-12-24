@@ -193,17 +193,18 @@ export class Shipping {
     plan.anchored.forEach(([lat, lon, kind], i) => { const [x, z] = at(lat, lon); this.fixed.push({ kind, x, z, yaw: WIND + (hash(i, 5) - 0.5) * 0.4 }); });
     for (const [lat, lon, bearing, long, count, gap, size] of plan.marinas) this.waiting.push(() => {
       const [x0, z0] = at(lat, lon), a = (bearing * Math.PI) / 180, dx = Math.sin(a), dz = -Math.cos(a);
-      if (!this.known(x0, z0) || !this.known(x0 + dx * long - dz * gap * count, z0 + dz * long + dx * gap * count)) return false;
+      // Only once the houses there are known as well: some stand on piers.
+      if (![[x0, z0], [x0 + dx * long - dz * gap * count, z0 + dz * long + dx * gap * count]].every(([x, z]) => w.tile(x, z)?.data.lod === 0)) return false;
       for (let k = 0; k < count; k++) {
         const x = x0 - dz * gap * k, z = z0 + dx * gap * k;
         let from = NaN, to = 0;
         for (let s = 4; s < long; s += 4.4) {
-          if (!w.wet(x + dx * s, z + dz * s)) continue;
+          if (!w.wet(x + dx * s, z + dz * s) || w.reach(x + dx * (s - 4), z + dz * (s - 4), x + dx * s, z + dz * s, 1.5) < 1) { if (from === from) break; continue; }
           if (from !== from) from = s;
           to = s;
           for (const side of [-1, 1]) {
             const r = hash(k, Math.round(s), side + 2), L = size * (0.8 + 0.45 * r), bx = x + dx * s - dz * side * (L / 2 + 2), bz = z + dz * s + dx * side * (L / 2 + 2);
-            if (r > 0.86 || ![0, 1].every((q) => w.wet(bx - dz * side * L * q * 0.6, bz + dx * side * L * q * 0.6))) continue;
+            if (r > 0.86 || w.reach(x + dx * s, z + dz * s, bx - dz * side * L * 0.6, bz + dx * side * L * 0.6, 1.5) < 1 || ![0, 1].every((q) => w.wet(bx - dz * side * L * q * 0.6, bz + dx * side * L * q * 0.6))) continue;
             this.boats.push({ x: bx, z: bz, yaw: a + (side * Math.PI) / 2 + (hash(k, s, 7) > 0.3 ? 0 : Math.PI), far: false, tint: hash(k, s, side + 11) < 0.62 ? L / 10 : -L / 11 });
           }
         }
@@ -236,7 +237,12 @@ export class Shipping {
   update(dt: number, me: { x: number; y: number; z: number; yaw: number }) {
     this.time += dt;
     const t = this.time, m = this.many, c = new THREE.Color();
-    if (this.waiting.length && (this.seen += dt) > 0.7) { this.seen = 0; this.waiting = this.waiting.filter((f) => !f()); this.near = 0; }
+    if (this.waiting.length && (this.seen += dt) > 0.15) {
+      // One in each go, so that no frame takes long.
+      this.seen = 0;
+      const done = this.waiting.findIndex((f) => f());
+      if (done >= 0) { this.waiting.splice(done, 1); this.near = 0; }
+    }
     const swell = (x: number, z: number, k: number) => Math.sin(t * 0.9 + x * 0.05 + z * 0.031) * k;
     // What lies still is sorted anew only now and then, by how far away it is.
     if ((this.near -= dt) < 0) {
