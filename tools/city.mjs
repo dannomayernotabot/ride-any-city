@@ -79,11 +79,16 @@ function inspect(slug, final) {
 }
 
 // Runs in Chrome. Check both the pin and the landing: dry() and start_at() can silently move you.
-function standing({ point, at: [px, pz] }) {
+function standing({ point, start, at: [px, pz] }) {
   const { rider: r, camera, city } = window.ride, { world: w, marks } = city();
   const errors = [], warnings = [], d = Math.hypot(px - r.x, pz - r.z);
-  if (d > (point.exact ? 6 : 150)) errors.push(`landed ${Math.round(d)} m away, move the pin onto an open street`);
-  if (w.wet(px, pz) || (w.wet(r.x, r.z) && !r.deck)) errors.push('in water, move inland');
+  // The pin can be a pier or an island. Report a move even when the game found a dry way there.
+  if (d > (point.exact ? 6 : 150)) {
+    const tooFar = start || d > (point.exact ? 170 : 250);
+    (tooFar ? errors : warnings).push(`landed ${Math.round(d)} m away, check the pin`);
+  }
+  if (w.wet(r.x, r.z) && !r.deck) errors.push('rider in water, move inland');
+  else if (w.wet(px, pz)) (start ? errors : warnings).push('pin in water, the game moved the rider onto land');
   if (w.tile(r.x, r.z)?.data.lod !== 0 || !w.start_at(r.x, r.z)) errors.push('no nearby street');
   // Finish the same roof grid a flyer uses. The rough skyline alone spills onto sidewalks.
   const tile = w.tile(r.x, r.z);
@@ -202,7 +207,7 @@ const table = [];
 function row(what, result, ok = true) {
   table.push(`| ${what} | ${ok ? 'Pass' : 'FAIL'} · ${result} |`);
   if (command === 'look') console.log(`${what} — ${result}`);
-  if (!ok && (command !== 'look' || what === 'Stopped')) process.exitCode = 1;
+  if (!ok) process.exitCode = 1;
 }
 
 async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
@@ -242,20 +247,20 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
     }
     if (!i) {
       const ms = await page.evaluate(() => performance.getEntriesByName('city: ready')[0].startTime);
-      row('Cold start (<5 s)', `${(ms / 1000).toFixed(2)} s`, ms < 5000);
+      row('Cold start (<5 s)', `${(ms / 1000).toFixed(2)} s`, looking || ms < 5000);
       if (option === 'night') await page.evaluate(() => window.ride.setLight(3));
     }
     const origin = await page.evaluate(() => window.ride.city().world.origin);
     const at = toLocal(origin, point.lat, point.lon);
-    const result = await page.evaluate(standing, { point, at });
+    const result = await page.evaluate(standing, { point, at, start: !i });
     for (const name of result.loaded) loaded.add(name);
-    for (const error of result.errors) console.error('  Fix — ' + error);
-    for (const warning of result.warnings) console.warn('  Look — ' + warning);
+    for (const error of result.errors) console.error(`  Fix ${point.name} — ${error}`);
+    for (const warning of result.warnings) console.warn(`  Look at ${point.name} — ${warning}`);
     if (result.errors.length) failed++;
     if (result.warnings.length) warnings++;
     if (looking) rows.push({ title, problem: result.errors.length + result.warnings.length, images: await photograph(page, dir, i) });
   }
-  row('Start and sights', `${points.length - failed}/${points.length} reached, ${warnings} views to review`, !failed);
+  row('Start and sights', `${points.length - failed}/${points.length} reached, ${warnings} view${warnings === 1 ? '' : 's'} to review`, !failed);
   if (looking && rows.length) await sheet(page, dir, rows);
   if (issues.length) throw new Error(issues[0]);
   if (chunk && !looking) {
@@ -265,10 +270,10 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
       draws += m.draws; triangles += m.triangles; slowest = Math.max(slowest, m.ms);
       const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.draws || !m.triangles ? 'empty model'
         : m.draws > 24 || m.triangles > 60000 || m.ms > 16 ? 'over budget' : '';
-      console.log(`${m.name} — ${m.triangles} triangles, ${m.draws} draws, ${m.ms.toFixed(1)} ms ${problem}`);
+      console.log(`${m.name} — ${m.triangles} triangles, ${m.draws} draw${m.draws === 1 ? '' : 's'}, ${m.ms.toFixed(1)} ms ${problem}`);
       if (problem) bad = true;
     }
-    row('Landmarks', `${results.length} models, ${triangles} triangles, ${draws} draws, slowest build ${slowest.toFixed(1)} ms`, !bad && triangles <= 300000 && draws <= 100);
+    row('Landmarks', `${results.length} model${results.length === 1 ? '' : 's'}, ${triangles} triangles, ${draws} draws, slowest build ${slowest.toFixed(1)} ms`, !bad && triangles <= 300000 && draws <= 100);
   } else if (!chunk) row('Landmarks', 'No custom models');
 }
 

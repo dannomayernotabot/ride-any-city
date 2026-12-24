@@ -87,14 +87,14 @@ Open `city-pictures/portland-oregon/day/sheet.jpg` and the full-size pictures be
 2. Compare each view with an open reference. Fix scale, silhouettes, orientation, blocked views and duplicate buildings. Ride around the back.
 3. Look again by day and night. Check the first few metres on the bike and what a local would miss. Record changes and remaining gaps.
 
-Amber headings need a closer look. An empty horizon may be intentional. A clean report cannot tell you whether the right building is in the picture.
+Amber headings need a closer look. If the game moved you off a wet pin, find the dry spot on the map and use it directly. The check fails for a start in water or a wet landing. A sight with a dry landing nearby gets a warning. An empty horizon may be intentional. A clean report cannot tell you whether the right building is in the picture.
 
 ## Checklist before publishing
 
 - [ ] The start, sights, models and three rounds above are complete. Explain any gaps.
 - [ ] Use only open data and free licences. For every source give the author, URL, licence and use under `## Sources` in NOTES.md. Verify the served credits. Never use Google Maps, Street View or Earth. No logos, copied models or pictures of real people.
 - [ ] No keys, trackers, network services or new packages. Keep only your city files in the diff. Limits are 8 KiB for city.ts, 128 KiB for landmarks.ts and 16 KiB for NOTES.md.
-- [ ] Run `npm run city -- check portland-oregon`. Fix failures and repeat. It checks files, common forbidden code, types, tests, a production build, landings and model costs. It measures the first ride in a fresh Chrome profile with the opening flight skipped. Stay below **5 seconds**. Check the connection if map tiles fail. Review the diff for things the scan cannot judge, especially licences.
+- [ ] Run `npm run city -- check portland-oregon`. Fix failures and repeat. It checks files, common forbidden code, types, tests, a production build, landings and model costs. It measures the first ride in a fresh Chrome profile with the opening flight skipped. Stay below **5 seconds**. If maps time out, check the connection and retry on an idle machine. Review the diff for things the scan cannot judge, especially licences.
 - [ ] Save the printed Markdown table and final picture sheet for the [pull request template](../.github/pull_request_template.md).
 
 ## Hand it in
