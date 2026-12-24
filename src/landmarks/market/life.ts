@@ -180,7 +180,7 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound, 
     const flight=(t-thrown)/0.94;
     flying.visible=near && flight>=0 && flight<1;
     if (flying.visible) {
-      flying.position.set(0.49-4.88*flight,1.49+0.49*flight+3.47*flight*(1-flight),4.04+1.45*flight);
+      flying.position.set(0.49-4.88*flight,1.49+0.49*flight+2.04*flight*(1-flight),4.04+1.45*flight);
       flying.rotation.set(0,1.89,Math.atan2(2*flight-1,1.24));
     }
     const lift=(u:number)=>smooth(-0.4,0,u)*(1-smooth(0.1,0.46,u));
