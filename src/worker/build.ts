@@ -53,7 +53,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   const neighbours = Promise.all(around);
   const bridgesReady = lod < 2 ? neighbours.then((area) => planBridges(tx, ty, k, site.tiles, site.elev, area, () => { missing |= 8; })) : null;
-  const [tile, area, plan] = await Promise.all([center, neighbours, bridgesReady, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2)]);
+  const [tile, area, plan, heights] = await Promise.all([center, neighbours, bridgesReady, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2)]);
+  if (!heights) missing |= 8192;
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   // Ground kept free for landmarks.
   const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);

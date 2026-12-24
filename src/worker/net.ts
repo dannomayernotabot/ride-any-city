@@ -75,7 +75,8 @@ export class Net {
     finally { this.active--; line.active--; this.pending.delete(key); this.next(); }
   }
   connect(port: MessagePort) {
-    port.onmessage = ({ data: w }: MessageEvent<Wanted & { id: number }>) => {
+    port.onmessage = ({ data: w }: MessageEvent<Wanted & { id: number; forget?: string }>) => {
+      if (w.forget) return forget(w.forget);
       this.get(w).then((a) => port.postMessage({ id: w.id, ...a }), (e) => port.postMessage({ id: w.id, error: String(e) }));
     };
   }

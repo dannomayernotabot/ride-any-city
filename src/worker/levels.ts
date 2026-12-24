@@ -68,7 +68,8 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   // Always in the same order, so that every tile works out exactly the same heights.
   ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
   const ground = here.flatMap((s) => s.t.ground), stands = here.flatMap((s) => s.t.stands), tell = 520 / unit;
-  await optional(Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size)))]));
+  const heights = await optional(Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size)))]));
+  if (heights?.includes(false)) missing();
   const raw = (x: number, y: number) => elev.at(x / size, y / size, 1.6), open = (x: number, y: number) => touching(x, y).some((o) => !seen.has(o));
 
   // Everything with wheels first.

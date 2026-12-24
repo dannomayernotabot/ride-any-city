@@ -26,6 +26,9 @@ export function through(p: MessagePort) {
   };
 }
 
+/** A response that arrived intact enough to cache but could not be read. */
+export function unreadable(url: string) { port?.postMessage({ forget: url }); }
+
 export const pull: Pull = (w) => {
   if (!port) return fetched(w);
   const id = ++count, p = port;

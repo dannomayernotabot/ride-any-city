@@ -2,7 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { clamp, mix, smooth } from '../shared/geo';
 import { decodePng, decodeWebp } from './png';
-import { middle, pull } from './pull';
+import { middle, pull, unreadable } from './pull';
 import { areaOf, polygons } from './rings';
 
 export const PLANET = 'https://tiles.openfreemap.org/planet';
@@ -52,6 +52,7 @@ const BARE = new Set('us ca mx gb at no nz au'.split(' '));
 /** Heights in metres = red * 256 + green + blue / 256 - 32768, on a grid of 256 points a tile. */
 export class Elevation {
   private kept = new Map<string, Float32Array | null>();
+  private gaps = new Set<string>();
   private coming = new Map<string, Promise<void>>();
   /** Tiles with roofs in them, and pieces of 64 by 64 points from which the roofs have been taken out. */
   private rough = new Set<string>(); private clean = new Map<string, Float32Array>();
@@ -77,15 +78,18 @@ export class Elevation {
 
   /** Loads what a box needs, in Mercator units (0..1). pad: so many points around it as well. alone: do without the houses of the neighbours, which nobody has asked for yet. */
   async need(x0: number, y0: number, x1: number, y1: number, pad = 22, alone = false) {
+    let complete = true;
     const n = 2 ** this.z, all = async (pad: number) => {
       const keys: string[] = [], jobs: Promise<void>[] = [];
       for (let y = Math.floor(y0 * n - pad); y <= Math.floor(y1 * n + pad); y++) for (let x = Math.floor(x0 * n - pad); x <= Math.floor(x1 * n + pad); x++) { keys.push(`${x}/${y}`); jobs.push(this.load(x, y)); }
-      await Promise.all(jobs);
+      if ((await Promise.allSettled(jobs)).some((r) => r.status === 'rejected')) complete = false;
       return keys;
     };
     const have = await all(pad / 256);
-    if (have.some((k) => this.rough.has(k))) await this.around(x0, y0, x1, y1, alone);
+    if (have.some((k) => this.rough.has(k)) && !await this.around(x0, y0, x1, y1, alone)) complete = false;
     await this.bottom;
+    if (!complete && !have.some((k) => this.kept.get(k))) throw new Error('No heights available yet');
+    return complete;
   }
   /** Loads what it takes to clean a box: the roofs are taken out piece by piece, and each piece has to know the ground and the houses a little beyond its edge. */
   private async around(x0: number, y0: number, x1: number, y1: number, alone: boolean) {
@@ -94,7 +98,7 @@ export class Elevation {
     for (let y = first(y0, this.pad, 256); y <= last(y1, this.pad, 256); y++) for (let x = first(x0, this.pad, 256); x <= last(x1, this.pad, 256); x++) jobs.push(this.load(x, y));
     if (this.map && alone) jobs.push(this.learn(Math.floor((x0 + x1) * P / 4), Math.floor((y0 + y1) * P / 4)));
     else if (this.map) for (let y = first(y0, NEAR, SIDE); y <= last(y1, NEAR, SIDE); y++) for (let x = first(x0, NEAR, SIDE); x <= last(x1, NEAR, SIDE); x++) jobs.push(this.learn(x, y));
-    await Promise.all(jobs);
+    return (await Promise.allSettled(jobs)).every((r) => r.status === 'fulfilled');
   }
   private async learn(x: number, y: number): Promise<void> {
     const key = `${x}/${y}`;
@@ -132,8 +136,10 @@ export class Elevation {
       let out: Float32Array | null = null;
       if (this.laser && y >= 0 && y < n) out = await this.fine(wrap(x, n), y).catch((e) => { this.laser = false; console.info('Going on without laser heights.', e instanceof Error ? e.message : e); return null; });
       if (!out && y >= 0 && y < n) {
-        const png = await get(`${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, middle(this.z, wrap(x, n), y), 1800).then((b) => b && decodePng(b)).catch(() => null);
-        if (png?.w === 256 && png.h === 256) {
+        const url = `${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, b = await get(url, middle(this.z, wrap(x, n), y), 1800);
+        if (b) {
+          const png = await decodePng(b).catch((e) => { unreadable(url); throw e; });
+          if (png.w !== 256 || png.h !== 256) { unreadable(url); throw new Error('Wrong height image size'); }
           await this.bottom;
           const { ch, px } = png;
           out = new Float32Array(65536);
@@ -143,10 +149,12 @@ export class Elevation {
         }
       }
       if (out && this.map && bumps(out, 256, this.step) > 0.66) this.rough.add(key);
+      // The clean pieces on either side were made without these readings.
+      if (this.gaps.delete(key)) this.clean.clear();
       this.kept.set(key, out);
       // A long ride must not fill the memory. What a tile needs right now was asked for last, so it stays.
       if (this.kept.size > 150) this.kept.delete(this.kept.keys().next().value!);
-    })().finally(() => this.coming.delete(key));
+    })().catch((e) => { this.gaps.add(key); throw e; }).finally(() => this.coming.delete(key));
     this.coming.set(key, p);
     return p;
   }
@@ -159,6 +167,17 @@ export class Elevation {
 
   px(ix: number, iy: number): number {
     const key = `${ix >> 8}/${iy >> 8}`, t = this.kept.get(key);
+    if (!t && this.gaps.has(key)) {
+      // Extend the edges of the neighbouring sheets, giving the closest edge the most weight.
+      const x = ix & ~255, y = iy & ~255;
+      let sum = 0, weight = 0;
+      for (const a of [ix, x - 1, x + 256]) for (const b of [iy, y - 1, y + 256]) {
+        if (!this.kept.get(`${a >> 8}/${b >> 8}`)) continue;
+        const w = 1 / ((a - ix) ** 2 + (b - iy) ** 2);
+        sum += this.px(a, b) * w; weight += w;
+      }
+      if (weight) return sum / weight;
+    }
     if (!t) return Math.max(0, this.floor);
     if (!this.rough.has(key)) return t[(iy & 255) * 256 + (ix & 255)];
     const id = `${ix >> 6}/${iy >> 6}`;

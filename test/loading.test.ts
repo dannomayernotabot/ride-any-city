@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Crew } from '../src/crew';
 import { Net } from '../src/worker/net';
-import { PLANET, template } from '../src/worker/sources';
+import * as png from '../src/worker/png';
+import { Elevation, PLANET, template } from '../src/worker/sources';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -50,6 +51,22 @@ it('discards bad catalogs and isolates malformed URLs from subsequent map reques
   await catalog();
   expect(fetch).toHaveBeenCalledTimes(3);
   net.close();
+});
+
+it('borrows heights across a missing edge until a retry supplies the real readings', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(new Response('left')).mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(new Response('right'));
+  vi.stubGlobal('fetch', fetch);
+  const decode = vi.spyOn(png, 'decodePng').mockImplementation(async () => ({ w: 256, h: 256, ch: 3, px: new Uint8Array(256 * 256 * 3).fill(129) }));
+  const e = new Elevation(1, 0), need = () => e.need(0.49, 0.25, 0.51, 0.25);
+  try {
+    expect(await need()).toBe(false);
+    expect(e.px(256, 128)).toBe(e.px(255, 128));
+    expect(e.px(256, 128)).toBeGreaterThan(0);
+    decode.mockResolvedValue({ w: 256, h: 256, ch: 3, px: new Uint8Array(256 * 256 * 3).fill(130) });
+    expect(await need()).toBe(true);
+    expect(e.px(256, 128)).toBeGreaterThan(e.px(255, 128));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  } finally { decode.mockRestore(); }
 });
 
 it('bounds slow photos, shares a request and aborts the old city without blocking streets', async () => {
