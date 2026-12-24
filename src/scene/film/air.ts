@@ -117,7 +117,8 @@ vec3 cover(vec3 c, vec3 v, float d, vec2 uv) {
   vec2 size = vec2(textureSize(tShafts, 0)), p = uv * size - .5, f = fract(p); ivec2 i = ivec2(floor(p)), top = ivec2(size) - 1;
   for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec2 s = texelFetch(tShafts, clamp(i + o, ivec2(0), top), 0).xy, g = mix(1. - f, f, vec2(o)); float w = (g.x * g.y + .01) / (.02 + abs(min(s.y, 1500.) / min(t, 1500.) - 1.)); near_ += s.x * w; all += w; }
   near_ /= all;
-  float far_ = d >= 1. ? 7000. : t, tau = haze(far_, dir.y), edge = haze(min(t, uReach), dir.y);
+  // The picture of the sky has its own air in it already. Only at the horizon does it get as much as the land that ends there.
+  float far_ = d >= 1. ? mix(7000., 900., smoothstep(.0, .14, dir.y)) : t, tau = haze(far_, dir.y), edge = haze(min(t, uReach), dir.y);
   // Blue light is scattered more than red: what is far away turns blue, and what shines through the haze turns warm.
   vec3 through = exp(-tau * vec3(.86, 1., 1.2));
   // The sun makes the air glow, most of all close around itself.

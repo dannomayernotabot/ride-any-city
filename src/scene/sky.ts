@@ -50,7 +50,11 @@ export class Sky {
           vec3 d = normalize(vDir); float s = max(dot(d, uSun), 0.); vec2 at = lxDomeAt(d); vec4 sky = mix(textureLod(tNow, at, 0.), textureLod(tNext, at, 0.), uMix); vec3 c = sky.rgb; float veil = sky.a;
           // The sun itself is far too bright for any film, and the air around it shines. Clouds dim it. a: how far away from its middle, in degrees.
           if (uDisc > 0. && s > .9) { float a = degrees(acos(min(s, 1.))); c += uSunColour * uDisc * veil * (smoothstep(.42, .34, a) + .04 / (a * a + .5) * smoothstep(30., 5., a)); }
-          if (uNight > .8 && d.y > .02) { vec2 g = floor(d.xz / (d.y + .3) * 260.); c += step(.9975, h21(g)) * vec3(.7,.8,1.) * h21(g + 3.) * smoothstep(.02,.3,d.y) * veil; }
+          // Stars are points, as small as the picture can show. Over a lit city there are few, most of them faint, and in the evening only the brightest are out.
+          if (uNight > .8 && d.y > .02) {
+            vec2 q = d.xz / (d.y + .35) * 60., g = floor(q), o = vec2(h21(g + 5.), h21(g + 11.)) * .7 + .15, w = max(fwidth(q), vec2(1e-4)), e = (fract(q) - o) / w; float big = pow(h21(g + 3.), 5.) * .6 + .02;
+            c += step(.93, h21(g)) * exp(-dot(e, e) * 5.) * max(big - .3 * (1. - smoothstep(.8, 1., uNight)), 0.) * mix(vec3(1., .84, .66), vec3(.7, .84, 1.), h21(g + 7.)) * smoothstep(.02, .35, d.y) * veil;
+          }
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
