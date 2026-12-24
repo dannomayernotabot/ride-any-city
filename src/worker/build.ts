@@ -1,4 +1,4 @@
-import { localOf, type Local } from '../shared/locals';
+import { localOf, type Local, waresOf } from '../shared/locals';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
@@ -140,7 +140,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) {
       const x = (p.x * size) / s, z = (p.y * size) / s, name = String(q.name);
       locals.push({ name, x: x + x0, z: z + z0, ...what });
-      if (what.shop || ['Stage', 'Library', 'Museum', 'Landmark'].includes(what.kind)) pois.push({ x, z, name, kind: what.kind || cls, shop: what.shop });
+      if (what.shop || ['Stage', 'Library', 'Museum', 'Landmark'].includes(what.kind)) pois.push({ x, z, name, kind: what.kind || cls, shop: what.shop, wares: waresOf(cls, sub, name) });
     }
   });
   // The open ground: what is paved, and what is lawn.
@@ -156,7 +156,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
 
   const wall = new Surf(true);
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
-  const names = new Names(streets), shops = near ? hangSigns(pois, walls, lines, x0, z0, trim) : [];
+  const names = new Names(streets), shops = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim) : [];
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed, photo); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
 
@@ -343,9 +343,16 @@ export function tradesIn(houses: House[], pois: { x: number; z: number; shop: bo
   return out;
 }
 
-interface Poi { x: number; z: number; name: string; kind: string; shop: boolean }
+interface Poi { x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
+/** Tells the window under a sign what is sold there. A wall keeps the kinds of its first six shops as digits to the base of five in one of its measures. */
+export function furnishShop(w: Wall, wall: Surf, at: number, wares: number) {
+  const unit = Math.floor(((at / w.len) * w.bays) / 3), a = wall.info!.a;
+  if (!wares || unit > 5 || w.known.has(unit) || a[w.at + 2] < 1) return;
+  w.known.add(unit);
+  for (let k = 0; k < 4; k++) a[w.at + k * 4 + 2] += wares * 5 ** unit;
+}
 /** Real shops, on the nearest wall that faces a street. */
-function hangSigns(pois: Poi[], walls: Wall[], lines: Line[], x0: number, z0: number, trim: Trim): Shop[] {
+function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: number, z0: number, trim: Trim): Shop[] {
   const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [];
   for (const w of walls) if (w.street && w.h > 2.6) {
     const x1 = Math.floor(Math.max(w.ax, w.bx) / C), z1 = Math.floor(Math.max(w.az, w.bz) / C);
@@ -368,12 +375,16 @@ function hangSigns(pois: Poi[], walls: Wall[], lines: Line[], x0: number, z0: nu
     const i = Math.floor(p.x / C), j = Math.floor(p.z / C), stage = p.kind === 'Stage', width = stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const w of cells.get((i + a) * 4096 + j + b) ?? []) {
       if (w.len < width + 0.4) continue;
-      const t = Math.min(w.len - width / 2 - 0.2, Math.max(width / 2 + 0.2, ((p.x - w.ax) * (w.bx - w.ax) + (p.z - w.az) * (w.bz - w.az)) / w.len));
+      let t = Math.min(w.len - width / 2 - 0.2, Math.max(width / 2 + 0.2, ((p.x - w.ax) * (w.bx - w.ax) + (p.z - w.az) * (w.bz - w.az)) / w.len));
+      // Over the middle of one shop, not across two.
+      const bay = w.len / w.bays, unit = Math.floor(t / bay / 3), wide = Math.min(w.bays - unit * 3, 3) * bay;
+      if (w.board && !stage && wide > width) t = unit * 3 * bay + wide / 2;
       const d = Math.hypot(w.ax + ((w.bx - w.ax) * t) / w.len - p.x, w.az + ((w.bz - w.az) * t) / w.len - p.z) + (front(w) ? 0 : stage ? 24 : 12);
       if (d < far && !w.used.some((u) => Math.abs(u - t) < width / 2 + 3)) { far = d; best = w; at = t; }
     }
     if (!best) continue;
     best.used.push(at);
+    furnishShop(best, wall, at, p.wares);
     const x = best.ax + ((best.bx - best.ax) * at) / best.len, z = best.az + ((best.bz - best.az) * at) / best.len;
     if (stage && best.h > 5) {
       // A canopy with rows of bulbs over the doors, the name on its front, and an upright sign above it.

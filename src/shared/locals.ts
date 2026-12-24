@@ -10,8 +10,28 @@ const KINDS: Record<string, Kind> = {
   christian: 'Church', muslim: 'Mosque', jewish: 'Temple', buddhist: 'Temple', hindu: 'Temple', sikh: 'Temple', shinto: 'Temple', marina: 'Water', beach: 'Beach', lighthouse: 'Tower',
 };
 const PLAIN = new Set('station halt college university school hospital post_office fire_station police ice_rink community_centre'.split(' '));
+/** What one sees through a shop window: not known, tables and lamps, shelves full of goods, clothes and other fine things, or a counter where something is done for you. */
+export const WARES = { any: 0, table: 1, goods: 2, dress: 3, desk: 4 } as const;
+const INSIDE: [number, Set<string>][] = [
+  [WARES.table, new Set('restaurant fast_food cafe bar pub beer biergarten bakery ice_cream coffee tea confectionery pastry deli chocolate food_court lodging hotel'.split(' '))],
+  [WARES.dress, new Set('clothing_store clothes shoes boutique fashion fashion_accessories jewelry watches bag leather fabric gift art_gallery art furniture interior_decoration antiques florist cosmetics perfumery second_hand wedding baby_goods'.split(' '))],
+  [WARES.desk, new Set('bank hairdresser beauty massage tattoo laundry dry_cleaning travel_agency estate_agent insurance optician copyshop bicycle_rental car_repair tailor nail_salon funeral_directors ticket telecommunication mobile_phone'.split(' '))],
+  [WARES.goods, new Set('grocery supermarket convenience alcohol_shop alcohol wine beverages butcher greengrocer seafood books stationery newsagent kiosk toys hardware doityourself pharmacy chemist drugstore electronics computer sports outdoor pet variety_store department_store bicycle music video_games tobacco cannabis variety general'.split(' '))],
+];
+/** The same by name, for the many that the map only calls a shop. */
+const NAMED: [number, RegExp][] = [
+  [WARES.table, /\b(coffee|caf[eéè]|espresso|pizza|pizzeria|grill|kitchen|sushi|pho|bagels?|tea|donuts?|bakery|burgers?|tacos?|taqueria|bistro|brewing|creamery|gelato|chocolates?|juice)\b/i],
+  [WARES.desk, /\b(nails?|spa|salon|hair|barber|clinic|dental|bank|credit union|tattoo|optical|vision|massage|cleaners|repair|insurance|realty|studio)\b/i],
+  [WARES.dress, /\b(boutique|vintage|consignment|shoes|apparel|jewel(l?ery|ers?)|clothing|fashion|gifts?|flowers?|florist|antiques?|furniture|interiors|gallery)\b/i],
+  [WARES.goods, /\b(market|grocery|foods?|books?|hardware|pharmacy|drugs?|toys?|liquor|wines?|music|games?|bikes?|sports?|mart|supply|store)\b/i],
+];
+export function waresOf(cls: string, sub: string, name = ''): number {
+  return (INSIDE.find(([, s]) => s.has(sub)) ?? INSIDE.find(([, s]) => s.has(cls)))?.[0] ?? NAMED.find(([, r]) => r.test(name))?.[0] ?? WARES.any;
+}
 /** What a point on the street map is to somebody who rides by, or null when it says nothing about where one is. */
 export function localOf(cls: string, sub: string): { kind: Kind | ''; shop: boolean } | null {
+  // A mural or a sculpture is filed under galleries, but nobody hangs a sign over it.
+  if (sub === 'artwork') return null;
   if (SHOPS.has(sub)) return { kind: '', shop: true };
   const kind = KINDS[sub] ?? (cls === sub ? undefined : KINDS[cls]);
   if (kind) return { kind, shop: false };

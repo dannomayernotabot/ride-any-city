@@ -24,7 +24,7 @@ export interface House {
   /** A roof on posts. */ cover: boolean; /** The upper floor is a steep roof. */ attic: boolean; /** Its roof as the map has it, or nothing. */ shape: string;
   /** What closes the top of a part that nothing else stands on. */ cap?: Cap;
 }
-export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[]; /** Height of the board over a shop window that a sign fits on, or 0. */ board: number; /** Awnings: from, to and how high. */ cloths: [number, number, number][] }
+export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[]; /** Height of the board over a shop window that a sign fits on, or 0. */ board: number; /** Where the four corners of the wall stand in the list of its measures, and its window bays. */ at: number; bays: number; /** Shops, each three bays wide, whose kind is known. */ known: Set<number>; /** Awnings: from, to and how high. */ cloths: [number, number, number][] }
 
 export function readHouses(raw: Raw[], size: number, region: Region, seed: number, keepOut: (x: number, z: number) => boolean, near: boolean, sights: Sight[] = [], tops: (x: number, z: number) => number = () => 0): House[] {
   const out: House[] = [], edge = (62 / EXT) * size, { likely, usual } = neighbours(raw, tops);
@@ -245,7 +245,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (near && b.min < 2.4 && !b.ghost) {
         solid.push(ax, az, bx, bz);
         const board = shop && style !== HOME && (style < SHED || (style > DECKS && style < SHINGLED)) && ref + fh * 0.835 - Math.max(ga, gb) > 2.2 ? ref + fh * 0.835 : 0;
-        if (len > 2.4) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, used: [], board, cloths: [] }));
+        if (len > 2.4) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, used: [], at: wall.info!.n - 16, bays, known: new Set(), board, cloths: [] }));
       }
       if (near && b.grand && p.outer && !b.min && len > 2.6) {
         const q: Spot = { x: ax, z: az, tx: (bx - ax) / len, tz: (bz - az) / len, nx, nz }, ground = Math.min(ga, gb), free = !(mask.at((ax + bx) / 2 + nx * 1.7, (az + bz) / 2 + nz * 1.7) & HOUSE);
@@ -417,7 +417,8 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
     const stone = lighter(b.rgb);
     // In Paris they run along the whole front, on the second and the fifth floor. Elsewhere each window has its own.
     if (region.cc === 'fr') { for (const f of [2, 5]) if (f < floors) trim.balcony(on(p.len / 2), p.len - 0.5, ref + f * fh + fh * 0.13, 0.72, stone); }
-    else for (let f = 1; f < Math.min(floors, 6); f++) for (let c = 0; c < p.bays; c++) if (hash(Math.floor(b.seed * 1e6) + f % 2, c) < 0.4) trim.balcony(on((c + 0.5) * bay), bay * 0.78, ref + f * fh + fh * 0.13, 0.85, stone);
+    // None right above a shop, where they would hide its sign.
+    else for (let f = shop ? 2 : 1; f < Math.min(floors, 6); f++) for (let c = 0; c < p.bays; c++) if (hash(Math.floor(b.seed * 1e6) + f % 2, c) < 0.4) trim.balcony(on((c + 0.5) * bay), bay * 0.78, ref + f * fh + fh * 0.13, 0.85, stone);
   }
   if (shop && p.len > 3 && pick(59) < 0.75) for (let c = 0; c < p.bays; c += 3) {
     const n = Math.min(3, p.bays - c), wide = n * bay - 0.35, mid = (c + n / 2) * bay, y = Math.min(ref + fh * 0.96, floors > 1 ? Infinity : top - 0.95), ground = Math.max(p.ga, p.gb);

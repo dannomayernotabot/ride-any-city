@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { blend, type Sight } from '../src/guide';
 import { readHash, stopsOf, writeHash } from '../src/places';
-import { bestLocals, heartOf, livelier, type Local, localOf } from '../src/shared/locals';
+import { bestLocals, heartOf, livelier, type Local, localOf, WARES } from '../src/shared/locals';
+import { furnishShop } from '../src/worker/build';
+import type { Wall } from '../src/worker/buildings';
 import { Photo } from '../src/worker/aerial';
-import { BLOCK, HOUSE, Mask } from '../src/worker/geom';
+import { BLOCK, HOUSE, Mask, Surf } from '../src/worker/geom';
 import { wings } from '../src/worker/roofs';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
@@ -105,6 +107,20 @@ describe('houses with corners', () => {
   it('leaves round houses alone', () => {
     const r = Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * 6.283) * 8, Math.sin((i / 24) * 6.283) * 8]).flat();
     expect(wings(r, 199, box(8, 8)).length).toBeLessThan(2);
+  });
+});
+
+describe('shop windows', () => {
+  it('keep the kinds of several shops in one number', () => {
+    const wall = new Surf(true), w = { len: 54, bays: 18, at: 0, known: new Set<number>() } as Wall;
+    for (let i = 0; i < 4; i++) wall.more(3, 4, 1.37, 2);
+    [4, 0, 2, 1, 3, 4].forEach((k, i) => furnishShop(w, wall, i * 9 + 4.5, k));
+    // Only the first sign over a window counts.
+    furnishShop(w, wall, 5, WARES.table);
+    const v = wall.info!.a[2], all = Math.floor(v) - 1;
+    expect([0, 1, 2, 3, 4, 5].map((i) => Math.floor(all / 5 ** i) % 5)).toEqual([4, 0, 2, 1, 3, 4]);
+    expect(v % 1).toBeCloseTo(0.37, 2);
+    expect([wall.info!.a[6], wall.info!.a[10], wall.info!.a[14]]).toEqual([v, v, v]);
   });
 });
 
