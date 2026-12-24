@@ -3,12 +3,13 @@ import { Air, COVER } from './film/air';
 import { Clock, HALF, Pass, SHEET, SPLIT, steps, WHERE } from './film/kit';
 import { Eye, Film } from './film/lens';
 import { Body } from './film/marks';
+import { Mirror, SHINE } from './film/mirror';
 import { Steady, tremble } from './film/steady';
 import { Sunlit, Touch } from './film/touch';
 import { world } from './materials';
 import { small } from './pack';
 import type { Sky } from './sky';
-import { mirror, prepareMirror, stir, water } from './water';
+import { mirror as forWater, prepareMirror, stir, water } from './water';
 
 interface Program { isReady(): boolean; getUniforms(): unknown }
 const only = (list: THREE.Object3D[]) => Object.assign(new THREE.Object3D(), { traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible: () => {} });
@@ -28,7 +29,7 @@ export class Post {
   calls = 0; tris = 0; /** Points of the finished picture for one point of the page. */ ratio = 1; /** Width that is drawn, as a part of the finished width. */ scale = 1;
   readonly clock: Clock; /** Times each part by itself, for shots/views.mjs. */ timing = false;
   private full: THREE.WebGLRenderTarget; private shade: THREE.WebGLRenderTarget; private whole: THREE.WebGLRenderTarget;
-  private sunlit = new Sunlit(); private touch: Touch; private compose: Pass; private air: Air; private steady: Steady; private eye: Eye; private film: Film; private body = new Body();
+  private sunlit = new Sunlit(); private touch: Touch; private mirror: Mirror; private compose: Pass; private air: Air; private steady: Steady; private eye: Eye; private film: Film; private body = new Body();
   private in = new THREE.Vector2(1, 1); private out = new THREE.Vector2(1, 1); private common: Record<string, THREE.IUniform>;
   private step: number; private slow = 0; private quick = 0; private patience = 12; private raised = 1e9;
   private n = 0; private still = 0; private fresh = true; private view = new THREE.Matrix4(); private proj = new THREE.Matrix4(); private place = new THREE.Vector3(); private ahead = new THREE.Vector3(); private light: unknown = null;
@@ -50,8 +51,9 @@ export class Post {
     prepareMirror(this.common);
     this.air = new Air(this.common, this.sunlit);
     this.touch = new Touch(this.common, this.sunlit, this.air.on.uOpen);
-    this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.shade.texture }, uWarm: { value: new THREE.Color() } }, /* glsl */ `
-      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec3 uWarm; ${WHERE} ${HALF} ${COVER}
+    this.mirror = new Mirror(this.common, mark);
+    this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.shade.texture }, uWarm: { value: new THREE.Color() }, tMark: { value: mark }, tMirror: { value: this.mirror.out.texture } }, /* glsl */ `
+      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec3 uWarm; ${WHERE} ${HALF} ${COVER} ${SHINE}
       void main() {
         ivec2 p = ivec2(gl_FragCoord.xy), last = ivec2(uIn) - 1; vec2 uv = gl_FragCoord.xy / uIn; vec3 c = texelFetch(tPic, p, 0).rgb; float d = texelFetch(tDepth, p, 0).x;
         if (!(c.r + c.g + c.b >= 0.)) c = vec3(.1); c = min(c, 400.); // one broken point must not spoil the picture
@@ -63,9 +65,10 @@ export class Post {
             ivec2 h = clamp((p - uOdd) / 2 + ivec2(i, j) + ((p - uOdd) & 1), ivec2(0), end), q = whole_(h); float w = 1e-3 + exp(-abs(texelFetch(tDepth, q, 0).x - d - dot(slope, vec2(q - p))) * metres * 9. / (.12 + z * .02));
             vec3 s = texelFetch(tShade, h, 0).xyz; vec2 o = vec2(q - p); float w2 = w * exp(-dot(o, o) * .14); sum += s.xy * w; all += w; small_ += s.z * w2; all2 += w2;
           }
+          vec4 m = texelFetch(tMark, p, 0); vec3 more = vec3(0.); if (m.z < .5 && m.w > .01) c = shine(c, m, p, d, slope, metres, mat3(uTurn) * normalize(place(uv, d)), more);
           vec2 got = sum / all; float ao = mix(1., got.x, smoothstep(.75, 1.6, z)), light = dot(c, vec3(.3, .59, .11));
           // Corners lose light of the sky. Small shadows lose that of the sun, which is warmer, so what is left is blue. What shines by itself loses nothing.
-          c *= mix(mix(vec3(ao), vec3(1.), .55 * smoothstep(.35, 1.6, light)) * mix(vec3(1.06, 1., .95), vec3(1.), ao), vec3(1.), got.y) * mix(vec3(1.), 1. / (1. + uWarm * got.y / max(1. - got.y, .02)), 1. - small_ / all2);
+          c *= mix(mix(vec3(ao), vec3(1.), .55 * smoothstep(.35, 1.6, light)) * mix(vec3(1.06, 1., .95), vec3(1.), ao), vec3(1.), got.y) * mix(vec3(1.), 1. / (1. + uWarm * got.y / max(1. - got.y, .02)), 1. - small_ / all2); c += more;
         }
         gl_FragColor = vec4(cover(c, place(uv, d), d, uv), 1.);
       }`);
@@ -84,7 +87,7 @@ export class Post {
     if (this.scale > 0.94) this.scale = 1; // hardly less work, but softer
     const w = Math.round(this.out.x * this.scale), h = Math.round(this.out.y * this.scale);
     this.in.set(w, h);
-    this.full.setSize(w, h); this.whole.setSize(w, h); this.shade.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.air.shafts.size(Math.ceil(w / 4), Math.ceil(h / 4));
+    this.full.setSize(w, h); this.whole.setSize(w, h); for (const t of [this.shade, this.mirror.out]) t.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.air.shafts.size(Math.ceil(w / 4), Math.ceil(h / 4));
     this.steady.pair.size(this.out.x, this.out.y); this.eye.size(this.out.x, this.out.y);
     water.uSteps.value = this.step < 3 ? 14 : this.step < 5 ? 7 : 0;
     this.fresh = true;
@@ -303,8 +306,9 @@ export class Post {
     (this.compose.on.uWarm.value as THREE.Color).setRGB(sky.sun.color.r / dark.r, sky.sun.color.g / dark.g, sky.sun.color.b / dark.b).multiplyScalar(s2 / s1);
     part('shade', () => { if (this.step < 5) this.touch.run(r, this.shade, at, ahead.copy(sky.towards).transformDirection(this.view), s1 * sky.sun.intensity, s2 * l.give * 4); else { r.setRenderTarget(this.shade); r.setClearColor(0xff00ff); r.clear(); r.setClearColor(0); } });
     part('shafts', () => this.air.draw(r, at, this.in, fresh, this.step > 3));
+    part('mirror', () => { if (this.step < 5 && !fresh && l.wet > 0) this.mirror.run(r, this.steady.pair.now.texture, this.step > 3); else this.mirror.clear(r); });
     part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
-    part('mirror', () => mirror(r, this.whole.texture, camera));
+    part('water', () => forWater(r, this.whole.texture, camera));
     part('steady', () => this.steady.run(r, this.still, fresh, this.scale));
     const pic = this.steady.pair.now.texture;
     part('eye and glow', () => this.eye.run(r, pic, sun, l.night, s.dt, fresh));

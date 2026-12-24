@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONCRETE as POURED, FENCE } from './concrete';
 import { PLOTS } from './cover';
+import { MIRRORS } from './film/mirror';
 import { patch } from './materials';
 import { soils } from './textures';
 
@@ -361,6 +362,7 @@ const TILT = 'if (upright < .5) normal = normalize(normal + (viewMatrix * vec4(s
 /** Ground, streets, pavements, paint and roofs. The kind of surface is in the colour's fourth byte. */
 export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
   const iron = side === THREE.DoubleSide, m = new THREE.MeshStandardMaterial({ side, alphaToCoverage: iron });
+  m.defines = { ...m.defines, ...MIRRORS };
   // Layers that lie on top of each other are told apart by a small push toward the eye.
   if (step) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -step * 0.4, polygonOffsetUnits: -step * 6 });
   // The shadows that pebbles and bricks throw take sun away, but no light from the sky.
