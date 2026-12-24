@@ -1,6 +1,6 @@
 import { clamp } from '../../shared/geo';
 import { world as shared } from '../../scene/materials';
-import { Act, dress, type Dress, type Person } from '../../scene/people';
+import { Act, type Dress, type Person, unlike } from '../../scene/people';
 import { type Doing, HAND, KID } from '../../scene/poses';
 import { turnTo, yawTo } from '../../scene/streets';
 import { HOLDS, type Me, type Walkers } from '../../scene/walkers';
@@ -11,7 +11,7 @@ import type { Site } from '.';
 const WAYS: Doing[][] = [['read', 'read', 'standR'], ['pockets', 'standL', 'pockets'], ['folded', 'folded', 'standL'], ['drink'], ['clasp', 'standR'], ['straps', 'standL'], ['hip', 'read', 'hip'], ['snap', 'standL', 'read'], ['standR', 'clasp', 'pockets']];
 /** The same on the way. */
 const WALK: Partial<Record<Doing, Doing>> = { read: 'text', drink: 'sip', pockets: 'stroll', brolly: 'shelter', lead: 'leadWalk', led: 'ledWalk' }, GOES = new Set<Doing>(['walk', ...Object.values(WALK)]);
-const some = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)], HEAD = bit('beanie') | bit('cap');
+const some = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
 
 interface Here { x: number; z: number }
 /** Somebody who stands here for a while. */
@@ -21,22 +21,6 @@ export interface Guest {
 }
 /** x, z, where to, what they do, and whether they belong to the one before. */
 export type Stand = [x: number, z: number, yaw: number, ways: Doing[], mate?: boolean, lift?: number];
-
-/** Dresses somebody so that they look like none of those who stand next to them: near lists those, the closest first. */
-function unlike(near: Dress[], cast: Person[], chill: number, has: Item[] = [], child = false): Dress {
-  let best!: Dress, least = Infinity;
-  for (let k = 0; k < 24; k++) {
-    const who = Math.floor(Math.random() * cast.length), d = dress(Math.random(), cast[who], who, chill, false, has); let same = child && !cast[who].young ? 20 : 0;
-    near.forEach((o, i) => {
-      const by = 1 / (1 + i); if (o.who === who) same += i < 7 ? 6 : 1.5 * by;
-      if (i > 3) return;
-      const c = Math.hypot(...[0, 1, 2].map((j) => Math.sqrt(o.ink[j]) - Math.sqrt(d.ink[j])));
-      same += by * (Math.max(0, 0.45 - c) * 5 + (o.ink[3] >> 1 === d.ink[3] >> 1 ? 0.7 : 0) + (o.kit & d.kit & HEAD ? 1 : 0) + (cast[o.who].woman === cast[who].woman ? 0.25 : 0));
-    });
-    if (same < least) { least = same; best = d; }
-  }
-  return best;
-}
 
 /** People who stay in one place, drawn together with everybody else in the city: only those in view, and with as many triangles as one can see from there. */
 export class Visitors {

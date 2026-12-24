@@ -91,9 +91,10 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
       }
     });
     world.version++;
+    const group: (typeof world.bystanders)[number] = { x: p.x, z: p.z, bodies: [] }; world.bystanders.push(group);
     import('./market/hall').then(({ build }) => {
       const t = world.tile(p.x,p.z)?.data;
-      if (o.parent?.parent && t) state.tick = build(o, land, sound, {x:t.x-p.x, z:t.z-p.z, step:t.size/t.cells});
+      if (o.parent?.parent && t) state.tick = build(o, land, sound, {x:t.x-p.x, z:t.z-p.z, step:t.size/t.cells}, (show) => { group.show = show; });
     })
       .catch((e) => { state.loading = false; console.warn('Market', e); });
   }
