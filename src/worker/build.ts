@@ -93,19 +93,21 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
   plan?.raise(g);
   cutShore(ground, mask);
-  const floods: number[] = [];
+  const floods: number[] = [], green = new Surf();
   for (const m of stadiums) {
     const x = m.x - x0, z = m.z - z0, y = site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES);
     level(g, m, x, z, y);
+    // The map for blades of grass sees the ground layers only, not the model above them.
+    const [l, w] = m.floor, a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    g.drape(green, [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]), 0x456149, PLAIN, .04);
     if (m.purple && x >= 0 && z >= 0 && x < size && z < size) {
-      const a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
       for (const u of [-72, -36, 0, 36, 72]) for (const v of [-90, 90]) floods.push(m.x + u * c - v * s, y + 19, m.z + u * s + v * c, 920, 49, 0, 0, .48, .045, 1);
     }
   }
 
   // What covers the ground.
   const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), meadow = tint(0x86894f, 0xa89a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
-  const use = new Surf(), green = new Surf(), wet = waterOf(ground, region.sea);
+  const use = new Surf(), wet = waterOf(ground, region.sea);
   const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number, ashore = true) => {
     const flat = rings.flat(), holes: number[] = [];
     for (let i = 1, at = rings[0].length / 2; i < rings.length; i++) { holes.push(at); at += rings[i].length / 2; }
