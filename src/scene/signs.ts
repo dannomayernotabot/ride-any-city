@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hash } from '../shared/geo';
 import { letters, type Plate, sizeOf, standing } from '../shared/street';
 import type { World } from '../world';
+import { Emblems } from './emblems';
 import { patch } from './materials';
 import { dye, rod } from './models';
 import { small } from './pack';
@@ -143,6 +144,7 @@ const FACES = /* glsl */ `
 /** Signs of shops and streets, and screens. Up close with their names, farther off only as shapes. */
 export class Signs {
   readonly group = new THREE.Group();
+  private emblems = new Emblems();
   private names = (written ??= new Names()); private mesh: THREE.InstancedMesh; private how: THREE.InstancedBufferAttribute; private tone: THREE.InstancedBufferAttribute; private ink: THREE.InstancedBufferAttribute;
   private posts: THREE.InstancedMesh; private all: Board[] = []; private todo: Board[] = []; private wait = 0; private hold = 0; private first = true;
   constructor(private world: World) {
@@ -152,16 +154,18 @@ export class Signs {
     this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.count = 0;
     this.posts = new THREE.InstancedMesh(dye(rod(1, 1, 1, 0, 0, 0, 9), 0x7f8784), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.5 }), 160);
     this.posts.frustumCulled = false; this.posts.castShadow = true; this.posts.count = 0;
-    this.group.add(this.mesh, this.posts);
+    this.group.add(this.mesh, this.posts, this.emblems.group);
   }
   update(dt: number, x: number, z: number) {
     if ((this.wait -= dt) <= 0) { this.wait = 0.45; this.look(x, z); }
+    this.emblems.update(this.world);
     // A few names in each frame, sent to the graphics card together.
     for (let n = this.first ? 60 : 3; n > 0 && this.todo.length; n--) { const b = this.todo.shift()!; if (this.names.find(b.key) < 0 && !this.names.put(b)) this.todo.length = 0; }
     if ((this.hold -= dt) <= 0 || !this.todo.length) { this.hold = 0.2; if (this.names.send()) { this.first = false; this.fill(); } }
   }
   /** Finds everything around. */
   private look(x: number, z: number) {
+    this.emblems.look(this.world, x, z);
     const all: Board[] = [], { plate } = this.world.region.street, posts: [number, number, number, number][] = [];
     const style = 'p' + [plate.cut, plate.point, plate.framed, plate.on === 'blade', plate.ink === '#16181a'].map((v) => +!!v).join('');
     const add = (b: Omit<Board, 'key' | 'tone' | 'ink' | 'deep' | 'shape'> & { deep?: number }, [back, ink]: [string, string]) => {
@@ -218,5 +222,5 @@ export class Signs {
     this.mesh.count = n; this.mesh.visible = n > 0;
     for (const a of [this.mesh.instanceMatrix, this.how, this.tone, this.ink]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
   }
-  close() { this.group.removeFromParent(); for (const m of [this.mesh, this.posts]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
+  close() { this.group.removeFromParent(); this.emblems.close(); for (const m of [this.mesh, this.posts]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
 }
