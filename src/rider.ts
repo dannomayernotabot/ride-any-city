@@ -23,6 +23,8 @@ export class Rider {
   air = false; vy = 0; knock = 0;
   /** The ground below, how high the pavement stands there, how fast the street climbs under the wheels. */
   private base = 0; private step = 0; private climb = 0;
+  /** Odometer at the last bump, and the heading straight into the wall. */
+  private struck = -Infinity; private wall = 0;
   /** The give in arms and tyres. */
   private dip = 0; private dipV = 0; private tilt = 0;
   /** Still looking where the place wants you to look; ends with the first push on the pedals. */
@@ -102,6 +104,7 @@ export class Rider {
   /** About to take off, as soon as the jetpack is there. */ keen = false;
 
   put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0) {
+    this.struck = -Infinity;
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
     // A street pin halfway over a river starts on the span. The ground
     // underneath can be several metres below the road, under water.
@@ -155,19 +158,28 @@ export class Rider {
     const power = i.go * (i.sprint ? 4850 : 1360), mass = 92, slow = Math.max(this.v, 1.6);
     let push = Math.min(i.sprint ? 4.2 : 3, power / (mass * slow)) - (0.0056 - 0.0011 * this.manner.ride.tuck) * this.v * Math.abs(this.v) - 0.05 * Math.sign(this.v) - G * Math.sin(this.slope) * (this.slope > 0 ? 0.88 : 0.95);
     if (i.go && this.v < 2.4) push = Math.max(push, 0.9);
-    if (i.brake) push = this.v > 0.15 ? push - 8 * i.brake : this.v > -1.3 ? -1.4 : 0;
+    // A foot on the ground to push off again, in either direction.
+    const off = this.ridden - this.struck;
+    if (i.brake) {
+      if (this.v > 0.15) push -= 8 * i.brake;
+      else push = off < 4 ? -8 : clamp((-1.35 - this.v) * 8, -1.4, 3);
+    } else if (i.go && off < 3 && this.v < 4.5) push = 8;
     else if (!i.go && Math.abs(this.v) < 0.4 && Math.abs(this.slope) < 0.12) { this.v *= Math.max(0, 1 - dt * 5); push = 0; }
-    if (!i.brake && this.v < 0) push = Math.max(push, 2);
+    if (!i.brake && this.v < 0) push = Math.max(push, this.v < -1.4 ? 7 : 2);
     // Nobody takes a corner at full speed: the bike slows down by itself while it is held in a tight bend.
     if (i.turn && this.v > 9 && !this.air) push -= Math.abs(this.steer) * (this.v - 9) * 0.42;
     if (i.go || i.brake) this.waiting = false;
-    this.v = this.waiting ? 0 : clamp(this.v + (this.air ? 0 : push) * dt, -1.4, 27);
+    this.v = this.waiting ? 0 : clamp(this.v + (this.air ? 0 : push) * dt, -3.6, 27);
 
     this.steer += (i.turn - this.steer) * Math.min(1, dt * (i.turn ? 5.5 : 8));
-    const speed = Math.abs(this.v), rate = this.steer * (speed < 0.6 ? 0.95 : 2.1 / (1 + speed * 0.13)) * (this.air ? 0.35 : 1);
-    this.rate = rate * (this.v < -0.1 ? -1 : 1);
-    this.yaw += this.rate * dt;
-    this.lean += (clamp((rate * this.v) / G, -0.5, 0.5) - this.lean) * Math.min(1, dt * 7);
+    const speed = Math.abs(this.v);
+    // Walk the bike round at a wall. In the street it has to roll to turn.
+    this.rate = this.steer * Math.min(speed * 1.6, 2.1 / (1 + speed * 0.13)) * (this.air ? 0.35 : this.v < 0 ? 0.6 : 1);
+    if (off < 0.8 && !this.air && this.v >= 0 && dt > 0) {
+      const angle = this.yaw - this.wall, side = Math.sign(i.turn) || (Math.abs(angle) > 0.05 ? Math.sign(angle) : 0);
+      if (side && Math.abs(angle) < Math.PI / 2) this.rate = clamp((side * Math.PI / 2 - angle) / dt, -5, 5);
+    }
+    this.lean += (clamp((this.rate * this.v) / G, -0.5, 0.5) - this.lean) * Math.min(1, dt * 7);
 
     // Off the ground with a hop, or by itself where the street falls away faster than the bike does.
     const climb = this.deck ? 0 : this.v * (world.land(this.x + fx * 0.5, this.z + fz * 0.5) - world.land(this.x - fx * 0.5, this.z - fz * 0.5));
@@ -178,22 +190,33 @@ export class Rider {
     }
     this.climb = climb;
 
-    const far = this.v * dt, steps = Math.max(1, Math.ceil(Math.abs(far) / 0.22)), clear = this.air ? Math.max(0, this.y - this.base) : 0;
+    // Even in a tight turn the front wheel must not step right through a wall.
+    const steps = Math.max(1, Math.ceil((speed + 0.66 * Math.abs(this.rate)) * dt / 0.2)), h = dt / steps, clear = this.air ? Math.max(0, this.y - this.base) : 0;
     this.bump = this.knock = 0;
     for (let k = 0; k < steps; k++) {
-      const p = { x: this.x + (Math.sin(this.yaw) * far) / steps, z: this.z - (Math.cos(this.yaw) * far) / steps };
+      this.yaw += this.rate * h;
+      const x = Math.sin(this.yaw), z = -Math.cos(this.yaw), far = this.v * h;
+      const p = { x: this.x + x * far, z: this.z + z * far };
       // A shop floor over a hillside still has walls at the rider's height.
       const high = this.deck && this.y > world.land(this.x, this.z) + 3 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
       let hit = Math.max(high ? 0 : world.push(p, 0.42, clear), movers?.push(p, 0.42, this.y) ?? 0);
       // The front wheel touches things long before the saddle does.
-      const nx = p.x + Math.sin(this.yaw) * 0.66, nz = p.z - Math.cos(this.yaw) * 0.66, nose = { x: nx, z: nz };
+      const nx = p.x + x * 0.66, nz = p.z + z * 0.66, nose = { x: nx, z: nz };
       hit = Math.max(hit, high ? 0 : world.push(nose, 0.28, clear), movers?.push(nose, 0.28, this.y) ?? 0);
       p.x += nose.x - nx; p.z += nose.z - nz;
       const f = world.floor(p.x, p.z, this.y);
       // Not off the side of a bridge, and not into the water.
-      if ((!f.deck && world.wet(p.x, p.z)) || this.base - f.y > 1.6) { this.bump = speed; this.v *= 0.3; if (speed < 1) this.v = 0; break; }
-      if (hit > 0.004) { this.bump = Math.max(this.bump, hit * 30); this.v *= 1 - Math.min(0.5, hit * 2.5); }
-      this.ridden += Math.hypot(p.x - this.x, p.z - this.z);
+      if ((!f.deck && world.wet(p.x, p.z)) || this.base - f.y > 1.6) { this.bump = speed; this.v = 0; this.struck = this.ridden; this.wall = this.yaw; break; }
+      const dx = p.x - this.x, dz = p.z - this.z, moved = Math.hypot(dx, dz);
+      this.ridden += moved;
+      if (hit > 1e-7 && h > 0) {
+        this.bump = Math.max(this.bump, hit * 30);
+        this.struck = this.ridden;
+        this.v = Math.sign(this.v) * Math.min(Math.abs(this.v), moved / h);
+        // The part of the step the wall took away points straight at it.
+        const side = dz * x - dx * z, lost = far - dx * x - dz * z;
+        this.wall = far >= 0 && lost > 0 ? this.yaw - Math.atan2(side, lost) : this.yaw + Math.PI;
+      }
       this.x = p.x; this.z = p.z; this.deck = f.deck; this.base = f.y;
       // Up or down a kerb.
       const up = f.rise - this.step;
