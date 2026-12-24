@@ -6,7 +6,7 @@ import { hash, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, t
 import type { Region } from '../shared/region';
 import { sizeOf, standing } from '../shared/street';
 import { BOOK, BUSY, forFeet, LATE, RISE, WET, type Hang, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
-import { readBook } from './book';
+import { emblemsOf, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
@@ -82,7 +82,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const raw = fromStreets(layers.building, size), entries = book && await Promise.race([book, null]);
     if (entries) readBook(raw, entries, tx, ty, size);
     buildHouses(readHouses(raw, size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], emblems: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -139,7 +139,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
   if (near) each(layers, 'poi', (q, geo, s) => { for (const r of geo) for (const p of r) sights.push({ x: (p.x * size) / s, z: (p.y * size) / s, cls: String(q.class), sub: String(q.subclass) }); });
   const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size), entries = book && await book;
-  if (entries) readBook(raw, entries, tx, ty, size);
+  const fronts = entries && readBook(raw, entries, tx, ty, size);
   const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
@@ -233,7 +233,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const wall = new Surf(true);
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
-  const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [], doors: [] };
+  const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
+  const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(bookSigns ? pois.filter((p) => !bookSigns.signed.has(p)) : pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
   for (const c of props.corners) standing(c, region.street.plate, (x, z, h) => props.posts.push(x, z, 0.06, h));
@@ -328,7 +329,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

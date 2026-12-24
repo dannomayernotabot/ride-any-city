@@ -1,7 +1,8 @@
 import { clamp, mercX, mercY, TILES } from '../shared/geo';
-import type { Emblem } from '../shared/types';
+import { RISE, type Emblem, type Named } from '../shared/types';
 import type { House } from './buildings';
 import type { Raw } from './facts';
+import type { Ground } from './geom';
 import { areaOf, inRing } from './rings';
 
 type Finish = { wall?: 'brick' | 'painted brick' | 'stone' | 'terracotta' | 'concrete' | 'stucco' | 'glass' | 'metal' | 'wood' | 'shingle' | 'panels'; color?: string };
@@ -69,4 +70,96 @@ export function readBook(raw: Raw[], list: Entry[], tx: number, ty: number, size
     if (signs) for (const sign of signs) page.signs.push({ x, z, name, sign });
   }
   return pages;
+}
+
+const short: Record<string, string> = { avenue: 'ave', street: 'st', boulevard: 'blvd', road: 'rd', place: 'pl', way: 'wy', west: 'w', east: 'e', north: 'n', south: 's', northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw', first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th' };
+const streetOf = (s: string) => s.toLowerCase().replace(/\./g, '').trim().split(/\s+/).map((w) => short[w] ?? w).join(' ');
+const shopOf = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/theatre/g, 'theater').replace(/^the /, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]/gu, '');
+interface Shop { name: string; x: number; z: number }
+
+/** Match the shop before hanging anything. The theatre and the café next door may share a name and a building. */
+function shopAt(o: Raw, pois: Shop[], x: number, z: number, name = '', text = '') {
+  const full = shopOf(name), label = shopOf(text);
+  let best: Shop | undefined, least = Infinity;
+  for (const p of pois) {
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (d > 45 || (d > 18 && !inside(o, p.x, p.z))) continue;
+    const key = shopOf(p.name);
+    if (!key) continue;
+    const alias = (s: string) => (s.length > 4 && key.includes(s)) || (key.length > 4 && s.includes(key));
+    const cost = key === full ? d : key === label ? d + 50 : alias(full) || alias(label) ? d + 100 : Infinity;
+    if (cost < least) { least = cost; best = p; }
+  }
+  return best;
+}
+
+// Width, height and clearance when a photograph gives no scale. A zero width follows the lettering.
+const sizes: Record<Emblem['shape'], [number, number, number]> = {
+  blade: [1.1, 4.5, 3.9], hanging: [1.4, 0.9, 2.7], marquee: [6.4, 1.2, 3.1], band: [0, 0.72, 3],
+  letters: [0, 0.75, 3.6], awning: [0, 0.65, 2.6], painted: [0, 1.3, 4], roof: [0, 1.6, 0],
+  round: [1.2, 1.2, 2.85], window: [1.7, 0.65, 1.3], pole: [2.6, 1.8, 4], figure: [1.2, 1.8, 3.2],
+};
+
+/** Find the outward side that runs along the named street, even at a corner or a setback. */
+function facing(page: Page, streets: Named[], x: number, z: number, s: Sign, wide: number, height: number, g: Ground, taken: Emblem[]) {
+  const roof = s.shape === 'roof', up = s.up ?? sizes[s.shape][2];
+  const street = streetOf(s.street ?? ''), near = streets.filter(({ pts: p }) => {
+    for (let i = 2; i < p.length; i += 2) if (gap(x, z, p[i - 2], p[i - 1], p[i], p[i + 1]) < 100) return true;
+    return false;
+  }), named = street ? near.filter((r) => streetOf(r.name) === street) : [], roads = named.length ? named : near;
+  let best: { x: number; y: number; z: number; nx: number; nz: number } | undefined, least = Infinity;
+  const wall = (r: number[], top: number, penalty: number) => {
+    const turn = Math.sign(areaOf(r));
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      const ax = r[j], az = r[j + 1], dx = r[i] - ax, dz = r[i + 1] - az, len = Math.hypot(dx, dz);
+      if (len < 0.15) continue;
+      const nx = turn * dz / len, nz = -turn * dx / len, end = Math.min(len / 2, wide / 2 + 0.15);
+      let t = clamp(((x - ax) * dx + (z - az) * dz) / len, end, len - end);
+      // Two boards of the same shop often face the same street.
+      for (const q of taken) {
+        if (q.nx * nx + q.nz * nz < 0.98) continue;
+        const u = q.x - ax, v = q.z - az, mid = (u * dx + v * dz) / len, space = (wide + q.w) / 2 + 0.2;
+        if (Math.abs(u * nx + v * nz) > 0.2 || Math.abs(t - mid) >= space) continue;
+        const y = roof && top ? top : g.height(ax + dx * t / len, az + dz * t / len) + RISE.walk + up;
+        if (q.y + q.h <= y || q.y >= y + height) continue;
+        if (mid + space <= len - end) t = mid + space; else if (mid - space >= end) t = mid - space;
+      }
+      const a = ax + dx * t / len, b = az + dz * t / len;
+      let far = 150;
+      for (const { pts: p } of roads) for (let k = 2; k < p.length; k += 2) {
+        const u = p[k - 2] - a, v = p[k - 1] - b, ex = p[k] - p[k - 2], ez = p[k + 1] - p[k - 1], l = Math.hypot(ex, ez);
+        if (!l) continue;
+        const f = clamp(-(u * ex + v * ez) / (l * l), 0, 1), h = u + f * ex, m = v + f * ez, d = Math.hypot(h, m);
+        if (h * nx + m * nz > 0) far = Math.min(far, d + 30 * (1 - (h * nx + m * nz) / d) + 30 * Math.abs(nx * ex + nz * ez) / l);
+      }
+      const cost = far + penalty + Math.hypot(a - x, b - z) * (named.length ? 0.32 : 0.8) + Math.max(0, wide - len) * 3;
+      if (cost >= least) continue;
+      least = cost;
+      const ground = g.height(a, b) + RISE.walk;
+      best = { x: a, z: b, nx, nz, y: roof ? top || ground + (page.high || s.up || (page.front?.floors ?? 1) * 3.5) : ground + up };
+    }
+  };
+  for (const b of page.built) wall(b.rings[0], b.ref + b.h, roof ? Math.abs(b.h - (s.up ?? page.high)) : up < b.min || up >= b.h ? 80 : 0);
+  // A hand-built landmark stands in place of the map's building. Its outline still locates the shop.
+  if (!best) wall(page.outline.rings[0], 0, 0);
+  return best;
+}
+
+export function emblemsOf(pages: Page[], streets: Named[], pois: Shop[], g: Ground, x0: number, z0: number) {
+  const emblems: Emblem[] = [], signed = new Set<Shop>();
+  for (const page of pages) {
+    const taken: Emblem[] = [];
+    for (const { x, z, sign, name } of page.signs) {
+      const shop = shopAt(page.outline, pois, x, z, name, sign.text), { shape, text = '', board = '#252525', ink = '#ffffff', light = 'none', thing } = sign;
+      const [width, height] = sizes[shape], h = sign.h ?? height, w = sign.w ?? (width || clamp(text.length * h * 0.52, 2, shape === 'roof' ? 12 : 6));
+      // Both squares may know the front. Only the square with the address puts up the sign.
+      if (x < 0 || z < 0 || x >= g.size || z >= g.size) { if (shop) signed.add(shop); continue; }
+      const spot = facing(page, streets, shop?.x ?? x, shop?.z ?? z, sign, w, h, g, taken);
+      if (!spot) continue;
+      if (shop) signed.add(shop);
+      taken.push({ ...spot, shape, text, w, h, board, ink, light, thing });
+    }
+    for (const e of taken) { e.x += x0; e.z += z0; emblems.push(e); }
+  }
+  return { emblems, signed };
 }

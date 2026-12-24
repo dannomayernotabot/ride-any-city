@@ -25,7 +25,8 @@ function fields(o, spec) {
   return true;
 }
 function once(k) {
-  check(!seen.has(k), `duplicate of ${seen.get(k)}`);
+  // A pair of matching signs on one shop is fine. A second entry for them is not.
+  check(!seen.has(k) || seen.get(k) === where, `duplicate of ${seen.get(k)}`);
   seen.set(k, where);
 }
 for (const file of fs.readdirSync(IN).sort().filter((f) => /-(walls|signs)\.json$/.test(f))) {
