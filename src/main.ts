@@ -214,6 +214,7 @@ async function load(place: Place) {
     world.start(railsOf(marks));
     post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');
+    soon(0, () => sound.build());
     if (!rider.outside) setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera, rider.rig); }, 40);
     const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
     // In a town the ride begins in its middle, wherever the map has put its name.
