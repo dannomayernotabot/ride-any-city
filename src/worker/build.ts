@@ -10,7 +10,7 @@ import { buildHouses, HOME, readHouses, type Sight, yards, type House, type Wall
 import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAND, LAWN, Mask, PLAIN, ROAD, SAND, SLABS, Surf, WATER, WOOD } from './geom';
 import { inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
-import { fitWidth, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line } from './streets';
+import { fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import type { Overture } from './overture';
 import { cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
@@ -92,6 +92,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   });
   const lines: Line[] = tile ? waysOf(tile, tx, ty, false).map((w) => lineOf(w, k)) : [];
   for (const l of lines) fitWidth(l, mask);
+  if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
   findCrossings(lines);
   for (const l of lines) if (l.rank !== RAIL || !l.tram) for (let s = 0; s <= l.len; s += 1.2) { const q = spot(l, s); mask.disc(q.x, q.z, l.half + l.walk * 0.8, ROAD); }
   const onRoad = paveStreets(lines, g, { walk, curb, road, mark }, region, near);
@@ -141,10 +142,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   markHouses(houses, lines, pois, size);
 
   const wall = new Surf(true);
-  const { solid, walls } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
+  const { solid, walls, drives } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
   const names = new Names(streets), shops = near ? hangSigns(pois, walls, lines, x0, z0, trim) : [];
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed, photo); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
+
+  for (const [i, d] of drives.entries()) g.drape(walk, d, [0xa9a69d, 0x9d9a92, 0x5f6062][i % 7 ? 0 : 1], PLAIN, 0.03);
 
   const firm = solid.length;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
@@ -267,8 +270,8 @@ function span(b: Way, tx: number, ty: number, k: number, below: (x: number, z: n
   }
 }
 
-/** A colour from a photo as it looks close by: photos from the air are hazy and rather dark. */
-const lit = (c: number) => { const v = [c >> 16, (c >> 8) & 255, c & 255], m = (v[0] + v[1] + v[2]) / 3; return v.reduce((a, q) => a * 256 + Math.round(Math.min(232, Math.max(34, (m + (q - m) * 1.25) * 1.06 + 4))), 0); };
+/** A colour from a photo as the roof has it in the shade: what a photo from the air shows lies in full sun and in haze. */
+const lit = (c: number) => { const v = [c >> 16, (c >> 8) & 255, c & 255], m = (v[0] + v[1] + v[2]) / 3; return v.reduce((a, q) => a * 256 + Math.round(Math.min(168, Math.max(30, (m + (q - m) * 1.05) * 0.7 + 4))), 0); };
 
 /** Finds houses with shops in them, and houses that a street runs through (you can ride through those). */
 function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {

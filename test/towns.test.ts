@@ -3,6 +3,11 @@ import { blend, type Sight } from '../src/guide';
 import { readHash, stopsOf, writeHash } from '../src/places';
 import { bestLocals, heartOf, livelier, type Local, localOf } from '../src/shared/locals';
 import { Photo } from '../src/worker/aerial';
+import { HOUSE, Mask } from '../src/worker/geom';
+import { wings } from '../src/worker/roofs';
+import { lineOf, onlyGrass } from '../src/worker/streets';
+import type { Way } from '../src/worker/ways';
+import { paintOf, SHAPES, shapeOf } from '../src/scene/cars';
 
 const shop = (x: number, z: number): Local => ({ name: `Shop ${x} ${z}`, x, z, kind: '', shop: true });
 const place = (name: string, kind: Local['kind'], x: number, z: number): Local => ({ name, x, z, kind, shop: false });
@@ -76,5 +81,53 @@ describe('the photo from above', () => {
   it('sees the colour of a roof, but not through trees', () => {
     expect(p.colour([70, 20, 90, 20, 90, 60, 70, 60], () => true)).toBe(0x8c8a88);
     expect(p.colour([5, 20, 25, 20, 25, 60, 5, 60], () => true)).toBeNull();
+  });
+});
+
+describe('houses with corners', () => {
+  const box = (l: number, w: number, x = 0, z = 0) => ({ x, z, ux: 1, uz: 0, l, w, fill: 1 });
+  it('puts one roof on a plain house', () => {
+    const w = wings([-6, -4, 6, -4, 6, 4, -6, 4], 96, box(6, 4));
+    expect(w).toHaveLength(1);
+    expect([w[0].l, w[0].w]).toEqual([6, 4]);
+  });
+  it('gives a wing a gable to the front that runs into the main roof', () => {
+    // A house of 14 by 8 metres with a garage of 6 by 5 in front of its left end.
+    const w = wings([-7, -6.5, 7, -6.5, 7, 1.5, -1, 1.5, -1, 6.5, -7, 6.5], 142, box(7, 6.5));
+    expect(w).toHaveLength(2);
+    expect([w[0].l, w[0].w]).toEqual([7, 4]);
+    expect(Math.abs(w[1].uz)).toBe(1); // its ridge stands across the main one
+    expect(w[1].w).toBeCloseTo(3);
+    expect(w[1].into).not.toBe(0);
+    expect(w[1].z - w[1].l).toBeLessThan(1.5); // it reaches into the house
+    expect(w[1].z + w[1].l).toBeCloseTo(6.5); // and ends at the front wall
+  });
+  it('leaves round houses alone', () => {
+    const r = Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * 6.283) * 8, Math.sin((i / 24) * 6.283) * 8]).flat();
+    expect(wings(r, 199, box(8, 8)).length).toBeLessThan(2);
+  });
+});
+
+describe('sidewalks in the suburbs', () => {
+  const way = (p: number[], rank: number): Way => ({ p, rank, half: rank ? 4 : 1.2, oneway: 0, bridge: false, dirt: false, tram: false, steps: false });
+  const mask = new Mask(400);
+  mask.fill([[100, 80, 112, 80, 112, 90, 100, 90]], HOUSE);
+  it('stay where the map shows one, and go where it shows none', () => {
+    const lines = [way([10, 100, 390, 100], 2), way([10, 300, 390, 300], 2), way([10, 307, 390, 307], 0), way([10, 200, 390, 200], 3)].map((w) => lineOf(w, 1));
+    for (const l of lines) l.walk = 2;
+    onlyGrass(lines, mask);
+    expect(lines.map((l) => l.walk)).toEqual([0, 2, 2, 2]);
+  });
+});
+
+describe('cars', () => {
+  it('are pickups in America and hardly ever in France', () => {
+    const share = (cc: string) => Array.from({ length: 1000 }, (_, i) => shapeOf(cc, i / 1000)).filter((k) => k === 3).length / 1000;
+    expect(share('us')).toBeCloseTo(0.16, 1);
+    expect(share('fr')).toBeLessThan(0.02);
+    expect(share('jp')).toBe(0);
+  });
+  it('always have a shape and a colour', () => {
+    for (let i = 0; i <= 200; i++) { const s = i / 200, k = shapeOf('us', s); expect(SHAPES[k]).toBeDefined(); expect(paintOf(k, s)).toBeDefined(); }
   });
 });

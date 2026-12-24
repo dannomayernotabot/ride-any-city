@@ -6,7 +6,7 @@ import { GRAVEL, Ground, HOUSE, Mask, ROAD, SHINGLE, Surf, YARD } from './geom';
 import { neighbours, type Raw, type Use } from './facts';
 import { areaOf, inRing } from './rings';
 import { bulb, columns, dome, door as portal, type Grand, grandOf, nave, pagoda, type Plan, point, type Site, steeple, stoneOf, sweep, timber } from './grand';
-import { attic, hipped } from './roofs';
+import { attic, hipped, wings } from './roofs';
 import { type Spot, Trim } from './trim';
 import { EXT } from './ways';
 
@@ -181,7 +181,8 @@ function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = []): { solid: number[]; walls: Wall[]; bits: number[] } {
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = []): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][] } {
+  const drives: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
     let sum = 0, n = 0, low = Infinity, high = -Infinity;
@@ -191,9 +192,12 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const ref = (b.ref = low + Math.min(high - low, 2.5) * 0.6 + (row ? 0.75 : 0)), base = ref + b.min;
     const plan = near && b.grand && ((b.whole && !b.min) || b.cap) ? gable(b, 1e3, 0) : null, church = plan && b.grand === 'church' && (b.whole ? plan.fill > 0.8 && plan.w < 13 : b.cap === 'ridge');
     const hall = plan && b.grand === 'temple' && plan.fill > 0.6 && plan.w < 30, tall = hall && b.h > 17 && b.h > plan.w * 3.4;
-    const pitched = church ? plan : near && !b.min && !b.cover && b.shape !== 'flat' && !b.attic && ((b.style === HOME && b.area > 35 && (b.seed < region.gable || !!b.shape)) || (['gabled', 'hipped', 'pyramidal', 'half-hipped'].includes(b.shape) && b.h < 24)) ? gable(b, b.shape ? 14 : 9) : null, hip = !!pitched && !church && (b.shape ? b.shape !== 'gabled' : (b.seed * 17.9) % 1 < region.hip), loft = b.attic ? clamp(b.h * 0.2, 2.3, 3.4) : 0;
+    // A house with corners has a main roof and one over each wing.
+    const homely = near && !b.min && !b.cover && !b.attic && !b.grand && b.style === HOME && b.area > 35, tightest = homely && b.shape !== 'flat' && (b.seed < region.gable || !!b.shape) && b.area < 1100 ? tight(b.rings[0], b.area) : null;
+    const set = tightest && b.rings.length === 1 ? wings(b.rings[0], b.area, tightest) : [], steep = region.cc === 'us' || region.cc === 'ca' ? 0.42 + ((b.seed * 23.7) % 1) * 0.3 : 0.62;
+    const pitched = church ? plan : set.length && set[0].w < 11 ? set[0] : near && !b.min && !b.cover && b.shape !== 'flat' && !b.attic && ((b.style === HOME && b.area > 35 && (b.seed < region.gable || !!b.shape)) || (['gabled', 'hipped', 'pyramidal', 'half-hipped'].includes(b.shape) && b.h < 24)) ? gable(b, b.shape ? 14 : 9) : null, hip = !!pitched && !church && (b.shape ? b.shape !== 'gabled' : (b.seed * 17.9) % 1 < region.hip), loft = b.attic ? clamp(b.h * 0.2, 2.3, 3.4) : 0;
     const flat = b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
-    const rise = church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? clamp(pitched.w * (hip ? 0.55 : 0.62), 1, b.style === HOME ? 3.4 : 5) : 0, top = hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.5, b.h - rise * 0.55) : b.h - loft);
+    const rise = church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? clamp(pitched.w * (hip ? steep * 0.9 : steep), 1, b.style === HOME ? 3.7 : 5) : 0, top = hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.6, b.h - rise * 0.55) : b.h - loft);
     const floors = Math.max(1, Math.round((top - ref) / FLOOR[b.style])), fh = (top - ref) / floors;
     const always = b.style === GLASS || b.style === BANDS, parts: Part[] = [];
     b.rings.forEach((r, ri) => {
@@ -240,12 +244,15 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       }
       if (near && street && p.outer && style !== BLANK) dress(trim, b, p, parts, region, ref, top, fh, floors, !!shop, !!pitched, door?.part === p ? door.bay : -1);
     }
+    const car = homely && !b.shop && !b.ghost && b.use !== 'small' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, trim, walls, mask, drives) : false;
     if (door) {
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
       const home = b.style === HOME, wide = home ? Math.min(0.72, 1.1 / w) * w : 0.4 * w, high = fh * (home ? 0.72 : 0.74), stone = home ? 0xa39e94 : [0x7d5a47, 0xa79f92, 0x8c867c][Math.floor(b.seed * 57) % 3];
       let reach = 0;
       if (ref - ground > 0.1) reach = trim.stoop(q, ref, ground, wide + 0.5, stone);
-      if (!home || region.porch < 0.5 || (b.seed * 67) % 1 > region.porch) trim.hood(q, ref, high, wide + (home ? 0.2 : 0.24), home ? 0xe4e1d8 : stone, (b.seed * 43) % 1 < 0.6);
+      const free = car && car === p ? 0 : Math.min(p.len - 0.3, 9.5), broad = home && region.porch >= 0.5 && free > 5 && (b.seed * 53) % 1 < region.porch * 0.55;
+      if (broad) veranda(trim, b, p, free, ref, ref + high + 0.35, g, onRoad);
+      else if (!home || region.porch < 0.5 || (b.seed * 67) % 1 > region.porch) trim.hood(q, ref, high, wide + (home ? 0.2 : 0.24), home ? 0xe4e1d8 : stone, (b.seed * 43) % 1 < 0.6);
       else { // a small porch
         const out = Math.max(1.3, reach), white = 0xe6e3da, y = ref + high + 0.25;
         trim.box(q, -1.35, 1.35, y, y + 0.16, 0, out + 0.15, white); trim.box(q, -1.25, 1.25, y + 0.16, y + 0.28, 0, out, b.roof);
@@ -254,7 +261,15 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       for (let o = 0.2; o < reach; o += 0.4) for (const s of [-1, 1]) solid.push(q.x + q.tx * s * wide * 0.6 + q.nx * o, q.z + q.tz * s * wide * 0.6 + q.nz * o, q.x + q.tx * s * wide * 0.6 + q.nx * reach, q.z + q.tz * s * wide * 0.6 + q.nz * reach);
       if (reach) solid.push(q.x - q.tx * wide * 0.6 + q.nx * reach, q.z - q.tz * wide * 0.6 + q.nz * reach, q.x + q.tx * wide * 0.6 + q.nx * reach, q.z + q.tz * wide * 0.6 + q.nz * reach);
     }
-    if (pitched) { if (hip) hipped(pitched, top, rise, b.roof, roof); else pitch(pitched, top, rise, b, roof, wall); if (!church && b.style === HOME && (b.seed * 29) % 1 < 0.55) chimney(pitched, top, rise, b, wall, trim); }
+    if (pitched) {
+      if (hip) hipped(pitched, top, rise, b.roof, roof); else { pitch(pitched, top, rise, b, roof, wall); if (homely) for (const s of [-1, 1]) loftWindow(trim, pitched, s, top, rise); }
+      for (const p of set[0] === pitched ? set.slice(1) : []) {
+        const up = clamp(p.w * steep * 1.12, 0.5, rise * 0.93);
+        pitch(p, top + 0.01, up, b, roof, wall, p.w < 2.2 ? 0.25 : 0.4);
+        if (p.into) loftWindow(trim, p, -p.into, top, up);
+      }
+      if (homely && !hip && rise > 2 && pitched.l > 4.5 && (b.seed * 37) % 1 < 0.34) dormers(trim, pitched, top, rise, b, roof, wall, mask);
+      if (!church && b.style === HOME && (b.seed * 29) % 1 < 0.55) chimney(pitched, top, rise, b, wall, trim); }
     let crown: number[][] | null = null;
     if (loft && near) {
       const free = (x: number, z: number, nx: number, nz: number) => !(mask.at(x + nx * 1.7, z + nz * 1.7) & HOUSE);
@@ -290,7 +305,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (inRing(r, x, z) && !b.rings.slice(1).some((o) => inRing(o, x, z))) trim.tank(x, z, top - flat, b.seed);
     }
   }
-  return { solid, walls, bits };
+  return { solid, walls, bits, drives };
 }
 interface Part { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; ga: number; gb: number; street: boolean; style: number; bays: number; outer: boolean; prev: number; next: number }
 
@@ -307,6 +322,69 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: (x: num
     if (far < least) { least = far; best = { part: front, bay, ground }; }
   }
   return best;
+}
+
+const DOORS = [0xe6e4dc, 0xe6e4dc, 0xd8d3c6, 0x8d7a66, 0x4b4038, 0x5d6468, 0xb9b2a4];
+/** A garage door on the front, away from the front door, and the drive that leads to it. Gives back the side that it is on. */
+function garage(b: House, parts: Part[], door: { part: Part; bay: number } | null, g: Ground, ref: number, trim: Trim, walls: Wall[], mask: Mask, drives: number[][]): Part | false {
+  const wide = b.area > 165 ? 4.9 : 2.75, fits = parts.filter((p) => p.outer && p.street && p.style !== BLANK && p.len > (door?.part === p ? wide + 4.5 : wide + 0.7));
+  // On a wing of its own if there is one.
+  const p = fits.sort((o, q) => +(o === door?.part) - +(q === door?.part) || Math.abs(o.len - wide - 1.6) - Math.abs(q.len - wide - 1.6))[0];
+  if (!p) return false;
+  const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, left = door?.part === p ? (door.bay + 0.5) / p.bays > 0.5 : p.len < wide + 3 ? null : b.seed * 13 % 1 < 0.5, t = left === null ? p.len / 2 : left ? wide / 2 + 0.6 : p.len - wide / 2 - 0.6;
+  const x = p.ax + tx * t, z = p.az + tz * t, y = g.height(x + p.nx * 0.6, z + p.nz * 0.6);
+  if (Math.abs(y - ref) > 1.3 || walls.some((w) => w.used.length && Math.hypot((w.ax + w.bx) / 2 - x, (w.az + w.bz) / 2 - z) < 2)) return false;
+  // How far is it to the street? Nothing may stand in the way.
+  let far = 0;
+  for (let d = 1; d < 30 && !far; d += 0.5) { const m = mask.at(x + p.nx * d, z + p.nz * d); if (m & HOUSE) return false; if (m & ROAD) far = d; }
+  if (!far) return false;
+  const q: Spot = { x, z, tx, tz, nx: p.nx, nz: p.nz }, h = 2.2, w = wide / 2, white = 0xe6e3da, rgb = DOORS[Math.floor(((b.seed * 91) % 1) * DOORS.length)];
+  trim.box(q, -w, w, y - 0.3, y + h, 0, 0.05, rgb);
+  for (let i = 0; i < 4; i++) for (let k = 0, n = Math.round(wide / 1.2); k < n; k++) { const a = -w + (k * wide) / n, e = wide / n; trim.box(q, a + 0.09, a + e - 0.09, y + (i * h) / 4 + 0.07, y + ((i + 1) * h) / 4 - 0.07, 0.05, 0.065, i === 3 && (b.seed * 7) % 1 < 0.5 ? 0x2a3238 : rgb); }
+  for (const s of [-1, 1]) trim.box(q, s > 0 ? w : -w - 0.14, s > 0 ? w + 0.14 : -w, y - 0.3, y + h + 0.14, 0, 0.09, white);
+  trim.box(q, -w, w, y + h, y + h + 0.14, 0, 0.09, white);
+  const e = w + 0.25, a = far + 0.4;
+  for (let d = 0; d < a; d += 4) { const d1 = Math.min(a, d + 4); drives.push([x - tx * e + p.nx * d, z - tz * e + p.nz * d, x + tx * e + p.nx * d, z + tz * e + p.nz * d, x + tx * e + p.nx * d1, z + tz * e + p.nz * d1, x - tx * e + p.nx * d1, z - tz * e + p.nz * d1]); }
+  return p;
+}
+/** A porch along the front, with a deck, posts, a railing and a roof of its own. */
+function veranda(trim: Trim, b: House, p: Part, wide: number, ref: number, y: number, g: Ground, onRoad: (x: number, z: number) => boolean) {
+  const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, x = (p.ax + p.bx) / 2, z = (p.az + p.bz) / 2, out = 2, w = wide / 2, white = 0xe6e3da, q: Spot = { x, z, tx, tz, nx: p.nx, nz: p.nz }, low = Math.min(p.ga, p.gb) - 0.4;
+  if (onRoad(x + p.nx * 2.6, z + p.nz * 2.6)) return;
+  trim.box(q, -w, w, low, ref - 0.02, 0, out, 0x8f877b); trim.box(q, -w - 0.2, w + 0.2, y, y + 0.17, 0, out + 0.2, white);
+  // The roof slopes away from the wall.
+  const at = (t: number, h: number, o: number): [number, number, number] => [x + tx * t + p.nx * o, h, z + tz * t + p.nz * o], e = w + 0.25, l = Math.hypot(out + 0.3, 0.75);
+  trim.face(at(-e, y + 0.17, out + 0.3), at(e, y + 0.17, out + 0.3), at(e, y + 0.92, 0), at(-e, y + 0.92, 0), [(p.nx * 0.75) / l, (out + 0.3) / l, (p.nz * 0.75) / l], b.roof, SHINGLE);
+  for (const s of [-1, 1]) trim.face(at(s * e, y + 0.17, out + 0.3), at(s * e, y + 0.17, 0), at(s * e, y + 0.92, 0), at(s * e, y + 0.92, 0), [tx * s, 0, tz * s], white);
+  const n = Math.max(2, Math.round(wide / 2.5));
+  for (let i = 0; i <= n; i++) { const t = -w + 0.09 + ((wide - 0.18) * i) / n; trim.box(q, t - 0.075, t + 0.075, ref - 0.02, y, out - 0.16, out - 0.01, white); }
+  // An opening in the railing where the steps are.
+  const gap = Math.floor(n / 2);
+  for (let i = 0; i < n; i++) if (i !== gap) { const t0 = -w + ((wide) * i) / n, t1 = t0 + wide / n; for (const h of [0.12, 0.85]) trim.box(q, t0, t1, ref + h, ref + h + 0.06, out - 0.11, out - 0.06, white); for (let t = t0 + 0.2; t < t1 - 0.1; t += 0.2) trim.bar(at(t, ref + 0.12, out - 0.085), at(t, ref + 0.86, out - 0.085), 0.014, white); }
+  const mid = -w + (wide * (gap + 0.5)) / n, sx = x + tx * mid + p.nx * out, sz = z + tz * mid + p.nz * out, ground = g.height(sx + p.nx * 0.4, sz + p.nz * 0.4);
+  if (ref - ground > 0.12) trim.stoop({ ...q, x: sx, z: sz }, ref - 0.02, ground, 1.5, 0x9a9388);
+}
+/** A window or a louvre under the point of a gable. */
+function loftWindow(trim: Trim, p: Pitch, s: number, y: number, rise: number) {
+  if (rise < 1.5 || p.w < 2.4) return;
+  const q: Spot = { x: p.x + p.ux * p.l * s, z: p.z + p.uz * p.l * s, tx: -p.uz, tz: p.ux, nx: p.ux * s, nz: p.uz * s }, w = rise > 2.3 ? 0.42 : 0.28, h = rise > 2.3 ? 0.95 : 0.5, y0 = y + rise * 0.24, white = 0xe6e3da;
+  trim.box(q, -w - 0.09, w + 0.09, y0 - 0.09, y0 + h + 0.09, 0, 0.05, white);
+  trim.box(q, -w, w, y0, y0 + h, 0.05, 0.056, 0x2b343b);
+  trim.box(q, -w, w, y0 + h / 2 - 0.02, y0 + h / 2 + 0.02, 0.05, 0.075, white);
+}
+/** One or two small gables with a window, on the side of the roof that looks to the street. */
+function dormers(trim: Trim, p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Surf, mask: Mask) {
+  const side = [1, -1].find((s) => { for (let d = p.w + 2; d < p.w + 18; d += 2) if (mask.at(p.x - p.uz * s * d, p.z + p.ux * s * d) & ROAD) return true; return false; });
+  if (!side) return;
+  const n = p.l > 6.5 ? 2 : 1, nx = -p.uz * side, nz = p.ux * side, w = 0.85, h = 1.25, o = p.w * 0.72, y0 = y + rise * (1 - o / p.w);
+  for (let i = 0; i < n; i++) {
+    const a = n > 1 ? (i ? 0.45 : -0.45) * p.l : 0, x = p.x + p.ux * a, z = p.z + p.uz * a, depth = Math.min(o, ((h + 0.4) / rise) * p.w);
+    const q: Spot = { x: x + nx * o, z: z + nz * o, tx: p.ux, tz: p.uz, nx, nz }, at = (t: number, yy: number, back: number): [number, number, number] => [q.x + q.tx * t - nx * back, yy, q.z + q.tz * t - nz * back];
+    trim.face(at(-w, y0 - 0.3, 0), at(w, y0 - 0.3, 0), at(w, y0 + h, 0), at(-w, y0 + h, 0), [nx, 0, nz], b.rgb);
+    for (const s of [-1, 1]) trim.face(at(s * w, y0 - 0.3, 0), at(s * w, y0 - 0.3, depth), at(s * w, y0 + h, depth), at(s * w, y0 + h, 0), [q.tx * s, 0, q.tz * s], b.rgb);
+    trim.box(q, -0.52, 0.52, y0 + 0.08, y0 + 1.14, 0, 0.05, 0xe6e3da); trim.box(q, -0.43, 0.43, y0 + 0.17, y0 + 1.05, 0.05, 0.056, 0x2b343b); trim.box(q, -0.43, 0.43, y0 + 0.59, y0 + 0.63, 0.05, 0.075, 0xe6e3da);
+    pitch({ x: q.x - nx * (depth / 2), z: q.z - nz * (depth / 2), ux: nx, uz: nz, l: depth / 2, w, fill: 1 }, y0 + h, 0.62, b, roof, wall, 0.2);
+  }
 }
 
 const LEDGES = [0x8f867a, 0x5d4334, 0x2f3b38, 0xb5ada0, 0x3a3634];
@@ -373,8 +451,8 @@ function tight(r: number[], area: number): Pitch | null {
   }
   return best;
 }
-function pitch(p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Surf) {
-  const over = 0.4, L = p.l + over, slope = rise / p.w, W = p.w + over, low = y - over * slope;
+function pitch(p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Surf, over = 0.4) {
+  const L = p.l + over, slope = rise / p.w, W = p.w + over, low = y - over * slope;
   const at = (a: number, c: number): [number, number] => [p.x + p.ux * a - p.uz * c, p.z + p.uz * a + p.ux * c];
   const k = Math.hypot(slope, 1);
   for (const s of [-1, 1]) {

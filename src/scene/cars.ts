@@ -2,109 +2,145 @@ import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** What a point of a car belongs to; the shader in materials.ts treats each kind of part in its own way. */
-const RUBBER = 0, PAINT = 1, GLASS = 2, CHROME = 3;
+const RUBBER = 0, PAINT = 1, CHROME = 3, CABIN = 4;
 
-interface Shape {
+/** All lengths in metres, all places along the car from 0 at the front to 1 at the back. */
+export interface Shape {
   long: number; wide: number; /** Heights of the bonnet at its front and back, of the window line, the roof and the tail. */ nose: number; cowl: number; belt: number; roof: number; tail: number;
-  /** Where along the car (from the front, 0 to 1) the windscreen starts and ends, and the rear window. */ w0: number; w1: number; r0: number; r1: number;
-  wheel: number; axles: [number, number];
+  /** Where the windscreen starts and ends, and where the rear window starts and ends. */ w0: number; w1: number; r0: number; r1: number;
+  /** The posts between the side windows, and where the last of these windows ends. */ posts: number[]; last: number;
+  wheel: number; axles: [number, number]; /** How much narrower the roof is than the doors. */ lean: number;
+  /** Height of the grille, and how far the tail lamps reach up and down the sides. */ grille: number; lamps: number; /** Dark plastic along the bottom. */ sill: number; bed?: boolean;
 }
 export const SHAPES: Shape[] = [
-  { long: 4.65, wide: 1.82, nose: 0.68, cowl: 0.93, belt: 0.96, roof: 1.44, tail: 1.0, w0: 0.285, w1: 0.455, r0: 0.69, r1: 0.86, wheel: 0.335, axles: [0.19, 0.795] },
-  { long: 4.6, wide: 1.88, nose: 0.86, cowl: 1.06, belt: 1.08, roof: 1.68, tail: 1.12, w0: 0.25, w1: 0.4, r0: 0.9, r1: 0.972, wheel: 0.37, axles: [0.185, 0.8] },
-  { long: 4.1, wide: 1.78, nose: 0.76, cowl: 0.99, belt: 1.02, roof: 1.5, tail: 1.05, w0: 0.24, w1: 0.41, r0: 0.86, r1: 0.965, wheel: 0.325, axles: [0.18, 0.82] },
+  // A saloon, a tall family car, a small hatchback, a pickup and a van.
+  { long: 4.84, wide: 1.85, nose: 0.76, cowl: 0.98, belt: 1.0, roof: 1.455, tail: 1.06, w0: 0.255, w1: 0.425, r0: 0.665, r1: 0.875, posts: [0.475, 0.665], last: 0.785, wheel: 0.342, axles: [0.19, 0.785], lean: 0.2, grille: 0.2, lamps: 0, sill: 0.25 },
+  { long: 4.62, wide: 1.89, nose: 0.92, cowl: 1.1, belt: 1.13, roof: 1.7, tail: 1.14, w0: 0.235, w1: 0.385, r0: 0.875, r1: 0.965, posts: [0.47, 0.69], last: 0.885, wheel: 0.372, axles: [0.19, 0.795], lean: 0.17, grille: 0.27, lamps: 0.1, sill: 0.36 },
+  { long: 4.22, wide: 1.79, nose: 0.78, cowl: 1.0, belt: 1.03, roof: 1.48, tail: 1.06, w0: 0.235, w1: 0.405, r0: 0.845, r1: 0.965, posts: [0.49, 0.72], last: 0.86, wheel: 0.325, axles: [0.195, 0.815], lean: 0.18, grille: 0.13, lamps: 0.05, sill: 0.26 },
+  { long: 5.6, wide: 1.98, nose: 1.13, cowl: 1.25, belt: 1.27, roof: 1.9, tail: 1.3, w0: 0.265, w1: 0.365, r0: 0.625, r1: 0.655, posts: [0.44, 0.55], last: 0.622, wheel: 0.41, axles: [0.175, 0.79], lean: 0.15, grille: 0.36, lamps: 0.22, sill: 0.36, bed: true },
+  { long: 5.35, wide: 2.0, nose: 1.02, cowl: 1.24, belt: 1.28, roof: 2.32, tail: 1.28, w0: 0.115, w1: 0.265, r0: 0.982, r1: 0.996, posts: [], last: 0.355, wheel: 0.36, axles: [0.17, 0.79], lean: 0.1, grille: 0.24, lamps: 0.3, sill: 0.34 },
 ];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+type P = [number, number, number];
 
-/** A car that stands up to being looked at from the saddle. It points to -z. */
-export function fineCar(kind: number): THREE.BufferGeometry {
-  const S = SHAPES[kind], L = S.long, W = S.wide / 2, z = (t: number) => (t - 0.5) * L, arch: [number, number, number] = [z(S.axles[0]), z(S.axles[1]), S.wheel + 0.055];
+/** The line through some points, with its corners rounded off. */
+function bent(q: [number, number][], soft: number) {
+  const on = (x: number) => { let i = 1; while (i < q.length - 1 && q[i][0] < x) i++; const [a, b] = [q[i - 1], q[i]]; return mix(a[1], b[1], Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0] || 1)))); };
+  return (x: number) => {
+    for (let i = 1; i < q.length - 1; i++) {
+      const r = Math.min(soft, (q[i][0] - q[i - 1][0]) * 0.48, (q[i + 1][0] - q[i][0]) * 0.48), d = x - q[i][0];
+      if (Math.abs(d) < r) { const t = (d + r) / (2 * r), a = on(q[i][0] - r), b = on(q[i][0] + r); return (1 - t) ** 2 * a + 2 * t * (1 - t) * q[i][1] + t * t * b; }
+    }
+    return on(x);
+  };
+}
+
+/** A car that points to -z. The fine one stands up to being looked at from the saddle, the other is for the far end of the street. */
+export function fineCar(kind: number, coarse = false): THREE.BufferGeometry {
+  const S = SHAPES[kind], L = S.long, W = S.wide / 2, z = (t: number) => (t - 0.5) * L;
   const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, part: number, colour: number, crease = 0.6) => {
+  /** cab: where on the cabin each point lies, see cabin below. */
+  const add = (g: THREE.BufferGeometry, part: number, colour: number, crease = 0.6, cab?: number[]) => {
+    if (cab) g.setAttribute('cab', new THREE.Float32BufferAttribute(cab, 2));
     let o = g.index ? g.toNonIndexed() : g;
     o.deleteAttribute('uv');
     if (crease) { o.deleteAttribute('normal'); o = toCreasedNormals(o, crease); }
-    const n = o.attributes.position.count, c = new THREE.Color(colour), col = new Float32Array(n * 3), p = new Float32Array(n).fill(part), a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { c.toArray(col, i * 3); if (part === PAINT) a.set(arch, i * 3); }
-    o.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.setAttribute('part', new THREE.BufferAttribute(p, 1)); o.setAttribute('arch', new THREE.BufferAttribute(a, 3));
+    const n = o.attributes.position.count, c = new THREE.Color(colour), col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+    o.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.setAttribute('part', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
+    if (!cab) o.setAttribute('cab', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     parts.push(o);
   };
   /** A skin over a grid of points. */
-  const sheet = (rows: [number, number, number][][], flip = false) => {
-    const pos: number[] = [];
+  const sheet = (rows: P[][], flip = false, marks?: number[][][]): [THREE.BufferGeometry, number[] | undefined] => {
+    const pos: number[] = [], cab: number[] = [];
     for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) {
-      const [a, b, c, d] = [rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]];
-      if (flip) pos.push(...a, ...b, ...c, ...a, ...c, ...d); else pos.push(...a, ...c, ...b, ...a, ...d, ...c);
+      const at = flip ? [[i, j], [i, j + 1], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i + 1, j]] : [[i, j], [i + 1, j + 1], [i, j + 1], [i, j], [i + 1, j], [i + 1, j + 1]];
+      for (const [a, b] of at) { pos.push(...rows[a][b]); if (marks) cab.push(...marks[a][b]); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    return g;
+    return [g, marks ? cab : undefined];
   };
 
   // The body below the windows: cross sections from the front bumper to the back one.
-  const deckAt = (t: number) => (t < S.w0 ? mix(S.nose, S.cowl, ease(0.02, S.w0, t) ** 0.8) : t < S.r1 ? mix(S.cowl, S.belt, ease(S.w0, S.w0 + 0.2, t)) : mix(S.belt, S.tail, ease(S.r1, 1, t)));
-  const round = (t: number) => { const e = Math.min(t, 1 - t) * L; return e < 0.42 ? Math.sqrt(Math.max(0, 1 - (1 - e / 0.42) ** 2.6)) : 1; }; // seen from above the corners are round
-  const body: [number, number, number][][] = [], N = 54;
+  const deckAt = (t: number) => (t < S.w0 ? mix(S.nose, S.cowl, ease(-0.03, S.w0 * 1.1, t) ** 0.75) : t < S.r1 ? mix(S.cowl, S.belt, ease(S.w0, S.w0 + 0.2, t)) : mix(S.belt, S.tail, ease(S.r1 - 0.02, S.r1 + 0.05, t)));
+  const corner = kind === 3 || kind === 4 ? 0.26 : 0.4, round = (t: number) => { const e = Math.min(t, 1 - t) * L; return e < corner ? Math.sqrt(Math.max(0, 1 - (1 - e / corner) ** 2.5)) : 1; }; // seen from above the corners are round
+  const body: P[][] = [], N = coarse ? 20 : 64;
+  const side: [number, number][] = coarse ? [[0.93, 0], [0.97, 0.25], [1, 0.72], [0.93, 0.93], [0.6, 1], [0, 1.01]]
+    : [[0.88, 0], [0.955, 0.035], [0.975, 0.16], [0.966, 0.38], [0.974, 0.58], [0.996, 0.7], [1, 0.755], [0.99, 0.82], [0.968, 0.885], [0.925, 0.945], [0.86, 0.977], [0.72, 0.994], [0.4, 1.008], [0, 1.013]];
   for (let i = 0; i <= N; i++) {
-    const t = i / N, q = 0.5 - 0.5 * Math.cos(Math.PI * t), s = mix(t, q, 0.55), top = deckAt(s) - (1 - round(s)) * 0.13, w = W * mix(0.8, 1, round(s)), low = 0.2 + (1 - round(s)) * 0.14, h = top - low, row: [number, number, number][] = [];
-    const side: [number, number][] = [[0.9, 0], [0.965, 0.06], [0.985, 0.25], [1, 0.52], [0.99, 0.72], [0.972, 0.84], [0.94, 0.925], [0.88, 0.968], [0.76, 0.99], [0.45, 1.012], [0, 1.02]];
-    for (const [a, b] of side) row.push([-w * a, low + h * b, z(s)]);
-    for (const [a, b] of side.slice(0, -1).reverse()) row.push([w * a, low + h * b, z(s)]);
+    const t = i / N, s = mix(t, 0.5 - 0.5 * Math.cos(Math.PI * t), 0.6), e = 1 - round(s), top = deckAt(s) - e * (s < 0.5 ? 0.1 : 0.07), w = W * mix(0.8, 1, 1 - e), low = 0.2 + (S.sill - 0.25) * 0.4 + e * 0.12, h = top - low, row: P[] = [];
+    // The wings stand out a little over the wheels.
+    const flare = (b: number) => { let f = 0; for (const a of S.axles) f = Math.max(f, Math.exp(-((((s - a) * L) / 0.42) ** 2))); return f * 0.024 * ease(0, 0.15, b) * (1 - ease(0.62, 0.85, b)); };
+    for (const [a, b] of side) row.push([-w * a - flare(b), low + h * b, z(s)]);
+    for (const [a, b] of side.slice(0, -1).reverse()) row.push([w * a + flare(b), low + h * b, z(s)]);
     body.push(row);
   }
-  add(sheet(body), PAINT, 0xffffff, 0.7);
-  for (const e of [0, N]) { const r = body[e], m: [number, number, number][] = r.map(([x]) => [x, r[0][1], r[0][2]]); add(sheet([r, m], e === 0), PAINT, 0xffffff, 0.3); }
-  add(new THREE.BoxGeometry(W * 2 - 0.42, 0.5, L * 0.9).translate(0, 0.42, 0), RUBBER, 0x08090a, 0); // dark inside the wheel arches
+  add(sheet(body)[0], PAINT, 0xffffff, 0.75);
+  for (const e of [0, N]) { const r = body[e], m: P[] = r.map(([x]) => [x, r[0][1], r[0][2]]); add(sheet([r, m], e === 0)[0], PAINT, 0xffffff, 0.3); }
+  add(new THREE.BoxGeometry(W * 2 - 0.42, 0.5, L * 0.9).translate(0, 0.46, 0), RUBBER, 0x08090a, 0); // dark inside the wheel arches
 
-  // The cabin: glass between painted pillars, and the roof.
-  const inset = W * 0.94, narrow = W * 0.735, roofAt = (t: number) => S.roof - 0.055 * ((t - (S.w1 + S.r0) / 2) / ((S.r0 - S.w1) / 2)) ** 2 * (kind === 1 ? 0.6 : 1);
-  const foot = (t: number): [number, number, number] => [inset, deckAt(t) - 0.015, z(t)], head = (t: number): [number, number, number] => [narrow, roofAt(t), z(t)];
-  const lerp3 = (a: number[], b: number[], t: number): [number, number, number] => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
-  /** The side of the cabin at u along it (0 windscreen, 1 rear window) and v up it. */
-  const flank = (u: number, v: number): [number, number, number] => { const p = lerp3(foot(mix(S.w0, S.r1, u)), head(mix(S.w1, S.r0, u)), v); p[0] += Math.sin(v * Math.PI) * 0.028; return p; };
-  const strip = (u0: number, u1: number, v0: number, v1: number, part: number, colour: number, out = 0) => {
-    const n = Math.max(1, Math.ceil((u1 - u0) * 10));
-    for (const s of [1, -1]) {
-      const rows: [number, number, number][][] = [];
-      for (let i = 0; i <= n; i++) rows.push([0, 0.33, 0.67, 1].map((k) => { const p = flank(mix(u0, u1, i / n), mix(v0, v1, k)); return [(p[0] + out) * s, p[1], p[2]]; }));
-      add(sheet(rows, s > 0), part, colour, 0.5);
-    }
+  // The cabin: one smooth shell over the doors. The shader cuts the windows into it. It needs to know how far up and over a point is
+  // (0 at the doors, 1 in the middle of the roof) and how far along the car.
+  const top = bent([[S.w0, S.cowl - 0.02], [S.w1, S.roof - 0.045], [mix(S.w1, S.r0, 0.4), S.roof], [S.r0, S.roof - (kind === 0 ? 0.07 : 0.05)], [S.r1, deckAt(S.r1) - 0.02]], 0.055);
+  const M = coarse ? 5 : 14, cuts: number[] = [], shell: P[][] = [], marks: number[][][] = [];
+  for (const [a, b, n] of [[S.w0, S.w1, coarse ? 3 : 12], [S.w1, S.r0, coarse ? 3 : 12], [S.r0, S.r1, coarse ? 3 : 12]]) for (let i = 0; i < n; i++) cuts.push(mix(a, b, i / n));
+  cuts.push(S.r1);
+  const e = kind === 4 ? 0.3 : 0.4, wide = W * 0.935;
+  const point = (t: number, v: number): P => {
+    const a = (v * Math.PI) / 2, px = Math.cos(a) ** e, py = Math.sin(a) ** e, foot = deckAt(t) - 0.03, x = wide * px * (1 - S.lean * py);
+    const bow = (1 - (x / wide) ** 2) * (0.12 * (1 - ease(S.w0, S.w1 + 0.08, t)) - (kind === 4 ? 0.02 : 0.07) * ease(S.r0 - 0.05, S.r1, t));
+    return [x, foot + Math.max(0, top(t) - foot) * py, z(t) - bow];
   };
-  const posts = kind === 1 ? [0, 0.07, 0.36, 0.4, 0.68, 0.72, 0.94, 1] : [0, 0.08, 0.45, 0.49, 0.86, 1];
-  strip(0, 1, 0, 0.07, PAINT, 0xffffff); strip(0, 1, 0.93, 1, PAINT, 0xffffff);
-  for (let i = 0; i + 1 < posts.length; i++) {
-    const glass = i % 2 === 1, end = i === 0 || i === posts.length - 2;
-    strip(posts[i], posts[i + 1], 0.07, 0.93, glass ? GLASS : end ? PAINT : RUBBER, glass ? 0x0a0d0f : end ? 0xffffff : 0x0c0d0e);
+  for (const t of cuts) {
+    const row: P[] = [], mark: number[][] = [];
+    for (let j = 0; j <= M * 2; j++) { const v = 1 - Math.abs(j / M - 1), [x, y, zz] = point(t, v); row.push([j < M ? -x : x, y, zz]); mark.push([v, t]); }
+    shell.push(row); marks.push(mark);
   }
-  strip(0.05, 0.95, 0.045, 0.085, CHROME, 0x8f9498, 0.006);
-  for (const [a, b, back] of [[S.w0, S.w1, false], [S.r1, S.r0, true]] as const) {
-    const rows: [number, number, number][][] = [];
-    for (let i = 0; i <= 6; i++) { const f = foot(a), h = head(b), k = i / 6, e = lerp3(f, h, k); rows.push([-1, -0.8, -0.4, 0, 0.4, 0.8, 1].map((x) => [e[0] * x, e[1] + 0.012 * (1 - x * x), e[2] + (back ? 1 : -1) * 0.07 * (1 - x * x) * (1 - 0.35 * k)])); }
-    add(sheet(rows, back), GLASS, 0x0a0d0f, 0.8);
-    if (!back) for (const x of [-0.42, 0.2]) { const p = lerp3(foot(a), head(b), 0.08); add(new THREE.BoxGeometry(0.62, 0.012, 0.02).rotateZ(0.1).translate(x, p[1] + 0.03, p[2] - 0.09), RUBBER, 0x101112, 0); }
-  }
-  const lid: [number, number, number][][] = [];
-  for (let i = 0; i <= 10; i++) { const t = mix(S.w1, S.r0, i / 10), h = head(t), end = i === 0 ? -0.06 : i === 10 ? 0.06 : 0; lid.push([-1, -0.92, -0.7, -0.35, 0, 0.35, 0.7, 0.92, 1].map((x) => [h[0] * x, h[1] + 0.052 * (1 - Math.abs(x) ** 3), h[2] + end * (1 - x * x)])); }
-  add(sheet(lid), PAINT, 0xffffff, 0.8);
+  const [skin, cab] = sheet(shell, false, marks);
+  add(skin, CABIN, 0xffffff, 0.8, cab);
+  if (S.bed) { const a = S.r1 + 0.012, b = 0.975, y = S.tail + 0.02; add(new THREE.BoxGeometry(W * 1.62, 0.03, (b - a) * L).translate(0, y, z((a + b) / 2)), RUBBER, 0x121314, 0); }
 
-  // Lamps, grille, bumpers, plates, mirrors and handles.
-  const fz = z(0), bz = z(1), blob = (x: number, y: number, zz: number, a: number, b: number, c: number, part: number, colour: number) => add(new THREE.SphereGeometry(1, 14, 10).scale(a, b, c).translate(x, y, zz), part, colour, 0);
-  for (const s of [-1, 1]) {
-    const m = flank(0.13, 0.08); blob(s * (m[0] + 0.12), m[1] + 0.06, m[2], 0.1, 0.068, 0.055, PAINT, 0xffffff); blob(s * (m[0] + 0.12), m[1] + 0.06, m[2] + 0.03, 0.084, 0.054, 0.034, CHROME, 0x9aa2a8);
-    for (const u of [0.42, 0.72]) add(new THREE.CapsuleGeometry(0.013, 0.13, 3, 8).rotateX(Math.PI / 2).translate(s * (W + 0.004), S.belt - 0.13, z(mix(S.w0, S.r1, u))), CHROME, 0x9a9ea2, 0);
+  // Mirrors, handles, plates and wipers.
+  const R = S.wheel;
+  if (!coarse) {
+    const blob = (x: number, y: number, zz: number, a: number, b: number, c: number, part: number, colour: number) => add(new THREE.SphereGeometry(1, 14, 10).scale(a, b, c).translate(x, y, zz), part, colour, 0), high = kind > 2 ? 1.5 : 1;
+    for (const s of [-1, 1]) {
+      const my = S.belt + 0.075 * high, mz = z(S.w0 + 0.075), mx = W + 0.075;
+      blob(s * mx, my, mz, 0.1, 0.068 * high, 0.06, PAINT, 0xffffff); blob(s * mx, my, mz + 0.034, 0.086, 0.054 * high, 0.034, CHROME, 0x9aa2a8);
+      add(new THREE.BoxGeometry(0.16, 0.03, 0.06).translate(s * (mx - 0.1), my - 0.05 * high, mz), RUBBER, 0x101112, 0);
+      for (const p of S.posts.length ? S.posts : [S.last]) add(new THREE.CapsuleGeometry(0.012, 0.14, 3, 8).rotateX(Math.PI / 2).translate(s * (W * 0.992 + 0.006), S.belt - 0.15, z(p) - 0.14), PAINT, 0xd8d8d8, 0);
+    }
+    add(new THREE.BoxGeometry(0.4, 0.115, 0.012).translate(0, S.lamps > 0.15 ? 0.62 : S.tail - 0.36, z(1) + 0.012), RUBBER, 0xcfd0ca, 0); add(new THREE.BoxGeometry(0.4, 0.115, 0.012).translate(0, 0.44 + (S.sill - 0.25) * 0.6, z(0) - 0.012), RUBBER, 0xcfd0ca, 0);
+    for (const x of [-0.42, 0.2]) { const p = point(S.w0 + 0.012, 0.85); add(new THREE.BoxGeometry(0.6, 0.012, 0.02).rotateZ(0.06).translate(x, p[1] + 0.03, p[2] - 0.05), RUBBER, 0x101112, 0); }
+    if (kind === 1) for (const s of [-1, 1]) { const a = point(S.w1 + 0.03, 0.62), b = point(S.r0 - 0.02, 0.62); add(new THREE.CapsuleGeometry(0.014, b[2] - a[2], 3, 8).rotateX(Math.PI / 2).translate(s * (a[0] - 0.02), Math.min(a[1], b[1]) + 0.022, (a[2] + b[2]) / 2), RUBBER, 0x191a1c, 0); } // rails on the roof
   }
-  add(new THREE.BoxGeometry(0.42, 0.115, 0.012).translate(0, S.tail - 0.33, bz + 0.012), RUBBER, 0xd9dad4, 0); add(new THREE.BoxGeometry(0.42, 0.115, 0.012).translate(0, 0.46, fz - 0.012), RUBBER, 0xd9dad4, 0);
 
   // Wheels: a tyre with a round shoulder and a rim with five double spokes.
-  const R = S.wheel, tyre = new THREE.LatheGeometry([[0.62, -0.085], [0.8, -0.108], [0.94, -0.104], [0.99, -0.082], [1, -0.04], [1, 0.04], [0.99, 0.082], [0.94, 0.104], [0.8, 0.108], [0.62, 0.085]].map(([r, y]) => new THREE.Vector2(r * R, y)), 26);
+  const tyre = new THREE.LatheGeometry((coarse ? [[0.62, -0.1], [1, -0.08], [1, 0.08], [0.62, 0.1]] : [[0.66, -0.085], [0.82, -0.108], [0.94, -0.104], [0.99, -0.082], [1, -0.04], [1, 0.04], [0.99, 0.082], [0.94, 0.104], [0.82, 0.108], [0.66, 0.085]]).map(([r, y]) => new THREE.Vector2(r * R, y)), coarse ? 12 : 28);
   for (const s of [-1, 1]) for (const a of S.axles) {
-    const put = (g: THREE.BufferGeometry, part: number, colour: number) => add(g.rotateZ(-s * Math.PI / 2).translate(s * (W - 0.115), R, z(a)), part, colour, 0);
+    const put = (g: THREE.BufferGeometry, part: number, colour: number) => add(g.rotateZ(-s * Math.PI / 2).translate(s * (W - 0.105), R, z(a)), part, colour, 0);
     put(tyre.clone(), RUBBER, 0x131414);
-    put(new THREE.CylinderGeometry(R * 0.6, R * 0.6, 0.03, 20), RUBBER, 0x1b1d1f);
-    put(new THREE.TorusGeometry(R * 0.62, 0.012, 6, 26).rotateX(Math.PI / 2).translate(0, 0.088, 0), CHROME, 0xa9aeb2);
-    put(new THREE.CylinderGeometry(R * 0.13, R * 0.16, 0.05, 12).translate(0, 0.075, 0), CHROME, 0x9da2a6);
-    for (let i = 0; i < 5; i++) for (const o of [-0.13, 0.13]) { const w = (i / 5) * Math.PI * 2 + o; put(new THREE.BoxGeometry(0.026, 0.03, R * 0.52).translate(0, 0.07, R * 0.36).rotateY(w), CHROME, 0xa4a9ad); }
+    if (coarse) { put(new THREE.CylinderGeometry(R * 0.64, R * 0.64, 0.16, 10), CHROME, 0x808488); continue; }
+    put(new THREE.CylinderGeometry(R * 0.64, R * 0.64, 0.03, 20), RUBBER, 0x17191b);
+    put(new THREE.TorusGeometry(R * 0.655, 0.012, 6, 28).rotateX(Math.PI / 2).translate(0, 0.088, 0), CHROME, 0xa9aeb2);
+    put(new THREE.CylinderGeometry(R * 0.12, R * 0.15, 0.05, 12).translate(0, 0.075, 0), CHROME, 0x9da2a6);
+    for (let i = 0; i < 5; i++) for (const o of [-0.13, 0.13]) { const w = (i / 5) * Math.PI * 2 + o; put(new THREE.BoxGeometry(0.03, 0.03, R * 0.56).translate(0, 0.07, R * 0.37).rotateY(w), CHROME, 0xa4a9ad); }
   }
   return mergeGeometries(parts)!;
 }
+
+/** How many of a hundred cars are of each shape. Americans drive tall cars and pickups, Europeans and Japanese small ones. */
+const STREETS: Record<string, number[]> = { us: [27, 43, 7, 16, 7], ca: [26, 43, 10, 15, 6], au: [22, 40, 18, 14, 6], mx: [36, 27, 22, 9, 6], br: [32, 24, 33, 6, 5], cn: [45, 38, 9, 1, 7], in: [30, 26, 36, 1, 7], jp: [26, 24, 36, 0, 14], '': [23, 31, 34, 1, 11] };
+/** Which shape a car has, from a number between 0 and 1 that belongs to it. */
+export function shapeOf(cc: string, seed: number): number {
+  const s = STREETS[cc] ?? STREETS[''];
+  let v = seed * 100, k = 0;
+  while (k < s.length - 1 && (v -= s[k]) >= 0) k++;
+  return k;
+}
+/** Most cars are white, black or grey, everywhere. Vans are nearly always white. */
+const PAINTS = [0xe4e5e3, 0xe4e5e3, 0xe4e5e3, 0xdcdedd, 0xdedbd2, 0x101113, 0x101113, 0x15171a, 0x121416, 0x4b4f53, 0x4b4f53, 0x5d6165, 0x393c40, 0xa3a7aa, 0xa3a7aa, 0x8b9093, 0x1b2a40, 0x24374f, 0x3f566d, 0x5c1518, 0x7b1a1c, 0x2c3a33, 0x6f6759].map((c) => new THREE.Color(c));
+export const paintOf = (kind: number, seed: number) => PAINTS[kind === 4 && (seed * 613) % 1 < 0.7 ? 0 : Math.floor((seed * 997) % PAINTS.length)];

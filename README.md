@@ -56,12 +56,12 @@ From the map: where streets run and what they are called, the outlines of buildi
 
 Made up, because open maps do not have it:
 
-- **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size, use and city of the building: zinc attics in Paris, brick lofts and towers of the 1920s in Detroit, tiled roofs in Lisbon. About ninety cities have a [character](src/shared/character.ts) of their own, the others that of their country. Churches, mosques and temples look the part, but not like the real one. Your house will have the right outline in the right place, but not its own face.
+- **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size, use and city of the building: zinc attics in Paris, brick lofts and towers of the 1920s in Detroit, tiled roofs in Lisbon. About ninety cities have a [character](src/shared/character.ts) of their own, the others that of their country. Houses in American suburbs get gables, porches and garages that suit their outline. Churches, mosques and temples look the part, but not like the real one. Your house will have the right outline in the right place, but not its own face.
 - **Many building heights.** Where there is none, a building becomes about as high as those around it.
 - **The ground in some countries.** Where the land was measured by laser, as in the United States, France, the Netherlands or Japan, hills are true to a metre or so. Elsewhere the only open data was measured from space and shows the tops of the houses. The ground below is worked out from the open spots between them, and can be a few metres off.
 - **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's floating bridges and a few high ones, such as the Brooklyn Bridge, are set by hand.
 - **Trees outside the United States.** They stand where they plausibly would. In the United States they stand where the aerial photo shows them, but what kind of tree it is and how tall is a guess from its color and from how close the trees stand.
-- **Lamps, signals and parked cars.** They stand where they plausibly would.
+- **Lamps, signals and parked cars.** They stand where they plausibly would. Which cars you meet depends on the country: pickups in the United States, small cars in Europe and Japan.
 - **Traffic and people.**
 
 Some landmarks are modelled by hand, among them the Space Needle, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).

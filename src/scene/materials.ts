@@ -226,7 +226,7 @@ const FRONT = /* glsl */ `
     Skin s; if (near_) { if (what == 3) { s = skinOf(7, at, 2.6); s.rel = mix(vec3(1.), s.rel, .5); s.n *= .45; } else s = skinFree(8, at, 2.2); } else { s.rel = vec3(1.); s.n = vec2(0.); s.r = .9; }
     wall *= mix(vec3(1.), s.rel, .9) * (what == 3 ? 1. : .9 + .2 * vnoise(at * vec2(1.6, .25) + seed * 60.)); bump.xy = s.n * skinK; sRough = clamp(s.r, .6, 1.);
   } else if (what == 4) { // boards, each leaning out a little over the one below
-    float b = height / .15, e = fract(b); wall *= .93 + .1 * h21(vec2(floor(b), floor(at.x / 3.7 + h21(vec2(floor(b), 2.)) * 5.) + seed * 9.)); wall *= 1. - .55 * closeUp * (1. - smoothstep(.0, .11, e)); bump.y = -.16 * closeUp; sRough = .72;
+    float b = height / .15, e = fract(b); wall *= .93 + .1 * h21(vec2(floor(b), floor(at.x / 3.7 + h21(vec2(floor(b), 2.)) * 5.) + seed * 9.)); float thin = max(pw.y * fh / .15, .001), plain_ = 1. - smoothstep(.3, .8, thin), off_ = abs(fract(e + .445) - .5); wall *= 1. - .55 * closeUp * clamp((.055 + .5 * thin - off_) / thin, 0., min(1., .11 / thin)) * plain_ - .05 * (1. - plain_ * closeUp); bump.y = -.16 * closeUp * plain_; sRough = .72;
   } else if (what == 5) { Skin s; if (near_) s = skinOf(14, at, 1.5); else { s.rel = vec3(1.); s.n = vec2(0.); } wall *= mix(1., grey(s.rel), .9); bump.xy = s.n * skinK; sRough = .85; }
   else if (what == 7) { // panels of several tones, set side by side in broad strips
     float strip = floor(cell.x / 2. + fract(seed * 3.) * 2.), k = h21(vec2(strip, floor(seed * 90.))), band = step(floors - 1.5, cell.y); vec3 dark = vec3(.045, .05, .055), wood_ = vec3(.3, .16, .075), pale = vec3(.6, .59, .56);
@@ -370,35 +370,53 @@ export function bark() {
 
 /** Cars: paint under clear varnish, dark glass, rubber, chrome and lamps, told apart by the part number of each point. */
 export function carPaint(kind: number) {
-  const S = SHAPES[kind], n = (v: number) => v.toFixed(3);
+  const S = SHAPES[kind], n = (v: number) => v.toFixed(4), L = S.long, z = (t: number) => n((t - 0.5) * L);
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1 });
+  // Between the side windows there are dark posts, and the gaps around the doors are below them.
+  const posts = S.posts.map((t) => `smoothstep(.0055, .0045, abs(t - ${n(t)}))`).concat('0.').reduce((a, b) => `max(${a}, ${b})`);
+  const gaps = [S.w0 + 0.035, ...(S.posts.length ? S.posts : [S.last + 0.01]), Math.min(S.last, S.axles[1] - 0.06)].map((t) => `1. - smoothstep(.003, .007, abs(vAt.z - ${z(t)}))`).reduce((a, b) => `max(${a}, ${b})`);
   return patch(m, `car${kind}`, [
-    'attribute float part; attribute vec3 arch; varying float vPart; varying vec3 vAt, vArch;', 'vPart = part; vAt = position; vArch = arch;',
-  ], ['varying float vPart; varying vec3 vAt, vArch;', /* glsl */ `
-    float sRough = .5, sMetal = 0.; vec3 sGlow = vec3(0.); vec3 c = vColor.rgb; float part = floor(vPart + .5), distC = length(vViewPosition);
+    'attribute float part; attribute vec2 cab; varying float vPart; varying vec3 vAt, vOwn; varying vec2 vCab;', 'vPart = part; vAt = position; vCab = cab; vOwn = color;',
+  ], ['varying float vPart; varying vec3 vAt, vOwn; varying vec2 vCab;', /* glsl */ `
+    float sRough = .5, sMetal = 0., pane = 0., lack = 0.; vec3 sGlow = vec3(0.); vec3 c = vColor.rgb; float part = floor(vPart + .5), distC = length(vViewPosition), sharp = .003 + distC * .0007;
+    #define BAND(v, a, b) (smoothstep(a - sharp, a + sharp, v) * (1. - smoothstep(b - sharp, b + sharp, v)))
     if (part == 1.) {
-      if (vArch.z > 0. && vAt.y < 1.1 && min(length(vAt.zy - vec2(vArch.x, .34)), length(vAt.zy - vec2(vArch.y, .34))) < vArch.z) discard;
-      sRough = .3; sMetal = .15; float gap = 0., z = vAt.z - (vArch.x + vArch.y) * .5; // the gaps around doors
-      if (abs(vAt.x) > .55 && vAt.y > .3) gap = max(max(1. - smoothstep(.004, .009, abs(z + .72)), 1. - smoothstep(.004, .009, abs(z - .28))), 1. - smoothstep(.004, .009, abs(z - 1.12)));
-      c *= 1. - .8 * gap * (1. - smoothstep(10., 30., distC)); float mud = smoothstep(.55, .2, vAt.y) * vnoise(vAt.zy * 9.); c = mix(c, vec3(.16, .145, .12), mud * .4); sRough += mud * .5;
-      float wide = abs(vAt.x) / ${n(S.wide / 2)}, front_ = -vAt.z - ${n(S.long / 2)}, back = vAt.z - ${n(S.long / 2)}, sharp = .004 + distC * .0006;
-      #define BAND(v, a, b) (smoothstep(a - sharp, a + sharp, v) * (1. - smoothstep(b - sharp, b + sharp, v)))
-      if (vAt.y < vArch.z * .93) { c = vec3(.018); sRough = .75; sMetal = 0.; }
-      if (front_ > -.5) {
-        float y = vAt.y - ${n(S.nose)}, lamp_ = BAND(y, -.15 + wide * .02, -.045 + wide * .035) * smoothstep(.5, .5 + sharp * 2., wide) * step(-.42, front_), in_ = BAND(y, -.135 + wide * .02, -.06 + wide * .035) * smoothstep(.54, .55, wide);
-        float grille = BAND(y, -.27, -.075) * (1. - smoothstep(.44, .44 + sharp * 2., wide)) * step(-.3, front_), low_ = BAND(y, -.42, -.32) * (1. - smoothstep(.62, .63, wide)) * step(-.3, front_);
-        c = mix(c, vec3(.012) + .3 * step(.62, fract(y * 32.)) * vec3(.8, .85, .9) * (1. - smoothstep(6., 20., distC)), grille); c = mix(c, vec3(.012), max(low_, lamp_)); sRough = mix(sRough, .12, max(grille, lamp_));
-        sGlow += lamp_ * in_ * vec3(1., .95, .84) * (.16 + .3 * step(.5, fract(vAt.x * 14.)) + uNight * 3.);
+      vec2 hub = vec2(${z(S.axles[0])}, ${z(S.axles[1])}); float arch = ${n(S.wheel + 0.05)}, r = min(length(vAt.zy - vec2(hub.x, ${n(S.wheel)})), length(vAt.zy - vec2(hub.y, ${n(S.wheel)})));
+      if (vAt.y < 1.1 && r < arch) discard;
+      lack = 1.; sRough = .34; sMetal = .22; float near_ = 1. - smoothstep(12., 34., distC);
+      float gap = abs(vAt.x) > .6 && vAt.y > .34 ? ${gaps} : 0.; if (abs(vAt.x) > .6) gap = max(gap, (1. - smoothstep(.003, .007, abs(vAt.y - .36))) * step(${z(S.w0 + 0.035)}, vAt.z) * step(vAt.z, ${z(S.axles[1] - 0.06)}));
+      float hood = (1. - smoothstep(.004, .008, abs(abs(vAt.x) - ${n(S.wide * 0.41)}))) * step(vAt.z, ${z(S.w0)}) * step(${n(S.nose - 0.02)}, vAt.y); gap = max(gap, hood * .8);
+      c *= 1. - .82 * gap * near_;
+      float wide = abs(vAt.x) / ${n(S.wide / 2)}, front_ = -vAt.z - ${n(L / 2)}, back = vAt.z - ${n(L / 2)};
+      float sill = max(1. - smoothstep(${n(S.sill)} - .01, ${n(S.sill)} + .01, vAt.y), ${S.sill > 0.3 && kind < 4 ? 'smoothstep(arch + .055, arch + .045, r)' : '0.'});
+      c = mix(c, vec3(.022), sill); sRough = mix(sRough, .7, sill); sMetal *= 1. - sill; lack *= 1. - sill;
+      float mud = smoothstep(.6, .2, vAt.y) * vnoise(vAt.zy * 9.); c = mix(c, vec3(.15, .14, .12), mud * .3); sRough += mud * .4; lack *= 1. - mud * .6;
+      if (front_ > -.62) {
+        float y = vAt.y - ${n(S.nose)}, on = smoothstep(-.6, -.45, front_), lamp_ = BAND(y, -.15, -.05 + wide * .012) * smoothstep(.56 - sharp, .56 + sharp, wide) * on, in_ = BAND(y, -.138, -.066 + wide * .012) * smoothstep(.59, .6, wide);
+        float grille = BAND(y, -.07 - ${n(S.grille)}, -.06) * (1. - smoothstep(.54 - sharp, .54 + sharp, wide + (y + .1) * -.25)) * step(-.3, front_), low_ = BAND(vAt.y, ${n(S.sill + 0.02)}, ${n(S.sill + 0.1)}) * (1. - smoothstep(.7, .71, wide)) * step(-.3, front_);
+        c = mix(c, vec3(.01) + .05 * step(.55, fract(y * 26.)) * (1. - smoothstep(6., 20., distC)), grille); c = mix(c, vec3(.012), max(low_, lamp_)); float hard = max(max(grille, lamp_), low_); sRough = mix(sRough, .22, hard); lack = mix(lack, .5, hard); sMetal *= 1. - hard;
+        sGlow += lamp_ * in_ * (vec3(.9, .95, 1.) * (.1 + .35 * smoothstep(-.098, -.09, y) * smoothstep(-.074, -.082, y)) + vec3(1., .93, .8) * uNight * 3.);
       } else if (back > -.5) {
-        float y = vAt.y - ${n(S.tail)}, tall = ${kind === 1 ? '.2' : '.0'} * smoothstep(.72, .74, wide), lamp_ = BAND(y, -.215 - tall * .5, -.095 + tall * .3) * smoothstep(.56, .56 + sharp * 2., wide) * step(-.33, back);
-        c = mix(c, vec3(.34, .012, .01) * (.55 + .7 * step(.4, fract(y * 24.))), lamp_); sRough = mix(sRough, .1, lamp_); sGlow += lamp_ * vec3(.9, .03, .02) * (.05 + uNight * 1.1);
-        c *= 1. - .75 * (1. - smoothstep(.004, .009, abs(y + .235))) * step(wide, .8) * (1. - smoothstep(10., 30., distC)); // the edge of the boot
+        float y = vAt.y - ${n(S.tail)}, tall = ${n(S.lamps)}, lamp_ = BAND(y, -.19 - tall, -.085) * smoothstep(${S.lamps > 0.15 ? '.86' : '.6'} - sharp, ${S.lamps > 0.15 ? '.86' : '.6'} + sharp, wide) * smoothstep(-.32 - sharp, -.32 + sharp, back);
+        ${S.lamps < 0.15 ? 'lamp_ = max(lamp_, BAND(y, -.125, -.105) * step(-.3, back) * .8);' : ''}
+        c = mix(c, vec3(.2, .008, .007), lamp_); sRough = mix(sRough, .16, lamp_); sMetal *= 1. - lamp_; sGlow += lamp_ * vec3(.8, .025, .02) * (.045 + .05 * step(.5, fract(y * 30.)) + uNight * 1.1);
+        c *= 1. - .75 * (1. - smoothstep(.003, .007, min(abs(y + ${n(S.lamps > 0.15 ? 0.6 : 0.42)}), abs(wide - .8) + step(y, -.4)))) * step(wide, .81) * near_; // the edge of the boot
+        float bumper = BAND(vAt.y, ${n(S.sill)}, ${n(S.sill + 0.07)}) * step(-.3, back); c = mix(c, vec3(.02), bumper); lack *= 1. - bumper;
       }
-    } else if (part == 2.) { sRough = .06; sMetal = .0; } else if (part == 3.) { c = vec3(.42, .43, .45); sRough = .26; sMetal = .85; }
-    else sRough = .85;
+    } else if (part == 4.) {
+      // The windows: at the sides below the edge of the roof, and in front and behind between the posts.
+      float v = vCab.x, t = vCab.y, e = sharp * .8, flank = (1. - smoothstep(.43 - e, .43 + e, v)) * smoothstep(.055, .055 + e * 2., v) * smoothstep(${n(S.w0 + 0.03)}, ${n(S.w0 + 0.034)}, t) * (1. - smoothstep(${n(S.last)}, ${n(S.last + 0.004)}, t));
+      float ahead = smoothstep(.56 - e, .56 + e, v) * smoothstep(${n(S.w0 + 0.002)}, ${n(S.w0 + 0.006)}, t) * (1. - smoothstep(${n(S.w1 - 0.012)}, ${n(S.w1 - 0.006)}, t));
+      float behind = smoothstep(.57 - e, .57 + e, v) * smoothstep(${n(S.r0 + (S.r1 - S.r0) * 0.12)}, ${n(S.r0 + (S.r1 - S.r0) * 0.16)}, t) * (1. - smoothstep(${n(S.r1 - (S.r1 - S.r0) * 0.2)}, ${n(S.r1 - (S.r1 - S.r0) * 0.14)}, t))${kind === 4 ? ' * 0.' : ''};
+      float post = flank * ${posts}; pane = max(max(flank, ahead), behind) * (1. - post); lack = 1.; sRough = .34; sMetal = .22;
+      float rim = smoothstep(.02, .045, v) * (1. - smoothstep(.45, .47, v)) * smoothstep(${n(S.w0 + 0.02)}, ${n(S.w0 + 0.03)}, t) * (1. - smoothstep(${n(S.last + 0.004)}, ${n(S.last + 0.01)}, t));
+      c = mix(c, vec3(.014), max(rim, post)); sMetal *= 1. - rim;
+      // Behind the glass it is dark, apart from what comes in through the other windows.
+      vec3 cabin = vec3(.012, .013, .015) + .035 * uLow * smoothstep(.1, .4, v) * flank; c = mix(c, cabin, pane); sRough = mix(sRough, .07, pane); sMetal *= 1. - pane;
+    } else if (part == 3.) { c = vOwn * .75; sRough = .3; sMetal = .85; } else { c = vOwn; sRough = .85; }
     diffuseColor.rgb = c;`,
-  // Varnish and glass mirror the street, more so at a low angle.
-  `if (part == 1. || part == 2.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); float fr = part == 2. ? mix(.09, 1., pow(1. - max(dot(vw, normal), 0.), 4.)) : mix(.035, .75, pow(1. - max(dot(vw, normal), 0.), 5.)); sGlow += mirrored(rw, 3.) * fr * (part == 2. ? .9 : .8); }`]);
+  // Varnish and glass mirror the street, more so at a low angle. Tinted glass takes the blue out of the sky.
+  `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = mirrored(rw, 3.); float to = 1. - max(dot(vw, normal), 0.), grey_ = grey(mi); sGlow += mix(mi, vec3(grey_), .35 * pane) * mix(lack * mix(.04, .6, pow(to, 5.)), mix(.07, .75, pow(to, 4.)), pane) * .85; }`]);
 }
 
 /** What the things close to your eyes are made of. */

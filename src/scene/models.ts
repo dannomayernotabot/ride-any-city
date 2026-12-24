@@ -22,33 +22,6 @@ export function bar(a: [number, number, number], b: [number, number, number], r0
 }
 export const join = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts)!;
 
-/** Cars point to -z. White parts take the colour of the car. */
-export function car(kind: number): THREE.BufferGeometry {
-  const L = [4.4, 4.7, 5.1][kind], H = [1.42, 1.68, 1.95][kind], W = [1.78, 1.88, 1.96][kind], l = L / 2;
-  const hood = [0.86, 1, 1.16][kind];
-  const shape = (p: number[][]) => { const s = new THREE.Shape(); p.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return s; };
-  const solid = (p: number[][], w: number, b: number) => new THREE.ExtrudeGeometry(shape(p), { depth: w - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 2 }).translate(0, 0, -(w - b * 2) / 2).rotateY(Math.PI / 2);
-  // Side view: x runs to the front.
-  const lower = solid([[-l + 0.06, 0.34], [l - 0.1, 0.32], [l - 0.04, 0.62], [l - 0.22, hood - 0.12], [l * 0.42, hood], [-l * 0.86, hood + 0.06], [-l + 0.05, hood - 0.12]], W, 0.07);
-  const back = kind === 0 ? [[-l * 0.9, hood], [-l * 0.52, H - 0.1]] : [[-l * 0.95, hood], [-l * 0.86, H - 0.08]];
-  const cabin = solid([[l * 0.44, hood - 0.02], [l * 0.1, H - 0.08], ...back.reverse()], W - 0.26, 0.05);
-  const roof = solid([[l * 0.08, H - 0.1], [l * 0.04, H], [back[0][0] + 0.12, H - 0.01], [back[0][0] + 0.02, H - 0.1]], W - 0.3, 0.05);
-  const parts = [dye(lower, 0xffffff), dye(cabin, 0x10161a), dye(roof, 0xffffff)];
-  for (const s of [-1, 1]) {
-    for (const z of [-l * 0.62, l * 0.6]) {
-      parts.push(dye(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18).rotateZ(Math.PI / 2).translate(s * (W / 2 - 0.1), 0.33, z), 0x141414));
-      parts.push(dye(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 12).rotateZ(Math.PI / 2).translate(s * (W / 2 + 0.03), 0.33, z), 0x9a9ea2));
-    }
-    parts.push(dye(box(0.42, 0.13, 0.08, s * (W / 2 - 0.36), hood - 0.2, -l - 0.01), 0xfdf6e0), dye(box(0.4, 0.13, 0.07, s * (W / 2 - 0.34), hood - 0.14, l + 0.02), 0xb01c1c));
-    parts.push(dye(box(0.2, 0.13, 0.1, s * (W / 2 + 0.06), hood + 0.08, -l * 0.3), 0x222222));
-    parts.push(dye(box(0.03, 0.5, 0.05, s * (W / 2 - 0.1), hood + 0.18, l * 0.08), 0xffffff));
-  }
-  parts.push(dye(box(0.5, 0.13, 0.03, 0, 0.62, l + 0.04), 0xe8e8e2), dye(box(W * 0.62, 0.16, 0.06, 0, 0.56, -l - 0.02), 0x1b1c1e));
-  parts.push(dye(box(W - 0.1, 0.2, 0.1, 0, 0.36, l + 0.02), 0x2a2c2e), dye(box(W - 0.1, 0.16, 0.1, 0, 0.34, -l), 0x2a2c2e));
-  return join(parts);
-}
-export const CAR_COLOURS = [0xe8e8e6, 0x1c1e21, 0x8c9196, 0x5a6066, 0xb9bdc0, 0x7a1f1f, 0x23395a, 0x2f4a40, 0xa39a86, 0x3a3d42, 0x9c2b25, 0x3d5f86];
-
 export function lamp(): THREE.BufferGeometry {
   const g = 0x4a5450;
   return join([dye(rod(0.1, 0.06, 7.2), g), dye(rod(0.17, 0.13, 0.7), g), dye(bar([0, 7.1, 0], [0, 7.6, -1.9], 0.045), g), dye(box(0.24, 0.09, 0.62, 0, 7.58, -2.1), 0x3c4442), dye(box(0.17, 0.03, 0.46, 0, 7.52, -2.1), 0xfff0cf)]);

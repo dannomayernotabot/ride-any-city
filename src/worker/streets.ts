@@ -45,6 +45,30 @@ export function fitWidth(l: Line, mask: Mask) {
   if (l.walk < 0.7) l.walk = 0;
 }
 
+/**
+ * In the suburbs of America many quiet streets have no sidewalk, only grass beside the road. Where there is one, the map mostly shows it as a path beside the street.
+ * paths: the footpaths of the same square.
+ */
+export function onlyGrass(lines: Line[], mask: Mask) {
+  const C = 12, cells = new Map<number, number[]>(), id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C);
+  for (const l of lines) if (l.rank === 0 && !l.steps) for (let s = 1; s < l.len; s += 3) { const q = spot(l, s), c = cells.get(id(q.x, q.z)); if (c) c.push(q.x, q.z, q.dx, q.dz); else cells.set(id(q.x, q.z), [q.x, q.z, q.dx, q.dz]); }
+  for (const l of lines) if (l.rank === 2 && l.walk && l.len > 15) {
+    let n = 0, on = 0, town = 0;
+    for (let s = 3; s < l.len; s += 5) {
+      const q = spot(l, s);
+      n++;
+      for (const d of [-12, -8, 8, 12]) if (mask.at(q.x - q.dz * d, q.z + q.dx * d) & BLOCK) { town++; break; }
+      let found = false;
+      for (let i = -1; i <= 1 && !found; i++) for (let j = -1; j <= 1 && !found; j++) {
+        const c = cells.get(id(q.x + i * C, q.z + j * C)) ?? [];
+        for (let k = 0; k < c.length && !found; k += 4) { const ox = c[k] - q.x, oz = c[k + 1] - q.z, a = ox * q.dx + oz * q.dz, o = Math.abs(oz * q.dx - ox * q.dz); found = Math.abs(a) < 3 && o > 2.5 && o < 12 && Math.abs(c[k + 2] * q.dx + c[k + 3] * q.dz) > 0.9; }
+      }
+      if (found) on++;
+    }
+    if (n && on < n * 0.25 && town < n * 0.3) l.walk = 0;
+  }
+}
+
 /** Finds where streets meet. The map often leaves out the shared point on a straight street, so this looks at the lines themselves. */
 export function findCrossings(lines: Line[]) {
   const cells = new Map<number, [number, number][]>(), C = 48, key = (i: number, j: number) => (i + 512) * 4096 + j + 512;

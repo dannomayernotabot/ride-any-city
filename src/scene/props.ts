@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { THING } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
-import { fineCar } from './cars';
+import { fineCar, paintOf, SHAPES, shapeOf } from './cars';
 import { bark, carPaint } from './materials';
-import { car, CAR_COLOURS, lamp, signal, signalLights } from './models';
+import { lamp, signal, signalLights } from './models';
 import { shrub, thingShapes } from './things';
 import { crown, grow, GROWN, leafPicture, sprayPicture, trunk } from './trees';
 
@@ -46,13 +46,13 @@ const GREENS = [[0x5f7d41, 0x6c8947, 0x55753c, 0x7a9450, 0x648148, 0x869b57], [0
 const TURNED = [0xb39a48, 0xa8923f, 0xbfa24a, 0x9f7a3a, 0x8f8a42, 0xa0603a].map((c) => new THREE.Color(c));
 /** Trees along one street were planted together: they are of one kind, and turn together. */
 const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.floor(x / 95) * 127.1 + Math.floor(z / 95) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
-const PAINTS = CAR_COLOURS.map((c) => new THREE.Color(c));
 /** Colours for each kind of thing, in the order of THING. */
 const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c]].map((l) => l.map((c) => new THREE.Color(c)));
 const BIN = 128;
 
-export const carMaterial = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25, envMapIntensity: 1.1 });
-export const carShapes = () => [0, 1, 2].map(car);
+/** The cars for the far end of the street, and those for close by. */
+export const farCars = (max: number) => SHAPES.map((_, k) => new Many(FAR[k] ??= fineCar(k, true), carPaint(k), max, true, true));
+export const nearCars = (max: number) => SHAPES.map((_, k) => new Many(FINE[k] ??= fineCar(k), carPaint(k), max, true, true));
 
 /** Trees, parked cars, lamps and signals around the rider, picked anew every few metres. */
 export class Props {
@@ -90,9 +90,9 @@ export class Props {
     }
     this.middle = new Many(crown(0, true), leaves(0, 0), 900, true, true);
     this.group.add(this.middle.mesh);
-    const paint = carMaterial(), iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
-    this.cars = carShapes().map((g) => new Many(g, paint, 260, true, true));
-    this.closeCars = [0, 1, 2].map((k) => new Many(FINE[k] ??= fineCar(k), carPaint(k), 40, true, true));
+    const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
+    this.cars = farCars(260);
+    this.closeCars = nearCars(30);
     this.lamps = new Many(lamp(), iron, 500, true);
     this.signals = new Many(signal(), iron, 160, true);
     const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -163,8 +163,8 @@ export class Props {
     this.middle.done();
     for (const c of [...this.cars, ...this.closeCars]) c.n = 0;
     if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => {
-      const s = a[i + 5], k = s < 0.45 ? 0 : s < 0.78 ? 1 : 2, m = d < 42 && !this.closeCars[k].full ? this.closeCars[k] : this.cars[k];
-      if (!m.full) m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], 1, a[i + 6]), PAINTS[Math.floor(s * 997) % PAINTS.length]);
+      const s = a[i + 5], k = shapeOf(this.world.region.cc, s), m = d < 42 && !this.closeCars[k].full ? this.closeCars[k] : this.cars[k];
+      if (!m.full) m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], 1, a[i + 6]), paintOf(k, s));
     });
     for (const c of [...this.cars, ...this.closeCars]) c.done();
     this.lamps.n = this.signals.n = this.lights.n = 0;
@@ -191,7 +191,7 @@ export class Props {
 interface Trees { near: Many[]; far: Many; nearTrunk: Many[]; farTrunk: Many }
 const PICTURES: THREE.Texture[] = [], SPRAY = 3;
 /** Cars are costly to shape, so each is made once and kept. */
-export const FINE: THREE.BufferGeometry[] = [];
+const FINE: THREE.BufferGeometry[] = [], FAR: THREE.BufferGeometry[] = [];
 let THINGS: THREE.BufferGeometry[] = [];
 type Kind = 'trees' | 'cars' | 'lamps' | 'signals' | 'things';
 const CYCLE = 30, GREEN = 12;

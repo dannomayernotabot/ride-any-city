@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { clamp, hash } from '../shared/geo';
 import type { Road } from '../shared/types';
 import type { World } from '../world';
-import { carPaint } from './materials';
-import { CAR_COLOURS } from './models';
 import { cloth, figure, LOOKS } from './people';
-import { fineCar } from './cars';
-import { carMaterial, carShapes, FINE, Many, place, type Props } from './props';
+import { paintOf, shapeOf } from './cars';
+import { farCars, Many, nearCars, place, type Props } from './props';
 
 interface Path { road: Road; len: number; s: number[] }
 interface Mover { on: Path | null; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; pitch: number; /** How far a person still steps to the side, out of your way. */ aside: number }
@@ -24,9 +22,8 @@ export class Life {
   honk = 0;
 
   constructor(private world: World, private props: Props, cars = 60, folk = 110) {
-    const paint = carMaterial();
-    this.shapes = carShapes().map((g) => new Many(g, paint, cars, true, true));
-    this.fine = [0, 1, 2].map((k) => new Many(FINE[k] ??= fineCar(k), carPaint(k), 24, true, true));
+    this.shapes = farCars(cars);
+    this.fine = nearCars(24);
     for (const s of [...this.shapes, ...this.fine]) this.group.add(s.mesh);
     const blank = (i: number): Mover => ({ on: null, s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed: hash(i, 77), pitch: 0, aside: 0 });
     for (let i = 0; i < cars; i++) this.cars.push(blank(i));
@@ -84,7 +81,7 @@ export class Life {
   private lane(r: Road, dir: number): number {
     const side = this.world.region.left ? -1 : 1;
     if (r.oneway) { const n = Math.max(1, Math.round((r.half * 2) / 3.4)), i = Math.floor(Math.random() * n); return -r.half + ((i + 0.5) * r.half * 2) / n; }
-    return dir * side * (r.half > 5.8 && Math.random() < 0.5 ? r.half * 0.72 : Math.min(r.half * 0.45, 2));
+    return dir * side * (r.half > 5.8 && Math.random() < 0.5 ? r.half * 0.72 : r.half > 5.8 || r.rank > 4 ? Math.min(r.half * 0.45, 2) : Math.min(r.half * 0.45, Math.max(0.95, r.half - 3.15)));
   }
   /** At the end of a street: go on along whichever street leads most nearly straight ahead. */
   private onward(m: Mover): boolean {
@@ -156,9 +153,9 @@ export class Life {
       c.x += Math.sin(c.yaw) * go; c.z -= Math.cos(c.yaw) * go;
       const y0 = this.world.floor(c.x, c.z, c.y + 0.6).y, y1 = this.world.floor(c.x + fx * 1.5, c.z + fz * 1.5, c.y + 0.9).y;
       c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
-      const k = c.seed < 0.45 ? 0 : c.seed < 0.78 ? 1 : 2, m = Math.hypot(c.x - me.x, c.z - me.z) < 45 && !this.fine[k].full ? this.fine[k] : this.shapes[k];
+      const k = shapeOf(this.world.region.cc, c.seed), m = Math.hypot(c.x - me.x, c.z - me.z) < 45 && !this.fine[k].full ? this.fine[k] : this.shapes[k];
       const rx = Math.cos(c.yaw) * 0.8, rz = Math.sin(c.yaw) * 0.8, l = this.world, lean = Math.abs(c.y - l.land(c.x, c.z)) < 0.5 ? Math.atan2(l.land(c.x + rx, c.z + rz) - l.land(c.x - rx, c.z - rz), 1.6) : 0;
-      m.tint(m.add(c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), 1, lean), PAINTS[Math.floor(c.seed * 991) % PAINTS.length]);
+      m.tint(m.add(c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), 1, lean), paintOf(k, c.seed));
     });
     for (const s of [...this.shapes, ...this.fine]) s.done();
 
@@ -192,6 +189,5 @@ export class Life {
   }
   close_() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
 }
-const PAINTS = CAR_COLOURS.map((c) => new THREE.Color(c));
 /** Shaped once, then kept for every city. */
 const FIGURES: THREE.BufferGeometry[] = [];

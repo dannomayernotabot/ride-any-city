@@ -1,6 +1,6 @@
 import { SHINGLE, Surf } from './geom';
 import type { Plan } from './grand';
-import { areaOf } from './rings';
+import { areaOf, inRing } from './rings';
 import { type Spot, Trim } from './trim';
 
 // Roofs that slope: hipped ones over small houses, and the steep attics with windows that sit on the town houses of Europe.
@@ -94,4 +94,52 @@ export function attic(rings: number[][], y: number, high: number, rgb: number, s
     }
   });
   return all.map((o) => o!.ring);
+}
+
+/** A roof over one part of a house. into: how it runs into the main roof at its far end (1), its near end (-1), or not at all (0). */
+export interface Wing extends Plan { into: number }
+/**
+ * Cuts an outline with right angles into the boxes that a builder would put roofs on: the main house first, then its wings.
+ * A wing has its ridge at right angles to the house, so that its gable looks out to the front, and reaches a little way into the main roof.
+ * box: the tightest box around the outline. Gives nothing back if the outline has no right angles.
+ */
+export function wings(r: number[], area: number, box: Plan): Wing[] {
+  const n = r.length / 2, A: number[] = [], C: number[] = [];
+  for (let i = 0; i < n; i++) { const dx = r[i * 2] - box.x, dz = r[i * 2 + 1] - box.z; A.push(dx * box.ux + dz * box.uz); C.push(dz * box.ux - dx * box.uz); }
+  let round = 0, square = 0;
+  for (let i = 0, j = n - 1; i < n; j = i++) { const da = Math.abs(A[i] - A[j]), dc = Math.abs(C[i] - C[j]), len = Math.hypot(da, dc); round += len; if (Math.min(da, dc) < len * 0.2) square += len; }
+  if (square < round * 0.8) return [];
+  // Lines that lie close together are one line: a chimney breast or a bay window is no wing.
+  const lines = (v: number[]) => { const s = [...v].sort((a, b) => a - b), out: number[][] = []; for (const x of s) if (out.length && x - out[out.length - 1][0] < 0.9) out[out.length - 1].push(x); else out.push([x]); return out.map((g, i) => (i ? g[g.length - 1] : g[0])); };
+  const a = lines(A), c = lines(C), ring = A.flatMap((x, i) => [x, C[i]]);
+  if (a.length < 2 || c.length < 2 || a.length > 14 || c.length > 14) return [];
+  const w = a.length - 1, h = c.length - 1, full: boolean[] = [], taken: boolean[] = new Array(w * h).fill(false);
+  let sum = 0;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const on = inRing(ring, (a[i] + a[i + 1]) / 2, (c[j] + c[j + 1]) / 2); full.push(on); if (on) sum += (a[i + 1] - a[i]) * (c[j + 1] - c[j]); }
+  if (Math.abs(sum - area) > area * 0.14) return [];
+  const out: Wing[] = [], is = (x: number, y: number, what: boolean[]) => { const i = a.findIndex((v, k) => k < w && x >= v && x < a[k + 1]), j = c.findIndex((v, k) => k < h && y >= v && y < c[k + 1]); return i >= 0 && j >= 0 && what[j * w + i]; };
+  while (out.length < 7) {
+    let best = out.length ? 4.5 : 0, q: number[] | null = null;
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) for (let k = i; k < w && full[j * w + k] && !taken[j * w + k]; k++) for (let l = j; l < h; l++) {
+      let all = true;
+      for (let m = i; m <= k && all; m++) all = full[l * w + m] && !taken[l * w + m];
+      if (!all) break;
+      const da = a[k + 1] - a[i], dc = c[l + 1] - c[j], s = da * dc;
+      if (s > best && Math.min(da, dc) > 1.3) { best = s; q = [i, k, j, l]; }
+    }
+    if (!q) break;
+    const [i, k, j, l] = q;
+    let a0 = a[i], a1 = a[k + 1], c0 = c[j], c1 = c[l + 1], into = 0, along = a1 - a0 >= c1 - c0;
+    if (out.length) {
+      // Where does it touch what has a roof already?
+      const ma = (a0 + a1) / 2, mc = (c0 + c1) / 2, wa = a1 - a0, wc = c1 - c0, side = [is(a1 + 0.2, mc, taken), is(a0 - 0.2, mc, taken), is(ma, c1 + 0.2, taken), is(ma, c0 - 0.2, taken)];
+      if ((side[2] || side[3]) && wa < 10.5) { along = false; into = side[2] ? 1 : -1; } else if ((side[0] || side[1]) && wc < 10.5) { along = true; into = side[0] ? 1 : -1; }
+      const more = Math.min(4.5, (along ? wc : wa) / 2 + 0.6);
+      if (into) { if (along) { if (into > 0) a1 += more; else a0 -= more; } else if (into > 0) c1 += more; else c0 -= more; }
+    }
+    for (let m = i; m <= k; m++) for (let o = j; o <= l; o++) taken[o * w + m] = true;
+    const x = (a0 + a1) / 2, z = (c0 + c1) / 2, at = { x: box.x + box.ux * x - box.uz * z, z: box.z + box.uz * x + box.ux * z, fill: 1, into };
+    out.push(along ? { ...at, ux: box.ux, uz: box.uz, l: (a1 - a0) / 2, w: (c1 - c0) / 2 } : { ...at, ux: -box.uz, uz: box.ux, l: (c1 - c0) / 2, w: (a1 - a0) / 2 });
+  }
+  return out;
 }
