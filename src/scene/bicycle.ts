@@ -220,7 +220,7 @@ export async function bicycle(give: () => Promise<void>): Promise<Bike> {
   const mesh = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, look); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; };
   const group = new THREE.Group(), body = mesh(frame()); await give();
   const front = new THREE.Group(), turn = new THREE.Group(), bars = mesh(steering()); front.position.copy(S); turn.position.copy(S).negate(); turn.add(bars); front.add(turn); await give();
-  const wires = spokes(), haze = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.3 }), mist = hazy(), wheels = [true, false].map((back) => { const o = new THREE.Group(), s = mesh(wires); s.castShadow = false; o.add(mesh(wheel(back)), s); o.userData.spokes = s; const h = new THREE.Mesh(mist, haze); h.frustumCulled = false; h.renderOrder = 8; o.add(h); o.position.set(0, R, back ? ZR : ZF); return o; });
+  const wires = spokes(), haze = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.3 }), mist = hazy(), wheels = [true, false].map((back) => { const o = new THREE.Group(), s = mesh(wires); s.castShadow = false; o.add(mesh(wheel(back)), s); o.userData.spokes = s; const h = new THREE.Mesh(mist, haze); h.frustumCulled = false; h.receiveShadow = true; h.renderOrder = 8; o.add(h); o.position.set(0, R, back ? ZR : ZF); return o; });
   await give();
   const arms = mesh(cranks()); arms.position.set(0, CY, CZ);
   const plate = pedal(), pedals = [1, -1].map(() => mesh(plate));
@@ -230,7 +230,7 @@ export async function bicycle(give: () => Promise<void>): Promise<Bike> {
 /** Spokes that go round too fast to be seen one by one: a silver haze, denser towards the hub. */
 function hazy(): THREE.BufferGeometry {
   const g = new THREE.RingGeometry(0.024, 0.293, 48, 7).rotateY(Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 4);
-  for (let i = 0; i < p.count; i++) c.set([0.55, 0.57, 0.58, Math.min(0.3, 0.021 / Math.hypot(p.getY(i), p.getZ(i)))], i * 4);
+  for (let i = 0; i < p.count; i++) c.set([0.36, 0.37, 0.38, Math.min(0.26, 0.016 / Math.hypot(p.getY(i), p.getZ(i)))], i * 4);
   g.setAttribute('color', new THREE.BufferAttribute(c, 4));
   return g;
 }
