@@ -8,10 +8,10 @@ import { HOLDS } from '../../scene/walkers';
 import { bit } from '../../scene/wear';
 import { bay, grade, level, pavement, vans } from '../pikeplace';
 import { Batch, finish, type Land, type Tick } from './batch';
-import { salmon } from './fish';
 import { Shape } from './shape';
 import { skin } from './stock';
 import { marketNoise } from './noise';
+import { EDGE, flyingFish, type Person } from './show';
 import type { Sound } from '../../audio';
 import type { World } from '../../world';
 
@@ -80,27 +80,14 @@ function stroll(i: number, t: number) {
 export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IUniform, sound?: Sound, land?: Land, folk?: Folk) {
   const birds=pigeons(hall);
   const noise=sound && marketNoise(sound);
-  const stand=busker(hall,night), flying=new THREE.Mesh(salmon(),skin(0.23));
-  flying.visible=false; flying.name='Catch'; hall.add(flying);
-  let next=0, thrown=-10, count=0, called=false, here: { x: number; z: number; t: number; inside: boolean } | null=null;
+  const stand=busker(hall,night);
+  const show=flyingFish(hall,noise);
+  let here: { x: number; z: number; t: number; inside: boolean } | null=null;
   const tick: Tick=(x,z,t)=>{
-    birds(x,z,t,night.value);
-    const d=Math.hypot(x+2.5,z-3.8), inside=z>-2.8 && z<7.8 && x<6 && x>-106;
+    birds(x,z,t,night.value); show.rest();
+    const inside=z>-2.8 && z<7.8 && x<6 && x>-106;
     stand.visible=Math.hypot(x+3.4,z+1)<45;
-    if(inside || stand.visible)noise?.(inside?1:0,Math.max(0,1-Math.hypot(x+3.36,z+1)/7));
-    const near=inside && d<14;
-    if(!near){next=0;called=false;}
-    else {
-      if(!next)next=t+20;
-      if(t>=next-0.66 && !called){noise?.(1-d/14,0,true);called=true;}
-      if(t>=next){thrown=next;next=t+21+hash(count++,52)*18;called=false;}
-    }
-    const flight=(t-thrown)/0.94;
-    flying.visible=near && flight>=0 && flight<1;
-    if (flying.visible) {
-      flying.position.set(0.49-4.88*flight,1.49+0.49*flight+2.04*flight*(1-flight),4.04+1.45*flight);
-      flying.rotation.set(0,1.89,Math.atan2(2*flight-1,1.24));
-    }
+    if(inside || stand.visible)noise?.murmur(inside?1:0,Math.max(0,1-Math.hypot(x+3.36,z+1)/7));
     here={x,z,t,inside};
   };
   // Everybody here is drawn together with all other people of the city.
@@ -117,7 +104,7 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
       return w+(clamp(up ? z+across:z-across,low,high)-w)*near;
     };
     /** at: which moment of what they do, for a throw that must meet the fish. */
-    const person=(i:number,a:number,y:number,w:number,yaw:number,doing:Doing,o:{speed?:number;at?:number;job?:'fish'|'trade'|'busk';lamp?:number;look?:number}={})=>{
+    const person: Person=(i,a,y,w,yaw,doing,o={})=>{
       let g=all.get(i);
       if(!g){
         // The guitar lies best on the man with the open jacket.
@@ -142,6 +129,7 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
       g.act.to(doing,o.at); g.act.step(dt,walks); if(o.at!==undefined)g.act.t=o.at;
       g.look+=((o.look ?? 0.55*Math.sin(t*(0.21+0.13*hash(i,8))+i*7))-g.look)*Math.min(1,dt*3);
       crowd.put(g.dress,g.act,origin.x+C*a-S*g.z,origin.y+y,origin.z+S*a+C*g.z,g.yaw+TURN,away,g.look,HOLDS[doing] ?? 0,0,0,undefined,o.lamp ?? 0);
+      return g.yaw;
     };
     // The footway is kept clear of tables, loading bays and moving traffic.
     if(land && z > -30 && z < 12)for(let i=0;i<45;i++){
@@ -157,13 +145,8 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
     // Nobody sees far into the hall from the street.
     const reach=inside ? 40:z>-14 ? 22:0;
     if(!reach || Math.abs(z-2.5)>17)return;
-    const at=(a:number)=>Math.abs(x-a)<reach, act=(from:number,moment:number)=>{const k=moment+(t-from)/2.2;return k>0 && k<1 ? k:undefined;};
-    if(at(0.89)) {
-      const k=act(thrown,0.45) ?? (next ? act(next,0.45):undefined);
-      person(0,0.89,grade(0.89),3.96,k===undefined ? -2.4+0.5*Math.sin(t*0.3):-2.04,k===undefined ? (Math.floor(t/7)%2 ? 'talk':'hip'):'throw',{at:k,job:'fish',lamp:1,look:k===undefined ? undefined:0});
-      const c=act(thrown+0.94,0.55);
-      person(12,-4.78,grade(-4.78)+0.51,5.78,1.06,c===undefined ? 'sell':'catch',{at:c,job:'fish',lamp:1,look:c===undefined ? undefined:0});
-    }
+    const at=(a:number)=>Math.abs(x-a)<reach;
+    if(at(-2))show.play(person,x,z,t);
     if(at(-3.36))person(8,-3.36,grade(-3.36),-1.03,Math.PI,'busk',{job:'busk',look:0.35*Math.sin(t*0.4)});
     for(let i=1;i<13;i++) if(at(bay(i))) {
       const a=bay(i)+0.86*Math.sin(i*12);
@@ -178,7 +161,7 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
     for(let i=0;i<80;i++) {
       const dir=i%2 ? 1:-1, s=stroll(i,t);
       const a=-94+((i*17.19+s.far*dir)%94+94)%94;
-      if(a>-4.3 || !at(a)) continue;
+      if(a>EDGE || !at(a)) continue;
       // They stop at the side, so that others and the rider get through in the middle.
       const center=2.48+dir*(1.12+0.2*hash(i,9)-s.off*(0.3+0.45*hash(i)));
       const w=pass(a,clamp(center,1.02,3.84),1.02,3.84), walks=s.speed>0.12;
