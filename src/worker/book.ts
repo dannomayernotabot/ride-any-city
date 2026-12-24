@@ -148,8 +148,8 @@ function facing(page: Page, streets: Named[], x: number, z: number, s: Sign, wid
   return best;
 }
 
-export function emblemsOf(pages: Page[], streets: Named[], pois: Shop[], g: Ground, x0: number, z0: number) {
-  const emblems: Emblem[] = [], signed = new Set<Shop>();
+export function emblemsOf<T extends Shop>(pages: Page[], streets: Named[], pois: T[], g: Ground, x0: number, z0: number) {
+  const emblems: Emblem[] = [], signed = new Set<T>();
   for (const page of pages) {
     const taken: Emblem[] = [];
     for (const { x, z, sign, name } of page.signs) {
