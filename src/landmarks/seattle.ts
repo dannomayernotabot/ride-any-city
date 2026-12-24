@@ -2,37 +2,11 @@ import * as THREE from 'three';
 import { bar, box, dye, join, rod } from '../scene/models';
 import type { Landmark } from './index';
 
-const WHITE = 0xe9e7df;
 export const solid = (parts: THREE.BufferGeometry[], rough = 0.6, metal = 0.05) => {
   const m = new THREE.Mesh(join(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal, side: THREE.DoubleSide }));
   m.castShadow = m.receiveShadow = true;
   return m;
 };
-
-/** The wheel on Pier 57: 53 metres, 42 cabins. */
-function wheel(): THREE.Object3D {
-  const g = new THREE.Group(), turn = new THREE.Group(), R = 24.5, parts: THREE.BufferGeometry[] = [], cabins: THREE.BufferGeometry[] = [];
-  for (const z of [-1.3, 1.3]) for (const r of [R, R - 2.4]) parts.push(dye(new THREE.TorusGeometry(r, 0.16, 6, 84).translate(0, 0, z), WHITE));
-  for (let i = 0; i < 21; i++) {
-    const a = (i / 21) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    for (const z of [-1.3, 1.3]) parts.push(dye(bar([0, 0, z * 1.5], [c * R, s * R, z], 0.09, 0.09, 5), WHITE));
-  }
-  for (let i = 0; i < 42; i++) { const a = (i / 42) * Math.PI * 2; parts.push(dye(bar([Math.cos(a) * R, Math.sin(a) * R, -1.3], [Math.cos(a) * R, Math.sin(a) * R, 1.3], 0.1, 0.1, 5), WHITE)); }
-  cabins.push(dye(new THREE.CapsuleGeometry(0.85, 0.9, 4, 10).rotateX(Math.PI / 2).translate(0, -1.2, 0), 0x3c5866), dye(box(1.5, 0.25, 2.2, 0, -2, 0), WHITE));
-  turn.add(solid(parts));
-  const cabin = new THREE.InstancedMesh(join(cabins), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.3 }), 42);
-  cabin.name = 'cabins';
-  cabin.frustumCulled = false;
-  turn.name = 'turn';
-  turn.position.y = 28;
-  const legs: THREE.BufferGeometry[] = [dye(new THREE.CylinderGeometry(0.9, 0.9, 7, 14).rotateX(Math.PI / 2).translate(0, 28, 0), WHITE)];
-  for (const z of [-1, 1]) for (const x of [-1, 1]) legs.push(dye(bar([0, 28, z * 2.9], [x * 9, 0, z * 5.2], 0.45, 0.6, 8), WHITE));
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.24, 6, 84), new THREE.MeshBasicMaterial({ color: 0x7fd0ff }));
-  rim.name = 'rim';
-  turn.add(rim);
-  g.add(turn, cabin, solid(legs));
-  return g;
-}
 
 /** The red neon sign and clock above the market. */
 function market(): THREE.Object3D {
@@ -89,18 +63,7 @@ function crane(): THREE.Object3D {
   return g;
 }
 
-const m = new THREE.Matrix4();
 export const SEATTLE: Landmark[] = [
-  {
-    name: 'Seattle Great Wheel', lat: 47.60612, lon: -122.34252, look: 330, build: wheel,
-    move(o, t, night) {
-      const turn = o.getObjectByName('turn')!, cabins = o.getObjectByName('cabins') as THREE.InstancedMesh, a = t * 0.035;
-      turn.rotation.z = a;
-      turn.getObjectByName('rim')!.visible = night > 0.2;
-      for (let i = 0; i < 42; i++) { const q = a + (i / 42) * Math.PI * 2; cabins.setMatrixAt(i, m.makeTranslation(Math.cos(q) * 24.5, 28 + Math.sin(q) * 24.5, 0)); }
-      cabins.instanceMatrix.needsUpdate = true;
-    },
-  },
   { name: 'Pike Place Market sign', lat: 47.60863, lon: -122.34065, look: 58, build: market },
   ...[0, 0.55].map((shift): Landmark => ({
     name: 'Ferry', lat: 47.6052, lon: -122.349, build() { const o = new THREE.Group(); o.add(ferry()); return o; },
