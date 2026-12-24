@@ -3,6 +3,9 @@ import { cover } from './cover';
 import { DOME } from './heaven';
 import { mats } from './textures';
 
+// A new shader costs most when it first draws. Share one program across materials by passing differences as uniforms.
+// The card can copy a function at every call, so choose the arguments first and call a large function just once.
+
 // Every surface is a scanned material (scene/textures.ts) that a shader tints, wears down and varies from place to place.
 // Windows, doors and shop fronts are not models: the shader follows your line of sight into the wall.
 
@@ -369,11 +372,11 @@ const FRONT = /* glsl */ `
 /** House fronts. flood: colour and reach of floodlights from below, for landmarks. */
 export function front(flood?: { value: THREE.Vector4 }) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
-  return patch(m, flood ? 'front lit' : 'front', [
+  return patch(m, 'front', [
     'attribute vec4 tint; attribute vec2 grid; attribute vec4 info; varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp;',
     'vTint = tint; vGrid = grid; vInfo = info; vWallN = mat3(modelMatrix) * normal; vUp = position.y;',
-  ], [`varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp; ${flood ? 'uniform vec4 uFlood;' : ''}\n#define UP ${flood ? 'max(vUp, height)' : 'height'}\n${FRONT_PARTS}`,
-    flood ? `${FRONT}\n  sGlow += wall * uFlood.rgb * (.22 + .78 * exp(-max(vUp, 0.) / uFlood.w));` : FRONT, 'normal = sNormal;'], undefined, flood ? { uFlood: flood } : {});
+  ], [`varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp; uniform vec4 uFlood;\n#define UP (uFlood.w > 0. ? max(vUp, height) : height)\n${FRONT_PARTS}`,
+    `${FRONT}\n  if (uFlood.w > 0.) sGlow += wall * uFlood.rgb * (.22 + .78 * exp(-max(vUp, 0.) / uFlood.w));`, 'normal = sNormal;'], undefined, { uFlood: flood ?? { value: new THREE.Vector4(0, 0, 0, 0) } });
 }
 
 /** Woods seen from afar: one crown beside the other, each with a light and a dark side, and shadow in between. Up close it is the undergrowth between the trees. */
