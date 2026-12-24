@@ -147,7 +147,7 @@ export interface Vehicle { kind: number; colour: THREE.Color; x: number; y: numb
 export const standing = (kind: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, roll: number): Vehicle => ({ kind, colour, x, y, z, yaw, pitch, roll, rolled: 0, brake: 0, driver: 0, taxi: 0, dip: 0, lean: 0, steer: 0, blink: 0 });
 
 /** One kind of vehicle at one distance. */
-class Row extends Many {
+export class Row extends Many {
   readonly feel: THREE.InstancedBufferAttribute;
   constructor(g: THREE.BufferGeometry, m: THREE.Material, max: number) { super(g, m, max, false, true, 'go', true); this.mesh.receiveShadow = true; this.feel = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.feel.setUsage(THREE.DynamicDrawUsage); g.setAttribute('feel', this.feel); }
   put(v: Vehicle) { const i = this.add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll); this.tint(i, v.colour); this.own!.setXYZ(i, v.rolled, v.brake, v.driver + 4 * v.taxi); this.feel.setXYZW(i, v.dip, v.lean, v.steer, v.blink); this.follow(i, v.who ?? null, v.yaw); return i; }
