@@ -3,6 +3,8 @@ import { distance } from './shared/geo';
 // What is worth seeing around a point, for any city: the best-known places that Wikipedia has an article and a position for.
 
 export type Kind = 'Museum' | 'Park' | 'Tower' | 'Bridge' | 'Market' | 'Church' | 'Temple' | 'Mosque' | 'Palace' | 'Castle' | 'Stage' | 'Stadium' | 'Beach' | 'Water' | 'Square' | 'Street' | 'Monument' | 'Library' | 'Neighborhood' | 'Viewpoint' | 'Zoo' | 'Landmark';
+/** How a kind is written in the list. */
+export const say = (k: Kind): string => (k === 'Stage' ? 'Music & theater' : k === 'Water' ? 'Waterfront' : k);
 export interface Sight { name: string; lat: number; lon: number; kind: Kind }
 
 /** The first match says what it is. The words come from the one-line description that every article has. */
@@ -32,7 +34,7 @@ const KINDS: [RegExp, Kind][] = [
   [/\b(landmark|tourist attraction|heritage|historic (building|site|house)|archaeological|ruins?|city hall|town hall|parliament|capitol|courthouse|casino|cable car|funicular|observatory)\b/i, 'Landmark'],
 ];
 /** Articles that have a position but are nothing to ride to. */
-const DULL = /\(?\b(1[89]|20)\d\d ?[–-] ?(1[89]|20)\d\d\b|\b(patriarchate|conservatory of|performing arts conservatory|private|residence of|diocese|company|corporation|bank|airline|university|college|school|institute|academy|hospital|newspaper|broadcaster|(tv|television|radio) (station|channel)|football club|team|railway station|train station|metro station|subway station|station (in|on|of)|light rail|rapid transit|airport|heliport|motorway|highway|freeway|interstate|tunnel|prison|jail|attack|bombing|shooting|fire (in|of|at)|crash|disaster|riot|massacre|murder|protest|festival|event|conference|summit|olympic games|election|battle|siege|earthquake|hotel|restaurant|nightclub|shopping (mall|cent(er|re))|department store|former|proposed|demolished|destroyed|planned|defunct|cancelled|under construction|headquarters|embassy|consulate|agency|organi[sz]ation|government|ministry|council|court|county|municipality|capital|state|province|country|metropolitan|river|watershed|ancient city|colony|settlement in|city in|town in|village in|apartment|residential (building|skyscraper|tower)|office)\b/i;
+const DULL = /^former\b|\(?\b(1[89]|20)\d\d ?[–-] ?(1[89]|20)\d\d\b|\b(patriarchate|(religious|monastic|male|female) (religious )?(order|institute)|conservatory of|performing arts conservatory|private|residence of|diocese|company|corporation|bank|airline|university|college|school|institute|academy|hospital|newspaper|broadcaster|(tv|television|radio) (station|channel)|football club|team|railway station|train station|metro station|subway station|station (in|on|of)|light rail|rapid transit|airport|heliport|motorway|highway|freeway|interstate|tunnel|prison|jail|attack|bombing|shooting|fire (in|of|at)|crash|disaster|riot|massacre|murder|protest|festival|event|conference|summit|olympic games|election|battle|siege|earthquake|hotel|restaurant|nightclub|shopping (mall|cent(er|re))|department store|proposed|demolished|destroyed|planned|defunct|cancelled|under construction|headquarters|embassy|consulate|agency|organi[sz]ation|government|ministry|council|court|county|municipality|capital|state|province|country|metropolitan|river|watershed|ancient city|colony|settlement in|city in|town in|village in|apartment|residential (building|skyscraper|tower)|office)\b/i;
 /** These words make up for a dull one: "former prison, now a museum". */
 const YET = /\b(museum|tourist attraction|landmark|market|temple|cathedral|palace|castle|park|monument|observation)\b/i;
 

@@ -2,15 +2,15 @@ import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { WET, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { WET, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { sortBits } from './trim';
-import { buildHouses, HOME, inRing, polygons, readHouses, yards, type House, type Wall } from './buildings';
+import { buildHouses, HOME, inRing, polygons, readHouses, type Sight, yards, type House, type Wall } from './buildings';
 import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAND, LAWN, Mask, PLAIN, ROAD, SAND, SLABS, Surf, WATER, WOOD } from './geom';
 import type { Elevation, MapTiles } from './sources';
 import { fitWidth, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line } from './streets';
-import { bridgesOf, clipLine, EXT, RAIL, waysOf, type Way } from './ways';
+import { bridgesOf, clipLine, EXT, hangs, RAIL, waysOf, type Way } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][] }
+export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[] }
 export const CELLS = 128;
 
 const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging cinema theatre library museum music laundry ice_cream hairdresser pharmacy bicycle_rental butcher gift books florist'.split(' '));
@@ -73,7 +73,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   for (const w of water) { spread(wet, w.rings, w.sea ? 0x2f5660 : 0x3b6266, 0, 0.034); map?.area(w.rings, '#8fb6c6'); }
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
-  const houses = readHouses(layers.building, size, region, seed, kept, near);
+  const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
+  if (near) each(layers, 'poi', (q, geo, s) => { for (const r of geo) for (const p of r) sights.push({ x: (p.x * size) / s, z: (p.y * size) / s, cls: String(q.class), sub: String(q.subclass) }); });
+  const houses = readHouses(layers.building, size, region, seed, kept, near, sights);
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
@@ -94,8 +96,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   // Names and shops.
   const streets: Named[] = [], areas: TileData['areas'] = [], pois: { x: number; z: number; name: string; kind: string }[] = [];
   each(layers, 'transportation_name', (q, geo, s, type) => {
-    if (type !== 2 || !q.name || q.class === 'rail' || q.class === 'ferry') return;
-    for (const r of geo) if (r.length > 1) streets.push({ name: String(q.name), pts: new Float32Array(r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s])) });
+    if (type !== 2 || !q.name || q.class === 'rail' || q.class === 'ferry' || q.subclass === 'platform' || q.subclass === 'corridor') return;
+    // Shops on upper floors and platforms of stations come as names with a semicolon.
+    if (q.class === 'path' && String(q.name).includes(';')) return;
+    for (const r of geo) if (r.length > 1) streets.push({ name: String(q.name).split(';')[0], pts: new Float32Array(r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s])) });
   });
   each(layers, 'place', (q, geo, s) => {
     if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
@@ -115,7 +119,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
 
   const firm = solid.length;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
-  for (let i = 0; i < props.cars.length; i += 6) {
+  for (let i = 0; i < props.cars.length; i += 7) {
     const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);
     for (const o of [-0.5, 0, 0.5]) solid.push(x + c * o - s * 1.85, z + s * o + c * 1.85, x + c * o + s * 1.85, z + s * o - c * 1.85);
   }
@@ -214,7 +218,7 @@ function span(b: Way, tx: number, ty: number, k: number, g: Ground, out: Surf, n
     }
     run += len; since += len;
     const low = g.height(ax, az);
-    if (since > 32 && y[i] - thick - low > 3.2) {
+    if (since > Math.max(32, (y[i] - low) * 1.7) && y[i] - thick - low > 3.2 && !hangs(b.p[i * 2], b.p[i * 2 + 1], k)) {
       since = 0;
       const w = b.rank === RAIL ? 0.7 : Math.min(half * 0.7, 5), t = 0.6, dx = pz, dz = -px;
       const c = [[-w, -t], [w, -t], [w, t], [-w, t]].map(([o, d]) => [ax + px * o + dx * d, az + pz * o + dz * d]);
@@ -241,13 +245,13 @@ function markHouses(houses: House[], lines: Line[], pois: { x: number; z: number
     }
   }
   const at = (x: number, z: number, pad: number) => (cells.get(id(x, z)) ?? []).filter((b) => { const q = box.get(b)!; return x > q[0] - pad && z > q[1] - pad && x < q[2] + pad && z < q[3] + pad; });
-  for (const p of pois) for (const b of at(p.x, p.z, 1)) b.shop = true;
+  for (const p of pois) for (const b of at(p.x, p.z, 1)) if (!b.grand) b.shop = true;
   for (const l of lines) if (l.rank > 1 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 3) {
     const q = spot(l, s);
     if (q.x < 0 || q.z < 0 || q.x > size || q.z > size) continue;
     for (const b of at(q.x, q.z, 0)) if (!b.ghost && inRing(b.rings[0], q.x, q.z)) b.ghost = true;
   }
-  for (const b of houses) if (b.style && b.seed * 7.7 % 1 < 0.2) b.shop = true;
+  for (const b of houses) if (b.style && !b.grand && b.seed * 7.7 % 1 < 0.2) b.shop = true;
 }
 
 /** Real shops, on the nearest wall that faces a street. */

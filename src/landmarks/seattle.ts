@@ -4,7 +4,7 @@ import type { Landmark } from './index';
 
 type P3 = [number, number, number];
 const WHITE = 0xe9e7df;
-const solid = (parts: THREE.BufferGeometry[], rough = 0.6, metal = 0.05) => {
+export const solid = (parts: THREE.BufferGeometry[], rough = 0.6, metal = 0.05) => {
   const m = new THREE.Mesh(join(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal, side: THREE.DoubleSide }));
   m.castShadow = m.receiveShadow = true;
   return m;

@@ -157,7 +157,8 @@ export class Life {
       const y0 = this.world.floor(c.x, c.z, c.y + 0.6).y, y1 = this.world.floor(c.x + fx * 1.5, c.z + fz * 1.5, c.y + 0.9).y;
       c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
       const k = c.seed < 0.45 ? 0 : c.seed < 0.78 ? 1 : 2, m = Math.hypot(c.x - me.x, c.z - me.z) < 45 && !this.fine[k].full ? this.fine[k] : this.shapes[k];
-      m.tint(m.add(c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5)), PAINTS[Math.floor(c.seed * 991) % PAINTS.length]);
+      const rx = Math.cos(c.yaw) * 0.8, rz = Math.sin(c.yaw) * 0.8, l = this.world, lean = Math.abs(c.y - l.land(c.x, c.z)) < 0.5 ? Math.atan2(l.land(c.x + rx, c.z + rz) - l.land(c.x - rx, c.z - rz), 1.6) : 0;
+      m.tint(m.add(c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), 1, lean), PAINTS[Math.floor(c.seed * 991) % PAINTS.length]);
     });
     for (const s of [...this.shapes, ...this.fine]) s.done();
 

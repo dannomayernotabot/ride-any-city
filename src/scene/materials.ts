@@ -207,12 +207,12 @@ const FRONT = /* glsl */ `
   vec3 N = normalize(vWallN), V = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); if (dot(N, V) < 0.) N = -N;
   vec3 T = normalize(vec3(-vWallN.z, 0., vWallN.x)); vec3 look = vec3(dot(V, T), V.y, max(dot(V, N), .06)), sun = vec3(dot(uSun, T), uSun.y, dot(uSun, N));
   vec3 bump = vec3(0., 0., 1.);
-  vec2 lo = vec2(0.), hi = vec2(0.); float bars = 0., frame = .0, deep = .14, door = 0.; vec3 trim = mix(vec3(.75), tone, .3), base = vec3(1.);
+  vec2 lo = vec2(0.), hi = vec2(0.); float arch = 1., bars = 0., frame = .0, deep = .14, door = 0.; vec3 trim = mix(vec3(.75), tone, .3), base = vec3(1.);
   bool near_ = dist < 150.; float skinK = 1. - smoothstep(90., 150., dist);
   float brown = step(tone.b * 1.6, tone.r) * step(tone.g * 1.35, tone.r);
   int what = 0; // 1 brick, 2 plaster, 3 stone, 4 boards, 5 shingles, 6 metal sheets
   if (style < .5) what = uOld > .5 ? (fract(seed * 13.7) < .45 ? 1 : 2) : fract(seed * 13.7) < .5 ? 4 : fract(seed * 13.7) < .7 ? 5 : fract(seed * 13.7) < .85 ? 1 : 2;
-  else if (style < 1.5) what = 1; else if (style < 2.5) what = fract(seed * 17.3) > .62 ? 3 : 2; else if (style > 4.5 && style < 5.5) what = 6; else if (style > 5.5) what = brown > .5 ? 1 : 2; else what = 2;
+  else if (style < 1.5) what = 1; else if (style < 2.5) what = fract(seed * 17.3) > .62 ? 3 : 2; else if (style > 4.5 && style < 5.5) what = 6; else if (style > 5.5) what = brown > .5 ? 1 : style < 6.5 ? 3 : 2; else what = 2;
   if (what == 1) {
     float p = fract(seed * 29.); Skin s; if (near_) { if (p < .4) s = skinOf(4, at, 1.25); else if (p < .62) s = skinOf(5, at, 1.4); else { s = skinOf(6, at, 1.02); s.rel = mix(vec3(1.), s.rel, .4); s.raw = mix(uMean[6], s.raw, .4); } } else { s.raw = uMean[4]; s.rel = vec3(1.); s.n = vec2(0.); s.r = .9; }
     vec3 dyed = tone * s.rel; wall = mix(dyed, style > .5 || brown > .5 ? mix(s.raw, dyed, .62) : tone * grey(s.rel), .7); wall = mix(wall, vec3(grey(wall)), .1) * .84; bump.xy = s.n * 1.15 * skinK; sRough = clamp(s.r + .1, .55, 1.);
@@ -245,6 +245,12 @@ const FRONT = /* glsl */ `
   } else if (style < 3.5) { lo = vec2(.025); hi = vec2(.975, .985); trim = vec3(.1, .11, .12); wall = trim; frame = 0.; deep = .05; sMetal = .6; sRough = .4; bump = vec3(0., 0., 1.); }
   else if (style < 4.5) { lo = vec2(.0, .3); hi = vec2(1., .82); bars = 1.; frame = 0.; deep = .16; if (fract(vGrid.x * .5) < .03) hi = lo; }
   else if (style < 5.5) { lo = vec2(.3, .62); hi = vec2(.7, .82); deep = .06; if (r1 > .35) hi = lo; }
+  else if (style < 6.5) { // tall windows with a round top, in a frame of lighter stone
+    float w = min(.24, 1.15 / bay); lo = vec2(.5 - w, .2); hi = vec2(.5 + w, .84); deep = .34; trim = tone * .8 + .14; vec2 m = f * size; float r = w * bay, y = hi.y * fh - r;
+    float edge = length(vec2(m.x - .5 * bay, max(m.y - y, 0.))) - r; arch = m.y > y && edge > 0. ? 0. : 1.;
+    float ring = step(edge, .22) * step(lo.y * fh - .2, m.y) * step(max(abs(m.x - .5 * bay) - r, 0.), .22) * seen; wall = mix(wall, wall * 1.14 + .015, ring); bump.y += ring * closeUp * smoothstep(.03, 0., abs(edge - .2)) * .6;
+    float course = smoothstep(.95, .955, f.y); wall *= 1. + .12 * seen * course; bump.y += closeUp * smoothstep(.015, 0., abs(f.y - .95)) * -.6;
+  }
   if (style > .5 && ground > .5 && style < 4.5) {
     vec3 paint_ = awning(h21(vec2(floor(cell.x / 3.), seed)));
     if (shop > .5) { // shop front: a panel below, a sign board above, thin posts between the panes
@@ -261,7 +267,7 @@ const FRONT = /* glsl */ `
 
   if (hole) {
     vec2 m = f * size, L = lo * size, H = hi * size, e = pw * size * .6 + 1e-4;
-    vec2 a = smoothstep(L - e, L + e, m) * (1. - smoothstep(H - e, H + e, m)); float in_ = a.x * a.y;
+    vec2 a = smoothstep(L - e, L + e, m) * (1. - smoothstep(H - e, H + e, m)); float in_ = a.x * a.y * mix(1., arch, seen);
     float rim = frame > 0. ? step(L.x - frame, m.x) * step(m.x, H.x + frame) * step(L.y - frame * (door > .5 ? 0. : 1.), m.y) * step(m.y, H.y + frame) : 0.;
     if (rim > .5) { wall = mix(wall, trim * (.85 + .15 * grime), seen); bump = vec3(0., 0., 1.); sRough = .6; bump.y += closeUp * smoothstep(.02, 0., abs(m.y - H.y - frame)) * .8; }
     // Follow the line of sight to the glass, which sits back in the wall. On the way it may meet the side of the opening.

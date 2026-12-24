@@ -3,6 +3,7 @@ import { clamp } from './geo';
 // What the map does not say: which side people drive on, what colour the walls tend to be, what grows there.
 
 export interface Region {
+  /** Where most museums and theatres are old and have columns. */ europe: boolean;
   cc: string; left: boolean; mph: boolean; yellow: boolean; /** Slabs and roof tiles rather than poured concrete and shingles. */ old: boolean;
   /** 0 is lush, 1 is desert. */ dry: number;
   /** Share of small houses with a pitched roof. */ gable: number;
@@ -47,6 +48,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
   const york = lat > 40.45 && lat < 41 && lon > -74.35 && lon < -73.6, east = american && lon > -80 && lat > 38 && lat < 46;
   return {
     cc, ...look, ...(york ? { walls: BROWNSTONE } : {}),
+    europe: look === LOOK.paris || look === LOOK.med || look === LOOK.north,
     left: LEFT.includes(cc),
     mph: MILES.includes(cc),
     yellow: YELLOW.includes(cc),

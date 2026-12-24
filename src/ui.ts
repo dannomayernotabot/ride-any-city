@@ -1,4 +1,4 @@
-import type { Kind } from './guide';
+import { say, type Kind } from './guide';
 import { CITIES, search, type Place, type Stop } from './places';
 import { distance, tileAt, toLocal } from './shared/geo';
 import type { World } from './world';
@@ -126,7 +126,7 @@ export class Ui {
       return;
     }
     const far = (s: Stop) => { if (!here) return ''; const m = distance(here, s), q = here.miles ? m / 1609.34 : m / 1000; return m < 60 ? 'Here' : `${q < 0.1 ? '< 0.1' : q < 10 ? q.toFixed(1) : Math.round(q)} ${here.miles ? 'mi' : 'km'}`; };
-    box.replaceChildren(...list.map((s) => this.row(s.name, s.kind, ICONS[s.kind], () => { this.guide(false); $('view').focus(); this.act.jump(s); }, far(s))));
+    box.replaceChildren(...list.map((s) => this.row(s.name, say(s.kind), ICONS[s.kind], () => { this.guide(false); $('view').focus(); this.act.jump(s); }, far(s))));
   }
 
   cover(on: boolean, text = '') { $('cover').classList.toggle('gone', !on); if (on) this.status(text, 0.04); }

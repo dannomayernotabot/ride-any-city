@@ -4,15 +4,19 @@ import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE } from '../shared/types';
 import { GRAVEL, Ground, HOUSE, Mask, ROAD, SHINGLE, Surf, YARD } from './geom';
+import { bulb, columns, dome, door as portal, type Grand, grandOf, nave, pagoda, type Plan, point, type Site, steeple, stoneOf, sweep, timber } from './grand';
 import { type Spot, Trim } from './trim';
 import { EXT } from './ways';
 
 /** Kinds of front, drawn by the shader in scene/materials.ts. */
-export const HOME = 0, BRICK = 1, PLASTER = 2, GLASS = 3, BANDS = 4, SHED = 5, BLANK = 7;
+export const HOME = 0, BRICK = 1, PLASTER = 2, GLASS = 3, BANDS = 4, SHED = 5, HALL = 6, BLANK = 7;
 
 export interface House {
   rings: number[][]; h: number; min: number; area: number; seed: number;
   style: number; rgb: number; roof: number; shop: boolean; ghost: boolean; ref: number;
+  /** A church, a palace and so on. whole: the map has no parts for it, only the outline. */
+  grand?: Grand; whole?: boolean;
+  /** What closes the top of a part that nothing else stands on. */ cap?: Cap;
 }
 export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[] }
 
@@ -44,19 +48,28 @@ export function polygons(geo: { x: number; y: number }[][], k: number): number[]
   return out;
 }
 
-export function readHouses(layer: VectorTileLayer | undefined, size: number, region: Region, seed: number, keepOut: (x: number, z: number) => boolean, near: boolean): House[] {
+export function readHouses(layer: VectorTileLayer | undefined, size: number, region: Region, seed: number, keepOut: (x: number, z: number) => boolean, near: boolean, sights: Sight[] = []): House[] {
   const out: House[] = [];
   if (!layer) return out;
-  const k = size / layer.extent, edge = (62 / EXT) * size;
+  const k = size / layer.extent, edge = (62 / EXT) * size, raw: Raw[] = [];
   for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i), q = f.properties;
-    if (f.type !== 3 || q.hide_3d) continue;
-    const tall = Number(q.render_height ?? 5), min = Number(q.render_min_height ?? 0), given = String(q.colour ?? '');
+    if (f.type !== 3) continue;
+    const hi = Number(q.render_height ?? 5), lo = Number(q.render_min_height ?? 0), given = String(q.colour ?? '');
+    if (lo && hi <= lo) continue;
     // One entry of the map holds hundreds of houses that happen to have the same height and colour.
     for (const rings of polygons(f.loadGeometry(), k)) {
       const r = rings[0];
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let a = 0; a < r.length; a += 2) { x0 = Math.min(x0, r[a]); x1 = Math.max(x1, r[a]); z0 = Math.min(z0, r[a + 1]); z1 = Math.max(z1, r[a + 1]); }
+      raw.push({ rings, x0, x1, z0, z1, lo, hi, given, hidden: !!q.hide_3d });
+    }
+  }
+  settle(raw);
+  const kinds = near ? name(raw, sights, region) : new Map<Raw, { kind: Grand; whole: boolean }>();
+  for (const o of raw) {
+      const { rings, x0, x1, z0, z1, given, lo: min, hi: tall } = o;
+      if (o.hidden) continue;
       // A house on the edge is in both tiles; the one that holds its middle draws it. Large ones are cut off instead, and both draw their part.
       const torn = x0 <= -edge || z0 <= -edge || x1 >= size + edge || z1 >= size + edge, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       if (!torn && (mx < 0 || mz < 0 || mx >= size || mz >= size)) continue;
@@ -71,13 +84,57 @@ export function readHouses(layer: VectorTileLayer | undefined, size: number, reg
       if (!near && h < 14 && area < 1500) continue;
       let style = styleOf(h, area, s, region);
       if (style !== HOME && style !== SHED) style = given === '#5a81a0' ? (h > 20 ? GLASS : BANDS) : given === '#bd8161' && h < 90 ? BRICK : style;
+      const grand = kinds.get(o);
+      if (grand) style = grand.kind === 'temple' ? BLANK : HALL;
       const own = MATERIALS.has(given) ? -1 : (NAMED[given] ?? (/^#[0-9a-f]{6}$/i.test(given) ? parseInt(given.slice(1), 16) : -1));
       out.push({
         rings: use, h, min, area, seed: s, style, shop: false, ghost: false, ref: 0,
-        rgb: own > 0x181818 ? own : colourOf(style, r2, region),
+        rgb: own > 0x181818 && grand?.kind !== 'temple' ? calm(own) : grand ? stoneOf(grand.kind, r2, region) : colourOf(style, r2, region), grand: grand?.kind, whole: grand?.whole, cap: grand && !grand.whole ? capOf(o, raw, grand.kind) : undefined,
         roof: region.roofs[Math.floor(r2 * 97) % region.roofs.length],
       });
+  }
+  return out;
+}
+interface Raw { rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number; hi: number; given: string; hidden: boolean }
+export interface Sight { x: number; z: number; cls: string; sub: string; /** Everything low this close belongs to it. */ all?: number }
+const holds = (o: Raw, x: number, z: number) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inRing(o.rings[0], x, z);
+
+/** The map often leaves out the lower floors of a tower. Parts that would hang in the air are brought down to the ground. */
+export function settle(raw: Raw[]) {
+  for (const b of raw) {
+    if (b.lo <= 2.4 || b.hidden) continue;
+    const r = b.rings[0], n = r.length / 2, cx = r.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / n, cz = r.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / n, below = raw.filter((o) => o !== b && o.lo < b.lo - 0.5 && o.hi >= b.lo - 1.5 && o.x1 > b.x0 && o.x0 < b.x1 && o.z1 > b.z0 && o.z0 < b.z1);
+    let held = 0, outline = 0;
+    for (let i = 0; i < r.length; i += 2) {
+      const x = r[i] + (cx - r[i]) * 0.1, z = r[i + 1] + (cz - r[i + 1]) * 0.1, on = below.filter((o) => holds(o, x, z));
+      if (on.some((o) => !o.hidden)) held++; else if (on.length) outline++;
     }
+    // Without anything below, a low long part is a bridge between two houses; a tall one is a tower.
+    if (held < n * 0.3 && (outline > n * 0.5 || (b.hi - b.lo > 20 && Math.abs(areaOf(r)) > 300))) b.lo = 0;
+  }
+}
+type Cap = 'dome' | 'spire' | 'ridge' | 'sweep';
+/** The map tells how high a part is but not that it is a dome or a spire. Its ground plan gives that away. */
+function capOf(o: Raw, raw: Raw[], kind: Grand): Cap | undefined {
+  const r = o.rings[0], n = r.length / 2, area = Math.abs(areaOf(r)), p = o.rings.length === 1 ? tight(r, area) : null, x = (o.x0 + o.x1) / 2, z = (o.z0 + o.z1) / 2;
+  if (!p || raw.some((q) => q !== o && !q.hidden && q.hi > o.hi + 0.5 && holds(q, x, z))) return undefined;
+  if (kind === 'temple') return p.fill > 0.7 && p.w < 22 && area > 40 ? 'sweep' : undefined;
+  if (n >= 8 && p.w / p.l > 0.85 && p.fill > 0.7 && p.fill < 0.87 && area > 6) return 'dome';
+  if (kind !== 'church') return undefined;
+  if (p.fill > 0.8 && p.w / p.l > 0.75 && area < 110) return 'spire';
+  return p.fill > 0.82 && p.l / p.w > 1.5 && p.w > 3 && p.w < 13 ? 'ridge' : undefined;
+}
+/** Finds the churches, palaces and so on among the houses. */
+function name(raw: Raw[], sights: Sight[], region: Region) {
+  const out = new Map<Raw, { kind: Grand; whole: boolean }>();
+  for (const s of sights) {
+    const g = grandOf(s.cls, s.sub, region);
+    if (!g) continue;
+    if (s.all) for (const o of raw) { const a = Math.abs(areaOf(o.rings[0])) - o.rings.slice(1).reduce((n, r) => n + Math.abs(areaOf(r)), 0); if (!o.hidden && !o.lo && o.hi < 60 && a > 18 && a < 9000 && Math.hypot((o.x0 + o.x1) / 2 - s.x, (o.z0 + o.z1) / 2 - s.z) < s.all) out.set(o, { kind: g.kind, whole: true }); }
+    const fits = raw.filter((o) => o.lo < 2.4 && holds(o, s.x, s.z)).map((o) => ({ o, area: Math.abs(areaOf(o.rings[0])) })).filter(({ o, area }) => area > g.from && area < g.to && (o.hidden || o.hi < g.high)).sort((a, b) => +b.o.hidden - +a.o.hidden || a.area - b.area)[0]?.o;
+    if (!fits) continue;
+    if (!fits.hidden) out.set(fits, { kind: g.kind, whole: true });
+    else for (const o of raw) if (!o.hidden && o.x0 > fits.x0 - 1 && o.x1 < fits.x1 + 1 && o.z0 > fits.z0 - 1 && o.z1 < fits.z1 + 1) { const r = o.rings[0]; if (holds(fits, (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) || holds(fits, (r[0] + r[2] + r[4]) / 3, (r[1] + r[3] + r[5]) / 3)) out.set(o, { kind: g.kind, whole: false }); }
   }
   return out;
 }
@@ -87,6 +144,13 @@ const NAMED: Record<string, number> = {
   white: 0xeeeae0, gray: 0x8c8c8a, grey: 0x8c8c8a, lightgray: 0xc4c4c0, lightgrey: 0xc4c4c0, darkgray: 0x6a6a6a, silver: 0xb4b8bb, black: 0x2c2d30, tan: 0xcdb391, beige: 0xe4dcc2, brown: 0x7a4f35,
   red: 0x9c3a2e, maroon: 0x6d2a2a, orange: 0xc98048, yellow: 0xdfc06a, green: 0x55785a, teal: 0x3f7f7c, blue: 0x4a6a8f, lightblue: 0x9cb9cc, pink: 0xd9a5a0,
 };
+/** The map has pure red and bright orange. Nobody paints a house like that, and the sun makes it glow. */
+export function calm(rgb: number): number {
+  const c = [rgb >> 16, (rgb >> 8) & 255, rgb & 255], most = Math.max(...c), s = most ? (most - Math.min(...c)) / most : 0;
+  if (s < 0.45) return rgb;
+  const k = (0.45 + (s - 0.45) * 0.28) / s, top = Math.min(most, 150 + (most - 150) * 0.22);
+  return c.reduce((a, v) => a * 256 + Math.round(((most - (most - v) * k) / most) * Math.min(most, top)), 0);
+}
 const guess = (area: number, r: number) =>
   area < 40 ? 2.8 + r * 0.8 : area < 130 ? 4.5 + r * 3 : area < 420 ? 6 + r * 8 : area < 2200 ? 8 + r * 11 : 8 + r * 5;
 
@@ -118,8 +182,8 @@ function trim(r: number[], size: number): number[] {
   return r;
 }
 
-const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 3.2, 3.2];
-const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 3, 3];
+const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2];
+const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3];
 
 export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false): { solid: number[]; walls: Wall[]; bits: number[] } {
   const solid: number[] = [], walls: Wall[] = [], bits: number[] = [], size = g.size, trim = new Trim(roof, bits);
@@ -129,9 +193,11 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     // Brick row houses stand on a high ground floor with steps up to the door.
     const row = near && b.style === BRICK && !b.shop && !b.ghost && !b.min && b.area < 420 && b.h > 7 && b.h < 24 && (b.seed * 31) % 1 < 0.72;
     const ref = (b.ref = low + Math.min(high - low, 2.5) * 0.6 + (row ? 0.75 : 0)), base = ref + b.min;
-    const pitched = near && b.style === HOME && b.min === 0 && b.area > 35 && b.seed < region.gable ? gable(b) : null;
+    const plan = near && b.grand && ((b.whole && !b.min) || b.cap) ? gable(b, 1e3, 0) : null, church = plan && b.grand === 'church' && (b.whole ? plan.fill > 0.8 && plan.w < 13 : b.cap === 'ridge');
+    const hall = plan && b.grand === 'temple' && plan.fill > 0.6 && plan.w < 30, tall = hall && b.h > 17 && b.h > plan.w * 3.4;
+    const pitched = church ? plan : near && b.style === HOME && b.min === 0 && b.area > 35 && b.seed < region.gable ? gable(b) : null;
     const flat = b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
-    const rise = pitched ? clamp(pitched.w * 0.62, 1, 3.4) : 0, top = ref + (pitched ? Math.max(2.5, b.h - rise * 0.55) : b.h);
+    const rise = church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? clamp(pitched.w * 0.62, 1, 3.4) : 0, top = hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.5, b.h - rise * 0.55) : b.h);
     const floors = Math.max(1, Math.round((top - ref) / FLOOR[b.style])), fh = (top - ref) / floors;
     const always = b.style === GLASS || b.style === BANDS, parts: Part[] = [];
     b.rings.forEach((r, ri) => {
@@ -142,7 +208,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         if (len < 0.15) continue;
         if ((ax < 0.01 && bx < 0.01) || (az < 0.01 && bz < 0.01) || (ax > size - 0.01 && bx > size - 0.01) || (az > size - 0.01 && bz > size - 0.01)) continue;
         const nx = dz / len, nz = -dx / len, mx = (ax + bx) / 2, mz = (az + bz) / 2, ga = g.height(ax, az), gb = g.height(bx, bz);
-        const hidden = near && (mask.at(mx + nx * 1.7, mz + nz * 1.7) & HOUSE) !== 0 && b.h < 40;
+        const hidden = near && (!b.grand || b.whole) && (mask.at(mx + nx * 1.7, mz + nz * 1.7) & HOUSE) !== 0 && b.h < 40;
         let street = false;
         if (near) for (let d = 1.5; d < 15 && !street; d += 1.5) { const m = mask.at(mx + nx * d, mz + nz * d); if (m & ROAD) street = true; else if (d > 2 && m & HOUSE) break; }
         const style = hidden || (!always && len < 1.7) ? BLANK : b.style;
@@ -153,6 +219,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (turn < 0) for (let k = first; k < parts.length; k++) [parts[k].prev, parts[k].next] = [parts[k].next, parts[k].prev];
     });
     const door = near && !b.ghost && !b.min && (b.style === HOME || b.style === BRICK || b.style === PLASTER) ? doorOf(b, parts, g, ref, onRoad) : null;
+    const main = near && b.grand && !b.min ? parts.filter((p) => p.outer && p.street && p.style !== BLANK).sort((p, q) => q.len - p.len)[0] : null;
     for (const p of parts) {
       const { ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays } = p, y0 = b.min ? base : ga - 0.7, y1 = b.min ? base : gb - 0.7;
       const rgb = b.rgb, shop = b.shop && street && style !== BLANK ? 1 : 0;
@@ -168,6 +235,12 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (near && b.min < 2.4 && !b.ghost) {
         solid.push(ax, az, bx, bz);
         if (len > 2.4) walls.push({ ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, used: [] });
+      }
+      if (near && b.grand && p.outer && !b.min && len > 2.6) {
+        const q: Spot = { x: ax, z: az, tx: (bx - ax) / len, tz: (bz - az) / len, nx, nz }, ground = Math.min(ga, gb), free = !(mask.at((ax + bx) / 2 + nx * 1.7, (az + bz) / 2 + nz * 1.7) & HOUSE);
+        if (b.grand === 'temple') { if (free) timber(trim, q, len, ground, ref, top, b.seed); }
+        else if (b.grand === 'civic' && style === HALL && b.h > 6) columns(trim, roof, q, len, bays, ground, ref, top, b.rgb, p === main);
+        else if (p === main && len > 3) portal(trim, { ...q, x: (ax + bx) / 2, z: (az + bz) / 2 }, ref, (ga + gb) / 2 + (onRoad((ax + bx) / 2 + nx * 5, (az + bz) / 2 + nz * 5) ? RISE.walk : 0), Math.min(2.4, len * 0.4), lighter(b.rgb));
       }
       if (near && street && p.outer && style !== BLANK) dress(trim, b, p, parts, region, ref, top, fh, floors, !!shop, !!pitched, door?.part === p ? door.bay : -1);
     }
@@ -185,9 +258,17 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       for (let o = 0.2; o < reach; o += 0.4) for (const s of [-1, 1]) solid.push(q.x + q.tx * s * wide * 0.6 + q.nx * o, q.z + q.tz * s * wide * 0.6 + q.nz * o, q.x + q.tx * s * wide * 0.6 + q.nx * reach, q.z + q.tz * s * wide * 0.6 + q.nz * reach);
       if (reach) solid.push(q.x - q.tx * wide * 0.6 + q.nx * reach, q.z - q.tz * wide * 0.6 + q.nz * reach, q.x + q.tx * wide * 0.6 + q.nx * reach, q.z + q.tz * wide * 0.6 + q.nz * reach);
     }
-    if (pitched) { pitch(pitched, top, rise, b, roof, wall); if ((b.seed * 29) % 1 < 0.55) chimney(pitched, top, rise, b, wall, trim); }
+    if (pitched) { pitch(pitched, top, rise, b, roof, wall); if (!church && (b.seed * 29) % 1 < 0.55) chimney(pitched, top, rise, b, wall, trim); }
     if (!pitched || pitched.fill < 0.93) lid(b.rings, top - (pitched ? 0.02 : flat), b.style === HOME ? b.roof : b.h > 60 ? 0x77787a : shade(b.seed), roof);
-    if (near && b.area > 380 && b.h > 11 && b.style !== SHED) boxes(b, top - flat, wall, roof);
+    if (plan) {
+      const s: Site = { p: plan, ref, top, h: b.h, rgb: b.rgb, roof: b.roof, seed: b.seed, region, style: HALL, tall: FLOOR[HALL], inside: (x, z) => inRing(b.rings[0], x, z) && !b.rings.slice(1).some((o) => inRing(o, x, z)), road: (x, z) => (mask.at(x, z) & ROAD) !== 0 };
+      if (b.cap === 'dome') bulb(roof, plan, top, ref + b.h, b.seed, b.rgb); else if (b.cap === 'spire') point(roof, plan, top, ref + b.h, b.seed, b.roof);
+      else if (b.cap === 'ridge') { /* the roof is on already */ }
+      else if (b.grand === 'church') { if (!pitched && plan.w < 40) { const m = nave(s); if (m) pitch(m, top - flat, clamp(m.w * 1.1, 2, 9), b, roof, wall); } steeple(s, wall, roof); }
+      else if (b.grand === 'mosque') dome(s, roof);
+      else if (hall) { if (tall) pagoda(s, wall, roof); else sweep(s, roof); }
+    }
+    if (near && b.area > 380 && b.h > 11 && b.style !== SHED && !b.grand) boxes(b, top - flat, wall, roof);
     if (near && region.tanks && (b.style === BRICK || b.style === PLASTER) && b.h > 17 && b.h < 90 && b.area > 160 && (b.seed * 83) % 1 < 0.5) {
       const r = b.rings[0], x = r.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (r.length / 2), z = r.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (r.length / 2);
       if (inRing(r, x, z) && !b.rings.slice(1).some((o) => inRing(o, x, z))) trim.tank(x, z, top - flat, b.seed);
@@ -254,10 +335,10 @@ function lid(rings: number[][], y: number, rgb: number, roof: Surf) {
   }
 }
 
-interface Pitch { x: number; z: number; ux: number; uz: number; l: number; w: number; fill: number }
+type Pitch = Plan;
 /** The tightest box around a small house, if it fills it well enough for a simple roof. */
-function gable(b: House): Pitch | null {
-  const r = b.rings[0];
+const gable = (b: House, most = 9, least = 0.74): Pitch | null => { const p = tight(b.rings[0], b.area); return p && p.fill > least && p.w < most ? p : null; };
+function tight(r: number[], area: number): Pitch | null {
   let best: Pitch | null = null, small = Infinity;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
     const len = Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);
@@ -272,9 +353,9 @@ function gable(b: House): Pitch | null {
     if (box >= small) continue;
     small = box;
     const a = (a0 + a1) / 2, c = (b0 + b1) / 2, x = a * ux - c * uz, z = a * uz + c * ux, l = (a1 - a0) / 2, w = (b1 - b0) / 2;
-    best = l >= w ? { x, z, ux, uz, l, w, fill: b.area / box } : { x, z, ux: -uz, uz: ux, l: w, w: l, fill: b.area / box };
+    best = l >= w ? { x, z, ux, uz, l, w, fill: area / box } : { x, z, ux: -uz, uz: ux, l: w, w: l, fill: area / box };
   }
-  return best && best.fill > 0.74 && best.w < 9 ? best : null;
+  return best;
 }
 function pitch(p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Surf) {
   const over = 0.4, L = p.l + over, slope = rise / p.w, W = p.w + over, low = y - over * slope;

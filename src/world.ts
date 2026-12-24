@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { originAt, tileAt, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { RISE, WET, type Answer, type Ask, type HorizonData, type Layer, type Mesh, type Road, type TileData } from './shared/types';
+import { RISE, WET, type Answer, type Ask, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
 import { front, surface, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
 import { Names } from './worker/streets';
@@ -91,7 +91,7 @@ export class World {
   private towers = new Map<string, THREE.Group | null>();
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
-  constructor(lat: number, lon: number, cc: string, private url: string, private clear: [number, number, number][], private centres: [number, number][]) {
+  constructor(lat: number, lon: number, cc: string, private url: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][]) {
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
     this.crew = new Crew(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)));
@@ -103,7 +103,7 @@ export class World {
   }
   async start(): Promise<void> {
     const { lat, lon } = this.origin;
-    await this.crew.all({ do: 'setup', setup: { lat, lon, cc: this.region.cc, url: this.url, clear: this.clear } });
+    await this.crew.all({ do: 'setup', setup: { lat, lon, cc: this.region.cc, url: this.url, clear: this.clear, known: this.known } });
   }
   horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 0.5); }
 
@@ -230,6 +230,15 @@ export class World {
     if (!t) return false;
     const d = t.data, i = Math.floor(((x - d.x) / d.size) * WET), j = Math.floor(((z - d.z) / d.size) * WET);
     return d.wet[j * WET + i] === 1;
+  }
+  /** The closest point that is not in the water. */
+  dry(x: number, z: number): { x: number; z: number } {
+    for (let r = 0; r < 170; r += 6) for (let k = 0, n = r ? 16 : 1; k < n; k++) {
+      const a = (k / 16) * Math.PI * 2, p = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
+      // Not on the very edge either.
+      if (![[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].some(([i, j]) => this.wet(p.x + i, p.z + j))) return p;
+    }
+    return { x, z };
   }
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
   push(p: { x: number; z: number }, r: number, clear = 0): number {

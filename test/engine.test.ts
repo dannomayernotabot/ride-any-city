@@ -9,7 +9,7 @@ import { cut, Ground, gridHeight, HOUSE, Mask, ROAD, Surf, WOOD } from '../src/w
 import { despike } from '../src/worker/horizon';
 import { decodePng } from '../src/worker/png';
 import { findCrossings, lineOf, plant } from '../src/worker/streets';
-import { afloat, BridgeNet, clipLine, connected, EXT, finer, lengths, touching, type Way } from '../src/worker/ways';
+import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, hangs, lengths, touching, type Way } from '../src/worker/ways';
 
 const way = (p: number[], more: Partial<Way> = {}): Way => ({ p, rank: 3, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false, ...more });
 const area = (p: number[]) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a / 2); };
@@ -191,6 +191,21 @@ describe('bridges', () => {
     expect(at(47.6405, -122.26)).toBe(1);
     expect(at(47.65, -122.26)).toBe(0);
     expect(at(40.706, -73.997)).toBe(0);
+  });
+  it('knows which decks hang high between two towers', () => {
+    const size = EXT * TILES, x = (lon: number) => mercX(lon) * size, y = (lat: number) => mercY(lat) * size, k = 0.4;
+    const middle: [number, number] = [x(-73.996344), y(40.7056865)], shore: [number, number] = [x(-74.0021), y(40.71032)], street: [number, number] = [x(-73.99), y(40.72)];
+    expect([deckOver(...middle, k), hangs(...middle, k)]).toEqual([41, true]);
+    expect(deckOver(...shore, k)).toBeGreaterThan(6);
+    expect(deckOver(...shore, k)).toBeLessThan(41);
+    expect(hangs(...shore, k)).toBe(false);
+    expect([deckOver(...street, k), hangs(...street, k)]).toEqual([6, false]);
+  });
+  it('climbs to a high deck and comes down again on the other side', () => {
+    const net = new BridgeNet([way([0, 0, 1000, 0], { bridge: true }), way([1000, 0, 2000, 0], { bridge: true })], 1, () => 0, () => false, (x) => (x > 700 && x < 1300 ? 41 : 6));
+    expect(net.height(0, 0, 0)).toBeCloseTo(0, 1);
+    expect(net.height(0, 1000, 0, 41)).toBeCloseTo(41, 1);
+    expect(net.height(1, 1000, 0)).toBeCloseTo(0, 1);
   });
 });
 

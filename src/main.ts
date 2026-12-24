@@ -3,7 +3,7 @@ import './style.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
 import { Landmarks, landmarksNear } from './landmarks';
-import { sightsNear, type Kind } from './guide';
+import { say, sightsNear, type Kind } from './guide';
 import { CITIES, HOME, readHash, stopsNear, writeHash, type Place, type Stop } from './places';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
@@ -18,6 +18,7 @@ import { LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { Ui } from './ui';
 import { World } from './world';
+import type { Known } from './shared/types';
 
 const TILES = 'https://tiles.openfreemap.org/planet';
 
@@ -80,9 +81,14 @@ async function findPlaces(p: Place) {
 /** Kinds that you ride into. Everything else you want to see from a little way off, and from how far is here. */
 const INSIDE: Kind[] = ['Neighborhood', 'Street', 'Square', 'Beach', 'Viewpoint'];
 const FROM: Partial<Record<Kind, number>> = { Tower: 190, Bridge: 130, Stadium: 150, Church: 75, Monument: 65, Palace: 90 };
+/** What the map would call the sights of a hand-made list. */
+const CALLED: Partial<Record<Kind, [string, string]>> = { Church: ['place_of_worship', 'christian'], Mosque: ['place_of_worship', 'muslim'], Temple: ['place_of_worship', 'buddhist'], Palace: ['castle', 'castle'], Castle: ['castle', 'castle'] };
+const known = (p: Place): Known[] => stopsNear(p.lat, p.lon).flatMap((s) => { const c = CALLED[s.kind], [x, z] = toLocal(originAt(p.lat, p.lon), s.lat, s.lon); return c ? [[x, z, ...c, s.yard ?? 0] as Known] : []; });
 /** Where you are bound for, until you get there. */
 let bound: Stop | null = null;
-function arrived() { if (bound) ui.arrive(bound.name, bound.kind); bound = null; }
+/** How far to look up there, in degrees. */
+const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
+function arrived() { if (bound) ui.arrive(bound.name, say(bound.kind)); bound = null; }
 
 function setLight(n: number) {
   lightNo = n;
@@ -117,7 +123,7 @@ async function load(place: Place) {
     if (turn !== turnOfCity) return;
     const marks = landmarksNear(place.lat, place.lon), origin = originAt(place.lat, place.lon);
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
-    const world = new World(place.lat, place.lon, place.cc, tileUrl, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), centres);
+    const world = new World(place.lat, place.lon, place.cc, tileUrl, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres);
     const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.life.group, now.signs.group, now.marks.group);
@@ -143,9 +149,9 @@ async function load(place: Place) {
     ui.status('Laying the bricks…', 0.92);
     await Promise.race([dressed, new Promise((ok) => setTimeout(ok, 9000))]);
     if (turn !== turnOfCity) return;
-    const s = stand(world, 0, 0, place.look, place.see, bound?.kind);
+    const s = stand(world, 0, 0, place.look, place.see, bound?.kind, place.exact);
     if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
-    rider.put(s.x, s.z, s.yaw, world, s.look);
+    rider.put(s.x, s.z, s.yaw, world, s.look, up());
     rider.ridden = 0;
     fly = 0; mode = 'flying';
     ui.cover(false);
@@ -158,7 +164,8 @@ async function load(place: Place) {
 }
 function land() { mode = 'riding'; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
-function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind): { x: number; z: number; yaw: number; look: number } | null {
+function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
+  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
   return s && { look: s.yaw, ...s };
@@ -169,9 +176,9 @@ function jump(s: Stop) {
   const [x, z] = toLocal(city.world.origin, s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
   bound = s;
   // Far from where the city was started the plane map gets less exact, so begin anew there.
-  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look, see }); return; }
-  const at = stand(city.world, x, z, s.look, see, s.kind);
-  if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
+  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact }); return; }
+  const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
+  if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up()); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
 function reset() {
   if (!city || mode !== 'riding') return;

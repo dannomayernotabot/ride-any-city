@@ -263,7 +263,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         if (!inside(q)) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
         const pitch = Math.atan2(g.height(q.x + q.dx * ahead * 1.4, q.z + q.dz * ahead * 1.4) - g.height(q.x - q.dx * ahead * 1.4, q.z - q.dz * ahead * 1.4), 2.8);
-        put(out.cars, q, yaw + (r(5, s) - 0.5) * 0.05, pitch, r(6, s));
+        put(out.cars, q, yaw + (r(5, s) - 0.5) * 0.05, pitch, r(6, s), Math.atan2(g.height(q.x - q.dz * ahead * 0.8, q.z + q.dx * ahead * 0.8) - g.height(q.x + q.dz * ahead * 0.8, q.z - q.dx * ahead * 0.8), 1.6));
       }
     }
     if (!l.walk) return;

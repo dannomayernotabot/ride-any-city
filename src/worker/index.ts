@@ -21,13 +21,13 @@ function movable(v: unknown, out: Transferable[] = []): Transferable[] {
 self.onmessage = async ({ data }: MessageEvent<Ask>) => {
   try {
     if (data.do === 'setup') {
-      const { lat, lon, cc, url, clear } = data.setup;
+      const { lat, lon, cc, url, clear, known } = data.setup;
       site = (async () => {
         // Sea floor counts as sea level, except where the place itself lies far below it (Baku, the Dead Sea).
         const probe = new Elevation(10, -500), x = mercX(lon), y = mercY(lat);
         await probe.need(x, y, x, y).catch(() => undefined);
         const floor = probe.at(x, y) < -8 ? -500 : 0;
-        return { floor, site: { origin: originAt(lat, lon), region: regionFor(lat, lon, cc), tiles: new MapTiles(url), elev: new Elevation(13, floor), clear } };
+        return { floor, site: { origin: originAt(lat, lon), region: regionFor(lat, lon, cc), tiles: new MapTiles(url), elev: new Elevation(13, floor), clear, known } };
       })();
       await site;
       post({ id: data.id, ok: true });

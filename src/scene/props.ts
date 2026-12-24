@@ -9,10 +9,10 @@ import { shrub, thingShapes } from './things';
 import { crown, grow, GROWN, leafPicture, sprayPicture, trunk } from './trees';
 
 /** Writes a turn about y, a pitch, a size and a place straight into an instance matrix. */
-export function place(a: Float32Array, i: number, x: number, y: number, z: number, yaw: number, pitch = 0, size = 1) {
-  const c = Math.cos(-yaw), s = Math.sin(-yaw), p = Math.cos(pitch), q = Math.sin(pitch), o = i * 16;
-  a[o] = c * size; a[o + 1] = 0; a[o + 2] = -s * size; a[o + 3] = 0;
-  a[o + 4] = s * q * size; a[o + 5] = p * size; a[o + 6] = c * q * size; a[o + 7] = 0;
+export function place(a: Float32Array, i: number, x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0) {
+  const c = Math.cos(-yaw), s = Math.sin(-yaw), p = Math.cos(pitch), q = Math.sin(pitch), o = i * 16, l = Math.cos(bank), m = Math.sin(bank);
+  a[o] = (c * l + s * q * m) * size; a[o + 1] = p * m * size; a[o + 2] = (c * q * m - s * l) * size; a[o + 3] = 0;
+  a[o + 4] = (s * q * l - c * m) * size; a[o + 5] = p * l * size; a[o + 6] = (c * q * l + s * m) * size; a[o + 7] = 0;
   a[o + 8] = s * p * size; a[o + 9] = -q * size; a[o + 10] = c * p * size; a[o + 11] = 0;
   a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
 }
@@ -29,7 +29,7 @@ export class Many {
     if (coloured) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
   }
   get full() { return this.n >= this.max; }
-  add(x: number, y: number, z: number, yaw: number, pitch = 0, size = 1): number { place(this.mesh.instanceMatrix.array as Float32Array, this.n, x, y, z, yaw, pitch, size); return this.n++; }
+  add(x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0): number { place(this.mesh.instanceMatrix.array as Float32Array, this.n, x, y, z, yaw, pitch, size, bank); return this.n++; }
   tint(i: number, c: THREE.Color, k = 1) { const a = this.mesh.instanceColor!.array as Float32Array; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; }
   done() {
     this.mesh.count = this.n;
@@ -156,9 +156,9 @@ export class Props {
     });
     for (const c of this.crowns) for (const m of [...c.near, c.far, ...c.nearTrunk, c.farTrunk]) m.done();
     for (const c of [...this.cars, ...this.closeCars]) c.n = 0;
-    if (!high) this.each('cars', 6, p.x, p.z, 230, (a, i, d) => {
+    if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => {
       const s = a[i + 5], k = s < 0.45 ? 0 : s < 0.78 ? 1 : 2, m = d < 42 && !this.closeCars[k].full ? this.closeCars[k] : this.cars[k];
-      if (!m.full) m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4]), PAINTS[Math.floor(s * 997) % PAINTS.length]);
+      if (!m.full) m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], 1, a[i + 6]), PAINTS[Math.floor(s * 997) % PAINTS.length]);
     });
     for (const c of [...this.cars, ...this.closeCars]) c.done();
     this.lamps.n = this.signals.n = this.lights.n = 0;

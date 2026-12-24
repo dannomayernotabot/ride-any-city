@@ -8,8 +8,9 @@ import { NOISE, WATER_COLOUR } from './materials';
 export class Horizon {
   readonly group = new THREE.Group();
   private hole = { value: new THREE.Vector4(0, 0, 0, 0) };
+  private curtain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private was = '';
 
-  constructor(d: HorizonData, region: Region) {
+  constructor(private d: HorizonData, region: Region) {
     const drop = (x: number, z: number) => (x * x + z * z) / (2 * 7.4e6);
     const make = (s: HorizonData['far'], colour: ((h: number, slope: number) => number[]) | null, low: number, hole: { value: THREE.Vector4 }, map?: THREE.Texture) => {
       const n = s.n, w = n + 1, step = s.size / n, pos = new Float32Array(w * w * 3), uv = new Float32Array(w * w * 2), col = new Float32Array(w * w * 3), idx = new Uint32Array(n * n * 6);
@@ -56,6 +57,8 @@ export class Horizon {
     paint.flipY = false;
     paint.anisotropy = 8;
     paint.needsUpdate = true;
+    this.curtain = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ map: paint, side: THREE.DoubleSide }));
+    this.curtain.frustumCulled = false;
     const e = d.mid.size * 0.012;
     make(d.mid, null, 6, this.hole, paint);
     const c = (hex: number) => new THREE.Color(hex), sea = c(0x3d5e69), low = c(region.dry > 0.5 ? 0x9c8a66 : 0x5d6b4c), wood = c(region.dry > 0.5 ? 0x8d7d5c : 0x3f5238), rock = c(0x6d675f), snow = c(0xf1f4f8);
@@ -65,10 +68,32 @@ export class Horizon {
       return q.lerp(snow, clamp(smooth(line * 0.82, line * 1.12, h) * (1.25 - slope * 0.7), 0, 1)).toArray();
     }, 40, { value: new THREE.Vector4(d.mid.x + e, d.mid.z + e, d.mid.x + d.mid.size - e, d.mid.z + d.mid.size - e) });
   }
-  /** Leaves out the part where the real city stands. */
-  cut(r: [number, number, number, number] | null) { if (r) this.hole.value.set(...r); else this.hole.value.set(0, 0, 0, 0); }
+  /** Leaves out the part where the real city stands, and hangs a strip of land around the opening. */
+  cut(r: [number, number, number, number] | null) {
+    if (r) this.hole.value.set(...r); else this.hole.value.set(0, 0, 0, 0);
+    if (String(r) === this.was) return;
+    this.was = String(r);
+    this.curtain.geometry.dispose();
+    this.curtain.removeFromParent();
+    if (!r) return;
+    const s = this.d.mid, step = s.size / s.n, w = s.n + 1, pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+    // Along the edge, a point wherever it crosses a line of the grid, so that the strip meets the land exactly.
+    const top = (x: number, z: number) => { const u = clamp((x - s.x) / step, 0, s.n - 1e-6), v = clamp((z - s.z) / step, 0, s.n - 1e-6), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * w + i, h = s.heights; return a + b <= 1 ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o]) : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]); };
+    for (const [ax, az, bx, bz] of [[r[0], r[1], r[2], r[1]], [r[2], r[1], r[2], r[3]], [r[2], r[3], r[0], r[3]], [r[0], r[3], r[0], r[1]]]) {
+      const l = Math.hypot(bx - ax, bz - az), n = Math.ceil((l / step) * 4), from = pos.length / 3;
+      for (let i = 0; i <= n; i++) {
+        const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n, y = top(x, z) - (x * x + z * z) / (2 * 7.4e6) - 6;
+        for (const q of [y + 1, y - 700]) { pos.push(x, q, z); nor.push(0, 1, 0); uv.push((x - s.x) / s.size, (z - s.z) / s.size); }
+        if (i) { const o = from + i * 2; idx.push(o - 2, o - 1, o, o, o - 1, o + 1); }
+      }
+    }
+    const g = (this.curtain.geometry = new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    this.group.add(this.curtain);
+  }
   close() {
     this.group.removeFromParent();
+    this.group.add(this.curtain);
     for (const m of this.group.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[]) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
   }
 }

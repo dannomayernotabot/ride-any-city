@@ -26,7 +26,7 @@ export interface TileData {
   heights: Float32Array;
   meshes: Partial<Record<Layer, Mesh>>;
   /** x, y, z, size, kind, turn */ trees: Float32Array;
-  /** x, y, z, turn, pitch, seed */ cars: Float32Array;
+  /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
   /** x, y, z, turn */ lamps: Float32Array;
   /** x, y, z, turn, reach */ signals: Float32Array;
   /** x, y, z, turn, kind, seed */ things: Float32Array;
@@ -46,7 +46,9 @@ export interface HorizonData {
   mid: { x: number; z: number; size: number; n: number; heights: Float32Array; paint: ImageBitmap };
   far: { x: number; z: number; size: number; n: number; heights: Float32Array };
 }
-export interface Setup { lat: number; lon: number; cc: string; url: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][] }
+/** x, z, what the map would call it, and how far its yard reaches. */
+export type Known = [number, number, string, string, number];
+export interface Setup { lat: number; lon: number; cc: string; url: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[] }
 
 export type Ask =
   | { id: number; do: 'setup'; setup: Setup }

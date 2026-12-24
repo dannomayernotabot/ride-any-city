@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { originAt, toLocal } from '../shared/geo';
+import { FAMOUS } from './famous';
+import { MORE } from './more';
 import { SEATTLE } from './seattle';
 
 /**
@@ -16,7 +18,7 @@ export interface Landmark {
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
 }
-export const LANDMARKS: Landmark[] = [...SEATTLE];
+export const LANDMARKS: Landmark[] = [...SEATTLE, ...FAMOUS, ...MORE];
 
 const REACH = 12000;
 export function landmarksNear(lat: number, lon: number): { mark: Landmark; x: number; z: number }[] {

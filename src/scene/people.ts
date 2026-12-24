@@ -13,7 +13,7 @@ export function figure(kind: number, coarse = 1): THREE.BufferGeometry {
   // swing: how far a point goes with the steps (1 and -1 for left and right), and the height it turns around. knee: 1 below the knee.
   const add = (bits: Bit[], cell: number, fuse: number, part: number, swing = 0, from = 0, crinkle?: (x: number, y: number, z: number) => number, skirt = false) => {
     const g = sculpt(bits, cell * coarse, fuse, coarse > 1 ? undefined : crinkle), n = g.attributes.position.count, p = g.attributes.position, a = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { const y = p.getY(i); a[i * 4] = part; a[i * 4 + 1] = skirt ? THREE.MathUtils.clamp(p.getX(i) / 0.09, -1, 1) * 0.9 * (1 - THREE.MathUtils.smoothstep(y, 0.84, 0.97)) : swing; a[i * 4 + 2] = skirt ? 0.92 : from; a[i * 4 + 3] = !skirt && from > 0.5 && from < 1.2 ? 1 - THREE.MathUtils.smoothstep(y, 0.45, 0.56) : 0; }
+    for (let i = 0; i < n; i++) { const y = p.getY(i); a[i * 4] = part; a[i * 4 + 1] = skirt ? THREE.MathUtils.clamp(p.getX(i) / 0.048, -1, 1) * 0.98 * (1 - THREE.MathUtils.smoothstep(y, 0.84, 0.97)) : swing; a[i * 4 + 2] = skirt ? 0.92 : from; a[i * 4 + 3] = !skirt && from > 0.5 && from < 1.2 ? 1 - THREE.MathUtils.smoothstep(y, 0.45, 0.56) : 0; }
     g.setAttribute('limb', new THREE.BufferAttribute(a, 4));
     parts.push(g);
   };

@@ -85,7 +85,7 @@ export class BridgeNet {
   private h: number[] = [];
   private away: number[] = [];
 
-  constructor(readonly ways: Way[], private unit: number, ground: (x: number, y: number) => number, open: (x: number, y: number) => boolean) {
+  constructor(readonly ways: Way[], private unit: number, ground: (x: number, y: number) => number, open: (x: number, y: number) => boolean, above: (x: number, y: number) => number = () => 6) {
     const cum = ways.map((w) => lengths(w.p));
     const at: { s: number; node: number }[][] = ways.map((w, i) => [
       { s: 0, node: this.node(w.p[0], w.p[1]) },
@@ -122,6 +122,7 @@ export class BridgeNet {
     const land = Array.from({ length: n }, (_, i) => ground(this.xy[i * 2], this.xy[i * 2 + 1]));
     const fixed = links.map((l, i) => l.length < 2 && !open(this.xy[i * 2], this.xy[i * 2 + 1]));
     this.h = land.slice();
+    const caps = land.map((_, i) => above(this.xy[i * 2], this.xy[i * 2 + 1]));
     this.away = fixed.map((f) => (f ? 0 : 1e6));
     for (let go = 0, moved = true; moved && go < 200; go++) {
       moved = false;
@@ -133,7 +134,7 @@ export class BridgeNet {
         if (fixed[i] || !l.length) return;
         let sum = 0, all = 0;
         for (const { to, len } of l) { sum += this.h[to] / len; all += 1 / len; }
-        const v = Math.max(sum / all, land[i] + lift(this.away[i]));
+        const v = Math.max(sum / all, land[i] + lift(this.away[i], caps[i]));
         most = Math.max(most, Math.abs(v - this.h[i]));
         this.h[i] = v;
       });
@@ -153,13 +154,13 @@ export class BridgeNet {
   }
 
   /** Height of a way at distance s (map units) along it, over ground of height g. */
-  height(way: number, s: number, g: number): number {
+  height(way: number, s: number, g: number, most = 6): number {
     const list = this.byWay[way];
     let q = list[0];
     for (const o of list) if (o.s <= s) q = o;
     const d = Math.min(q.len, Math.max(0, (s - q.s) * this.unit));
     const line = this.h[q.a] + (this.h[q.b] - this.h[q.a]) * (d / q.len);
-    return Math.max(line, g + lift(Math.min(this.away[q.a] + d, this.away[q.b] + q.len - d)));
+    return Math.max(line, g + lift(Math.min(this.away[q.a] + d, this.away[q.b] + q.len - d), most));
   }
 }
 /**
@@ -170,6 +171,30 @@ const AFLOAT = [
   [47.6405, -122.275, 47.6405, -122.2438], // SR 520, Seattle
   [47.59, -122.2835, 47.5897, -122.2565], // I-90, Seattle
 ];
+/** Bridges that hang from their towers: where the towers stand, and how high the deck is if the city around does not let one guess. */
+const HIGH = [
+  [40.707269, -73.998335, 40.704104, -73.994353, 41], // Brooklyn Bridge
+  [40.70945, -73.99175, 40.70555, -73.98935, 41], // Manhattan Bridge
+  [37.82565, -122.47915, 37.81405, -122.47775, 6], // Golden Gate Bridge
+];
+export function deckOver(x: number, y: number, unit: number): number {
+  const size = EXT * TILES;
+  let most = 6;
+  for (const [la, lo, lb, lp, h] of HIGH) {
+    const ax = mercX(lo) * size, ay = mercY(la) * size, dx = mercX(lp) * size - ax, dy = mercY(lb) * size - ay, l = Math.hypot(dx, dy);
+    const along = ((x - ax) * dx + (y - ay) * dy) / l, side = Math.abs((x - ax) * dy - (y - ay) * dx) / l, past = Math.max(0, -along, along - l) * unit;
+    if (side * unit < 60) most = Math.max(most, h - past * 0.055);
+  }
+  return most;
+}
+/** Between the towers of such a bridge nothing stands in the water. */
+export function hangs(x: number, y: number, unit: number): boolean {
+  const size = EXT * TILES;
+  return HIGH.some(([la, lo, lb, lp]) => {
+    const ax = mercX(lo) * size, ay = mercY(la) * size, dx = mercX(lp) * size - ax, dy = mercY(lb) * size - ay, l = Math.hypot(dx, dy), along = ((x - ax) * dx + (y - ay) * dy) / l;
+    return along > 0 && along < l && (Math.abs((x - ax) * dy - (y - ay) * dx) / l) * unit < 60;
+  });
+}
 /** How much of a floating bridge there is at a point: 1 on the water, 0 from 350 metres beyond its ends. */
 export function afloat(x: number, y: number, unit: number): number {
   const size = EXT * TILES;
@@ -181,7 +206,7 @@ export function afloat(x: number, y: number, unit: number): number {
   }
   return most;
 }
-const lift = (away: number) => Math.min(6, away * 0.045);
+const lift = (away: number, most = 6) => Math.min(most, away * (most > 6 ? 0.075 : 0.045));
 const box = (p: number[]) => {
   const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i += 2) { b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]); }
@@ -207,7 +232,9 @@ export async function bridgesOf(tx: number, ty: number, unit: number, tiles: Map
   const own = await tiles.get(14, tx, ty), mine = own ? waysOf(own, tx, ty, true) : [];
   if (!mine.length) return [];
   const seen = new Set<string>([`${tx}/${ty}`]);
-  let ways = [...mine];
+  // A piece may hang together with the rest only through a tile that comes later, so all of them are kept.
+  const all = [...mine];
+  let ways = all;
   // Follows whatever hangs together with the bridges of this tile, so that the tiles on both sides of an edge see the same bridge.
   for (let go = 0; go < 14; go++) {
     const next = new Set<string>();
@@ -218,20 +245,21 @@ export async function bridgesOf(tx: number, ty: number, unit: number, tiles: Map
       const [x, y] = o.split('/').map(Number), t = await tiles.get(14, x, y).catch(() => null);
       return t ? waysOf(t, x, y, true) : [];
     }));
-    ways = connected([...ways, ...more.flat()], mine.length);
+    all.push(...more.flat());
+    ways = connected(all, mine.length);
   }
   // Always in the same order, so that every tile works out exactly the same heights.
   ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
   const size = EXT * TILES;
   await Promise.all(ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size))));
-  const net = new BridgeNet(ways, unit, (x, y) => elev.at(x / size, y / size), (x, y) => touching(x, y).some((o) => !seen.has(o)));
+  const net = new BridgeNet(ways, unit, (x, y) => elev.at(x / size, y / size), (x, y) => touching(x, y).some((o) => !seen.has(o)), (x, y) => deckOver(x, y, unit));
   const places = mine.map((w) => ways.indexOf(w));
   mine.forEach((w, n) => {
     const i = places[n];
     w.p = finer(w.p, 10 / unit);
     w.y = lengths(w.p).map((s, k) => {
       const x = w.p[k * 2], y = w.p[k * 2 + 1], g = ground(x, y);
-      return mix(net.height(i, s, g), g + 6, afloat(x, y, unit));
+      return mix(net.height(i, s, g, deckOver(x, y, unit)), g + 6, afloat(x, y, unit));
     });
   });
   return mine;

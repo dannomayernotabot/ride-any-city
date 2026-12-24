@@ -129,10 +129,10 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #keys .more { padding-left: 15px; border-left: 1px solid var(--line); height: 16px; }
 @media (max-width: 1400px) { #keys .more { display: none; } #spot > div { max-width: calc(50vw - 385px); } }
 @media (max-width: 1120px) { #keys { bottom: auto; top: calc(var(--edge) + 50px); } #spot > div { max-width: 46vw; } }
-#arrive { position: fixed; left: 50%; top: 17vh; transform: translate(-50%, 8px); text-align: center; opacity: 0; transition: opacity .7s, transform .9s var(--ease); text-shadow: 0 1px 3px rgb(10 16 26 / .5), 0 0 30px rgb(10 16 26 / .45); }
+#arrive { position: fixed; left: 50%; top: calc(var(--edge) - 4px); transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .7s, transform .9s var(--ease); text-shadow: 0 1px 3px rgb(10 16 26 / .5), 0 0 30px rgb(10 16 26 / .45); }
 #arrive.on { opacity: 1; transform: translate(-50%, 0); }
-#arrive strong { display: block; font-size: clamp(26px, 3.6vw, 40px); line-height: 1.12; font-weight: 640; letter-spacing: -.028em; text-wrap: balance; }
-#arrive span { display: block; margin-top: 3px; font-size: 14px; font-weight: 500; opacity: .92; }
+#arrive strong { display: block; font-size: clamp(22px, 2.2vw, 29px); line-height: 1.12; font-weight: 640; letter-spacing: -.028em; text-wrap: balance; }
+#arrive span { display: block; margin-top: 1px; font-size: 13px; font-weight: 500; opacity: .92; }
 
 #note { position: fixed; left: 50%; bottom: 76px; z-index: 6; transform: translate(-50%, 6px); padding: 9px 14px; max-width: min(520px, 88vw); border-radius: 10px; background: #181d26; color: #fff; font-size: 13.5px; font-weight: 500; box-shadow: var(--float); opacity: 0; transition: opacity .2s, transform .3s var(--ease); pointer-events: none; overflow-wrap: anywhere; }
 #note.on { opacity: 1; transform: translate(-50%, 0); }
@@ -174,7 +174,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   #panel { padding: 12px; }
   #body { max-height: calc(100dvh - 90px); }
   #guide { width: auto; right: var(--edge); max-height: 56dvh; }
-  #arrive { top: 30vh; width: 90vw; }
+  #arrive { top: 158px; width: 90vw; }
 }
 @media (max-width: 440px) { #pads { inset-inline: 14px !important; } #pads div { gap: 8px; } #pads button { width: 56px; height: 56px; } #pads .big { width: 66px; height: 66px; } }
 @media (max-width: 380px) { #pads div { gap: 7px; } #pads button { width: 50px; height: 50px; font-size: 12px; } #pads .big { width: 60px; height: 60px; } .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
