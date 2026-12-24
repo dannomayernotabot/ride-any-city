@@ -124,7 +124,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'Piano Player at Pike Place', kind: 'Landmark', lat: 47.6094239, lon: -122.3416564, look: 307, up: -15, exact: true },
       { name: 'The First Starbucks', kind: 'Landmark', lat: 47.6099783, lon: -122.3427293, look: 87, up: 2, exact: true },
       { name: 'Gum Wall', kind: 'Landmark', lat: 47.6084956, lon: -122.3404775, look: 169, exact: true },
-      { name: 'Space Needle', kind: 'Tower', lat: 47.61965, lon: -122.34834, look: 333, exact: true, up: 31 },
+      { name: 'Space Needle', kind: 'Tower', lat: 47.6188, lon: -122.35, look: 20, exact: true, up: 24 },
       { name: 'Kerry Park', kind: 'Viewpoint', lat: 47.6291, lon: -122.3605, look: 140, exact: true, up: 2 },
       { name: 'Pioneer Square', kind: 'Square', lat: 47.60205, lon: -122.33395, look: 350 },
       { name: 'Capitol Hill', kind: 'Neighborhood', lat: 47.6142, lon: -122.3203, look: 270 },
