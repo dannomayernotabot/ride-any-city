@@ -255,6 +255,8 @@ export class Post {
     const done = this.renderer.compileAsync(part, camera, near);
     this.renderer.setRenderTarget(null);
     await done;
+    // Fetch the locations before the first draw queues a long wait for the next one.
+    part.traverse((o) => { if (o instanceof THREE.Mesh && !Array.isArray(o.material)) this.program(o.material)?.getUniforms(); });
   }
 
   /** A landmark first shows which parts move after it has been placed. Prepare their shaders
