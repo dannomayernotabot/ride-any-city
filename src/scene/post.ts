@@ -33,7 +33,8 @@ export class Post {
       varying vec2 vUv; uniform vec2 uPx; ${WHERE}
       void main(){
         vec2 at = (floor(gl_FragCoord.xy) * 2. + .5) * uPx; float d = texture2D(tDepth, at).x; if (d > .99999) { gl_FragColor = vec4(1.); return; }
-        vec3 p = place(at, d), r = seen(at + vec2(uPx.x, 0.), uPx), l = seen(at - vec2(uPx.x, 0.), uPx), t = seen(at + vec2(0., uPx.y), uPx), b = seen(at - vec2(0., uPx.y), uPx);
+        vec3 p = place(at, d); if (p.z < -1000.) { gl_FragColor = vec4(1.); return; } // out there depth comes in steps of metres, which look like black specks on the sea
+        vec3 r = seen(at + vec2(uPx.x, 0.), uPx), l = seen(at - vec2(uPx.x, 0.), uPx), t = seen(at + vec2(0., uPx.y), uPx), b = seen(at - vec2(0., uPx.y), uPx);
         vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l, dy = abs(t.z - p.z) < abs(p.z - b.z) ? t - p : p - b, n = normalize(cross(dx, dy)), v = normalize(-p);
         float far_ = -p.z, reach = mix(.9, 3., smoothstep(4., 60., far_)), span = clamp(reach / (far_ * uLens.y * 2.), 3. * uPx.y, .16), sum = 0.;
         float noise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))), turn = noise * 3.14159;
@@ -48,7 +49,7 @@ export class Post {
             sum += top;
           }
         }
-        gl_FragColor = vec4(clamp(1. - sum / 6. * 1.55, 0., 1.), 0., 0., 1.);
+        gl_FragColor = vec4(clamp(1. - sum / 6. * 1.55 * (1. - smoothstep(400., 1000., far_)), 0., 1.), 0., 0., 1.);
       }`);
     this.bright = pass({ tPic: { value: this.full.texture }, uPx: px }, /* glsl */ `
       varying vec2 vUv; uniform sampler2D tPic; uniform vec2 uPx;
