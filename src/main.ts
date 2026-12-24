@@ -291,6 +291,7 @@ async function load(place: Place) {
     settle();
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.
     void board(turn);
+    soon(2500, () => { if (turn === turnOfCity) now.turf.prepare(); });
     // Ships, birds and the like come once one is riding.
     setTimeout(() => { if (turn === turnOfCity) extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); }, 2500);
     if (!town) void lookUp().then(async (all) => {

@@ -73,6 +73,14 @@ export class Turf {
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.userData = { side }; this.cells.push(c); this.meshes.push(mesh); this.group.add(mesh);
     }
   }
+  /** Have the overhead map ready before the camera comes down to the grass. */
+  prepare() {
+    if (this.world.region.snow) return;
+    const r = this.renderer, was = r.getRenderTarget();
+    r.setRenderTarget(this.map);
+    try { r.compile(new THREE.Mesh(this.meshes[0].geometry, this.plan), this.eye, this.scene); }
+    finally { r.setRenderTarget(was); }
+  }
   update(dt: number, camera: THREE.PerspectiveCamera, high: boolean) {
     const on = !this.world.region.snow && !high && Turf.much > 0.05; this.group.visible = on && this.version >= 0;
     if (!on) { soils.uBlades.value = 0; if (Turf.much < 0.4) soils.uFine.value = 0; return; }
