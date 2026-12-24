@@ -1,30 +1,35 @@
 import * as THREE from 'three';
 import { type Eye, Many, Under } from './many';
 import { patch } from './materials';
+import { NEARER } from './shade';
 import { Sewing } from './wear';
 
 // Buses, trams, trains and vans of our own: a shell with round corners, and everything on it is painted by the graphics card from where a point lies on the vehicle.
 
 type V = [number, number, number];
 /** z runs from the leading axle at 0 to the back; the nose is at ends[0]. */
-export interface Section { ends: [number, number]; /** Whether it has a face in front and at the back, or a joint. */ caps: [boolean, boolean]; wide: number; low: number; high: number; /** The radius of its corners seen from above, how much the front leans back, and the radius of the roof. */ plan: number; rake: number; roof: number; wheels: number[]; r: number; doors: [number, number, number, number]; style: number; extra?: (w: Sewing) => void; /** The two points on the trail that carry it: how far behind the leading axle. */ from: number; to: number }
+export interface Section { ends: [number, number]; /** Whether it has a face in front and at the back, or a joint. */ caps: [boolean, boolean]; wide: number; low: number; high: number; /** The radius of its corners seen from above, how much the front leans back, and the radius of the roof. */ plan: number; rake: number; roof: number; /** The front of a van from the side: heights, and how far back it is there. */ face?: [number, number][]; wheels: number[]; r: number; doors: [number, number, number, number]; style: number; extra?: (w: Sewing) => void; /** The two points on the trail that carry it: how far behind the leading axle. */ from: number; to: number }
 export const STYLE = { bus: 0, tram: 1, train: 2, van: 3, garbage: 4, food: 5 };
 
+/** How far the front leans back at a height: for vans along the line of bonnet, windscreen and roof, for all others evenly. */
+const lean = (s: Section, y: number) => {
+  if (!s.caps[0]) return 0; const l = s.face; if (!l) return s.rake * Math.max(0, (y - 1) / (s.high - 1)) ** 1.3;
+  const i = Math.max(1, l.findIndex((q) => q[0] >= y)), [y0, b0] = l[i - 1], [y1, b1] = l[y > l[l.length - 1][0] ? l.length - 1 : i]; return b0 + (b1 - b0) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0 || 1)));
+};
 /** The outline of a section, as rings from front to back. */
 function shell(w: Sewing, s: Section, fine: boolean) {
-  const W = s.wide / 2, arc = fine ? 5 : 2, ring = (z: number, d: number, face: number): V[] => {
-    const x = W - d, top = s.high - d * 0.55, low = s.low + d * 0.35, r = Math.min(s.roof, x * 0.9), half: [number, number][] = [[0, low], [x - 0.12, low], [x, low + 0.12], [x, low + 0.16], [x, top - r - 0.02]];
-    for (let i = 0; i <= arc; i++) { const a = (i / arc) * Math.PI * 0.5; half.push([x - r + Math.cos(a) * r, top - r + Math.sin(a) * r * 0.8]); }
-    half.push([0, top - r * 0.2 + 0.03]);
-    const lean = (y: number) => z + face * s.rake * Math.max(0, (y - 1) / (s.high - 1)) ** 1.3;
-    return [...half.map(([a, y]): V => [a, y, lean(y)]), ...half.slice(1, -1).reverse().map(([a, y]): V => [-a, y, lean(y)])];
-  };
-  const [z0, z1] = s.ends, rows: V[][] = [], n = fine ? 5 : 2, p = s.plan, mid = (r: V[]): V[] => { const y = (s.low + s.high) / 2, z = r.reduce((a, q) => a + q[2], 0) / r.length; return r.map(() => [0, y, z - 0.0] as V); };
-  const cap = (z: number, way: number, face: number) => { const l: V[][] = []; for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 0.5; l.push(ring(z + way * p * (1 - Math.sin(a)), p * (1 - Math.cos(a)), face * (1 - i / n) ** 0.5)); } return l; };
-  if (s.caps[0]) { const l = cap(z0, 1, 1); rows.push(mid(l[0]), l[0], ...l.slice(1)); } else rows.push(ring(z0, 0.02, 0));
-  rows.push(ring(z0 + p + 0.25, 0, 0), ring(z1 - p - 0.25, 0, 0));
-  if (s.caps[1]) { const l = cap(z1, -1, 0); rows.push(...l.slice(1).reverse(), l[0], mid(l[0])); } else rows.push(ring(z1, 0.02, 0));
-  w.joint = 0; w.net(rows, 0);
+  const W = s.wide / 2, p = s.plan, arc = fine ? 5 : 2, n = fine ? 5 : 2, [z0, z1] = s.ends, most = lean(s, s.high);
+  const steps = (s.face ? s.face.map((q) => q[0]) : fine || s.rake > 0.3 ? [1, 1.5, 2, 2.45] : []).filter((y) => y > s.low + p * 0.35 + 0.2 && y < s.high - p * 0.55 - s.roof - 0.08);
+  // Half of the outline seen from the front, d inwards: from the floor up the side to the middle of the roof.
+  const half = (d: number): [number, number][] => { const x = W - d, top = s.high - d * 0.55, low = s.low + d * 0.35, r = Math.min(s.roof, x * 0.9); return [[x - 0.12, low], [x, low + 0.12], ...steps.map((y): [number, number] => [x, y]), ...Array.from({ length: arc + 1 }, (_, i): [number, number] => { const a = (i / arc) * Math.PI * 0.5; return [x - r + Math.cos(a) * r, top - r + Math.sin(a) * r * 0.8]; })]; };
+  const ring = (z: number, d: number, front = false): V[] => { const h = half(d), up = h[h.length - 1][1] + 0.03, l: [number, number][] = [[0, h[0][1]], ...h, [0, up]], at = (y: number) => z + (front ? lean(s, y) : 0); return [...l.map(([x, y]): V => [x, y, at(y)]), ...l.slice(1, -1).reverse().map(([x, y]): V => [-x, y, at(y)])]; };
+  const cap = (z: number, way: number, front: boolean) => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 0.5; return ring(z + way * p * (1 - Math.sin(a)), p * (1 - Math.cos(a)), front); });
+  w.joint = 0; w.net([...(s.caps[0] ? cap(z0, 1, true).reverse() : [ring(z0, 0.02)]), ring(z0 + p + most + 0.15, 0), ring(z1 - p - 0.25, 0), ...(s.caps[1] ? cap(z1, -1, false) : [ring(z1, 0.02)])], 0);
+  // The face and the back are sheets of their own, a little curved, with the same edge as the last ring.
+  for (const [k, z, way] of [[0, z0, -1], [1, z1, 1]] as const) if (s.caps[k]) {
+    const h = half(p), c = fine ? 10 : 4, low = h[0][1], end = h[h.length - 1][1];
+    w.net(h.map(([x, y], j) => Array.from({ length: c + 1 }, (_, i): V => { const u = (i / c) * 2 - 1; return [u * x, y + (j === h.length - 1 ? 0.03 * (1 - Math.abs(u)) : 0), z + (k ? 0 : lean(s, y)) + way * 0.07 * (1 - u * u) * Math.sqrt(Math.max(0, Math.sin(Math.min(1, ((y - low) / (end - low)) * 1.15) * Math.PI)))]; })), 0, 1, false, !k);
+  }
 }
 /** joint: 0 the body, 1 what is dark and dull, 2 grey metal, 3 a tyre, 4 a rim, 5 painted like the body. */
 function build(s: Section, fine: boolean): THREE.BufferGeometry {
@@ -35,20 +40,25 @@ function build(s: Section, fine: boolean): THREE.BufferGeometry {
   }
   if (fine || s.style > 2) s.extra?.(w);
   const { pos, nor, joint, index } = w.out, g = new THREE.BufferGeometry(), hub = new Float32Array(joint.length * 2);
-  for (let i = 0; i < joint.length; i++) if (joint[i] > 2.5 && joint[i] < 4.5) { hub[i * 2] = s.r; hub[i * 2 + 1] = s.wheels.reduce((a, z) => (Math.abs(z - pos[i * 3 + 2]) < Math.abs(a - pos[i * 3 + 2]) ? z : a), 1e3); }
+  // Of the body: how far behind the face, along the lean. The paint finds the windscreen and the lamps by it.
+  for (let i = 0; i < joint.length; i++) if (joint[i] < 0.5) hub[i * 2] = pos[i * 3 + 2] - s.ends[0] - lean(s, pos[i * 3 + 1]); else if (joint[i] > 2.5 && joint[i] < 4.5) { hub[i * 2] = s.r; hub[i * 2 + 1] = s.wheels.reduce((a, z) => (Math.abs(z - pos[i * 3 + 2]) < Math.abs(a - pos[i * 3 + 2]) ? z : a), 1e3); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(joint, 1)); g.setAttribute('hub', new THREE.BufferAttribute(hub, 2));
   return g.setIndex(index);
 }
 
 const LOOKS = /* glsl */ `
-varying vec3 vAt, vRay, vGo; varying float vPart; uniform vec4 uBox, uDoors, uWheels; uniform vec2 uEnds, uCaps, uSignSize; uniform float uStyle; uniform sampler2D uSign;
+varying vec3 vAt, vRay, vGo; varying float vPart, vFace; uniform vec4 uBox, uDoors, uWheels; uniform vec2 uEnds, uCaps, uSignSize; uniform float uStyle; uniform sampler2D uSign;
 float in_(float x, float a, float b) { float w = max(fwidth(x), .002); return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }
 float line_(float x, float a, float r) { float w = max(fwidth(x), .002); return 1. - smoothstep(r - w * .5, r + w, abs(x - a)); }
 /** The room behind the windows: seats, some people on them, and the windows of the other side. */
 vec3 room_(vec3 o, vec3 d, float lit) {
-  float X = uBox.x - .08; vec3 c = vec3(.035, .037, .04), wall = (vec3(sign(d.x) * X, d.y > 0. ? uBox.z - .25 : .95, d.z > 0. ? uEnds.y : uEnds.x) - o) / d; float t = min(abs(wall.x), abs(wall.y)); vec3 e = o + d * t; float day = 1. - lit;
+  float X = uBox.x - .08; vec3 c = vec3(.035, .037, .04), wall = (vec3(sign(d.x) * X, d.y > 0. ? uBox.z - .25 : .95, d.z > 0. ? (uStyle > 2.5 ? uEnds.x + uDoors.z : uEnds.y) : uEnds.x) - o) / d; float t = min(abs(wall.x), abs(wall.y)); vec3 e = o + d * t; float day = 1. - lit;
   if (abs(e.x) > X - .02 && e.y > 1.35 && e.y < 2.4) c = mix(uLow, uTop, .4) * .42 * day + .03; else if (e.y > uBox.z - .3) c = vec3(.16) + .5 * lit * step(abs(abs(e.x) - .55), .07);
-  for (int i = 0; i < 2; i++) { // Two rows of seats, on either side of the aisle.
+  // Who drives: on the left, in a tram in the middle.
+  float far_ = (uEnds.x + (uStyle > 2.5 ? uDoors.z - .7 : 1.35) - o.z) / d.z; if (uCaps.x > .5 && far_ > 0. && far_ < t) {
+    vec2 h = (o + d * far_).xy - vec2(uStyle > .5 && uStyle < 2.5 ? 0. : -.5, uStyle > 2.5 ? mix(uDoors.x, uDoors.y, .56) : 1.93); if (length(h * vec2(1., .82)) < .1) return mix(vec3(.23, .14, .1), vec3(.03, .025, .02), step(.02, h.y)) * (.55 + lit); if (h.y < -.1 && abs(h.x) < .25 - .16 * smoothstep(-.24, -.1, h.y)) return vec3(.03, .045, .07) * (.6 + lit);
+  }
+  if (uStyle < 2.5 && abs(d.x) > .36) for (int i = 0; i < 2; i++) { // Two rows of seats, on either side of the aisle.
     float x = (i == 0 ? 1. : -1.) * sign(d.x) * -.62, k = (x - o.x) / d.x; if (k < 0. || k > t) continue; vec3 q = o + d * k; float seat = floor(q.z / .84), f = fract(q.z / .84) - .5; bool there = h21(vec2(seat, float(i) + uEnds.y + floor(vGo.z))) > .52;
     if (there && (length(vec2(f * .84, (q.y - 1.98) * .85)) < .105)) { c = mix(vec3(.2, .13, .09), vec3(.05, .035, .03), h21(vec2(seat, 3.))) * .7; break; } if (there && q.y < 1.86 && abs(f) < .27 - .12 * smoothstep(1.7, 1.86, q.y)) { c = vec3(.05 + .1 * h21(vec2(seat, 5.)), .055, .07); break; }
     if (q.y < 1.72 && abs(f + .24) < .06) { c = vec3(.03, .05, .1); break; }
@@ -59,7 +69,7 @@ vec3 room_(vec3 o, vec3 d, float lit) {
 float led_(vec2 at, float row, float from, float to) { if (at.x < 0. || at.x > 1. || at.y < 0. || at.y > 1.) return 0.; return texture2D(uSign, vec2(mix(from, to, at.x), 1. - (row + 1. - at.y) / uSignSize.y)).r; }
 `;
 const PAINT = /* glsl */ `
-  float sRough = .5, sMetal = 0., pane = 0., lack = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb, p = vAt; float W = uBox.x, away = length(vViewPosition), lit = uNight, side = step(W - .06, abs(p.x)), nose = uCaps.x * (1. - smoothstep(uEnds.x + .28, uEnds.x + .32, p.z - uBox.w * max(0., (p.y - 1.) / (uBox.z - 1.)))), tail = uCaps.y * smoothstep(uEnds.y - .1, uEnds.y - .06, p.z), row = floor(vGo.z), brake = step(.5, mod(vGo.y, 2.)), blink = floor(vGo.y * .5) - 1.;
+  float sRough = .5, sMetal = 0., pane = 0., lack = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb, p = vAt; float W = uBox.x, away = length(vViewPosition), lit = uNight, side = step(W - .06, abs(p.x)), nose = uCaps.x * (1. - smoothstep(uBox.w * .6, uBox.w * .6 + .03, vFace)), tail = uCaps.y * smoothstep(uEnds.y - .1, uEnds.y - .06, p.z), row = floor(vGo.z), brake = step(.5, mod(vGo.y, 2.)), blink = floor(vGo.y * .5) - 1.;
   float mud = smoothstep(.75, .25, p.y) * (.4 + .6 * vnoise(p.zy * 5. + p.x));
   if (vPart < .5 || vPart > 4.5) {
     float arch = 0.; for (int i = 0; i < 4; i++) if (uWheels[i] > -50.) arch = max(arch, 1. - smoothstep(uBox.y * 1.2, uBox.y * 1.2 + .015, length(vec2(p.z - uWheels[i], p.y - uBox.y)))); arch *= step(W * .8, abs(p.x));
@@ -77,8 +87,8 @@ const PAINT = /* glsl */ `
       float w1 = .82 + .1 * sin(p.z * .55 + 1.), w2 = .66 + .13 * sin(p.z * .42); c = vec3(.72, .73, .72); c = mix(c, vec3(.02, .13, .33), smoothstep(w1 + .01, w1, p.y)); c = mix(c, vec3(.03, .33, .3), smoothstep(w2 + .01, w2, p.y)); c = mix(c, vec3(.3), smoothstep(.5, .49, p.y)); y0 = 1.32; y1 = 2.5;
       float band = in_(p.y, 1.24, 2.6) * max(side, max(nose, tail)); c = mix(c, vec3(.012), band); float g = fract((p.z - uEnds.x) / 1.75); pane = band * side * in_(p.y, y0, y1) * in_(g, .05, .95) * smoothstep(uEnds.x + uCaps.x, uEnds.x + .02 + uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - 1., uEnds.y - .98, p.z));
     } else if (uStyle < 3.5) { // A delivery van: only the cab has windows, and seams show the doors.
-      float cab = side * in_(p.z, uEnds.x + 1.02, uEnds.x + 1.98) * in_(p.y, 1.32, 2.0 - max(0., uEnds.x + 1.35 - p.z) * 1.1); pane = cab; float seam = side * step(.5, p.y) * step(p.y, 2.45) * max(line_(p.z, uEnds.x + 2.12, .006), right * max(line_(p.z, uEnds.x + 3.35, .006), line_(p.y, 1.28, .005) * step(uEnds.x + 2.1, p.z))); c *= 1. - .75 * seam;
-      c = mix(c, vec3(.02), step(p.y, .52)); lack = mix(1., .1, step(p.y, .52)); if (tail > .5) { c *= 1. - .8 * line_(p.x, 0., .006); pane = max(pane, in_(abs(p.x), .12, .72) * in_(p.y, 1.42, 2.0)); }
+      float end = uEnds.x + uDoors.z; pane = side * smoothstep(uBox.w + .08, uBox.w + .1, vFace) * in_(p.y, uDoors.x + .05, uDoors.y - .05) * (1. - smoothstep(end - .13, end - .12, p.z)); float seam = side * step(.5, p.y) * step(p.y, uBox.z - .2) * max(max(line_(p.z, end, .006), line_(p.z, end - 1.12, .006) * step(p.y, uDoors.x)), right * max(line_(p.z, end + 1.2, .006), line_(p.y, 1.28, .005) * step(end, p.z))); c *= 1. - .75 * seam;
+      c = mix(c, vec3(.02), max(step(p.y, .52), nose * in_(p.y, .62, .9) * step(abs(p.x), W - .56))); lack = mix(1., .1, step(p.y, .52)); if (tail > .5) { c *= 1. - .8 * line_(p.x, 0., .006); pane = max(pane, in_(abs(p.x), .12, .72) * in_(p.y, 1.42, 2.0)); }
     } else if (uStyle < 4.5) { // A garbage truck: ribs along the body, stripes at the back.
       float box_ = smoothstep(uEnds.x + 2.2, uEnds.x + 2.22, p.z); c *= 1. - box_ * side * .4 * smoothstep(.36, .5, abs(fract(p.z / .62) - .5)); pane = (1. - box_) * side * in_(p.y, 1.55, 2.4) * in_(p.z, uEnds.x + .55, uEnds.x + 1.6); c = mix(c, vec3(.03), (1. - box_) * step(p.y, .75)); if (tail > .5) c = mix(c, mix(vec3(.6, .02, .01), vec3(.75), step(.5, fract((p.x + p.y) * 2.2))), in_(p.y, .7, 1.0)); mud = max(mud, .5 * vnoise(p.zy * 3.));
     } else { // A food truck: a wide hatch on the side of the kerb, with light behind it, and a painted belt.
@@ -87,11 +97,11 @@ const PAINT = /* glsl */ `
     // Doors: tall panes with a dark frame, on the side of the kerb. Trams and trains have them on both sides.
     if (uStyle < 2.5) for (int i = 0; i < 4; i++) if (uDoors[i] > -50. && (right > .5 || uStyle > .5)) { float q = p.z - uDoors[i], h = .66; float d = side * in_(q, -h, h) * in_(p.y, .36, 2.5), leaf = abs(q) - h * .5; door = max(door, d); c = mix(c, vec3(.02), d); pane = mix(pane, in_(leaf, -h * .5 + .05, h * .5 - .05) * in_(abs(q), .05, h - .05) * in_(p.y, .52, 2.36), d); frame = d; }
     // The face, with a wide windscreen; the back of a bus has none.
-    float x = abs(p.x), glass = nose * in_(p.y, uStyle > 2.5 ? 1.3 : uStyle > .5 ? 1.12 : 1.08, uStyle > 2.5 && uStyle < 3.5 ? 2.08 : 2.5) * step(x, W - .1); if (uStyle > .5 && uStyle < 2.5) glass = max(glass, tail * in_(p.y, 1.12, 2.5) * step(x, W - .16)); if (glass > .01) { c = mix(c, vec3(.012), glass); pane = max(pane, glass * (1. - line_(p.x, 0., .012) * step(uStyle, .5))); }
+    float x = abs(p.x), glass = nose * in_(p.y, uStyle > 2.5 ? uDoors.x : uStyle > .5 ? 1.12 : 1.08, uStyle > 2.5 ? uDoors.y : 2.5) * step(x, W - .1); if (uStyle > .5 && uStyle < 2.5) glass = max(glass, tail * in_(p.y, 1.12, 2.5) * step(x, W - .16)); if (glass > .01) { c = mix(c, vec3(.012), glass); pane = max(pane, glass * (1. - line_(p.x, 0., .012) * step(uStyle, .5))); }
     c = mix(c, vec3(.01), arch); lack *= 1. - arch; pane *= 1. - arch;
     if (uStyle < 2.5) { // Where it goes, in amber letters.
-      vec2 at = vec2((p.x + .82) / 1.64, (p.y - 2.58) / .24); float sign_ = nose * step(abs(at.x - .5), .54) * step(abs(at.y - .5), .62); vec3 amber = vec3(3.4, 1.35, .1); c = mix(c, vec3(.008), sign_); sGlow += amber * sign_ * led_(at, row, 0., 1.);
-      if (uStyle < .5) { vec2 b = vec2((p.z - uEnds.x - 2.05) / 1.5, (p.y - 2.16) / .2); float on = right * side * uCaps.x * step(abs(b.x - .5), .5) * step(abs(b.y - .5), .55); c = mix(c, vec3(.008), on); pane *= 1. - on; sGlow += amber * on * led_(b, row, 0., 1.); b = vec2((.45 - p.x) / .9 , (p.y - 2.3) / .26); on = tail * step(abs(b.x - .5), .5) * step(abs(b.y - .5), .55); c = mix(c, vec3(.008), on); sGlow += amber * on * led_(b, row, 0., .3); }
+      vec2 at = vec2((.82 - p.x) / 1.64, (p.y - 2.58) / .24); float sign_ = nose * step(abs(at.x - .5), .54) * step(abs(at.y - .5), .62); vec3 amber = vec3(3.4, 1.35, .1); c = mix(c, vec3(.008), sign_); sGlow += amber * sign_ * led_(at, row, 0., 1.);
+      if (uStyle < .5) { vec2 b = vec2((uEnds.x + 3.55 - p.z) / 1.5, (p.y - 2.16) / .2); float on = right * side * uCaps.x * step(abs(b.x - .5), .5) * step(abs(b.y - .5), .55); c = mix(c, vec3(.008), on); pane *= 1. - on; sGlow += amber * on * led_(b, row, 0., 1.); b = vec2((p.x + .45) / .9, (p.y - 2.3) / .26); on = tail * step(abs(b.x - .5), .5) * step(abs(b.y - .5), .55); c = mix(c, vec3(.008), on); sGlow += amber * on * led_(b, row, 0., .3); }
     }
     float ly = uStyle > 2.5 ? .82 : .66, head = nose * in_(x, W - .5, W - .16) * in_(p.y, ly - .1, ly + .1), rear = tail * in_(x, W - .27, W - .1) * in_(p.y, .75, 1.35), turn_ = step(.5, abs(blink)) * step(0., p.x * blink) * step(.45, fract(uTime * 1.4));
     c = mix(c, vec3(.6), head); sGlow += head * vec3(1., .95, .86) * (.9 + 4.5 * uNight); c = mix(c, vec3(.25, .01, .008), rear); sGlow += rear * vec3(1., .03, .01) * (.25 + 1.2 * uNight + 3.4 * brake); sGlow = mix(sGlow, vec3(3.2, .95, .04), max(rear * step(1.1, p.y), head * step(x, W - .38)) * turn_);
@@ -103,7 +113,7 @@ const PAINT = /* glsl */ `
   else if (vPart < 2.5) { c = vec3(.3, .31, .32); sRough = .5; sMetal = .4; }
   else if (vPart < 3.5) { c = vec3(.017); sRough = .9; } else { c = uStyle < 2.5 ? vec3(.42) : vec3(.2); float a = atan(p.y - uBox.y, 1.); c *= .8 + .2 * sin(a * 20.); sRough = .4; sMetal = .6; }
   diffuseColor.rgb = c;`;
-const SHINE = /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = street_(rw); float to = 1. - max(dot(vw, normal), 0.); sGlow += mix(mi, vec3(grey(mi)), .3 * pane) * mix(lack * mix(.06, .7, pow(to, 4.)), mix(.07, .8, pow(to, 4.)), pane); }`;
+const SHINE = /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = street_(rw); float to = 1. - max(dot(vw, normal), 0.); sGlow += mix(mi, vec3(grey(mi)), .3 * pane) * mix(lack * mix(.05, .5, pow(to, 4.5)), mix(.07, .8, pow(to, 4.)), pane); }`;
 
 /** What the signs say: one line for each destination, white on black. */
 function board(rows: string[]): THREE.CanvasTexture {
@@ -120,12 +130,12 @@ export class Coaches {
   constructor(readonly models: Section[][], signs: string[], private eye: Eye) {
     this.sign = board(signs); const boxes = new Map<Section, THREE.MeshStandardMaterial>(), size = { value: new THREE.Vector2(1, signs.length) };
     const look = (s: Section) => {
-      const pad = (l: number[]) => new THREE.Vector4(...([0, 1, 2, 3].map((i) => l[i] ?? -99) as [number, number, number, number])), m = patch(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 }), 'coach', ['attribute float part; attribute vec2 hub; attribute vec3 go; varying vec3 vAt, vRay, vGo; varying float vPart;', /* glsl */ `
-        vAt = position; vPart = part; vGo = go; if (part > 2.5 && part < 4.5) { float a = -go.x / max(hub.x, .2), k = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * k - q.y * s_, q.x * s_ + q.y * k); }
-        vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz;`], [LOOKS, PAINT, SHINE], undefined, { uBox: { value: new THREE.Vector4(s.wide / 2, s.r, s.high, s.rake) }, uDoors: { value: new THREE.Vector4(...s.doors) }, uWheels: { value: pad(s.wheels) }, uEnds: { value: new THREE.Vector2(...s.ends) }, uCaps: { value: new THREE.Vector2(+s.caps[0], +s.caps[1]) }, uStyle: { value: s.style }, uSign: { value: this.sign }, uSignSize: size });
+      const pad = (l: number[]) => new THREE.Vector4(...([0, 1, 2, 3].map((i) => l[i] ?? -99) as [number, number, number, number])), m = patch(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 }), 'coach', ['attribute float part; attribute vec2 hub; attribute vec3 go; varying vec3 vAt, vRay, vGo; varying float vPart, vFace;', /* glsl */ `
+        vAt = position; vPart = part; vFace = part < .5 ? hub.x : 9.; vGo = go; if (part > 2.5 && part < 4.5) { float a = -go.x / max(hub.x, .2), k = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * k - q.y * s_, q.x * s_ + q.y * k); }
+        vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz;`], [LOOKS, PAINT, SHINE], undefined, { uBox: { value: new THREE.Vector4(s.wide / 2, s.r, s.high, s.plan) }, uDoors: { value: new THREE.Vector4(...s.doors) }, uWheels: { value: pad(s.wheels) }, uEnds: { value: new THREE.Vector2(...s.ends) }, uCaps: { value: new THREE.Vector2(+s.caps[0], +s.caps[1]) }, uStyle: { value: s.style }, uSign: { value: this.sign }, uSignSize: size });
       boxes.set(s, m); return m;
     };
-    this.rows = models.map((sections) => sections.map((s) => { const m = look(s), g = build(s, false), near = new Many(build(s, true), m, 8, false, true, 'go'), far = new Many(g, m, 14, false, true, 'go'), dark = new Many(g.clone(), new THREE.MeshBasicMaterial(), 8, true); near.mesh.receiveShadow = far.mesh.receiveShadow = true; let n = 0; dark.mesh.onBeforeRender = () => { n = dark.mesh.count; dark.mesh.count = 0; }; dark.mesh.onAfterRender = () => { dark.mesh.count = n; }; this.group.add(near.mesh, far.mesh, dark.mesh); return { s, near, far, dark }; }));
+    this.rows = models.map((sections) => sections.map((s) => { const m = look(s), g = build(s, false), near = new Many(build(s, true), m, 8, false, true, 'go'), far = new Many(g, m, 14, false, true, 'go'), dark = new Many(g.clone(), new THREE.MeshBasicMaterial(), 8, true); near.mesh.receiveShadow = far.mesh.receiveShadow = true; dark.mesh.layers.set(NEARER); this.group.add(near.mesh, far.mesh, dark.mesh); return { s, near, far, dark }; }));
     // The bellows between two sections: folds of black rubber, a little narrower than the vehicle.
     const w = new Sewing(), folds = 9; w.net(Array.from({ length: folds * 2 + 1 }, (_, j) => { const d = j % 2 ? 0.07 : 0, z = (j / (folds * 2) - 0.5) * 1.15; return [[-1.18 + d, 0.42], [-1.22 + d, 1.2], [-1.2 + d, 2.6 - d], [-0.95, 2.86 - d], [0.95, 2.86 - d], [1.2 - d, 2.6 - d], [1.22 - d, 1.2], [1.18 - d, 0.42]].map(([x, y]): V => [x, y, z]); }), 0, (j) => (j % 2 ? 0.4 : 1), true);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(w.out.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(w.out.nor, 3)); g.setIndex(w.out.index); this.joints = new Many(g, new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.85, side: THREE.DoubleSide }), 30, true);
@@ -174,11 +184,11 @@ export const MODELS = {
     car({ ends: [-3.2, 9.0], caps: [true, false], doors: [0.6, 5.6, NONE, NONE], from: o, to: o + 8, extra: (w) => { w.joint = 2; w.lump([0, 3.75, 4], [0.9, 0.16, 2.8], 0, 0.75, 12, 4); w.joint = 1; w.tube([[0, 3.8, 6], [0, 4.7, 7.2], [0, 5.35, 6.3]], 0.035, 0, 5); w.tube([[-0.8, 5.36, 6.3], [0.8, 5.36, 6.3]], 0.028, 0, 5); } }),
     car({ ends: [0.15, 4.3], from: o + 9.05, to: o + 13.5 }), car({ ends: [0.15, 12.3], caps: [false, true], rake: 0, doors: [3.4, 8.4, NONE, NONE], from: o + 13.5, to: o + 23 })]; }),
 } satisfies Record<string, Section[]>;
-/** Vans and lorries, each in one piece. */
-const van = (o: Partial<Section>): Section => ({ ends: [-0.95, 4.95], caps: [true, true], wide: 2.02, low: 0.3, high: 2.62, plan: 0.28, rake: 1.25, roof: 0.26, wheels: [0, 3.7], r: 0.35, doors: [NONE, NONE, NONE, NONE], style: STYLE.van, from: 0, to: 3.7, ...o });
+/** Vans and lorries, each in one piece. In the place of the doors stands where the glass of the cab begins and ends, how high, and how long the cab is. */
+const van = (o: Partial<Section>): Section => ({ ends: [-0.95, 4.95], caps: [true, true], wide: 2.02, low: 0.3, high: 2.62, plan: 0.28, rake: 0, face: [[0.3, 0.05], [0.62, 0], [0.95, 0.07], [1.2, 0.7], [2.1, 1.42], [2.45, 1.72], [2.62, 2]], roof: 0.26, wheels: [0, 3.7], r: 0.35, doors: [1.24, 2.1, 2.45, 0], style: STYLE.van, from: 0, to: 3.7, ...o });
 export const WORK = {
   van: [van({ extra: (w) => { w.joint = 1; for (const e of [-1, 1]) w.lump([e * 1.12, 1.42, 0.12], [0.1, 0.15, 0.08], 0, 0.5, 8, 5); } })],
-  /** The square van that brings parcels. */ parcel: [van({ ends: [-1.0, 6.1], wide: 2.25, high: 2.95, rake: 0.5, plan: 0.16, roof: 0.14, wheels: [0, 4.4], r: 0.4, to: 4.4 })],
-  garbage: [van({ ends: [-1.5, 7.6], wide: 2.5, high: 3.3, low: 0.55, rake: 0.1, plan: 0.12, roof: 0.2, wheels: [0, 4.6, 5.9], r: 0.52, to: 5.2, style: STYLE.garbage, extra: (w) => { w.joint = 1; w.lump([0, 3.0, 1.0], [1.27, 0.5, 0.12], 0, 0.8, 8, 4); w.joint = 2; for (const e of [-1, 1]) w.tube([[e * 1.3, 0.9, 6.2], [e * 1.32, 2.6, 6.6], [e * 1.3, 3.1, 7.4]], 0.07, 0, 6); w.joint = 1; w.lump([0, 1.5, 7.75], [1.1, 0.8, 0.3], 0, 0.8, 10, 4); } })],
-  food: [van({ ends: [-1.0, 6.2], wide: 2.3, high: 2.95, rake: 0.45, plan: 0.14, roof: 0.14, wheels: [0, 4.4], r: 0.4, to: 4.4, style: STYLE.food, extra: (w) => { w.joint = 5; w.net([[[1.16, 2.32, 1.5], [1.16, 2.32, 4.0]], [[2.05, 2.75, 1.5], [2.05, 2.75, 4.0]]] as V[][], 0, 1, false); w.net([[[1.16, 2.3, 1.5], [1.16, 2.3, 4.0]], [[2.05, 2.73, 1.5], [2.05, 2.73, 4.0]]] as V[][], 0, 1, false, true); w.joint = 2; w.lump([1.3, 1.3, 2.75], [0.18, 0.02, 1.25], 0, 0.85, 8, 3); w.lump([0, 3.1, 3.4], [0.35, 0.2, 0.35], 0, 0.7, 8, 4); for (const z of [1.6, 3.9]) w.tube([[1.17, 1.8, z], [1.95, 2.7, z]], 0.012, 0, 4); } })],
+  /** The square van that brings parcels. */ parcel: [van({ ends: [-1.0, 6.1], wide: 2.25, high: 2.95, face: [[0.4, 0.04], [0.7, 0], [1.12, 0.05], [1.3, 0.38], [2.4, 0.66], [2.7, 0.8], [2.95, 1.05]], doors: [1.34, 2.42, 1.95, 0], plan: 0.16, roof: 0.14, wheels: [0, 4.4], r: 0.4, to: 4.4 })],
+  garbage: [van({ ends: [-1.5, 7.6], wide: 2.5, high: 3.3, low: 0.55, face: [[0.55, 0], [1.3, 0.02], [2.9, 0.14], [3.3, 0.3]], doors: [1.5, 2.62, 1.75, 0], plan: 0.12, roof: 0.2, wheels: [0, 4.6, 5.9], r: 0.52, to: 5.2, style: STYLE.garbage, extra: (w) => { w.joint = 1; w.lump([0, 3.0, 1.0], [1.27, 0.5, 0.12], 0, 0.8, 8, 4); w.joint = 2; for (const e of [-1, 1]) w.tube([[e * 1.3, 0.9, 6.2], [e * 1.32, 2.6, 6.6], [e * 1.3, 3.1, 7.4]], 0.07, 0, 6); w.joint = 1; w.lump([0, 1.5, 7.75], [1.1, 0.8, 0.3], 0, 0.8, 10, 4); } })],
+  food: [van({ ends: [-1.0, 6.2], wide: 2.3, high: 2.95, face: [[0.4, 0], [1.2, 0.05], [1.38, 0.42], [2.35, 0.58], [2.7, 0.66], [2.95, 0.9]], doors: [1.42, 2.3, 1.75, 0], plan: 0.14, roof: 0.14, wheels: [0, 4.4], r: 0.4, to: 4.4, style: STYLE.food, extra: (w) => { w.joint = 5; w.net([[[1.16, 2.32, 1.5], [1.16, 2.32, 4.0]], [[2.05, 2.75, 1.5], [2.05, 2.75, 4.0]]] as V[][], 0, 1, false); w.net([[[1.16, 2.3, 1.5], [1.16, 2.3, 4.0]], [[2.05, 2.73, 1.5], [2.05, 2.73, 4.0]]] as V[][], 0, 1, false, true); w.joint = 2; w.lump([1.3, 1.3, 2.75], [0.18, 0.02, 1.25], 0, 0.85, 8, 3); w.lump([0, 3.1, 3.4], [0.35, 0.2, 0.35], 0, 0.7, 8, 4); for (const z of [1.6, 3.9]) w.tube([[1.17, 1.8, z], [1.95, 2.7, z]], 0.012, 0, 4); } })],
 } satisfies Record<string, Section[]>;
