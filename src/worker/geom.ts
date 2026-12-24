@@ -1,4 +1,5 @@
 import { standing } from '../shared/geo';
+import { blocks } from '../shared/blocks';
 import type { Mesh } from '../shared/types';
 
 class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
@@ -48,10 +49,12 @@ export class Surf {
     i.a[i.n++] = a; i.a[i.n++] = b; i.a[i.n++] = c;
   }
   quad(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
-  mesh(): Mesh | undefined {
+  mesh(size = 0): Mesh | undefined {
     if (!this.idx.n) return undefined;
-    const idx = this.count < 65536 ? new Uint16Array(this.idx.a.subarray(0, this.idx.n)) : this.idx.done();
-    return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), col: this.col.done(), idx, info: this.info?.done() };
+    const indices = this.idx.a.subarray(0, this.idx.n);
+    const idx = this.count < 65536 ? new Uint16Array(indices) : indices;
+    const order = size && idx.length > 30000 ? blocks(this.pos.a, idx, size, 8) : { idx: idx === indices ? idx.slice() : idx };
+    return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), col: this.col.done(), ...order, info: this.info?.done() };
   }
 }
 
@@ -70,7 +73,8 @@ export function cut(p: number[], a: number, b: number, c: number): number[] {
   let px = p[n - 2], pz = p[n - 1], pd = a * px + b * pz + c;
   for (let i = 0; i < n; i += 2) {
     const x = p[i], z = p[i + 1], d = a * x + b * z + c;
-    if (d >= 0 !== pd >= 0) {
+    // An endpoint on the cut is already in the polygon.
+    if ((d > 0 && pd < 0) || (d < 0 && pd > 0)) {
       const t = pd / (pd - d);
       out.push(px + (x - px) * t, pz + (z - pz) * t);
     }
@@ -100,22 +104,28 @@ export class Ground {
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
   height(x: number, z: number) { return gridHeight(this.h, this.n, x / this.cell, z / this.cell); }
+
   /** How a car stands on its four wheels, heading (dx, dz): its height, its pitch and its lean. */
   stand(x: number, z: number, dx: number, dz: number): [number, number, number] { return standing((a, b) => this.height(x + dx * a - dz * b, z + dz * a + dx * b)); }
 
-  private g(i: number, j: number) {
-    const n = this.n;
-    return this.h[Math.min(n, Math.max(0, j)) * (n + 1) + Math.min(n, Math.max(0, i))];
+  // Roads, paint and pavements all interpolate the same slopes. Wait until the heights are final.
+  private slopes?: Float64Array;
+  resetSlopes() { this.slopes = undefined; }
+  private gradients() {
+    const w = this.n + 1, h = this.h, out = new Float64Array(w * w * 2);
+    for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) {
+      out[q * 2] = h[i < this.n ? q + 1 : q] - h[i ? q - 1 : q];
+      out[q * 2 + 1] = h[j < this.n ? q + w : q] - h[j ? q - w : q];
+    }
+    return out;
   }
   normal(x: number, z: number): [number, number, number] {
-    const u = x / this.cell, v = z / this.cell, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
-    let sx = 0, sz = 0;
-    for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) {
-      const w = (di ? a : 1 - a) * (dj ? b : 1 - b);
-      sx += w * (this.g(i + di + 1, j + dj) - this.g(i + di - 1, j + dj));
-      sz += w * (this.g(i + di, j + dj + 1) - this.g(i + di, j + dj - 1));
-    }
-    const ny = 2 * this.cell, l = Math.hypot(sx, ny, sz);
+    const n = this.n, u = Math.max(0, Math.min(n, x / this.cell)), v = Math.max(0, Math.min(n, z / this.cell));
+    const i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), a = u - i, b = v - j;
+    const g = this.slopes ??= this.gradients(), p = (j * (n + 1) + i) * 2, q = p + 2 * (n + 1);
+    const sx = (g[p] * (1 - a) + g[p + 2] * a) * (1 - b) + (g[q] * (1 - a) + g[q + 2] * a) * b;
+    const sz = (g[p + 1] * (1 - a) + g[p + 3] * a) * (1 - b) + (g[q + 1] * (1 - a) + g[q + 3] * a) * b;
+    const ny = 2 * this.cell, l = Math.sqrt(sx * sx + ny * ny + sz * sz);
     return [-sx / l, ny / l, -sz / l];
   }
 
@@ -132,21 +142,23 @@ export class Ground {
       x1 = Math.max(x1, poly[i]);
     }
     if (Math.abs(area) < 1e-4) return;
-    for (let i = Math.max(0, Math.floor(x0 / cell)); i <= Math.min(n - 1, Math.floor(x1 / cell)); i++) {
+    for (let i = Math.max(0, Math.floor(x0 / cell)); i <= Math.min(n - 1, Math.ceil(x1 / cell) - 1); i++) {
       let strip = poly;
       if (x0 < i * cell) strip = cut(strip, 1, 0, -i * cell);
       if (strip.length > 4 && x1 > (i + 1) * cell) strip = cut(strip, -1, 0, (i + 1) * cell);
       if (strip.length < 6) continue;
       let z0 = Infinity, z1 = -Infinity;
       for (let k = 1; k < strip.length; k += 2) { z0 = Math.min(z0, strip[k]); z1 = Math.max(z1, strip[k]); }
-      for (let j = Math.max(0, Math.floor(z0 / cell)); j <= Math.min(n - 1, Math.floor(z1 / cell)); j++) {
+      for (let j = Math.max(0, Math.floor(z0 / cell)); j <= Math.min(n - 1, Math.ceil(z1 / cell) - 1); j++) {
         let box = strip;
         if (z0 < j * cell) box = cut(box, 0, 1, -j * cell);
         if (box.length > 4 && z1 > (j + 1) * cell) box = cut(box, 0, -1, (j + 1) * cell);
         if (box.length < 6) continue;
         const c = (i + j + 1) * cell, w = n + 1, o = j * w + i;
-        for (const s of [1, -1]) {
-          const whole = cut(box, -s, -s, s * c), parts = ashore ? dry.get(j * n + i) : undefined;
+        // No fold in the ground, no need to split every stripe and paving stone along the diagonal.
+        const flat = Math.abs(h[o] + h[o + w + 1] - h[o + w] - h[o + 1]) < 0.0001;
+        for (let s = 1; s >= (flat ? 1 : -1); s -= 2) {
+          const whole = flat ? box : cut(box, -s, -s, s * c), parts = ashore ? dry.get(j * n + i) : undefined;
           if (whole.length < 6) continue;
           for (const half of parts ? parts.map((p) => within(whole, p)) : [whole]) {
             if (half.length < 6) continue;

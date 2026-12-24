@@ -103,11 +103,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   });
   const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
   plan?.raise(g);
-  cutShore(ground, mask);
+  if (water.length) cutShore(ground, mask);
   const floods: number[] = [], green = new Surf();
   for (const m of stadiums) {
     const x = m.x - x0, z = m.z - z0, y = site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES);
-    level(g, m, x, z, y);
+    level(g, m, x, z, y); g.resetSlopes();
     // The map for blades of grass sees the ground layers only, not the model above them.
     const [l, w] = m.floor, a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     g.drape(green, [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]), 0x456149, PLAIN, .04);
@@ -424,8 +424,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   return {
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
-      land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(), use: use.mesh(), green: green.mesh(), woods: blanket?.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
-      fields: paint(g, games, ink), road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
+      land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(size), use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
+      fields: paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,

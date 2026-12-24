@@ -32,8 +32,8 @@ export function crownsIn(a: Uint8ClampedArray, n: number): Uint8Array {
 /** What roads look like in a photo: how green, how warm, how red against green, and how light. Every photo has a cast of its own, but where the roads are is on the map. */
 export interface Asphalt { green: number; warm: number; red: number; light: number }
 /** Sums over squares of 2r + 1 points a side. */
-function around(from: Float32Array, n: number, r: number): Float32Array {
-  const mid = new Float32Array(n * n), out = new Float32Array(n * n), run = new Float64Array(n);
+function around(from: Float32Array, n: number, r: number, mid: Float32Array, out: Float32Array) {
+  const run = new Float64Array(n);
   for (let y = 0; y < n; y++) {
     let s = 0;
     for (let x = -r; x < n; x++) { if (x + r < n) s += from[y * n + x + r]; if (x - r - 1 >= 0) s -= from[y * n + x - r - 1]; if (x >= 0) mid[y * n + x] = s; }
@@ -56,11 +56,14 @@ export function coverIn(a: Uint8ClampedArray, n: number, crowns: Uint8Array, roa
     const grey = clamp((21 - green) / 14) * clamp((30 - warm) / 14), w = light < 0.45 ? 0.03 : light < 0.62 ? 0.25 : 1;
     sure[k] = w; pave[k] = grey * w; tone[k] = clamp(grey > 0.5 ? light / 2 : (r - g - road.red * light + 14) / 34) * w;
   }
-  const out = new Uint8Array(n * n * 2), near = [pave, tone, sure].map((f) => around(f, n, 1)), wide = [pave, tone, sure].map((f) => around(f, n, 7));
+  // The second pass can write back into its input: all the horizontal sums are already in mid.
+  const out = new Uint8Array(n * n * 2), mid = new Float32Array(n * n), wide = [pave, tone, sure];
+  const near = wide.map((f) => around(f, n, 1, mid, new Float32Array(n * n)));
+  for (const f of wide) around(f, n, 7, mid, f);
   for (let k = 0; k < n * n; k++) {
     // As much as can be seen from close by, the rest from farther around. Where nothing can be seen it is just short of paved.
     const c = near[2][k], w = wide[2][k], own = Math.min(1, c / 4), far = w > 6;
-    for (const i of [0, 1]) out[k * 2 + i] = 255 * clamp(own * (c > 0.01 ? near[i][k] / c : 0) + (1 - own) * (far ? wide[i][k] / w : i ? 0.45 : 0.43));
+    for (let i = 0; i < 2; i++) out[k * 2 + i] = 255 * clamp(own * (c > 0.01 ? near[i][k] / c : 0) + (1 - own) * (far ? wide[i][k] / w : i ? 0.45 : 0.43));
   }
   return out;
 }

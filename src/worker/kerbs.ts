@@ -46,7 +46,15 @@ export function inside(e: Edge, s: number[], eps: number): [number, number] | nu
   }
   return [t0, t1];
 }
-export const minus = (l: [number, number][], [a, b]: [number, number]) => l.flatMap(([c, d]): [number, number][] => (b <= c || a >= d ? [[c, d]] : [...(a > c ? [[c, a] as [number, number]] : []), ...(b < d ? [[b, d] as [number, number]] : [])]));
+export function minus(l: [number, number][], [a, b]: [number, number]) {
+  const out: [number, number][] = [];
+  for (const pair of l) {
+    const [c, d] = pair;
+    if (b <= c || a >= d) out.push(pair);
+    else { if (a > c) out.push([c, a]); if (b < d) out.push([b, d]); }
+  }
+  return out;
+}
 
 /** Finds shapes near a place. */
 export class Near {
@@ -58,7 +66,20 @@ export class Near {
     this.all.push([p, sides(p.poly), id]); this.boxes.push(all); this.tight.push(this.all[id][1].map((v, i) => (i % 3 === 2 ? v - 0.01 : v)));
     for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) { const k = (i + 512) * 4096 + j + 512, l = this.cells.get(k); if (l) l.push(id); else this.cells.set(k, [id]); }
   }
-  holds(x: number, z: number): boolean { return this.at([x, z]).some(([, s]) => { for (let i = 0; i < s.length; i += 3) if (s[i] * x + s[i + 1] * z + s[i + 2] < 0) return false; return true; }); }
+  /** A point belongs to one cell. No list of candidates or duplicate check needed. */
+  holds(x: number, z: number): boolean {
+    const ids = this.cells.get(((x >> 4) + 512) * 4096 + (z >> 4) + 512);
+    if (!ids) return false;
+    for (const id of ids) {
+      const e = this.boxes[id];
+      if (x < e[0] || x > e[2] || z < e[1] || z > e[3]) continue;
+      const s = this.all[id][1];
+      let i = 0;
+      while (i < s.length && s[i] * x + s[i + 1] * z + s[i + 2] >= 0) i += 3;
+      if (i === s.length) return true;
+    }
+    return false;
+  }
   /** What is left of a shape beside those that go before it. They reach a centimetre under each other, so that no hairline shows between them. */
   left(p: number[], before: (o: Piece, id: number) => boolean): number[][] {
     let parts = [p];
@@ -181,9 +202,9 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
   for (const [n, w] of plan.walks.list.entries()) {
     let parts = [w.poly];
     if (off(w.poly)) continue;
-    for (const [r] of plan.roads.at(w.poly)) { parts = parts.flatMap((p) => without(p, r.poly)); if (!parts.length) break; }
+    for (const [r, sides] of plan.roads.at(w.poly)) { parts = parts.length === 1 ? without(parts[0], r.poly, sides) : parts.flatMap((p) => without(p, r.poly, sides)); if (!parts.length) break; }
     // Where the pavement of another street lies already there is no second one, or their joints would cross each other.
-    if (parts.length) for (const [r, , k] of plan.walks.at(w.poly)) if (k < n && (r.of !== w.of || Math.abs(r.f.dx * w.f.dz - r.f.dz * w.f.dx) > 0.01)) { parts = parts.flatMap((p) => without(p, r.poly)); if (!parts.length) break; }
+    if (parts.length) for (const [r, sides, k] of plan.walks.at(w.poly)) if (k < n && (r.of !== w.of || Math.abs(r.f.dx * w.f.dz - r.f.dz * w.f.dx) > 0.01)) { parts = parts.length === 1 ? without(parts[0], r.poly, sides) : parts.flatMap((p) => without(p, r.poly, sides)); if (!parts.length) break; }
     for (const p of parts) if (Math.abs(area2(p)) > 1.6 || belongs(plan, p.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (p.length / 2), p.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (p.length / 2))) g.drape(walk, p, pave, SLABS, RISE.walk, w.f);
   }
   /** Upright faces that follow the ground from t0 to t1 along an edge. */

@@ -232,11 +232,21 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
 /** Cuts the water out of the squares of land that it runs through, and leaves out those that are nothing but water. */
 export function cutShore(t: Terrain, mask: Mask) {
   const { g } = t, { n, cell } = g, K = 8, s = cell / K;
-  const dry = (x: number, z: number) => !(mask.at(clamp(x, 0.01, g.size - 0.01), clamp(z, 0.01, g.size - 0.01)) & WATER);
+  // The same nine samples across a square serve every row, and down it every column.
+  // Keep the rounding on both sides of a shared edge, even at the limit of the tile.
+  const at = new Int32Array(n * (K + 1)), on = new Uint8Array((K + 1) ** 2);
+  for (let i = 0, k = 0; i < n; i++) for (let a = 0; a <= K; a++) at[k++] = Math.floor(clamp(i * cell + a * s, 0.01, g.size - 0.01) * mask.k);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x0 = i * cell, z0 = j * cell, on: boolean[] = [];
+    const x0 = i * cell, z0 = j * cell;
     let some = 0;
-    for (let b = 0; b <= K; b++) for (let a = 0; a <= K; a++) { const q = dry(x0 + a * s, z0 + b * s); on.push(q); if (!q) some++; }
+    for (let b = 0, k = 0; b <= K; b++) {
+      const row = at[j * (K + 1) + b] * mask.n;
+      for (let a = 0; a <= K; a++) {
+        const wet = mask.a[row + at[i * (K + 1) + a]] & WATER;
+        on[k++] = wet ? 0 : 1;
+        if (wet) some++;
+      }
+    }
     if (!some) continue;
     t.wet.add(j * n + i);
     if (some === on.length) { g.dry.set(j * n + i, []); continue; }
