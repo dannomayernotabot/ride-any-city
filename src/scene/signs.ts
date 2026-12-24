@@ -187,6 +187,8 @@ export class Signs {
         if (s.screen) add({ ...s, kind: SCREEN, text: s.name, face: 1, d: d * 0.4 }, ['#000000', '#ffffff']);
         else add({ ...s, kind: s.dull ? PAINTED : LIT, text: s.name, face: 1 + (Math.floor(s.seed * 91) % 4), d: d * (s.h > 2 ? 0.85 : 1.1) }, from[Math.floor(((s.seed * 71) % 1) * from.length)]);
       }
+      // The boards above highways are large and can be read from far away. Their backs are bare.
+      for (const b of t.data.boards) { const d = Math.hypot(b.x - x, b.z - z); if (d < 240 && (x - b.x) * b.nx + (z - b.z) * b.nz > 0) add({ ...b, deep: 0.03, kind: PAINTED, face: 1, seed: 0.4, d: d * 0.4 }, ['#0c5a3c', '#f4f7f2']); }
       for (const c of t.data.corners) {
         const d = Math.hypot(c.px - x, c.pz - z);
         if (d > 110) continue;

@@ -5,7 +5,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
-import { BOOK, BUSY, forFeet, LATE, RISE, WET, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { BOOK, BUSY, forFeet, LATE, RISE, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { emblemsOf, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
@@ -17,12 +17,13 @@ import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
 import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
-import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
+import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
 import { level, reserved } from './grounds';
 import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
+import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
 import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
@@ -38,7 +39,7 @@ import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
 import { planBridges } from './levels';
 import { buildSpans, clearBelow } from './spans';
-import { clipLine, EXT, finer, RAIL, waysOf } from './ways';
+import { afloat, clipLine, EXT, finer, RAIL, waysOf } from './ways';
 
 export interface Site { stadiums?: Stadium[]; frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
@@ -93,7 +94,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const raw = fromStreets(layers.building, size), entries = book && await Promise.race([book, null]);
     if (entries) readBook(raw, entries, tx, ty, size);
     buildHouses(readHouses(raw, size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], emblems: [], corners: [], streets: [], areas: [], locals: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], boards: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], emblems: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -186,7 +187,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
   const roof = new Surf(), bits: number[] = [], trim = new Trim(roof, bits), piers: number[][][] = [];
-  const plaza = (poly: number[][], pier: boolean) => { if (pier) { spread(walk, poly, 0x8b7a66, PLAIN, 0.05, false); piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); mask.fill(poly, WOOD, true); } mask.fill(poly, ROAD); };
+  const plaza = (poly: number[][], pier: boolean) => { if (pier) { const float = afloat(poly[0][0] / k + tx * EXT, poly[0][1] / k + ty * EXT, k) > 0.9; spread(walk, poly, float ? 0xa3a399 : 0x8b7a66, float ? STAND : PLAIN, 0.05, false); if (!float) piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); mask.fill(poly, WOOD, true); } mask.fill(poly, ROAD); };
   each(layers, 'transportation', (q, geo, s, type) => {
     if (type !== 3 || q.brunnel === 'tunnel' || (q.class !== 'pier' && q.class !== 'path') || (q.subclass === 'platform' && Number(q.layer ?? 0) > 0)) return;
     for (const rings of polygons(geo, size / s)) { plaza(rings, q.class === 'pier'); map?.area(rings, '#e3ded2'); }
@@ -335,6 +336,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     undergrowth(props.trees, from, g, mask, region, x0, z0, seed, photo && !listed ? (x, z) => photo.wooded(x, z, 9) > 0.55 : inWood(mask), paved, plots);
   }
   if (bridges.length) clearBelow(spans.over, { ...props, forms }, x0, z0);
+  for (let i = 0; i < spans.wires.length; i += 7) wires.push(...spans.wires.slice(i, i + 7).map((v, j) => v + [x0, 0, z0, x0, 0, z0, 0][j]));
+  for (let i = 0; i < spans.lamps.length; i += 4) props.lamps.push(spans.lamps[i] + x0, spans.lamps[i + 1], spans.lamps[i + 2] + z0, spans.lamps[i + 3]);
   for (let i = 0; i < spans.posts.length; i += 4) props.posts.push(spans.posts[i] + x0, spans.posts[i + 1] + z0, spans.posts[i + 2], spans.posts[i + 3]);
 
   const posts = new Near();
@@ -361,6 +364,29 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (const p of shared) patches(p, g, mask, seed, (x, z) => inRing(p[0], x, z), use, trim, strew);
     for (const w of wild) bushes(w.rings, g, mask, seed, (x, z) => inRing(w.rings[0], x, z) && !w.rings.slice(1).some((o) => inRing(o, x, z)), w.every, strew);
     shoreline(ground, water, mask, region, seed, x0, z0, lying, (x, z) => sands.some((q) => inRing(q, x, z)), (x, z) => (mask.at(x, z) & (LAWN | ROAD | BLOCK | YARD)) !== 0 || (soil.at(x, z) & HARD) !== 0);
+  }
+  // Highways.
+  let boards: Board[] = [];
+  if (near && !region.old && !region.europe) {
+    const exits: Exit[] = [], routes: Route[] = [], mouths: Mouth[] = [];
+    each(layers, 'transportation_name', (q, geo, s, type) => {
+      if (q.class !== 'motorway' && q.class !== 'trunk' || !q.ref) return;
+      const no = /\d+/.exec(String(q.ref))?.[0];
+      if (type === 1) { for (const r of geo) for (const p of r) exits.push({ x: (p.x * size) / s, z: (p.y * size) / s, ref: String(q.ref) }); return; }
+      if (no && /^us-/.test(String(q.network))) for (const r of geo) routes.push({ name: `${q.network === 'us-interstate' ? 'I-' : q.network === 'us-highway' ? 'US ' : 'SR '}${no}`, no: +no, pts: r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s]) });
+    });
+    // A tunnel begins where a road under the open sky ends.
+    const ends = new Set<string>(), key = (x: number, z: number) => `${Math.round(x)}:${Math.round(z)}`, open = [...lines.filter((l) => l.rank > 5 && l.rank !== RAIL).map((l) => l.p), ...bridges.filter((b) => b.rank > 5 && b.rank !== RAIL).map((b) => b.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k))];
+    for (const p of open) { const n = p.length; for (const i of [0, n - 2]) for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) ends.add(key(p[i] + a, p[i + 1] + c)); }
+    each(layers, 'transportation', (q, geo, s, type) => {
+      if (type !== 2 || q.brunnel !== 'tunnel' || q.class !== 'motorway' && q.class !== 'trunk') return;
+      for (const r of geo) for (const [a, b] of [[r[0], r[1]], [r[r.length - 1], r[r.length - 2]]]) {
+        const x = (a.x * size) / s, z = (a.y * size) / s, dx = ((b.x - a.x) * size) / s, dz = ((b.y - a.y) * size) / s, l = Math.hypot(dx, dz) || 1;
+        if (ends.has(key(x, z))) mouths.push({ x, z, dx: dx / l, dz: dz / l, half: Number(q.ramp ?? 0) ? 3.4 : q.oneway ? 6.8 : 10 });
+      }
+    });
+    const f = furnishFreeways({ lines, bridges, rims: spans.rims, spans, exits, routes, mouths, names, g, mask, tx, ty, k, x0, z0, size, seed, deck, roof, use, props });
+    boards = f.boards; solid.push(...f.solid);
   }
 
   for (const v of hung) plots.push(v);
@@ -428,7 +454,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       fields: paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

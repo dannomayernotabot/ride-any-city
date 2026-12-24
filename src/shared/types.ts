@@ -10,6 +10,8 @@ export interface Road {
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean;
 }
 export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; name: string; kind: string }
+/** One line of a green sign above a highway: its middle, the way it looks and its size. */
+export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
 export interface Corner { x: number; y: number; z: number; px: number; pz: number; noPost?: boolean; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
 /** A sign that stands out from a wall or hangs high on it, or a screen. n: which way it looks. */
@@ -70,7 +72,7 @@ export interface TileData {
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
   /** x, y, z, turn, seed */ poles: Float32Array; /** Both ends of a wire, and whether it is a single one to a house. */ wires: Float32Array;
-  roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; emblems: Emblem[]; corners: Corner[]; streets: Named[];
+  roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; boards: Board[]; emblems: Emblem[]; corners: Corner[]; streets: Named[];
   /** How many shops are close by, twice the number, on a grid of BUSY by BUSY squares. */ busy: Uint8Array;
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
