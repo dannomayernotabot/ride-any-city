@@ -17,11 +17,13 @@ export function dice(seed: number) { let s = (seed * 7919 + 13) % 2147483647; re
 
 /** Collects the corners of a plant: leaf cards and wood in one mesh, so that a plant is drawn in one go. */
 export class Body {
-  private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private leaf: number[] = []; private idx: number[] = [];
+  private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private leaf: number[] = []; private from: number[] = []; private idx: number[] = [];
+  /** Where the leaves that follow are fixed to their twig. From there they keep their shape when a plant is slimmer than its model: see WIND in skin.ts. */ hold: THREE.Vector3 | null = null;
   get tris() { return this.idx.length / 3; }
   /** light: 0 deep inside, 1 outside. sway: how far the wind moves it. beat: when. bark: see BARK. */
   vert(p: THREE.Vector3, n: THREE.Vector3, u: number, v: number, light: number, sway: number, beat: number, bark = 0): number {
     this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(u, v); this.leaf.push(light, sway, beat, bark / 8);
+    const m = this.hold ?? p; this.from.push(m.x, m.y, m.z, 0);
     return this.pos.length / 3 - 1;
   }
   tri(a: number, b: number, c: number) { this.idx.push(a, b, c); }
@@ -71,6 +73,7 @@ export class Body {
     g.setAttribute('normal', new THREE.BufferAttribute(small([...nor]), 4, true));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('leaf', new THREE.BufferAttribute(byte(this.leaf), 4, true));
+    g.setAttribute('root', new THREE.BufferAttribute(Int16Array.from(this.from, (v) => Math.round((v / 64) * 32767)), 4, true));
     // Leaves first and wood after them, because light falls through one and not through the other.
     const parts: number[][] = [[], []];
     for (let i = 0; i < this.idx.length; i += 3) parts[this.leaf[this.idx[i] * 4 + 3] > 0 ? 1 : 0].push(this.idx[i], this.idx[i + 1], this.idx[i + 2]);

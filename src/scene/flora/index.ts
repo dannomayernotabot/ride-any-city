@@ -20,7 +20,7 @@ const stock = once<Stock>(async () => {
   const p = await pictures(), shapes: THREE.BufferGeometry[][] = [];
   for (const n of NAMES) { const l: THREE.BufferGeometry[] = []; for (const level of [0, 1, 2] as Level[]) { l.push(LOOKS[n].grow(level).done()); await breath(); } shapes.push(l); }
   const leaves = leafSkin(p);
-  return { p, shapes, far: new Far(p), taken: 0, skins: NAMES.map((n) => [leaves, barkSkin(p, LOOKS[n].wood ?? 0xffffff)]), shade: shadeOf(p), ready: false };
+  return { p, shapes, far: new Far(p), taken: 0, skins: NAMES.map((n) => [leaves, barkSkin(p, LOOKS[n])]), shade: shadeOf(p), ready: false };
 });
 
 /** The same shape for many plants. Only what is new goes to the graphics card. */
@@ -145,7 +145,7 @@ export class Flora {
       throwers[k].forEach((i, j) => {
         const d = from[k][j], l = casters[d[i + 6]], away = Math.hypot(d[i] - p.x, d[i + 2] - p.z), near = this.step(1, d[i + 12]);
         // Single leaves only where the finest map shows them. In the middle one a card will do from a little farther on.
-        const h = k < 1 ? l[away < near && !l[0].full ? 0 : 1] : k < 2 && away < near * 1.8 ? l[1] : null;
+        const h = k < 1 ? l[away < near * 0.65 && !l[0].full ? 0 : 1] : k < 2 && away < near * 1.2 ? l[1] : null;
         if (h && !h.full) { h.add(d, i, 2, 0); cards_.push([d, i]); if (h === l[0]) leafy.push([d, i]); } else if (k < 2) { if (!dark.full) dark.add(d, i, 2, d[i + 6]); } else cards_.push([d, i]);
       });
       for (const l of casters) { l[0].upTo[k] = k ? 0 : l[0].n; l[1].upTo[k] = k < 2 ? l[1].n : 0; }

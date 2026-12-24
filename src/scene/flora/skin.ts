@@ -6,6 +6,7 @@ import cardsN from '../../assets/flora/cards-n.webp?url';
 import { back, moving } from '../film/marks';
 import { world as shared } from '../materials';
 import { sheet, small } from '../pack';
+import type { Look } from './grow';
 
 /** Brightness that the leaves on the cards have on average: see plain() in tools/plants/cards.mjs. */
 const MEAN = 0.3;
@@ -30,8 +31,10 @@ export async function pictures(): Promise<Pictures> {
  * own.w: how much thicker this trunk is at its foot than that of its model. On trunks leaf.z says how thick they still are at this height. */
 const WIND = /* glsl */ `
   if (leaf.w > 0. && leaf.y < .001) transformed += normal * leaf.z * own.w;
+  // Leaves keep their shape on a plant that is slimmer or wider than its model, and on a small one they are not so much smaller.
+  if (leaf.w < .001) { float w_ = length(instanceMatrix[0].xyz), h_ = instanceMatrix[1].y, u_ = pow(w_ * w_ * h_, .3333); u_ = min(u_ < 1. ? sqrt(u_) : u_, 1.6 * min(w_, h_)); vec3 at_ = root.xyz * 64.; transformed = at_ + (transformed - at_) * vec3(u_ / w_, u_ / h_, u_ / w_); }
   vec3 moved_ = sway_(uTime); transformed += moved_; moved_ = mat3(instanceMatrix) * (moved_ - sway_(uWas));`;
-const HEAD = /* glsl */ `attribute vec4 leaf; attribute vec4 own; varying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform float uTime, uWas;
+const HEAD = /* glsl */ `attribute vec4 leaf; attribute vec4 own; attribute vec4 root; varying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform float uTime, uWas;
 vec3 sway_(float t) {
   vec3 o = instanceMatrix[3].xyz; float high = max(position.y, 0.), gust = .55 + .45 * sin(t * .37 + dot(o.xz, vec2(.021, .013))), k = own.z * 6.283, b = leaf.z * 6.283;
   vec2 trunk = vec2(sin(t * .83 + k + o.x * .02), cos(t * .67 + k * 1.7)) * high * high * .00034 * gust;
@@ -39,6 +42,12 @@ vec3 sway_(float t) {
   return vec3(trunk.x + bough * .035, bough * .055 + flutter * .012, trunk.y + bough * .03 + flutter * .012);
 }`;
 const vertex = (s: { vertexShader: string }) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvLeaf = leaf; vOwn = own.xyz; vCard = uv; ${WIND}`); };
+/** A factor for the colour of leaves, by leaf: boughs differ, and what gets the most sun is yellower than the leaves inside. So no crown is one flat green. */
+export const TONE = /* glsl */ `
+  vec3 tone_(vec4 l) { float a = fract(l.z * 7.7), b = clamp(l.x, 0., 1.); return mix(vec3(.84, .94, 1.08), vec3(1.2, 1.05, .84), a * .65 + b * .35) * (.9 + .2 * fract(l.z * 23.1)); }`;
+/** Bark as light, from what a screen shows. The scans were taken in different light. k: its place on the picture. */
+export const WOOD = /* glsl */ `
+  vec3 wood_(vec3 c, float k) { return pow(c, vec3(2.2)) * (k < .5 ? vec3(1.5, 1.6, 1.9) : k < 1.5 ? vec3(1.7, 2.5, 3.6) : k < 2.5 ? vec3(1.6, 1.75, 1.9) : vec3(1.25)); }`;
 /** Two versions of a plant take each other's place point by point. own.x: from 0 to 1 what is there of the one that comes, below 0 what the one that goes has to give up, 2 all. uCome: the same for all new plants together, when they take the place of the simple trees. */
 export const SWAP = /* glsl */ `
   // Another pattern in each picture. The camera puts many of them together, so that no dots are seen.
@@ -66,7 +75,7 @@ export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
     Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCome: shared.come, uSnow: shared.snow });
     vertex(s);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; float vShade; vec3 bent_;`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; float vShade; vec3 bent_;${TONE}`)
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}`)
       .replace('#include <color_fragment>', /* glsl */ `
   swap_(vOwn.x, vLeaf.z); ${WAYS}
@@ -74,7 +83,7 @@ export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
     // Farther away single leaves melt into each other and would vanish. A card seen from its edge would be a streak.
     diffuseColor.a = min(1., c.a * (1. + .13 * lod)) * smoothstep(.03, .16, abs(dot(flat_, normalize(vViewPosition))));
     // On the cards are twigs too. They keep their colour, and no light comes through them.
-    diffuseColor.rgb = mix(c.rgb * .8, vColor.rgb * c.rgb * ${(1 / MEAN).toFixed(4)}, green) * (.55 + .45 * vLeaf.x);
+    diffuseColor.rgb = mix(c.rgb * .8, vColor.rgb * tone_(vLeaf) * c.rgb * ${(1 / MEAN).toFixed(4)}, green) * (.55 + .45 * vLeaf.x);
     diffuseColor.rgb = frosted(diffuseColor.rgb, (normalize(vNormal) * mat3(viewMatrix)).y, vLeaf.x, c.g);
     vShade = vLeaf.x * green; bent_ = (along_ * (s.r - .502) + up_ * (s.g - .502)) * 1.5; }`)
       // Leaves never turn a dark side to you: what counts is where they are on the crown.
@@ -83,15 +92,15 @@ export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
   m.customProgramCacheKey = () => 'flora leaves';
   return m;
 }
-/** Trunks and branches. wood: a factor for the colour of the scan. */
-export function barkSkin(p: Pictures, wood: number): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), tone = new THREE.Color(wood);
+/** Trunks and branches of one look. */
+export function barkSkin(p: Pictures, look: Look): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), tone = new THREE.Color(look.wood ?? 0xffffff), peel = new THREE.Vector4(...(look.peel ?? [0, 0, 0, 0]));
   moving(m);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uBark: { value: p.bark }, uWood: { value: tone }, uCome: shared.come, uSnow: shared.snow });
+    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uBark: { value: p.bark }, uWood: { value: tone }, uPeel: { value: peel }, uCome: shared.come, uSnow: shared.snow });
     vertex(s);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform mediump sampler2DArray uBark; uniform vec3 uWood; vec3 bent_;`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform mediump sampler2DArray uBark; uniform vec3 uWood; uniform vec4 uPeel; vec3 bent_;${WOOD}`)
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}`)
       .replace('#include <color_fragment>', /* glsl */ `
   swap_(vOwn.x); ${WAYS}
@@ -99,7 +108,9 @@ export function barkSkin(p: Pictures, wood: number): THREE.MeshLambertMaterial {
     // Moss grows out of the grooves, on what faces up or north.
     vec3 turn = (vec4(normalize(vNormal), 0.) * viewMatrix).xyz;
     float moss = vOwn.y * smoothstep(.35, .75, vOwn.y * .5 + turn.y * .55 - turn.z * .16 + (texture(uBark, vec3(vCard * .37, ${BARKS - 1}.)).g - .35) * 1.1 - n.b * .18 + .12);
-    vec3 green = texture(uBark, vec3(vCard * 1.6, ${BARKS - 1}.)).rgb; c = mix(pow(c, vec3(2.2)) * uWood, pow(green, vec3(2.2)) * vec3(.62, .55, .5), moss); // from what a screen shows to light
+    vec3 green = texture(uBark, vec3(vCard * 1.6, ${BARKS - 1}.)).rgb, own_ = wood_(c, k) * uWood;
+    if (uPeel.a > 0.) own_ = mix(own_, uPeel.rgb * (.7 + .6 * c.g), uPeel.a * smoothstep(.405, .455, textureLod(uBark, vec3(vCard * vec2(1., .9), ${BARKS - 1}.), ${(Math.log2(small() ? 16 : 32) - 0.6).toFixed(1)}).g)); // patches as large as a hand
+    c = mix(own_, pow(green, vec3(2.2)) * vec3(.62, .55, .5), moss); // from what a screen shows to light
     diffuseColor.rgb = c * (.45 + .55 * n.b) * (.45 + .55 * vLeaf.x);
     if (uSnow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.56,.68,.86), smoothstep(.46,.9,turn.y + (n.b - .5) * .3));
     bent_ = (along_ * (n.r - .502) + up_ * (n.g - .502)) * 2.2; }`)
