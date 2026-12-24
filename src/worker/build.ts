@@ -48,11 +48,11 @@ const MEADOWS = new Set(['meadow', 'grassland', 'heath', 'scrub', 'tundra', 'fel
 const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_station', 'garages', 'dam', 'quarry']);
 
 /** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it, 2 is only the towers, seen from far away. */
-export async function buildTile(site: Site, tx: number, ty: number, lod: number, first = false, /** Gets what plants the trees later, if they did not come in time. */ late?: (job: () => Promise<Late>) => void): Promise<TileData> {
+export async function buildTile(site: Site, tx: number, ty: number, lod: number, first = false, /** Gets what plants the trees later, if they did not come in time. */ late?: (job: () => Promise<Late>) => void, patient = false): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
   // All optional inputs share one deadline. A genuine empty answer is complete.
-  const until = performance.now() + (first ? 1800 : 4500);
+  const until = performance.now() + (first ? 1800 : patient ? 12000 : 4500);
   let missing = 0;
   async function soon<T>(bit: number, p: Promise<T>) {
     const got = await within(p.then((value) => ({ value }), () => null), until - performance.now());

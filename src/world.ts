@@ -44,7 +44,7 @@ const RING: [number, number][] = Array.from({ length: 25 }, (_, q) => [(q % 5) -
 export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
 export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names;
   /** For whoever flies: roughly how high the houses are, the roofs, and the grid that is made from them once somebody is near. */
-  relief?: Uint8Array; roofs?: Mesh; tops?: Tops; topped?: number }
+  relief?: Uint8Array; roofs?: Mesh; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
 
 
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
@@ -118,6 +118,7 @@ export class World {
   /** The squares for placement first. The one under the approaching camera can start next without holding up the ride. */
   update(x: number, z: number, { reach, look, camera }: { reach?: number; look?: number; camera?: THREE.Camera } = {}) {
     const [cx, cy] = tileAt(this.origin, x, z), now = performance.now();
+    if (this.rising) this.settled = now + 3000;
     if (cx !== this.center[0] || cy !== this.center[1]) { this.center = [cx, cy]; this.version++; }
     else if (camera && now < this.check) return;
     this.check = camera ? now + 200 : 0;
@@ -141,14 +142,18 @@ export class World {
       const first = i < required, lod = first || range(tx, ty) < 2 ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
       if ((this.asked.get(key) ?? 0) > now) continue;
       const repair = old && old.data.lod === lod;
+      let soon = false;
       if (repair) {
-        if (!old.data.missing || old.retry > now || !camera || !this.outOfSight(old.data, camera)) continue;
-        old.retry = now + 30000;
+        if (!old.data.missing || !camera) continue;
+        // The first squares wait only a moment for their houses and trees. What came too late is made up for while the camera still flies in.
+        soon = now < this.settled && !old.mended && (old.data.missing & ~LATE) !== 0;
+        if (!soon && (old.retry > now || !this.outOfSight(old.data, camera))) continue;
+        old.mended = true; old.retry = now + 30000;
       } else if (old && old.data.lod < lod) continue;
       this.asked.set(key, Infinity);
-      this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair ? 5 : 0)).then((d) => {
+      this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first, patient: soon }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair && !soon ? 5 : 0)).then((d) => {
         this.asked.delete(key);
-        if (this.dead || (repair && (old !== this.tiles.get(key) || !this.outOfSight(d, camera!)))) { d.map?.close(); return; }
+        if (this.dead || (repair && (old !== this.tiles.get(key) || (performance.now() > this.settled && !this.outOfSight(d, camera!))))) { d.map?.close(); return; }
         this.put(d);
       }).catch((e) => {
         if (this.dead) return;
@@ -199,11 +204,15 @@ export class World {
   }
   /** While the camera flies in, new houses grow out of the ground instead of being there at once. */
   rising = false;
+  /** Until then a square in full view may still be swapped for a better one. */
+  private settled = 0;
+  /** What a new square replaces stays until all of the new one is there. */
+  private leaving = new Map<THREE.Object3D, THREE.Group>();
   private growing: { meshes: THREE.Mesh[]; t: number }[] = [];
   /** Upload a few layers each frame. Water goes with land, and roofs with walls. */
   private hidden: THREE.Mesh[][] = [];
   grow(dt: number) {
-    for (let room = this.rising ? 5e6 : Infinity; this.hidden.length && room > 0;) {
+    for (let room = this.rising || this.leaving.size ? 5e6 : Infinity; this.hidden.length && room > 0;) {
       const meshes = this.hidden.shift()!, group = meshes[0].parent!;
       if (!group.visible) { group.visible = true; this.version++; }
       for (const m of meshes) {
@@ -211,6 +220,8 @@ export class World {
         m.visible = true;
       }
       if (meshes[0].position.y < 0) this.growing.push({ meshes, t: 0 });
+      const gone = this.leaving.get(group);
+      if (gone && !this.hidden.some((l) => l[0].parent === group)) { this.leaving.delete(group); this.bury(gone); }
     }
     for (const g of this.growing) {
       g.t = Math.min(1, g.t + dt / 1.1);
@@ -221,21 +232,21 @@ export class World {
   /** Far towers make way for the real street once it is there. */
   thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.get(key)?.group.visible; }
   private put(d: TileData) {
-    const old = this.tiles.get(d.key);
+    const old = this.tiles.get(d.key), swap = !!old?.group.visible && performance.now() < this.settled;
     if (old) {
       const before = old.data.missing ?? 0, after = d.missing ?? 0;
       if (old.data.lod < d.lod || (old.data.lod === d.lod && (after === before || (after & ~before)))) { d.map?.close(); return; }
-      this.drop(old);
+      this.drop(old, swap);
     }
     const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
     group.position.set(d.x, 0, d.z);
     for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
       if (!m) continue;
       const mesh = this.sheet(d, name, m);
-      if (this.rising && !old) {
+      if (swap || (this.rising && !old)) {
         group.visible = mesh.visible = false;
         if (name === 'land' || name === 'water') base.push(mesh);
-        else if (name === 'wall' || name === 'roof') { tall.push(mesh); mesh.position.y = -DEEP; }
+        else if (name === 'wall' || name === 'roof') { tall.push(mesh); if (!swap) mesh.position.y = -DEEP; }
         else layers.push([mesh]);
       }
       group.add(mesh);
@@ -259,6 +270,7 @@ export class World {
       deckSegs.push({ road, i });
     }
     if (!group.visible) this.hidden.push(...[base, ...layers, tall].filter((l) => l.length));
+    if (swap && !group.visible) this.leaving.set(group, old!.group); else if (swap) this.bury(old!.group);
     this.group.add(group);
     this.tiles.set(d.key, { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets), relief, roofs });
     this.version++;
@@ -296,13 +308,18 @@ export class World {
     }
     this.version++;
   }
-  private drop(t: Loaded) {
+  private drop(t: Loaded, stays = false) {
     this.hidden = this.hidden.filter((l) => l[0].parent !== t.group);
     this.growing = this.growing.filter((g) => g.meshes[0].parent !== t.group);
-    this.group.remove(t.group);
     vanish(t.data.key);
-    t.group.traverse((o) => { if (o instanceof THREE.Mesh) { lift(o.geometry); o.geometry.dispose(); } });
     t.data.map?.close();
+    const gone = this.leaving.get(t.group);
+    if (gone) { this.leaving.delete(t.group); this.bury(gone); }
+    if (!stays) this.bury(t.group);
+  }
+  private bury(group: THREE.Group) {
+    this.group.remove(group);
+    group.traverse((o) => { if (o instanceof THREE.Mesh) { lift(o.geometry); o.geometry.dispose(); } });
   }
   /** The card held the only copy of the meshes. Let update ask for the squares again. */
   clearMeshes() {
