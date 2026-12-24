@@ -63,7 +63,7 @@ export class Post {
           vec2 slope = vec2(abs(r) < abs(l) ? r : l, abs(t) < abs(b) ? t : b);
           for (int j = -2; j <= 1; j++) for (int i = -2; i <= 1; i++) {
             ivec2 h = clamp((p - uOdd) / 2 + ivec2(i, j) + ((p - uOdd) & 1), ivec2(0), end), q = whole_(h); float w = 1e-3 + exp(-abs(texelFetch(tDepth, q, 0).x - d - dot(slope, vec2(q - p))) * metres * 9. / (.12 + z * .02));
-            vec3 s = texelFetch(tShade, h, 0).xyz; vec2 o = vec2(q - p); float w2 = w * exp(-dot(o, o) * .14); sum += s.xy * w; all += w; small_ += s.z * w2; all2 += w2;
+            vec3 s = texelFetch(tShade, h, 0).xyz; vec2 o = vec2(q - p); float w2 = w * exp(-dot(o, o) * .09); sum += s.xy * w; all += w; small_ += s.z * w2; all2 += w2;
           }
           vec4 m = texelFetch(tMark, p, 0); vec3 more = vec3(0.); if (m.z < .5 && m.w > .01) c = shine(c, m, p, d, slope, metres, mat3(uTurn) * normalize(place(uv, d)), more);
           vec2 got = sum / all; float ao = mix(1., got.x, smoothstep(.75, 1.6, z)), light = dot(c, vec3(.3, .59, .11));
@@ -275,7 +275,8 @@ export class Post {
     this.n++;
     const of = this.scale > 0.95 ? 16 : Math.round(8 / this.scale ** 2) * 2, [jx, jy] = tremble(this.n, of), p = P.elements, f = F.elements;
     u.uLens.value.set(1 / p[0], 1 / p[5], p[10], p[14]); u.uLensFar.value.set(1 / f[0], 1 / f[5], f[10], f[14]);
-    u.uJit.value.set(jx, jy); u.uTurn.value.copy(camera.matrixWorld).setPosition(0, 0, 0); u.uFrame.value = this.n; u.uOdd.value.set(this.n & 1, ((this.n >> 1) ^ this.n) & 1); u.uBase.value = r.toneMappingExposure;
+    u.uJit.value.set(jx, jy); u.uTurn.value.copy(camera.matrixWorld).setPosition(0, 0, 0); u.uFrame.value = this.still ? this.n : Math.floor(Math.random() * 1024); // even steps would keep pace with a road that rushes past, and stand still on it
+    u.uOdd.value.set(this.n & 1, ((this.n >> 1) ^ this.n) & 1); u.uBase.value = r.toneMappingExposure;
     if (flying) r.setRenderTarget(this.full);
     const first = flying ? this.introduce(s.near, camera) : null;
     part('sky', () => this.air.ready(r, sky, s.low, at, s.dt));

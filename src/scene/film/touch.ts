@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Sky } from '../sky';
-import { HALF, Pass, SIFT, SPLIT, WHERE } from './kit';
+import { HALF, Pass, SPLIT, WHERE } from './kit';
 
 const MAPS = 3;
 
@@ -34,7 +34,7 @@ export class Touch {
   private make() {
     this.code = this.sun.code;
     return new Pass({ ...this.common, ...this.sun.on, uOpen: this.open, uEye: { value: new THREE.Vector3() }, uSunV: { value: new THREE.Vector3() }, uShare: { value: new THREE.Vector2() } }, /* glsl */ `
-      uniform vec2 uShare; uniform vec3 uEye, uSunV; uniform mat4 uTurn; uniform float uFrame, uOpen; ${WHERE} ${HALF} ${SIFT} ${this.sun.code}
+      uniform vec2 uShare; uniform vec3 uEye, uSunV; uniform mat4 uTurn; uniform float uFrame, uOpen; ${WHERE} ${HALF} ${this.sun.code}
       vec3 seen(vec2 uv) { vec2 m = floor(uv * uIn) + .5; return place(m / uIn, texelFetch(tDepth, clamp(ivec2(m), ivec2(0), ivec2(uIn) - 1), 0).x); }
       float bow(float c) { return acos(clamp(c, -1., 1.)); }
       void main() {
@@ -44,7 +44,7 @@ export class Touch {
         vec3 r = seen(at + vec2(px.x, 0.)), l = seen(at - vec2(px.x, 0.)), t = seen(at + vec2(0., px.y)), b = seen(at - vec2(0., px.y));
         vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l, dy = abs(t.z - p.z) < abs(p.z - b.z) ? t - p : p - b, n = normalize(cross(dx, dy)), v = normalize(-p);
         float steep = max(abs(dx.z), abs(dy.z)), layer = steep * max(dot(n, v), 0.) * 3.2; if (steep > far_ * (.02 + far_ * .0015)) return; // a rim one point wide: its neighbours belong to something else, so nobody knows its slope
-        float noise = sift(floor(gl_FragCoord.xy), uFrame), noise2 = fract(noise * 7.13 + .37);
+        vec3 luck = luck_(uFrame); float noise = luck.x, noise2 = luck.y;
 
         // The horizon in two directions and their opposites, and how much of the sky lies above it. After Jimenez and others, Practical Realtime Strategies for Accurate Indirect Occlusion.
         float reach = mix(1.2, 3.5, smoothstep(4., 70., far_)), span = clamp(reach / (far_ * uLens.y * 2.), 3. * px.y, .22), open_ = 0.;

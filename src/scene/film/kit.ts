@@ -42,7 +42,9 @@ vec3 place(vec2 uv, float d) { float z = away(d); return vec3((uv * 2. - 1.) * u
 /** Pictures of half the width see one point in four, another one in each frame: which one of the whole picture is it? */
 export const HALF = /* glsl */ `
 uniform ivec2 uOdd; uniform vec2 uIn;
-ivec2 whole_(ivec2 h) { return min(h * 2 + uOdd, ivec2(uIn) - 1); }`;
+ivec2 whole_(ivec2 h) { return min(h * 2 + uOdd, ivec2(uIn) - 1); }
+// Three numbers by chance, others in each frame. Any four by four points have sixteen that are spread evenly, and that many are smoothed afterwards. So no pattern is left, not even on a road that rushes past.
+vec3 luck_(float n) { ivec2 g = ivec2(gl_FragCoord.xy) & 3; return fract((float(g.x + g.y * 4) + 16. * mod(n, 64.) + .5) * vec3(.8191725, .6710436, .5497005)); }`;
 
 /** Noise that is even all over the picture. n: another pattern for each frame. */
 export const SIFT = /* glsl */ `
