@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { Region } from '../shared/region';
-import { clamp, smooth, type Origin } from '../shared/geo';
+import { clamp, smooth } from '../shared/geo';
 import type { HorizonData } from '../shared/types';
 import { NOISE, world } from './materials';
-import { rangesFor, type Ranges } from './ranges';
+import type { Ranges } from './ranges';
 import { shores } from './shores';
 import { water, WATER } from './water';
 
@@ -18,7 +18,7 @@ export class Horizon {
   private far: THREE.Object3D; private ranges: Ranges | null = null; private gone = false;
   /** 1 where trees stand on the far shores, so that the ground between them lies in their shade. */ private woods = { value: 0 };
 
-  constructor(private d: HorizonData, region: Region, origin: Origin, private forest?: { map: THREE.Texture; area: THREE.Vector4 }) {
+  constructor(private d: HorizonData, region: Region, ranges: Promise<Ranges | null>, private forest?: { map: THREE.Texture; area: THREE.Vector4 }) {
     if (region.alpine) for (const y of d.mid.near.heights) if (y > 0 && y < this.valley) this.valley = y;
     const drop = (x: number, z: number) => (x * x + z * z) / (2 * 7.4e6);
     const make = (s: HorizonData['far'] & Partial<HorizonData['mid']>, colour: ((h: number, slope: number) => number[]) | null, low: number, hole: { value: THREE.Vector4 }, map?: THREE.Texture) => {
@@ -143,11 +143,11 @@ export class Horizon {
       const line = region.snowline, q = low.clone().lerp(wood, smooth(80, 500, h)).lerp(rock, Math.max(smooth(line * 0.62, line * 0.9, h), smooth(0.45, 0.75, slope)) * 0.9);
       return q.lerp(snow, clamp(smooth(line * 0.82, line * 1.12, h) * (1.25 - slope * 0.7), 0, 1)).toArray();
     }, 40, { value: new THREE.Vector4(d.mid.x + e, d.mid.z + e, d.mid.x + d.mid.size - e, d.mid.z + d.mid.size - e) });
-    void this.better(origin, paint).catch((e) => console.warn('mountains', e));
+    void this.better(ranges, paint).catch((e) => console.warn('mountains', e));
   }
   /** Where somebody has worked out the mountains ahead, they take the place of the coarse ones, and the shores in front of them get their woods. */
-  private async better(o: Origin, paint: THREE.Texture) {
-    const r = await rangesFor(o);
+  private async better(ranges: Promise<Ranges | null>, paint: THREE.Texture) {
+    const r = await ranges;
     if (!r) return;
     if (this.gone) { r.close(); return; }
     this.ranges = r; this.far.visible = false; this.woods.value = 1; this.group.add(r.mesh, shores(this.d, paint, this.hole));

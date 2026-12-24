@@ -12,6 +12,7 @@ import { inSteamboat } from './shared/region';
 import { Flurries, capLandmark } from './scene/snow';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
+import { rangesFor } from './scene/ranges';
 import { extrasFor, type Extra } from './scene/extras';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
@@ -194,8 +195,11 @@ async function load(place: Place) {
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages, summer);
-    sky.place(place.lat, lightFor(lightNo, world));
     world.start(railsOf(marks), stadiumsOf(marks));
+    // Let the workers raise the first streets while the card is still making the sky.
+    const town = !!place.town && place.look === undefined, reach = place.see ? 340 : 110;
+    if (!town) world.update(0, 0, { reach });
+    sky.place(place.lat, lightFor(lightNo, world));
     await new Promise((ok) => setTimeout(ok, 0));
     if (turn !== turnOfCity) { world.close(); return; }
     near.add(world.group);
@@ -227,16 +231,18 @@ async function load(place: Place) {
       rider.equip();
       if (!rider.outside) post.prepare(far, farCamera, near, camera, rider.rig);
     }, 40);
-    const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
+    const lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
     // In a town the ride begins in its middle, wherever the map has put its name.
     let to = { x: 0, z: 0 };
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
-    const reach = place.see ? 340 : 110, search = place.exact ? 175 : 900;
-    world.update(to.x, to.z, { reach });
+    const search = place.exact ? 175 : 900;
+    if (town) world.update(to.x, to.z, { reach });
+    // Ask for the ridges alongside the hills so their materials can be rehearsed together.
+    const ranges = rangesFor(origin).catch((e) => { console.warn('mountains', e); return null; });
     const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
-    Promise.all([world.horizon(), forest]).then(([d, cover]) => {
+    const hills = Promise.all([world.horizon(), forest]).then(([d, cover]) => {
       if (turn !== turnOfCity) { cover?.map.dispose(); return; }
-      now.horizon = new Horizon(d, world.region, origin, cover); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
+      now.horizon = new Horizon(d, world.region, ranges, cover); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
@@ -266,6 +272,8 @@ async function load(place: Place) {
     if (!s) { closeCity(); bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     // The first picture needs dozens of shaders. A card that has never seen them takes seconds, so they are all asked for before, and side by side.
     await drawn;
+    // If the hills arrive during the first draw their three shaders stop it. Give them what remains of the first three seconds.
+    if (!now.horizon && performance.now() - began < 3000) await Promise.race([hills, new Promise((ok) => setTimeout(ok, 3000 - (performance.now() - began)))]);
     if (turn !== turnOfCity) return;
     now.horizon?.cut(world.solidSquare());
     post.prepare(far, farCamera, near, camera, rider.rig, !calm.matches);
