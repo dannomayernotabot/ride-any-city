@@ -37,6 +37,7 @@ export interface TileData {
   x: number; z: number; size: number; cells: number;
   /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array; /** The cover is only a guess (see soilOf), and what is paved is of concrete (1) or of slabs (2). */ paving: number;
   heights: Float32Array;
+  /** Heights and colours of what stands here, for light: see reliefOf. */ relief?: Uint8Array;
   meshes: Partial<Record<Layer, Mesh>>;
   /** x, y, z, size, kind of TREE, turn */ trees: Float32Array;
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
@@ -59,6 +60,8 @@ export interface TileData {
 export const BIT = 9, BITS_ACROSS = 10, BUSY = 48;
 /** Side of the coarse "is this water" grid of a tile. */
 export const WET = 512;
+/** Side of the grid of heights that light is worked out from. */
+export const RELIEF = 512;
 
 export interface HorizonData {
   /** near: the squares i to i + n and j to j + n around the city again, each split into k by k. */
