@@ -7,6 +7,7 @@ export interface Extra { group: THREE.Group; update(dt: number, me: { x: number;
 const TOWNS: { lat: number; lon: number; reach: number; load: ((w: World) => Promise<Extra>)[] }[] = [
   { lat: 47.61, lon: -122.34, reach: 15000, load: [
     async (w) => { const [{ Shipping }, { HARBOUR }] = await Promise.all([import('./harbour'), import('../landmarks/seattle-harbour')]); return new Shipping(w, HARBOUR); },
+    async (w) => (await import('./shoring')).Shoring.load(w, 'seattle/walls.bin'),
   ] },
 ];
 /** Hands over each one as soon as it is there. */
