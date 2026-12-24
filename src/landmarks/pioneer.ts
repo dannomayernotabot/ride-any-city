@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Bowl, lamps } from './stadium';
 import type { Landmark } from './index';
 import { Facade, flood, group, lights, made, ngon, prism, rect, shine, type P2, type P3, type Parts } from './kit';
 import { hash } from '../shared/geo';
@@ -654,8 +655,51 @@ function stands(baseball: boolean) {
   return { walls, p, frame, glass, light, field };
 }
 
+// The service tunnel between two lower sections stays open right through the concourse.
+function decks(bowl: Bowl, outline: P2[], baseball = false) {
+  const skin = baseball ? teal : blue;
+  outline.forEach(([x, z], i) => {
+    const [u, v] = outline[(i + 1) % outline.length], n = Math.ceil(Math.hypot(u - x, v - z) / 9);
+    const p = (j: number, y: number): P3 => [x + (u - x) * j / n, y, z + (v - z) * j / n];
+    const top = baseball ? z < -65 ? 21 : 30 : Math.abs(x) > 90 ? 36 : 24;
+    for (let j = 0; j < n; j++) {
+      const [a, , b] = p(j + .5, 0), door = baseball ? a > 70 && Math.abs(b) < 13 : b > 89 && Math.abs(a) < 13;
+      bowl.wall(p(j, door ? 6 : -5), p(j + 1, door ? 6 : -5), p(j + 1, 16), p(j, 16));
+      bowl.face(0x253544, p(j, 16), p(j + 1, 16), p(j + 1, top), p(j, top));
+      bowl.beam(skin, p(j, 16), p(j + 1, top), .3);
+      bowl.beam(0xb36b53, p(j, -4), p(j, top), .59);
+      if (j % 2) bowl.beam(0xede8ce, p(j, 15.8), p(j + 1, 15.8), .14, 0xfeb974);
+    }
+    for (const y of [8, 16, top]) bowl.beam(concrete, p(0, y), p(n, y), .49);
+  });
+  const count = 48, angle = pi * 2 / count;
+  for (let i = 0; i < count; i++) {
+    const a = (i + .5) * angle, north = sin(a) < -.75;
+    const at = (j: number, k: number, y: number): P3 => {
+      const u = cos(j * angle), v = sin(j * angle);
+      const x = Math.sign(u) * Math.abs(u) ** .54, z = Math.sign(v) * Math.abs(v) ** .54;
+      return baseball ? [x * (74 + 20 * k), y, z * (72 + 21 * k)] : [x * (35 + 71 * k), y, z * (66 + 54 * k)];
+    };
+    const band = (c: number, k: number, y: number, l: number, h: number, lit = 0) =>
+      bowl.face(c, at(i, k, y), at(i + 1, k, y), at(i + 1, l, h), at(i, l, h), lit);
+    const door = baseball ? i === 0 : i === 11;
+    const levels = baseball && north ? 1 : !baseball && Math.abs(sin(a)) > .77 ? 2 : 3;
+    for (let j = 0; j < levels; j++) {
+      const lo = [0, .36, .58][j], hi = [.42, .66, 1][j], y = [2.5, 17, 28][j];
+      const top = j === 0 ? 14 : j === 1 ? 25 : baseball ? 40 : 48 - 10 * Math.abs(sin(a)) ** 3;
+      if (door && j === 0) continue;
+      if (!j) band(skin, lo, -2, lo, y);
+      bowl.terrace(at(i, lo, y), at(i + 1, lo, y), at(i + 1, hi, top), at(i, hi, top));
+      band(skin, lo, y - 1.5, hi, top - 1.6);
+      band(0xb5eaff, lo - .004, y - 1.3, lo - .004, y - .74, 0x418ec2);
+      band(j + 1 < levels ? 0x304150 : rail, hi, top, 1, j + 1 < levels ? top + 6 : 15);
+    }
+  }
+}
+
 function football() {
-  const { walls, p, frame, glass, light, field } = stands(false), roof = new Work();
+  const bowl = new Bowl('Lumen Field', '#1c497b', '#a6dd53');
+  decks(bowl, lumen); bowl.football(true);
   // Two white crescents with a trussed spine and the ribs hung from it.
   for (const s of [-1, 1]) {
     const at = (i: number, side: number, y = 0): P3 => {
@@ -665,54 +709,40 @@ function football() {
     };
     for (let i = 0; i < 32; i++) {
       for (const j of [0, 1]) {
-        const a = at(i, j), b = at(i + 1, j), c = at(i + 1, 2), d = at(i, 2);
-        roof.face(i % 4 ? 0xe5e4db : 0xd7d8d5, a, b, c, d);
-        roof.face(concrete, a, at(i, j, -1.4), at(i + 1, j, -1.4), b);
-        frame.beam(white, at(i, j, -1.3), at(i + 1, j, -1.3), .52);
-        frame.beam(white, a, d, .32);
+        bowl.face(i % 4 ? 0xe5e4db : 0xd7d8d5, at(i, j), at(i + 1, j), at(i + 1, 2), at(i, 2), 0x063272);
+        bowl.face(concrete, at(i, j), at(i, j, -1.4), at(i + 1, j, -1.4), at(i + 1, j), 0x206edf);
+        bowl.beam(white, at(i, j), at(i, 2), .26);
       }
       const rise = (k: number) => 2 + 9.1 * (1 - ((k - 16) / 16) ** 2);
-      frame.beam(white, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), .89, .89, 7);
-      frame.beam(rail, at(i, 2), at(i + 1, 2), .66);
-      frame.beam(white, at(i, 2, i % 2 ? 0 : rise(i)), at(i + 1, 2, i % 2 ? rise(i + 1) : 0), .44);
-      frame.beam(white, at(i, 2), at(i, 2, rise(i)), .28);
-      if (i % 2 === 0) for (const j of [0, 1]) frame.beam(rail, at(i, 2, rise(i)), at(i, j), .13);
-      if (i % 3 === 1) light.beam(0xd1e6f2, at(i, 0, -1.55), at(i + 1, 0, -1.55), .41);
+      bowl.beam(white, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), .88, 0x3295ff);
+      bowl.beam(white, at(i, 2), at(i + 1, 2), .66, 0x7ada28);
+      bowl.beam(white, at(i, 2, i % 2 ? 0 : rise(i)), at(i + 1, 2, i % 2 ? rise(i + 1) : 0), .37, 0x57aa3d);
+      if (i % 2 === 0) for (const j of [0, 1]) bowl.beam(rail, at(i, 2, rise(i)), at(i, j), .13);
+      if (i % 3 === 1) bowl.beam(white, at(i, 0, -1.55), at(i + 1, 0, -1.55), .44, lamps);
     }
     for (const z of [-113, 109]) {
-      p.post(concrete, s * 57, z, -2, 37, 3.24, 2.61, 10);
-      frame.beam(white, [s * 57, 19, z], [s * 81, 43, z * .78], 1.02);
+      bowl.box(concrete, s * 57, 17, z, 5.7, 39, 5.7);
+      bowl.beam(white, [s * 57, 19, z], [s * 81, 43, z * .78], 1.02);
     }
   }
-  // North tower above the wedge of bleachers.
-  const pier = prism(rect(25, 13, 0, -105), -2, 59, 0x9d614d, rect(16, 9, 0, -105));
+  // The north tower over the wedge of seats, and the wide board at the south end.
+  bowl.box(0x935748, 0, 31, -105, 20, 57, 12);
   for (const s of [-1, 1]) {
-    frame.beam(white, [s * 13, 3, -112], [s * 8, 60, -110], .88);
-    p.beam(concrete, [s * 26, 8, -77], [s * 7, 45, -107], 2.7);
-    frame.post(white, s * 8, -110, 59, 68, .17);
+    bowl.beam(white, [s * 13, 3, -112], [s * 8, 60, -110], .88);
+    bowl.beam(concrete, [s * 26, 8, -77], [s * 7, 45, -107], 2.7);
+    bowl.beam(white, [s * 8, 59, -110], [s * 8, 68, -110], .17);
   }
-  for (let j = 0; j < 18; j++) frame.solid(blue, 0, 12 + j * .87, -78 - j * 1.47, 53 - j * 1.67, .95, 1.65);
-  frame.solid(0x1e2934, 0, 39, -99, 16, 28, 4);
-  for (const x of [-7.5, 7.5]) frame.solid(0xb2bbc0, x, 40, -101.1, .68, 27, .63);
-  // Roundels on the back of the scoreboard face the north plaza.
-  for (let i = 0; i < 4; i++) {
-    const y = 28.4 + i * 7.18;
-    frame.beam(white, [0, y, -109], [0, y, -112.2], 3.25, 3.25, 24);
-    frame.beam([0x32638d, 0xa4623b, 0x267576, 0xb98749][i], [0, y, -112.2], [0, y, -112.45], 2.98, 2.98, 24);
-    for (let j = 0; j < 9; j++) {
-      const a = j * pi * 2 / 9 + .31 * i;
-      frame.beam(cream, [cos(a), y + sin(a), -112.49], [2.69 * cos(a + .3), y + 2.69 * sin(a + .3), -112.49], .12, .055, 4);
-    }
-  }
-  frame.solid(rail, 0, 55.9, -110, 30, 5.5, 2);
-  light.solid(0xbcd6e7, 0, 58.8, -110, 29, .27, 2.1);
-  frame.solid(0x243040, 0, 34, 112, 52, 18, 5);
-  for (const x of [-23, 23]) p.post(concrete, x, 112, 0, 44, 1.65);
-  return group(walls.mesh(), made(p.parts(), 'concrete'), made(frame.parts(), 'paint'), made(glass.parts(), 'glass'), made(field.parts(), 'grass'),
-    made([...roof.parts(), pier], 'stone'), lights(light.parts(), 0xc0dfff), inscription('LUMEN FIELD', 28, 3.9, 0, 56, -111.1));
+  for (let j = 0; j < 18; j++) bowl.box(blue, 0, 12 + j * .87, -78 - j * 1.47, 53 - j * 1.67, .95, 1.65);
+  bowl.box(iron, 0, 39, -99, 17, 28, 4);
+  bowl.board(0, 40, -96.9, 16, 10, 0);
+  bowl.box(blue, 0, 55.9, -111, 31, 6, 2);
+  bowl.board(0, 56, -112.1, 30, 5, pi, true);
+  bowl.box(rail, 0, 37, 109, 53, 20, 5);
+  bowl.board(0, 37, 106.4, 51, 18, pi);
+  return bowl.finish();
 }
-PIONEER.push({ name: 'Lumen Field', lat: 47.595131, lon: -122.331636, look: 0, clear: 131, body: [lumen], build: football,
-  move(o, _, night) { flood(o, night, 0xb3d7ff, .59, 96); shine(o, night, 2.1); } });
+PIONEER.push({ name: 'Lumen Field', lat: 47.595158, lon: -122.33163, look: 0, clear: 131, build: football,
+  stadium: { outline: lumen, floor: [36, 67] }, body: [rect(74, 150, 73, 0), rect(74, 150, -73, 0), rect(114, 55, 0, -94), rect(51, 56, -26, 94), rect(35, 56, 38, 94)] });
 
 function baseball() {
   const { walls, p, frame, glass, light, field } = stands(true), roof = new Work();
