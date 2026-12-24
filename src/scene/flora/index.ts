@@ -20,7 +20,7 @@ const stock = once<Stock>(async () => {
   const p = await pictures(), shapes: THREE.BufferGeometry[][] = [];
   for (const n of NAMES) { const l: THREE.BufferGeometry[] = []; for (const level of [0, 1, 2] as Level[]) { l.push(LOOKS[n].grow(level).done()); await breath(); } shapes.push(l); }
   const leaves = leafSkin(p);
-  return { p, shapes, far: new Far(p), taken: 0, skins: NAMES.map((n) => [leaves, barkSkin(p, LOOKS[n].wood ?? 0xffffff)]), shade: shadeOf(p), ready: false };
+  return { p, shapes, far: new Far(p), taken: -1, skins: NAMES.map((n) => [leaves, barkSkin(p, LOOKS[n].wood ?? 0xffffff)]), shade: shadeOf(p), ready: false };
 });
 
 /** The same shape for many plants. Only what is new goes to the graphics card. */
@@ -197,6 +197,7 @@ export class Flora {
   }
   /** Takes the pictures of all plants, one plant each time, and has the graphics card get everything ready before it is shown. */
   private prepare(r: THREE.WebGLRenderer, camera: THREE.Camera, s: Stock) {
+    if (s.taken < 0) { s.far.prepare(r, s.shapes[0][0]); s.taken = 0; return; }
     if (s.taken < NAMES.length) { s.far.take(r, s.taken, s.shapes[s.taken][0]); s.taken++; return; }
     if (s.warm) return;
     s.far.done();

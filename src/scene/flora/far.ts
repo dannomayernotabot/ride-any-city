@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { SHEET } from '../film/kit';
 import { back, moving } from '../film/marks';
 import { world as shared } from '../materials';
 import { LOOKS, NAMES } from './grow';
@@ -56,6 +57,13 @@ export class Far {
     }));
     this.material = this.skin();
     this.shade = this.dark();
+  }
+
+  prepare(r: THREE.WebGLRenderer, g: THREE.BufferGeometry) {
+    const was = r.getRenderTarget(), cam = new THREE.Camera();
+    r.setRenderTarget(this.big);
+    r.compile(new THREE.Mesh(g, this.shot), cam); r.compile(new THREE.Mesh(SHEET, this.copy.material as THREE.Material), cam);
+    r.setRenderTarget(was);
   }
 
   /** Takes the pictures of one plant. g: its fullest shape. */
