@@ -1,7 +1,8 @@
-import { hash } from '../shared/geo';
+import { hash, mercX, mercY, TILES } from '../shared/geo';
 import { FORM, SPECIES, speciesOf } from '../shared/species';
-import { RISE, TREE } from '../shared/types';
+import { PLOT, RISE, TREE } from '../shared/types';
 import { DIRT, Ground, HOUSE, Mask, PLAIN, ROAD, Surf, WATER, WOOD } from './geom';
+import { clearBelow } from './spans';
 import type { Sheet } from './survey';
 
 /** One surveyed tree: where its trunk stands, how high and how wide it is, how thick its trunk, all in metres; which species, whether somebody measured it on foot, as all trees along the streets, and whether it grows in a pit in the pavement. */
@@ -63,4 +64,22 @@ export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: nu
 function soil(x: number, z: number, g: Ground, floor: Surf, pit: boolean) {
   if (!pit) { g.drape(floor, [0, 1, 2, 3, 4, 5, 6].flatMap((a) => [x + Math.cos(a * 0.8976) * 0.58, z + Math.sin(a * 0.8976) * 0.58]), 0x57483a, DIRT, RISE.walk + 0.014); return; }
   for (const [e, rgb, kind, up] of [[0.72, 0x6d6a63, PLAIN, 0.012], [0.62, 0x57483a, DIRT, 0.016]]) g.drape(floor, [x - e, z - e, x + e, z - e, x + e, z + e, x - e, z + e], rgb, kind, RISE.walk + up);
+}
+
+// Keep the view from Kerry Park open from the Needle to the bay. The whole slope fits in one tile.
+export function kerryView(tx: number, ty: number, g: Ground, x0: number, z0: number, trees: number[], forms: number[], posts: number[], yard: number[]) {
+  const u = mercX(-122.35992) * TILES - tx, v = mercY(47.62946) * TILES - ty;
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return;
+  const x = u * g.size, z = v * g.size, wall = g.height(x, z) + 0.45;
+  // Bearings 120 to 200 degrees, allowing for branches at the edges. Keep low crowns down the hill.
+  const limit = (a: number, b: number, r: number) => {
+    const dx = a - x, dz = b - z;
+    if (dz < 0 || dx * 0.5 - dz * 0.866 > r || -dx * 0.94 - dz * 0.342 > r) return Infinity;
+    return wall - Math.min(9, Math.hypot(dx, dz) * 0.045);
+  };
+  clearBelow((a, b) => limit(a, b, 4), { trees, forms, posts, lamps: [], signals: [] }, x0, z0);
+  for (let i = 0; i < yard.length; i += 8) if (yard[i + 6] <= PLOT.hedge) {
+    const room = limit(yard[i] - x0, yard[i + 2] - z0, 1) - yard[i + 1];
+    yard[i + 5] = Math.min(yard[i + 5], Math.max(0.15, room / 1.4));
+  }
 }

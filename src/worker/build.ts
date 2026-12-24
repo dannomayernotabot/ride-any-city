@@ -32,7 +32,7 @@ import { gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
 import type { Overture } from './overture';
 import { aged, C, HARD, OTHER, soilOf, SQUARE, townAt, WILD } from './soil';
-import { plantTrue, shade, treesOf } from './grove';
+import { kerryView, plantTrue, shade, treesOf } from './grove';
 import { later } from './late';
 import type { Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
@@ -390,6 +390,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
 
   for (const v of hung) plots.push(v);
+  if (near) kerryView(tx, ty, g, x0, z0, props.trees, forms, props.posts, plots);
   // Street furniture can be set down from either side of a street. Check its final place.
   if (fields.length) {
     const clear = (list: number[], n: number, z = 2) => {

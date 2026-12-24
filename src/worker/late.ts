@@ -4,7 +4,7 @@ import type { House } from './buildings';
 import { inWood, undergrowth } from './gardens';
 import { Ground, type Mask, Surf, WOOD } from './geom';
 import { reserved } from './grounds';
-import { plantTrue, shade, treesOf } from './grove';
+import { kerryView, plantTrue, shade, treesOf } from './grove';
 import { again } from './pull';
 import { reliefOf } from './relief';
 import { clearBelow, type Spans } from './spans';
@@ -38,6 +38,7 @@ export function later(survey: Survey, { tx, ty, lod, x0, z0, size, seed, region,
       plantTrue(known, g, mask, { trees, posts }, forms, x0, z0, walk, onRoad, reserved(fields));
       undergrowth(trees, 0, g, mask, region, x0, z0, seed, inWood(mask), paved, yard, planted);
       if (over) clearBelow(over, { trees, forms, lamps: [], signals: [], posts }, x0, z0);
+      kerryView(tx, ty, g, x0, z0, trees, forms, posts, yard);
       meshes.walk = walk.mesh();
     }
     return { key, lod, meshes, grown: { trees: f32(trees), forms: f32(forms), posts: f32(posts), yard: f32(yard), relief: reliefOf(houses, mask, trees, x0, z0, size, forms) } };
