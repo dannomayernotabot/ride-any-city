@@ -207,7 +207,7 @@ export class Cyclist {
     const beat = Math.sin(s.phase), tilt = beat * 0.115 * s.stand * s.push; this.roll = roll;
     about(Z, tilt, this.sway); about(Z, -this.roll, this.ground); about(BIKE.axis, -s.bars, this.steer);
     b.group.quaternion.copy(this.sway); b.front.quaternion.copy(this.steer);
-    this.beam.visible = world.night.value > 0.8; this.beam.intensity = 90;
+    this.beam.visible = world.night.value > 0.8; this.beam.intensity = world.snow.value ? 32 : 90;
     if (this.beam.visible) for (const [o, y, z] of [[this.beam, 0.852, -0.475], [this.beam.target, 0.06, -7.5]] as const) o.position.set(0, y, z).sub(BIKE.steer).applyQuaternion(this.steer).add(BIKE.steer).applyQuaternion(this.sway).applyMatrix4(this.group.matrix);
     b.cranks.rotation.x = -s.phase; b.chain.value = (s.phase * BIKE.ring) % 0.0508; b.brake.value = s.brake;
     b.wheels.forEach((w) => { w.rotation.x = -(rolled / BIKE.wheel) % (Math.PI * 2); });

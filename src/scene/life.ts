@@ -193,7 +193,7 @@ export class Life {
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
     this.fleet.clear();
-    beams.length = 0; beams.push(me.x, me.z, me.yaw, 0.4);
+    beams.length = 0; beams.push(me.x, me.z, me.yaw, this.world.region.snow ? 0.17 : 0.4);
     if (this.fleet.ready) this.cars.forEach((c, i) => {
       if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if (i < this.room && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
       const bx = c.x, by = c.y, bz = c.z, turned = c.yaw;
