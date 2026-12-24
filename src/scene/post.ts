@@ -134,6 +134,15 @@ export class Post {
     this.renderer.setRenderTarget(null);
   }
 
+  /** The same for a part of the rider that joins later. Done when the graphics card is, without holding up a picture. */
+  async ready(part: THREE.Object3D, near: THREE.Scene, camera: THREE.Camera) {
+    this.body.update(part);
+    this.renderer.setRenderTarget(this.full);
+    const done = this.renderer.compileAsync(part, camera, near);
+    this.renderer.setRenderTarget(null);
+    await done;
+  }
+
   /** Films the same moment over and over, until the picture has settled. For photographs. */
   settle(s: Shot, n = 40) { this.fresh = true; for (let i = 0; i < n; i++) this.draw({ ...s, dt: 0.1 }); }
 

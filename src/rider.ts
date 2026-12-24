@@ -96,8 +96,10 @@ export class Rider {
     m.eased = smooth(0, 1, s.t); if (s.t < 1) m.way.copy(this.body).invert().multiply(this.frame(there)).multiply(s.was);
   }
   private turning(dt: number) { this.cut.t = Math.min(1, this.cut.t + dt / 0.9); this.swap.t = Math.min(1, this.swap.t + dt / this.swap.long); this.man?.turn(dt); }
-  /** Fetches the jetpack before it is needed. True when there is something new for the graphics card. */
-  async strap(): Promise<boolean> { if (!this.man || this.man.pack) return false; await this.man.strap(); this.rig.add(this.man.pack!.dust); this.man.pack!.dust.matrixAutoUpdate = false; this.man.turn(0); this.seen = null; this.dress(); return true; }
+  /** Fetches the jetpack before it is needed. */
+  async strap(ready: (o: THREE.Object3D) => Promise<void>) { if (!this.man || this.man.pack) return; await this.man.strap(ready); this.rig.add(this.man.pack!.dust); this.man.pack!.dust.matrixAutoUpdate = false; this.man.turn(0); this.seen = null; this.dress(); }
+  /** Whether nobody has to wait for the jetpack. */ get strapped() { return !this.man || !!this.man.pack; }
+  /** About to take off, as soon as the jetpack is there. */ keen = false;
 
   put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0) {
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
@@ -207,7 +209,7 @@ export class Rider {
     this.tilt += ((this.air ? clamp(this.vy * 0.035, -0.1, 0.13) : 0) - this.tilt) * Math.min(1, dt * 9);
     if (i.go || i.turn) this.gazing = false;
     this.touch(world); this.surface = this.deck ? 'deck' : world.surface(this.x, this.z);
-    this.manner.update(dt, { v: this.v, steer: this.steer, rate: this.rate, slope: this.slope, air: this.air, ground: this.stands.y + this.height, rough: ROUGH[this.surface], look: this.look, gazing: this.gazing }, i);
+    this.manner.update(dt, { v: this.v, steer: this.steer, rate: this.rate, slope: this.slope, air: this.air, ground: this.stands.y + this.height, rough: ROUGH[this.surface], look: this.look, gazing: this.gazing, keen: this.keen }, i);
     this.phase = this.manner.ride.phase;
     this.chase.update(dt, this, world, movers, this.calm);
     this.move(dt);

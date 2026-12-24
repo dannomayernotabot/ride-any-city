@@ -100,6 +100,7 @@ async function board(turn: number) {
       const on = await rider.mount();
       if (inside) { inside = false; seat(true, false); ui.view(true); }
       if (on && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig);
+      if (mode === 'riding') soon(2000, strap);
       return;
     } catch (e) { console.warn('rider', e); }
     if (rider.outside) { inside = true; seat(false, false); ui.view(false); }
@@ -253,9 +254,11 @@ async function load(place: Place) {
     ui.status('The map could not be loaded. Check your connection.', 0, true);
   }
 }
-function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); const turn = turnOfCity, later = window.requestIdleCallback ?? setTimeout; setTimeout(() => later(() => rider.equip()), 5000); setTimeout(() => later(() => { if (turn === turnOfCity) strap(); }), 9000); }
-/** Fetches the jetpack: a while after the start, so that it is there at once when somebody wants it, or right now. */
-function strap() { const turn = turnOfCity; void rider.strap().then((fresh) => { if (fresh && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig); }, (e) => console.warn('jetpack', e)); }
+function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(4500, strap); soon(8000, () => rider.equip()); }
+/** Does something a while later, when there is a moment for it. */
+function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(() => f(), { timeout: 1500 }); else f(); }, ms); } // Safari does not know it
+/** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
+async function strap() { try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
 function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
   if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
@@ -273,14 +276,21 @@ function jump(s: Stop) {
   if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up()); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
 /** On with the jetpack and up, or down to the nearest street and back on the bicycle. */
-function pack() {
-  if (!city || mode !== 'riding') return;
+async function pack() {
+  if (!city || mode !== 'riding' || rider.keen) return;
   const w = city.world, f = rider.flight;
   sound.wake();
   if (!f.on) {
-    ui.flying(true); ui.keys(true); aloft = 0;
+    ui.flying(true); ui.keys(true); sound.ignite();
+    // Whoever is very quick gets up on the pedals until the pack is there, but does not wait long for it.
+    if (!rider.strapped) {
+      const turn = turnOfCity;
+      rider.keen = true; await Promise.race([strap(), new Promise((ok) => setTimeout(ok, 1500))]); rider.keen = false;
+      if (turn !== turnOfCity || mode !== 'riding') { ui.flying(false); return; }
+    }
+    aloft = 0;
     if (!drag) looked = 0;
-    rider.fly(true, w); sound.ignite(); strap();
+    rider.fly(true, w);
     return;
   }
   if (f.home) { f.home = null; return; }

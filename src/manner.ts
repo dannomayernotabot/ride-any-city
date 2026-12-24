@@ -14,7 +14,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const near = (a: number, b: number, dt: number, rate: number) => a + (b - a) * (1 - Math.exp(-dt * rate));
 
 /** What the ride looks like from outside. rate: how fast it turns, in radians a second. ground: how high the bicycle stands. */
-export interface Going { v: number; steer: number; rate: number; slope: number; air: boolean; ground: number; rough: number; look: { yaw: number; pitch: number }; gazing: boolean }
+export interface Going { v: number; steer: number; rate: number; slope: number; air: boolean; ground: number; rough: number; look: { yaw: number; pitch: number }; gazing: boolean; keen?: boolean }
 
 export class Manner {
   readonly ride: Ride = { side: 1, v: 0, bars: 0, phase: Math.PI / 2, stand: 0, tuck: 0, foot: 1, brake: 0, push: 0, lean: 0, bend: 0, lookYaw: 0, lookPitch: 0, give: 0, slip: 0, lift: 0, shake: 0, time: 0 };
@@ -49,7 +49,7 @@ export class Manner {
 
     // Out of the saddle where it is steep, but nobody does that all the way up; and to get a sprint going.
     this.hill = steep && go ? this.hill + dt : 0;
-    const stands = go && speed > 1.3 && ((i.sprint && speed < 15) || (this.hill > 0.6 && this.hill % 17 < 11)) ? 1 : g.air ? 0.45 : g.rough > 0.5 && speed > 5 && !go ? 0.3 : 0;
+    const stands = g.keen && speed > 1.3 ? 1 : go && speed > 1.3 && ((i.sprint && speed < 15) || (this.hill > 0.6 && this.hill % 17 < 11)) ? 1 : g.air ? 0.45 : g.rough > 0.5 && speed > 5 && !go ? 0.3 : 0;
     r.stand = near(r.stand, stands, dt, 3.6);
     r.tuck = near(r.tuck, smooth(8, 18, speed) * (i.brake ? 0.25 : 1) * (1 - Math.abs(r.bend) * 0.35), dt, 2);
     r.brake = near(r.brake, i.brake && g.v > 0.2 ? 1 : 0, dt, i.brake ? 14 : 8);

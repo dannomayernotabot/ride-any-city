@@ -225,11 +225,11 @@ export class Cyclist {
 
   pack: Jetpack | null = null; private strapping: Promise<void> | null = null; private on = false; private open = 0; private shown = 1;
   private legs = ([1, -1] as const).map((side) => ({ side, thigh: swing(), shin: swing(), out: swing() })); private arms = [swing(), swing()]; private lift = swing(); private spine = swing(); private lean = swing();
-  /** Fetches the jetpack. */
-  strap(): Promise<void> {
+  /** Fetches the jetpack. ready: gets the graphics card to prepare a part. Only after that it is there, so that no picture has to wait for it. */
+  strap(ready: (o: THREE.Object3D) => Promise<void>): Promise<void> {
     return (this.strapping ??= import('./jetpack').then(async (m) => {
       const p = await m.jetpack(rest);
-      p.group.matrixAutoUpdate = false; p.group.visible = false; this.group.add(p.group); this.pack = p;
+      p.group.matrixAutoUpdate = false; p.group.visible = false; this.group.add(p.group); await ready(p.group); await ready(p.dust); this.pack = p;
     }).catch((e) => { this.strapping = null; throw e; }));
   }
   /** Off the bicycle and into the straps, or back. The pack unfolds from the rucksack, and the bicycle fades away. at once: for a rider who appears somewhere else. */
