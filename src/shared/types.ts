@@ -101,5 +101,7 @@ export type Ask =
 export type Answer = { id: number; ok?: unknown; error?: string; /** Not an answer: something that comes by itself. */ late?: Late };
 /** Bit of TileData.missing: this square has surveyed trees, and they did not come in time. */
 export const LATE = 8192;
+/** The same for the page of the book of fronts: its real walls and signs. 32768 belongs to the streets. */
+export const BOOK = 65536;
 /** The trees of a square that was built without them. grown: as in TileData, posts and yard are only what is new. None if there are no trees to be had. */
 export interface Late { key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }

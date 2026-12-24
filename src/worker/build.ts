@@ -5,7 +5,8 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { sizeOf, standing } from '../shared/street';
-import { BUSY, forFeet, LATE, RISE, WET, type Hang, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { BOOK, BUSY, forFeet, LATE, RISE, WET, type Hang, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
@@ -60,6 +61,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   // Where every tree has been surveyed none is made up, not even while the list of them is still on its way.
   const listing = lod < 2 ? soon(LATE, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(LATE, site.survey.get('trees', tx, ty)) : null;
+  const pages = site.survey.near ? site.survey.get('book', tx, ty) : null, book = pages && (lod < 2 ? soon(BOOK, pages) : pages.catch(() => null));
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
   const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }) : null;
@@ -76,7 +78,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
-    buildHouses(readHouses(fromStreets(layers.building, size), size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
+    // Distant towers use whatever was ready when the map arrived.
+    const raw = fromStreets(layers.building, size), entries = book && await Promise.race([book, null]);
+    if (entries) readBook(raw, entries, tx, ty, size);
+    buildHouses(readHouses(raw, size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
     return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
@@ -133,7 +138,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // Houses go on the mask before the streets, so that streets can keep clear of them.
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
   if (near) each(layers, 'poi', (q, geo, s) => { for (const r of geo) for (const p of r) sights.push({ x: (p.x * size) / s, z: (p.y * size) / s, cls: String(q.class), sub: String(q.subclass) }); });
-  const more = await facts, houses = readHouses(more ? fromOverture(more, size) : fromStreets(layers.building, size), size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
+  const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size), entries = book && await book;
+  if (entries) readBook(raw, entries, tx, ty, size);
+  const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
@@ -350,6 +357,7 @@ export function fetchFor(site: Site, tx: number, ty: number, wide: boolean) {
   still(site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES));
   still(site.facts.get(14, tx, ty));
   still(site.survey.get('trees', tx, ty));
+  if (site.survey.near) still(site.survey.get('book', tx, ty));
   if (site.aerial.on) still(site.aerial.warm(tx, ty)); else still(woodsOf(site.land, tx, ty, tileSize(site.origin)));
 }
 /** The same for all squares around one, without building anything: to find the middle of a town before its houses stand. */
@@ -441,7 +449,7 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
 export function tradesIn(houses: House[], pois: { x: number; z: number; shop: boolean }[], locals: { x: number; z: number; shop: boolean; kind: string }[], paved: ((x: number, z: number) => boolean) | null, mask: Mask, region: Region): House[] {
   const out: House[] = [], shops = pois.filter((p) => p.shop), others = locals.filter((l) => !l.shop && !l.kind);
   for (const b of houses) {
-    if (b.style !== HOME || b.grand || b.cover || b.min > 0 || b.use === 'house' || b.use === 'small' || b.area < 70) continue;
+    if (b.style !== HOME || b.book || b.grand || b.cover || b.min > 0 || b.use === 'house' || b.use === 'small' || b.area < 70) continue;
     const r = b.rings[0], x = (r[0] + r[(r.length >> 2) * 2]) / 2, z = (r[1] + r[(r.length >> 2) * 2 + 1]) / 2, full = b.shop || others.some((l) => Math.abs(l.x - x) < 60 && Math.abs(l.z - z) < 60 && inRing(r, l.x, l.z));
     if (!full && !paved) continue;
     let busy = 0; for (const p of shops) if (Math.hypot(p.x - x, p.z - z) < 75) busy++;
