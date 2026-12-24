@@ -2,18 +2,18 @@ import type { Photo } from './aerial';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
-import { ARCS, ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD } from './geom';
+import { ARCS, ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
 import { layPavements, planStreets, without } from './kerbs';
 import { lengths, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks. */ stone: boolean }
+export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false };
+  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false };
 }
 
 /** The point at s metres along, off metres to the right of it. */
@@ -109,7 +109,10 @@ function chains(lines: Line[]): Line[][] {
 const SLAB = 1.6;
 
 /** Which streets of a town are not of asphalt. Old quarters are known by their narrow streets: see setts in region.ts. */
-export function settle(lines: Line[], region: Region, seed: number) {
+export function settle(lines: Line[], region: Region, seed: number, bricked: (x: number, z: number, rank: number) => boolean) {
+  // America pours some of its streets of concrete, and gutters along many of the others.
+  if (region.yellow && !region.dry) for (const l of lines) { const m = spot(l, l.len / 2), h = hash(seed, Math.floor(m.x / 260), Math.floor(m.z / 260)); l.slabs = l.rank < 6 && !l.dirt && h < region.slabs; l.pan = h * 7 % 1 < 0.45; }
+  if (region.bricked) for (const l of lines) if (l.rank < 6 && !l.dirt && !l.steps) { const m = spot(l, l.len / 2); if (bricked(m.x, m.z, l.rank)) { l.stone = true; l.slabs = false; } }
   if (!region.setts) return;
   const [narrow, wide, share] = region.setts;
   // Neighbouring streets are mostly alike.
@@ -257,7 +260,10 @@ function ribbon(l: Line, half: number, put: Put, rgb: number, kind: number) {
   }
 }
 
-export const TAR = 0x5a5957, SLAB_GREY = 0x9f9b91, PAVE = 0xa9a69f, KERB = 0xc4c1b8, WHITE = 0xe9e8e2, YELLOW = 0xe0ab2e;
+export const BRICK = 0x7f5243, TAR = 0x5a5957, SLAB_GREY = 0x9f9b91, PAVE = 0xa9a69f, KERB = 0xc4c1b8, WHITE = 0xe9e8e2, YELLOW = 0xe0ab2e;
+
+/** What a street hands to the shader instead of a colour. */
+const wide = (l: Line) => Math.min(255, Math.round(l.half * 8)) << 8;
 
 export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf; /** The colour of lawns. */ lawn: number }
 
@@ -267,21 +273,21 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
   const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015), grass = into(s.walk, RISE.walk + 0.008);
   let nth = 0;
-  const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? 0;
+  const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK;
   if (plan) {
-    layPavements(plan, g, s.walk, s.curb, PAVE, KERB);
+    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road);
     for (const p of plan.roads.list) {
       // Asphalt goes on over a crossing, setts end there.
       let parts = [p.poly];
       if (p.of.stone) for (const [r] of plan.roads.at(p.poly)) if (!r.of.stone && !r.of.dirt) parts = parts.flatMap((q) => without(q, r.poly));
-      for (const q of parts) g.drape(s.road, q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : TAR, p.of.dirt ? DIRT : p.of.stone ? SETTS : ASPHALT, RISE.road + p.own, p.f);
+      for (const q of parts) g.drape(s.road, q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? SETTS : p.of.slabs ? PANELS : STREET, RISE.road + p.own, p.f);
     }
   }
   for (const l of lines) {
     own = (nth++ % 5) * 0.0025;
     if (l.rank === RAIL) {
       if (!near) continue;
-      if (!l.tram) ribbon(l, 1.9, walk, 0x6d675f, 5);
+      if (!l.tram) ribbon(l, 1.9, walk, 0x6d675f, PEBBLES);
       for (const o of [-0.72, 0.72]) if (l.tram) strip(l, 0, l.len, o, 0.17, mark, 0x55565a, TRACK); else strip(l, 0, l.len, o, 0.1, curb, 0x8c8c8e, PLAIN);
       continue;
     }
@@ -300,7 +306,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     }
     if (!near && l.rank < 3) continue;
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
-    if (!near || l.rank < 2) ribbon(l, l.half, road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : TAR, l.dirt ? DIRT : l.stone ? SETTS : ASPHALT);
+    if (!near || l.rank < 2) ribbon(l, l.half, road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? SETTS : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
     if (taken && l.rank > 1) paint(l, mark, region, taken);
     if (taken && l.verge) lawns(l, grass, s.lawn, taken);
   }

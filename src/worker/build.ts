@@ -2,7 +2,7 @@ import { localOf, type Local, WARES, waresOf } from '../shared/locals';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
-import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin, tint } from '../shared/geo';
+import { hash, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
 import { BUSY, forFeet, RISE, WET, type Hang, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
@@ -11,12 +11,14 @@ import { type Door, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
-import { ARCS, BLOCK, GRASS, HOUSE, LAND, LAWN, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, WATER, WOOD, Ground, Mask, Surf } from './geom';
+import { shoreline } from './shore';
+import { bushes, patches, type Strew } from './yards';
+import { ARCS, BLOCK, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
-import { courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, type Line, roadways, WHITE } from './streets';
+import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, type Line, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import { gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -32,6 +34,7 @@ export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: E
 export const CELLS = 128;
 
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
+const MEADOWS = new Set(['meadow', 'grassland', 'heath', 'scrub', 'tundra', 'fell']);
 const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_station', 'garages', 'dam', 'quarry']);
 
 /** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it, 2 is only the towers, seen from far away. */
@@ -62,7 +65,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
     buildHouses(readHouses(fromStreets(layers.building, size), size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -75,7 +78,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   cutShore(ground, mask);
 
   // What covers the ground.
-  const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
+  const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), meadow = tint(0x86894f, 0xa89a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
   const use = new Surf(), green = new Surf(), wet = waterOf(ground, region.sea);
   const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number, ashore = true) => {
     const flat = rings.flat(), holes: number[] = [];
@@ -94,15 +97,19 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (!paved && !(c in GREEN)) return;
     for (const rings of polygons(geo, size / s)) {
       if (paved) soil.fill(rings, HARD);
-      else { sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * 0.6), kind: c === 'playground' ? SAND : GRASS, park: false }); if (c === 'pitch' || c === 'track' || c === 'stadium') { fields.push(rings); soil.fill(rings, OTHER); } else mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
+      else { sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * 0.6), kind: c === 'pitch' || c === 'stadium' ? FIELD : c === 'track' ? PLAIN : c !== 'playground' ? GRASS : region.yellow ? MULCH : SAND, park: false }); if (c === 'pitch' || c === 'track' || c === 'stadium') { fields.push(rings); soil.fill(rings, OTHER); } else mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
     }
   });
   const [seen, fallow] = await coverMap ?? [];
   for (const rings of fallow ?? []) soil.fill(rings, WILD);
   for (const rings of seen ?? []) mask.fill(rings, WOOD);
+  const sands: number[][] = [], shared: number[][][] = [], wild: { rings: number[][]; every: number }[] = [];
   each(layers, 'landcover', (q, geo, s) => {
     const c = String(q.class);
-    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];
+    if (c === 'sand') for (const rings of polygons(geo, size / s)) sands.push(rings[0]);
+    const sub = String(q.subclass), tall = MEADOWS.has(sub), beds = sub === 'flowerbed' || sub === 'shrubbery';
+    if (near && (beds || sub === 'scrub' || sub === 'heath' || sub === 'allotments')) for (const rings of polygons(geo, size / s)) if (sub === 'allotments') shared.push(rings); else wild.push({ rings, every: beds ? 1.6 : sub === 'scrub' ? 9 : 40 });
+    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? (region.pebbles ? [0xb3a68c, STRAND, 0] : [0xd9c69a, SAND, 0]) : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
     for (const rings of polygons(geo, size / s)) { if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4'); }
   });
   // No trees where people play, even if the lawn or the park around goes on under the field.
@@ -129,7 +136,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const lines: Line[] = tile ? waysOf(tile, tx, ty, false).map((w) => lineOf(w, k)) : [];
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
-  if (near) settle(lines, region, seed);
+  const bricks = (region.bricked ?? []).map(([a, b, r, rank]) => { const [x, z] = toLocal(origin, a, b); return [x - x0, z - z0, r, rank]; }), bricked = (x: number, z: number, rank = 0) => bricks.some(([a, b, r, most]) => rank <= most && Math.hypot(a - x, b - z) < r);
+  if (near) settle(lines, region, seed, bricked);
   // A square in a park lies on its lawn, and the flower beds of a square lie on the square. What a photo shows of a park is better than one large lawn.
   const squares = sheets.filter((s) => s.kind === SLABS).map((s) => ({ ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })), old = aged(lines, size), cellOf = (v: number) => Math.min(C - 1, Math.max(0, Math.floor((v / size) * C)));
   // The odd short lane between streets of stone is one too.
@@ -138,6 +146,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (park && photo) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
     if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02);
+    else if (bricks.length && bricked(r[0], r[1])) spread(green, rings, BRICK, ARCS, 0.026);
     else if (region.setts && old[cellOf(r[1]) * C + cellOf(r[0])]) spread(green, rings, region.setts[3], ARCS, 0.026);
     else spread(green, rings, rgb, kind, 0.026);
   }
@@ -237,6 +246,14 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   for (const a of aprons) g.drape(walk, a, 0xa39f96, PLAIN, RISE.walk + 0.026);
 
+  const lying: number[] = [];
+  if (near) {
+    const strew: Strew = (x, z, turn, big, kind, own, sink = 0) => { if (x >= 0 && z >= 0 && x < size && z < size) plots.push(x + x0, g.height(x, z) - 0.02 - sink, z + z0, turn, 0, big, kind, own); };
+    for (const p of shared) patches(p, g, mask, seed, (x, z) => inRing(p[0], x, z), use, trim, strew);
+    for (const w of wild) bushes(w.rings, g, mask, seed, (x, z) => inRing(w.rings[0], x, z) && !w.rings.slice(1).some((o) => inRing(o, x, z)), w.every, strew);
+    shoreline(ground, water, mask, region, seed, x0, z0, lying, (x, z) => sands.some((q) => inRing(q, x, z)), (x, z) => (mask.at(x, z) & (LAWN | ROAD | BLOCK | YARD)) !== 0 || (soil.at(x, z) & HARD) !== 0);
+  }
+
   solid.push(...spans.solid);
   const firm = solid.length;
   for (const v of fences) solid.push(v);
@@ -274,7 +291,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(), use: use.mesh(), green: green.mesh(), woods: blanket?.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
-    trees: f32(props.trees), yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
+    trees: f32(props.trees), yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }

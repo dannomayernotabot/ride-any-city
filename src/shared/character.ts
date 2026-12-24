@@ -3,7 +3,7 @@ import type { Region } from './region';
 // What makes a city look like itself and no map says: the brick of Bogotá, the limestone of Jerusalem, the stucco of Phoenix.
 // Written from general knowledge. The lists for whole countries in region.ts apply wherever nothing is said here.
 
-type Look = Partial<Pick<Region, 'walls' | 'bricks' | 'roofs' | 'brick' | 'glass' | 'modern' | 'piers' | 'rows' | 'homes' | 'hip' | 'attic' | 'crest' | 'steps' | 'porch' | 'balconies' | 'gable' | 'fall' | 'palm' | 'conifer' | 'shutters' | 'pale' | 'stone' | 'stately' | 'stones' | 'tall' | 'bare' | 'cornices' | 'tiled' | 'bays' | 'garages' | 'bold' | 'setts'>>;
+type Look = Partial<Pick<Region, 'walls' | 'bricks' | 'roofs' | 'brick' | 'glass' | 'modern' | 'piers' | 'rows' | 'homes' | 'hip' | 'attic' | 'crest' | 'steps' | 'porch' | 'balconies' | 'gable' | 'fall' | 'palm' | 'conifer' | 'shutters' | 'pale' | 'stone' | 'stately' | 'stones' | 'tall' | 'bare' | 'cornices' | 'tiled' | 'bays' | 'garages' | 'bold' | 'setts' | 'slabs' | 'pebbles' | 'bricked'>>;
 
 // Shares of the small houses with boards, with shingles, with brick; the rest is plastered.
 const WOOD: Look['homes'] = [0.72, 0.16, 0.08], BRICKY: Look['homes'] = [0.3, 0.05, 0.6], STUCCO: Look['homes'] = [0.08, 0, 0.06], PLASTER: Look['homes'] = [0, 0, 0.03];
@@ -31,7 +31,7 @@ const AT: [number, number, number, Look][] = [
   [43.66, -79.39, 0.4, { brick: 0.72, bricks: [...RED, 0xc2a478], glass: 0.72, piers: 0.25, modern: 0.35, homes: [0.05, 0, 0.88], rows: 0.6, porch: 0.7, tall: 0.15, bays: 0.3 }], // Toronto
   [45.51, -73.58, 0.35, { brick: 0.78, bricks: [...RED, ...BROWN], walls: [0x9a968d, 0x8a867d, 0xb0aa9e], glass: 0.45, homes: [0.05, 0, 0.85], rows: 0.9, balconies: 0.6, gable: 0.4, stone: 0.7 }], // Montreal
   [49.27, -123.1, 0.3, { brick: 0.25, glass: 0.86, modern: 0.6, homes: [0.5, 0.2, 0.04], porch: 0.5, balconies: 0.35, conifer: 0.4 }], // Vancouver
-  [47.61, -122.33, 0.4, { brick: 0.36, bricks: [...RED, ...BROWN], glass: 0.62, piers: 0.3, modern: 0.62, homes: WOOD, hip: 0.2, porch: 0.7, rows: 0.02 }], // Seattle
+  [47.61, -122.33, 0.4, { brick: 0.36, bricks: [...RED, ...BROWN], glass: 0.62, piers: 0.3, modern: 0.62, homes: WOOD, hip: 0.2, porch: 0.7, rows: 0.02, slabs: 0.42, pebbles: true, bricked: [[47.6094, -122.3419, 150, 3], [47.6005, -122.3331, 100, 3], [47.6015, -122.3335, 320, 2]] }], // Seattle: Pike Place, Occidental Mall and the alleys of Pioneer Square
   [45.52, -122.66, 0.35, { brick: 0.45, bricks: RED, glass: 0.45, piers: 0.35, modern: 0.5, homes: WOOD, porch: 0.8, rows: 0.02 }], // Portland
   [37.77, -122.38, 0.24, { walls: PASTEL, brick: 0.08, glass: 0.46, piers: 0.5, modern: 0.25, homes: [0.5, 0.08, 0.02], rows: 0.85, porch: 0.05, gable: 0.15, palm: 0.12, fall: 0.12, bays: 0.85, garages: 0.75, bare: 0.08, stone: 0.05 }], // San Francisco and Oakland
   [34.05, -118.3, 0.7, { walls: [...WHITE, ...SAND, 0xd8b79a], roofs: [...TILE, 0x6a625a, 0x7a7168], brick: 0.12, glass: 0.55, piers: 0.35, modern: 0.4, homes: STUCCO, hip: 0.45, gable: 0.6, porch: 0.2, palm: 0.5, fall: 0.05, bare: 0.5, cornices: 0.45 }], // Los Angeles

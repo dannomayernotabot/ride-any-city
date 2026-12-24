@@ -1,6 +1,6 @@
 import type { Region } from '../shared/region';
 import { hash, mix } from '../shared/geo';
-import { GRASS, HOUSE, Mask, PLAIN, ROAD, Surf, WATER, WOOD, type Ground } from './geom';
+import { FOREST, GRASS, HOUSE, Mask, ROAD, Surf, WATER, WOOD, type Ground } from './geom';
 import type { Overture } from './overture';
 import { polygons } from './rings';
 import { trim } from './buildings';
@@ -37,7 +37,7 @@ export function woodFloor(g: Ground, mask: Mask): Surf | null {
   if (!some.some(Boolean)) return null;
   const full = new Float32Array(W * W).fill(-1), at = new Int32Array(w * w).fill(-1);
   const cover = (i: number, j: number) => { const o = j * W + i; if (full[o] < 0) { let c = 0; for (let q = 0; q < 9; q++) if (mask.at(Math.min(g.size - 0.1, Math.max(0, (i + ((q % 3) - 1) * 0.4) * e)), Math.min(g.size - 0.1, Math.max(0, (j + (Math.floor(q / 3) - 1) * 0.4) * e))) & WOOD) c++; full[o] = c / 9; } return full[o]; };
-  const vert = (x: number, z: number) => { const [a, b, c] = g.normal(x, z); return s.vert(x, g.height(x, z) + LIFT, z, a, b, c, x, z, RGB, PLAIN); }, corner = (i: number, j: number) => { const o = j * w + i; return at[o] < 0 ? (at[o] = vert(i * g.cell, j * g.cell)) : at[o]; };
+  const vert = (x: number, z: number) => { const [a, b, c] = g.normal(x, z); return s.vert(x, g.height(x, z) + LIFT, z, a, b, c, x, z, RGB, FOREST); }, corner = (i: number, j: number) => { const o = j * w + i; return at[o] < 0 ? (at[o] = vert(i * g.cell, j * g.cell)) : at[o]; };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const what = some[j * n + i], shore = g.dry.has(j * n + i);
     if (!what) continue;
@@ -51,7 +51,7 @@ export function woodFloor(g: Ground, mask: Mask): Surf | null {
         if (a > 0 !== b > 0) { const k = a / (a - b); poly.push((ax + (bx - ax) * k) * e, (az + (bz - az) * k) * e); }
       }
       if (poly.length < 6) continue;
-      if (shore) { g.drape(s, poly, RGB, PLAIN, LIFT, undefined, true); continue; }
+      if (shore) { g.drape(s, poly, RGB, FOREST, LIFT, undefined, true); continue; }
       const p: number[] = [];
       for (let q = 0; q < poly.length; q += 2) p.push(vert(poly[q], poly[q + 1]));
       for (let q = 2; q < p.length; q++) s.tri(p[0], p[q - 1], p[q]);

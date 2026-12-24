@@ -36,6 +36,8 @@ export interface Region {
   /** Share of narrow town houses with a bay window, and of those with a garage under it, as in San Francisco. */ bays: number; garages: number;
   /** Share of brick row houses with steps up to the door; of small houses with a chimney of brick. */ stoops: number; chimneys: number;
   /** How strong the colours of walls may be: a saturation. */ bold: number;
+  /** Where streets and squares are of brick although the rest of the town is not: lat, lon, metres around it, and the largest rank of street that still is. */ bricked?: [number, number, number, number][];
+  /** Share of the streets that are of concrete slabs. */ slabs: number; /** Beaches of stones rather than sand. */ pebbles: boolean;
 }
 
 const list = (s: string) => s.split(' ');
@@ -103,7 +105,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     porch: american ? 0.65 : cc === 'au' || cc === 'nz' ? 0.5 : 0,
     balconies: cc === 'fr' ? 0.85 : look === LOOK.med ? 0.6 : look === LOOK.warm ? 0.4 : look === LOOK.asia ? 0.3 : look === LOOK.north ? 0.12 : 0,
     tanks: york, rows: york ? 0.82 : east ? 0.5 : look === LOOK.north ? 0.25 : 0.04,
-    setts: SETTS[cc],
+    setts: SETTS[cc], slabs: american ? 0.06 : 0, pebbles: false,
     snowline: a < 25 ? 5000 : a < 48 ? 5000 - (a - 25) * 144 : Math.max(400, 1690 - (a - 48) * 80),
     shutters: american ? [0.02, east ? 0.25 : 0.05] : SHUTTERS[cc] ?? [0, 0.02], pale: look === LOOK.paris ? 0.85 : 0.15,
     stone: look === LOOK.paris ? 0.8 : look === LOOK.na ? 0.35 : look === LOOK.asia ? 0 : 0.12, stately: cc === 'gb' || cc === 'ie' ? 0.6 : american || look === LOOK.north ? 0.35 : 0,
