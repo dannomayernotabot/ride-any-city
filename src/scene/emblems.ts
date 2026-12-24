@@ -53,6 +53,34 @@ function dial(g: Pen, w: number, h: number) {
   g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill(); g.restore();
 }
 
+// Each outline is cut from sheet metal. The second line bends a tube over it.
+const drawings: [RegExp, string, string][] = [
+  [/fish|salmon|trout|tuna|whale|shark/, 'M4 50Q26 9 55 23L66 8 73 24 66 30 80 41 96 20 91 50 96 80 80 59Q70 71 55 73L44 87 39 74Q18 73 4 50Z', 'M29 31Q41 51 29 67M35 50Q60 31 76 48M44 51L56 59 50 48M15 47h2M7 54l10 2'],
+  [/cup|coffee|tea|mug/, 'M12 39H75V45C103 34 104 72 72 70Q65 82 57 83H87Q82 94 44 94T4 83H28Q14 74 12 39ZM76 53L74 63Q94 56 76 53Z', 'M25 45Q27 61 34 67M31 31C19 21 39 16 29 8M48 30C36 19 57 17 46 5M63 31Q55 26 65 16M28 83H61'],
+  [/guitar|music/, 'M58 36L81 12 82 5 94 4 96 15 88 20 65 43C73 62 58 58 54 78C48 98 23 98 11 82C-3 65 10 49 26 48C38 47 34 26 58 36Z', 'M39 49a8 8 0 1 0 .1 0M22 66l12 12M30 69L87 12M64 35l5 5M71 28l5 5M51 44l7 6'],
+  [/elephant/, 'M6 58Q6 19 32 17Q49 14 58 21Q83 8 86 39L90 62Q94 63 94 51H97Q101 92 80 76L72 55 71 89H58L55 64H38L34 88H19L17 42 10 69Z', 'M50 32Q64 14 70 29Q78 51 56 60Q48 51 50 32ZM78 39v1M73 51Q84 62 89 45M27 72v14'],
+  [/crab|lobster/, 'M17 54Q22 35 43 35V28H48V35H56V28H61V35Q82 39 83 54L91 43Q70 43 73 11L82 23 91 10Q104 31 96 45L84 64Q49 93 16 64L4 45Q-4 32 9 10L18 23 27 11Q30 43 9 43Z', 'M23 56L11 59 4 70M28 65L17 72 13 86M39 72L32 80 30 91M77 56L89 59 96 70M72 65L83 72 87 86M61 72L68 80 70 91M39 54Q50 62 61 54'],
+  [/boot|shoe/, 'M13 6Q30 19 57 5L50 57Q58 69 82 71Q96 72 96 85Q93 92 57 92L31 81 28 92H8L9 68Q25 54 13 6Z', 'M17 20L32 39 54 18M34 54V32M14 65L30 61 49 68M10 75Q30 68 50 81Q70 89 94 80'],
+  [/bike|bicycle|cycle/, 'M25 41a21 28 0 1 0 .1 0M25 48a16 21 0 1 0 .1 0M76 41a21 28 0 1 0 .1 0M76 48a16 21 0 1 0 .1 0', 'M25 69L39 34H65L50 69H25M50 69L34 18H28 43M76 69L61 12H73L77 19'],
+  [/arrow|pointer/, 'M4 34H56V8L96 50 56 92V66H4Z', 'M10 50H78M62 31L82 50 62 69'],
+  [/pig|hog|pork/, 'M10 54Q6 16 47 24L70 11 73 27 86 44H96V66H83L77 75 75 90H65L60 78H34L31 90H20L18 74Z', 'M74 45v1M89 51v7M14 48Q0 37 7 28Q15 20 16 32L9 32M25 48Q28 34 47 35M52 26L60 43 68 23'],
+  [/dragon|serpent/, 'M6 76Q51 103 62 73C71 49 22 77 25 40L14 44 22 30 8 25 28 19 18 6 43 12 54 4 57 19 80 22 91 16 96 33 78 43 75 36 53 32C46 48 97 34 91 70Q80 115 6 76Z', 'M39 17L48 22 37 24ZM67 26l8 3M34 35Q34 52 59 53T79 75M43 60L33 71 23 66M72 87L88 89 95 82M58 32Q60 46 82 48'],
+  [/star/, 'M50 4L63 35 96 37 70 59 78 93 50 74 22 93 30 59 4 37 37 35Z', 'M50 22L59 43 79 44 62 56 67 76 50 64 33 76 38 56 21 44 41 43Z'],
+];
+function figure(g: Pen, e: Emblem) {
+  const name = (e.thing || e.text).toLowerCase(), [, outline, detail] = drawings.find(([re]) => re.test(name)) ?? drawings[drawings.length - 1];
+  const label = e.text.trim(), height = label ? e.h * 0.75 : e.h;
+  g.save(); g.scale(e.w / 100, height / 100); g.lineCap = g.lineJoin = 'round';
+  const shape = new Path2D(outline), lines = new Path2D(detail);
+  g.fillStyle = g.strokeStyle = 'black'; g.lineWidth = 5.5;
+  g.fill(shape, 'evenodd'); g.stroke(shape); g.stroke(lines);
+  g.strokeStyle = 'white'; g.lineWidth = 2.5; g.stroke(shape); g.stroke(lines); g.restore();
+  if (label) {
+    g.translate(0, height); g.fillStyle = 'black'; g.fillRect(0, 0, e.w, e.h - height);
+    write(g, e, e.w, e.h - height);
+  }
+}
+
 class Picture {
   readonly most = small() ? 48 : 128;
   readonly map = new THREE.DataArrayTexture(new Uint8Array(BYTES * this.most), W, H, this.most);
@@ -67,8 +95,14 @@ class Picture {
     g.resetTransform(); g.clearRect(0, 0, W, H);
     if (tall(e)) { g.translate(0, H); g.rotate(-Math.PI / 2); g.scale(H / w, W / h); }
     else g.scale(W / w, H / height);
-    if (!raised(e) && shape !== 'window' && shape !== 'painted') { g.fillStyle = 'black'; g.fillRect(0, 0, w, height); }
-    if (clock(e)) dial(g, w, height);
+    if (!raised(e) && shape !== 'figure' && shape !== 'window' && shape !== 'painted') { g.fillStyle = 'black'; g.fillRect(0, 0, w, height); }
+    if (clock(e)) {
+      if (shape === 'figure') {
+        g.beginPath(); g.ellipse(w / 2, h / 2, w * 0.48, h * 0.48, 0, 0, Math.PI * 2); g.fillStyle = 'black'; g.fill();
+        g.strokeStyle = 'white'; g.lineWidth = 0.02 * h; g.stroke();
+      }
+      dial(g, w, height);
+    } else if (shape === 'figure') figure(g, e);
     else if (shape === 'round') { g.translate(w * 0.07, h * 0.18); write(g, e, w * 0.86, h * 0.64); }
     else {
       write(g, e, w, height);
@@ -268,7 +302,7 @@ function make(e: Emblem, layer: number, mask: Uint8Array, ground: number) {
     }
   }
   if (shape === 'painted' || shape === 'window') face(w, h, 0, mid, shape === 'window' ? 0.044 : 0.014);
-  if (raised(e)) {
+  if (raised(e) || shape === 'figure') {
     const roof = shape === 'roof', d = Math.min(roof ? 0.32 : 0.14, h * 0.14), z = roof ? 0 : 0.045;
     if (roof) {
       const n = Math.max(2, Math.ceil(w / 2.6));
