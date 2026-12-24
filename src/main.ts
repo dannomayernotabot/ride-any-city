@@ -4,7 +4,7 @@ import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
-import { bodiesOf, Landmarks, landmarksNear, railsOf } from './landmarks';
+import { bodiesOf, Landmarks, landmarksNear, railsOf, stadiumsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
@@ -194,7 +194,7 @@ async function load(place: Place) {
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages, summer);
     sky.place(place.lat, lightFor(lightNo, world));
-    world.start(railsOf(marks));
+    world.start(railsOf(marks), stadiumsOf(marks));
     await new Promise((ok) => setTimeout(ok, 0));
     if (turn !== turnOfCity) { world.close(); return; }
     near.add(world.group);

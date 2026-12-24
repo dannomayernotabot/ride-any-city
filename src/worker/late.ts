@@ -3,6 +3,7 @@ import type { Late, Mesh } from '../shared/types';
 import type { House } from './buildings';
 import { inWood, undergrowth } from './gardens';
 import { Ground, type Mask, Surf, WOOD } from './geom';
+import { reserved } from './grounds';
 import { plantTrue, shade, treesOf } from './grove';
 import { again } from './pull';
 import { reliefOf } from './relief';
@@ -34,7 +35,7 @@ export function later(survey: Survey, { tx, ty, lod, x0, z0, size, seed, region,
     if (lod) meshes.woods = canopy(g, mask, region, tx, ty).mesh();
     else {
       meshes.woods = woodFloor(g, mask)?.mesh();
-      plantTrue(known, g, mask, { trees, posts }, forms, x0, z0, walk, onRoad);
+      plantTrue(known, g, mask, { trees, posts }, forms, x0, z0, walk, onRoad, reserved(fields));
       undergrowth(trees, 0, g, mask, region, x0, z0, seed, inWood(mask), paved, yard, planted);
       if (over) clearBelow(over, { trees, forms, lamps: [], signals: [], posts }, x0, z0);
       meshes.walk = walk.mesh();

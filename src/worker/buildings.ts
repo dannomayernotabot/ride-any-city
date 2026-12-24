@@ -598,7 +598,7 @@ function lid(rings: number[][], y: number, rgb: number, roof: Surf) {
 type Pitch = Plan;
 /** The tightest box around a small house, if it fills it well enough for a simple roof. */
 const gable = (b: House, most = 9, least = 0.74): Pitch | null => { const p = tight(b.rings[0], b.area); return p && p.fill > least && p.w < most ? p : null; };
-function tight(r: number[], area: number): Pitch | null {
+export function tight(r: number[], area: number): Pitch | null {
   let best: Pitch | null = null, small = Infinity;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
     const len = Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);

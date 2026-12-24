@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Bowl, lamps } from './stadium';
 import type { Landmark } from './index';
 import { bar, box, dye, Facade, flood, group, join, lathe, lights, made, ngon, type P2, type P3, type Parts, plate, prism, rect, rod, shine } from './kit';
 import { hash } from '../shared/geo';
@@ -244,74 +245,48 @@ function closeLeaves(o: THREE.Object3D, night: number) {
 }
 
 const oval = (a: number, b: number, n = 120): P2[] => ngon(1, n).map(([x, z]) => [x * a, z * b]);
-// Follow the projecting feet of the concrete frames so the bays between remain open.
-const stadium = Array.from({ length: 60 }, (_, i) => {
-  const a = i * tau / 60, s = Math.sin(a), c = Math.cos(a);
-  return [[-1.45, 146], [-1.45, 154], [1.45, 154], [1.45, 146]].map(([x, r]): P2 => [s * r + c * x, -c * (r - 18) + s * x]);
-}).flat();
+// A fold of fabric and a concrete frame at every bay of the oval.
 function maracana() {
-  const concrete: Parts = [], steel: Parts = [], lamps: Parts = [], seats = new Panels(), bowl = new Panels(), roof = new Panels();
-  const pale = 0xd8d5c8, blue = 0x82b6c6, dark = 0x344454;
-  // The pitch runs along x. Draw each course as one continuous oval.
-  const at = (i: number, a: number, y: number, b = a - 18): P3 => [Math.sin(i * tau / 120) * a, y, -Math.cos(i * tau / 120) * b];
-  const band = (g: Panels, c: number, a: number, y: number, b: number, h: number) => {
-    for (let i = 0; i < 120; i++) g.face(c, at(i, a, y), at(i + 1, a, y), at(i + 1, b, h), at(i, b, h));
-  };
-  for (const [a, y, b, h, c] of [[146, -2, 146, 10, 0xabb9b8], [146, 10, 150, 10, pale], [150, 10, 150, 11.4, blue], [150, 11.4, 144, 11.4, pale],
-    [144, 11.4, 144, 21, dark], [144, 21, 152, 21, pale], [152, 21, 152, 22.7, blue], [152, 22.7, 143, 22.7, pale], [143, 22.7, 143, 30, dark],
-    [143, 30, 158, 30, pale], [158, 30, 158, 32, white], [158, 32, 131, 32, pale], [131, 32, 129, 28, 0x55575b], [129, 28, 76, 1, blue], [76, 1, 76, -1, pale]]) band(bowl, c, a, y, b, h);
-  // Sixty concrete frames carry the compression ring. Alternating high and low seams tension the fabric.
-  for (let i = 0; i < 120; i++) {
-    const a = -i * tau / 120;
-    if (!(i % 2)) {
-      const base = at(i, 150, -2), top = at(i, 156, 30);
-      concrete.push(prism(rect(2.7, 8), -2, 30, pale, rect(2.7, 6, 0, -6)).rotateY(a).translate(base[0], 0, base[2]));
-      steel.push(beam(at(i, 149, 32), at(i, 149, 39), 0.57, white), beam(at(i, 146, 32), at(i, 153, 39), 0.35, white),
-        beam(at(i, 152, 32), at(i, 146, 39), 0.35, white), beam(top, at(i, 149, 39), 0.32, white));
+  const bowl = new Bowl('Maracanã', '#98d2f0', '#ffce42'), pale = 0xd6d8cd, blue = 0x84aec8;
+  bowl.soccer();
+  const at = (i: number, r: number, y: number, b = r - 18): P3 => [Math.sin(i * tau / 60) * r, y, -Math.cos(i * tau / 60) * b];
+  for (let i = 0; i < 60; i++) {
+    const band = (a: number, y: number, b: number, h: number, c: number) => bowl.face(c, at(i, a, y), at(i + 1, a, y), at(i + 1, b, h), at(i, b, h));
+    const gate = i === 0 || i === 30;
+    for (const [a, y, b, h, c] of [[146, gate ? 6 : -8, 146, 10, pale], [146, 10, 150, 10, pale], [150, 10, 150, 11.4, blue], [150, 11.4, 144, 11.4, pale],
+      [144, 11.4, 144, 21, iron], [144, 21, 152, 21, pale], [152, 21, 152, 22.7, blue], [152, 22.7, 143, 22.7, pale], [143, 22.7, 143, 30, iron],
+      [143, 30, 158, 30, pale], [158, 30, 158, 32, white], [158, 32, 131, 32, pale], [131, 32, 129, 28, iron]]) band(a, y, b, h, c);
+    if (!gate) {
+      bowl.terrace(at(i, 76, 2), at(i + 1, 76, 2), at(i + 1, 102, 14), at(i, 102, 14), 0xffc24c);
+      band(76, -5, 76, .4, blue);
     }
-    const gate = (w: number, h: number, d: number, y: number, r: number, c: number) => {
-      const [x, , z] = at(i + 0.5, r, 0);
-      return block(w, h, d, 0, 0, 0, c).rotateY(a - tau / 240).translate(x, y, z);
-    };
-    concrete.push(gate(6.85, 5.8, 1.2, 2.8, 146, dark), gate(7, 0.55, 2.2, 5.9, 146, white), gate(6.8, 1.45, 1.2, 7.1, 146, [0x337292, 0x43866c, 0xe5a72b, 0x3882aa][Math.floor(i / 30)]));
-    lamps.push(gate(5.6, 0.16, 0.3, 5.6, 146.7, white));
-    const sail = (k: number) => [at(k, 149, 39), at(k, 128, 43 - k % 2 * 1.8), at(k, 92, 43.7 - k % 2 * 1.2), at(k, 72, 41.6, 49)];
-    roof.strip(i % 2 ? 0xe5e5dd : 0xf5f5f2, sail(i), sail(i + 1));
-    if (!(i % 2)) steel.push(beam(at(i, 149, 39), at(i, 72, 39, 49), 0.14, 0x939a99), beam(at(i, 72, 39, 49), at(i, 72, 41.6, 49), 0.2, white));
-    for (let k = 0; k < 26; k++) {
-      const r = 77 + 2 * k, y = 1.25 + k * 1.04, c = i % 5 === 0 ? pale : [0x49a5cb, 0x77b5c7, 0xf2cc46, 0xeab635, 0x8cbb81][Math.floor(k / 6)];
-      seats.face(c, at(i, r, y), at(i + 1, r, y), at(i + 1, r + 2, y + 1.04), at(i, r + 2, y + 1.04));
+    bowl.terrace(at(i, 102, 15), at(i + 1, 102, 15), at(i + 1, 130, 29), at(i, 130, 29));
+    bowl.beam(pale, at(i, 150, -6), at(i, 156, 30), 1.54);
+    bowl.beam(white, at(i, 149, 32), at(i, 149, 39), .55);
+    bowl.beam(white, at(i, 146, 32), at(i, 153, 39), .35);
+    bowl.beam(white, at(i, 152, 32), at(i, 146, 39), .35);
+    bowl.beam(white, at(i, 149, 39), at(i + 1, 149, 39), .65);
+    for (const k of [i, i + .5]) {
+      const sail = (j: number) => [at(j, 149, 39), at(j, 128, 43 - j % 1 * 3.6), at(j, 92, 43.7 - j % 1 * 2.4), at(j, 72, 41.6, 49)];
+      const a = sail(k), b = sail(k + .5);
+      for (let n = 0; n < 3; n++) bowl.face(k % 1 ? 0xe5e5dd : white, a[n], b[n], b[n + 1], a[n + 1]);
     }
+    bowl.beam(0x939a99, at(i, 149, 39), at(i, 72, 39, 49), .15);
+    bowl.beam(white, at(i, 72, 39, 49), at(i, 72, 41.6, 49), .2);
+    bowl.beam(iron, at(i, 72, 39, 49), at(i + 1, 72, 39, 49), .66);
+    bowl.beam(white, at(i + .1, 71, 38.6, 48), at(i + .9, 71, 38.6, 48), .33, lamps);
   }
-  for (const h of [36.9, 39]) band(roof, white, 149, h, 149, h + 0.52);
-  for (let i = 0; i < 120; i++) {
-    roof.face(ivory, at(i, 72, 39, 49), at(i + 1, 72, 39, 49), at(i + 1, 72, 41.6, 49), at(i, 72, 41.6, 49));
-    const next = (u: number, y: number) => at(i + u, 146.8, y);
-    for (let k = 1; k < 12; k++) {
-      const u = k / 12;
-      bowl.face(0xa8b8bc, next(u, 0), next(u + 0.013, 0), next(u + 0.013, 5.58), next(u, 5.58));
-    }
-    for (const y of [12.55, 23.88]) {
-      bowl.face(white, at(i, 149, y), at(i + 1, 149, y), at(i + 1, 149, y + 0.14), at(i, 149, y + 0.14));
-      steel.push(beam(at(i, 149, y - 1.3), at(i, 149, y + 0.1), 0.085, white));
-    }
-  }
-  // The floodlight banks hang inside the tension ring.
-  for (let i = 0; i < 120; i += 2) {
-    const [x, y, z] = at(i, 72, 39, 49), a = -i * tau / 120;
-    steel.push(block(4.4, 0.89, 0.81, 0, -0.29, 0, iron).rotateY(a).translate(x, y, z));
-    lamps.push(block(4.25, 0.35, 0.7, 0, -0.56, 0.18, white).rotateY(a).translate(x, y, z));
-  }
-  const turf: Parts = [prism(oval(77, 59), -1, 0.24, 0x53934c)];
-  for (let k = -5; k <= 5; k++) turf.push(block(10, 0.05, 73, 10 * k, 0.25, 0, k % 2 ? 0x599d53 : 0x68a958));
   for (const s of [-1, 1]) {
-    turf.push(block(105, 0.02, 0.22, 0, 0.29, s * 34, white), block(0.22, 0.02, 68, s * 52.5, 0.29, 0, white),
-      block(0.22, 0.02, 40.3, s * 36, 0.29, 0, white));
-    for (const d of [-1, 1]) turf.push(block(16.5, 0.02, 0.22, s * 44.25, 0.29, d * 20, white));
+    bowl.box(iron, s * 73, 34, 0, 1, 11, 28);
+    bowl.board(s * 72.4, 34, 0, 27, 10, s * tau / 4);
   }
-  turf.push(block(0.22, 0.02, 68, 0, 0.29, 0, white), dye(new THREE.RingGeometry(9, 9.2, 48).rotateX(-tau / 4).translate(0, 0.311, 0), white));
-  return group(made([bowl.geometry(), ...concrete], 'concrete'), made([seats.geometry(), roof.geometry(), ...steel], 'paint'), made(turf, 'grass'), lights(lamps, 0xffdda1));
+  return bowl.finish();
 }
+
+export const MARACANA: Landmark = { name: 'Maracanã', lat: -22.912157, lon: -43.230187, look: 300, clear: 116, build: maracana,
+  stadium: { outline: oval(158, 140, 60), floor: [64, 44] },
+  body: [1, -1].map(s => [...Array.from({ length: 30 }, (_, i): P2 => [s * 76 * Math.sin((i + .5) * tau / 60), 58 * Math.cos((i + .5) * tau / 60)]),
+    ...Array.from({ length: 30 }, (_, i): P2 => [s * 152 * Math.sin((i + .5) * tau / 60), -134 * Math.cos((i + .5) * tau / 60)])]) };
 
 function lettering(words: string, x: number, y: number, z: number, w: number, h: number, colour: string) {
   const canvas = document.createElement('canvas');
@@ -639,8 +614,7 @@ export const RIO: Landmark[] = [
     move(o, _, night) { flood(o, night, 0xffe4bc, 0.21); } },
   { name: 'Museum of Tomorrow', lat: -22.894032, lon: -43.179411, look: 200, clear: 166, body: [museumPlan],
     build: tomorrow, move(o, _, night) { closeLeaves(o, night); flood(o, night, 0xbfe7ff, 0.52); shine(o, night); } },
-  { name: 'Maracanã', lat: -22.912157, lon: -43.230187, look: 300, clear: 116, body: [stadium], build: maracana,
-    move(o, _, night) { flood(o, night, 0xc6eaff, 0.65, 85); shine(o, night); } },
+  MARACANA,
   { name: 'Copacabana Palace', lat: -22.96724, lon: -43.179027, look: 150.3, clear: 36.5,
     body: [rect(75.6, 31.8, hotelX, hotelZ - 0.4), rect(30, 45, hotelX + 53.3, hotelZ - 8)],
     build: palace, move(o, _, night) { flood(o, night, 0xffdfaa, 0.66, 37); shine(o, night); } },

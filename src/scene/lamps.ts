@@ -19,6 +19,7 @@ export function lightsOf(d: TileData): Float32Array {
     out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : 160, wall ? 15 : 27, 0, 0, 1, 0.62, 0.3);
   }
   if (g) for (let i = 0; i < g.length; i += 5) { const cool = (Math.abs(g[i] * 7.3 + g[i + 2] * 3.1) % 1) > 0.6; out.push(g[i], g[i + 1], g[i + 2], 17, 14, g[i + 3], g[i + 4], ...(cool ? [0.8, 0.92, 1] : [1, 0.74, 0.45])); }
+  if (d.floods) for (const v of d.floods) out.push(v);
   return new Float32Array(out);
 }
 

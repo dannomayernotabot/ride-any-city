@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Bowl, lamps } from './stadium';
 import type { Landmark } from './index';
 import { Facade, flood, group, lights, made, ngon, prism, rect, shine, type P2, type P3, type Parts } from './kit';
 import { hash } from '../shared/geo';
@@ -539,123 +540,51 @@ const lumen: P2[] = [[-114, -61], [-102, -85], [-78, -108], [-47, -126], [-33, -
 const ballpark: P2[] = [[-103, -84], [-64, -84], [-48, -97], [131, -97], [92, 105], [-86, 105], [-97, 101], [-104, 94], [-106, 86], [-103, 74]];
 const blue = 0x254363, concrete = 0xb1aea4, rail = 0x405156, white = 0xd8d9d3, teal = 0x264845;
 
-// Public concourses and the exposed ramps around the bowl. Trays of seats
-// get lighter toward the front edge. Leave the north end open to downtown.
-function stands(baseball: boolean) {
-  const walls = new Facade(), p = new Work(), frame = new Work(), glass = new Work(), light = new Work(), field = new Work();
-  const outline = baseball ? ballpark : lumen, skin = baseball ? teal : rail, brick = baseball ? 0x924936 : 0x935b47;
-  walls.ring(outline, -2, 9, {style: 'loft', colour: brick, bay: 5.3, floor: 6, shop: true})
-    .ring(outline, 9, 16, {style: baseball ? 'loft' : 'bands', colour: brick, bay: 5.2, floor: 6, above: true});
+// The service tunnel between two lower sections stays open right through the concourse.
+function decks(bowl: Bowl, outline: P2[], baseball = false) {
+  const skin = baseball ? teal : blue;
   outline.forEach(([x, z], i) => {
-    const [u, v] = outline[(i + 1) % outline.length], len = Math.hypot(u - x, v - z), angle = Math.atan2(v - z, u - x);
-    const count = Math.ceil(len / 9.5), bay = len / count;
-    for (const part of [p, frame, glass, light]) part.at((x + u) / 2, (z + v) / 2, angle);
-    const cap = baseball ? (z < -70 && v < -70 ? 23 : 31) : (Math.abs(x) > 90 ? 36 : 24);
-    p.solid(0x675e52, 0, -1, 0, len, 3.6, 1);
-    for (const y of [8.85, 16, cap]) p.solid(concrete, 0, y, .44, len + .15, .64, 3.4);
-    glass.solid(0x293536, 0, (16 + cap) / 2, 2.5, len, cap - 16, 1.5);
-    for (let j = 0; j < count; j++) {
-      const dx = -len / 2 + j * bay;
-      p.solid(brick, dx, 7.4, 0, 1.21, 18.8, 1.28);
-      p.solid(concrete, dx, .46, -.25, 1.52, 2.08, 1.64);
-      frame.solid(skin, dx, (cap + 15) / 2, 0, .56, cap - 14, .74);
-      frame.beam(skin, [dx, 16, .2], [dx + bay, cap, .2], .27, .27, 4, false);
-      if (j % 2) frame.beam(skin, [dx + bay, 16, .2], [dx, cap, .2], .24, .24, 4, false);
-      if (baseball && len > 12) arch(p, 0xb8785a, dx + bay / 2, 12.9, -.54, bay * .43, 2.48, .42, .68, 10);
-      if (j % 3 === 0) light.solid(cream, dx + bay / 2, 17.2, -.06, bay * .85, .26, .17);
-      // Ticket booths under the canopy. Four lanes of steel gates face the north plaza.
-      if ((z === v && z < -90) || (x === u && x < -95)) {
-        const center = dx + bay / 2, entry = z < -90 && Math.abs(center + (x + u) / 2) < 33;
-        glass.solid(0x2c444a, center, 2.46, -.56, bay - 1.18, 5.62, .16);
-        for (const y of [3.09, 4.29]) frame.solid(skin, center, y, -.68, bay - 1.19, .16, .26);
-        frame.solid(skin, center, 4.87, -.59, bay - 1.14, 1.05, .46);
-        light.solid(cream, center, 4.33, -.87, bay - 1.37, .085, .14);
-        for (const t of row(5, (bay - 1.24) * 1.25)) frame.solid(skin, center + t, 1.92, -.75, .128, 4.79, .23);
-        if (entry) {
-          for (const t of row(4, bay - 1.39)) {
-            frame.solid(white, center + t, 1.13, -.88, (bay - 1.48) / 4, .083, .106);
-            frame.solid(skin, center + t, .11, -.72, (bay - 1.48) / 4, .38, .23);
-          }
-        } else p.solid(concrete, center, .58, -.72, bay - 1.41, 1.41, .54);
-      }
+    const [u, v] = outline[(i + 1) % outline.length], n = Math.ceil(Math.hypot(u - x, v - z) / 9);
+    const p = (j: number, y: number): P3 => [x + (u - x) * j / n, y, z + (v - z) * j / n];
+    const top = baseball ? z < -65 ? 21 : 30 : Math.abs(x) > 90 ? 36 : 24;
+    for (let j = 0; j < n; j++) {
+      const [a, , b] = p(j + .5, 0), door = baseball ? a > 70 && Math.abs(b) < 13 : b < -118 && a > 8 && a < 23;
+      bowl.wall(p(j, door ? 6 : -5), p(j + 1, door ? 6 : -5), p(j + 1, 16), p(j, 16));
+      bowl.face(0x253544, p(j, 16), p(j + 1, 16), p(j + 1, top), p(j, top));
+      bowl.beam(skin, p(j, 16), p(j + 1, top), .3);
+      bowl.beam(0xb36b53, p(j, -4), p(j, top), .59);
+      if (j % 2) bowl.beam(0xede8ce, p(j, 15.8), p(j + 1, 15.8), .14, 0xfeb974);
     }
-    if (len > 15) {
-      frame.solid(skin, 0, 5.58, -1.7, len, .32, 3.55);
-      for (const q of row(count, len)) frame.beam(skin, [q, 8.4, -.25], [q, 5.58, -3.3], .095);
-      light.solid(cream, 0, 5.32, -2.93, len - .62, .16, .18);
-    }
+    for (const y of [8, 16, top]) bowl.beam(concrete, p(0, y), p(n, y), .49);
   });
-  for (const g of [p, frame, glass, light]) g.at();
-  const outer = baseball ? 92 : 106, inner = baseball ? 67 : 32;
-  const sections = 56;
-  for (let i = 0; i < sections; i++) {
-    const a = pi * 2 * i / sections, b = pi * 2 * (i + 1) / sections, end = !baseball && Math.abs(sin((a + b) / 2)) > .75, north = sin((a + b) / 2) < -.7;
-    const point = (angle: number, k: number, y: number): P3 => {
-      const u = cos(angle), v = sin(angle), edge = baseball ? 1 / Math.max(Math.abs(u), Math.abs(v), .84) : 1;
-      const x = baseball ? 4 + u * (inner + (outer - inner) * k) * edge : Math.sign(u) * Math.abs(u) ** .79 * (inner + (outer - inner) * k);
-      const z = baseball ? v * (68 + 25 * k) * edge : Math.sign(v) * Math.abs(v) ** .79 * (61 + 60 * k);
-      return [x, y, z];
+  const count = 48, angle = pi * 2 / count;
+  for (let i = 0; i < count; i++) {
+    const a = (i + .5) * angle, north = sin(a) < -.75;
+    const at = (j: number, k: number, y: number): P3 => {
+      const u = cos(j * angle), v = sin(j * angle);
+      const d = (u ** 4 + v ** 4) ** .25, x = u / d, z = v / d;
+      return baseball ? [x * (74 + 20 * k), y, z * (72 + 21 * k)] : [x * (35 + 71 * k), y, z * (66 + 54 * k)];
     };
-    const strip = (g: Work, c: number, k: number, y: number, l: number, h: number) => g.face(c, point(a, k, y), point(b, k, y), point(b, l, h), point(a, l, h));
-    // Close the gap between the last row and the street wall.
-    const edge = (j: number): P3 => {
-      const [x, , z] = point(j, 1, 16);
-      let scale = Infinity;
-      outline.forEach(([u, v], k) => {
-        const [q, r] = outline[(k + 1) % outline.length], dx = q - u, dz = r - v;
-        const t = (u * dz - v * dx) / (x * dz - z * dx);
-        if (t > 0 && (x * t - u) * (x * t - q) <= .001 && (z * t - v) * (z * t - r) <= .001) scale = Math.min(scale, t);
-      });
-      return [x * (isFinite(scale) ? scale : 1), 16, z * (isFinite(scale) ? scale : 1)];
-    };
-    p.face(0x716e65, point(a, 1, 16), point(b, 1, 16), edge(b), edge(a));
-    const levels = baseball && north ? 1 : end ? 2 : 3;
+    const band = (c: number, k: number, y: number, l: number, h: number, lit = 0) =>
+      bowl.face(c, at(i, k, y), at(i + 1, k, y), at(i + 1, l, h), at(i, l, h), lit);
+    const door = baseball ? i === 0 : i >= 37 && i <= 39;
+    const levels = baseball && north ? 1 : !baseball && Math.abs(sin(a)) > .77 ? 2 : 3;
     for (let j = 0; j < levels; j++) {
-      const lo = j === 0 ? 0 : j === 1 ? .36 : .56, hi = j === 0 ? .45 : j === 1 ? .66 : .99;
-      const bottom = j === 0 ? 2.3 : j === 1 ? 17 : 28;
-      const top = j === 0 ? 13.5 : j === 1 ? 25 : baseball ? 41.5 : 48.4 - 10 * Math.abs(sin(a)) ** 3;
-      strip(frame, skin, lo, bottom - 2.2, lo, bottom);
-      strip(light, j ? 0x91adc1 : cream, lo - .002, bottom - .5, lo - .002, bottom - .15);
-      for (let m = 0; m < 8; m++) {
-        const k = lo + (hi - lo) * m / 8, y = bottom + (top - bottom) * m / 8;
-        strip(frame, (baseball ? 0x25423f : blue) + (m % 2 ? 0x0b0b0b : 0), k, y, k + (hi - lo) / 8, y + (top - bottom) / 8);
-      }
-      strip(p, concrete, hi, top, hi, top - 2);
-      strip(p, 0x605f59, hi, top - 2, lo, bottom - 2.2);
-      p.beam(concrete, point(a, lo, bottom + .1), point(a, hi, top + .1), .39, .39, 4, false);
-      if (j + 1 === levels) strip(frame, rail, hi, top - 2, 1, 15);
-      else strip(glass, 0x374750, hi, top, .99, top + 8);
+      const lo = [0, .36, .58][j], hi = [.42, .66, 1][j], y = [2.5, 17, 28][j];
+      const top = j === 0 ? 14 : j === 1 ? 25 : baseball ? 40 : 48 - 10 * Math.abs(sin(a)) ** 3;
+      if (door && j === 0) continue;
+      if (!j) band(skin, lo, -2, lo, y - 1.6);
+      bowl.terrace(at(i, lo, y), at(i + 1, lo, y), at(i + 1, hi, top), at(i, hi, top));
+      band(skin, lo, y - 1.5, hi, top - 1.6);
+      band(0xb5eaff, lo - .004, y - 1.3, lo - .004, y - .74, 0x418ec2);
+      band(j + 1 < levels ? 0x304150 : rail, hi, top, 1, j + 1 < levels ? top + 6 : 15);
     }
   }
-  field.solid(0x41703c, 0, .22, 0, baseball ? 149 : 101, .35, baseball ? 148 : 140);
-  if (!baseball) {
-    for (let i = -10; i <= 10; i++) {
-      const z = i * 4.572;
-      field.solid(white, 0, .43, z, 48.8, .05, .13);
-      for (const x of [-2.8, 2.8]) for (let j = 1; j < 5; j++) field.solid(white, x, .43, z + j * .914, .59, .04, .1);
-    }
-    for (const s of [-1, 1]) {
-      field.solid(white, 24.38 * s, .43, 0, .16, .05, 110);
-      field.solid(blue, 0, .42, s * 50.3, 48.68, .035, 9.01);
-      frame.post(0xebc949, 0, s * 55, .3, 3.5, .115);
-      frame.solid(0xebc949, 0, 3.5, s * 55, 5.7, .13, .14);
-      for (const x of [-2.83, 2.83]) frame.post(0xebc949, x, s * 55, 3.5, 13, .082);
-    }
-  } else {
-    field.at(-22, 48, .25);
-    field.post(0xa86b48, 0, -24, .4, .49, 29, 29, 40);
-    field.face(0x527a40, [0, .52, -1], [18.5, .52, -19.4], [0, .52, -37.9], [-18.5, .52, -19.4]);
-    field.post(0xb27653, 0, -18.44, .52, .7, 2.72, 2.72, 16);
-    for (const s of [-1, 1]) {
-      field.beam(white, [0, .63, 0], [s * 73, .63, -73], .116);
-      field.solid(white, 19.4 * s, .62, -19.4, .54, .14, .54);
-    }
-  }
-  return { walls, p, frame, glass, light, field };
 }
 
 function football() {
-  const { walls, p, frame, glass, light, field } = stands(false), roof = new Work();
+  const bowl = new Bowl('Lumen Field', '#1c497b', '#a6dd53');
+  decks(bowl, lumen); bowl.football(true);
   // Two white crescents with a trussed spine and the ribs hung from it.
   for (const s of [-1, 1]) {
     const at = (i: number, side: number, y = 0): P3 => {
@@ -665,118 +594,122 @@ function football() {
     };
     for (let i = 0; i < 32; i++) {
       for (const j of [0, 1]) {
-        const a = at(i, j), b = at(i + 1, j), c = at(i + 1, 2), d = at(i, 2);
-        roof.face(i % 4 ? 0xe5e4db : 0xd7d8d5, a, b, c, d);
-        roof.face(concrete, a, at(i, j, -1.4), at(i + 1, j, -1.4), b);
-        frame.beam(white, at(i, j, -1.3), at(i + 1, j, -1.3), .52);
-        frame.beam(white, a, d, .32);
+        bowl.face(i % 4 ? 0xe5e4db : 0xd7d8d5, at(i, j), at(i + 1, j), at(i + 1, 2), at(i, 2), 0x00287f);
+        bowl.face(concrete, at(i, j), at(i, j, -1.4), at(i + 1, j, -1.4), at(i + 1, j), 0x206edf);
+        bowl.beam(white, at(i, j), at(i, 2), .26);
       }
       const rise = (k: number) => 2 + 9.1 * (1 - ((k - 16) / 16) ** 2);
-      frame.beam(white, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), .89, .89, 7);
-      frame.beam(rail, at(i, 2), at(i + 1, 2), .66);
-      frame.beam(white, at(i, 2, i % 2 ? 0 : rise(i)), at(i + 1, 2, i % 2 ? rise(i + 1) : 0), .44);
-      frame.beam(white, at(i, 2), at(i, 2, rise(i)), .28);
-      if (i % 2 === 0) for (const j of [0, 1]) frame.beam(rail, at(i, 2, rise(i)), at(i, j), .13);
-      if (i % 3 === 1) light.beam(0xd1e6f2, at(i, 0, -1.55), at(i + 1, 0, -1.55), .41);
+      bowl.beam(blue, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), 1.14, 0x0057ff);
+      bowl.beam(rail, at(i, 2), at(i + 1, 2), .83, 0x61d31a);
+      bowl.beam(white, at(i, 2, i % 2 ? 0 : rise(i)), at(i + 1, 2, i % 2 ? rise(i + 1) : 0), .37, 0x57aa3d);
+      if (i % 2 === 0) for (const j of [0, 1]) bowl.beam(rail, at(i, 2, rise(i)), at(i, j), .13);
+      if (i % 3 === 1) bowl.beam(white, at(i, 0, -1.55), at(i + 1, 0, -1.55), .44, lamps);
     }
     for (const z of [-113, 109]) {
-      p.post(concrete, s * 57, z, -2, 37, 3.24, 2.61, 10);
-      frame.beam(white, [s * 57, 19, z], [s * 81, 43, z * .78], 1.02);
+      bowl.box(concrete, s * 57, 17, z, 5.7, 39, 5.7);
+      bowl.beam(white, [s * 57, 19, z], [s * 81, 43, z * .78], 1.02);
     }
   }
-  // North tower above the wedge of bleachers.
-  const pier = prism(rect(25, 13, 0, -105), -2, 59, 0x9d614d, rect(16, 9, 0, -105));
+  // The north tower over the wedge of seats, and the wide board at the south end.
+  bowl.box(0x935748, 0, 31, -105, 20, 57, 12);
   for (const s of [-1, 1]) {
-    frame.beam(white, [s * 13, 3, -112], [s * 8, 60, -110], .88);
-    p.beam(concrete, [s * 26, 8, -77], [s * 7, 45, -107], 2.7);
-    frame.post(white, s * 8, -110, 59, 68, .17);
+    bowl.beam(white, [s * 13, 3, -112], [s * 8, 60, -110], .88);
+    bowl.beam(concrete, [s * 26, 8, -77], [s * 7, 45, -107], 2.7);
+    bowl.beam(white, [s * 8, 59, -110], [s * 8, 68, -110], .17);
   }
-  for (let j = 0; j < 18; j++) frame.solid(blue, 0, 12 + j * .87, -78 - j * 1.47, 53 - j * 1.67, .95, 1.65);
-  frame.solid(0x1e2934, 0, 39, -99, 16, 28, 4);
-  for (const x of [-7.5, 7.5]) frame.solid(0xb2bbc0, x, 40, -101.1, .68, 27, .63);
-  // Roundels on the back of the scoreboard face the north plaza.
-  for (let i = 0; i < 4; i++) {
-    const y = 28.4 + i * 7.18;
-    frame.beam(white, [0, y, -109], [0, y, -112.2], 3.25, 3.25, 24);
-    frame.beam([0x32638d, 0xa4623b, 0x267576, 0xb98749][i], [0, y, -112.2], [0, y, -112.45], 2.98, 2.98, 24);
-    for (let j = 0; j < 9; j++) {
-      const a = j * pi * 2 / 9 + .31 * i;
-      frame.beam(cream, [cos(a), y + sin(a), -112.49], [2.69 * cos(a + .3), y + 2.69 * sin(a + .3), -112.49], .12, .055, 4);
-    }
-  }
-  frame.solid(rail, 0, 55.9, -110, 30, 5.5, 2);
-  light.solid(0xbcd6e7, 0, 58.8, -110, 29, .27, 2.1);
-  frame.solid(0x243040, 0, 34, 112, 52, 18, 5);
-  for (const x of [-23, 23]) p.post(concrete, x, 112, 0, 44, 1.65);
-  return group(walls.mesh(), made(p.parts(), 'concrete'), made(frame.parts(), 'paint'), made(glass.parts(), 'glass'), made(field.parts(), 'grass'),
-    made([...roof.parts(), pier], 'stone'), lights(light.parts(), 0xc0dfff), inscription('LUMEN FIELD', 28, 3.9, 0, 56, -111.1));
+  for (let j = 0; j < 18; j++) bowl.box(blue, 0, 12 + j * .87, -78 - j * 1.47, 53 - j * 1.67, .95, 1.65);
+  bowl.box(iron, 0, 39, -99, 26, 15, 4);
+  bowl.board(0, 39, -96.9, 25, 13, 0);
+  bowl.box(blue, 0, 55.9, -111, 31, 6, 2);
+  bowl.board(0, 56, -112.1, 30, 5, pi, true);
+  bowl.box(rail, 0, 37, 109, 53, 20, 5);
+  bowl.board(0, 37, 106.4, 51, 18, pi);
+  return bowl.finish();
 }
-PIONEER.push({ name: 'Lumen Field', lat: 47.595131, lon: -122.331636, look: 0, clear: 131, body: [lumen], build: football,
-  move(o, _, night) { flood(o, night, 0xb3d7ff, .59, 96); shine(o, night, 2.1); } });
+PIONEER.push({ name: 'Lumen Field', lat: 47.595158, lon: -122.33163, look: 0, clear: 131, build: football,
+  stadium: { outline: lumen, floor: [36, 67] }, body: [rect(74, 150, 73, 0), rect(74, 150, -73, 0), rect(66, 55, -24, -94), rect(37, 55, 38.5, -94), rect(114, 56, 0, 94)] });
 
 function baseball() {
-  const { walls, p, frame, glass, light, field } = stands(true), roof = new Work();
-  const ox = 6;
-  // Closed for rain. All three panels run on rails extending east over the tracks.
+  const bowl = new Bowl('T-Mobile Park', '#105453', '#8de2df');
+  decks(bowl, ballpark, true); bowl.field(152, 148);
+  // Home plate faces north-northeast. One line runs toward each foul pole.
+  const point = (x: number, y: number, z: number): P3 => [-30 + x * cos(.39) - z * sin(.39), y, 49 + z * cos(.39) + x * sin(.39)];
+  // The yellow cap of the outfield wall follows the curved warning track.
+  const fence = (i: number, h: number) => point(74 * i / 16, h, -116 + 42 * (i / 16) ** 2);
+  for (let i = -16; i < 16; i++) {
+    bowl.face(i % 2 ? 0x104740 : 0x17524a, fence(i, 0), fence(i + 1, 0), fence(i + 1, 2.6), fence(i, 2.6));
+    bowl.beam(0xfade43, fence(i, 2.6), fence(i + 1, 2.6), .091);
+  }
+  for (const s of [-1, 1]) {
+    bowl.beam(0xffdb34, point(s * 74, .1, -74), point(s * 74, 26, -74), .175);
+    for (let i = 6; i < 26; i++) bowl.beam(0xffd51f, point(s * 74, i, -74), point(s * 72.7, i, -74), .028);
+    // Covered benches parallel to the baselines.
+    const at = (t: number, y: number, offset: number) => point((t + offset) * s, y, -t + offset);
+    bowl.face(teal, at(4, 3, 7), at(18, 3, 7), at(18, 3, 10), at(4, 3, 10));
+    bowl.face(iron, at(4, 3, 10), at(18, 3, 10), at(18, .1, 10), at(4, .1, 10));
+    for (const t of [4, 11, 18]) bowl.beam(teal, at(t, 0, 7), at(t, 3, 7), .11);
+    for (const [y, d] of [[.55, 9], [1, 7], [2.95, 7]]) bowl.beam(white, at(4, y, d), at(18, y, d), .15);
+    // Fenced bullpen with two practice rubbers beyond the warning track.
+    const x = s * 43;
+    bowl.box(0xb46d46, x, .12, -65, 25, .1, 8);
+    for (const z of [-67, -63]) for (const t of [-10, 10]) bowl.box(white, x + t, .22, z, .35, .12, .65);
+    for (const z of [-69, -61]) {
+      bowl.box(teal, x, .85, z, 25, 1.48, .22);
+      bowl.box(white, x, 2.7, z, 25, .09, .08);
+      for (let i = -12; i <= 12; i += 3) bowl.box(teal, x + i, 2.1, z, .09, 1.3, .09);
+    }
+  }
+  for (let i = 0; i < 24; i++) {
+    const p = (j: number, r: number, y: number) => point(sin(j * pi / 12) * r, y, cos(j * pi / 12) * r - 18.44);
+    bowl.face(0xc98756, p(i, 2.75, .1), p(i + 1, 2.75, .1), p(i + 1, .68, .32), p(i, .68, .32));
+    bowl.face(0xcc8953, p(i, .68, .32), p(i + 1, .68, .32), p(0, 0, .32), p(0, 0, .32));
+  }
+  bowl.beam(white, point(-.31, .36, -18.44), point(.31, .36, -18.44), .067);
+  for (const [x, z] of [[19.4, -19.4], [-19.4, -19.4], [0, -38.8]]) bowl.box(white, ...point(x, .17, z), .46, .16, .46);
+  // The three arches slide over one another on the rails east of the park.
   for (const z of [-95, 107]) {
     const end = z < 0 ? 182 : 155;
     for (let i = 0; i <= 9; i++) {
       const x = -86 + (end + 86) * i / 9;
-      p.post(concrete, x, z, -2, 22, 1.48, 1.21, 8);
-      for (const s of [-1, 1]) frame.beam(teal, [x, z < 0 ? 17 : 20, z], [x + s * 6, 38, z], .81);
-      frame.solid(teal, x, 37, z, 12.5, 1.1, 2);
+      bowl.box(concrete, x, 10, z, 2.4, 24, 2.4);
+      for (const s of [-1, 1]) bowl.beam(teal, [x, 20, z], [x + s * 6, 38, z], .81);
     }
-    for (const y of [38, 43]) frame.solid(teal, (end - 86) / 2, y, z, end + 101, .84, 2.74);
+    for (const y of [38, 43]) bowl.box(teal, (end - 86) / 2, y, z, end + 101, .84, 2.74);
     for (let i = 0; i < 42; i++) {
       const x = -93 + (end + 100) * i / 42;
-      frame.beam(teal, [x, i % 2 ? 38 : 43, z], [x + (end + 100) / 42, i % 2 ? 43 : 38, z], .39);
+      bowl.beam(teal, [x, i % 2 ? 38 : 43, z], [x + (end + 100) / 42, i % 2 ? 43 : 38, z], .39);
     }
   }
-  for (const j of [-1, 0, 1]) {
-    const width = j ? 68 : 80, steps = j ? 15 : 24;
+  for (let j = 0; j < 3; j++) {
     const at = (s: number, i: number, dy = 0): P3 => {
-      const t = i / steps, z = -95 + 202 * t;
-      const height = j ? 48.5 + 12 * 4 * t * (1 - t) : 51.5 + 14.5 * 4 * t * (1 - t);
-      return [ox - z * .064 + s * width / 2 + j * 71, height + dy, z];
+      const t = i / 16, z = -95 + 202 * t;
+      return [114 - z * .064 + s * 35 + j * 11, 47 + j * 4 + 12 * 4 * t * (1 - t) + dy, z];
     };
-    for (let i = 0; i < steps; i++) {
-      roof.face(i % 3 ? 0xafb9b8 : 0x99a6a6, at(-1, i), at(-1, i + 1), at(1, i + 1), at(1, i));
-      frame.beam(teal, at(-1, i), at(1, i), .44, .44, 5, false);
-      for (const s of [-1, 0, 1]) {
-        for (const y of [0, -5.6]) frame.beam(teal, at(s, i, y), at(s, i + 1, y), .62, .62, 5, false);
-        frame.beam(teal, at(s, i, i % 2 ? 0 : -5.6), at(s, i + 1, i % 2 ? -5.6 : 0), .39, .39, 5, false);
-        frame.beam(teal, at(s, i), at(s, i, -5.6), .31, .31, 5, false);
+    for (let i = 0; i < 16; i++) {
+      bowl.face(i % 3 ? 0xafb9b8 : 0x99a6a6, at(-1, i), at(-1, i + 1), at(1, i + 1), at(1, i));
+      for (const s of [-1, 1]) {
+        for (const y of [0, -3.5]) bowl.beam(teal, at(s, i, y), at(s, i + 1, y), .55);
+        bowl.beam(teal, at(s, i, i % 2 ? 0 : -3.5), at(s, i + 1, i % 2 ? -3.5 : 0), .32);
       }
-      if (!j && i % 2 === 0) light.beam(0xffedbb, at(-1, i, -5.6), at(1, i, -5.6), .19);
     }
   }
-  for (const z of [-95, 107]) for (const x of row(10, 210)) {
-    frame.solid(teal, ox + x - z * .064, 47, z, 2.1, 8, 2.65);
-    frame.solid(rail, ox + x - z * .064, 44, z, 8, 2.3, 4);
+  const drum = ngon(20.7, 24, 0, -85, 84);
+  drum.forEach(([x, z], i) => {
+    const [u, v] = drum[(i + 1) % drum.length];
+    bowl.wall([x, -3, z], [u, -3, v], [u, 30, v], [x, 30, z]);
+    bowl.beam(teal, [x, 30, z], [-85, 36, 84], .44);
+  });
+  bowl.box(teal, 3, 34, -81, 69, 22, 4); bowl.board(3, 34, -78.9, 65, 19, 0);
+  for (const q of [-25, 31]) bowl.box(teal, q, 20, -81, 2.5, 44, 2.5);
+  bowl.box(teal, -12, 16.2, -100, 50, 6, 3.8); bowl.board(-12, 16.2, -102, 45, 5, pi, true);
+  for (const [x, z] of [[-91, -48], [-91, 17], [-36, 92], [36, 92], [80, -38], [80, 36]]) {
+    bowl.box(teal, x, 43, z, 1.3, 14, 1.3);
+    for (const h of [49, 50, 51]) bowl.box(white, x, h, z, z > 85 ? 15 : .8, .72, z > 85 ? .8 : 15, lamps);
   }
-  // Home plate rotunda at the southwest corner, and the deep scoreboard in left field.
-  const x = -85, z = 84;
-  const drum = ngon(20.7, 32, 0, x, z);
-  walls.ring(drum, -2, 15, {style: 'hall', colour: 0x934937, bay: 5.6, floor: 17})
-    .ring(drum, 15, 29, {style: 'loft', colour: 0x965442, bay: 5.6, floor: 6.8, above: true});
-  for (const y of [14.8, 28.9, 31]) frame.post(teal, x, z, y, y + .76, 21.42, 21.62, 36);
-  glass.post(0x4b5750, x, z, 28.9, 31, 20.8, 20.8, 36);
-  for (let i = 0; i < 24; i++) {
-    const a = i * pi / 12;
-    frame.beam(teal, [x + 21 * cos(a), 31.6, z + 21 * sin(a)], [x, 36, z], .37);
-    p.post(0xa96b52, x + 20.6 * cos(a), z + 20.6 * sin(a), -2, 29, .52);
-  }
-  frame.solid(teal, 3, 34, -81, 69, 22, 4);
-  glass.solid(0x212e33, 3, 34, -78.67, 64, 17, .71);
-  for (const q of [-25, 31]) frame.post(teal, q, -81, 0, 45, 1.22);
-  frame.solid(teal, -12, 16.2, -100, 50, 6, 3.8);
-  const all = group(walls.mesh(), made(p.parts(), 'concrete'), made(frame.parts(), 'paint'), made(glass.parts(), 'glass'), made(field.parts(), 'grass'),
-    made(roof.parts(), 'copper'), lights(light.parts(), 0xffefcb), inscription('T-MOBILE PARK', 45, 4.9, -12, 16.2, -101.98));
-  all.position.x = -21;
-  return group(all);
+  return bowl.finish();
 }
-PIONEER.push({ name: 'T-Mobile Park', lat: 47.5914, lon: -122.33232, look: 0, clear: 146, body: [ballpark.map(([x, z]) => [x - 21, z])],
-  build: baseball, move(o, _, night) { flood(o, night, 0xffebcd, .54, 65); shine(o, night); } });
+PIONEER.push({ name: 'T-Mobile Park', lat: 47.5914, lon: -122.33258, look: 0, clear: 146, build: baseball,
+  stadium: { outline: ballpark, floor: [76, 74] }, body: [rect(28, 142, -89, 0), rect(175, 26, 0, -85), rect(175, 32, 0, 88), rect(24, 66, 87, -38), rect(24, 52, 87, 52)] });
 
 // The Jackson Street gable stands proud of the two hipped wings.
 function station() {

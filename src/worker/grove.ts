@@ -33,15 +33,16 @@ function kindOf(t: Tree, mask: Mask): number {
   return t.h > 9 && (mask.at(t.x, t.z) & WOOD || [0, 1, 2, 3].some((q) => mask.at(t.x + [1, -1, 0, 0][q] * t.r * 0.8, t.z + [0, 0, 1, -1][q] * t.r * 0.8) & (ROAD | HOUSE))) ? TREE.tall : TREE.fir;
 }
 /** Plants what the survey knows, and nothing else. forms: see TileData; onRoad: where cars drive, without the pavements. */
-export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: number[]; posts: number[] }, forms: number[], x0: number, z0: number, floor: Surf, onRoad: (x: number, z: number) => boolean) {
+export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: number[]; posts: number[] }, forms: number[], x0: number, z0: number, floor: Surf, onRoad: (x: number, z: number) => boolean, playing: (x: number, z: number) => boolean) {
   for (const t of trees) {
     let { x, z } = t;
+    if (playing(x, z)) continue;
     // From the air one sees only the crown. If its middle lies above a roof, a path or a street, the trunk stands beside that. Trees along a street are where they were measured, unless a car would hit them.
     const e = t.trunk / 2 + 0.65, free = (px: number, pz: number) => (t.known ? !(mask.at(px, pz) & (HOUSE | WATER)) && !onRoad(px, pz) : ![[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => mask.at(px + a, pz + b) & (HOUSE | WATER | ROAD)));
     if (!free(x, z)) {
       let to: [number, number] | null = null;
       for (let q = 0.8; q <= t.r + 1.2 && !to; q += 0.8) for (let a = 0; a < 8 && !to; a++) { const px = x + Math.cos(a * 0.785) * q, pz = z + Math.sin(a * 0.785) * q; if (free(px, pz)) to = [px, pz]; }
-      if (!to) continue;
+      if (!to || playing(...to)) continue;
       [x, z] = to;
     }
     if (x < 0 || z < 0 || x >= g.size || z >= g.size) continue;

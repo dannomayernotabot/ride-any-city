@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Bowl, lamps } from './stadium';
 import type { Landmark } from './index';
 import { bar, box, dye, Facade, flood, group, join, lathe, lights, made, ngon, plate, prism, rect, rod, shine, type P2, type P3, type Parts } from './kit';
 
@@ -313,75 +314,61 @@ function strip(n: number, at: (i: number) => P3[], c: number) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   return dye(g, c);
 }
-const stadiumPlan: P2[] = [[-109, -36], [-89, -78], [-62, -105], [68, -105], [88, -77], [88, -29], [59, -29], [59, 29], [88, 29], [88, 82], [62, 104], [-67, 104], [-89, 79], [-109, 37]];
+const stadiumPlan: P2[] = [[-109, -36], [-89, -78], [-62, -105], [68, -105], [88, -77], [88, 82], [62, 104], [-67, 104], [-89, 79], [-109, 37]];
 function husky() {
-  const p: Parts = [], steel: Parts = [], r: Parts = [], field: Parts = [], lamps: Parts = [], f = new Facade(), silver = 0xaaaead, purple = 0x483760;
-  field.push(block(124, 0.16, 59, 0, 0.05, 0, 0x46693d));
-  for (const x of row(21, 4.572)) field.push(block(0.12, 0.03, 48.8, x, 0.14, 0, 0xece9da));
+  const bowl = new Bowl('Husky Stadium', '#4c277b', '#ffda78'), silver = 0xb8bdbd, purple = 0x482168, violet = 0x9227ff;
+  bowl.football();
   for (const s of sides) {
-    field.push(block(9.1, 0.06, 48.8, 50.3 * s, 0.14, 0, purple), block(110, 0.07, 0.33, 0, 0.15, s * 24.5, 0xe9e7cf));
-    steel.push(beam([s * 56, 0, 0], [s * 55, 3.1, 0], 0.15, 0xdba828), beam([s * 55, 3.1, -2.82], [s * 55, 3.1, 2.82], 0.093, 0xdba828));
-    for (const t of sides) steel.push(beam([s * 55, 3, t * 2.82], [s * 55, 12, t * 2.82], 0.09, 0xf6c733));
-    // The two decks bow outwards at midfield. The upper tier overhangs the suites.
-    const edge = (i: number, d: number, y: number): P3 => [(i - 8) * 10, y, s * (d + 6 * (1 - ((i - 8) / 8) ** 2))];
-    for (const [d, y, n, run, rise] of [[25, 1.8, 40, 0.85, 0.395], [49, 25, 44, 0.87, 0.56]]) {
-      for (let j = 0; j < n; j++) {
-        const z = d + j * run, h = y + j * rise;
-        p.push(strip(16, i => [edge(i, z, h - rise - 0.01), edge(i, z, h), edge(i, z + run, h)], j % 9 === 0 ? 0x848689 : j < 17 && y < 3 ? purple : silver));
+    const edge = (i: number, z: number, y: number): P3 => [(i - 8) * 9.5, y, s * (z + 4 * (1 - ((i - 8) / 8) ** 2))];
+    for (let i = 0; i < 16; i++) {
+      const band = (z: number, y: number, d: number, h: number, colour: number, light = 0) =>
+        bowl.face(colour, edge(i, z, y), edge(i + 1, z, y), edge(i + 1, d, h), edge(i, d, h), light);
+      band(30, -3, 30, .9, purple);
+      for (const [z, y, d, h] of [[30, 2.5, 59, 17], [47, 25, 85, 49]]) {
+        bowl.terrace(edge(i, z, y), edge(i + 1, z, y), edge(i + 1, d, h), edge(i, d, h));
+        band(z, y - 1.6, d, h - 1.6, 0x444053, 0x471478);
+        band(d, h - 1.6, d, h, silver);
+        for (const j of [0, 16]) if (i === j || i + 1 === j)
+          bowl.face(silver, edge(j, z, y), edge(j, d, h), edge(j, d, h - 1.61), edge(j, z, y - 1.61), 0x6223b5);
       }
-      p.push(strip(16, i => [edge(i, d, y), edge(i, d, y - 1.5), edge(i, d + n * run, y + n * rise - 2), edge(i, d + n * run, y + n * rise)], 0x606566));
-      for (const i of [0, 16]) for (let j = 0; j < n; j++) {
-        const z = d + j * run, h = y + j * rise;
-        p.push(block(0.46, 2.3, run, 10 * (i - 8), h - 1.13, s * (z + run / 2), 0x8e8a85));
-      }
-      for (let i = 0; i <= 16; i++) steel.push(beam(edge(i, d, y + 0.3), edge(i, d + n * run, y + n * rise), 0.33, 0xbebdb6));
-    }
-    const suites = rect(163, 20, 0, s * 66);
-    f.ring(suites, 0, 25.4, { style: 'bands', colour: 0x777778, bay: 3.6, floor: 4.9, above: true });
-    p.push(prism(suites, -5, 0.24, 0x898888), prism(suites, 25.3, 26.2, silver));
-    for (let i = 0; i < 16; i+=2) {
-      for (const h of [7, 14, 21]) steel.push(beam(edge(i, 84, h), edge(i + 2, 84, h), 0.34, 0x4f5153));
-    }
-    const frame = (i: number, z: number, y: number) => edge(i, z, y - 1.7 * Math.abs(i - 8) / 8);
-    r.push(strip(16, i => [frame(i, 94, 55.5), frame(i, 94, 57), frame(i, 36, 60), frame(i, 36, 59), frame(i, 94, 55.5)], 0xb4b7b6));
-    for (let i = 1; i < 16; i+=2) {
-      steel.push(beam(frame(i, 85, 44), frame(i + 1, 85, 28), 0.27, 0x5a5b5b), beam(frame(i + 1, 85, 44), frame(i, 85, 28), 0.27, 0x5a5b5b));
-    }
-    for (const i of [0, 16]) r.push(strip(8, k => [frame(i, 94 - k * 7.25, 55.5 + k * 0.44), frame(i, 94 - k * 7.25, 57 + k * 0.375)], 0xa5adae));
-    for (let j = 1; j < 16; j++) r.push(beam(frame(j, 94, 57.01), frame(j, 36, 60.05), 0.09, 0x777f84));
-    for (const d of [41, 58, 73, 88]) {
-      steel.push(strip(16, i => [frame(i, d, 55.3 + (94 - d) * 0.06), frame(i, d, 56.3 + (94 - d) * 0.06)], 0x393c40));
+      band(59, 16, 59, 25, 0x213341); band(58.8, 18, 58.8, 19.2, purple, 0x8125cf);
+      for (const y of [17, 21, 24]) bowl.beam(silver, edge(i, 59, y), edge(i + 1, 59, y), .16);
+      bowl.wall(edge(i, 75, -7), edge(i + 1, 75, -7), edge(i + 1, 75, 26), edge(i, 75, 26));
+      band(75, 26, 59, 25, iron);
+      // The lip stays white over the field. The light behind it washes the underside violet.
+      band(36, 60, 94, 57, silver, 0x401775); band(36, 59, 94, 55.5, 0x7f8792, 0x8420ef);
+      band(36, 59, 36, 60, silver, violet); band(94, 55.5, 94, 57, silver, violet);
+      bowl.beam(0xfffbef, edge(i + .04, 36, 58.54), edge(i + .96, 36, 58.54), .37, lamps);
+      for (const d of [41, 58, 73, 88]) bowl.beam(iron, edge(i, d, 60.6 - d * .06), edge(i + 1, d, 60.6 - d * .06), .36, 0x4c1289);
+      bowl.beam(iron, edge(i, 85, 2), edge(i + 1, 85, 46), .36, 0x7321d2);
+      bowl.beam(iron, edge(i, 85, 46), edge(i + 1, 85, 46), .42, violet);
     }
     for (let i = 0; i <= 16; i++) {
-      const foot = frame(i, 85, -4), knee = frame(i, 85, 46);
-      steel.push(beam(foot, knee, 0.82), beam(frame(i, 65, 13), knee, 0.64), beam(knee, frame(i, 94, 56), 0.51),
-        beam(knee, frame(i, 36, 59), 0.56), beam(frame(i, 94, 56), frame(i, 36, 59), 0.5));
-      for (let j = 0; j < 8; j++) steel.push(beam(frame(i, 85 - j * 6, 46 + j * 1.58), frame(i, 79 - j * 6, 56 + j * 0.37), 0.3));
-      if (i) {
-        steel.push(beam(frame(i - 1, 85, 3), knee, 0.34), beam(knee, frame(i - 1, 85, 46), 0.48));
-        lamps.push(beam(frame(i - 1, 36, 58.8), frame(i, 36, 58.8), 0.34, 0xeee9d4));
-      }
+      const knee = edge(i, 85, 46);
+      bowl.beam(0x717989, edge(i, 36, 60), edge(i, 94, 57), .23, 0x5b1ca1);
+      bowl.beam(iron, edge(i, 85, -8), knee, .82, violet);
+      bowl.beam(iron, edge(i, 65, 13), knee, .64, 0x6920c4);
+      bowl.beam(iron, knee, edge(i, 94, 56), .51, violet);
+      bowl.beam(iron, knee, edge(i, 36, 59), .56, 0xaf40ff);
+      bowl.beam(iron, edge(i, 94, 56), edge(i, 36, 59), .5, 0x572181);
+      for (let j = 0; j < 8; j++) bowl.beam(iron, edge(i, 85 - j * 6, 46 + j * 1.58), edge(i, 79 - j * 6, 56 + j * .37), .25, j % 2 ? violet : 0x4c1c87);
     }
+    bowl.box(iron, 72, 6, s * 12, 1.5, 16, 1.6);
+    bowl.box(purple, 0, 1.2, s * 33, 78, 2.4, .35);
   }
-  // West end, rounded towards Montlake Boulevard. The lake end stays open.
-  for (let j = 0; j < 37; j++) {
-    const at = (i: number, t: number, h: number): P3 => [-58 - Math.sin(i * pi / 32) * (7 + t * 0.96), h, Math.cos(i * pi / 32) * (31 + t * 0.8)];
-    const y = 2 + j * 0.44;
-    p.push(strip(32, i => [at(i, j, y - 0.5), at(i, j, y), at(i, j + 1, y)], j % 7 ? silver : 0x898688));
+  // The west horseshoe curves back to the suites. Leave the lake end open under the board.
+  const at = (i: number, t: number, y: number): P3 => [-54 - Math.sin(i * pi / 20) * (12 + t * 34), y, Math.cos(i * pi / 20) * (32 + t * 30)];
+  for (let i = 0; i < 20; i++) {
+    bowl.terrace(at(i, 0, 2.3), at(i + 1, 0, 2.3), at(i + 1, 1, 19), at(i, 1, 19));
+    bowl.face(purple, at(i, 0, -3), at(i + 1, 0, -3), at(i + 1, 0, 2.3), at(i, 0, 2.3));
+    bowl.wall(at(i, 1, -6), at(i + 1, 1, -6), at(i + 1, 1, 19), at(i, 1, 19));
   }
-  f.ring(rect(16, 114, -94, 0), 0, 19, { style: 'glass', colour: 0x5d6875, bay: 3, floor: 5 });
-  p.push(block(16, 5, 114, -94, -2, 0, 0x797674), block(17, 1.2, 115, -94, 19, 0, 0xb4afa5));
-  for (let i = 0; i < 12; i++) {
-    const z = (i - 5.5) * 8;
-    steel.push(beam([-104, 6.6, z - 4], [-104, 12, z + 4], 0.19, 0x48464c), beam([-104, 6.6, z + 4], [-104, 12, z - 4], 0.19, 0x48464c));
-  }
-  for (const z of row(15, 8)) p.push(block(3, 21, 1.35, -103, 9, z, 0xbdb9af));
-  steel.push(block(7, 0.57, 98, -105, 6, 0, iron), block(2.1, 12, 28, 73, 17, 0, iron));
-  for (const z of sides) steel.push(block(1.5, 15, 1.6, 73, 6, z * 10, iron));
-  steel.push(block(0.38, 4.8, 40, -104.62, 18.3, 0, purple));
-  const westSign = sign('HUSKY STADIUM', 37, 4.3, -104.85, 18.3, 0).rotateY(pi / 2);
-  return group(f.mesh(), made(p, 'concrete'), made(steel, 'paint'), made(r, 'steel'), made(field, 'grass'), lights(lamps, 0xfff0de),
-    westSign);
+  bowl.box(purple, -101, 16, 0, 2.5, 5.4, 42); bowl.board(-102.32, 16, 0, 40, 5, pi / 2, true);
+  bowl.box(iron, 72, 20, 0, 2.4, 16, 41); bowl.board(70.72, 20, 0, 40, 14.5, pi / 2);
+  // The back of the video board faces the boats.
+  bowl.board(73.3, 20, 0, 39, 5.4, -pi / 2, true);
+  for (const h of [16.5, 23.5]) bowl.box(0xd4b679, 73.28, h, 0, .2, .32, 39, 0xd4a84f);
+  return bowl.finish();
 }
 
 // The bridge runs north and south. There are only two houses, on opposite corners.
@@ -769,7 +756,9 @@ export const CAMPUS: Landmark[] = [
     } },
   { name: 'The Quad', lat: 47.65725, lon: -122.3072, look: 45, clear: 96, body: quadPlan, build: quad, move: lit },
   { name: 'Denny Hall', lat: 47.658434, lon: -122.308864, look: 136, clear: 23, body: [dennyPlan], build: denny, move: lit },
-  { name: 'Husky Stadium', lat: 47.65037, lon: -122.30196, look: 8.6, clear: 89, body: [stadiumPlan], build: husky, move: lit },
+  { name: 'Husky Stadium', lat: 47.65031, lon: -122.30162, look: 17.8, clear: 89, build: husky,
+    stadium: { outline: stadiumPlan, floor: [68, 35], purple: true },
+    body: [rect(152, 61, 0, 63.5), rect(152, 61, 0, -63.5), rect(38, 74, -85, 0), ...sides.map(s => rect(1.5, 1.6, 72, s * 12))] },
   { name: 'Montlake Bridge', lat: 47.647291, lon: -122.30462, look: 0, clear: 37, body: houses.map(([x, z]) => ngon(2.65, 8, pi / 8, x, z)), build: montlake, move: lit },
   { name: 'Burke Museum', lat: 47.660422, lon: -122.311525, look: 271, clear: 25, body: [rect(87, 29, 0, -2)], build: burke, move: lit },
   { name: 'Alki Point Lighthouse', lat: 47.576262, lon: -122.420619, look: 0, clear: 11, body: [rect(8.6, 7.3, -1.25), ngon(2.37, 8, pi / 8, 3.78)], build: alki,

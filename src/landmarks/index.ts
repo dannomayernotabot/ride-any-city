@@ -15,6 +15,8 @@ export interface Landmark {
   name: string; lat: number; lon: number;
   /** Buildings from the map whose middle is this close (metres) are left out, because the model stands there. */
   clear?: number;
+  /** The outer wall and the half sizes of the level ground inside, separate from the gates. */
+  stadium?: { outline: [number, number][]; floor: [number, number]; purple?: boolean };
   /** Keep the kerb by a busy entrance free of parked cars. */
   frontage?: { width: number; noParking: number };
   /** Compass bearing the front looks to. */
@@ -50,6 +52,7 @@ export const FILES: { at: [number, number][]; load(): Promise<Record<string, unk
   { at: [[47.61, -122.34]], load: () => import('./fremont') },
   { at: [[47.61, -122.34]], load: () => import('./capitol') },
   { at: [[47.61, -122.34]], load: () => import('./campus') },
+  { at: [[-22.912157, -43.230187]], load: async () => ({ stadium: [(await import('./rio')).MARACANA] }) },
   { at: [[48.86, 2.3], [51.5, -0.1], [35.66, 139.75], [37.82, -122.48]], load: () => import('./famous') },
   { at: [[51.5, -0.1], [-22.95, -43.21], [40.71, -74.0], [41.89, 12.49], [37.795, -122.4], [48.87, 2.34], [52.37, 4.93], [35.71, 139.81], [38.89, -77.04], [-33.86, 151.22]], load: () => import('./more') },
 ];
@@ -70,6 +73,14 @@ export async function landmarksNear(lat: number, lon: number, ms: number): Promi
   const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => (await within(f.load().catch((e) => { console.warn('landmarks', e); return null; }), ms)) ?? {}));
   const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
   return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
+}
+export function stadiumsOf(list: Placed[]) {
+  return list.flatMap(({ mark, x, z }) => {
+    if (!mark.stadium) return [];
+    const look = mark.look ?? 0, a = look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const { outline, floor, purple } = mark.stadium;
+    return [{ x, z, look, floor, purple, outline: outline.flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]) }];
+  });
 }
 export function railsOf(list: Placed[]): number[][] {
   return list.flatMap(({ mark, x, z }) => {
