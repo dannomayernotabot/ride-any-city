@@ -65,7 +65,7 @@ const WALK = 12, AFAR = 420;
 export class Flora {
   readonly group = new THREE.Group();
   /** The simple trees are no longer needed. */ there = false;
-  private s?: Stock; private stop: () => void; private cards!: Herd; private near!: Herd; private levels: Herd[][] = []; private casters: Herd[][] = [];
+  private s?: Stock; private stop: () => void; private cards!: Herd; private near!: Herd; /** Cards that throw the shadows of trees far off. */ private dark!: Herd; private levels: Herd[][] = []; private casters: Herd[][] = [];
   private coats = new WeakMap<Float32Array, Float32Array>();
   /** Plants that may change their version before the next update: the list each is in, and its place there. */ private lists: Float32Array[] = []; private spots: number[] = []; private some = 0;
   /** Less in thick woods, so that the number of leaves stays about the same. */ private detail = small() ? 0.6 : 1;
@@ -77,10 +77,10 @@ export class Flora {
     this.stop = stock((s) => {
       this.s = s;
       this.levels = s.shapes.map((l, k) => l.map((g, j) => new Herd(g, s.skins[k], [70, 420, 1500][j])));
-      this.casters = s.shapes.map((l, k) => [1, 2].map((j) => new Herd(l[j], s.skins[k], j === 1 ? 160 : 900, s.shade)));
+      this.casters = s.shapes.map((l, k) => [1, 2].map((j) => new Herd(l[j], s.skins[k], j === 1 ? 160 : 400, s.shade)));
       const card = new THREE.PlaneGeometry(2, 2);
-      this.cards = new Herd(card, s.far.material, small() ? 9000 : 22000); this.near = new Herd(card, s.far.material, 3000);
-      this.group.add(this.cards.mesh, this.near.mesh, ...[...this.levels, ...this.casters].flat().map((h) => h.mesh));
+      this.cards = new Herd(card, s.far.material, small() ? 9000 : 22000); this.near = new Herd(card, s.far.material, 3000); this.dark = new Herd(card, s.far.material, 8000, s.far.shade);
+      this.group.add(this.cards.mesh, this.near.mesh, this.dark.mesh, ...[...this.levels, ...this.casters].flat().map((h) => h.mesh));
       if (s.ready) { shared.come.value = 2; this.there = true; again(); }
     });
   }
@@ -137,12 +137,26 @@ export class Flora {
         if (k < 3) { throwers[k].push(i); from[k].push(d); }
       }
     }
+    const { dark } = this, cards_: [Float32Array, number][] = [], leafy: [Float32Array, number][] = [];
     for (const l of casters) for (const h of l) h.n = 0;
+    dark.n = 0;
     for (let k = 0; k < 3; k++) {
-      throwers[k].forEach((i, j) => { const d = from[k][j], l = casters[d[i + 6]], near = k < 2 && Math.hypot(d[i] - p.x, d[i + 2] - p.z) < this.step(1, d[i + 12]) * 1.2 && !l[0].full, h = l[near ? 0 : 1]; if (!h.full) h.add(d, i, 2, 0); });
-      for (const l of casters) for (const h of l) h.upTo[k] = h.n;
+      throwers[k].forEach((i, j) => {
+        const d = from[k][j], l = casters[d[i + 6]], away = Math.hypot(d[i] - p.x, d[i + 2] - p.z), near = this.step(1, d[i + 12]);
+        // Single leaves only where the finest map shows them. In the middle one a card will do from a little farther on.
+        const h = k < 1 ? l[away < near && !l[0].full ? 0 : 1] : k < 2 && away < near * 1.8 ? l[1] : null;
+        if (h && !h.full) { h.add(d, i, 2, 0); cards_.push([d, i]); if (h === l[0]) leafy.push([d, i]); } else if (k < 2) { if (!dark.full) dark.add(d, i, 2, d[i + 6]); } else cards_.push([d, i]);
+      });
+      for (const l of casters) { l[0].upTo[k] = k ? 0 : l[0].n; l[1].upTo[k] = k < 2 ? l[1].n : 0; }
+      // Those with every leaf in the finest map have fewer in the middle one.
+      if (!k) for (const [d, i] of leafy) { const h = casters[d[i + 6]][1]; if (!h.full) h.add(d, i, 2, 0); }
+      if (k < 2) dark.upTo[k] = dark.n;
     }
+    // The widest map gets a card for every tree: nothing in it is finer than a bough.
+    for (const [d, i] of cards_) if (!dark.full) dark.add(d, i, 2, d[i + 6]);
+    dark.upTo[2] = dark.n;
     for (const l of casters) for (const h of l) h.done();
+    dark.done();
     cards.done();
     const most = small() ? 900 : 2600, want = Math.min(small() ? 0.6 : 1, Math.max(0.3, this.detail * Math.sqrt(most / Math.max(1, this.some))));
     this.detail += Math.max(-0.04, Math.min(0.04, want - this.detail));
@@ -196,5 +210,5 @@ export class Flora {
     s.warm = r.compileAsync(some, camera, top as THREE.Scene).catch(() => {}).then(() => { to.dispose(); s.ready = true; this.again(); });
     r.setRenderTarget(was);
   }
-  close() { this.stop(); for (const h of [...this.levels, ...this.casters].flat()) h.close(); if (this.s) { this.cards.close(); this.near.close(); } this.group.removeFromParent(); }
+  close() { this.stop(); for (const h of [...this.levels, ...this.casters].flat()) h.close(); if (this.s) { this.cards.close(); this.near.close(); this.dark.close(); } this.group.removeFromParent(); }
 }
