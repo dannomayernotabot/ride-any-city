@@ -42,11 +42,11 @@ const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
 
 /** The bridges of one tile with their heights. Long bridges are followed into the tiles around until they reach land. */
 export async function planBridges(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, area: (VectorTile | null)[], rails: number[][], missing: () => void): Promise<Plan> {
-  const all: { t: Sheet; own: boolean }[] = [], seen = new Set<string>(), size = EXT * TILES, reach = 450 / unit;
-  // A late neighbour can shorten the run, but must never cost us the decks on our own sheet.
-  area.forEach((t, q) => { const x = tx + (q % 3) - 1, y = ty + Math.floor(q / 3) - 1; seen.add(`${x}/${y}`); if (t) all[q] = { t: sheetOf(t, x, y), own: q === 4 }; });
-  async function optional<T>(p: Promise<T>) {
-    const got = await within(p.then((value) => ({ value }), () => null), 1800);
+  const all: { t: Sheet; own: boolean }[] = [], seen = new Set<string>(), lost = new Set<string>(), size = EXT * TILES, reach = 450 / unit, until = performance.now() + 1800;
+  // A late neighbour can shorten the run, but must never cost us the decks on our own sheet. Nor do they come down to the ground at its edge.
+  area.forEach((t, q) => { const x = tx + (q % 3) - 1, y = ty + Math.floor(q / 3) - 1; if (t) { seen.add(`${x}/${y}`); all[q] = { t: sheetOf(t, x, y), own: q === 4 }; } });
+  async function optional<T>(p: Promise<T>, end = until) {
+    const got = await within(p.then((value) => ({ value }), () => null), end - performance.now());
     if (!got) missing();
     return got?.value;
   }
@@ -64,15 +64,15 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     const next = new Set<string>();
     for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
     if (!next.size || seen.size > 30) break;
-    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); return t ? sheetOf(t, x, y).bridges.filter(keep) : []; }))).flat());
+    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); if (t === undefined) lost.add(o); return t ? sheetOf(t, x, y).bridges.filter(keep) : []; }))).flat());
     ways = connected(found, seeds.length);
   }
   // Always in the same order, so that every tile works out exactly the same heights.
   ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
   const ground = here.flatMap((s) => s.t.ground), stands = here.flatMap((s) => s.t.stands), tell = 520 / unit;
-  const heights = await optional(Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size)))]));
+  const heights = await optional(Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size)))]), performance.now() + 1800);
   if (heights?.includes(false)) missing();
-  const raw = (x: number, y: number) => elev.at(x / size, y / size, 1.6), open = (x: number, y: number) => touching(x, y).some((o) => !seen.has(o));
+  const raw = (x: number, y: number) => elev.at(x / size, y / size, 1.6), open = (x: number, y: number) => touching(x, y).some((o) => !seen.has(o) || lost.has(o));
 
   // Everything with wheels first.
   const paths = ways.filter((w) => !w.rank), walks = ground.filter((w) => !w.rank), streets = ground.filter((w) => w.rank), below = new Pieces(streets), drop = new Set<Way>();
