@@ -54,7 +54,7 @@ export interface TileData {
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
   map?: ImageBitmap;
-  /** Something that would have made it better came too late. */ poor?: boolean;
+  /** One bit for each input still missing. */ missing?: number;
 }
 export const BIT = 9, BITS_ACROSS = 10, BUSY = 48;
 /** Side of the coarse "is this water" grid of a tile. */

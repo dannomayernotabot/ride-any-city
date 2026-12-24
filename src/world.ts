@@ -31,7 +31,7 @@ const DEEP = 90;
 /** The squares around the one with the rider in it. */
 const RING: [number, number][] = Array.from({ length: 25 }, (_, q) => [(q % 5) - 2, Math.floor(q / 5) - 2]);
 
-export interface Loaded { data: TileData; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names }
+export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names }
 
 
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
@@ -45,6 +45,7 @@ export class World {
   failed = 0;
   /** Parked cars only block the way once their models are here. */
   parked = false;
+  /** Until when to wait before asking again. Infinity while the job runs. */
   private asked = new Map<string, number>();
   private crew: Crew;
   private mats = (paints ??= mixPaints());
@@ -54,8 +55,11 @@ export class World {
   readonly skyline = new THREE.Group();
   private towers = new Map<string, THREE.Group | null>();
   private still = new Cells(24);
-  /** Squares that were built a second time because something was missing. */
-  private mended = new Set<string>();
+  /** Never swap a street under the bicycle or in front of the camera. */
+  private outOfSight(d: TileData, camera: THREE.Camera) {
+    const box = new THREE.Box3(new THREE.Vector3(d.x - 60, -500, d.z - 60), new THREE.Vector3(d.x + d.size + 60, 9000, d.z + d.size + 60));
+    return !new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsBox(box);
+  }
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
   constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = []) {
@@ -91,26 +95,31 @@ export class World {
   horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 2); }
 
   /** While the cover is up, give the first streets the whole line. */
-  update(x: number, z: number, reach?: number) {
+  update(x: number, z: number, reach?: number, camera?: THREE.Camera) {
     const [cx, cy] = (this.center = tileAt(this.origin, x, z)), [ox, oz] = tileCorner(this.origin, cx, cy), one = tileSize(this.origin);
     this.crew.net.focus = [this.origin.x + x / this.origin.scale, this.origin.y + z / this.origin.scale];
     const u = cx + (x - ox) / one - 0.5, v = cy + (z - oz) / one - 0.5;
     const wanted = reach === undefined ? RING.map(([i, j]) => [cx + i, cy + j]) : this.squares(x, z, reach);
-    const range = (i: number, j: number) => Math.max(Math.abs(i - cx), Math.abs(j - cy));
-    const rank = ([i, j]: number[]) => range(i, j) * 10 + Math.hypot(i - u, j - v);
-    for (const [tx, ty] of wanted.sort((a, b) => rank(a) - rank(b))) {
-      const lod = reach !== undefined || range(tx, ty) < 2 ? 0 : 1, key = `${tx}/${ty}`;
-      const have = this.tiles.get(key)?.data.lod ?? 9, asked = this.asked.get(key) ?? 9;
-      const worn = this.tiles.get(key)?.data.poor && have <= lod && !this.mended.has(key) && this.stands(x, z, 300);
-      if (!worn && (have <= lod || asked <= lod)) continue;
-      if (worn) this.mended.add(key);
-      this.asked.set(key, lod);
-      const far = () => Math.max(Math.abs(tx - this.center[0]), Math.abs(ty - this.center[1])) + lod * 2 + (worn ? 5 : 0) + Math.hypot(tx - u, ty - v) / 10;
-      this.crew.do<TileData>({ do: 'tile', tx, ty, lod }, far).then((d) => { if (!this.dead) this.put(d); }).catch((e) => {
+    const now = performance.now(), range = (i: number, j: number) => Math.max(Math.abs(i - this.center[0]), Math.abs(j - this.center[1]));
+    const rank = (i: number, j: number) => range(i, j) + Math.hypot(i - u, j - v) / 10;
+    for (const [tx, ty] of wanted.sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]))) {
+      const lod = reach !== undefined || range(tx, ty) < 2 ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
+      if ((this.asked.get(key) ?? 0) > now) continue;
+      const repair = old && old.data.lod === lod;
+      if (repair) {
+        if (!old.data.missing || old.retry > now || !camera || !this.outOfSight(old.data, camera)) continue;
+        old.retry = now + 30000;
+      } else if (old && old.data.lod < lod) continue;
+      this.asked.set(key, Infinity);
+      this.crew.do<TileData>({ do: 'tile', tx, ty, lod }, () => rank(tx, ty) + lod * 2 + (repair ? 5 : 0)).then((d) => {
+        this.asked.delete(key);
+        if (this.dead || (repair && (old !== this.tiles.get(key) || !this.outOfSight(d, camera!)))) { d.map?.close(); return; }
+        this.put(d);
+      }).catch((e) => {
         if (this.dead) return;
         console.warn('tile', key, e);
         this.failed++;
-        setTimeout(() => this.asked.delete(key), reach === undefined ? 8000 : 500);
+        this.asked.set(key, performance.now() + (reach === undefined ? 8000 : 500));
       });
     }
     if (reach !== undefined) return;
@@ -118,7 +127,8 @@ export class World {
       const [mx, my] = tileAt(this.origin, a, b);
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > 2) this.raise(mx + i, my + j);
     }
-    for (const [key, t] of this.tiles) if (Math.max(Math.abs(t.data.tx - cx), Math.abs(t.data.ty - cy)) > 3) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
+    for (const [key, until] of this.asked) if (until <= now) this.asked.delete(key);
+    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > 3) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
   }
   private raise(tx: number, ty: number) {
     const key = `${tx}/${ty}`;
@@ -136,25 +146,35 @@ export class World {
   }
   /** While the camera flies in, new houses grow out of the ground instead of being there at once. */
   rising = false;
-  private growing: { m: THREE.Object3D; t: number }[] = [];
-  /** Not on the graphics card yet. A whole square at once would make the picture stand still for a moment. */
-  private hidden: THREE.Mesh[] = [];
+  private growing: { meshes: THREE.Mesh[]; t: number }[] = [];
+  /** Upload a few layers each frame. Water goes with land, and roofs with walls. */
+  private hidden: THREE.Mesh[][] = [];
   grow(dt: number) {
     for (let room = this.rising ? 5e6 : Infinity; this.hidden.length && room > 0;) {
-      const m = this.hidden.shift()!;
-      for (const a of [...Object.values(m.geometry.attributes), m.geometry.index!]) room -= (a as THREE.BufferAttribute).array.byteLength;
-      m.visible = true;
-      if (m.position.y < 0) this.growing.push({ m, t: 0 });
+      const meshes = this.hidden.shift()!, group = meshes[0].parent!;
+      if (!group.visible) { group.visible = true; this.version++; }
+      for (const m of meshes) {
+        for (const a of [...Object.values(m.geometry.attributes), m.geometry.index!]) room -= (a as THREE.BufferAttribute).array.byteLength;
+        m.visible = true;
+      }
+      if (meshes[0].position.y < 0) this.growing.push({ meshes, t: 0 });
     }
-    for (const g of this.growing) { g.t = Math.min(1, g.t + dt / 1.1); g.m.position.y = -DEEP * (1 - g.t) ** 3; g.m.updateMatrix(); }
+    for (const g of this.growing) {
+      g.t = Math.min(1, g.t + dt / 1.1);
+      for (const m of g.meshes) { m.position.y = -DEEP * (1 - g.t) ** 3; m.updateMatrix(); }
+    }
     if (this.growing.length) this.growing = this.growing.filter((g) => g.t < 1);
   }
   /** Far towers make way for the real street once it is there. */
-  thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.has(key); }
+  thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.get(key)?.group.visible; }
   private put(d: TileData) {
     const old = this.tiles.get(d.key);
-    if (old) { if (old.data.lod <= d.lod && !(old.data.poor && !d.poor && old.data.lod === d.lod)) { d.map?.close(); return; } this.drop(old); }
-    const group = new THREE.Group(), tall = new Set<THREE.Object3D>();
+    if (old) {
+      const before = old.data.missing ?? 0, after = d.missing ?? 0;
+      if (old.data.lod < d.lod || (old.data.lod === d.lod && (after === before || (after & ~before)))) { d.map?.close(); return; }
+      this.drop(old);
+    }
+    const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
     group.position.set(d.x, 0, d.z);
     for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
       if (!m) continue;
@@ -164,7 +184,12 @@ export class World {
       mesh.receiveShadow = true;
       mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
       mesh.matrixAutoUpdate = false;
-      if (name === 'wall' || name === 'roof') tall.add(mesh);
+      if (this.rising && !old) {
+        group.visible = mesh.visible = false;
+        if (name === 'land' || name === 'water') base.push(mesh);
+        else if (name === 'wall' || name === 'roof') { tall.push(mesh); mesh.position.y = -DEEP; }
+        else layers.push([mesh]);
+      }
       group.add(mesh);
     }
     d.meshes = {};
@@ -183,15 +208,14 @@ export class World {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);
       deckSegs.push({ road, i });
     }
-    if (this.rising && !old) for (const m of group.children) {
-      m.visible = false; this.hidden.push(m as THREE.Mesh);
-      if (tall.has(m)) { m.position.y = -DEEP; m.updateMatrix(); }
-    }
+    if (!group.visible) this.hidden.push(...[base, ...layers, tall].filter((l) => l.length));
     this.group.add(group);
-    this.tiles.set(d.key, { data: d, group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets) });
+    this.tiles.set(d.key, { data: d, retry: performance.now() + 5000, group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets) });
     this.version++;
   }
   private drop(t: Loaded) {
+    this.hidden = this.hidden.filter((l) => l[0].parent !== t.group);
+    this.growing = this.growing.filter((g) => g.meshes[0].parent !== t.group);
     this.group.remove(t.group);
     t.group.traverse((o) => { if (o instanceof THREE.Mesh) { lift(o.geometry); o.geometry.dispose(); } });
     t.data.map?.close();
@@ -335,7 +359,7 @@ export class World {
   }
   /** Half the side of the square around the rider that is completely there, as x0, z0, x1, z1. */
   solidSquare(): [number, number, number, number] | null {
-    const [cx, cy] = this.center, whole = (r: number) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.tiles.has(`${cx + i}/${cy + j}`)) return false; return true; };
+    const [cx, cy] = this.center, whole = (r: number) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.tiles.get(`${cx + i}/${cy + j}`)?.group.visible) return false; return true; };
     let r = -1;
     while (r < 2 && whole(r + 1)) r++;
     if (r < 0) return null;

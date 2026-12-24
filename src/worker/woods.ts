@@ -13,7 +13,7 @@ const Z = 12;
 export const TREES = ['forest', 'mangrove'], FIELDS = ['crop', 'grass', 'shrub', 'wetland', 'barren', 'moss', 'snow'];
 /** The woods, or what else satellites see there, in one square of the map at zoom 14, in metres from its corner. Nothing if they can't be had. */
 export async function woodsOf(land: Overture, tx: number, ty: number, size: number, kinds = TREES): Promise<number[][][]> {
-  const deep = 2 ** (14 - Z), t = await land.get(Z, Math.floor(tx / deep), Math.floor(ty / deep)).catch(() => null), l = t?.layers.land_cover, out: number[][][] = [];
+  const deep = 2 ** (14 - Z), t = await land.get(Z, Math.floor(tx / deep), Math.floor(ty / deep)), l = t?.layers.land_cover, out: number[][][] = [];
   if (!l) return out;
   const k = (size * deep) / l.extent, dx = (((tx % deep) + deep) % deep) * size, dz = (((ty % deep) + deep) % deep) * size;
   for (let i = 0; i < l.length; i++) {

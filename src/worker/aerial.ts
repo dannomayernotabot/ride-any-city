@@ -127,28 +127,31 @@ export class Photo {
 }
 
 export class Aerial {
-  /** Whether there are photos of this country. */ on: boolean; private failed = 0;
+  /** Whether there are photos of this country. */ on: boolean; private quiet = 0;
   constructor(region: Region) { this.on = region.cc === 'us' || region.cc === 'pr'; }
   private part(x: number, y: number) { return pull({ url: `${URL}/${y}/${x}`, ms: 7000, extra: true, at: middle(16, x, y) }); }
   /** Has the pictures of a square fetched before they are needed. */
   async warm(tx: number, ty: number) { await Promise.all(Array.from({ length: Q * Q }, (_, i) => this.part(tx * Q + (i % Q), ty * Q + Math.floor(i / Q)))); }
   /** The photo of one square of the map at zoom 14, or null where there is none. It never holds up a ride for long. */
   async get(tx: number, ty: number, size: number): Promise<Photo | null> {
-    if (!this.on || this.failed > 2 || typeof OffscreenCanvas === 'undefined') return null;
+    if (!this.on || typeof OffscreenCanvas === 'undefined') return null;
+    if (Date.now() < this.quiet) throw new Error('Waiting to retry photos');
     try {
       const c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true })!;
-      await Promise.all(Array.from({ length: Q * Q }, async (_, i) => {
+      const parts = await Promise.all(Array.from({ length: Q * Q }, async (_, i) => {
         const x = i % Q, y = Math.floor(i / Q), r = await this.part(tx * Q + x, ty * Q + y);
+        if (r.status === 404 || r.status === 204) return false;
         if (!r.body) throw new Error(`${r.status} for an aerial photo`);
         const b = await createImageBitmap(new Blob([r.body]));
         g.drawImage(b, x * 256, y * 256, 256, 256);
         b.close();
+        return true;
       }));
-      this.failed = 0;
+      if (!parts.every(Boolean)) return null;
       return new Photo(g.getImageData(0, 0, N, N).data, N, size);
     } catch (e) {
-      if (++this.failed === 1) console.warn('No aerial photo, trees are scattered by chance.', e);
-      return null;
+      this.quiet = Date.now() + 8000;
+      throw e;
     }
   }
 }

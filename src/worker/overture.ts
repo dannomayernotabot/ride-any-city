@@ -1,6 +1,6 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { middle, pull, type Pull } from './pull';
+import { middle, pull } from './pull';
 
 // What the street map does not say about a building: how high it is where nobody has written it down in OpenStreetMap, what it is used for,
 // what it is made of and what shape its roof has. Overture Maps publishes that for the whole world as one very large file (PMTiles),
@@ -50,14 +50,11 @@ export class Overture {
   private kept = new Map<string, Promise<VectorTile | null>>();
   /** How often in a row it did not answer, and until when nobody asks it again. */
   private missed = 0; private quiet = 0;
-  constructor(private theme: string, private patience = 9000, private pull_: Pull = pull) {}
-  /** Looks up where things are, before anything is needed. */
-  async warm() { await this.open().catch(() => { this.file = null; }); }
-
+  constructor(private theme: string, private patience = 9000) {}
   private async part(url: string, from: number, long: number, at?: [number, number]): Promise<ArrayBuffer> {
     for (let go = 0; ; go++) {
       try {
-        const r = await this.pull_({ url, from, long, ms: this.patience, at });
+        const r = await pull({ url, from, long, ms: this.patience, at });
         if (!r.body) throw new Error(`${r.status} for ${url}`);
         return r.body;
       } catch (e) { if (go) throw e; }
@@ -68,7 +65,7 @@ export class Overture {
       const head = async (release: string) => { const url = `${HOST}${release}${this.theme}.pmtiles`; return { url, b: await this.part(url, 0, 16384) }; };
       // A release goes away after two months. Then the newest one has to be looked up.
       const { url, b } = await head(KNOWN).catch(async () => {
-        const r = await this.pull_({ url: `${HOST}?list-type=2&prefix=tiles/&delimiter=/`, ms: this.patience });
+        const r = await pull({ url: `${HOST}?list-type=2&prefix=tiles/&delimiter=/`, ms: this.patience });
         if (!r.body) throw new Error(`releases ${r.status}`);
         const all = [...new TextDecoder().decode(r.body).matchAll(/<Prefix>(tiles\/\d[^<]+)<\/Prefix>/g)].map((m) => m[1]).sort();
         if (!all.length) throw new Error('no release');
@@ -96,18 +93,18 @@ export class Overture {
     }
     return null;
   }
-  /** Null: nothing there, or not to be had. */
+  /** Null means the directory confirms there is no data here. */
   async get(z: number, x: number, y: number): Promise<VectorTile | null> {
-    if (y < 0 || y >= 2 ** z || Date.now() < this.quiet) return null;
+    if (y < 0 || y >= 2 ** z) return null;
     const n = 2 ** z, key = `${z}/${x}/${y}`, have = this.kept.get(key);
     if (have) return have;
+    if (Date.now() < this.quiet) throw new Error('Waiting to retry Overture');
     const tile = this.load(z, ((x % n) + n) % n, y).then((t) => { this.missed = 0; return t; }, (e) => {
       // One lost answer says little. After three in a row nobody should wait for it again and again, at least for a minute.
       this.kept.delete(key);
       this.file = null;
       if (++this.missed > 2) { this.missed = 0; this.quiet = Date.now() + 60000; }
-      console.info('Overture Maps did not answer, this part goes without it.', e instanceof Error ? e.message : e);
-      return null;
+      throw e;
     });
     this.kept.set(key, tile);
     if (this.kept.size > 24) this.kept.delete(this.kept.keys().next().value!);

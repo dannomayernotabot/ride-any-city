@@ -37,16 +37,23 @@ const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_sta
 export async function buildTile(site: Site, tx: number, ty: number, lod: number): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
-  // What makes a square better but is not needed for it may take only so long. Then the square is built without it and once more later.
-  let poor = false;
-  const soon = <T>(p: Promise<T | null>) => { let there = false; return within(p.then((v) => { there = true; return v; }, () => null), 4500).then((v) => { if (!there) poor = true; return v; }); };
-  const facts = lod < 2 ? soon(site.facts.get(14, tx, ty)) : null, above = lod === 0 ? soon(site.aerial.get(tx, ty, size)) : null;
-  // Where there are photos, every single tree near the rider comes from them.
-  const covered = (kinds: string[]) => lod === 1 || (near && !site.aerial.on) ? soon(woodsOf(site.land, tx, ty, size, kinds)) : near ? above!.then((p) => (p ? null : soon(woodsOf(site.land, tx, ty, size, kinds)))) : null;
-  const seen = covered(TREES), fallow = covered(FIELDS);
-  const beside = lod < 2 ? [0, 1, 2, 3, 5, 6, 7, 8].map((q) => site.tiles.get(14, tx + (q % 3) - 1, ty + Math.floor(q / 3) - 1).catch(() => null)) : [];
-  // Bridges need the map far around, so that is fetched at the same time as everything else.
-  const [plan, tile, ...around] = await Promise.all([lod < 2 ? planBridges(tx, ty, k, site.tiles, site.elev) : null, site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2).then(() => null)]);
+  // All optional inputs share one deadline. A genuine empty answer is complete.
+  const until = performance.now() + 1800;
+  let missing = 0;
+  async function soon<T>(bit: number, p: Promise<T>) {
+    const got = await within(p.then((value) => ({ value }), () => null), until - performance.now());
+    if (!got) missing |= bit;
+    return got?.value ?? null;
+  }
+  const facts = lod < 2 ? soon(1, site.facts.get(14, tx, ty)) : null;
+  const above = near ? soon(2, site.aerial.get(tx, ty, size)) : null;
+  const covered = (kinds: string[]) => soon(4, woodsOf(site.land, tx, ty, size, kinds));
+  const vegetation = (kinds: string[]) => near ? above!.then((p) => p ? null : covered(kinds)) : lod === 1 ? covered(kinds) : null;
+  const seen = vegetation(TREES), fallow = vegetation(FIELDS);
+  const center = site.tiles.get(14, tx, ty);
+  const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(16 << q, site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
+  const bridgesReady = lod < 2 ? soon(8, planBridges(tx, ty, k, site.tiles, site.elev)) : null;
+  const [tile, area, plan] = await Promise.all([center, Promise.all(around), bridgesReady, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   // Ground kept free for landmarks.
   const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);
@@ -63,8 +70,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   each(layers, 'water', (q, geo, s) => {
     if (isWater(q)) for (const rings of polygons(geo, size / s)) { water.push(lakeOf(q, rings, 1)); mask.fill(rings, WATER); }
   });
-  const ground = terrainOf([...around.slice(0, 4), tile, ...around.slice(4, 8)], tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
-  plan!.raise(g);
+  const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
+  plan?.raise(g);
   cutShore(ground, mask);
 
   // What covers the ground.
@@ -137,7 +144,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   for (const l of lines) if (l.rank !== RAIL || !l.tram) for (let s = 0; s <= l.len; s += 1.2) { const q = spot(l, s); mask.disc(q.x, q.z, l.half + l.walk * 0.8, ROAD); }
   // Below a bridge is the water, not the land that the quays stand on.
   const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
-  const bridges = plan!.finish((x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)), (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k));
+  const bridges = plan?.finish((x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)), (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k)) ?? [];
   const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, below, mask, lines, region, near, deck, roof, mark });
   quays(ground, water, mask, deck, trim, near, region.old, (x, z) => { let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
   for (const p of piers) pierSides(ground, p, trim, mask);
@@ -267,7 +274,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), poor,
+    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

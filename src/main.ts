@@ -330,7 +330,7 @@ function step(dt: number, real: number) {
       if (rider.knock > 0.8) sound.thud(rider.knock * 1.4);
     }
     sound.update(dt, rider.v, !!i.go, shared.wet.value, mode === 'flying');
-    c.world.update(rider.x, rider.z);
+    c.world.update(rider.x, rider.z, undefined, camera);
     c.world.grow(dt);
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
     const high = mode === 'flying' && fly < 0.7;
