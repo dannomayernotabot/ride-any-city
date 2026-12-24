@@ -9,6 +9,7 @@ import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
 import { frost } from './scene/snow';
+import { inView } from './scene/blocks';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops } from './scene/materials';
 import { fieldPaint } from './scene/fields';
@@ -265,11 +266,13 @@ export class World {
   private sheet(d: TileData, name: Layer, m: Mesh) {
     if (name === 'fields') this.mats.fields ??= fieldPaint();
     const mesh = new THREE.Mesh(geometry(m), this.mats[name === 'woods' && !d.lod ? 'wood' : name]);
+    if (m.runs) inView(mesh, m.runs);
     if (name === 'fields') mesh.geometry.setAttribute('uv', mesh.geometry.getAttribute('grid'));
     if (name === 'land') lay(d, mesh.geometry);
     mesh.castShadow = d.lod === 0 && (name === 'wall' || name === 'roof' || name === 'deck');
     mesh.receiveShadow = true;
-    mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
+    // Draw paint and paving before the ground underneath them.
+    mesh.renderOrder = name === 'fields' || name === 'deck' || name === 'roof' || name === 'wall' ? 0 : 8 - (STEP[name] ?? 3);
     mesh.matrixAutoUpdate = false;
     if (name === 'land' || name === 'fields' || name === 'water' || STEP[name]) mesh.layers.enable(FLOOR);
     return mesh;
@@ -608,7 +611,7 @@ export function geometry(m: Mesh, keep = false): THREE.BufferGeometry {
   g.setAttribute('tint', new THREE.BufferAttribute(m.col, 4, true));
   if (m.info) g.setAttribute('info', new THREE.BufferAttribute(m.info, 4));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
-  g.computeBoundingSphere();
+  if (!m.runs) g.computeBoundingSphere();
   // Once the graphics card has its copy, this one would only fill the memory.
   if (!keep) for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
   return g;

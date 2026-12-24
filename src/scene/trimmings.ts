@@ -15,11 +15,13 @@ export class Trimmings {
   private cube = new THREE.BoxGeometry(2, 2, 2);
   private stuff = new THREE.MeshStandardMaterial({ roughness: 0.74, metalness: 0.05, envMapIntensity: 0.55 });
   private blocks = new Map<string, THREE.InstancedMesh>();
+  private x = Infinity; private z = Infinity; private seen = -1;
   constructor(private world: World) { if (world.region.snow) frost(this.stuff); }
 
   update(x: number, z: number, high: boolean) {
     this.group.visible = !high;
-    if (high) return;
+    // Once all the blocks are up, check again only after moving or receiving another tile.
+    if (high || (this.seen === this.world.version && Math.hypot(x - this.x, z - this.z) < 6)) return;
     const reach = this.world.region.alpine ? ALPINE : REACH;
     const far = (cx: number, cz: number, side: number) => Math.hypot(Math.max(cx - x, 0, x - cx - side), Math.max(cz - z, 0, z - cz - side));
     for (const [id, m] of this.blocks) {
@@ -29,11 +31,11 @@ export class Trimmings {
     }
     let made = 0;
     for (const [key, { data: d }] of this.world.tiles) {
-      if (d.lod || !d.bits.length) continue;
+      if (d.lod || !d.bits.length || far(d.x, d.z, d.size) > reach[0] + 6) continue;
       const side = d.size / BITS_ACROSS, n = BITS_ACROSS * BITS_ACROSS;
       for (let thin = 0; thin < 2; thin++) for (let k = 0; k < n; k++) {
         const bx = d.x + Math.floor(k / BITS_ACROSS) * side, bz = d.z + (k % BITS_ACROSS) * side, slot = thin * n + k, from = d.bitStarts[slot], to = d.bitStarts[slot + 1], id = `${key}/${slot}`;
-        if (to === from || this.blocks.has(id) || far(bx, bz, side) > reach[thin]) continue;
+        if (to === from || this.blocks.has(id) || far(bx, bz, side) > reach[thin] + 6) continue;
         const m = this.build(d.bits, from, to);
         m.userData = { x: bx, z: bz, side, thin, key, bits: d.bits };
         m.position.set(d.x, 0, d.z);
@@ -42,6 +44,7 @@ export class Trimmings {
         if (++made >= 4) return; // the rest follows in the next frames
       }
     }
+    this.x = x; this.z = z; this.seen = this.world.version;
   }
   private build(a: Float32Array, from: number, to: number): THREE.InstancedMesh {
     const mesh = new THREE.InstancedMesh(this.cube, this.stuff, to - from), m = mesh.instanceMatrix.array as Float32Array, tint = new Float32Array((to - from) * 3), c = new THREE.Color(), box = new THREE.Box3(), p = new THREE.Vector3();
