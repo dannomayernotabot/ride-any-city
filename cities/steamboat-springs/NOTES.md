@@ -15,6 +15,7 @@
 - Jeffrey Beall, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_Downtown_Historic_District.JPG and https://commons.wikimedia.org/wiki/File:Mount_Werner.JPG (CC BY 4.0). Street proportions, storefronts and the skyline.
 - Matthew Trump, https://commons.wikimedia.org/wiki/File:DSCN7433_rabbitearsmotel_e_600.jpg (CC BY-SA 3.0). Pink motel sign, reference only.
 - Main Street Steamboat, https://steamboat.mainstreetsteamboat.com/ and Steamboat Springs Chamber, https://www.steamboatchamber.com/ (business names and addresses only). The book cites individual directories, businesses and map features. No artwork or logos.
+- Wikimedia Commons, https://commons.wikimedia.org/wiki/File:View_from_Mountain_at_Steamboat_Springs.jpg (CC0). Winter treeline and valley reference. The woodland strips use OSM forest edges and USGS imagery as above.
 
 ## How to read the book
 
@@ -27,3 +28,5 @@ From Ninth and Lincoln look straight down Ninth for the jumps across the river. 
 ## Limits
 
 Lift tower spacing, jump profiles, building heights and colours are estimates. The runs follow gaps in mapped woods. The Old Town outline predates parts of the renovation. Stonework, stair positions and bathers are illustrative. The slides are missing. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
+
+At Howelsen compare the tree line around the jumps with the winter photo. From Thunderhead look down the cuts toward town. The distant woods are groups of silhouettes. Individual trunks, heights and the split between aspens and conifers are estimates. The same strips follow the mapped clearings in both seasons.
