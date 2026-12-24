@@ -10,6 +10,8 @@
 - Steamboat Springs Winter Sports Club, https://www.sswsc.org/programs/u10-ski-jumping/ and https://www.sswsc.org/event/ski-jumping-and-nordic-combined-winter-start-u-s-cup-opener/ and Ski Jumping Hill Archive, https://www.skisprungschanzen.com/ (published jump sizes only).
 - National Park Service, https://npgallery.nps.gov/NRHP/GetAsset/NRHP/14000387_text (historic district inventory, building facts only). Checked the Lincoln Avenue fronts.
 - Wild Yampa, https://guides.wildyampa.com/wp-content/uploads/2024/05/Steamboat%20Reach%2005-13-2024.pdf (location reference only). Warm riverbank by Dr. Rich Weiss Park.
+- Old Town Hot Springs, https://oldtownhotsprings.org/soaking-pools/ and https://oldtownhotsprings.org/renovations/ (pool types and eight lap lanes, facts only). Checked the footprint against the USGS aerial.
+- Jason Cipriani, https://commons.wikimedia.org/wiki/File:GlenwoodSprings_HotSpringsPool_Mar2014.jpg (CC BY 2.0). Colorado winter reference for water colour and swimmers at a different mineral pool.
 
 ## What to check
 
@@ -17,4 +19,4 @@ From Ninth and Lincoln look straight down Ninth for the jumps across the river. 
 
 ## Limits
 
-Lift tower spacing, jump profiles, building heights and colours are estimates. The runs follow gaps in mapped woods. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
+Lift tower spacing, jump profiles, building heights and colours are estimates. The runs follow gaps in mapped woods. The Old Town outline predates parts of the renovation. Stonework, stair positions and bathers are illustrative. The slides are missing. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.

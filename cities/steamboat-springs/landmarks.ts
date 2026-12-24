@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../src/landmarks';
 import { firs, hash, sign, vapour } from '../../src/landmarks/outdoors';
-import { bar, box, dye, group, made, prism, rect, rod, Facade, type STYLE, type Parts, type P2, type P3 } from '../../src/landmarks/kit';
+import { bar, box, dye, flood, group, join, lights, made, prism, shine, rect, rod, Facade, type STYLE, type Parts, type P2, type P3 } from '../../src/landmarks/kit';
 
 const iron = 0x283641, red = 0xa42e2a, cream = 0xf5e8cf, timber = 0x694334;
 const block = (colour: number, ...p: Parameters<typeof box>) => dye(box(...p), colour);
@@ -318,30 +318,188 @@ town.push({
   },
 });
 
-function spring(lat:number,lon:number,outline?:P2[]):Landmark {
-  return {
-    name: outline ? 'Old Town Hot Springs' : 'Yampa at Dr. Rich Weiss Park',lat,lon,
-    build(){
-      const mist = vapour(5,'pool'), p=mist.geometry.attributes.position;
-      for(let i=0;i<60;i++)p.setXYZ(i,Math.sin(i*7)*2.25,.28,Math.cos(i*7)*2.25);
-      const o=group(mist);
-      if(outline) {
-        o.add(made([prism(outline,-1,.36,0xbba891)],'stone'));
-        const top=prism(outline.map(([x,z])=>[x*.91,z*.91]),.34,.39,0x248c9a);
-        o.add(new THREE.Mesh(top,new THREE.MeshLambertMaterial({vertexColors:true})));
-      }
-      return o;
+// The same steam also marks the warm outflow beside the river.
+function steam(sources: P3[], low = false) {
+  const mist = vapour(sources.length, 'pool'), p = mist.geometry.attributes.position;
+  sources.forEach(([x,y,z], k) => {
+    for (let i=0; i<12; i++) p.setXYZ(i*sources.length+(k+i)%sources.length,x,y,z);
+  });
+  if (low) {
+    mist.scale.y = .26;
+    mist.material.blending = THREE.AdditiveBlending;
+  }
+  return mist;
+}
+
+town.push({
+  name:'Yampa at Dr. Rich Weiss Park',lat:40.481504,lon:-106.828383,
+  build:()=>steam(Array.from({length:5},(_,i)=>[Math.sin(i*7)*2.25,.2,Math.cos(i*7)*2.25])),
+});
+
+// Shoulders, a swim top, face and hair or cap. The waterline is at y=0.
+function swimmer(i:number, x:number, y:number, z:number, turn:number) {
+  const skin=[0xbf7950,0xefbb8c,0x9b583c,0xd99369][i%4], cap=[0x432721,0x215387,0xe84e27,0xd19254,0x2e2420][i%5];
+  const oval=(w:number,h:number,d:number,a:number,b:number,c:number,colour:number)=>
+    dye(new THREE.SphereGeometry(1,8,6).scale(w,h,d).translate(a,b,c),colour);
+  return join([oval(.235,.125,.135,0,.042,0,skin),oval(.194,.208,.125,0,-.092,-.015,cap),
+    dye(rod(.078,.061,.13,0,.1,0),skin),oval(.103,.137,.109,0,.284,0,skin),
+    oval(.112,.101,.123,0,.349,.025,cap),oval(.024,.03,.025,0,.27,-.103,skin),
+    ...[-1,1].map(s=>dye(bar([s*.18,.082,0],[s*.335,-.045,-.17],.06,.05,6),skin))
+  ]).rotateY(turn).translate(x,y,z);
+}
+
+// Reuse the same cut of stone in a range of colours. Copy just the
+// attributes that go into the merged mesh, without the UVs or index.
+function blocks(shape:THREE.BufferGeometry) {
+  const base=dye(shape,0xffffff), colours=new Map<number,THREE.BufferAttribute>();
+  return (c:number)=>{
+    let tint=colours.get(c);
+    if(!tint){
+      tint=dye(shape.clone(),c).getAttribute('color') as THREE.BufferAttribute;
+      colours.set(c,tint);
     }
+    return new THREE.BufferGeometry().setAttribute('position',base.attributes.position.clone())
+      .setAttribute('normal',base.attributes.normal.clone()).setAttribute('color',tint);
   };
 }
-town.push(spring(40.481504,-106.828383));
-// Pool rims from the OpenStreetMap water polygons.
-town.push(spring(40.482625,-106.827482,[[3.6,3.6],[0.9,2.7],[-1.8,0.9],[-3.6,-1.4],[-3.2,-2.3],[-1.8,-2.3],[-1.4,-3.7],[-0.4,-3.2],[2.7,0.4]]));
-town.push(spring(40.482093,-106.827354,[[2.4,-7.0],[3.2,-4.8],[3.2,-1.1],[1.9,5.7],[0.5,7.0],[-1.8,7.5],[-3.1,3.3],[-3.1,-5.2],[-2.2,-7.0],[-0.8,-7.5]]));
-town.push(spring(40.482664,-106.82756,[[1.2,-2.6],[1.6,-1.7],[1.6,1.1],[-0.2,2.4],[-1.1,2.4],[-1.6,1.1]]));
-town.push(spring(40.482321,-106.827423,[[-2.3,-4.3],[4.6,-1.7],[2.3,4.2],[-4.6,1.6]]));
-town.push(spring(40.482064,-106.82759,[[11.9,-13.5],[10.9,5.1],[2.8,14.7],[-4.9,14.2],[-11.8,3.8],[-10.8,-14.8]]));
-town.push(spring(40.482487,-106.827461,[[5.0,-5.9],[2.8,-5.0],[2.3,-3.6],[4.6,-1.3],[5.0,1.3],[3.2,3.7],[1.4,4.1],[0.5,5.0],[0.5,6.3],[3.6,7.8],[8.2,6.8],[9.1,7.8],[9.6,9.1],[9.1,10.9],[7.8,11.8],[5.9,11.8],[3.6,10.5],[0.0,10.5],[-4.1,7.8],[-6.3,8.7],[-8.6,7.8],[-9.5,4.1],[-9.1,2.8],[-7.7,1.3],[-3.6,1.8],[-2.2,0.0],[-2.7,-2.7],[-5.8,-4.1],[-6.8,-5.0],[-7.2,-6.8],[-6.3,-9.0],[-5.4,-9.6],[-3.6,-9.6],[-1.8,-6.8],[0.9,-6.3],[3.2,-8.1],[4.1,-10.9],[6.9,-11.8],[9.1,-10.0],[9.1,-7.2],[6.9,-5.9]]));
-town.push(spring(40.482257,-106.827581,[[11.6,2.1],[11.6,7.1],[-11.6,5.8],[-11.2,2.1],[-8.4,-5.6],[-5.7,-7.0],[9.3,-1.6],[10.2,0.8]]));
+
+type Bath = [lat:number, lon:number, outline:P2[], swimmers:P2[], lap?:boolean];
+// Cut back both sides of each corner, preserving the narrow necks of the big hot pool.
+function round(r:P2[]):P2[] {
+  return r.flatMap(([x,z],i)=>{
+    const [a,b]=r[(i+1)%r.length], t=Math.min(.25,1.6/Math.hypot(a-x,b-z));
+    return [[x+(a-x)*t,z+(b-z)*t],[a+(x-a)*t,b+(z-b)*t]] as P2[];
+  });
+}
+
+function bathsAt(basins:Bath[]):Landmark {
+  const [lat,lon]=basins[0];
+  return {
+    name:basins[0][4]?'Lap pool':'Mineral pools',lat,lon,
+    build(){return new THREE.Group();},
+    fit(o,land){
+      if(o.children.length)return;
+      const stone:Parts=[], detail:Parts=[], sheets:Parts=[], lamps:Parts=[], vents:P3[]=[];
+      const boulder=blocks(new THREE.DodecahedronGeometry()), coping=blocks(new THREE.BoxGeometry());
+      for(const [a,b,outline,people,lap] of basins){
+        const dx=(b-lon)*84650, dz=(lat-a)*111320;
+        const ring:P2[]=round(outline.length>15?outline:round(outline)).map(([x,z])=>[x+dx,z+dz]);
+        const height=(x:number,z:number)=>(land(o.position.x+x,o.position.z+z)??o.position.y)-o.position.y;
+        const y=Math.max(...ring.map(([x,z])=>height(x,z)))+.12;
+        // The same sheltered wave field as the river, with neither surf nor bank ice.
+        const shape=new THREE.Shape(ring.map(([x,z])=>new THREE.Vector2(x,-z)));
+        sheets.push(new THREE.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,y,0));
+        // The survey slopes quite steeply across the flat pool decks. Retain the
+        // downhill edge in stone and tuck the coping into the top of the wall.
+        stone.push(prism(ring,y-6,y-.065,0x857564));
+        const pts=shape.getPoints(), area=Math.abs(THREE.ShapeUtils.area(pts));
+        const side=THREE.ShapeUtils.isClockWise(pts)?1:-1;
+        let longest=0, entry=0;
+        ring.forEach(([x,z],i)=>{
+          const [u,v]=ring[(i+1)%ring.length], length=Math.hypot(u-x,v-z);
+          if(length>longest){ longest=length; entry=i; }
+          const n=Math.ceil(length/1.05);
+          for(let j=0;j<n;j++){
+            const t=(j+.5)/n, c=[0xc5ae91,0xd2c2aa,0xad947b,0x998570][(i+j)%4];
+            const X=x+(u-x)*t, Z=z+(v-z)*t, angle=Math.atan2(z-v,u-x);
+            stone.push(coping(c).scale(length/n+.045,.31,.48).rotateY(angle).translate(X,y+.035,Z));
+            const drop=y-height(X,Z);
+            if(drop>.21 || (!lap && hash(i,j)>.74)){
+              const layers=Math.max(1,Math.ceil(drop/.74));
+              const h=Math.max(.26,drop/layers*.61);
+              for(let l=0;l<layers;l++){
+                const tilt=hash(i+13*l,j), w=.51+tilt*.21;
+                const r=side*(.14+l*.12), offset=l%2?.23:0;
+                stone.push(boulder([0x8d7861,0xb19a7a,0xa69786,0x806e62][(i+j+l)%4])
+                  .rotateZ(tilt*2.8).scale(w,h+.07,.39).rotateY(angle+tilt*.51)
+                  .translate(X-r*Math.sin(angle)+offset*Math.cos(angle),y-h-l*drop/layers,Z-r*Math.cos(angle)-offset*Math.sin(angle)));
+              }
+            }
+          }
+          if(!(i%11))lamps.push(dye(rod(.09,.09,.024,x,y+.17,z,8),cream));
+        });
+        const [x,z]=ring[entry], [u,v]=ring[(entry+1)%ring.length], yaw=Math.atan2(z-v,u-x);
+        const step=(g:THREE.BufferGeometry)=>g.rotateY(yaw+(side<0?Math.PI:0)).translate((x+u)/2,y,(z+v)/2);
+        for(let j=0;j<3;j++)stone.push(step(block(0xd5c8af,1.36,.13,.33,0,.132-j*.08,.26+j*.32)));
+        for(const side of [-.56,.56]){
+          const path:P3[]=[[side,.16,-.14],[side,.93,-.14],[side,1.02,-.04],[side,.97,.38],[side,.56,1.24],[side,.42,1.29],[side,-.04,1.29]];
+          for(let i=1;i<path.length;i++)detail.push(step(dye(bar(path[i-1],path[i],.036,.036,7),0xa9bcc2)));
+        }
+        // Sample within the concave outline. Interleave sources so that the lighter
+        // summer wisp still covers the full pool.
+        const bounds=new THREE.Box2().setFromPoints(pts), size=bounds.getSize(new THREE.Vector2());
+        const sources=Math.min(125,Math.max(6,area*(lap?.04:.6)));
+        for(let i=0;i<sources;i++){
+          const X=bounds.min.x+hash(i,1)*size.x;
+          const Z=bounds.min.y+hash(i,2)*size.y;
+          let inside=false;
+          for(let j=0;j<pts.length;j++){
+            const p=pts[j], q=pts[(j+1)%pts.length];
+            if((p.y>Z)!==(q.y>Z) && X<p.x+(Z-p.y)*(q.x-p.x)/(q.y-p.y))inside=!inside;
+          }
+          if(inside)vents.push([X,y+.03,-Z]);
+        }
+        if(lap)for(let lane=-3;lane<=3;lane++){
+          const x=lane*2.52, near=13-Math.max(0,Math.abs(x)-2)*1.36;
+          const buoy=blocks(new THREE.CylinderGeometry(.054,.054,1,6).rotateX(Math.PI/2));
+          for(let j=-13;j<near;j+=1){
+            const col=j< -9 || j>near-4 ? red : j%2 ? cream : 0x1e5590;
+            detail.push(buoy(col).translate(x+dx,y+.026,j+.5+dz));
+          }
+        }
+        people.forEach(([x,z],i)=>detail.push(swimmer(i+outline.length,x+dx,y-.02+hash(i,4)*.06,z+dz,i%2?1.7:-1.3)));
+      }
+      const surface=join(sheets), n=surface.attributes.position.count;
+      const tint=new THREE.BufferAttribute(new Uint8Array(n*4),4,true), grid=new THREE.BufferAttribute(new Float32Array(n*2),2);
+      for(let i=0;i<n;i++){ tint.setXYZW(i,.24,.85,.88,.18); grid.setXY(i,0,99); }
+      surface.setAttribute('tint',tint); surface.setAttribute('grid',grid);
+      const water=new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(surface,new THREE.MeshLambertMaterial({color:0x479da7}));
+      water.receiveShadow=true;
+      vents.sort(([x,,z],[u,,v])=>hash(x*100,z*100)-hash(u*100,v*100));
+      const mist=steam(vents), glow=steam(vents.map(([x,y,z])=>[x,y/.26,z]),true);
+      const swimmers=new THREE.Mesh(join(detail),new THREE.MeshLambertMaterial({vertexColors:true}));
+      o.add(water,made(stone,'stone'),swimmers,lights(lamps,0xffdfa2),mist,glow);
+      o.userData.water=water;
+      o.userData.light=(night:number,winter:boolean)=>{
+        const n=vents.length*12;
+        mist.geometry.setDrawRange(0,Math.ceil(n*(winter?1-.54*night:.095)));
+        glow.geometry.setDrawRange(0,Math.floor(n*night*(winter?.115:.025)));
+        swimmers.material.emissive.setRGB(.07*night,.048*night,.032*night);
+        shine(o,night,2);
+        flood(o,night,0xffdbac,.26,1);
+      };
+    },
+    visit(o,_time,night,x,z,world){
+      o.visible=x*x+z*z<360*360;
+      if(!o.visible)return false;
+      const water=o.userData.water as THREE.Mesh;
+      if(!water.userData.shared){
+        // Borrow the season's prewarmed water material without owning or recompiling it.
+        const sheet=world.group.children.find(m=>m instanceof THREE.Mesh && m.material.customProgramCacheKey().startsWith('water'));
+        if(sheet instanceof THREE.Mesh){ (water.material as THREE.Material).dispose(); water.material=sheet.material; water.userData.shared=true; }
+      }
+      if(o.userData.night!==night){
+        o.userData.light(night,!!world.region.snow);
+        o.userData.night=night;
+      }
+      return false;
+    },
+  };
+}
+
+// Pool rims from OpenStreetMap. The final pairs are positions of bathers.
+town.push(bathsAt([
+  [40.482625,-106.827482,[[3.6,3.6],[0.9,2.7],[-1.8,0.9],[-3.6,-1.4],[-3.2,-2.3],[-1.8,-2.3],[-1.4,-3.7],[-0.4,-3.2],[2.7,0.4]],[[0,0],[1,1]]],
+  [40.482664,-106.82756,[[1.2,-2.6],[1.6,-1.7],[1.6,1.1],[-0.2,2.4],[-1.1,2.4],[-1.6,1.1]],[[0,0]]],
+  [40.482487,-106.827461,[[5.0,-5.9],[2.8,-5.0],[2.3,-3.6],[4.6,-1.3],[5.0,1.3],[3.2,3.7],[1.4,4.1],[0.5,5.0],[0.5,6.3],[3.6,7.8],[8.2,6.8],[9.1,7.8],[9.6,9.1],[9.1,10.9],[7.8,11.8],[5.9,11.8],[3.6,10.5],[0.0,10.5],[-4.1,7.8],[-6.3,8.7],[-8.6,7.8],[-9.5,4.1],[-9.1,2.8],[-7.7,1.3],[-3.6,1.8],[-2.2,0.0],[-2.7,-2.7],[-5.8,-4.1],[-6.8,-5.0],[-7.2,-6.8],[-6.3,-9.0],[-5.4,-9.6],[-3.6,-9.6],[-1.8,-6.8],[0.9,-6.3],[3.2,-8.1],[4.1,-10.9],[6.9,-11.8],[9.1,-10.0],[9.1,-7.2],[6.9,-5.9]],[[0.5,-2],[2.1,-2.4],[-4,5],[-2.3,5.2],[2,8],[3.6,8.5]]],
+]));
+town.push(bathsAt([
+  [40.482321,-106.827423,[[-2.3,-4.3],[4.6,-1.7],[2.3,4.2],[-4.6,1.6]],[[-1,0.8],[0.8,0.95]]],
+  [40.482257,-106.827581,[[11.6,2.1],[11.6,7.1],[-11.6,5.8],[-11.2,2.1],[-8.4,-5.6],[-5.7,-7.0],[9.3,-1.6],[10.2,0.8]],[[-4,1],[-2,1.1],[3,4],[4.5,3.9]]],
+  [40.482093,-106.827354,[[2.4,-7.0],[3.2,-4.8],[3.2,-1.1],[1.9,5.7],[0.5,7.0],[-1.8,7.5],[-3.1,3.3],[-3.1,-5.2],[-2.2,-7.0],[-0.8,-7.5]],[[0,1],[1.6,1.3],[0.1,-2]]],
+]));
+town.push(bathsAt([
+  [40.482064,-106.82759,[[11.9,-13.5],[10.9,5.1],[2.8,14.7],[-4.9,14.2],[-11.8,3.8],[-10.8,-14.8]],[[1.2,6],[3.6,6.3],[-4,1]],true],
+]));
 
 export default town;
