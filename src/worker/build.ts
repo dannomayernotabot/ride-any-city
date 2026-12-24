@@ -14,6 +14,7 @@ import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, ty
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
+import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
 import { level, reserved } from './grounds';
 import { areaOf, inRing, polygons } from './rings';
@@ -162,7 +163,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
   });
   const games = pitches(plotsOfSport, sports, region.cc === 'us', inside);
-  const more = await facts, houses = readHouses(more ? fromOverture(more, size) : fromStreets(layers.building, size), size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
+  const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size);
+  const bowls = openStands(games, raw, g);
+  const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
@@ -318,6 +321,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     };
     clear(props.cars, 7); clear(props.lamps, 5); clear(props.signals, 5); clear(props.things, 6); clear(props.posts, 4, 1); clear(plots, 8); clear(poles, 5);
   }
+  stands(bowls, g, roof, solid, floods, x0, z0);
   solid.push(...spans.solid);
   const firm = solid.length;
   for (const v of fences) solid.push(v);

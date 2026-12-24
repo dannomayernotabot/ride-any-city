@@ -7,7 +7,7 @@ import { areaOf, inRing } from './rings';
 
 export interface Plot { ring: number[]; kind: string; tag: string }
 export interface Sport { x: number; z: number; tag: string; kind: string }
-interface Pitch extends Plan { game: Game; stadium: boolean; ring: number[] }
+export interface Pitch extends Plan { game: Game; arena?: number[]; site?: Plan | null; height?: number; ring: number[] }
 
 function sport(tag: string, p: Plan, kind: string, us: boolean): Game | undefined {
   const l = 2 * p.l, w = 2 * p.w, ratio = l / w;
@@ -20,7 +20,7 @@ function sport(tag: string, p: Plan, kind: string, us: boolean): Game | undefine
   }
   if (tag && tag !== kind && tag !== 'multi') return;
   if (kind === 'stadium') {
-    if (l >= 145 && w >= 95 && l < 370 && ratio < 2.2) return us ? 'american_football' : 'soccer';
+    if (l >= 145 && w >= 95 && l < 370 && p.fill > .74 && ratio > 1.12 && ratio < 2.2) return us ? 'american_football' : 'soccer';
   } else if (p.fill > .91) {
     if (us && l >= 108 && l <= 120 && w >= 48 && w <= 57) return 'american_football';
     if (l >= 90 && l <= 122 && w >= 56 && w <= 82 && ratio >= 1.3 && ratio < 1.85) return 'soccer';
@@ -59,14 +59,15 @@ function diamond(r: number[], p: Plan) {
 export function pitches(plots: Plot[], sports: Sport[], us: boolean, inside: (x: number, z: number) => boolean) {
   const out: Pitch[] = [], grounds = plots.filter(o => o.kind === 'stadium');
   for (const { ring, tag, kind } of [...plots.filter(o => o.kind !== 'stadium'), ...grounds]) {
-    if (ring.length > 1024) continue;
-    const p = tight(ring, Math.abs(areaOf(ring)));
+    if (ring.length > 1024 && kind !== 'pitch') continue;
+    const edge = ring.length > 1024 ? ring.filter((_, i) => (i >> 1) % Math.ceil(ring.length / 1024) === 0) : ring;
+    const p = tight(edge, Math.abs(areaOf(ring)));
     if (!p || inside(p.x, p.z) || p.w < 3) continue;
     if (kind === 'stadium' && plots.some(o => o.kind === 'pitch' && inRing(ring, o.ring[0], o.ring[1]))) continue;
     const point = sports.filter(q => q.kind === kind && inRing(ring, q.x, q.z)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     const game = sport(tag || point?.tag || '', p, kind, us);
     if (!game) continue;
-    const stadium = grounds.some(o => inRing(o.ring, p.x, p.z));
+    const arena = grounds.find(o => inRing(o.ring, p.x, p.z))?.ring;
     if (game === 'baseball') {
       if (p.w < 10) continue;
       diamond(ring, p);
@@ -80,7 +81,7 @@ export function pitches(plots: Plot[], sports: Sport[], us: boolean, inside: (x:
     }
     const other = out.findIndex(q => q.game !== 'track' && game !== 'track' && Math.hypot(q.x - p.x, q.z - p.z) < Math.min(p.w, q.w));
     if (other >= 0) { if (!us || game !== 'american_football') continue; out.splice(other, 1); }
-    out.push({ ...p, game, stadium, ring });
+    out.push({ ...p, game, arena, ring, site: arena && arena.length < 1024 ? tight(arena, Math.abs(areaOf(arena))) : null });
   }
   return out;
 }
@@ -88,10 +89,10 @@ export function pitches(plots: Plot[], sports: Sport[], us: boolean, inside: (x:
 export function paint(g: Ground, list: Pitch[]) {
   if (!list.length) return;
   const s = new Surf();
-  for (const { x, z, ux, uz, l, w, game, stadium, ring } of list) {
+  for (const { x, z, ux, uz, l, w, game, arena, ring } of list) {
     const [a, b, h, v] = games[game], start = s.count;
     const quad = [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([i, j]) => [x + ux * i - uz * j, z + uz * i + ux * j]);
-    const lay = (shape: number[]) => g.drape(s, shape, stadium ? 0xc00000 : 0x160000, PLAIN, game === 'track' ? .047 : .065, { x, z, dx: ux, dz: uz }, true);
+    const lay = (shape: number[]) => g.drape(s, shape, arena ? 0xc00000 : 0x160000, PLAIN, game === 'track' ? .047 : .065, { x, z, dx: ux, dz: uz }, true);
     if (game === 'baseball') {
       const ids = earcut(ring);
       for (let i = 0; i < ids.length; i += 3) lay(ids.slice(i, i + 3).flatMap(j => [ring[2 * j], ring[2 * j + 1]]));

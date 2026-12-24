@@ -5,7 +5,7 @@ import { inRing } from './rings';
 
 /** A stadium can straddle a tile edge. Both halves use the same reading at midfield.
  * Blend the edge back into the slope under the bleachers. */
-export function level(g: Ground, m: Stadium, x: number, z: number, y: number) {
+export function level(g: Ground, m: Pick<Stadium, 'floor' | 'look'>, x: number, z: number, y: number) {
   const a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), [w, d] = m.floor;
   const reach = Math.hypot(w, d) + 48, { cell, n, h } = g;
   for (let j = Math.max(0, Math.floor((z - reach) / cell)); j <= n && j * cell < z + reach; j++) {
