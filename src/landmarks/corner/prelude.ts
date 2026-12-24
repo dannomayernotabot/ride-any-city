@@ -38,15 +38,16 @@ function upright(ac: AudioContext, out: GainNode) {
 }
 
 export function prelude(sound?: Sound) {
-  let piano: ReturnType<typeof upright> | undefined, start = 0, next = 0;
+  let piano: ReturnType<typeof upright> | undefined, start = 0, next = 0, offset = 0;
   const stop = () => { piano?.gain.disconnect(); piano = undefined; };
   const play = (t: number, d: number) => {
     const bus = d<42 && sound?.effects();
-    if (!bus) { if (piano) stop(); return t/step; }
+    if (!bus) { if (piano) stop(); return (t+offset)/step; }
     const now = bus.ac.currentTime;
-    if (!piano) { piano = upright(bus.ac,bus.out); start = now; next = 0; }
+    if (!piano) { piano = upright(bus.ac,bus.out); start = now-t-offset; next = Math.floor((t+offset)/step); }
     const n = (now-start)/step;
-    piano.gain.gain.setTargetAtTime((1-smooth(32,42,d))/(1+(d/10)**1.6),now,.04);
+    offset = now-start-t;
+    piano.gain.gain.setTargetAtTime((1-smooth(37,42,d))/(1+(d/10)**1.6),now,.04);
     // Schedule ahead of the picture, skipping missed notes after a long frame.
     next = Math.max(next,Math.floor(n));
     while (next<=n+1) { piano.strike(next,Math.max(now,start+next*step)); next++; }
