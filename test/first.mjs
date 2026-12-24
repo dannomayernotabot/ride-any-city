@@ -33,14 +33,17 @@ try {
   await p.keyboard.press('KeyT');
   await p.waitForFunction(() => window.ride.sky.light.night === 1);
   await p.waitForTimeout(1000);
-  const [flight, night] = await p.evaluate(() => {
-    let flight = 0, night = 0;
+  const [startup, flight, night, marks] = await p.evaluate((picture) => {
+    let startup = 0, flight = 0, night = 0;
     for (const [t, ms] of window.pauses) {
-      if (t < window.night) flight = Math.max(flight, ms);
+      if (t < picture) startup = Math.max(startup, ms);
+      else if (t < window.night) flight = Math.max(flight, ms);
       else night = Math.max(night, ms);
     }
-    return [flight, night];
-  });
-  console.log(`load ${load.toFixed(1)}, first picture ${Math.round(ready)} ms, longest task through landing ${flight} ms, night ${night || '<50'} ms`);
-  if ((load < 30 && ready >= 5000) || Math.max(flight, night) >= 400) process.exitCode = 1;
+    const marks = performance.getEntriesByType('mark').filter((e) => e.name.startsWith('city: '));
+    return [startup, flight, night, marks.map((e) => e.name.slice(6) + ' ' + Math.round(e.startTime))];
+  }, ready);
+  console.log(marks.join(', '));
+  console.log(`load ${load.toFixed(1)}, first picture ${Math.round(ready)} ms, startup ${startup || '<50'} ms, flight ${flight || '<50'} ms, night ${night || '<50'} ms`);
+  if ((load < 30 && ready >= 5000) || Math.max(startup, flight, night) >= 400) process.exitCode = 1;
 } finally { await browser.close(); clearTimeout(timer); }
