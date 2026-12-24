@@ -634,6 +634,12 @@ function baseball() {
   decks(bowl, ballpark, true); bowl.field(152, 148);
   // Home plate faces north-northeast. One line runs toward each foul pole.
   const point = (x: number, y: number, z: number): P3 => [-30 + x * cos(.39) - z * sin(.39), y, 49 + z * cos(.39) + x * sin(.39)];
+  // The yellow cap of the outfield wall follows the curved warning track.
+  const fence = (i: number, h: number) => point(74 * i / 16, h, -116 + 42 * (i / 16) ** 2);
+  for (let i = -16; i < 16; i++) {
+    bowl.face(i % 2 ? 0x104740 : 0x17524a, fence(i, 0), fence(i + 1, 0), fence(i + 1, 2.6), fence(i, 2.6));
+    bowl.beam(0xfade43, fence(i, 2.6), fence(i + 1, 2.6), .091);
+  }
   for (const s of [-1, 1]) {
     bowl.beam(0xffdb34, point(s * 74, .1, -74), point(s * 74, 26, -74), .175);
     for (let i = 6; i < 26; i++) bowl.beam(0xffd51f, point(s * 74, i, -74), point(s * 72.7, i, -74), .028);

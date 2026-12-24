@@ -66,9 +66,9 @@ export function soccer(g: Pen) {
 }
 
 /** From home plate looking out over second. A ninety foot baseline. */
-export function diamond(g: Pen) {
+export function diamond(g: Pen, park = false) {
   const b = 27.432 / Math.SQRT2, clay = '#cb8757';
-  g.fillStyle = '#a46042'; g.fillRect(-110, -145, 220, 180);
+  g.fillStyle = park ? '#375e48' : '#a46042'; g.fillRect(-160, -180, 320, 280);
   g.beginPath(); g.moveTo(0, 14); g.lineTo(-76, -59); g.lineTo(-72, -75);
   g.quadraticCurveTo(0, -158, 72, -75); g.lineTo(76, -59); g.closePath();
   g.save(); g.clip(); g.fillStyle = '#35834b'; g.fillRect(-90, -125, 180, 150);
@@ -78,6 +78,10 @@ export function diamond(g: Pen) {
     g.restore();
   }
   g.restore();
+  if (park) {
+    g.strokeStyle = '#bc744b'; g.lineWidth = 8; g.stroke();
+    g.beginPath(); g.moveTo(-74, -74); g.quadraticCurveTo(0, -158, 74, -74); g.stroke();
+  }
   g.fillStyle = clay; g.beginPath(); g.moveTo(0, 5); g.lineTo(-28, -23); g.arc(0, -19, 29, pi + .14, 2 * pi - .14); g.lineTo(28, -23); g.fill();
   dot(g, 0, 0, 4.1);
   g.save(); g.translate(0, -b); g.rotate(pi / 4);
