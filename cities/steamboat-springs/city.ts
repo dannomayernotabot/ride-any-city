@@ -39,7 +39,7 @@ export default {
     { name: 'Eleventh and Lincoln', kind: 'Street', lat: 40.488263, lon: -106.838161, look: 346, up: 2, exact: true, everyday: 'Free city bus' },
     { name: 'Thirteenth and Lincoln · Library', kind: 'Street', lat: 40.489341, lon: -106.840089, look: 265, up: 2, exact: true, everyday: 'Free city bus' },
     { name: 'Ski Times Square', kind: 'Street', lat: 40.460026, lon: -106.804485, everyday: 'Free city bus' },
-    { name: 'Rabbit Ears Motel', kind: 'Landmark', lat: 40.482099, lon: -106.828866, everyday: 'Lodging' },
+    { name: 'Rabbit Ears Motel', kind: 'Landmark', lat: 40.482527, lon: -106.828717, look: 154, up: 6, exact: true, everyday: 'Lodging' },
     { name: 'Hotel Bristol', kind: 'Landmark', lat: 40.486775, lon: -106.836441, everyday: 'Lodging' },
     { name: 'Nordic Lodge', kind: 'Landmark', lat: 40.488236, lon: -106.837492, everyday: 'Lodging' },
     { name: 'Western Lodge', kind: 'Landmark', lat: 40.48886, lon: -106.838243, everyday: 'Lodging' },

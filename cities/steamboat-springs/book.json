@@ -3,7 +3,7 @@
     "at": [40.482099, -106.828866], "name": "Rabbit Ears Motel",
     "source": "https://commons.wikimedia.org/wiki/File:DSCN7433_rabbitearsmotel_e_600.jpg · https://www.openstreetmap.org/way/153023728", "sure": 0.9,
     "wall": "stucco", "color": "#e2c6a3", "trim": "#d8738e", "floors": 2, "windows": "punched", "top": "parapet",
-    "signs": [{"text": "RABBIT EARS MOTEL", "shape": "pole", "street": "Lincoln Avenue", "board": "#d8738e", "ink": "#ffefdd", "light": "neon"}]
+    "signs": [{"text": "OFFICE", "shape": "window", "street": "Lincoln Avenue", "board": "#812d43", "ink": "#ffefdd", "light": "neon"}]
   },
   {
     "at": [40.483397, -106.829419], "name": "Wells Fargo",
@@ -64,19 +64,19 @@
   {
     "at": [40.484453, -106.832567], "name": "BMO",
     "source": "https://www.openstreetmap.org/way/234301620", "sure": 0.7,
-    "wall": "stone", "color": "#c4ae91", "trim": "#faf3d5", "floors": 1, "windows": "punched", "top": "flat",
+    "wall": "stone", "color": "#c4b6a2", "trim": "#5b534a", "floors": 1, "windows": "ribbon", "top": "flat",
     "signs": [{"text": "BMO", "shape": "letters", "street": "Lincoln Avenue", "board": "#274662", "ink": "#faf3d5", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.48511, -106.832535], "name": "Old Town Pub", "address": "600 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 600 Lincoln · https://steamboat.mainstreetsteamboat.com/heart/ · https://www.openstreetmap.org/node/13777630001", "sure": 0.91,
-    "wall": "wood", "color": "#b5b5a8", "trim": "#92352e", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "wood", "color": "#7c6150"},
+    "wall": "wood", "color": "#b7c4c7", "trim": "#622d2d", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "wood", "color": "#a8bdc2"},
     "signs": [{"text": "OLD TOWN PUB", "shape": "hanging", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "spots"}]
   },
   {
     "at": [40.484812, -106.832854], "name": "Bjorn’s Honey",
     "source": "https://steamboat.mainstreetsteamboat.com/directory/", "sure": 0.71,
-    "wall": "brick", "color": "#985743", "trim": "#f5c753", "floors": 2, "windows": "punched", "top": "parapet", "ground": {"wall": "stone", "color": "#c39773"},
+    "wall": "brick", "color": "#ac6147", "trim": "#d9b788", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "stone", "color": "#c39773"},
     "signs": [{"text": "BJORN’S HONEY", "shape": "band", "street": "Lincoln Avenue", "board": "#f5c753", "ink": "#402324", "light": "lit"}]
   },
   {
@@ -87,58 +87,58 @@
   {
     "at": [40.485322, -106.83281], "name": "Lincoln Commercial Center", "address": "622 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 622 Lincoln", "sure": 0.72,
-    "wall": "stucco", "color": "#b5a78c", "trim": "#faf3d5", "floors": 1, "windows": "punched", "top": "parapet", "ground": {"wall": "stucco", "color": "#53728b"}
+    "wall": "wood", "color": "#ccd1c3", "trim": "#343f46", "floors": 1, "windows": "punched", "top": "parapet", "ground": {"wall": "wood", "color": "#b7bfb8"}
   },
   {
     "at": [40.485408, -106.832975], "name": "Salt and Lime", "address": "628 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 628 Lincoln · https://www.openstreetmap.org/node/9054071861", "sure": 0.83,
-    "signs": [{"text": "SALT & LIME", "shape": "letters", "street": "Lincoln Avenue", "board": "#f1e2c7", "ink": "#2e3843", "light": "neon"}]
+    "signs": [{"text": "SALT & LIME", "shape": "awning", "street": "Lincoln Avenue", "board": "#306251", "ink": "#fff1cc", "light": "neon", "w": 6.6}]
   },
   {
     "at": [40.485061, -106.833273], "name": "Noodles & More Saigon Cafe",
     "source": "https://steamboat.mainstreetsteamboat.com/heart/", "sure": 0.65,
-    "wall": "brick", "color": "#ad7762", "trim": "#92352e", "floors": 3, "windows": "punched", "top": "parapet", "ground": {"wall": "stone", "color": "#b99d80"},
+    "wall": "stucco", "color": "#d6a878", "trim": "#844f3c", "floors": 2, "windows": "loft", "top": "cornice", "ground": {"wall": "stone", "color": "#b99d80"},
     "signs": [{"text": "SAIGON CAFE", "shape": "awning", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "spots"}]
   },
   {
     "at": [40.485531, -106.8332], "name": "Space Station", "address": "644 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 644 Lincoln · https://www.openstreetmap.org/way/234294695", "sure": 0.79,
-    "wall": "metal", "color": "#d4ccbd", "trim": "#92352e", "floors": 1, "windows": "punched", "top": "flat",
+    "wall": "metal", "color": "#b1653b", "trim": "#235384", "floors": 1, "windows": "punched", "top": "flat",
     "signs": [{"text": "SPACE STATION", "shape": "pole", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "neon"}]
   },
   {
     "at": [40.485812, -106.833544], "name": "Beau Jo's Pizza", "address": "704 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 704 Lincoln · https://www.openstreetmap.org/node/8580691812", "sure": 0.9,
-    "wall": "brick", "color": "#99533d", "trim": "#92352e", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "brick", "color": "#b28251", "trim": "#655538", "floors": 1, "windows": "punched", "top": "cornice",
     "signs": [{"text": "BEAU JO’S", "shape": "awning", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "spots"}]
   },
   {
     "at": [40.485903, -106.833788], "name": "Federal Land Bank Association", "address": "708 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 708 Lincoln", "sure": 0.72,
-    "wall": "brick", "color": "#b67b63", "trim": "#92352e", "floors": 1, "windows": "punched", "top": "parapet"
+    "wall": "brick", "color": "#975441", "trim": "#872f24", "floors": 1, "windows": "loft", "top": "parapet"
   },
   {
     "at": [40.485955, -106.833914], "name": "720 Fusion Fresh", "address": "720 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 720 Lincoln · https://www.720fusionfresh.com/", "sure": 0.76,
-    "wall": "brick", "color": "#93634e", "trim": "#92352e", "floors": 2, "windows": "punched", "top": "parapet",
+    "wall": "brick", "color": "#d4af72", "trim": "#a64830", "floors": 2, "windows": "arched", "top": "parapet", "ground": {"wall": "brick", "color": "#c39a65"},
     "signs": [{"text": "720 FUSION FRESH", "shape": "band", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "lit"}]
   },
   {
     "at": [40.486018, -106.834], "name": "Adorn", "address": "730 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 730 Lincoln · https://steamboat.mainstreetsteamboat.com/directory/", "sure": 0.78,
-    "wall": "brick", "color": "#924937", "trim": "#f1e2c7", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "brick", "color": "#a55236", "trim": "#723c2a", "floors": 1, "windows": "punched", "top": "cornice",
     "signs": [{"text": "ADORN", "shape": "letters", "street": "Lincoln Avenue", "board": "#f1e2c7", "ink": "#2e3843", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.485441, -106.83393], "name": "Marmot",
     "source": "https://www.openstreetmap.org/node/8861499572", "sure": 0.71,
-    "wall": "brick", "color": "#9a5340", "trim": "#92352e", "floors": 3, "windows": "punched", "top": "parapet", "ground": {"wall": "stone", "color": "#a78b6f"},
+    "wall": "brick", "color": "#994737", "trim": "#633c27", "floors": 1, "windows": "loft", "top": "parapet", "ground": {"wall": "stone", "color": "#a78b6f"},
     "signs": [{"text": "MARMOT", "shape": "letters", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "lit"}]
   },
   {
     "at": [40.485551, -106.834059], "name": "Del Mezcal Tacos + Margaritas", "address": "729 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 729 Lincoln · https://steamboat.mainstreetsteamboat.com/heart/ · https://www.openstreetmap.org/node/13606907643", "sure": 0.76,
-    "signs": [{"text": "DEL MEZCAL", "shape": "band", "street": "Lincoln Avenue", "board": "#176568", "ink": "#fff4d2", "light": "lit"}]
+    "signs": [{"text": "DEL MEZCAL", "shape": "awning", "street": "Lincoln Avenue", "board": "#813428", "ink": "#fff4d2", "light": "lit", "w": 5.8}]
   },
   {
     "at": [40.485241, -106.834086], "name": "Urbane",
@@ -153,90 +153,90 @@
   {
     "at": [40.486068, -106.834143], "name": "Ruby Jane", "address": "734 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 734 Lincoln · https://rubyjane.com/pages/locations-hours", "sure": 0.81,
-    "wall": "painted brick", "color": "#ab5541", "trim": "#f1e2c7", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "wood", "color": "#b89a74"},
+    "wall": "wood", "color": "#c4ac9f", "trim": "#602e42", "floors": 2, "windows": "bay", "top": "cornice", "ground": {"wall": "wood", "color": "#764553"},
     "signs": [{"text": "RUBY JANE", "shape": "hanging", "street": "Lincoln Avenue", "board": "#f1e2c7", "ink": "#2e3843", "light": "spots"}]
   },
   {
     "at": [40.486139, -106.834188], "name": "Johnny B Good's Diner", "address": "738 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 738 Lincoln · https://www.johnnybgoodsdiner.com/ · https://www.openstreetmap.org/way/234301589", "sure": 0.9,
-    "wall": "painted brick", "color": "#d6cfc4", "trim": "#92352e", "floors": 1, "windows": "punched", "top": "cornice",
+    "wall": "painted brick", "color": "#e3e1d8", "trim": "#502928", "floors": 1, "windows": "punched", "top": "cornice",
     "signs": [{"text": "JOHNNY B GOOD'S DINER", "shape": "band", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "neon", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.48615, -106.834299], "name": "Shack Cafe", "address": "740 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 740 Lincoln · https://www.mainstreetsteamboat.com/restaurant-week/ · https://www.openstreetmap.org/node/9951495018", "sure": 0.78,
-    "wall": "wood", "color": "#9c6f4c", "trim": "#efdcaa", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "wood", "color": "#99724b", "trim": "#5d3823", "floors": 1, "windows": "punched", "top": "gable",
     "signs": [{"text": "THE SHACK", "shape": "awning", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "spots"}]
   },
   {
     "at": [40.486196, -106.834357], "name": "Straightline Sports", "address": "744 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 744 Lincoln · https://www.steamboatchamber.com/listing/straightline-sports/1387/", "sure": 0.9,
-    "wall": "brick", "color": "#cfaa78", "trim": "#efdcaa", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "painted brick", "color": "#e6d9b8", "trim": "#215340", "floors": 1, "windows": "punched", "top": "cornice",
     "signs": [{"text": "STRAIGHTLINE", "shape": "awning", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "spots"}]
   },
   {
     "at": [40.485702, -106.83437], "name": "Pioneer Building", "address": "737 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 737 Lincoln", "sure": 0.81,
-    "wall": "brick", "color": "#9e4c39", "trim": "#f1e2c7", "floors": 3, "windows": "punched", "top": "cornice", "ground": {"wall": "stucco", "color": "#a24338"}
+    "wall": "brick", "color": "#a95739", "trim": "#e1b780", "floors": 3, "windows": "punched", "top": "cornice", "ground": {"wall": "stucco", "color": "#a24338"}
   },
   {
     "at": [40.485837, -106.834456], "name": "Rootz",
     "source": "https://www.openstreetmap.org/node/3357214655", "sure": 0.66,
-    "wall": "wood", "color": "#956040", "trim": "#efdcaa", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "wood", "color": "#356962", "trim": "#b37853", "floors": 1, "windows": "punched", "top": "cornice",
     "signs": [{"text": "ROOTZ", "shape": "hanging", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "spots", "h": 0.72, "up": 2.36}]
   },
   {
     "at": [40.48593, -106.83467], "name": "Jewelry & Fossil Shop", "address": "745 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 745 Lincoln · https://www.openstreetmap.org/node/8861499569", "sure": 0.78,
-    "wall": "brick", "color": "#93664e", "trim": "#efdcaa", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "wood", "color": "#39726a", "trim": "#c57555", "floors": 1, "windows": "punched", "top": "parapet", "ground": {"wall": "wood", "color": "#93533c"},
     "signs": [{"text": "JEWELRY & FOSSILS", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.486394, -106.834633], "name": "Wild Horse Gallery", "address": "802 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 802 Lincoln · https://www.wildhorsegallery.com/", "sure": 0.91,
-    "wall": "brick", "color": "#a9624b", "trim": "#292524", "floors": 2, "windows": "arched", "top": "cornice", "ground": {"wall": "stone", "color": "#c7ac88"},
-    "signs": [{"text": "WILD HORSE GALLERY", "shape": "letters", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit"}]
+    "wall": "brick", "color": "#d7b98a", "trim": "#a95132", "floors": 2, "windows": "arched", "top": "cornice", "ground": {"wall": "stone", "color": "#d9c699"},
+    "signs": [{"text": "WILD HORSE GALLERY", "shape": "hanging", "w": 1.6, "h": 0.64, "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit"}]
   },
   {
     "at": [40.48649, -106.834834], "name": "Steamboat Trading Company", "address": "810 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 810 Lincoln · https://steamboattradingcompany.com/", "sure": 0.88,
-    "wall": "brick", "color": "#954f41", "trim": "#efdcaa", "floors": 2, "windows": "punched", "top": "cornice",
+    "wall": "brick", "color": "#c6a16c", "trim": "#973c29", "floors": 2, "windows": "loft", "top": "cornice", "ground": {"wall": "stone", "color": "#caa679"},
     "signs": [{"text": "STEAMBOAT TRADING CO.", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
   },
   {
     "at": [40.48624, -106.835256], "name": "The Homesteader", "address": "817 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 817 Lincoln · https://www.shopsteamboat.com/", "sure": 0.88,
-    "wall": "stone", "color": "#cfb090", "trim": "#f3c780", "floors": 1, "windows": "arched", "top": "parapet",
+    "wall": "stone", "color": "#b89774", "trim": "#8f613d", "floors": 1, "windows": "arched", "top": "cornice",
     "signs": [{"text": "THE HOMESTEADER", "shape": "hanging", "street": "Lincoln Avenue", "board": "#66342a", "ink": "#f3c780", "light": "spots", "h": 0.72, "up": 2.36}]
   },
   {
     "at": [40.486567, -106.834905], "name": "Bésame", "address": "818 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 818 Lincoln · https://www.steamboatchamber.com/listing/besame/5295/", "sure": 0.9,
-    "wall": "stone", "color": "#b69675", "trim": "#f1e2c7", "floors": 1, "windows": "punched", "top": "cornice",
+    "wall": "stone", "color": "#b4a384", "trim": "#ad5d2c", "floors": 1, "windows": "punched", "top": "parapet", "ground": {"wall": "wood", "color": "#96542c"},
     "signs": [{"text": "BÉSAME", "shape": "letters", "street": "Lincoln Avenue", "board": "#f1e2c7", "ink": "#2e3843", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.486265, -106.8354], "name": "Schmiggity's", "address": "821 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 821 Lincoln · https://steamboat.mainstreetsteamboat.com/heart/ · https://www.openstreetmap.org/way/234301642", "sure": 0.86,
-    "wall": "brick", "color": "#aa6945", "trim": "#292524", "floors": 1, "windows": "punched", "top": "parapet", "ground": {"wall": "stucco", "color": "#855645"},
+    "wall": "brick", "color": "#bd8751", "trim": "#713c2e", "floors": 1, "windows": "loft", "top": "parapet", "ground": {"wall": "stucco", "color": "#855645"},
     "signs": [{"text": "SCHMIGGITY'S", "shape": "band", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "neon", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.486594, -106.835027], "name": "Moose Mountain Trading Company", "address": "824 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 824 Lincoln · https://www.steamboatchamber.com/listing/moose-mountain-trading-company/485/", "sure": 0.71,
-    "wall": "brick", "color": "#8b5844", "trim": "#f3c780", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "shingle", "color": "#6c4330", "trim": "#ca9453", "floors": 1, "windows": "punched", "top": "cornice",
     "signs": [{"text": "MOOSE MOUNTAIN", "shape": "awning", "street": "Lincoln Avenue", "board": "#66342a", "ink": "#f3c780", "light": "spots"}]
   },
   {
     "at": [40.486387, -106.835465], "name": "Upcountry", "address": "827 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 827 Lincoln · https://www.mtnohana.com/", "sure": 0.81,
-    "wall": "brick", "color": "#a14a34", "trim": "#f1e2c7", "floors": 1, "windows": "punched", "top": "parapet", "ground": {"wall": "stucco", "color": "#c5a97b"},
+    "wall": "brick", "color": "#b9684f", "trim": "#ebcb9d", "floors": 1, "windows": "punched", "top": "cornice", "ground": {"wall": "stucco", "color": "#c5a97b"},
     "signs": [{"text": "UPCOUNTRY", "shape": "letters", "street": "Lincoln Avenue", "board": "#f1e2c7", "ink": "#2e3843", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.486686, -106.835143], "name": "Allen's", "address": "828 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 828 Lincoln · https://www.steamboatchamber.com/listing/allens/36/", "sure": 0.89,
-    "wall": "brick", "color": "#964633", "trim": "#efdcaa", "floors": 2, "windows": "punched", "top": "parapet", "ground": {"wall": "stone", "color": "#a58b74"},
+    "wall": "brick", "color": "#c6a982", "trim": "#504237", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "shingle", "color": "#6a594a"},
     "signs": [{"text": "ALLEN'S", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
   },
   {
@@ -245,15 +245,20 @@
     "signs": [{"text": "SBNY", "shape": "hanging", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "spots", "h": 0.72, "up": 2.36}]
   },
   {
+    "at": [40.486840, -106.835153], "name": "F.M. Light & Sons", "address": "830 Lincoln Avenue",
+    "source": "NRHP 14000387 §7, 830 Lincoln", "sure": 0.93,
+    "signs": [{"text": "EST. 1905", "shape": "hanging", "street": "Lincoln Avenue", "board": "#edb931", "ink": "#291f15", "light": "spots", "w": 1.06, "h": 0.51, "up": 2.66}]
+  },
+  {
     "at": [40.486464, -106.835596], "name": "Ohana", "address": "843 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 843 Lincoln · https://www.mtnohana.com/", "sure": 0.73,
-    "wall": "wood", "color": "#cb995e", "trim": "#292524", "floors": 1, "windows": "punched", "top": "cornice",
+    "wall": "wood", "color": "#90715b", "trim": "#472f23", "floors": 1, "windows": "punched", "top": "parapet",
     "signs": [{"text": "OHANA", "shape": "letters", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.486551, -106.835732], "name": "Fuzziwig's",
     "source": "https://www.openstreetmap.org/node/13777630301", "sure": 0.76,
-    "wall": "painted brick", "color": "#c6865c", "trim": "#efdcaa", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "wood", "color": "#a4482e"},
+    "wall": "wood", "color": "#30453e", "trim": "#e7bc6e", "floors": 1, "windows": "punched", "top": "gable", "ground": {"wall": "wood", "color": "#a4482e"},
     "signs": [{"text": "FUZZIWIG'S", "shape": "awning", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "spots"}]
   },
   {
@@ -264,30 +269,30 @@
   {
     "at": [40.486926, -106.835298], "name": "Lyon Drug", "address": "840 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 840 Lincoln · https://www.lyonscornerdrug.com/ · https://www.openstreetmap.org/way/234301604", "sure": 0.92,
-    "wall": "brick", "color": "#9c4736", "trim": "#efdcaa", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "stone", "color": "#c4a984"},
+    "wall": "brick", "color": "#ab4b30", "trim": "#efd09d", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "brick", "color": "#9b3929"},
     "signs": [{"text": "LYON’S CORNER DRUG", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
   },
   {
     "at": [40.487048, -106.835791], "name": "Faherty", "address": "902 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 902 Lincoln · https://stores.fahertybrand.com/co/steamboat-springs/ss36/", "sure": 0.86,
-    "wall": "wood", "color": "#b79770", "trim": "#292524", "floors": 2, "windows": "punched", "top": "parapet", "ground": {"wall": "brick", "color": "#975849"},
+    "wall": "wood", "color": "#d1d5b9", "trim": "#602f29", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "brick", "color": "#a55444"},
     "signs": [{"text": "FAHERTY", "shape": "letters", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit"}]
   },
   {
     "at": [40.48671, -106.836048], "name": "Embellishments of Steamboat Springs", "address": "903 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 903 Lincoln · https://steamboat.mainstreetsteamboat.com/old-west/ · https://www.openstreetmap.org/node/11171439175", "sure": 0.73,
-    "wall": "wood", "color": "#c4a47f", "trim": "#faf3d5", "floors": 2, "windows": "punched", "top": "parapet",
+    "wall": "wood", "color": "#a84b36", "trim": "#6b3929", "floors": 1, "windows": "punched", "top": "cornice",
     "signs": [{"text": "EMBELLISHMENTS", "shape": "hanging", "street": "Lincoln Avenue", "board": "#274662", "ink": "#faf3d5", "light": "spots"}]
   },
   {
     "at": [40.486777, -106.836159], "name": "Harwigs", "address": "907 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 907 Lincoln · https://www.openstreetmap.org/node/3357214653", "sure": 0.81,
-    "signs": [{"text": "HARWIGS", "shape": "band", "street": "Lincoln Avenue", "board": "#66342a", "ink": "#f3c780", "light": "lit", "h": 0.58, "up": 2.57}]
+    "signs": [{"text": "HARWIGS", "shape": "awning", "street": "Lincoln Avenue", "board": "#3c392f", "ink": "#f3c780", "light": "lit", "h": 0.58, "up": 2.57, "w": 5.8}]
   },
   {
     "at": [40.487113, -106.835919], "name": "Steamboat Shoe Market", "address": "908 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 908 Lincoln · https://www.steamboatshoemarket.com/home", "sure": 0.81,
-    "wall": "brick", "color": "#aa5e49", "trim": "#efdcaa", "floors": 1, "windows": "punched", "top": "cornice",
+    "wall": "brick", "color": "#b96546", "trim": "#e5dbc3", "floors": 1, "windows": "loft", "top": "cornice",
     "signs": [{"text": "STEAMBOAT SHOE MARKET", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
@@ -298,30 +303,30 @@
   {
     "at": [40.486775, -106.836441], "name": "Hotel Bristol", "address": "917 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 917 Lincoln · https://www.openstreetmap.org/way/234177525", "sure": 0.9,
-    "wall": "metal", "color": "#a2b5bd", "trim": "#92352e", "floors": 2, "windows": "punched", "top": "cornice",
+    "wall": "wood", "color": "#c4ced1", "trim": "#48565c", "floors": 2, "windows": "bay", "top": "cornice", "ground": {"wall": "wood", "color": "#c9caca"},
     "signs": [{"text": "BRISTOL", "shape": "blade", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "neon"}]
   },
   {
     "at": [40.486885, -106.836303], "name": "Mazzola's", "address": "917 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 917 Lincoln · https://www.openstreetmap.org/node/3357214654", "sure": 0.83,
-    "signs": [{"text": "MAZZOLA'S", "shape": "awning", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "spots"}]
+    "signs": [{"text": "MAZZOLA'S", "shape": "awning", "street": "Lincoln Avenue", "board": "#942922", "ink": "#fce9c1", "light": "spots", "w": 4.7}]
   },
   {
     "at": [40.487215, -106.836053], "name": "VFW Post 4264", "address": "924 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 924 Lincoln · https://www.steamboatveterans.org/history-of-vfw-post-4264.html", "sure": 0.88,
-    "wall": "brick", "color": "#933d2a", "trim": "#faf3d5", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "brick", "color": "#b46d50", "trim": "#ebd6b1", "floors": 2, "windows": "punched", "top": "flat",
     "signs": [{"text": "VETERANS CENTER", "shape": "band", "street": "Lincoln Avenue", "board": "#274662", "ink": "#faf3d5", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.487276, -106.836156], "name": "Lorenz Building", "address": "928 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 928 Lincoln · https://www.steamboatcreates.org/lorenz-building/", "sure": 0.82,
-    "wall": "brick", "color": "#9a5740", "trim": "#f3c780", "floors": 2, "windows": "arched", "top": "cornice",
+    "wall": "brick", "color": "#935239", "trim": "#ddad74", "floors": 2, "windows": "punched", "top": "cornice",
     "signs": [{"text": "LORENZ BUILDING", "shape": "painted", "street": "Lincoln Avenue", "board": "#66342a", "ink": "#f3c780", "light": "spots"}]
   },
   {
     "at": [40.487127, -106.836729], "name": "Powder Day Donuts", "address": "941 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 941 Lincoln · https://steamboat.mainstreetsteamboat.com/old-west/", "sure": 0.75,
-    "wall": "brick", "color": "#a46753", "trim": "#faf3d5", "floors": 3, "windows": "punched", "top": "parapet", "ground": {"wall": "stone", "color": "#c19f79"},
+    "wall": "brick", "color": "#9a4c3b", "trim": "#d6995d", "floors": 3, "windows": "loft", "top": "cornice", "ground": {"wall": "stone", "color": "#bd9778"},
     "signs": [{"text": "POWDER DAY DONUTS", "shape": "hanging", "street": "Lincoln Avenue", "board": "#274662", "ink": "#faf3d5", "light": "spots"}]
   },
   {
@@ -332,31 +337,31 @@
   {
     "at": [40.487486, -106.83624], "name": "Conoco", "address": "942 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 942 Lincoln · https://www.openstreetmap.org/way/236573714", "sure": 0.81,
-    "wall": "metal", "color": "#e3ded5", "trim": "#92352e", "floors": 1, "windows": "punched", "top": "flat",
+    "wall": "metal", "color": "#9c8460", "trim": "#f3e5c9", "floors": 1, "windows": "punched", "top": "flat",
     "signs": [{"text": "CONOCO", "shape": "band", "street": "Lincoln Avenue", "board": "#92352e", "ink": "#fff0ce", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.487438, -106.83731], "name": "The Press", "address": "1009 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 1009 Lincoln · https://steamboat.mainstreetsteamboat.com/old-west/", "sure": 0.86,
-    "wall": "stone", "color": "#c1a283", "trim": "#292524", "floors": 1, "windows": "punched", "top": "parapet",
+    "wall": "stone", "color": "#c3b291", "trim": "#8f322b", "floors": 1, "windows": "punched", "top": "parapet", "ground": {"wall": "wood", "color": "#802c22"},
     "signs": [{"text": "THE PRESS", "shape": "letters", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.48762, -106.837562], "name": "Boomerang Sports Exchange", "address": "1025 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 1025 Lincoln · https://boomerangexchange.com/ · https://www.openstreetmap.org/node/13777630202", "sure": 0.87,
-    "wall": "brick", "color": "#985440", "trim": "#efdcaa", "floors": 1, "windows": "punched", "top": "cornice",
+    "wall": "brick", "color": "#995548", "trim": "#ded1b1", "floors": 1, "windows": "ribbon", "top": "flat",
     "signs": [{"text": "BOOMERANG SPORTS", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.487836, -106.837004], "name": "Steamboat Springs City Hall",
     "source": "https://www.openstreetmap.org/way/234177230", "sure": 0.67,
-    "wall": "brick", "color": "#ad785b", "trim": "#f3c780", "floors": 2, "windows": "punched", "top": "cornice",
+    "wall": "brick", "color": "#945c46", "trim": "#565457", "floors": 2, "windows": "loft", "top": "cornice",
     "signs": [{"text": "CITY HALL", "shape": "letters", "street": "Lincoln Avenue", "board": "#66342a", "ink": "#f3c780", "light": "lit"}]
   },
   {
     "at": [40.488137, -106.837566], "name": "Nordic Lodge",
     "source": "https://www.steamboatchamber.com/listing/the-nordic-lodge/613/ · https://www.openstreetmap.org/way/234177536", "sure": 0.8,
-    "wall": "wood", "color": "#955f44", "trim": "#efdcaa", "floors": 2, "windows": "punched", "top": "gable",
+    "wall": "wood", "color": "#876443", "trim": "#444336", "floors": 2, "windows": "punched", "top": "gable",
     "signs": [{"text": "NORDIC LODGE", "shape": "pole", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
   },
   {

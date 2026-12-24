@@ -247,49 +247,105 @@ town.push({
 
 // Lincoln Avenue. The plan and orientation come from the building outlines.
 // The coloured cornices, masonry, shop windows and roof profiles are estimates.
-function storefront(name:string, width:number, tint:number):Details {
-  return (o,p,z)=>{
-    const w=width/2-.28;
-    p.push(block(tint,width,.78,.62,0,3.84,z-.28),block(cream,width+.28,.14,.87,0,4.3,z-.35));
-    for (const x of [-w,w]) p.push(block(tint,.47,4.52,.58,x,2,z-.11), block(cream,.62,.41,.71,x,4.15,z-.15));
-    for(let x=-w+.7;x<w;x+=2.25) p.push(block(tint,.15,3.36,.18,x,1.46,z-.07));
-    o.add(sign(name,width*.85,.92,z-.61,3.88,tint));
-  };
-}
-
 town.push(
-  house('Routt County Historic Courthouse',40.484888,-106.831617,218,37,19.3,11.6,0xd5ab71,'brick',(o,p,z)=>{
-    const stone=0xddc59e;
-    p.push(block(stone,37.6,1.4,19.9,0,.45),block(stone,37.85,.43,20.1,0,10.87),
-      block(0xc8a171,10.7,12.6,1.57,0,6.14,z-.48),block(stone,11.4,.52,2.27,0,12.43,z-.48),
-      block(iron,3.2,3.06,.2,0,2,z-1.29),block(stone,6,.36,2.6,0,4,z-1.6));
-    for(let j=0;j<5;j++)p.push(block(stone,7,.15*(j+1),3.4-j*.35,0,.075*j,z-2.5+j*.16));
+  house('Routt County Historic Courthouse',40.484888,-106.831617,218,37,19.3,11.6,0xc8a674,'brick',(o,p,z)=>{
+    const stone=0xe4cda7, brick=0xba965f;
+    p.push(block(stone,37.6,1.25,19.9,0,.45),block(stone,37.85,.43,20.1,0,10.87),
+      block(brick,11.6,12.6,1.57,0,6.14,z-.48),block(stone,12,.36,2.27,0,12.43,z-.48),
+      block(0x462d22,3.42,3.94,.19,0,2.4,z-1.32),block(stone,6,.36,2.8,0,6.52,z-1.96),
+      dye(new THREE.CircleGeometry(1.71,20).translate(0,4.14,z-1.43),0x462d22),
+      dye(new THREE.TorusGeometry(1.93,.24,6,20,Math.PI).translate(0,4.14,z-1.49),stone));
+    for(let j=0;j<6;j++)p.push(block(stone,6,.16*(j+1),3.4-j*.38,0,.08*j,z-2.5+j*.16));
     for(const s of [-1,1]){
-      p.push(block(stone,.52,10.3,.48,s*4.85,5.9,z-1.24),block(stone,.46,3.65,.46,s*2.43,2,z-2.41));
-      for(const y of [6.2,9.45])for(const x of [1.09,3.26]){
-        p.push(block(iron,1.47,2.2,.15,s*x,y,z-1.29),block(stone,1.8,.18,.36,s*x,y-1.1,z-1.38),block(cream,.08,2.2,.22,s*x,y,z-1.32));
+      for(const x of [1.93,2.48])p.push(block(stone,.49,4.12,.52,s*x,2.19,z-1.42));
+      for(let j=0;j<5;j++)p.push(block(0x68442d,1.3,.48,.11,s*.82,1.42+j*.61,z-1.5));
+      for(const x of [3.73,5.33,7,10.85,14.67,18.04]){
+        const face=z-(x<6?1.29:.13);
+        p.push(block(brick,.56,9.84,.44,s*x,5.95,face),block(stone,.82,.27,.61,s*x,10.35,face));
       }
+      for(const x of [4.54,8.92,12.74,16.43])for(const y of [3.12,8.61]){
+        const face=z-(x<6?1.48:.26);
+        for(const d of x<6?[0]:[-.65,.65]){
+          p.push(block(iron,1.04,2.94,.16,s*x+d,y,face),
+            block(stone,1.26,.18,.32,s*x+d,y-1.47,face),block(stone,1.09,.084,.24,s*x+d,y+.77,face));
+        }
+        p.push(block(stone,1.14,1.06,.25,s*x,5.84,face),block(brick,.82,.74,.29,s*x,5.84,face));
+      }
+      for(let j=0;j<9;j++)p.push(block(stone,.87,.6,.28,s*(6.6+j*1.37),11.45,z-.24));
     }
-    o.add(sign('ROUTT COUNTY COURT HOUSE',9,.74,z-1.43,11.58,0x866845));
+    p.push(block(iron,3.88,2.72,.16,0,8.61,z-1.32));
+    for(let i=-2;i<=2;i++)p.push(block(stone,.12,2.8,.23,i*.94,8.61,z-1.35));
+    o.add(sign('ROUTT COUNTY COURT HOUSE',10.3,.92,z-1.46,11.52,0x927045));
   }),
-  house('F.M. Light & Sons',40.486840,-106.835153,218.7,15.1,43.6,5.32,0x964434,'brick',(o,p,z)=>{
-    storefront('F.M. LIGHT & SONS',15.1,0x7b2d1d)(o,p,z);
-    p.push(block(0xaa3d22,15,.98,.14,0,4.92,z-.12),block(cream,15.34,.28,.63,0,5.37,z-.04),
-      block(0x902819,14.85,.16,1.76).rotateX(-.24).translate(0,3.03,z-.86));
-    o.add(sign('WESTERN WEAR',7.6,.66,z-.2,4.86,0x9a3921));
+  house('F.M. Light & Sons',40.486840,-106.835153,218.7,15.1,43.6,5.32,0x664631,'brick',(o,p,z)=>{
+    // A broad shingled overhang above the off-centre double doors.
+    p.push(block(0x432e24,15.4,.38,2.11,0,3.56,z-.96),
+      block(0x624633,15.36,.2,2.43).rotateX(-.72).translate(0,4.42,z-1.06),
+      block(timber,15.6,.16,.71,0,5.39,z-.12));
+    for(let i=-15;i<=15;i++){
+      p.push(block(i%2?0x695444:0x503d33,.46,.09,2.45).rotateX(-.72).translate(i*.49,4.51,z-1.1),
+        block(0xbda17b,.082,.78,.1,i*.49,5.79,z-.22));
+    }
+    p.push(block(0xb49872,15.34,.12,.16,0,6.16,z-.22));
+    for(const x of [-7.37,-4.45,-1.48,1.48,4.45,7.37]){
+      p.push(block(timber,.22,3.48,.41,x,1.61,z-.43),block(0xba9167,.35,.42,.53,x,3.19,z-.43));
+      if(x!==1.48 && x!==4.45)p.push(block(0x997551,.28,3.56,.48,x,1.65,z-1.77));
+    }
+    for(const x of [-5.91,-2.96,0,5.91])p.push(block(0xbca07a,2.84,1.83,.71,x,-.25,z-.29));
+    for(const x of [2.32,3.6])p.push(block(timber,1.23,2.85,.18,x,1.53,z-.15),
+      block(0x213034,.98,1.84,.23,x,1.82,z-.18),block(0xd7b374,.065,.53,.12,x,1.35,z-.33));
+    for(let j=0;j<6;j++)p.push(block(0x927860,2.85,.18*(6-j),.31,2.96,-.54-.09*j,z-.31-j*.3));
+    const board=sign('F.M. LIGHT & SONS',12.95,1.04,z-2.03,4.26,0xe6ae28);
+    const ctx=(board.material.map!.image as HTMLCanvasElement).getContext('2d')!;
+    ctx.fillStyle='#241910';ctx.fillRect(0,0,512,48);ctx.fillStyle='#f2c136';ctx.fillRect(3,3,506,42);
+    ctx.fillStyle='#271d15';ctx.fillText('F.M. LIGHT & SONS',256,25,480);
+    board.material.emissiveMap=board.material.map;
+    board.material.emissive.setScalar(.27);
+    o.add(board);
   },true),
-  house('Chief Theater',40.486069,-106.83525,37.3,16.05,43.45,7.2,0x874e39,'brick',(o,p,z)=>{
-    p.push(prism(rect(16,.66,0,z),7.2,9.25,0x834333,rect(.08,.66,0,z)),
-      block(0x72241f,11.34,1.42,3.54,0,4.24,z-1.65),block(cream,11.45,.16,3.64,0,3.56,z-1.65),
-      block(red,2.6,4.64,.32,0,7.02,z-.32));
-    for(const s of [-1,1]) for(const x of [5.7,6.3,6.9])p.push(block(cream,.25,7.29,.32,x*s,3.5,z-.19));
-    o.add(sign('C H I E F',10.8,1.19,z-3.43,4.27,0x8c1b12));
-    for(const [i,c] of [...'CHIEF'].entries())o.add(sign(c,1.32,.92,z-.5,9-i*.92,0x8c1b12));
+  house('Chief Theater',40.486069,-106.83525,37.3,16.05,43.45,6.2,0x947251,'brick',(o,p,z)=>{
+    // The marquee has curved returns with a raised centre above the arch.
+    const trim=0xe7d9b6, green=0x21423b;
+    p.push(block(0xb08b65,9.1,1.75,.92,0,6.86,z-.15),
+      prism(rect(7,.88,0,z-.15),7.68,9.33,0xb08b65,rect(.21,.88,0,z-.15)),
+      block(trim,5.89,.93,.36,0,7.22,z-.63),
+      block(0x322b23,4.32,2.97,.24,0,1.44,z-.25),
+      dye(new THREE.CircleGeometry(2.18,24).translate(0,2.84,z-.39),0x322b23));
+    for(const r of [2.23,2.52])p.push(dye(new THREE.TorusGeometry(r,.107,6,20,Math.PI).translate(0,2.84,z-.62),trim));
+    for(const s of [-1,1]){
+      p.push(block(0x825535,1.38,2.93,.17,.75*s,1.52,z-.46),block(iron,1.06,2.06,.16,.75*s,1.79,z-.57),
+        block(trim,.19,3,.39,2.34*s,1.41,z-.55),block(green,4.13,.16,1.31).rotateX(-.31).translate(5.23*s,3.41,z-.72),
+        block(0xb59676,.6,7.92,.94,4.31*s,3.81,z-.3),block(trim,.78,.2,1.12,4.31*s,7.89,z-.3));
+      for(const [y,h,c] of [[4.3,.21,green],[5.04,1.33,cream],[5.79,.2,green]])p.push(dye(rod(1.64,1.64,h,2.87*s,y-h/2,z-1.64,20),c));
+      for(let j=0;j<3;j++)p.push(block(iron,2.24,.041,.1,2.59*s,4.76+j*.3,z-3.23));
+    }
+    p.push(block(green,6.26,1.74,3.4,0,5.01,z-1.62),block(trim,6.54,.17,3.62,0,4.19,z-1.68),
+      prism(rect(3.6,3.64,0,z-1.69),5.83,6.57,green,rect(.09,3.64,0,z-1.69)));
+    for(let i=-12;i<=12;i++)p.push(block(0xffefbb,.11,.11,.13,i*.25,4.21,z-3.49));
+    const marquee=sign('C H I E F',4.63,1.02,z-3.35,5,green);
+    marquee.material.emissiveMap=marquee.material.map;
+    marquee.material.emissive.setScalar(.72);
+    o.add(sign('CHIEF PLAZA',5.79,.87,z-.83,7.23,0x896945),marquee);
   },true),
-  house('Steamboat Art Museum',40.485984,-106.835105,37.3,14.84,43.25,8.65,0x9e624e,'hall',(o,p,z)=>{
-    storefront('STEAMBOAT ART MUSEUM',14.84,0x344347)(o,p,z);
-    for(const s of [-1,1])p.push(block(cream,.82,8.7,.55,s*6.96,4,z-.06));
-    for(const y of [7.63,8.31])p.push(block(cream,15.16,.24,1,0,y,z-.24));
+  house('Steamboat Art Museum',40.485984,-106.835105,37.3,14.84,43.25,9.28,0xa85538,'brick',(o,p,z)=>{
+    const stone=0xc9b08a;
+    for(const s of [-1,1]){
+      for(let j=0;j<9;j++)p.push(block(stone,j%2?.89:1.29,.44,.37,s*6.83,4.8+j*.46,z-.2));
+      for(const x of [1.92,4.35,6.92])p.push(block(stone,.54,4.74,.86,s*x,2.1,z-.21));
+      for(const x of [3.13,5.63])p.push(block(iron,1.88,2.92,.23,s*x,2.11,z-.23),
+        block(stone,2.29,.31,.61,s*x,.59,z-.35),block(0x6d5541,1.98,.12,.28,s*x,2.94,z-.29));
+      for(const x of [1.22,3.66,6.1])p.push(block(iron,1.29,2.7,.23,s*x,6.65,z-.18),
+        block(stone,1.59,.29,.51,s*x,8.06,z-.21),block(stone,1.42,.16,.31,s*x,5.27,z-.22));
+    }
+    p.push(block(iron,3.36,2.81,.27,0,1.36,z-.23),dye(new THREE.CircleGeometry(1.66,18).translate(0,2.51,z-.36),iron));
+    for(let i=0;i<13;i++){
+      const a=(i+.5)*Math.PI/13;
+      p.push(block(stone,i===6?.66:.5,.45,.62).rotateZ(a).translate(1.92*Math.cos(a),2.51+1.92*Math.sin(a),z-.37));
+    }
+    for(const y of [4.54,8.76,9.19])p.push(block(stone,15.16,.24,.93,0,y,z-.26));
+    for(const s of [-1,1])p.push(block(0x70462d,1.44,2.67,.18,.75*s,1.29,z-.44),
+      block(iron,1.13,1.67,.24,.75*s,1.54,z-.5),block(0xc5a462,.08,.52,.17,.18*s,1.36,z-.68));
+    o.add(sign('STEAMBOAT ART MUSEUM',7.32,.58,z-.76,4.65,0x364440));
   }),
   house('Tread of Pioneers Museum',40.487350,-106.833767,219,21,34,6.4,0xe2d1ab,'plaster',(o,p,z)=>{
     for(let x=-7;x<=7;x+=3.5)p.push(block(cream,.23,3.22,.23,x,1.43,z-2));
@@ -307,6 +363,46 @@ town.push(
     o.add(sign('BUD WERNER MEMORIAL LIBRARY',16,1.05,z-2.96,4.4));
   }),
 );
+
+// Rabbit Ears, on the motel side of Lincoln. Plain lettering on both faces.
+town.push({
+  name:'Rabbit Ears Motel sign',lat:40.482373,lon:-106.828573,look:354,
+  build(){
+    const pink=0xd46789, beige=0xe1bc96, p:Parts=[];
+    for(const s of [-1,1]){
+      p.push(block(iron,.14,5.14,.16,1.43*s,.17),
+        dye(new THREE.SphereGeometry(.37,9,8).scale(1,4,.42).rotateZ(s*.21).translate(1.52-s*.49,6.18,0),cream));
+    }
+    p.push(block(pink,4.85,1.48,.41,0,4.06),block(beige,4.02,.85,.38,-.35,5.14),
+      block(beige,.4,3.11,.36).rotateZ(.47).translate(2.16,4.03,0),
+      block(pink,5.15,.62,.35,.43,2.46),block(pink,.43,2.75,.36).rotateZ(.59).translate(2.45,3.32,0),
+      block(beige,3.92,.6,.33,-.3,3.04));
+    const o=group(made(p,'paint'));
+    for(const s of [-1,1]){
+      const board=sign('',4.82,1.47,-s*.22,4.06,pink);
+      board.rotation.y=s===1?0:Math.PI;
+      const c=board.material.map!.image as HTMLCanvasElement, g=c.getContext('2d')!;
+      g.font='bold 108px sans-serif';
+      g.fillStyle='#522b36';g.fillText('M O T E L',260,87,469);
+      g.fillStyle='#fff1ea';g.fillText('M O T E L',255,82,469);
+      const upper=sign('Rabbit Ears',3.99,.83,-s*.21,5.14,0xc4906c,-.35);
+      upper.rotation.y=board.rotation.y;
+      o.add(board,upper);
+    }
+    for(const f of o.children){
+      f.position.y+=1.85;
+      if(f instanceof THREE.Mesh && f.material.map)f.material.emissiveMap=f.material.map;
+    }
+    return o;
+  },
+  visit(o,_t,night){
+    if(o.userData.night!==night){
+      for(const f of o.children)if(f instanceof THREE.Mesh && f.material.map)f.material.emissive.setScalar(night*.72);
+      o.userData.night=night;
+    }
+    return false;
+  }
+});
 
 // The fitness building wraps the west and north edges of the pool deck.
 const baths:P2[] = [[-24.6,-15.9],[-23.7,-17.3],[-34.6,-25.4],[-18.2,-46.3],[10.9,-22.7],[6.3,-12.7],
@@ -1303,6 +1399,91 @@ town.push({
     if(o.userData.night!==night){ flood(o,night,0xffda9c,.45,3); o.userData.night=night; }
     return false;
   }
+});
+
+// Lincoln survey, measured along the shopfronts from Ninth. Keep the map
+// buildings, shop windows and tenant lettering behind these fittings.
+town.push({
+  name:'Lincoln Avenue storefronts',lat:40.486779,lon:-106.835722,look:38,
+  build(){return new THREE.Group();},
+  fit(o,land){
+    const p:Parts=[], placed:Set<number>=o.userData.placed??=new Set();
+    const buff=0xe1c59a, claret=0x793a2f, pine=0x244e41;
+    for(const [x,z,w] of [
+      [327.5,-13.6,15.4],[287.4,-14.79,27.9],[210.5,-14,14.7],[177,-14.09,8],
+      [154,-14,7.9],[138.7,-13.92,7.25],[164.6,16.57,16],[95.25,-12.75,15.7],
+      [68.4,15.95,6.65],[45.1,-13.1,7.9],[18,-13.48,15.65],[-26,-13.08,13.1],
+      [-40,-13.2,14.9],[-51.4,15.66,16.6],[-62.4,-13.49,11.45],[-89.4,20.85,25.8],
+      [-152,17.92,16],[-156.6,-17.39,34.4]
+    ]){
+      if(placed.has(x))continue;
+      const ground=land(o.position.x+.788*x-.616*z,o.position.z+.616*x+.788*z);
+      if(ground===null)continue;
+      placed.add(x);
+      const y=ground-o.position.y+.12, side=-Math.sign(z);
+      if(x===95.25){
+        // Routt County Bank, six sandstone arches and three groups of lights.
+        for(let i=0;i<6;i++){
+          const a=x+(i-2.5)*2.54;
+          p.push(dye(new THREE.TorusGeometry(1.18,.16,5,12,Math.PI).translate(a,y+3.1,z+.39),buff),
+            block(claret,.18,3.45,.4,a-1.23,y+1.42,z+.28));
+        }
+        for(const a of [-5.08,0,5.08]){
+          p.push(block(buff,4.38,.29,.67,x+a,y+4.79,z+.22),block(claret,4.2,.26,.54,x+a,y+6.94,z+.2));
+          for(const dx of [-1.34,0,1.34])p.push(block(iron,1.09,1.93,.31,x+a+dx,y+5.88,z+.27));
+        }
+        p.push(block(buff,w,.46,.85,x,y+7.61,z+.18));
+      }else if(x===68.4){
+        p.push(dye(new THREE.TorusGeometry(2.73,.32,6,18,Math.PI).translate(x,y+1.44,z-.29),0xb59873));
+        for(const a of [-2.73,2.73])p.push(block(0xb59873,.65,2.53,.6,x+a,y+.72,z-.28));
+      }else if(x===138.7 || x===-51.4){
+        // The Shack has a log porch. The Bristol projects a small gable over its door.
+        const log=x>0, mid=log?x:x+1.6, half=log?3.56:2.46, h=log?3.22:6.52;
+        for(const s of [-1,1]){
+          p.push(block(log?timber:cream,.27,h+.44,.37,mid+s*(half-.39),y+h/2-.22,z+side*1.21),
+            block(log?timber:iron,half*1.22,.24,2.12).rotateZ(-s*.49).translate(mid+s*half*.51,y+h+half*.26,z+side*.84));
+        }
+        p.push(prism(rect(half*2,.29,mid,z+side*1.34),y+h,y+h+half*.52,log?0x955831:0x889fa4,rect(.03,.29,mid,z+side*1.34)));
+        if(!log)p.push(block(cream,w,.43,.79,x,y+6.85,z-.21),block(claret,4.21,.21,1.83,mid,y+3.22,z-.77));
+      }else if(x===-89.4 || x===-156.6){
+        // Victoria and the city offices have very different bay spacing.
+        const count=x===-89.4?6:4, h=count===6?7.39:6.77;
+        for(let j=0;j<=count;j++){
+          const a=x+(w-.65)*(j/count-.5);
+          p.push(block(count===6?claret:buff,.54,h+.61,.63,a,y+h/2-.27,z),
+            block(0x927055,.74,1.17,.85,a,y+.35,z));
+        }
+        p.push(block(iron,w,.51,1.15,x,y+h,z));
+      }else if(x===327.5 || x===18 || x===164.6 || x===-62.4){
+        const h=x===164.6?10.84:x===18?8.91:7.52, tint=x===327.5?claret:buff;
+        p.push(block(x===327.5?0x91a2a4:0x9e513c,w,.96,.53,x,y+h-.55,z-.15*side),block(tint,w,.25,.75,x,y+h,z),block(tint,w,.19,.53,x,y+h-.45,z));
+        for(let a=-w/2+.28;a<w/2;a+=.65)p.push(block(tint,.25,.4,.46,x+a,y+h-.21,z+side*.17));
+        if(x===18)p.push(prism(rect(8,.52,x,z),y+h,y+h+1.33,0xa34a33,rect(.2,.52,x,z)));
+        if(x===164.6)for(const a of [-5,0,5])p.push(block(claret,4.54,.21,1.74).rotateX(-.39).translate(x+a,y+3.51,z-.8));
+      }else if(x===210.5 || x===45.1 || x===177){
+        const count=x===210.5?3:1;
+        for(let i=0;i<count;i++){
+          const a=x+(i-(count-1)/2)*w/count;
+          p.push(block(count===3?pine:x===177?0xad492d:timber,w/count-.33,.16,1.87).rotateX(.45).translate(a,y+3.98,z+.78));
+          if(x===177)for(let j=-9;j<=9;j++)p.push(dye(bar([a+j*.39,y+4.43,z],[a+j*.39,y+3.65,z+1.63],.105,.11,5),0xad492d));
+        }
+      }else{
+        // Raised wooden false fronts and the Pilot Building's stepped stone cap.
+        const h=x===154 || x===-26?7.2:3.94;
+        const shade=x===154?0x764553:x===-152?0xc3b291:0xc3c8bd;
+        const count=x===287.4?3:x===-40?2:1, bay=w/count;
+        for(let i=0;i<count;i++){
+          const a=x+(i-(count-1)/2)*bay, top=h+.67+.38*(i%2);
+          for(const [l,b] of [[bay,top],[bay*.62,top+.58]]){
+            p.push(block(shade,l,.82,.49,a,y+b-.4,z),block(x===154?cream:iron,l,.14,.75,a,y+b,z));
+          }
+          for(const s of [-1,1])p.push(block(x===-152?claret:shade,.32,top+.42,.47,a+s*(bay/2-.18),y+top/2-.18,z+side*.1));
+        }
+      }
+    }
+    if(p.length)o.add(made(p,'paint'));
+  },
+  visit(){return false;}
 });
 
 export default town;

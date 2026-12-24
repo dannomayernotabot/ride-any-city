@@ -8,7 +8,7 @@
 - USGS, https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer (public domain USGS imagery). Checked the jump layout and edges of the summer mats.
 - Jeffrey Beall, https://commons.wikimedia.org/wiki/File:Howelsen_Hill_Ski_Area.JPG (CC BY-SA 3.0). Visual reference only.
 - Steamboat Springs Winter Sports Club, https://www.sswsc.org/programs/u10-ski-jumping/ and https://www.sswsc.org/event/ski-jumping-and-nordic-combined-winter-start-u-s-cup-opener/ and Ski Jumping Hill Archive, https://www.skisprungschanzen.com/ (published jump sizes only).
-- National Park Service, https://npgallery.nps.gov/NRHP/GetAsset/NRHP/14000387_text (historic district inventory, building facts only). Checked the Lincoln Avenue fronts.
+- National Park Service, https://npgallery.nps.gov/NRHP/GetAsset/NRHP/14000387_text (historic district inventory, building facts only). Compared both sides of Lincoln from Fifth through Eleventh with the building descriptions and Alexis Eiland’s 2012 photographs (photo log 1–52). Used as visual references only.
 - Wild Yampa, https://guides.wildyampa.com/wp-content/uploads/2024/05/Steamboat%20Reach%2005-13-2024.pdf (location reference only). Warm riverbank by Dr. Rich Weiss Park.
 - City of Steamboat Springs, https://www.steamboatsprings.net/AgendaCenter/ViewFile/Agenda/_01252018-697 (Planning Commission packet, January 25, 2018, FDP-17-06, public record, building facts only). Tower height, entrance orientation, steel, wood and bronze finishes.
 - Old Town Hot Springs, https://oldtownhotsprings.org/soaking-pools/ and https://oldtownhotsprings.org/renovations/ (pool types and eight lap lanes, facts only). Checked the footprint against the USGS aerial.
@@ -23,7 +23,7 @@
 
 ## How to read the book
 
-Each point picks a building or one tenant on a shared wall. NRHP numbers refer to section 7 of the National Register inventory above, by street address. The confidence score concerns the match to the place. A map or approximate address alone gets a lower score than multiple references. Colours, floor counts, lettering, sign shapes and lighting are reconstructions. The directory and historic survey cover different dates. The lettering can outlive the tenant.
+Each point picks a building or one tenant on a shared wall. NRHP numbers refer to section 7 of the National Register inventory above, by street address. The confidence score concerns the match to the place. A map or approximate address alone gets a lower score than multiple references. Colours, floor counts, lettering, sign shapes and lighting are reconstructions. The directory and historic survey cover different dates. The lettering can outlive the tenant. The pink roadside sign uses the stepped outline and plain text, omitting the illustrated face. Openings, sign mounts and setbacks along Lincoln are approximate.
 
 ## What to check
 
