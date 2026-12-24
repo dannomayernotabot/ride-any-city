@@ -40,3 +40,7 @@ Seattle Tree Canopy 2021 Tree Crowns, by the University of Vermont Spatial Analy
 SDOT Trees (Active), by the City of Seattle, Seattle Department of Transportation.
 They are published for public access and use; no formal licence is stated.
 Neither the City of Seattle nor the University of Vermont makes any representation or warranty as to the accuracy of the data.
+
+PLANTS
+Needles, fern and bark from Poly Haven, https://polyhaven.com (fir_tree_01, fern_02, bark_brown_02, bark_platanus, japanese_cedar_bark, sakura_bark, moss_wood): public domain (CC0 1.0).
+Leaves from ambientCG, https://ambientcg.com (LeafSet010, LeafSet022, LeafSet024): public domain (CC0 1.0).

@@ -11,6 +11,7 @@ export const world = {
   time: { value: 0 },
   /** The time in the last frame. */ was: { value: 0 },
   /** From where a point lies in front of the camera now to where it was in the last picture. */ back: { value: new THREE.Matrix4() },
+  /** How far the scanned plants have taken the place of the simple trees: from 0 to 1, then 2. */ come: { value: 0 },
   night: { value: 0 },
   wet: { value: 0 },
   /** Towards the sun, and the colours of the sky, for reflections in glass. */

@@ -452,6 +452,7 @@ function step(dt: number, real: number) {
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
   sky.dome.position.copy(farCamera.position);
+  city?.props.flora.frame(renderer, camera, dt);
   camera.getWorldDirection(ahead).setY(0).normalize();
   // Shadows are worked out where they fall: down on the ground when the flyer is far above it.
   sky.follow(v3.set(rider.x, rider.y - (rider.flight.on && rider.flight.over > 45 ? rider.flight.over : 0), rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
