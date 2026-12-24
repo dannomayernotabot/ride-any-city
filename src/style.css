@@ -187,7 +187,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   #guide { width: auto; right: var(--edge); max-height: 56dvh; }
   #arrive { top: 158px; width: 90vw; }
 }
-@media (max-width: 440px) { #bar { gap: 8px; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } #pads { inset-inline: 14px !important; } #pads div { gap: 8px; } #pads button { width: 56px; height: 56px; } #pads .big { width: 66px; height: 66px; } }
+@media (max-width: 440px) { #bar { gap: 8px; } #names { display: none; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } #pads { inset-inline: 14px !important; } #pads div { gap: 8px; } #pads button { width: 56px; height: 56px; } #pads .big { width: 66px; height: 66px; } }
 @media (max-width: 380px) { #pads div { gap: 7px; } #pads button { width: 50px; height: 50px; font-size: 12px; } #pads .big { width: 60px; height: 60px; } .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
 @media (max-height: 480px) { #spot { top: auto; } #guide { max-height: calc(100dvh - 76px); } #map { width: 70px; height: 70px; } @media (pointer: coarse) { #spot { top: calc(var(--edge) + 52px); } #pace { bottom: 22px; right: 50%; transform: translateX(50%); } } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
