@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LEATHER, METAL, PAINTED, patch, RUBBER } from './materials';
 import { bar, box } from './models';
+import { WHEELS } from '../manner';
 
 // The bicycle that is seen from behind. x to the right, y up from the street, z to the back, in metres; between the wheels lies the middle.
 
@@ -9,7 +10,7 @@ type V = [number, number, number];
 const TYRE = 8, CHAIN = 9, RED = 10, WHITE = 11, SHINE = 12;
 /** Where everything is that the rider touches or that turns. */
 export const BIKE = {
-  wheel: 0.345, rear: 0.53, front: -0.585,
+  ...WHEELS,
   crank: [0.28, 0.095] as [number, number], arm: 0.172, pedal: 0.138, /** Top of a pedal above its axle. */ sole: 0.013,
   saddle: [0.925, 0.29] as [number, number],
   /** A point on the axis of the handlebars, and which way it goes up. */ steer: new THREE.Vector3(0, 0.3294, -0.5396), axis: new THREE.Vector3(0, 0.94552, 0.32557),

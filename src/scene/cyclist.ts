@@ -12,6 +12,7 @@ interface Sheet { picture: string; count: number; bones: { name: string; parent:
 
 /** How the ride goes right now. All angles in radians, all shares from 0 to 1. */
 export interface Ride {
+  /** The foot that goes to the ground, on the side of the kerb: 1 for the right one. */ side: 1 | -1;
   /** Metres a second. */ v: number; /** Turned handlebars, to the right above zero. */ bars: number; /** Where in the turn of the pedals: 0 with the right one on top. */ phase: number;
   /** Out of the saddle. */ stand: number; /** Folded up small against the wind. */ tuck: number; /** One foot on the street. */ foot: number; brake: number; push: number;
   /** How far the bicycle leans, right above zero, and how much of a bend it is, from -1 to 1. */ lean: number; bend: number;
@@ -79,7 +80,7 @@ class Figure {
     const { stand, tuck } = s, foot = smooth(0, 1, s.foot), slow = 1 - smooth(1.5, 6, Math.abs(s.v)), beat = Math.sin(s.phase), breath = Math.sin(s.time * (1.6 + s.push * 1.4)) * (0.006 + s.push * 0.01);
     // How far the back leans forward.
     const bow = (mix(0.7, 0.5, slow) + tuck * 0.46) * (1 - stand) * (1 - foot) + stand * (0.72 + tuck * 0.12) + foot * 0.3 * (1 - stand) + s.brake * -0.07 * (1 - foot) - s.give * 1.5 + breath * 0.5;
-    const hips = new THREE.Vector3(0, 1.004 + s.shake * 0.25, 0.292 + tuck * 0.012 + s.brake * 0.025), up = new THREE.Vector3(0.034 * beat, 1.1 + s.give * 0.9 + 0.012 * Math.abs(beat), 0.1), down = new THREE.Vector3(-0.055 * SIDE, 0.94, 0.045);
+    const hips = new THREE.Vector3(0, 1.004 + s.shake * 0.25, 0.292 + tuck * 0.012 + s.brake * 0.025), up = new THREE.Vector3(0.034 * beat, 1.1 + s.give * 0.9 + 0.012 * Math.abs(beat), 0.1), down = new THREE.Vector3(-0.055 * s.side, 0.94, 0.045);
     hips.x += 0.006 * beat * s.push; hips.y += Math.min(0, s.give) * 0.1; hips.applyQuaternion(sway).lerp(up, stand).lerp(down, foot * (1 - stand));
     const rock = (0.035 * s.push * (1 - stand) + 0.06 * stand) * beat, into = s.bend * 0.1 * (1 - foot);
     const spine = (share: number, turn: number, roll: number) => about(Y, -turn).multiply(about(Z, roll)).multiply(about(X, -bow * share));
@@ -111,7 +112,7 @@ class Figure {
     }
 
     for (const g of this.legs) {
-      const l = g.limb, a = s.phase + (g.side > 0 ? 0 : Math.PI), mine = g.side === SIDE ? foot : 0;
+      const l = g.limb, a = s.phase + (g.side > 0 ? 0 : Math.PI), mine = g.side === s.side ? foot : 0;
       // The heel is lowest when the leg pushes, highest on the way up.
       const tip = (0.2 - 0.17 * Math.sin(a - 0.25) * (0.4 + 0.6 * s.push) + stand * 0.12) * (1 - foot) + 0.05 * foot, turned = about(Y, g.out - g.side * 0.07);
       let sit = sway.clone().multiply(about(X, -tip)).multiply(turned), to = sole(g.side);
@@ -126,9 +127,6 @@ class Figure {
     for (let i = 0; i < this.joints.length; i++) { const m = this.joints[i].matrixWorld; m.makeRotationFromQuaternion(this.turn[i]); n1.copy(this.rest[i]).applyQuaternion(this.turn[i]); m.setPosition(this.at[i].x - n1.x, this.at[i].y - n1.y, this.at[i].z - n1.z); }
   }
 }
-/** The foot that goes to the ground: the right one, on the side of the kerb. */
-let SIDE: 1 | -1 = 1;
-export const kerbSide = (left: boolean) => { SIDE = left ? -1 : 1; };
 
 /** The bicycle and whoever sits on it. The group stands on the street, between the wheels. */
 export class Cyclist {

@@ -5,6 +5,8 @@ import { clamp, smooth } from './shared/geo';
 // How somebody rides: which gear, when to stand up, where the feet are, how far the bicycle leans. Only what is seen and heard comes from here;
 // where the bicycle goes is worked out in rider.ts.
 
+/** The wheels: how large they are, and how far behind and before the middle they stand. */
+export const WHEELS = { wheel: 0.345, rear: 0.53, front: -0.585 };
 const G = 9.81, TURN = Math.PI * 2;
 /** Metres for one turn of the pedals, gear by gear. */
 const GEARS = [2.1, 2.7, 3.4, 4.3, 5.4, 6.8, 8.6, 10.8];
@@ -15,7 +17,7 @@ const near = (a: number, b: number, dt: number, rate: number) => a + (b - a) * (
 export interface Going { v: number; steer: number; rate: number; slope: number; air: boolean; ground: number; rough: number; look: { yaw: number; pitch: number }; gazing: boolean }
 
 export class Manner {
-  readonly ride: Ride = { v: 0, bars: 0, phase: Math.PI / 2, stand: 0, tuck: 0, foot: 1, brake: 0, push: 0, lean: 0, bend: 0, lookYaw: 0, lookPitch: 0, give: 0, slip: 0, lift: 0, shake: 0, time: 0 };
+  readonly ride: Ride = { side: 1, v: 0, bars: 0, phase: Math.PI / 2, stand: 0, tuck: 0, foot: 1, brake: 0, push: 0, lean: 0, bend: 0, lookYaw: 0, lookPitch: 0, give: 0, slip: 0, lift: 0, shake: 0, time: 0 };
   /** Turns of the pedals a second. */ pace = 0;
   /** How hard it is, from 0 to 1. It takes a while to get out of breath, and to get it back. */ effort = 0;
   private gear = 1; private hill = 0; private leanV = 0; private body = 0; private bodyV = 0; private was = 0; private pace_ = 0; private glance = 0; private glanceIn = 2; private step = 0; private from = 0;
@@ -24,7 +26,7 @@ export class Manner {
 
   /** Begins standing still. */
   still(ground: number) {
-    Object.assign(this.ride, { v: 0, bars: 0, phase: this.side() > 0 ? -Math.PI / 2 : Math.PI / 2, stand: 0, tuck: 0, foot: 1, brake: 0, push: 0, lean: 0.1 * this.side(), bend: 0, lookYaw: 0, lookPitch: 0, give: 0, slip: 0, lift: 0, shake: 0 });
+    Object.assign(this.ride, { side: this.side(), v: 0, bars: 0, phase: this.side() > 0 ? -Math.PI / 2 : Math.PI / 2, stand: 0, tuck: 0, foot: 1, brake: 0, push: 0, lean: 0.1 * this.side(), bend: 0, lookYaw: 0, lookPitch: 0, give: 0, slip: 0, lift: 0, shake: 0 });
     this.pace = this.effort = this.hill = this.leanV = this.bodyV = this.step = 0; this.gear = 1; this.body = this.was = ground;
   }
 

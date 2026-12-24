@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { Chase, keepLeft } from './chase';
-import { Manner } from './manner';
+import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
-import { BIKE } from './scene/bicycle';
 import { cockpit } from './scene/cockpit';
-import { type Cyclist, cyclist, kerbSide } from './scene/cyclist';
+import type { Cyclist } from './scene/cyclist';
 import type { Surface, World } from './world';
 
 export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean }
@@ -57,7 +56,7 @@ export class Rider {
   /** Lets the person get on the bicycle. Both are fetched while the camera flies in; until then the ride is seen from the saddle. */
   async mount(): Promise<boolean> {
     if (this.man) return false;
-    const man = await cyclist();
+    const man = await (await import('./scene/cyclist')).cyclist();
     if (this.man) return false;
     man.group.matrixAutoUpdate = false; this.rig.add(man.group); this.shade = shade(); this.rig.add(this.shade); this.man = man; this.seen = null;
     this.pose(0);
@@ -81,7 +80,7 @@ export class Rider {
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;
     this.gazing = this.waiting = true;
-    this.side = world.region.left ? -1 : 1; kerbSide(world.region.left); keepLeft(world.region.left);
+    this.side = world.region.left ? -1 : 1; keepLeft(world.region.left);
     this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.surface = this.deck ? 'deck' : world.surface(x, z);
     this.manner.still(this.stands.y); this.chase.put(this, world);
     this.pose(0);
@@ -89,10 +88,10 @@ export class Rider {
 
   /** Sets both wheels on the ground. Each one rolls over an edge as a wheel does: it goes up before its axle is there. */
   private touch(world: World) {
-    const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), R = BIKE.wheel;
+    const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), R = WHEELS.wheel;
     const wheel = (at: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, world.floor(this.x + fx * (at + s), this.z + fz * (at + s), this.y + 0.5).y + Math.sqrt(R * R - s * s) - R); return y; };
-    const back = wheel(-BIKE.rear), front = wheel(-BIKE.front), long = BIKE.rear - BIKE.front, up = clamp(front - back, -0.75, 0.75);
-    this.stands.pitch = Math.asin(up / long); this.stands.y = back + (up * BIKE.rear) / long;
+    const back = wheel(-WHEELS.rear), front = wheel(-WHEELS.front), long = WHEELS.rear - WHEELS.front, up = clamp(front - back, -0.75, 0.75);
+    this.stands.pitch = Math.asin(up / long); this.stands.y = back + (up * WHEELS.rear) / long;
   }
 
   update(dt: number, i: Input, world: World, movers?: Movers) {
@@ -101,10 +100,10 @@ export class Rider {
     const slope = clamp(Math.atan2(a - b, 1.6), -0.45, 0.45);
     this.slope += (slope - this.slope) * Math.min(1, dt * 6);
 
-    // An electric bike: it helps up hills, so that every street can be climbed.
-    // Faster than any that is sold: 30 mph at ease, 47 in a sprint. A city is large, and nobody else is in a hurry here.
+    // An electric bike, so that every street can be climbed. It is still work: about 17 mph up the steepest ones, and down them it rolls at 40 by itself.
+    // Faster than any that is sold: 30 mph at ease, 50 in a sprint. A city is large, and nobody else is in a hurry here.
     const power = i.go * (i.sprint ? 4850 : 1360), mass = 92, slow = Math.max(this.v, 1.6);
-    let push = Math.min(i.sprint ? 4.2 : 3, power / (mass * slow)) - 0.0056 * this.v * Math.abs(this.v) - 0.05 * Math.sign(this.v) - G * Math.sin(this.slope) * (this.slope > 0 ? 0.42 : 0.72);
+    let push = Math.min(i.sprint ? 4.2 : 3, power / (mass * slow)) - (0.0056 - 0.0011 * this.manner.ride.tuck) * this.v * Math.abs(this.v) - 0.05 * Math.sign(this.v) - G * Math.sin(this.slope) * (this.slope > 0 ? 0.88 : 0.95);
     if (i.go && this.v < 2.4) push = Math.max(push, 0.9);
     if (i.brake) push = this.v > 0.15 ? push - 8 * i.brake : this.v > -1.3 ? -1.4 : 0;
     else if (!i.go && Math.abs(this.v) < 0.4 && Math.abs(this.slope) < 0.12) { this.v *= Math.max(0, 1 - dt * 5); push = 0; }
@@ -134,7 +133,12 @@ export class Rider {
     for (let k = 0; k < steps; k++) {
       const p = { x: this.x + (Math.sin(this.yaw) * far) / steps, z: this.z - (Math.cos(this.yaw) * far) / steps };
       const high = this.deck && this.y > world.land(this.x, this.z) + 3;
-      const hit = Math.max(high ? 0 : world.push(p, 0.42, clear), movers?.push(p, 0.42, this.y) ?? 0), f = world.floor(p.x, p.z, this.y);
+      let hit = Math.max(high ? 0 : world.push(p, 0.42, clear), movers?.push(p, 0.42, this.y) ?? 0);
+      // The front wheel touches things long before the saddle does.
+      const nx = p.x + Math.sin(this.yaw) * 0.66, nz = p.z - Math.cos(this.yaw) * 0.66, nose = { x: nx, z: nz };
+      hit = Math.max(hit, high ? 0 : world.push(nose, 0.28, clear), movers?.push(nose, 0.28, this.y) ?? 0);
+      p.x += nose.x - nx; p.z += nose.z - nz;
+      const f = world.floor(p.x, p.z, this.y);
       // Not off the side of a bridge, and not into the water.
       if ((!f.deck && world.wet(p.x, p.z)) || this.base - f.y > 1.6) { this.bump = speed; this.v *= 0.3; if (speed < 1) this.v = 0; break; }
       if (hit > 0.004) { this.bump = Math.max(this.bump, hit * 30); this.v *= 1 - Math.min(0.5, hit * 2.5); }
@@ -234,7 +238,7 @@ function shade(): THREE.Mesh {
   const n = [18, 40], g = new THREE.PlaneGeometry(1.1, 2.3, n[0], n[1]).rotateX(-Math.PI / 2), a = g.attributes.position, c = new Float32Array(a.count * 4);
   for (let i = 0; i < a.count; i++) {
     const x = a.getX(i), z = a.getZ(i), soft = (dx: number, dz: number) => Math.max(0, 1 - Math.hypot(dx, dz)), s = (v: number) => v * v * (3 - 2 * v);
-    c[i * 4 + 3] = Math.min(0.72, s(soft(x / 0.55, z / 1.12)) * 0.34 + s(soft(x / 0.13, (z - BIKE.rear) / 0.3)) * 0.55 + s(soft(x / 0.13, (z - BIKE.front) / 0.3)) * 0.55);
+    c[i * 4 + 3] = Math.min(0.72, s(soft(x / 0.55, z / 1.12)) * 0.34 + s(soft(x / 0.13, (z - WHEELS.rear) / 0.3)) * 0.55 + s(soft(x / 0.13, (z - WHEELS.front) / 0.3)) * 0.55);
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 4));
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24 }));
