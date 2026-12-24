@@ -520,6 +520,7 @@ function step(dt: number, real: number) {
   const time = shared.time.value;
   if (city && mode !== 'loading') {
     const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false };
+    rider.still = calm.matches || ui.busy;
     if (mode === 'flying') {
       fly = Math.min(1, fly + dt / 8.5);
       rider.show(rider.outside && rider.mounted ? fly > 0.4 : fly > 0.965);

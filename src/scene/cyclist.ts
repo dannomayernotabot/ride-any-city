@@ -23,6 +23,7 @@ export interface Ride {
   /** Give in arms and legs: below zero squeezed together, above zero stretched. */ give: number;
   /** How far the street has gone by since the foot was set down. */ slip: number; /** The foot in the air, on its way to a new spot. */ lift: number; /** Up and down at the hips from rough ground. */ shake: number;
   time: number;
+  /** While waiting. weight: from the saddle, -1, onto the leg on the street, 1. hand: how far the hand on that side has left the grip. wipe: where in wiping the face, 0 for not at all. */ wait?: { weight: number; hand: number; wipe: number };
 }
 
 /** Hanging in the air under a jetpack, or standing with it on. */
@@ -129,28 +130,55 @@ class Figure {
     return { u, f, n, mid, end };
   }
 
+  /** The hand that lets go of the bicycle: it hangs beside the leg, or wipes the face, from the forehead down the cheek, and shakes off the drops. Changes where the wrist is, how the hand is turned and where the elbow points. Returns how much of a wipe it is. */
+  private release(h: Hand, gone: number, s: Ride, wrist: THREE.Vector3, hand: THREE.Quaternion, pole: THREE.Vector3): number {
+    const e = h.side, l = h.arm, w = s.wait!.wipe, face = this.id.get('Head')!, look = this.turn[face];
+    this.place(l.a, this.turn[l.from]);
+    const swing = Math.sin(s.time * 1.1) * 0.012, hang = this.at[l.a].clone().add(new THREE.Vector3(e * 0.075, -0.53, -0.075 + swing)), fall = basis(new THREE.Vector3(-e * 0.05, -1, -0.2), new THREE.Vector3(-e, 0, 0.25)).multiply(h.rest);
+    let wipe = 0;
+    if (w) {
+      const down = smooth(0.26, 0.5, w), shake = smooth(0.5, 0.62, w); wipe = smooth(0, 0.26, w) * (1 - smooth(0.62, 1, w));
+      // On the face: the fingers lie flat across it. The points are those of the head at rest.
+      const fore = new THREE.Vector3(-e * 0.86, mix(0.42, 0.62, down), 0.1).applyQuaternion(look).normalize(), palm = new THREE.Vector3(-e * 0.12, 0, 1).applyQuaternion(look), on = new THREE.Vector3(e * mix(-0.015, 0.05, down), mix(1.675, 1.6, down), mix(-0.128, -0.118, down)).sub(this.rest[face]).applyQuaternion(look).add(this.at[face]);
+      on.addScaledVector(fore, -0.125).addScaledVector(palm, -0.022);
+      const flick = this.at[l.a].clone().add(new THREE.Vector3(e * 0.2, -0.34, -0.3)), over = basis(fore, palm).multiply(h.rest).slerp(basis(new THREE.Vector3(e * 0.35, -0.75, -0.55), new THREE.Vector3(-e * 0.6, -0.5, 0.4)).multiply(h.rest), shake);
+      on.lerp(flick, shake); hang.lerp(on, wipe); hang.z -= Math.sin(wipe * Math.PI) * 0.1; fall.slerp(over, wipe);
+    }
+    const arc = Math.sin(gone * Math.PI); wrist.lerp(hang, gone); wrist.x += e * arc * 0.05; wrist.y += arc * 0.03; hand.slerp(fall, gone);
+    pole.lerp(new THREE.Vector3(e * 0.35, -0.25, 0.9), gone).lerp(new THREE.Vector3(e * 0.8, -0.75, 0.12), wipe * gone);
+    return wipe;
+  }
+
   pose(s: Ride, sway: THREE.Quaternion, grip: (side: 1 | -1) => { at: THREE.Vector3; along: THREE.Vector3 }, sole: (side: 1 | -1) => THREE.Vector3, ground: THREE.Quaternion, free?: Free) {
     const { stand, tuck } = s, foot = smooth(0, 1, s.foot), slow = 1 - smooth(1.5, 6, Math.abs(s.v)), beat = Math.sin(s.phase), breath = Math.sin(s.time * (1.6 + s.push * 1.4)) * (0.006 + s.push * 0.01);
     // How far the back leans forward.
     const bow = free ? free.bow + breath * 0.5 : (mix(0.7, 0.5, slow) + tuck * 0.46) * (1 - stand) * (1 - foot) + stand * (0.72 + tuck * 0.12) + foot * 0.3 * (1 - stand) + s.brake * -0.07 * (1 - foot) - s.give * 1.5 + breath * 0.5;
-    const hips = new THREE.Vector3(0, 1.004 + s.shake * 0.25, 0.292 + tuck * 0.012 + s.brake * 0.025), up = new THREE.Vector3(0.034 * beat, 1.1 + s.give * 0.9 + 0.012 * Math.abs(beat), 0.1), down = new THREE.Vector3(-0.055 * s.side, 0.94, 0.045);
+    const hips = new THREE.Vector3(0, 1.004 + s.shake * 0.25, 0.292 + tuck * 0.012 + s.brake * 0.025), up = new THREE.Vector3(0.034 * beat, 1.1 + s.give * 0.9 + 0.012 * Math.abs(beat), 0.1), load = s.wait ? s.wait.weight * (1 - stand) * foot : 0, down = new THREE.Vector3((-0.055 + 0.04 * load + Math.sin(s.time * 0.63) * 0.005) * s.side, 0.94 - 0.014 * Math.abs(load), 0.045 + 0.02 * Math.min(0, load) * -1);
     hips.x += 0.006 * beat * s.push; hips.y += Math.min(0, s.give) * 0.1; hips.applyQuaternion(sway).lerp(up, stand).lerp(down, foot * (1 - stand));
     if (free) hips.copy(free.hips);
-    const rock = (0.035 * s.push * (1 - stand) + 0.06 * stand) * beat, into = s.bend * 0.1 * (1 - foot);
+    const rock = (0.035 * s.push * (1 - stand) + 0.06 * stand) * beat - load * 0.075 * s.side, into = s.bend * 0.1 * (1 - foot) + s.lookYaw * 0.28 * foot * (1 - stand);
     const aside = free ? free.side : 0, spine = (share: number, turn: number, roll: number) => about(Y, -turn).multiply(about(Z, roll + aside * share)).multiply(about(X, -bow * share));
     this.at[0].copy(hips); this.turn[0].copy(spine(0.66, into * 0.3 - 0.03 * beat * s.push, -rock));
+    /** Where the foot on the street stands, and how. */
+    const street = (g: Leg) => ({ flat: ground.clone().multiply(about(Y, -g.side * 0.16)).multiply(about(Y, g.out - g.side * 0.07)), spot: new THREE.Vector3(g.side * 0.22, Math.sin(Math.min(1, foot) * Math.PI) * 0.09 + s.lift, -0.09 + s.slip).applyQuaternion(ground) });
+    if (foot > 0 && !free) {
+      // A leg is only so long. The hips come down until the sole lies flat on the street, or the heel would hang in the air.
+      const g = this.legs[s.side > 0 ? 0 : 1], l = g.limb, { flat, spot } = street(g), ankle = this.rest[l.c].clone().sub(g.ball).applyQuaternion(flat).add(spot), hip = this.rest[l.a].clone().sub(this.rest[0]).applyQuaternion(this.turn[0]).add(this.at[0]);
+      const tall = Math.sqrt(Math.max(0, ((l.la + l.lb) * 0.99) ** 2 - (hip.x - ankle.x) ** 2 - (hip.z - ankle.z) ** 2)); this.at[0].y -= Math.max(0, hip.y - ankle.y - tall) * foot * (1 - stand);
+    }
     this.set('Spine', spine(0.86, into * 0.6, -rock * 0.4)); this.set('Spine1', spine(1.06, into * 0.9 + 0.02 * beat * s.push, rock * 0.25)); this.set('Spine2', spine(1.2, into * 1.2 + 0.03 * beat * s.push, rock * 0.5 + s.lean * 0.06));
     // The head stays nearly upright in a bend and looks to where it leads.
     const head = about(Y, -s.lookYaw).multiply(about(Z, s.lean * 0.5)).multiply(about(X, s.lookPitch - 0.1 - tuck * 0.1)); this.set('Neck', this.turn[3].clone().slerp(head, 0.52)); this.set('Head', head);
 
+    const loose = (h: Hand) => (s.wait && !free && h.side === s.side ? smooth(0, 1, s.wait.hand) : 0);
     for (const h of this.hands) {
       const l = h.arm, g = grip(h.side), shrug = about(Y, h.side * (0.16 + tuck * 0.1 + (1 - foot) * 0.04)).multiply(about(Z, h.side * (0.05 + tuck * 0.05 + (free ? free.shrug : 0))));
       this.place(l.from, this.turn[3].clone().multiply(shrug));
       // The hand lies over the grip, its palm down and a little back, the fingers across.
       const pitch = free?.curl ? 0.17 : 0.42 + tuck * 0.1;
       const over = g.along.clone().multiplyScalar(-1), fore = new THREE.Vector3(0, -Math.sin(pitch), -Math.cos(pitch)); fore.addScaledVector(over, -fore.dot(over)).normalize();
-      const palm = fore.clone().cross(over).multiplyScalar(-h.side).normalize(), hand = basis(fore, palm).multiply(h.rest), wrist = g.at.clone().addScaledVector(fore, -0.078).addScaledVector(palm, -0.0335);
-      const pole = new THREE.Vector3(h.side * mix(0.62, 0.42, tuck), -0.72, 0.4), r = this.reach(l, wrist, pole);
+      const palm = fore.clone().cross(over).multiplyScalar(-h.side).normalize(), hand = basis(fore, palm).multiply(h.rest), gone = loose(h), wrist = g.at.clone().addScaledVector(fore, -0.078).addScaledVector(palm, -0.0335);
+      const pole = new THREE.Vector3(h.side * mix(0.62, 0.42, tuck), -0.72, 0.4), wipes = gone > 0 ? this.release(h, gone, s, wrist, hand, pole) : 0, r = this.reach(l, wrist, pole);
       const upper = basis(r.u, r.n).multiply(l.rest0), lower = basis(r.f, r.n).multiply(l.rest1);
       this.place(l.half0, this.turn[l.from].clone().slerp(upper, 0.5)); this.place(l.a, upper); this.place(l.half1, upper.clone().slerp(lower, 0.5)); this.place(l.b, lower);
       // The part of the hand's turn that goes around the forearm is taken along by the sleeve.
@@ -164,9 +192,9 @@ class Figure {
           return;
         }
         if (!n) { // the thumb goes around the other way
-          const q = hand.clone().multiply(about(h.way, h.side * 0.75)).multiply(about(h.curl, 0.1)); this.place(f[0], q); q.multiply(about(h.curl, 0.35)).multiply(about(h.palm, h.side * 0.35)); this.place(f[1], q); q.multiply(about(h.palm, h.side * 0.45)); this.place(f[2], q); return;
+          const u = 1 - gone * 0.65, q = hand.clone().multiply(about(h.way, h.side * 0.75 * u)).multiply(about(h.curl, 0.1)); this.place(f[0], q); q.multiply(about(h.curl, 0.35 * u)).multiply(about(h.palm, h.side * 0.35 * u)); this.place(f[1], q); q.multiply(about(h.palm, h.side * 0.45 * u)); this.place(f[2], q); return;
         }
-        const lever = n < 3 ? pull : 0, q = hand.clone(), bend = [mix(1.05, 0.55, lever), mix(1.25, 0.95, lever), mix(0.75, 0.8, lever)];
+        const lever = n < 3 ? pull : 0, q = hand.clone(), bend = [mix(1.05, 0.55, lever), mix(1.25, 0.95, lever), mix(0.75, 0.8, lever)].map((v, k) => mix(v, mix([0.3, 0.42, 0.26][k], 0.1, wipes), gone));
         f.forEach((b, k) => { q.multiply(about(h.curl, bend[k] + (n - 2.5) * 0.03)); this.place(b, q); });
       });
     }
@@ -177,7 +205,7 @@ class Figure {
       const f = free?.leg(g.side), tip = (0.2 - 0.17 * Math.sin(a - 0.25) * (0.4 + 0.6 * s.push) + stand * 0.12) * (1 - foot) + 0.05 * foot, turned = about(Y, g.out - g.side * 0.07);
       let sit = sway.clone().multiply(about(X, f ? -f.toes : -tip)).multiply(turned), to = f ? f.to : sole(g.side);
       if (mine > 0) {
-        const flat = ground.clone().multiply(about(Y, -g.side * 0.16)).multiply(turned), lift = Math.sin(Math.min(1, mine) * Math.PI) * 0.09 + s.lift, spot = new THREE.Vector3(g.side * 0.25, lift, -0.09 + s.slip).applyQuaternion(ground);
+        const { flat, spot } = street(g);
         sit = sit.slerp(flat, smooth(0.15, 0.85, mine)); to = to.clone().lerp(spot, smooth(0, 1, mine));
       }
       const ankle = this.rest[l.c].clone().sub(g.ball);

@@ -4,6 +4,7 @@ import { Flight } from './flight';
 import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
 import { cockpit } from './scene/cockpit';
+import { world as shared } from './scene/materials';
 import type { Cyclist } from './scene/cyclist';
 import type { Surface, World } from './world';
 
@@ -36,7 +37,7 @@ export class Rider {
   readonly rig = new THREE.Group();
   readonly look = { yaw: 0, pitch: 0 };
   /** Seen from behind rather than through your own eyes. */ outside = true;
-  /** No shaking for people who asked their computer for less motion. */ calm = false;
+  /** No shaking for people who asked their computer for less motion. */ calm = false; /** Waits without moving. */ still = false;
   surface: Surface = 'road'; rate = 0;
   readonly manner: Manner; private chase = new Chase();
   /** The jetpack, for as long as it is on. */ readonly flight = new Flight();
@@ -236,14 +237,14 @@ export class Rider {
     if (i.go || i.turn) this.gazing = false;
     if (this.lift && (!this.gazing || !this.waiting)) this.lift = Math.max(0, this.lift - dt * 1.8);
     this.touch(world); this.surface = this.deck ? 'deck' : world.surface(this.x, this.z);
-    this.manner.update(dt, { v: this.v, steer: this.steer, rate: this.rate, slope: this.slope, air: this.air, ground: this.stands.y + this.height, rough: ROUGH[this.surface], look: this.look, gazing: this.gazing, keen: this.keen }, i);
+    this.manner.update(dt, { v: this.v, steer: this.steer, rate: this.rate, slope: this.slope, air: this.air, ground: this.stands.y + this.height, rough: ROUGH[this.surface], look: this.look, gazing: this.gazing, keen: this.keen, wet: shared.wet.value > 0.6, still: this.still }, i);
     this.phase = this.manner.ride.phase;
     this.chase.update(dt, this, world, movers, this.calm);
     this.move(dt);
     this.pose(i.go ? 1 : 0);
   }
   /** While nobody rides: breathing, looking about, and the camera on its way. */
-  idle(dt: number) { if (this.flight.on) { this.out = this.outside && this.man ? 1 : 0; return; } this.manner.update(dt, { v: 0, steer: 0, rate: 0, slope: this.slope, air: false, ground: this.stands.y, rough: 0, look: this.look, gazing: true }, { go: 0, brake: 0, turn: 0, sprint: false, hop: false }); this.out = this.outside && this.man ? 1 : 0; }
+  idle(dt: number) { if (this.flight.on) { this.out = this.outside && this.man ? 1 : 0; return; } this.manner.update(dt, { v: 0, steer: 0, rate: 0, slope: this.slope, air: false, ground: this.stands.y, rough: 0, look: this.look, gazing: true, wet: shared.wet.value > 0.6, still: this.still }, { go: 0, brake: 0, turn: 0, sprint: false, hop: false }); this.out = this.outside && this.man ? 1 : 0; }
   /** Above the ground, in a jump. */
   private get height() { return this.air ? Math.max(0, this.y - this.base) : 0; }
   private move(dt: number) { const to = this.outside && this.man ? 1 : 0; this.out = to > this.out ? Math.min(1, this.out + dt / 0.75) : Math.max(to, this.out - dt / 0.55); }
