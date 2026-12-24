@@ -33,3 +33,9 @@ TruckBox: Creative Commons Attribution 4.0 International, https://creativecommon
 SURFACES
 From Poly Haven, https://polyhaven.com: public domain (CC0 1.0).
 Grass004 from ambientCG, https://ambientcg.com: public domain (CC0 1.0).
+
+TREES OF SEATTLE
+Where they stand, how tall and wide they are and their species. Two open map layers of the City of Seattle, https://data-seattlecitygis.opendata.arcgis.com, put together and made smaller for this game:
+Seattle Tree Canopy 2021 Tree Crowns, by the University of Vermont Spatial Analysis Laboratory for the City of Seattle Office of Sustainability & Environment. "This item is meant for public access and use."
+SDOT Trees (Active), by the City of Seattle, Seattle Department of Transportation.
+Neither the City of Seattle nor the University of Vermont makes any representation or warranty as to the accuracy of the data.

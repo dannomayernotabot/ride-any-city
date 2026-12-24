@@ -1,0 +1,2 @@
+s-trees-<x>-<y>.bin: every tree in one square of the map at zoom 14. s-index.json: which files there are.
+Made by tools/seattle/streets.mjs from open map layers of the City of Seattle (Seattle Tree Canopy 2021 Tree Crowns, SDOT Trees). How to read them: src/worker/survey.ts. Terms: licenses.txt.
