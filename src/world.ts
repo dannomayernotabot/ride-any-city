@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { forFeet, RISE, WET, type HorizonData, type Frontage, type Known, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
+import { forFeet, LATE, RISE, WET, type HorizonData, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -75,6 +75,7 @@ export class World {
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
     this.crew = takeCrew();
+    this.crew.late = (l) => this.plant(l);
     // One corner of nothing for every material, so that the graphics card can get ready for them before there is a street.
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.visible = false; this.group.add(o); }
   }
@@ -198,13 +199,7 @@ export class World {
     group.position.set(d.x, 0, d.z);
     for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
       if (!m) continue;
-      const mesh = new THREE.Mesh(geometry(m), this.mats[name === 'woods' && !d.lod ? 'wood' : name]);
-      if (name === 'land') lay(d, mesh.geometry);
-      mesh.castShadow = d.lod === 0 && (name === 'wall' || name === 'roof' || name === 'deck');
-      mesh.receiveShadow = true;
-      mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
-      mesh.matrixAutoUpdate = false;
-      if (name === 'land' || name === 'water' || STEP[name]) mesh.layers.enable(FLOOR);
+      const mesh = this.sheet(d, name, m);
       if (this.rising && !old) {
         group.visible = mesh.visible = false;
         if (name === 'land' || name === 'water') base.push(mesh);
@@ -233,7 +228,36 @@ export class World {
     }
     if (!group.visible) this.hidden.push(...[base, ...layers, tall].filter((l) => l.length));
     this.group.add(group);
-    this.tiles.set(d.key, { data: d, retry: performance.now() + 5000, group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets), relief, roofs });
+    this.tiles.set(d.key, { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets), relief, roofs });
+    this.version++;
+  }
+  private sheet(d: TileData, name: Layer, m: Mesh) {
+    const mesh = new THREE.Mesh(geometry(m), this.mats[name === 'woods' && !d.lod ? 'wood' : name]);
+    if (name === 'land') lay(d, mesh.geometry);
+    mesh.castShadow = d.lod === 0 && (name === 'wall' || name === 'roof' || name === 'deck');
+    mesh.receiveShadow = true;
+    mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
+    mesh.matrixAutoUpdate = false;
+    if (name === 'land' || name === 'water' || STEP[name]) mesh.layers.enable(FLOOR);
+    return mesh;
+  }
+  /** Trees that came later than their square. They are added to it as it stands, and grow from near to far (scene/sprout.ts). */
+  private plant({ key, lod, meshes, grown }: Late) {
+    const t = this.tiles.get(key), d = t?.data;
+    if (this.dead || !d || d.lod !== lod || !((d.missing ?? 0) & LATE)) return;
+    // There are none to be had. So the square is built anew once it is out of sight.
+    if (!grown) { t.retry = 0; return; }
+    const both = (a: Float32Array, b: Float32Array) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, had = d.posts.length;
+    d.missing! &= ~LATE;
+    d.trees = grown.trees; d.forms = grown.forms.length ? grown.forms : undefined; d.yard = both(d.yard, grown.yard); d.posts = both(d.posts, grown.posts); d.relief = t.relief = grown.relief; d.late = performance.now();
+    for (let i = had; i < d.posts.length; i += 4) t.posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
+    stand(d);
+    for (const [name, m] of Object.entries(meshes) as [Layer, Mesh | undefined][]) if (m) {
+      const mesh = this.sheet(d, name, m);
+      // Far woods are one shape, and come up like the houses.
+      if (lod) { mesh.position.y = -DEEP; mesh.updateMatrix(); this.growing.push({ meshes: [mesh], t: 0 }); }
+      t.group.add(mesh);
+    }
     this.version++;
   }
   private drop(t: Loaded) {

@@ -3,7 +3,7 @@ import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
-import { layPavements, planStreets, without } from './kerbs';
+import { layPavements, type Near, planStreets, without } from './kerbs';
 import { lengths, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
@@ -312,8 +312,10 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (taken && l.rank > 1) paint(l, mark, region, taken);
     if (taken && l.verge) lawns(l, grass, s.lawn, taken);
   }
-  return (x, z) => !!plan && plan.roads.holds(x, z);
+  return inside(plan?.roads);
 }
+/** Out here, so that whoever keeps it for later does not keep all that was built as well. */
+const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);
 
 /** The strips of lawn between kerb and sidewalk. They end before other streets, lanes and corners. */
 function lawns(l: Line, put: Put, rgb: number, taken: Taken) {

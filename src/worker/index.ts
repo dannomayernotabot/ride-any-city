@@ -1,6 +1,6 @@
 import { originAt } from '../shared/geo';
 import { regionFor } from '../shared/region';
-import type { Answer, Ask } from '../shared/types';
+import type { Answer, Ask, Late } from '../shared/types';
 import { Aerial } from './aerial';
 import { buildTile, fetchFor, localsAround, type Site } from './build';
 import { buildHorizon } from './horizon';
@@ -46,8 +46,10 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
       post({ id: data.id, ok: probe.at(x, y) < -8 ? -500 : 0 });
       return;
     }
-    const ok = data.do === 'tile' ? await buildTile(site, data.tx, data.ty, data.lod, data.first) : data.do === 'locals' ? await localsAround(site, data.tx, data.ty, data.reach) : await buildHorizon(site);
+    let late: (() => Promise<Late>) | undefined;
+    const ok = data.do === 'tile' ? await buildTile(site, data.tx, data.ty, data.lod, data.first, (job) => { late = job; }) : data.do === 'locals' ? await localsAround(site, data.tx, data.ty, data.reach) : await buildHorizon(site);
     post({ id: data.id, ok }, [...new Set(movable(ok))]);
+    void late?.().then((l) => post({ id: 0, late: l }, movable(l)), (e) => console.warn('trees', e));
   } catch (e) {
     post({ id: data.id, error: e instanceof Error ? e.message : String(e) });
   }

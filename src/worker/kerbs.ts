@@ -49,7 +49,7 @@ export function inside(e: Edge, s: number[], eps: number): [number, number] | nu
 export const minus = (l: [number, number][], [a, b]: [number, number]) => l.flatMap(([c, d]): [number, number][] => (b <= c || a >= d ? [[c, d]] : [...(a > c ? [[c, a] as [number, number]] : []), ...(b < d ? [[b, d] as [number, number]] : [])]));
 
 /** Finds shapes near a place. */
-class Near {
+export class Near {
   private cells = new Map<number, number[]>(); private seen: number[] = []; private turn = 0;
   readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[][] = [];
   add(p: Piece) {

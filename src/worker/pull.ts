@@ -38,6 +38,11 @@ export const pull: Pull = (w) => {
   });
 };
 
+/** Asks again if it fails, each time after a longer pause. */
+export async function again<T>(ask: () => Promise<T>, tries: number): Promise<T> {
+  for (let wait = 700; ; wait *= 2) try { return await ask(); } catch (e) { if (--tries < 1) throw e; await new Promise((ok) => setTimeout(ok, Math.min(20000, wait))); }
+}
+
 /** What comes too late counts as not there: the city must not wait for something it can do without. */
 export function within<T>(p: Promise<T | null>, ms: number): Promise<T | null> {
   let t: ReturnType<typeof setTimeout>;

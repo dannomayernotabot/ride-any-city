@@ -5,7 +5,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { sizeOf, standing } from '../shared/street';
-import { BUSY, forFeet, RISE, WET, type Hang, type Frontage, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { BUSY, forFeet, LATE, RISE, WET, type Hang, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
@@ -25,6 +25,7 @@ import { within } from './pull';
 import type { Overture } from './overture';
 import { aged, C, HARD, OTHER, soilOf, SQUARE, townAt, WILD } from './soil';
 import { plantTrue, shade, treesOf } from './grove';
+import { later } from './late';
 import type { Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
@@ -40,7 +41,7 @@ const MEADOWS = new Set(['meadow', 'grassland', 'heath', 'scrub', 'tundra', 'fel
 const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_station', 'garages', 'dam', 'quarry']);
 
 /** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it, 2 is only the towers, seen from far away. */
-export async function buildTile(site: Site, tx: number, ty: number, lod: number, first = false): Promise<TileData> {
+export async function buildTile(site: Site, tx: number, ty: number, lod: number, first = false, /** Gets what plants the trees later, if they did not come in time. */ late?: (job: () => Promise<Late>) => void): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
   // All optional inputs share one deadline. A genuine empty answer is complete.
@@ -58,7 +59,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   // Where every tree has been surveyed none is made up, not even while the list of them is still on its way.
-  const listing = lod < 2 ? soon(8192, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(8192, site.survey.get('trees', tx, ty)) : null;
+  const listing = lod < 2 ? soon(LATE, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(LATE, site.survey.get('trees', tx, ty)) : null;
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
   const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }) : null;
@@ -231,12 +232,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
-  let plots: number[] = [], fences: number[] = [];
+  let plots: number[] = [], fences: number[] = [], planted = 0;
   if (near) {
     // Nothing grows on drives.
     for (const d of [...drives, ...aprons]) mask.fill([d], ROAD);
     ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, use, walk, paved));
     yards(houses, mask);
+    planted = plots.length;
     const from = props.trees.length;
     if (trees) plantTrue(trees, g, mask, props, forms, x0, z0, walk, onRoad); else if (!listed) plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use, fences);
     if (!listed) for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], trunkOf(props.trees[i + 4], props.trees[i + 3]), 9);
@@ -310,6 +312,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const f32 = (a: number[]) => new Float32Array(a);
   const world = (a: number[]) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = a[i] + x0; o[i + 1] = a[i + 1] + z0; } return o; };
   for (const s of streets) s.pts = world([...s.pts]);
+  if (missing & LATE) late?.(later(site.survey, { tx, ty, lod, x0, z0, size, seed, region, mask, g, fields, houses, planted, onRoad, over: bridges.length ? spans.over : null, cover: photo ? cover : undefined }));
   return {
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {

@@ -1,4 +1,5 @@
-import { pull } from './pull';
+import type { Net } from './net';
+import { again, type Answered, pull, type Wanted } from './pull';
 import { TILES } from '../shared/geo';
 
 // Seattle has surveyed its streets and trees and gives the survey to everybody. tools/seattle makes one small file of it for each square of the map.
@@ -41,22 +42,32 @@ export class Sheet {
 }
 
 export const unpack = async (b: ArrayBuffer) => new Sheet(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+const inTown = (lat: number, lon: number) => lat > TOWN[0] - 0.05 && lat < TOWN[2] + 0.05 && lon > TOWN[1] - 0.05 && lon < TOWN[3] + 0.05;
+const url = (name: string) => new URL(`${import.meta.env.BASE_URL}seattle/s-${name}`, self.location.origin).href;
+/** The list of files saves asking for squares that have none. */
+const INDEX = (): Wanted => ({ url: url('index.json'), ms: 8000 }), listed = (r: Answered) => new Set(r.body ? (JSON.parse(new TextDecoder().decode(r.body)) as string[]) : []);
+/** No square waits for its file longer than for anything else, but on a slow line it may still come later. */
+const FILE = (name: string, tx: number, ty: number): Wanted => ({ url: url(`${name}.bin`), ms: 60000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] });
+/** Asks for the trees of the first square together with the map, before there is a worker. */
+export async function askEarly(net: Net, lat: number, lon: number, tx: number, ty: number) {
+  if (!inTown(lat, lon)) return;
+  const name = `trees-${tx}-${ty}`;
+  if (listed(await net.get(INDEX())).has(name)) await net.get(FILE(name, tx, ty));
+}
+
 export class Survey {
   private kept = new Map<string, Promise<Sheet | null>>();
   private there: Promise<Set<string>>;
   constructor(lat: number, lon: number) {
-    const near = lat > TOWN[0] - 0.05 && lat < TOWN[2] + 0.05 && lon > TOWN[1] - 0.05 && lon < TOWN[3] + 0.05;
-    // The list of files saves asking for squares that have none.
-    this.there = near ? pull({ url: this.url('index.json'), ms: 8000 }).then((r) => new Set(r.body ? (JSON.parse(new TextDecoder().decode(r.body)) as string[]) : []), () => new Set<string>()) : Promise.resolve(new Set());
+    this.there = inTown(lat, lon) ? again(() => pull(INDEX()), 3).then(listed, () => new Set<string>()) : Promise.resolve(new Set());
   }
-  private url(name: string) { return new URL(`${import.meta.env.BASE_URL}seattle/s-${name}`, self.location.origin).href; }
   /** Whether there is a file, even if it can't be had right now. */
   has(kind: 'streets' | 'trees', tx: number, ty: number) { return this.there.then((all) => all.has(`${kind}-${tx}-${ty}`)); }
   /** The file about the streets or the trees of a square, or null if there is none. */
   get(kind: 'streets' | 'trees', tx: number, ty: number): Promise<Sheet | null> {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
     if (have) return have;
-    const p = this.there.then((all) => (all.has(name) ? pull({ url: this.url(`${name}.bin`), ms: 12000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] }) : null)).then((r) => { if (r && !r.body) throw new Error(`${name}: ${r.status}`); return r?.body ? unpack(r.body) : null; });
+    const p = this.there.then((all) => (all.has(name) ? pull(FILE(name, tx, ty)) : null)).then((r) => { if (r && !r.body) throw new Error(`${name}: ${r.status}`); return r?.body ? unpack(r.body) : null; });
     p.catch(() => this.kept.delete(name));
     this.kept.set(name, p);
     if (this.kept.size > 40) this.kept.delete(this.kept.keys().next().value!);

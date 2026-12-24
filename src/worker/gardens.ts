@@ -101,10 +101,10 @@ export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0
 }
 
 /** Ferns and bushes between the trees of a wood, where a rider can see them. trees: see TileData; only those from `from` on. */
-export function undergrowth(trees: number[], from: number, g: Ground, mask: Mask, region: Region, x0: number, z0: number, seed: number, deep: (x: number, z: number) => boolean, paved: ((x: number, z: number) => boolean) | null, out: number[]) {
+export function undergrowth(trees: number[], from: number, g: Ground, mask: Mask, region: Region, x0: number, z0: number, seed: number, deep: (x: number, z: number) => boolean, paved: ((x: number, z: number) => boolean) | null, out: number[], /** So many numbers there are elsewhere already. */ had = 0) {
   if (region.dry > 0.6) return;
   const ferny = region.conifer > 0.3 ? 0.7 : 0.18;
-  for (let i = from; i < trees.length && out.length < MOST * 8; i += 6) {
+  for (let i = from; i < trees.length && had + out.length < MOST * 8; i += 6) {
     const kind = trees[i + 4], x = trees[i] - x0, z = trees[i + 2] - z0;
     if ((kind !== TREE.leaf && kind !== TREE.fir && kind !== TREE.tall) || mask.at(x, z) & YARD) continue;
     let near = false, home = false;

@@ -1,10 +1,11 @@
 import type { Place } from './places';
 import { mercX, mercY, originAt, tileAt } from './shared/geo';
 import { regionFor } from './shared/region';
-import type { Answer, Ask, Setup } from './shared/types';
+import type { Answer, Ask, Late, Setup } from './shared/types';
 import { Net } from './worker/net';
 import { within } from './worker/pull';
 import { PLANET } from './worker/sources';
+import { askEarly } from './worker/survey';
 
 interface Job { ask: Record<string, unknown>; far: () => number; ok: (v: unknown) => void; no: (e: Error) => void }
 interface Hand { ready: boolean; w: Worker; port: MessagePort; jobs: Map<number, { job: Job; timer: ReturnType<typeof setTimeout> }> }
@@ -12,6 +13,8 @@ interface Hand { ready: boolean; w: Worker; port: MessagePort; jobs: Map<number,
 /** A worker can be fetching one square while it builds another. Only its own answers free its places. */
 export class Crew {
   readonly net = new Net();
+  /** What to do with trees that come later than their square. */
+  late: (l: Late) => void = () => {};
   private workers = new Set<Hand>();
   private queue: Job[] = [];
   private id = 0;
@@ -23,6 +26,7 @@ export class Crew {
         this.net.connect(me.port);
         w.postMessage({ do: 'net', port: door.port2 }, [door.port2]);
         w.onmessage = ({ data }: MessageEvent<Answer>) => {
+          if (data?.late) return this.late(data.late);
           if (data.id === 0) {
             me.ready = true;
             for (const t of me.jobs.values()) if (t.job.ask.do === 'setup') { clearTimeout(t.timer); t.timer = this.watch(me, 5000); }
@@ -97,6 +101,7 @@ export function begin(p: Place) {
   ready = { key, crew };
   crew.net.focus = [mercX(lon), mercY(lat)];
   void crew.net.get({ url: PLANET, ms: 3000 }).catch(() => {});
+  void askEarly(crew.net, lat, lon, tx, ty).catch(() => {});
   crew.setup({ lat, lon, cc, clear: [], known: [] });
   void crew.warm(tx, ty, !!p.town && p.look === undefined);
 }

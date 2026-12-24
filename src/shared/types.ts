@@ -65,7 +65,7 @@ export interface TileData {
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
   map?: ImageBitmap;
-  /** One bit for each input still missing. */ missing?: number;
+  /** One bit for each input still missing. */ missing?: number; /** When its trees came, if they came later: performance.now(). */ late?: number;
 }
 export const BIT = 9, BITS_ACROSS = 10, BUSY = 48;
 /** Side of the coarse "is this water" grid of a tile. */
@@ -92,4 +92,8 @@ export type Ask =
   | { id: number; do: 'warm'; tx: number; ty: number; /** Also the squares farther around. */ wide: boolean }
   | { id: number; do: 'locals'; tx: number; ty: number; /** So many squares in each direction. */ reach: number }
   | { id: number; do: 'horizon' };
-export type Answer = { id: number; ok?: unknown; error?: string };
+export type Answer = { id: number; ok?: unknown; error?: string; /** Not an answer: something that comes by itself. */ late?: Late };
+/** Bit of TileData.missing: this square has surveyed trees, and they did not come in time. */
+export const LATE = 8192;
+/** The trees of a square that was built without them. grown: as in TileData, posts and yard are only what is new. None if there are no trees to be had. */
+export interface Late { key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }
