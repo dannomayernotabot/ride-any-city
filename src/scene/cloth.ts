@@ -26,7 +26,7 @@ export function cloth(map: THREE.Texture, wind: THREE.IUniform): THREE.MeshStand
     float sRough = .8, sMetal = 0., part = floor(vPart + .5), away = length(vViewPosition), near_ = 1. - smoothstep(1.5, 6., away), bump = 0., gloss = 0.; vec3 sGlow = vec3(0.), c, atX = dFdx(vAt), atY = dFdy(vAt); vec4 texel = vec4(1.); diffuseColor.a = 1.;
     vec2 dx = dFdx(vPic), dy = dFdy(vPic); if (part < 5.5 || part > 12.5) texel = texture2D(uPic, vPic); c = texel.rgb; float lum = grey(c);
     if (part == 0.) { float most = max(c.r, max(c.g, c.b)), sat = (most - min(c.r, min(c.g, c.b))) / max(most, .001); c = mix(c, vec3(.05, .056, .066) * (.6 + lum * 1.4), smoothstep(.3, .55, sat)); }
-    else if (part == 1.) { c = vec3(.6, .245, .016) * pow(clamp(lum / .0242, .05, 3.4), .6); sRough = .5; bump = .019; }
+    else if (part == 1.) { c = vec3(.6, .245, .016) * pow(clamp(lum / .0242, .05, 2.1), .6); sRough = .5; bump = .019; } // no brighter, or the teeth of the zip look like a string of lamps
     else if (part == 2.) { c = vec3(.03, .038, .052) * pow(clamp(lum / .0301, .05, 3.2), .8); sRough = .86; bump = .009; }
     else if (part == 13.) { c *= vec3(.62, .6, .56); bump = .004; sRough = .95; }
     else if (part == 3.) { sRough = .52; bump = .0015; }

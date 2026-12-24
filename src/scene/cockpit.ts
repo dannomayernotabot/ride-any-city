@@ -17,7 +17,7 @@ export function cockpit(): THREE.Mesh {
     parts.push(o);
   };
   const tube = (p: V[], r: number, n = 40, sides = 12) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map((q) => new THREE.Vector3(...q))), n, r, sides);
-  const silver = 0xc3c7ca, black = 0x141517, green = 0x174a37, tan = 0x6b4426, coat = 0x2b3d50;
+  const silver = 0xc3c7ca, black = 0x141517, green = 0x174a37, tan = 0x6b4426, coat = 0xcb8722; // the jacket of the rider in cloth.ts
 
   // A swept bar, the stem that holds it, the head of the frame.
   add(tube([[-0.345, 0.012, 0.14], [-0.21, 0.013, 0.086], [-0.1, -0.002, 0.014], [-0.03, -0.008, 0], [0.03, -0.008, 0], [0.1, -0.002, 0.014], [0.21, 0.013, 0.086], [0.345, 0.012, 0.14]], 0.0118, 60, 16), METAL, silver);
@@ -54,7 +54,7 @@ export function cockpit(): THREE.Mesh {
     for (const g of palm) add(g, LEATHER, 0x2d2118);
     // Knitted cuff, then the sleeve of a rain jacket with folds at the wrist.
     const e: V = [wrist[0] + 0.12 * s, -0.2, wrist[2] + 0.36], m = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-    add(sculpt([bit(m(wrist, e, -0.05), m(wrist, e, 0.1), 0.0275, 0.031)], 0.0042, 0.01, (x, _, z) => Math.sin((z + x * 0.35 * s) * 900) * 0.0008), WEAVE, 0x1d2124);
+    add(sculpt([bit(m(wrist, e, -0.05), m(wrist, e, 0.1), 0.0275, 0.031)], 0.0042, 0.01, (x, _, z) => Math.sin((z + x * 0.35 * s) * 900) * 0.0008), WEAVE, 0xa86d1b);
     const wrinkle = (x: number, y: number, z: number) => { const t = (z - wrist[2]) / 0.36; return (Math.sin(z * 165 + Math.sin(x * 70 + y * 40) * 1.7) * 0.0022 + Math.sin(z * 71 - x * 90) * 0.002) * Math.exp(-t * 2.2); };
     add(sculpt([bit(m(wrist, e, 0.075), m(wrist, e, 0.11), 0.0355, 0.0375), bit(m(wrist, e, 0.11), m(wrist, e, 0.5), 0.0375, 0.05), bit(m(wrist, e, 0.5), m(wrist, e, 1.15), 0.05, 0.072)], 0.0062, 0.012, wrinkle), WEAVE, coat);
   }
