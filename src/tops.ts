@@ -35,17 +35,23 @@ export class Tops {
   }
 }
 
-/** The same for a whole model, in the space of what it hangs on. */
-export function topsOf(model: THREE.Object3D): Tops | null {
+/** The same for a whole model, in the space of what it hangs on. It stops after every few thousand triangles, so that the work can be spread over many pictures. */
+export function* topsOf(model: THREE.Object3D): Generator<void, Tops | null> {
   const box = new THREE.Box3().setFromObject(model);
   if (box.isEmpty()) return null;
   const wide = box.max.x - box.min.x, deep = box.max.z - box.min.z, out = new Tops(box.min.x, box.min.z, wide, deep, Math.max(0.75, Math.max(wide, deep) / 420)), m = new THREE.Matrix4();
-  model.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || !o.geometry.attributes.position) return;
+  const all: THREE.Mesh[] = []; let left = 6000;
+  model.traverse((o) => { if (o instanceof THREE.Mesh && o.geometry.attributes.position) all.push(o); });
+  yield;
+  for (const o of all) {
     const g = o.geometry as THREE.BufferGeometry, pos = g.attributes.position.array, idx = g.index?.array ?? null, n = (idx ? idx.length : pos.length / g.attributes.position.itemSize) / 3;
-    if (g.attributes.position.itemSize !== 3) return;
-    if (o instanceof THREE.InstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); out.fill(pos, idx, 0, n, m.premultiply(o.matrixWorld)); }
-    else out.fill(pos, idx, 0, n, o.matrixWorld);
-  });
+    if (g.attributes.position.itemSize !== 3) continue;
+    for (let i = 0; i < (o instanceof THREE.InstancedMesh ? o.count : 1); i++) for (let from = 0; from < n;) {
+      if (o instanceof THREE.InstancedMesh) { o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); } else m.copy(o.matrixWorld);
+      const to = Math.min(n, from + left); out.fill(pos, idx, from, to, m);
+      left -= to - from; from = to;
+      if (left <= 0) { left = 6000; yield; }
+    }
+  }
   return out;
 }

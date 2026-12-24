@@ -88,7 +88,7 @@ export function bodiesOf(list: Placed[]): number[] {
 export class Landmarks {
   indoors = false;
   readonly group = new THREE.Group();
-  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null }[]; private body = new Body(1);
+  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf> }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
   constructor(list: Placed[], private sound?: Sound) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
@@ -106,8 +106,13 @@ export class Landmarks {
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
     this.indoors = false;
-    let built = false;
+    let built = false, busy = false;
     for (const m of this.all) {
+      // What a jetpack has to know is found out ahead, one small step with each picture: where each model stands, and the roofs of those nearby.
+      if (!busy && this.solid(m)) {
+        if (!m.reach) { this.measure(m); busy = true; }
+        else if (m.tops === undefined && rider.x > m.reach.min.x - 90 && rider.z > m.reach.min.z - 90 && rider.x < m.reach.max.x + 90 && rider.z < m.reach.max.z + 90) { this.roof(m, false); busy = true; }
+      }
       if (!m.placed) {
         const y = world.tile(m.x, m.z) ? world.bed(m.x, m.z) : null;
         if (y === null || (!m.o && built)) continue;
@@ -118,15 +123,22 @@ export class Landmarks {
       if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world, this.sound)) this.indoors = true;
     }
   }
-  /** The top of the models at a point, or -Infinity. The first question near a model takes a few milliseconds. */
+  /** Whether one can stand on it. */
+  private solid(m: Landmarks['all'][number]) { return m.o && m.placed && !(m.mark.visit && !m.mark.body); }
+  private measure(m: Landmarks['all'][number]) { m.o!.updateMatrixWorld(true); return (m.reach = new THREE.Box3().setFromObject(m.o!)); }
+  /** Goes on with the roof of a model by one step, or to the end. */
+  private roof(m: Landmarks['all'][number], whole: boolean) {
+    m.work ??= topsOf(m.o!);
+    do { const r = m.work.next(); if (r.done) { m.tops = r.value; m.work = undefined; return; } } while (whole);
+  }
+  /** The top of the models at a point, or -Infinity. */
   top = (x: number, z: number): number => {
     let y = -Infinity;
     for (const m of this.all) {
-      if (!m.o || !m.placed || (m.mark.visit && !m.mark.body)) continue;
-      if (!m.reach) { m.o.updateMatrixWorld(true); m.reach = new THREE.Box3().setFromObject(m.o); }
-      const b = m.reach;
+      if (!this.solid(m)) continue;
+      const b = m.reach ?? this.measure(m);
       if (x < b.min.x || z < b.min.z || x > b.max.x || z > b.max.z) continue;
-      if (m.tops === undefined) m.tops = topsOf(m.o);
+      if (m.tops === undefined) this.roof(m, true);
       y = Math.max(y, m.tops?.get(x, z) ?? -Infinity);
     }
     return y;
