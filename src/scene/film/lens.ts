@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Pair, Pass, SIFT, WHERE } from './kit';
+import { Pair, Pass, WHERE } from './kit';
 
 /** What the eye keeps in mind is one pixel. x: how much brighter or darker than the light asks for, y: how much of the sun is to be seen. */
 const EYE = 'uniform highp sampler2D tEye;';
@@ -12,13 +12,13 @@ export class Eye {
   private bright: Pass; private smaller: Pass; private larger: Pass; private adapt: Pass;
   constructor(common: Record<string, THREE.IUniform>) {
     this.pair.size(1, 1);
-    this.bright = new Pass({ ...common, tPic: { value: null }, tEye: { value: null }, uPx: { value: new THREE.Vector2() } }, /* glsl */ `
-      varying vec2 vUv; uniform sampler2D tPic; uniform vec2 uPx; uniform float uBase; ${EYE}
+    this.bright = new Pass({ ...common, tPic: { value: null }, tEye: { value: null }, uPx: { value: new THREE.Vector2() }, uFrom: { value: new THREE.Vector2(2.4, 7) } }, /* glsl */ `
+      varying vec2 vUv; uniform sampler2D tPic; uniform vec2 uPx, uFrom; uniform float uBase; ${EYE}
       void main() {
         float ev = uBase * texelFetch(tEye, ivec2(0), 0).x, all = 0., light = 0.; vec3 sum = vec3(0.);
         for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) {
           vec3 c = min(texture2D(tPic, vUv + vec2(i, j) * uPx).rgb, 200.); float l = dot(c, vec3(.2126, .7152, .0722)), b = max(c.r, max(c.g, c.b)) * ev, w = 1. / (1. + b);
-          light += clamp(l * uBase, .004, 1.6); sum += c * ev * smoothstep(2.4, 7., b) * w; all += w;
+          light += clamp(l * uBase, .004, 1.6); sum += c * ev * smoothstep(uFrom.x, uFrom.y, b) * w; all += w;
         }
         gl_FragColor = vec4(min(sum / all, 12.), log2(light * .25));
       }`);
@@ -43,15 +43,15 @@ export class Eye {
       }`);
   }
   size(w: number, h: number) { this.glow.forEach((g, i) => g.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)))); }
-  /** sun: where it stands in the picture, whether it is in view, and height over width. span: how far the eye may go down and up. */
-  run(r: THREE.WebGLRenderer, pic: THREE.Texture, sun: THREE.Vector4, span: [number, number], dt: number, fresh: boolean) {
+  /** sun: where it stands in the picture, whether it is in view, and height over width. night: from 0 to 1. The eye opens less then, and signs glow that would not by day. */
+  run(r: THREE.WebGLRenderer, pic: THREE.Texture, sun: THREE.Vector4, night: number, dt: number, fresh: boolean) {
     const b = this.bright.on, g = this.glow, a = this.adapt.on;
-    b.tPic.value = pic; b.tEye.value = this.pair.now.texture; b.uPx.value.set(0.5 / g[0].width, 0.5 / g[0].height);
+    b.tPic.value = pic; b.tEye.value = this.pair.now.texture; b.uPx.value.set(0.5 / g[0].width, 0.5 / g[0].height); b.uFrom.value.set(2.4 - 1.5 * night, 7 - 3 * night);
     this.bright.run(r, g[0]);
     const step = (p: Pass, from: number, to: number) => { p.on.tPic.value = g[from].texture; p.on.uStep.value.set(1 / g[from].width, 1 / g[from].height); p.run(r, g[to]); };
     for (let i = 1; i < LEVELS; i++) step(this.smaller, i - 1, i);
     this.pair.turn();
-    a.tSmall.value = g[LEVELS - 1].texture; a.tWas.value = this.pair.was.texture; a.tPic.value = pic; a.uSun.value.copy(sun); a.uSpan.value.set(...span); a.uFresh.value = fresh ? 1 : 0;
+    a.tSmall.value = g[LEVELS - 1].texture; a.tWas.value = this.pair.was.texture; a.tPic.value = pic; a.uSun.value.copy(sun); a.uSpan.value.set(0.6 + 0.25 * night, 1.8 - 0.55 * night); a.uFresh.value = fresh ? 1 : 0;
     a.uEase.value.set(1 - Math.exp(-dt * 1.6), 1 - Math.exp(-dt * 14));
     this.adapt.run(r, this.pair.now);
     for (let i = LEVELS - 1; i > 0; i--) step(this.larger, i, i - 1);
@@ -63,14 +63,14 @@ export class Film {
   private pass: Pass;
   constructor(common: Record<string, THREE.IUniform>, glow: THREE.Texture) {
     this.pass = new Pass({ ...common, tPic: { value: null }, tEye: { value: null }, tGlow: { value: glow }, uSun: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uSharp: { value: 0.5 }, uGlow: { value: 0.1 }, uNight: { value: 0 }, uGrain: { value: 1 } }, /* glsl */ `
-      varying vec2 vUv; flat varying vec2 vEye; uniform sampler2D tPic, tGlow; uniform vec4 uSun; uniform vec3 uTint; uniform float uSharp, uGlow, uBase, uNight, uGrain, uFrame; ${SIFT}
+      varying vec2 vUv; flat varying vec2 vEye; uniform sampler2D tPic, tGlow; uniform vec4 uSun; uniform vec3 uTint; uniform float uSharp, uGlow, uBase, uNight, uGrain, uFrame;
       /** The curve of a film: shade stays rich, and what is very bright loses its colour before it turns white. After Troy Sobotka's AgX, with more contrast in the middle. */
       vec3 film(vec3 c) {
         c = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956) * c;
         c = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859) * c;
         vec3 x = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0., 1.), x2 = x * x, x4 = x2 * x2;
         c = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + .4298 * x2 + .1191 * x - .00232;
-        c = pow(max(c, 0.), vec3(1.32)) * 1.045; float g = dot(c, vec3(.2126, .7152, .0722)); c = g + (c - g) * 1.12;
+        c = pow(max(c, 0.), vec3(1.4)) * 1.075; float g = dot(c, vec3(.2126, .7152, .0722)); c = g + (c - g) * 1.12;
         c = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405) * c;
         return clamp(mat3(1.6605, -.1246, -.0182, -.5876, 1.1329, -.1006, -.0728, -.0083, 1.1187) * pow(max(c, 0.), vec3(2.2)), 0., 1.);
       }
@@ -88,19 +88,19 @@ export class Film {
           vec3 sun = uTint * vEye.y; c += sun * (star * smoothstep(0., .012, r) * .9 + exp(-r * 26.) * 1.6 + .05 * exp(-r * r * 9.));
           for (int i = 0; i < 2; i++) { vec2 g = (vUv - mix(uSun.xy, vec2(.5), i == 0 ? 1.55 : 2.2)) / vec2(uSun.w, 1.); float k = i == 0 ? .035 : .09, f = length(g) / k; c += sun * vec3(.5, .8, 1.) * .012 * smoothstep(1., .82, f) * (.35 + .65 * f * f); }
         }
-        vec2 v = (vUv - .5) * vec2(1.08, .92); float dark = 1. / (1. + dot(v, v) * .62); c *= dark * dark;
+        vec2 v = (vUv - .5) * vec2(1.08, .92); float dark = 1. / (1. + dot(v, v) * .8); c *= dark * dark;
         // Shade a little cooler, light a little warmer, as film has it.
-        float g = dot(c, vec3(.2126, .7152, .0722)); c *= mix(mix(vec3(.93, .995, 1.09), vec3(1.035, 1., .945), smoothstep(.015, .55, g)), vec3(1.), uNight * .7);
+        float g = dot(c, vec3(.2126, .7152, .0722)); c *= mix(mix(vec3(.935, 1.01, 1.06), vec3(1.035, 1., .945), smoothstep(.015, .55, g)), vec3(1.), uNight * .7);
         c = film(c); g = dot(c, vec3(.2126, .7152, .0722));
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
-        float grain = fract(sin(dot(gl_FragCoord.xy + 17.31 * mod(uFrame, 61.), vec2(12.9898, 78.233))) * 43758.5453) + sift(gl_FragCoord.xy, uFrame) - 1.;
+        vec2 s2 = gl_FragCoord.xy + 17.31 * mod(uFrame, 61.); float grain = fract(sin(dot(s2, vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(s2, vec2(39.346, 11.135))) * 24634.6345) - 1.;
         gl_FragColor.rgb += grain * mix(.006, .017, smoothstep(0., .12, g) * smoothstep(1., .4, g)) * uGrain;
       }`, `flat varying vec2 vEye; varying vec2 vUv; ${EYE} uniform float uBase; void main() { vUv = uv; vec2 e = texelFetch(tEye, ivec2(0), 0).xy; vEye = vec2(e.x * uBase, e.y); gl_Position = vec4(position.xy, 0., 1.); }`);
   }
-  run(r: THREE.WebGLRenderer, pic: THREE.Texture, eye: THREE.Texture, sun: THREE.Vector4, tint: THREE.Color, night: number, sharp: number) {
+  run(r: THREE.WebGLRenderer, pic: THREE.Texture, eye: THREE.Texture, sun: THREE.Vector4, tint: THREE.Color, night: number, sharp: number, to: THREE.WebGLRenderTarget | null = null) {
     const u = this.pass.on;
     u.tPic.value = pic; u.tEye.value = eye; u.uSun.value.copy(sun); u.uTint.value.copy(tint); u.uNight.value = night; u.uGlow.value = 0.05 + night * 0.05; u.uSharp.value = sharp;
-    this.pass.run(r, null);
+    this.pass.run(r, to);
   }
 }

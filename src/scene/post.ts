@@ -184,8 +184,11 @@ export class Post {
     part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
     part('steady', () => this.steady.run(r, this.still, fresh, this.scale));
     const pic = this.steady.pair.now.texture;
-    part('eye and glow', () => this.eye.run(r, pic, sun, [THREE.MathUtils.lerp(0.6, 0.85, l.night), THREE.MathUtils.lerp(1.8, 1.25, l.night)], s.dt, fresh));
-    part('film', () => this.film.run(r, pic, this.eye.pair.now.texture, sun, tint, l.night, this.scale > 0.95 ? 0.55 : 0.8));
+    part('eye and glow', () => this.eye.run(r, pic, sun, l.night, s.dt, fresh));
+    // The last step goes to the page and may have to wait for it, which would count as work. So it is timed on a picture of its own.
     this.clock.stop();
+    const develop = (to: THREE.WebGLRenderTarget | null) => this.film.run(r, pic, this.eye.pair.now.texture, sun, tint, l.night, this.scale > 0.95 ? 0.55 : 0.8, to);
+    if (this.timing) { const t = new THREE.WebGLRenderTarget(this.out.x, this.out.y, { depthBuffer: false }); part('film', () => develop(t)); t.dispose(); }
+    develop(null);
   }
 }

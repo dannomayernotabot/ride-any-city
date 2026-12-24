@@ -86,7 +86,7 @@ export class Air {
     }
     // l.air says how clear the day is. Near the ground of a city the haze is much thicker than that.
     const thin = 0.04 * l.air ** 0.56;
-    (u.uAir.value as THREE.Vector4).set(thin, 1 / 900, thin * 2.4 * (1 + l.wet * 0.5), 1 / 42);
+    (u.uAir.value as THREE.Vector4).set(thin, 1 / 900, thin * 3 * (1 + l.wet * 0.4), 1 / 42);
     u.uUp.value = eye.y - low;
     (u.uSunAt.value as THREE.Vector3).copy(sky.towards);
     (u.uSunLight.value as THREE.Color).copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
