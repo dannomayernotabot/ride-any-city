@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { hash } from '../shared/geo';
-import { Pass, WHERE } from './film/kit';
+import { Pass, steps, WHERE } from './film/kit';
 import { Many } from './many';
 import { patch, world } from './materials';
 
@@ -48,6 +48,7 @@ class Waves {
         vec2 sheet(int s) { vec2 o = vec2(0.); for (int i = s * ${EACH}; i < (s + 1) * ${EACH}; i++) { vec4 w = uWave[i]; o += normalize(w.xy) * w.z * cos(6.2831853 * dot(w.xy, vUv) + w.w); } return o; }
         void main(){ a = vec4(sheet(0), sheet(1)); b = vec4(sheet(2), sheet(3)); }`,
     }));
+    steps.add(this.quad);
     water.uWaveA.value = this.to.textures[0]; water.uWaveB.value = this.to.textures[1];
   }
   draw(r: THREE.WebGLRenderer, time: number) {
@@ -62,13 +63,15 @@ class Waves {
  * the towers, ships and trees, stands in the picture just above it. So it costs next to nothing, and everything finds its own reflection, with the air in front of it.
  */
 class Past {
-  private to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter }); private pass: Pass | null = null;
-  keep(r: THREE.WebGLRenderer, pic: THREE.Texture, lens: Record<string, THREE.IUniform>, camera: THREE.PerspectiveCamera) {
-    const from = pic.image as { width: number; height: number }, w = Math.max(2, from.width >> 1), h = Math.max(2, from.height >> 1);
-    if (this.to.width !== w || this.to.height !== h) this.to.setSize(w, h);
-    this.pass ??= new Pass({ tPic: { value: null }, tDepth: lens.tDepth, uLens: lens.uLens, uLensFar: lens.uLensFar }, /* glsl */ `
+  private to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter }); private pass: Pass;
+  constructor(lens: Record<string, THREE.IUniform>) {
+    this.pass = new Pass({ tPic: { value: null }, tDepth: lens.tDepth, uLens: lens.uLens, uLensFar: lens.uLensFar }, /* glsl */ `
       varying vec2 vUv; uniform sampler2D tPic; ${WHERE}
       void main(){ float d = texture2D(tDepth, vUv).x; gl_FragColor = vec4(min(texture2D(tPic, vUv).rgb, vec3(6.)), d > .999999 ? 60000. : min(60000., away(d))); }`);
+  }
+  keep(r: THREE.WebGLRenderer, pic: THREE.Texture, camera: THREE.PerspectiveCamera) {
+    const from = pic.image as { width: number; height: number }, w = Math.max(2, from.width >> 1), h = Math.max(2, from.height >> 1);
+    if (this.to.width !== w || this.to.height !== h) this.to.setSize(w, h);
     this.pass.on.tPic.value = pic; this.pass.run(r, this.to);
     water.uMirror.value = this.to.texture;
     water.uMirrorM.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -81,11 +84,13 @@ export const water = {
   /** How many steps to look for things close by that are mirrored: fewer on weak computers. */ uSteps: { value: 14 },
 };
 /** wanted: for how many more pictures the waves move and the last picture is kept. Streets without water in sight do not pay for either; the far sea is content with waves that stand still. */
-let waves: Waves | null = null, past: Past | null = null, wanted = 2;
+const waves = new Waves();
+let past: Past, wanted = 2;
+export function prepareMirror(lens: Record<string, THREE.IUniform>) { past = new Past(lens); }
 /** Before anything is drawn. */
-export function stir(r: THREE.WebGLRenderer) { if (wanted > 0) (waves ??= new Waves()).draw(r, world.time.value); }
-/** After the air is in the picture. lens: the camera's depth picture and what is needed to read it. */
-export function mirror(r: THREE.WebGLRenderer, pic: THREE.Texture, lens: Record<string, THREE.IUniform>, camera: THREE.PerspectiveCamera) { if (wanted-- > 0) (past ??= new Past()).keep(r, pic, lens, camera); }
+export function stir(r: THREE.WebGLRenderer) { if (wanted > 0) waves.draw(r, world.time.value); }
+/** After the air is in the picture. */
+export function mirror(r: THREE.WebGLRenderer, pic: THREE.Texture, camera: THREE.PerspectiveCamera) { if (wanted-- > 0) past.keep(r, pic, camera); }
 
 /** For any material with an environment, once the environment is declared. Everything here is in the axes of the world. */
 export const WATER = /* glsl */ `

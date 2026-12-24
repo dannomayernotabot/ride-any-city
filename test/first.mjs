@@ -1,0 +1,46 @@
+// A first visit to Seattle on a Mac. Serve a production build, then run node test/first.mjs <base url>.
+// QUEUE can name a module that waits for a turn at the graphics card.
+import { loadavg } from 'node:os';
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2];
+if (!url) throw new Error('node test/first.mjs <base url>');
+if (process.env.QUEUE) await import(process.env.QUEUE);
+const end = Date.now() + 55000;
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const timer = setTimeout(() => { console.error('Timed out'); process.exitCode = 1; void browser.close(); }, end - Date.now());
+try {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  p.on('pageerror', (e) => { console.error(e.message); process.exitCode = 1; });
+  await p.addInitScript(() => {
+    // The driver remembers shaders across visits and browsers. Give each one a fresh number that cannot affect the picture.
+    const gl = WebGL2RenderingContext.prototype, source = gl.shaderSource, salt = 1000 + Math.floor(Math.random() * 9e6);
+    let n = 0;
+    gl.shaderSource = function (shader, text) {
+      const k = (salt + ++n / 1e4).toFixed(4);
+      const extra = text.includes('gl_Position') ? 'gl_PointSize = ' + k + ';' : 'if (gl_FragCoord.x < -' + k + ') discard;';
+      source.call(this, shader, text.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, '$&' + extra));
+    };
+    window.pauses = [];
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) window.pauses.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true });
+  });
+  const load = loadavg()[0].toFixed(1);
+  await p.goto(url);
+  await p.waitForFunction(() => { const i = window.ride?.info(); return i && i.mode !== 'loading' && i.calls > 0; });
+  const ready = await p.evaluate(() => performance.now());
+  await p.waitForFunction(() => window.ride.info().mode === 'riding');
+  await p.evaluate(() => { window.night = performance.now(); });
+  await p.keyboard.press('KeyT');
+  await p.waitForFunction(() => window.ride.sky.light.night === 1);
+  await p.waitForTimeout(1000);
+  const [flight, night] = await p.evaluate(() => {
+    let flight = 0, night = 0;
+    for (const [t, ms] of window.pauses) {
+      if (t < window.night) flight = Math.max(flight, ms);
+      else night = Math.max(night, ms);
+    }
+    return [flight, night];
+  });
+  console.log(`load ${load}, first picture ${Math.round(ready)} ms, longest task through landing ${flight} ms, night ${night || '<50'} ms`);
+  if (ready >= 5000 || flight >= 300 || night >= 100) process.exitCode = 1;
+} finally { await browser.close(); clearTimeout(timer); }

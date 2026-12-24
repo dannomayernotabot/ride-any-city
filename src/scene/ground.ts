@@ -38,8 +38,9 @@ Soil one_(int l, vec2 m, float i) {
 float copies_(int l, vec2 m) { return l == PAVERS ? 0. : vnoise(m * (.45 / SPAN[l]) + float(l) * 7.) * 9.; }
 /** A scan that never repeats: everywhere lie two of many copies, and what stands out of one covers what lies low in the other. */
 Soil soil(int l, vec2 m) {
-  float k = copies_(l, m), i = floor(k), f = k - i; if (f < .16) return one_(l, m, i); if (f > .84) return one_(l, m, i + 1.);
-  Soil a = one_(l, m, i), b = one_(l, m, i + 1.); f = smoothstep(.42, .58, f + (b.h - a.h) * .25); return Soil(mix(a.rel, b.rel, f), mix(a.n, b.n, f), mix(a.r, b.r, f), mix(a.h, b.h, f));
+  float k = copies_(l, m), i = floor(k), f = k - i; Soil a = one_(l, m, f > .84 ? i + 1. : i);
+  if (f < .16 || f > .84) return a;
+  Soil b = one_(l, m, i + 1.); f = smoothstep(.42, .58, f + (b.h - a.h) * .25); return Soil(mix(a.rel, b.rel, f), mix(a.n, b.n, f), mix(a.r, b.r, f), mix(a.h, b.h, f));
 }
 /** The same close to the eye, with heights deep metres apart: the line of sight is followed down to where it meets the ground, and from there towards the sun. */
 Soil sunk_(int l, vec2 m, float deep) {
@@ -61,9 +62,9 @@ float stray(float x, float s) { return (vnoise(vec2(x * .23, s)) - .5) * .7 + (v
 /** How level the ground is: 1 where water stands, 0 where it runs off. gPool: how much of a mirror the place is. */
 float gLevel = 1., gPool = 0.;
 /** Rain an hour ago. hold: how well the place keeps water, 0 to 1. x: a damp film, y: water that stands. */
-vec2 rain(vec2 at, float hold) {
+vec2 rain(float wet, float hold) {
   if (uWet < .01) return vec2(0.);
-  hold += .32 * smoothstep(.7, .84, vnoise(at * .21 + 80.)); float l = hold * .55 + vnoise(at * .13 + 40.) * .27 + vnoise(at * .83 + 3.) * .13 + vnoise(at * 4.1) * .05, dry = 1. - uWet * 1.35, deep = .93 - uWet * .5;
+  float l = hold * .55 + wet, dry = 1. - uWet * 1.35, deep = .93 - uWet * .5;
   float off = smoothstep(18., 80., gFar); // far away a pool is a thin bright line at most, and its edge is lost
   return vec2(smoothstep(dry - .13, dry + .13, l), smoothstep(deep - .03, deep + .05 + .12 * off, l) * smoothstep(0., .4, gLevel) * (1. - .5 * off));
 }
@@ -125,9 +126,10 @@ vec3 rows_(vec2 p, vec2 one, float bond, vec2 dx, vec2 dy) {
 }
 /** Setts across the street, or in arcs as on old squares; and bricks where the colour is that of bricks. */
 vec3 setts_(vec2 p, bool arcs, vec3 c, vec2 dx, vec2 dy) {
-  if (c.r > c.g * 1.5) return rows_(p.yx, vec2(.21, .1), .5, dx.yx, dy.yx);
-  if (!arcs) return rows_(p.yx, vec2(.19, .145), .5, dx.yx, dy.yx);
-  float x = (fract(p.x / 1.36) - .5) * 1.36, up = .9 * (1. - sqrt(max(.05, 1. - x * x))); return rows_(vec2(x + floor(p.x / 1.36) * 7.7, p.y - up * 1.25), vec2(.1), .5, dx, dy);
+  bool brick = c.r > c.g * 1.5; vec2 size = brick ? vec2(.21, .1) : vec2(.19, .145);
+  if (arcs && !brick) { float x = (fract(p.x / 1.36) - .5) * 1.36, up = .9 * (1. - sqrt(max(.05, 1. - x * x))); p = vec2(x + floor(p.x / 1.36) * 7.7, p.y - up * 1.25); size = vec2(.1); }
+  else { p = p.yx; dx = dx.yx; dy = dy.yx; }
+  return rows_(p, size, .5, dx, dy);
 }`;
 
 /** The surfaces themselves. Each fills in colour, slope and roughness; hold is how well it keeps water. */
@@ -211,6 +213,10 @@ const SURFACE = /* glsl */ `
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(gUp.y), .5); gLevel = 1. - smoothstep(.018, .06, length(gUp.xz) / max(gUp.y, .1));
   vec2 pp = fwidth(vGrid), atX = dFdx(at), atY = dFdy(at), gridX = dFdx(vGrid), gridY = dFdy(vGrid); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85; gX = atX; gY = atY; pp = max(pp * .6, .0008);
   float litter = 0., many = .035 + .3 * heaps(at); Look o = Look(c, vec2(0.), .9, .3); vec2 water = vec2(0.);
+  float wet = .55 * .32 * smoothstep(.7, .84, vnoise(at * .21 + 80.)) + vnoise(at * .13 + 40.) * .27 + vnoise(at * .83 + 3.) * .13 + vnoise(at * 4.1) * .05;
+  // Only roofs, railings and retaining walls are drawn on both sides. Leave the whole street out of their shader.
+  #ifndef DOUBLE_SIDED
+  vec3 cv = kind > 8.5 && kind < 9.5 ? photo_(at, vGrid.y, atX, atY) : vec3(-1.);
   if (kind > 14.5 && kind < 15.5) { // a rail in the street: worn steel with a groove beside it, sealed with tar. Far away the three are one dark line
     float k = abs(vGrid.y) - .72, near_ = 1. - smoothstep(.012, .05, pp.y * 1.6), e = .004 + pp.y * .8, steel = 1. - smoothstep(.026 - e, .026 + e, abs(k)), groove = smoothstep(-.062 - e, -.062 + e, k) * (1. - step(-.024, k));
     c = mix(vec3(.075), mix(mix(vec3(.05, .05, .049), vec3(.008), groove), vec3(.3, .3, .31) * (.8 + .4 * vnoise(vec2(vGrid.x * .7, 2.))), steel), near_); sMetal = .85 * steel * near_; sRough = mix(.85, mix(.36, .24, uWet), steel * near_);
@@ -218,12 +224,14 @@ const SURFACE = /* glsl */ `
     bool arcs = kind > 13.5; vec2 m = arcs ? at : vGrid; if (!arcs) { gX = gridX; gY = gridY; float k = max(dot(atX, atX), 1e-9); gTurn = normalize(vec2(dot(atX, gridX), atX.x * gridX.y - atX.y * gridX.x) / k + vec2(1e-6, 0.)); }
     Soil q = plain_(); if (close_) q = sunk_(PAVERS, m, .016); float tone = h21(floor(m / vec2(.7, 1.1)) + 3.), low = smoothstep(.45, .2, q.h), mended = 0.; { vec2 cell = floor(m / vec2(11., 6.5)); float h = h21(cell + 9.); if (h < .16) { vec2 w = abs(m - (cell + .5 + (vec2(h21(cell), h21(cell + 4.)) - .5) * .4) * vec2(11., 6.5)) - vec2(.7 + 2.4 * h21(cell + 2.), .5 + h21(cell + 6.)); mended = 1. - smoothstep(-.01, .01, max(w.x, w.y)); } }
     vec3 b = c * mix(vec3(1.), mix(vec3(dot(q.rel, vec3(.3, .59, .11))), q.rel, .7), .95) * (.62 + .4 * fbm(at * .3) + .22 * vnoise(at * 1.7)) * (.94 + .12 * tone); b = mix(b, vec3(.09, .085, .078) * (.7 + .6 * q.h), .5 * low); b = mix(b, vec3(.05, .07, .02), .6 * low * smoothstep(.5, .7, vnoise(at * .4 + 4.)));
-    o = tarmac(at, vec2(0.), 5., 0., pp, close_ && mended > 0.); c = mix(b, o.c, mended * .9); slope = mix(vec2(q.n.x * gTurn.x + q.n.y * gTurn.y, q.n.y * gTurn.x - q.n.x * gTurn.y), o.n, mended); sRough = mix(.62 + .3 * low, o.r, mended); water = rain(at, .3 + .5 * low); soak(water, .5, c, slope, sRough); litter = many * (1. + low); gX = atX; gY = atY; gTurn = vec2(1., 0.);
+    o = tarmac(at, vec2(0.), 5., 0., pp, close_ && mended > 0.); c = mix(b, o.c, mended * .9); slope = mix(vec2(q.n.x * gTurn.x + q.n.y * gTurn.y, q.n.y * gTurn.x - q.n.x * gTurn.y), o.n, mended); sRough = mix(.62 + .3 * low, o.r, mended); water = rain(wet, .3 + .5 * low); soak(water, .5, c, slope, sRough); litter = many * (1. + low); gX = atX; gY = atY; gTurn = vec2(1., 0.);
   } else if (kind > 12.5 && kind < 15.5) { // setts
     bool arcs = kind > 13.5; vec3 t = setts_(arcs ? at : vGrid, arcs, c, arcs ? atX : gridX, arcs ? atY : gridY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.6);
     c *= mix(vec3(1.), pow(q.rel, vec3(1.8)), .8) * t.x * (.7 + .34 * big + .26 * vnoise(at * .8)); slope = t.yz * .55 + q.n * .5; sRough = .8 - .16 * smoothstep(.9, 1.15, t.x); float joint = smoothstep(.75, .5, t.x);
-    c = mix(c, vec3(.05, .07, .02), .5 * joint * smoothstep(.5, .7, vnoise(at * .4 + 4.))); water = rain(at, .3 + .4 * joint); soak(water, .5, c, slope, sRough); litter = many * (1. + joint);
-  } else if (kind > 11.5 && kind < 12.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
+    c = mix(c, vec3(.05, .07, .02), .5 * joint * smoothstep(.5, .7, vnoise(at * .4 + 4.))); water = rain(wet, .3 + .4 * joint); soak(water, .5, c, slope, sRough); litter = many * (1. + joint);
+  } else
+  #endif
+  if (kind > 11.5 && kind < 12.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
     vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
     if (uOld > .5) { float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1); vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46); c *= .8 + .34 * h21(vec2(one, row)); c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y))); }
     else c *= 1. - .3 * fine * (1. - smoothstep(.01, .03, (.5 - abs(fract(b.x / 6.) - .5)) * 6.));
@@ -232,44 +240,49 @@ const SURFACE = /* glsl */ `
     float one = floor(vGrid.x / 1.15), j = (.5 - abs(fract(vGrid.x / 1.15) - .5)) * 1.15; vec2 m = upright > .5 ? vec2(vGrid.x, vSpot.y) : at; Soil q = plain_(); if (close_) q = soil(CONCRETE, m * 1.4);
     c *= .8 * mix(vec3(1.), pow(q.rel, vec3(1.5)), .9) * (.76 + .3 * h21(vec2(one, 4.)) + .12 * vnoise(at * 1.3)) * (1. - .6 * fine * (1. - smoothstep(.004, .012, j)));
     if (upright > .5) c *= .42 + .58 * smoothstep(.0, .13, vGrid.y + .05 * (vnoise(vec2(vGrid.x * 1.7, 3.)) - .5)); c = mix(c, vec3(.06, .08, .025), .45 * fine * smoothstep(.55, .8, vnoise(at * 2.3) * .6 + .4 * vnoise(at * .3 + 6.)) * (upright > .5 ? 1. - smoothstep(.02, .1, vGrid.y) : .4));
-    slope = q.n * .7; sRough = .82; water = rain(at, .34) * vec2(1., 1. - upright); soak(water, .55, c, slope, sRough);
+    slope = q.n * .7; sRough = .82; water = rain(wet, .34) * vec2(1., 1. - upright); soak(water, .55, c, slope, sRough);
+  #ifndef DOUBLE_SIDED
   } else if (kind < .5) {
     // On streets the colour carries other things: green the half width in eighths of a metre.
     bool street = sub > .5; float wide = street ? vTint.g * 255. / 8. : 5.;
+    if (sub < 2.5) {
+      bool gutter = sub > 1.5;
+      o = tarmac(at, gutter ? vec2(0.) : vGrid, gutter ? 5. : wide, street && !gutter ? smoothstep(1.35, 2.1, wide - abs(vGrid.y)) : 0., pp, close_);
+    }
     if (sub > 2.5) { // concrete panels with tar in the joints
       float lanes = max(1., floor(wide * 2. / 3.6 + .4)), one = wide * 2. / lanes; vec2 g = vec2(vGrid.x, vGrid.y + wide); o = concrete(at, g, vec2(4.6, one), .27, pp, fine, close_); vec2 d = (.5 - abs(fract(g / vec2(4.6, one)) - .5)) * vec2(4.6, one);
       float w = max(ink(d.x - .01 * stray(vGrid.y, 3.), .017 + .012 * vnoise(at * 1.1), pp.x + .002), ink(d.y - .01 * stray(vGrid.x, 5.), .017 + .012 * vnoise(at * 1.3), pp.y + .002)), y = (fract(g.y / one) - .5) * one, live = smoothstep(.6, 1.4, wide - abs(vGrid.y)); o.c = mix(o.c, vec3(.022), .85 * w); o.r = mix(o.r, .5, w); o.c *= 1. - live * (.3 * exp(-pow(y / .42, 2.)) * (.4 + vnoise(vec2(vGrid.x * .13, 7.))) + .2 * (vnoise(vec2(vGrid.x * .05, vGrid.y * 2.7)) - .5)); o.hold -= .1;
     } else if (sub > 1.5) { // the gutter: vGrid.y is how far the kerb is away
-      o = tarmac(at, vec2(0.), 5., 0., pp, close_); float y = vGrid.y + .03 * (vnoise(at * 2.) - .5), in_ = 1. - smoothstep(.0, .9, y);
+      float y = vGrid.y + .03 * (vnoise(at * 2.) - .5), in_ = 1. - smoothstep(.0, .9, y);
       if (vTint.r > .5) { Look p = concrete(at, vec2(vGrid.x, y + 10.), vec2(3., 100.), .27, pp, fine, close_); float k = vTint.r > .9 ? 1. : 1. - smoothstep(-.006, .006, vGrid.y - .4); o.c = mix(o.c, p.c, k); o.n = mix(o.n, p.n, k); o.r = mix(o.r, p.r, k); if (k < 1.) o.c = mix(o.c, vec3(.02), .8 * ink(vGrid.y - .405, .009, pp.y)); }
       // Silt and leaves gather, water runs here and stands longest.
       float silt = smoothstep(.42, .75, vnoise(at * .6 + 7.) * .5 + vnoise(at * 3.7) * .2 + .5 * (1. - smoothstep(0., .34, y))); o.c = mix(o.c, vec3(.07, .057, .042) * (.6 + .8 * vnoise(at * 23.)), .75 * silt); o.r = mix(o.r, .95, silt);
       o.c *= 1. - .45 * (1. - smoothstep(0., .07, vGrid.y)); o.hold += max(.4 * in_ * in_, .8 * pool(at) * (1. - smoothstep(.7, 1.3, y + .5 * (vnoise(at * 1.3 + 7.) - .5)))); litter = many * .6 + in_ * in_ * (.2 + 1.2 * smoothstep(.35, .7, vnoise(at * .35 + 3.)));
-    } else o = tarmac(at, vGrid, wide, street ? smoothstep(1.35, 2.1, wide - abs(vGrid.y)) : 0., pp, close_);
-    c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; water = rain(at, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
+    }
+    c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
     if (water.y > .3 && uWet > .9) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine; }
   } else if (kind < 1.5) { // pavement: poured concrete, or slabs
-    if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(at, .34); }
-    else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(at, o.hold); }
+    if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
+    else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); }
     soak(water, .55, c, slope, sRough); litter = many * .7;
-  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).z > .5) { // open ground as far as it can be guessed: old stones, slabs, worn concrete or lawn
-    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine); Look g = o;
-    if (pv < .99) g = lawn(at, c, 0., 0., close_);
+  } else if (kind > 8.5 && (cv.z > .5 || cv.x > -.5)) { // open ground, as seen from above or guessed from the map
+    bool guess = cv.z > .5;
+    float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * (guess ? .1 : .16) * fine);
+    float dry = guess ? 0. : smoothstep(.45, .95, cv.y); Look g = o;
+    if (pv < .99) g = lawn(at, guess ? c : photoGreen(dry), dry, 0., close_);
     if (pv > .01) {
-      if (cv.y > .5) { vec3 t = setts_(at, true, uStone, atX, atY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.6); o = Look(uStone * mix(vec3(1.), pow(q.rel, vec3(1.8)), .8) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)), t.yz * .55 + q.n * .5, .75, .35); }
+      if (guess && cv.y > .5) { vec3 t = setts_(at, true, uStone, atX, atY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.6); o = Look(uStone * mix(vec3(1.), pow(q.rel, vec3(1.8)), .8) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)), t.yz * .55 + q.n * .5, .75, .35); }
       else if (cv.z > 1.5) { if (close_) s = skinOf(2, at, 2.4); o = Look(vec3(.31, .298, .272) * s.rel * (.72 + .3 * big + .26 * fbm(at * .33)), s.n * .8, .86, .35); }
-      else o = concrete(at, at, vec2(3.2), .29, max(fwidth(at) * .6, .0008), fine, close_);
+      else if (!guess && 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06) > .5) { o = tarmac(at, vec2(0.), 5., 0., pp, close_); o.c *= clamp(cv.y * 2., .75, 1.3); }
+      else o = concrete(at, at, vec2(guess ? 3.2 : 4.5), guess ? .29 : .3 * clamp(cv.y * 1.25, .8, 1.3), max(fwidth(at) * .6, .0008), fine, close_);
     }
-    gLean *= 1. - pv; c = mix(g.c, o.c, pv); slope = mix(g.n, o.n, pv); sRough = mix(g.r, o.r, pv); c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5))); water = rain(at, mix(g.hold, o.hold, pv)); soak(water * vec2(1., .4 * smoothstep(.75, .98, pv)), mix(.8, .55, pv), c, slope, sRough); sRough = mix(.95, sRough, pv); litter = many;
-  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).x > -.5) { // open ground as the aerial photo has it: asphalt, concrete, lawn or dry grass
-    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .16 * fine), tar = 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06), dry = smoothstep(.45, .95, cv.y); Look g = o;
-    if (pv < .99) g = lawn(at, photoGreen(dry), dry, 0., close_);
-    if (pv > .01) { if (tar > .5) { o = tarmac(at, vec2(0.), 5., 0., pp, close_); o.c *= clamp(cv.y * 2., .75, 1.3); } else { o = concrete(at, at, vec2(4.5), .3 * clamp(cv.y * 1.25, .8, 1.3), max(fwidth(at) * .6, .0008), fine, close_); } }
-    gLean *= 1. - pv; c = mix(g.c, o.c, pv); slope = mix(g.n, o.n, pv); sRough = mix(g.r, o.r, pv); c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5))); water = rain(at, mix(g.hold, o.hold, pv)); soak(water * vec2(1., .4 * smoothstep(.75, .98, pv)), mix(.8, .48, pv), c, slope, sRough); sRough = mix(.95, sRough, pv); litter = many * 1.2;
+    gLean *= 1. - pv; c = mix(g.c, o.c, pv); slope = mix(g.n, o.n, pv); sRough = mix(g.r, o.r, pv); c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5))); water = rain(wet, mix(g.hold, o.hold, pv)); soak(water * vec2(1., .4 * smoothstep(.75, .98, pv)), mix(.8, guess ? .55 : .48, pv), c, slope, sRough); sRough = mix(.95, sRough, pv); litter = guess ? many : many * 1.2;
   } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .2 > .5) { // the same from far away
-    c = mix(vec3(.26, .25, .235), vec3(.35, .337, .305), uOld) * (.72 + .5 * fbm(at * .5)); sRough = .92; soak(rain(at, .3), .6, c, slope, sRough);
+    c = mix(vec3(.26, .25, .235), vec3(.35, .337, .305), uOld) * (.72 + .5 * fbm(at * .5)); sRough = .92; soak(rain(wet, .3), .6, c, slope, sRough);
+  #endif
   } else if (kind < 2.5 || kind > 8.5) { // grass
-    o = lawn(at, c, 0., sub, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(at, o.hold); soak(vec2(water.x, 0.), .8, c, slope, sRough); sRough = .95; litter = many * (sub > .5 && sub < 1.5 ? .2 : 1.3);
+    o = lawn(at, c, 0., sub, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(vec2(water.x, 0.), .8, c, slope, sRough); sRough = .95; litter = many * (sub > .5 && sub < 1.5 ? .2 : 1.3);
+  #ifndef DOUBLE_SIDED
   } else if (kind < 3.5 || kind > 7.5) { // earth, gravel, beach and what lies under trees
     if (sub > 2.5) { o = woodland(at, close_); litter = many * 1.5 + .06; }
     else if (sub > 1.5) { Soil q = plain_(); if (close_) q = sunk_(CHIPS, at, .026); o = Look(vec3(.13, .078, .046) * mix(vec3(1.), q.rel, .95) * (.6 + .6 * fbm(at * .8)), q.n, .93, .5); litter = many * 1.4; } // bark mulch
@@ -277,10 +290,11 @@ const SURFACE = /* glsl */ `
       Soil q = plain_(); if (close_) q = sunk_(SHINGLE_, at, .02); float w = vnoise(at * .5 + 6.); o = Look(c * mix(vec3(1.), q.rel, .95) * (.66 + .42 * fbm(at * .35) + .2 * w), q.n * (.6 + .6 * w), .9, .5); litter = kind > 7.5 ? 0. : many;
     } else if (kind > 7.5) { Soil q = plain_(); if (close_) q = soil(SHINGLE_, at); o = Look(c * .8 * mix(vec3(1.), q.rel, .25) * (.8 + .4 * fbm(at * 1.3)), q.n * .25, .95, .5); }
     else { o = earth(at, c, 1. - smoothstep(.2, 1.1, abs(vGrid.y)), close_); litter = many; }
-    c = o.c; slope = o.n; sRough = o.r; water = rain(at, o.hold); soak(water * vec2(1., .5), .55, c, slope, sRough);
+    c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water * vec2(1., .5), .55, c, slope, sRough);
   } else if (kind < 4.5) { // paint, worn off where the asphalt stands up
-    Soil q = plain_(); if (close_) q = soil(TARMAC, at); float worn = smoothstep(.58, .8, vnoise(at * 5.) * .42 + vnoise(at * 1.1) * .4 + vnoise(at * 17.) * .16 + (q.h - .5) * .22), l = dot(q.rel, vec3(.3, .59, .11)); water = rain(at, .3);
+    Soil q = plain_(); if (close_) q = soil(TARMAC, at); float worn = smoothstep(.58, .8, vnoise(at * 5.) * .42 + vnoise(at * 1.1) * .4 + vnoise(at * 17.) * .16 + (q.h - .5) * .22), l = dot(q.rel, vec3(.3, .59, .11)); water = rain(wet, .3);
     c = mix(c * .78 * (.72 + .28 * l) * (.86 + .2 * vnoise(at * .9)), vec3(.105) * l, worn * .8); slope = q.n * .55; sRough = mix(.6, .82, worn); soak(water, mix(.72, .45, worn), c, slope, sRough);
+  #endif
   } else if (kind < 5.5) { // flat roofs
     if (close_) s = skinFree(3, vGrid, 3.); c *= mix(vec3(1.), s.rel, .6) * (.78 + .36 * fbm(at * .4)); slope = s.n * .6;
   } else if (kind < 6.5) { // pitched roofs: clay, slate-grey tiles or shingles
@@ -292,7 +306,7 @@ const SURFACE = /* glsl */ `
       float b = vGrid.x / .17, one = h21(vec2(floor(b), 3.)), seen = 1. - smoothstep(.2, .6, pp.x / .17);
       c *= 1. + seen * ((one - .5) * .22 - .42 * smoothstep(.43, .5, abs(fract(b) - .5)) + .1 * (vnoise(vec2(b * 6., vGrid.y * .7)) - .5)); c *= 1. - .4 * smoothstep(.45, .8, vnoise(vec2(vGrid.x * 1.3, vGrid.y * .12)));
     }
-    Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(at, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
+    Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(wet, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
   }
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
   float flat_ = abs(normalize(vNormal * mat3(viewMatrix)).y), soil = float(kind > 8.5 && kind < 9.5 || kind > 1.5 && kind < 3.5), wild = kind > 15.5 ? 1. : soil * smoothstep(.83, .7, flat_ + (vnoise(at * .06) - .5) * .12), town_ = kind > 8.5 && kind < 9.5 ? smoothstep(.35, .6, vGrid.x) * smoothstep(.95, .92, flat_) : 0.;

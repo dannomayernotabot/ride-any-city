@@ -6,6 +6,11 @@ export const SPLIT = 0.9;
 
 const FILL = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
+/** The shape that every step is drawn on. A shader also depends on what its shape knows, so whoever gets one ready early has to use this one. */
+export const SHEET = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3)).setAttribute('uv', new THREE.Float32BufferAttribute([0, 2, 0, 0, 2, 0], 2));
+/** Every step there is, so that the graphics card can be asked for all of them at once. */
+export const steps = new Set<FullScreenQuad>();
+
 /** One step of the work on the finished picture: a shader that runs over all of it. */
 export class Pass {
   readonly quad: FullScreenQuad; readonly on: Record<string, THREE.IUniform>;
@@ -13,11 +18,11 @@ export class Pass {
     const m = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
     m.onBeforeCompile = () => {}; // it has one output only, see marks.ts
     this.on = uniforms;
-    this.quad = new FullScreenQuad(m);
+    this.quad = new FullScreenQuad(m); steps.add(this.quad);
   }
   get look() { return this.quad.material as THREE.ShaderMaterial; }
   run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) { r.setRenderTarget(to); this.quad.render(r); }
-  close() { this.look.dispose(); this.quad.dispose(); }
+  close() { steps.delete(this.quad); this.look.dispose(); this.quad.dispose(); }
 }
 
 /** Two pictures that take turns: the one before is read while the new one is drawn. */
