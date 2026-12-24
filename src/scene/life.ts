@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { smooth } from '../shared/geo';
 import type { World } from '../world';
+import { beams } from './lamps';
 import type { Eye } from './many';
 import { world as shared } from './materials';
 import { small } from './pack';
@@ -42,6 +43,7 @@ export class Life {
     }
     // Whoever rides a bike belongs to the traffic, but is drawn with all the other people.
     const { crowd } = this.walkers; this.eye.look(camera); crowd.begin(); this.wheels.begin(); this.wake.begin();
+    beams.length = 0; beams.push(me.x, me.z, me.yaw, 0.4);
     this.cars.update(dt, me, (fn) => this.walkers.crossing(fn)); this.props.fleet.show();
     this.walkers.update(dt, me, this.busy); this.transit.hired(this.wheels);
     crowd.done(); this.wheels.done(); this.wake.done(); this.wild?.update(dt, me, shared.night.value > 0.5);
