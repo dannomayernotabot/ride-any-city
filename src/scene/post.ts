@@ -166,6 +166,11 @@ export class Post {
     await this.idle(gl);
   }
 
+  hills(far: THREE.Scene, camera: THREE.Camera) {
+    const r = this.renderer, was = r.getRenderTarget();
+    r.setRenderTarget(this.full); r.compile(far, camera); r.setRenderTarget(was);
+  }
+
   async distance(far: THREE.Scene, camera: THREE.Camera) {
     // Finish the hills before sending the large buffers of the streets. Otherwise the upload waits for the first drawing.
     const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext;

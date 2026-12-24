@@ -242,7 +242,12 @@ async function load(place: Place) {
     const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
     const hills = Promise.all([world.horizon(), forest]).then(([d, cover]) => {
       if (turn !== turnOfCity) { cover?.map.dispose(); return; }
-      now.horizon = new Horizon(d, world.region, ranges, cover); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
+      const horizon = now.horizon = new Horizon(d, world.region, ranges, cover);
+      horizon.cut(world.solidSquare());
+      far.add(horizon.group); shownVersion = -1; passed('horizon');
+      // The ridges, when ready, join the hills in the next microtask.
+      queueMicrotask(() => { if (turn === turnOfCity) post.hills(far, farCamera); });
+    }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
