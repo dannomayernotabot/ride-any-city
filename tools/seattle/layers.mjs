@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 
-const CITY = 'https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services', COUNTY = 'https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services';
+const CITY = 'https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services';
 /** Name of the file, service, number of the layer, and which of its fields matter. */
 const LAYERS = {
   'paint-0-VerticalElements': [CITY, 'SDOT_Channelization_view', 0, '*'], 'paint-2-GENBKGRND': [CITY, 'SDOT_Channelization_view', 2, '*'], 'paint-3-PanelMarkings': [CITY, 'SDOT_Channelization_view', 3, '*'],
@@ -27,9 +27,6 @@ const LAYERS = {
   buslanes: [CITY, 'Transit_Lanes', 1, 'Side,Position,ClassAndTiming,Alignment,Status'],
   streetcar: [CITY, 'Streetcar_Lines_CDL', 0, 'NAME,STATUS'],
   guardrails: [CITY, 'Guardrails_(Active)', 1, 'CATEGORY,OBSTACLE,POSTTYPE,STRTSHAPE,STATUS'],
-  // King County lets everybody use and pass on these two, but not sell them.
-  busstops: [COUNTY, 'TRANSITSTOP_POINT_2648', 0, 'STOP_STATUS,IN_SERVICE_FLAG,STOP_TYPE,AWNING,BIKE_RACK,NUM_SHELTERS,BEARING_CODE,SIGNPOST,ROUTE_LIST,INFOSIGN'],
-  trolley: [COUNTY, 'TROLLEY_LINE_399', 0, 'TLINK_ID,UFLAG'],
 };
 
 async function ask(url, body) {
