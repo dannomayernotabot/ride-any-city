@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONCRETE as POURED, FENCE } from './concrete';
 import { PLOTS } from './cover';
 import { MIRRORS } from './film/mirror';
+import { BEAMS, LIT, POINTS } from './light';
 import { patch } from './materials';
 import { soils } from './textures';
 
@@ -343,10 +344,26 @@ const SURFACE = /* glsl */ `
 const POOL = /* glsl */ `
 #ifdef USE_ENVMAP
   if (gPool > .01) {
-    vec3 r = (vec4(reflect(-geometryViewDir, geometryNormal), 0.) * viewMatrix).xyz; r.y = max(r.y, .01); vec4 far_ = lxAcross(vSpot, vec3(0., 1., 0.), r);
+    float late_ = uLxAll[${LIT.lamps}].w;
+    vec3 lamp_ = vec3(0.), r = (vec4(reflect(-geometryViewDir, geometryNormal), 0.) * viewMatrix).xyz; r.y = max(r.y, .01); vec4 far_ = lxAcross(vSpot, vec3(0., 1., 0.), r);
     float high = r.y / (length(r.xz) + 1e-3), a = atan(r.x, r.z) * 5., roof = far_.a * .6 * (.8 + .4 * h21(vec2(floor(a), 3.))); vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5);
     vec3 house = far_.rgb * mix(vec3(1.05, .9, .78), vec3(.8, .92, 1.05), h21(vec2(floor(a), 8.))) * (1. - .45 * smoothstep(.3, .2, w.x) * smoothstep(.36, .26, w.y));
-    radiance = mix(radiance, mix(house, getIBLRadiance(geometryViewDir, geometryNormal, .1), smoothstep(roof - .06, roof + .06, high)), gPool);
+    // At night some windows are lit. Lamps, signs and headlights come from the map of the night's lights: how much falls on this spot, and from where. Water throws it back only towards whoever looks along that line, as a long streak.
+    if (late_ > 0.) {
+      vec2 row_ = vec2(a * 6. + (vnoise(vSpot.xz * 1.7) - .5) * .42, high * 8.), pane = floor(row_), in_ = row_ - pane - .5; // the water never lies quite still, so no window has a clear edge
+      house += step(.52, h21(pane + 40.)) * exp(-in_.x * in_.x * 34. - in_.y * in_.y * 8.) * late_ * mix(vec3(1., .6, .27), vec3(.7, .85, 1.), step(.8, h21(pane))) * (.12 + .5 * h21(pane + 9.));
+      vec4 q = uLxAll[${LIT.near}], m = uLxAll[${LIT.beams}]; float rows = ${(POINTS * 2 + BEAMS).toFixed(1)}; vec2 u = (vSpot.xz - q.xy) * q.z, v = (vSpot.xz - m.xy) * m.z, along_ = r.xz / (length(r.xz) + 1e-4);
+      if (q.w > 0. && all(greaterThan(u, vec2(.005))) && all(lessThan(u, vec2(.995)))) {
+        vec2 k = vec2(u.x * .5, u.y * ${POINTS.toFixed(1)} / rows); vec4 way = texture2D(uLxLamps, k + vec2(0., ${POINTS.toFixed(1)} / rows)); way.xyz /= max(way.w, 1e-4); float far2 = length(way.xz), side = max(dot(along_, way.xz) / max(far2, 1e-4), 0.), up_ = high - way.y / max(far2, .05);
+        lamp_ += texture2D(uLxLamps, k).rgb * smoothstep(.05, .5, far2) * (pow(side, 300.) * 6. + pow(side, 60.) * .5) * (.2 + .8 * exp(-up_ * up_ * 5.));
+      }
+      if (m.w > 0. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) {
+        vec2 k = vec2(v.x * ${(BEAMS / (POINTS * 2)).toFixed(6)}, (${(POINTS * 2).toFixed(1)} + v.y * ${BEAMS.toFixed(1)}) / rows); vec4 way = texture2D(uLxLamps, k + vec2(${(BEAMS / (POINTS * 2)).toFixed(6)}, 0.)); vec2 to = way.xz / max(length(way.xz), 1e-4);
+        lamp_ += texture2D(uLxLamps, k).rgb * pow(max(dot(along_, to), 0.), 200.) * 6.;
+      }
+      lamp_ *= late_ / (1. + .3 * max(lamp_.r, max(lamp_.g, lamp_.b)));
+    }
+    radiance = mix(radiance, mix(house, getIBLRadiance(geometryViewDir, geometryNormal, .1), smoothstep(roof - .06, roof + .06, high)) + lamp_, gPool);
   }
 #endif`;
 /** Wrought iron: upright bars between two rails, with a ring in every third gap. What lies between is cut away. */
