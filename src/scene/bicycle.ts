@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LEATHER, METAL, PAINTED, patch, RUBBER } from './materials';
 import { bar, box } from './models';
+import { lights, READABLE } from './readable';
 import { WHEELS } from '../manner';
 
 // The bicycle that is seen from behind. x to the right, y up from the street, z to the back, in metres; between the wheels lies the middle.
@@ -12,7 +13,7 @@ const TYRE = 8, CHAIN = 9, RED = 10, WHITE = 11, SHINE = 12;
 export const BIKE = {
   ...WHEELS,
   crank: [0.28, 0.095] as [number, number], arm: 0.172, pedal: 0.138, /** Top of a pedal above its axle. */ sole: 0.013,
-  saddle: [0.925, 0.29] as [number, number],
+  saddle: [0.925, 0.29] as [number, number], /** The rear light at the post. */ tail: [0.853, 0.316] as [number, number],
   /** A point on the axis of the handlebars, and which way it goes up. */ steer: new THREE.Vector3(0, 0.3294, -0.5396), axis: new THREE.Vector3(0, 0.94552, 0.32557),
   /** The middle of a grip and the way along it to its end, for the right hand. */ grip: new THREE.Vector3(0.268, 0.967, -0.398), along: new THREE.Vector3(0.983, -0.02, 0.18).normalize(), thick: 0.0168,
   /** Teeth in front and at the back, middle gear: how far one turn of the pedals goes. */ ring: 0.086, cog: 0.036,
@@ -211,7 +212,7 @@ function skin(own: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
     if (part < 2. || part == 3.) { float mud = smoothstep(.62, .12, vAt.y) * .4 * vnoise(flat_ * 26.); c = mix(c, vec3(.1, .092, .08), mud * step(.001, vAt.y)); sRough += mud * .5; }
     sRough = mix(sRough, sRough * .8, uWet); diffuseColor.rgb = c; diffuseColor.a = uShow;`, // while it fades, film/marks.ts leaves out other pixels in each frame
     /* glsl */ `normal = normalize(normal + (viewMatrix * vec4(w.y > max(w.x, w.z) ? vec3(lump.x, 0., lump.y) : w.x > w.z ? vec3(0., lump.y, lump.x) : vec3(lump, 0.), 0.)).xyz);
-    if (lack > 0.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += street_(rw) * mix(.045, .6, pow(1. - max(dot(vw, normal), 0.), 4.)); }`], undefined, own);
+    if (lack > 0.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += street_(rw) * mix(.045, .6, pow(1. - max(dot(vw, normal), 0.), 4.)); }`], lights, { ...own, ...READABLE });
 }
 
 /** Puts the whole bicycle together. give: called between the parts, so that the picture does not stand still while they are made. */

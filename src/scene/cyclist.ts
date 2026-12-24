@@ -4,6 +4,8 @@ import { bicycle, BIKE, type Bike } from './bicycle';
 import { cloth } from './cloth';
 import { GRIP, type Jetpack } from './jetpack';
 import { type Piece, sheet, unpack } from './pack';
+import { world } from './materials';
+import { readable } from './readable';
 
 // You, from behind. The person is a scan (tools/rider.mjs) with a skeleton that is bent here, once a frame, to fit the bicycle: hips on the
 // saddle, hands on the grips, feet on the pedals or on the street, and the rest follows from that.
@@ -226,7 +228,7 @@ export class Cyclist {
       const p = await m.jetpack(rest);
       p.group.matrixAutoUpdate = false; p.group.visible = false; this.group.add(p.group); await ready(p.group); await ready(p.dust);
       // Shrunk to nothing it is in two pictures, first the large part, then the rest. That brings its shapes to the graphics card, or the take-off would have to wait for them.
-      const [body, ...rest_] = p.group.children, picture = () => new Promise((ok) => requestAnimationFrame(ok));
+      const [body, ...rest_] = p.group.children, picture = () => new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 250); }); // in a hidden tab there are none
       p.group.matrix.makeScale(0, 0, 0); for (const o of rest_) o.visible = false;
       p.group.visible = body.visible = true; await picture(); await picture(); for (const o of rest_) o.visible = true; await picture(); await picture();
       p.group.visible = false; this.pack = p;
@@ -241,6 +243,8 @@ export class Cyclist {
   }
   /** Goes on with the change. */
   turn(dt: number) { this.open = clamp(this.open + (this.on ? dt / 0.5 : -dt / 0.38), 0, 1); this.shown = clamp(this.shown + (this.on ? -dt / 0.75 : dt / 0.4), 0, 1); this.dress(); }
+  /** Sets the light on the figure. body: where it is in the world. Returns how strongly the rear light shines. */
+  light(body: THREE.Matrix4) { const rear = this.on ? 0 : this.bike.show.value; readable(body, rear); return rear * world.night.value; }
   /** Whether the bicycle that was left behind can still be seen. */ get left() { return this.on && this.shown > 0; }
   private dress() {
     const b = this.bike, p = this.pack; b.show.value = smooth(0, 0.85, this.shown); b.group.visible = this.shown > 0;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { patch, world } from './materials';
+import { lights, READABLE } from './readable';
 
 // What the rider wears, all in one material: jacket, trousers and shoes after the picture of the scan, and the helmet, gloves and pack that tools/rider.mjs adds.
 
@@ -52,6 +53,6 @@ export function cloth(map: THREE.Texture, wind: THREE.IUniform): THREE.MeshStand
       normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }
     if (gloss > 0.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += street_(rw) * gloss * mix(.05, .5, pow(1. - max(dot(vw, normal), 0.), 4.)); }`],
     // Light gets a little way into skin and comes out red.
-    (s) => s.replace('#include <opaque_fragment>', `if (part == 3.) outgoingLight += diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * grey(outgoingLight) * 6.;\n#include <opaque_fragment>`),
-    { uPic: { value: map }, uWind: wind, uTime: world.time });
+    (s) => lights(s).replace('#include <opaque_fragment>', `if (part == 3.) outgoingLight += diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * grey(outgoingLight) * 6.;\n#include <opaque_fragment>`),
+    { uPic: { value: map }, uWind: wind, uTime: world.time, ...READABLE });
 }

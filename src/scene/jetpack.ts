@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bar, box } from './models';
+import { lights, READABLE } from './readable';
 import { METAL, NOISE, PAINTED, patch, RUBBER, WEAVE, world } from './materials';
 
 type Side = 1 | -1;
@@ -413,7 +414,7 @@ function skin(power: THREE.IUniform) {
     if (gloss > 0.) {
       vec3 v = normalize(vViewPosition), r = normalize((vec4(reflect(-v, normal), 0.) * viewMatrix).xyz);
       sGlow += street_(r) * gloss * (.12 + .88 * pow(1. - clamp(dot(v, normal), 0., 1.), 3.));
-    }`], undefined, { uPower: power });
+    }`], lights, { uPower: power, ...READABLE });
 }
 
 // Soft slices facing the eye, even when looking straight into the jet.

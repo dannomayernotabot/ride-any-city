@@ -45,7 +45,7 @@ export class Rider {
   /** How the ground lies under the feet. */ private ground = new THREE.Quaternion();
   /** The person and the bicycle, as soon as they are loaded, and how far the camera has moved out to look at them, from 0 to 1. */
   private man: Cyclist | null = null; out = 0; private shown_ = true; private seen: boolean | null = null;
-  private stands = { y: 0, pitch: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null;
+  private stands = { y: 0, pitch: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null; private red: THREE.Mesh | null = null;
   private front = new THREE.Group();
   private screen = document.createElement('canvas'); private shown = ''; private map: THREE.CanvasTexture;
 
@@ -66,7 +66,7 @@ export class Rider {
     if (this.man) return false;
     const man = await (await import('./scene/cyclist')).cyclist();
     if (this.man) return false;
-    man.group.matrixAutoUpdate = false; this.rig.add(man.group); this.shade = shade(); this.rig.add(this.shade); this.man = man; this.seen = null;
+    man.group.matrixAutoUpdate = false; this.rig.add(man.group); this.shade = shade(); this.red = red(); this.shade.add(this.red); this.rig.add(this.shade); this.man = man; this.seen = null;
     this.pose(0);
     return true;
   }
@@ -255,7 +255,7 @@ export class Rider {
     if (this.man) {
       // The body turns about the chest, where the pack holds it.
       e.set(-f.pitch, -this.yaw, -f.bank, 'YXZ'); q.setFromEuler(e); there.compose(p.set(0, -1.15, 0).applyQuaternion(q).add(up.set(this.x, this.y + 1.15 + bob, this.z)), q, one);
-      this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there);
+      this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.red!.visible = this.man.light(there) > 0;
       // Weight, wind, and the push of the pack: what an arm or a leg feels.
       const speed = Math.hypot(f.vx, f.vy, f.vz); pull.set(-f.gx, -G - f.gy, -f.gz).addScaledVector(p.set(f.vx, f.vy, f.vz), -0.0085 * speed).clampLength(0, 26).applyQuaternion(q.invert()); this.easing();
       const drag = clamp(Math.atan2(Math.sin(this.look.yaw), Math.cos(this.look.yaw)), -0.9, 0.9) * 0.6;
@@ -290,6 +290,7 @@ export class Rider {
       const r = this.manner.ride, high = this.height, pitch = this.stands.pitch * (1 - clamp(high * 3, 0, 1)) + this.tilt * 1.3, shiver = r.shake * 0.35;
       e.set(pitch, -this.yaw, -r.lean, 'YXZ'); there.compose(p.set(this.x, this.stands.y + high + shiver, this.z), q.setFromEuler(e), one);
       this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
+      const red = this.man.light(there); this.red!.visible = red > 0; (this.red!.material as THREE.MeshBasicMaterial).color.setScalar(red / (1 + high * 2));
       this.man.pose(r, -r.lean, this.ridden);
       // The dark patch stays on the ground when the bicycle leans or jumps.
       e.set(this.stands.pitch, -this.yaw, 0); there.compose(p.set(this.x, this.stands.y, this.z), q.setFromEuler(e), one); this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 1 / (1 + high * 7);
@@ -349,5 +350,18 @@ function shade(): THREE.Mesh {
   g.setAttribute('color', new THREE.BufferAttribute(c, 4));
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24 }));
   m.position.y = 0; g.translate(0, 0.012, 0); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 1;
+  return m;
+}
+/** The spot of the rear light on the road behind the wheel, for the night. Of the same stuff as the shadow, so that the graphics card has nothing new to prepare. */
+function red(): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(1.9, 2.8, 16, 24).rotateX(-Math.PI / 2).translate(0, 0.012, 1.55), a = g.attributes.position, c = new Float32Array(a.count * 4);
+  for (let i = 0; i < a.count; i++) {
+    // The lamp hangs 85 cm above the road and shines backwards: far = metres behind it. The edge is soft on all sides.
+    const x = a.getX(i), far = a.getZ(i) - 0.32, r2 = x * x + far * far + 0.73, soft = Math.max(0, 1 - Math.hypot(x / 0.94, (a.getZ(i) - 1.4) / 1.52));
+    c.set([1, 0.035, 0.012, (0.05 * soft * soft * Math.max(0, far + 0.25)) / (r2 * Math.sqrt(r2))], i * 4);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 4));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24 }));
+  m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 1; m.visible = false;
   return m;
 }
