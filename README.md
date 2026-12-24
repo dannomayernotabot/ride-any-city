@@ -6,9 +6,13 @@ Ride a bike through Seattle in your browser. Or type in your own city, or your o
 
 ![Riding down Pike Street to the Public Market sign at golden hour](docs/pike-street.jpg)
 
-| Kerry Park, Seattle | San Francisco | Lisbon |
+| New York | San Francisco | Paris |
 | --- | --- | --- |
-| ![The Space Needle, downtown and Mount Rainier from Kerry Park](docs/kerry-park.jpg) | ![Looking down California Street](docs/san-francisco.jpg) | ![Yellow buildings on Praça do Comércio](docs/lisbon.jpg) |
+| ![The Brooklyn Bridge and Lower Manhattan across the East River](docs/new-york.jpg) | ![The Golden Gate Bridge at golden hour](docs/san-francisco.jpg) | ![Sacré-Cœur above the lawns of Montmartre](docs/paris.jpg) |
+
+| Tokyo | Rio de Janeiro | Seattle |
+| --- | --- | --- |
+| ![The halls of Sensō-ji](docs/tokyo.jpg) | ![Christ the Redeemer](docs/rio.jpg) | ![The Space Needle and downtown from Kerry Park](docs/kerry-park.jpg) |
 
 There is nothing to install, no account and no key. Your browser downloads open map data for the place you picked and builds the streets, hills, buildings, bridges and trees from it while you ride.
 
@@ -18,8 +22,10 @@ There is nothing to install, no account and no key. Your browser downloads open 
 | --- | --- |
 | `W` or `↑` | Pedal |
 | `A` `D` or `←` `→` | Steer |
-| `S`, `↓` or `Space` | Brake, then roll back |
+| `S` or `↓` | Brake, then roll back |
 | `Shift` | Sprint |
+| `Space` | Hop, onto a curb for example |
+| `P` | Places to see |
 | `B` | Ring the bell |
 | `T` | Change the light: morning, golden hour, drizzle, night |
 | `R` | Back to the street, if you got stuck |
@@ -29,9 +35,13 @@ There is nothing to install, no account and no key. Your browser downloads open 
 
 On a phone or tablet, use the buttons on the screen.
 
-**Ride another city** takes a city, a neighborhood, an address or a pair of coordinates. **Copy link** gives you a link to the exact spot where you are.
+Houses, trees, lamps and parked cars are solid. You can ride into them, but not through them.
 
-You can write such a link by hand too. It holds the latitude, the longitude, the compass direction to look in, the country code and a name:
+**Places** lists what is worth a visit in the city you are in, and takes you there. For the ten cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia: the best-known sights around you.
+
+The button with the city's name takes you to any other city, neighborhood, address or pair of coordinates. **Copy link** gives you a link to the exact spot where you are.
+
+You can write such a link by hand too. It holds the latitude, the longitude, the compass direction to look in, the country code and a name. You start on the nearest street; put a `!` after the direction to stand on that very spot instead:
 
 ```
 https://dannomayernotabot.github.io/ride-any-city/#48.8722,2.3003,296,fr,Paris
@@ -43,13 +53,13 @@ From the map: where streets run and what they are called, the outlines of buildi
 
 Made up, because open maps do not have it:
 
-- **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size and kind of building. Your house will have the right outline in the right place, but not its own face.
+- **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size, kind and country of the building. Churches, mosques and temples look the part, but not like the real one. Your house will have the right outline in the right place, but not its own face.
 - **Many building heights.** Where the map has none, a likely one is chosen.
-- **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's two floating bridges are set by hand, because the map does not say that a bridge floats.
+- **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's floating bridges and a few high ones, such as the Brooklyn Bridge, are set by hand.
 - **Trees, lamps, signals and parked cars.** They stand where they plausibly would.
 - **Traffic and people.**
 
-Seattle also has some landmarks modelled by hand: the Space Needle, the Great Wheel, the Public Market sign, the ferries and the harbor cranes. Landmarks in other cities are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
+Some landmarks are modelled by hand, among them the Space Needle, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum and the Sydney Opera House. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
 
 If something in your city is missing or wrong, you can fix it at [OpenStreetMap](https://www.openstreetmap.org/). The change shows up here after the map tiles are next rebuilt.
 
@@ -77,35 +87,48 @@ npm run dev
 | --- | --- |
 | `src/worker/build.ts` | Builds one tile |
 | `src/worker/streets.ts` | Roads, markings, crossings, and what stands beside them |
+| `src/worker/kerbs.ts` | Sidewalks and curbs |
 | `src/worker/buildings.ts` | Walls and roofs |
+| `src/worker/grand.ts` | Churches, mosques, temples and halls |
 | `src/worker/ways.ts` | Bridges and their heights |
 | `src/scene/materials.ts` | Shaders: building fronts, ground, water |
+| `src/guide.ts` | Finds places to see in cities without a list of their own |
 | `src/shared/region.ts` | What differs between countries: side of the road, units, colors, trees |
-| `src/places.ts` | The start, the cities on the menu, stops within a city |
+| `src/places.ts` | The start, the cities on the menu, and the places to see in them |
 | `src/landmarks/` | Models made by hand |
 
 ## Add a landmark to your city
 
-Copy an entry from [`src/landmarks/seattle.ts`](src/landmarks/seattle.ts) into a new file and add it to the list in [`src/landmarks/index.ts`](src/landmarks/index.ts). A landmark is a position and a function that returns a three.js object, in metres, standing on `y = 0`:
+Add an entry to [`src/landmarks/more.ts`](src/landmarks/more.ts), or start a new file and add it to the list in [`src/landmarks/index.ts`](src/landmarks/index.ts). A landmark is a position and a function that returns a three.js object, in metres, standing on `y = 0`:
 
 ```ts
-export const PARIS: Landmark[] = [
-  { name: 'Eiffel Tower', lat: 48.85837, lon: 2.29448, clear: 70, build: tower },
+export const LISBON: Landmark[] = [
+  { name: 'Belém Tower', lat: 38.69158, lon: -9.21597, clear: 25, look: 140, build: belem },
 ];
 ```
 
-`clear` removes the map's own building within that many metres, so that yours can take its place. To put your city or its best corners on the menu, add them to `src/places.ts`. Pull requests are welcome.
+`clear` removes the map's own building within that many metres, so that yours can take its place. `look` is the compass direction that the front (`-z`) of your model faces.
+
+To put your city on the menu, or to pick its places to see, add them to [`src/places.ts`](src/places.ts):
+
+```ts
+{ name: 'Kerry Park', kind: 'Viewpoint', lat: 47.6291, lon: -122.3605, look: 140, exact: true, up: 2 },
+```
+
+Without `look`, the ride starts on a street from which you see the place. With `exact` you stand on that very spot, and `up` raises your eyes by that many degrees. Pull requests are welcome.
 
 ## Privacy
 
-This site sets no cookies and does no tracking, and its author sees nothing about you. The only thing kept in your browser is whether you switched the sound off. The pages are hosted by GitHub Pages, and your browser talks directly to the services below. All of them see your IP address. The map services also see which tiles you load, and the search service sees what you type or the coordinates you enter.
+This site sets no cookies and does no tracking, and its author sees nothing about you. The only thing kept in your browser is whether you switched the sound off. The pages are hosted by GitHub Pages, and your browser talks directly to the services below. All of them see your IP address. The map services also see which tiles you load, and the search service sees what you type or the coordinates you enter. When you start in a city that is not on the menu, your browser also asks Wikipedia for the sights around that spot, so Wikipedia sees which area you are in.
 
 ## Data and thanks
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, in [OpenMapTiles](https://openmaptiles.org/) form, served by [OpenFreeMap](https://openfreemap.org/).
 - Heights from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS, with [these sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - Search by [Photon](https://photon.komoot.io/).
-- The typeface is [Overpass](https://overpassfont.org/), under the SIL Open Font License.
+- Suggestions for places to see from [Wikipedia](https://www.wikipedia.org/), whose text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- Brick, stone, asphalt, bark and the other surfaces are scans from [Poly Haven](https://polyhaven.com/textures), free for any use under CC0. The copies in `src/assets/mat/` are made smaller.
+- The street signs are set in [Overpass](https://overpassfont.org/), under the SIL Open Font License.
 
 These services are free and shared by everybody. If you expect a lot of visitors on your own copy, please host the tiles yourself or support the people who do.
 

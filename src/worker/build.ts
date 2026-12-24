@@ -8,7 +8,7 @@ import { buildHouses, HOME, inRing, polygons, readHouses, type Sight, yards, typ
 import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAND, LAWN, Mask, PLAIN, ROAD, SAND, SLABS, Surf, WATER, WOOD } from './geom';
 import type { Elevation, MapTiles } from './sources';
 import { fitWidth, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line } from './streets';
-import { bridgesOf, clipLine, EXT, hangs, RAIL, waysOf, type Way } from './ways';
+import { bridgesOf, clipLine, EXT, finer, hangs, RAIL, waysOf, type Way } from './ways';
 
 export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[] }
 export const CELLS = 128;
@@ -95,11 +95,25 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
 
   // Names and shops.
   const streets: Named[] = [], areas: TileData['areas'] = [], pois: { x: number; z: number; name: string; kind: string }[] = [];
+  // The name of a highway in a tunnel is on the map as if the tunnel lay in the open. So it only counts where a highway was built.
+  const high = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 16) * 8192 + Math.floor(z / 16);
+  const built = (x: number, z: number) => { for (const i of [-16, 0, 16]) for (const j of [-16, 0, 16]) high.add(cell(x + i, z + j)); };
+  for (const l of lines) if (l.rank > 5 && l.rank !== RAIL) for (let s = 0; s <= l.len; s += 8) { const q = spot(l, s); built(q.x, q.z); }
+  for (const b of bridges) if (b.rank > 5 && b.rank !== RAIL) for (let i = 0; i < b.p.length; i += 2) built((b.p[i] - tx * EXT) * k, (b.p[i + 1] - ty * EXT) * k);
   each(layers, 'transportation_name', (q, geo, s, type) => {
     if (type !== 2 || !q.name || q.class === 'rail' || q.class === 'ferry' || q.subclass === 'platform' || q.subclass === 'corridor') return;
     // Shops on upper floors and platforms of stations come as names with a semicolon.
     if (q.class === 'path' && String(q.name).includes(';')) return;
-    for (const r of geo) if (r.length > 1) streets.push({ name: String(q.name).split(';')[0], pts: new Float32Array(r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s])) });
+    const name = String(q.name).split(';')[0];
+    for (const r of geo) if (r.length > 1) {
+      const pts = r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s]);
+      if (q.class !== 'motorway' && q.class !== 'trunk') { streets.push({ name, pts: new Float32Array(pts) }); continue; }
+      let run: number[] = [];
+      const end = () => { if (run.length > 2) streets.push({ name, pts: new Float32Array(run) }); run = []; };
+      const f = finer(pts, 12);
+      for (let i = 0; i < f.length; i += 2) if (high.has(cell(f[i], f[i + 1]))) run.push(f[i], f[i + 1]); else end();
+      end();
+    }
   });
   each(layers, 'place', (q, geo, s) => {
     if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;

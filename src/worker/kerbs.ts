@@ -146,11 +146,19 @@ export function planStreets(lines: Line[]): Plan {
 }
 
 const STONE = 0.17;
+/** Is there pavement here and on at least three of eight sides? If not, what is left is a scrap between two roadways. */
+export function belongs(plan: Plan, x: number, z: number): boolean {
+  const paved = (a: number, b: number) => plan.walks.holds(a, b) && !plan.roads.holds(a, b);
+  if (!paved(x, z)) return false;
+  let n = 0;
+  for (let i = 0; i < 8 && n < 3; i++) if (paved(x + Math.cos(i * 0.785) * 0.7, z + Math.sin(i * 0.785) * 0.7)) n++;
+  return n >= 3;
+}
 export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave: number, stone: number) {
   for (const w of plan.walks.list) {
     let parts = [w.poly];
     for (const [r] of plan.roads.at(w.poly)) { parts = parts.flatMap((p) => without(p, r.poly)); if (!parts.length) break; }
-    for (const p of parts) g.drape(walk, p, pave, SLABS, RISE.walk + w.own, w.f);
+    for (const p of parts) if (Math.abs(area2(p)) > 1.6 || belongs(plan, p.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (p.length / 2), p.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (p.length / 2))) g.drape(walk, p, pave, SLABS, RISE.walk + w.own, w.f);
   }
   /** Upright faces that follow the ground from t0 to t1 along an edge. */
   const upright = (out: Surf, e: Edge, t0: number, t1: number, low: number, high: number, nx: number, nz: number, rgb: number, kind: number) => {
@@ -189,7 +197,7 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
     for (const b of bare) free = minus(free, b);
     const dx = e.bx - e.ax, dz = e.bz - e.az, len = Math.hypot(dx, dz) || 1, f = { x: e.ax, z: e.az, dx: dx / len, dz: dz / len };
     for (const [a, b] of free) {
-      if ((b - a) * len < 0.03) continue;
+      if ((b - a) * len < 0.03 || ((b - a) * len < 1.2 && !belongs(plan, e.ax + dx * (a + b) * 0.5 + e.nx * 0.3, e.az + dz * (a + b) * 0.5 + e.nz * 0.3))) continue;
       upright(curb, e, a, b, 0.0, RISE.walk + 0.018, -e.nx, -e.nz, stone, KERBSTONE);
       const [x0, z0, x1, z1] = [e.ax + dx * a, e.az + dz * a, e.ax + dx * b, e.az + dz * b], [ox, oz] = [e.nx * STONE, e.nz * STONE];
       g.drape(curb, [x0, z0, x1, z1, x1 + ox, z1 + oz, x0 + ox, z0 + oz], stone, KERBSTONE, RISE.walk + 0.018, f);

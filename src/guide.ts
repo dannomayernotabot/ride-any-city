@@ -17,7 +17,8 @@ const KINDS: [RegExp, Kind][] = [
   [/\b(church|cathedral|basilica|chapel|abbey|minster|monastery|convent)\b/i, 'Church'],
   [/\b(castle|fortress|fort|citadel|fortification)\b/i, 'Castle'],
   [/\b(palace|royal residence|ch[aâ]teau)\b/i, 'Palace'],
-  [/\b(stadium|arena|ballpark|velodrome|racecourse|race track|racetrack|sports venue|cricket ground)\b/i, 'Stadium'],
+  [/\bancient (roman|greek|egyptian|site|theat|amphitheat|forum)/i, 'Landmark'],
+  [/\b(stadium|arena|ballpark|base ?ball park|velodrome|racecourse|race track|racetrack|sports venue|cricket ground)\b/i, 'Stadium'],
   [/\b(opera house|theat(re|er)|concert hall|performing arts|music venue|amphitheat(re|er))\b/i, 'Stage'],
   [/\b(market|bazaar|souq|souk)\b/i, 'Market'],
   [/\b(bridge|viaduct)\b/i, 'Bridge'],
@@ -34,7 +35,7 @@ const KINDS: [RegExp, Kind][] = [
   [/\b(landmark|tourist attraction|heritage|historic (building|site|house)|archaeological|ruins?|city hall|town hall|parliament|capitol|courthouse|casino|cable car|funicular|observatory)\b/i, 'Landmark'],
 ];
 /** Articles that have a position but are nothing to ride to. */
-const DULL = /^former\b|\(?\b(1[89]|20)\d\d ?[–-] ?(1[89]|20)\d\d\b|\b(patriarchate|(religious|monastic|male|female) (religious )?(order|institute)|conservatory of|performing arts conservatory|private|residence of|diocese|company|corporation|bank|airline|university|college|school|institute|academy|hospital|newspaper|broadcaster|(tv|television|radio) (station|channel)|football club|team|railway station|train station|metro station|subway station|station (in|on|of)|light rail|rapid transit|airport|heliport|motorway|highway|freeway|interstate|tunnel|prison|jail|attack|bombing|shooting|fire (in|of|at)|crash|disaster|riot|massacre|murder|protest|festival|event|conference|summit|olympic games|election|battle|siege|earthquake|hotel|restaurant|nightclub|shopping (mall|cent(er|re))|department store|proposed|demolished|destroyed|planned|defunct|cancelled|under construction|headquarters|embassy|consulate|agency|organi[sz]ation|government|ministry|council|court|county|municipality|capital|state|province|country|metropolitan|river|watershed|ancient city|colony|settlement in|city in|town in|village in|apartment|residential (building|skyscraper|tower)|office)\b/i;
+const DULL = /^former\b|\(?\b(1[89]|20)\d\d ?[–-] ?(1[89]|20)\d\d\b|\b(patriarchate|(religious|monastic|male|female) (religious )?(order|institute|congregation)|jurisdiction|prelature|(lower|upper) house|fresco(es)?|conservatory of|performing arts conservatory|private|residence of|diocese|company|corporation|bank|airline|university|college|school|institute|academy|hospital|newspaper|broadcaster|(tv|television|radio) (station|channel)|football club|team|railway station|train station|metro station|subway station|station (in|on|of)|light rail|rapid transit|airport|heliport|motorway|highway|freeway|interstate|tunnel|prison|jail|attack|bombing|shooting|fire (in|of|at)|crash|disaster|riot|massacre|murder|protest|festival|event|conference|summit|olympic games|election|battle|siege|earthquake|hotel|restaurant|nightclub|shopping (mall|cent(er|re))|department store|proposed|demolished|destroyed|planned|defunct|cancelled|under construction|headquarters|embassy|consulate|agency|organi[sz]ation|government|ministry|council|court|county|municipality|capital|state|province|country|metropolitan|river|watershed|ancient city|colony|settlement in|city in|town in|village in|apartment|residential (building|skyscraper|tower)|office)\b/i;
 /** These words make up for a dull one: "former prison, now a museum". */
 const YET = /\b(museum|tourist attraction|landmark|market|temple|cathedral|palace|castle|park|monument|observation)\b/i;
 
@@ -47,7 +48,9 @@ interface Page { title: string; index: number; description?: string; coordinates
 /** From well known to less known: no two that stand together, and not five churches in a row. */
 export function choose(pages: Page[], city: string, most = 12): Sight[] {
   const out: Sight[] = [], count = new Map<Kind, number>();
-  for (const p of [...pages].sort((a, b) => a.index - b.index)) {
+  // An amusement park at the edge of town is often looked up, but it is not what a city is known for.
+  const rank = (p: Page) => p.index + (/\b(amusement|theme) park\b/i.test(p.description ?? '') ? 12 : 0);
+  for (const p of [...pages].sort((a, b) => rank(a) - rank(b))) {
     const c = p.coordinates?.[0], kind = kindOf(p.description ?? '');
     if (!c || !kind || p.title.toLowerCase() === city.toLowerCase() || /^(list|history|timeline|architecture|transport|\d{4}) /i.test(p.title)) continue;
     const name = p.title.replace(/ \([^)]*\)$/, '').replace(/, [^,]+$/, ''), n = count.get(kind) ?? 0;

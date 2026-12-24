@@ -6,7 +6,7 @@ import { regionFor } from '../src/shared/region';
 import { BIT, BITS_ACROSS } from '../src/shared/types';
 import { settle } from '../src/worker/buildings';
 import { grandOf } from '../src/worker/grand';
-import { area2, inside, planStreets, without } from '../src/worker/kerbs';
+import { area2, belongs, inside, planStreets, without } from '../src/worker/kerbs';
 import { sortBits } from '../src/worker/trim';
 import { findCrossings, lineOf } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
@@ -20,9 +20,11 @@ describe('places to see', () => {
     expect(kindOf('Former prison, now a museum')).toBe('Museum');
     expect(kindOf('Mosque and former church in Istanbul, Turkey')).toBe('Mosque');
     expect(kindOf('Neighborhood of Paris')).toBe('Neighborhood');
+    expect(kindOf('Ancient Roman amphitheater in Rome')).toBe('Landmark');
+    expect(kindOf('Roman temple, later church, in Rome')).toBe('Temple');
   });
   it('leaves out what is nothing to ride to', () => {
-    for (const dull of ['University in Boston', 'Railway station in London', '1945 battle in the city', 'Proposed tower in Dubai', 'American company', 'Male religious order of the Catholic Church', '']) expect(kindOf(dull)).toBeNull();
+    for (const dull of ['University in Boston', 'Railway station in London', '1945 battle in the city', 'Proposed tower in Dubai', 'American company', 'Male religious order of the Catholic Church', 'Male religious congregation of the Catholic Church', 'Lower house of the Italian Parliament', '']) expect(kindOf(dull)).toBeNull();
   });
   it('takes the best known first, none twice and not all of one kind', () => {
     const list = choose([
@@ -102,6 +104,15 @@ describe('kerbs', () => {
     const plan = planStreets(lines);
     expect(plan.kerbs.length).toBeGreaterThan(3);
     for (const k of plan.kerbs) { expect(Math.hypot((k.ax + k.bx) / 2 - 50, (k.az + k.bz) / 2 - 50)).toBeGreaterThan(3.5); }
+  });
+  it('leaves no scraps of pavement between two roadways', () => {
+    const way = (p: number[]): Way => ({ p, rank: 3, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false });
+    const lines = [lineOf(way([0, 50, 100, 50]), 1), lineOf(way([0, 58.3, 100, 58.3]), 1)];
+    for (const l of lines) l.walk = 3;
+    const plan = planStreets(lines);
+    expect(belongs(plan, 50, 54.15)).toBe(false);
+    expect(belongs(plan, 50, 50)).toBe(false);
+    expect(belongs(plan, 50, 44.5)).toBe(true);
   });
 });
 
