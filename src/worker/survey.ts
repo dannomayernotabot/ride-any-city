@@ -40,7 +40,7 @@ export class Sheet {
   }
 }
 
-const unpack = async (b: ArrayBuffer) => new Sheet(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+export const unpack = async (b: ArrayBuffer) => new Sheet(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
 export class Survey {
   private kept = new Map<string, Promise<Sheet | null>>();
   private there: Promise<Set<string>>;
