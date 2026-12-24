@@ -560,28 +560,28 @@ function firFor(mask: Mask, region: Region, x: number, z: number, size: number, 
   return [TREE.fir, size];
 }
 /** Palms at the beach stand in the sand, in small groups. */
-function beachPalms(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, paved: Paved) {
+function beachPalms(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, paved: Paved, fence: Spread) {
   if (region.palm < 0.2) return;
   for (let j = 0; j * 13 < g.size; j++) for (let i = 0; i * 13 < g.size; i++) {
     const x = (i + 0.5) * 13, z = (j + 0.5) * 13;
     if (hash(seed + 21, i, j) > 0.42 || mask.at(x, z) & (ROAD | HOUSE | WATER | WOOD) || !about(mask, x, z, 75, WATER) || about(mask, x, z, 13, WATER) || !(about(mask, x, z, 14, ROAD) || about(mask, x, z, 26, ROAD))) continue;
     for (let k = 0, n = 1 + Math.floor(hash(seed + 22, i, j) * 3); k < n; k++) {
       const r = (q: number) => hash(seed + 23 + q, i * 8 + k, j), px = x + (r(1) - 0.5) * 9, pz = z + (r(2) - 0.5) * 9, kind = palmOf(region, true, r(3));
-      if (px < 0 || pz < 0 || px >= g.size || pz >= g.size || mask.at(px, pz) & (ROAD | HOUSE | WATER) || about(mask, px, pz, 1.6, ROAD | HOUSE | WATER) || paved?.(px, pz)) continue;
+      if (px < 0 || pz < 0 || px >= g.size || pz >= g.size || mask.at(px, pz) & (ROAD | HOUSE | WATER) || about(mask, px, pz, 1.6, ROAD | HOUSE | WATER) || paved?.(px, pz) || !fence.free(px, pz, 0.55)) continue;
       out.push(px + x0, g.height(px, pz), pz + z0, palmSize(region, kind, r(4)), kind, r(5) * 6.28);
     }
   }
 }
 
 /** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
-function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo, paved: Paved, soil: Surf | null) {
+function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo, paved: Paved, soil: Surf | null, fence: Spread) {
   const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3, spread = new Spread();
   const road = (x: number, z: number) => [9, 20, 34].some((r) => about(mask, x, z, r, ROAD));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     let x = (i + 0.1 + hash(seed, i, j) * 0.8) * step, z = (j + 0.1 + hash(seed + 1, i, j) * 0.8) * step, pit = false;
     if (photo.wooded(x, z, 3) < 0.45) continue;
     // A crown reaches over the pavement, a drive or a roof, its trunk stands beside it.
-    const clear = (px: number, pz: number) => !(mask.at(px, pz) & (ROAD | HOUSE | WATER)) && ![[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => mask.at(px + a, pz + b) & (ROAD | HOUSE | WATER)), free = (px: number, pz: number) => clear(px, pz) && !paved?.(px, pz);
+    const clear = (px: number, pz: number) => !(mask.at(px, pz) & (ROAD | HOUSE | WATER)) && fence.free(px, pz, 0.55) && ![[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => mask.at(px + a, pz + b) & (ROAD | HOUSE | WATER)), free = (px: number, pz: number) => clear(px, pz) && !paved?.(px, pz);
     // Between houses and streets stand street trees. Those are planted along the curb, where the photo shows them too.
     let town = 0;
     for (const r of [5, 9, 14]) for (const [a, b] of ROUND) if (mask.at(x + a * r, z + b * r) & (ROAD | HOUSE)) town++;
@@ -609,9 +609,12 @@ function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: num
   }
 }
 /** Trees everywhere but in the rows along the streets. paved: where nothing grows without a pit; soil: takes the pits. */
-export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null, paved: Paved = null, soil: Surf | null = null) {
-  beachPalms(g, mask, region, out, x0, z0, seed, paved);
-  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil); return; }
+export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null, paved: Paved = null, soil: Surf | null = null, fences: number[] = []) {
+  // A panel is at most 2.4 m long. Five points keep the trunk half a metre away.
+  const fence = new Spread();
+  for (let i = 0; i < fences.length; i += 4) for (let t = 0; t <= 1; t += 0.25) fence.add(fences[i] * (1 - t) + fences[i + 2] * t, fences[i + 1] * (1 - t) + fences[i + 3] * t, 0);
+  beachPalms(g, mask, region, out, x0, z0, seed, paved, fence);
+  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil, fence); return; }
   const step = 7.5, most = 9000, n = Math.ceil(g.size / step);
   const chance = (m: number) => (!(m & (WOOD | LAWN | YARD)) || m & (ROAD | HOUSE | WATER) ? 0 : (m & WOOD ? 0.75 : m & YARD ? 0.13 * (1 - region.dry) : 0.085) * region.trees);
   // A tile full of forest has room for more trees than can be drawn. Then they stand thinner, but everywhere.
@@ -620,7 +623,7 @@ export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: 
   const keep = Math.min(1, most / Math.max(1, all)), wide = Math.min(1.7, keep ** -0.42); // fewer trees need wider crowns to close the wood
   for (let j = 0; j * step < g.size; j++) for (let i = 0; i * step < g.size; i++) {
     const x = (i + hash(seed, i, j)) * step, z = (j + hash(seed + 1, i, j)) * step, m = mask.at(x, z);
-    if (hash(seed + 2, i, j) >= chance(m) * keep) continue;
+    if (hash(seed + 2, i, j) >= chance(m) * keep || !fence.free(x, z, 0.55)) continue;
     if ((mask.at(x + 2, z) | mask.at(x - 2, z) | mask.at(x, z + 2) | mask.at(x, z - 2)) & (HOUSE | ROAD)) continue;
     const r = hash(seed + 3, i, j), q = hash(seed + 6, i, j), wood = (m & WOOD) !== 0;
     let size = ((wood ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65) * (wood ? wide : 1), kind = r < region.palm * (wood ? 0.1 : 0.45) ? palmOf(region, about(mask, x, z, 60, WATER), q) : r > 1 - (southern(region) ? 0.25 : region.conifer) ? TREE.fir : TREE.leaf;

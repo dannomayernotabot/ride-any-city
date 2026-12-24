@@ -222,7 +222,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, use, walk, paved));
     yards(houses, mask);
     const from = props.trees.length;
-    plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use);
+    plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use, fences);
     for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], trunkOf(props.trees[i + 4], props.trees[i + 3]), 9);
     undergrowth(props.trees, from, g, mask, region, x0, z0, seed, photo ? (x, z) => photo.wooded(x, z, 9) > 0.55 : inWood(mask), paved, plots);
   }
