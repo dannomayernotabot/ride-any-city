@@ -62,7 +62,7 @@ export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0
         grows &&= inside(x, z) && !(mask.at(x, z) & (ROAD | WATER)) && !((mask.at(x + nx * 0.8, z + nz * 0.8) | mask.at(x + nx * 0.8 + tx * 0.5, z + nz * 0.8 + tz * 0.5) | mask.at(x + nx * 0.8 - tx * 0.5, z + nz * 0.8 - tz * 0.5)) & (ROAD | HOUSE | WATER)) && !inRing(ring, x, z) && !paved?.(x + nx, z + nz);
         if (facing > 0.7 && !out_) { // a bed of bark and soil under them
           if (grows && bed < 0) bed = Math.max(0, s - 0.6);
-          if (!grows && bed >= 0) { const e = Math.min(len, s - 0.5); if (e > bed + 0.5) g.drape(beds, [ax + tx * bed, az + tz * bed, ax + tx * e, az + tz * e, ax + tx * (e - 0.2) + nx * 1.4, az + tz * (e - 0.2) + nz * 1.4, ax + tx * (bed + 0.2) + nx * 1.4, az + tz * (bed + 0.2) + nz * 1.4], 0x4d3c2d, MULCH, 0.022); bed = -1; }
+          if (!grows && bed >= 0) { const e = Math.min(len, s - 0.5); if (e > bed + 0.5) g.drape(beds, [ax + tx * bed, az + tz * bed, ax + tx * e, az + tz * e, ax + tx * (e - 0.2) + nx * 1.4, az + tz * (e - 0.2) + nz * 1.4, ax + tx * (bed + 0.2) + nx * 1.4, az + tz * (bed + 0.2) + nz * 1.4], 0x4d3c2d, MULCH, 0.024); bed = -1; }
         }
         if (s >= len - 0.3) break;
         if (!grows) continue;

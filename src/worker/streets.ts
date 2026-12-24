@@ -3,7 +3,7 @@ import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
-import { layPavements, type Near, planStreets, without } from './kerbs';
+import { layPavements, Near, planStreets } from './kerbs';
 import { lengths, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
@@ -274,47 +274,49 @@ const wide = (l: Line) => Math.min(255, Math.round(l.half * 8)) << 8;
 export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf; /** The colour of lawns. */ lawn: number }
 
 export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null): (x: number, z: number) => boolean {
-  // Streets that overlap lie a few millimetres apart: at exactly the same height they would flicker.
+  // Far away the cards of streets that overlap lie a few millimetres apart: at exactly the same height they would flicker. Close by they are cut.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
-  const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015), grass = into(s.walk, RISE.walk + 0.008);
+  const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015), grass: Put = (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f);
   let nth = 0;
   const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK;
   if (plan) {
     layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road, region.snow);
-    for (const p of plan.roads.list) {
-      // Asphalt goes on over a crossing, setts end there.
-      let parts = [p.poly];
-      if (p.of.stone) for (const [r] of plan.roads.at(p.poly)) if (!r.of.stone && !r.of.dirt) parts = parts.flatMap((q) => without(q, r.poly));
-      for (const q of parts) g.drape(s.road, q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? SETTS : p.of.slabs ? PANELS : STREET, RISE.road + p.own, p.f);
+    // Where streets cross, one goes on and the others end at it: asphalt before setts, setts before earth, then the larger one.
+    const goes = new Map(lines.map((l) => [l, (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10]));
+    for (const [n, p] of plan.roads.list.entries()) {
+      const mine = goes.get(p.of)!;
+      for (const q of plan.roads.left(p.poly, (o, id) => { const v = goes.get(o.of)!; return v > mine || (v === mine && id < n); })) g.drape(s.road, q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? SETTS : p.of.slabs ? PANELS : STREET, RISE.road, p.f);
+    }
+  }
+  // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
+  const all = () => true, once = (seen: Near, lay: Put): Put => (poly, rgb, kind, f) => { for (const q of seen.left(poly, all)) lay(q, rgb, kind, f); seen.add({ poly, f, own: 0, of: lines[0] }); };
+  const foot = once(new Near(), (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(new Near(), (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
+  if (near) for (const l of lines.filter((l) => l.rank === 0).sort((a, b) => +a.dirt - +b.dirt || b.half - a.half)) {
+    const rgb = l.dirt ? 0x9c8767 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
+    // Cleared paths still stand out when the surrounding paving is snowed in.
+    if (region.snow && !l.dirt && !l.steps) { ribbon(l, l.half, foot, 0x99938a, SLABS); continue; }
+    if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, foot, rgb, kind); continue; }
+    // Over ground that is paved already a path cannot be seen.
+    for (let s = 0, from = -1; ; s += 2) {
+      const q = s < l.len ? spot(l, s) : null, bare = !!q && !laid(q.x, q.z);
+      if (bare && from < 0) from = s;
+      if (!bare && from >= 0) { strip(l, from, Math.min(s, l.len), 0, l.half * 2, foot, rgb, kind); from = -1; }
+      if (!q) break;
     }
   }
   for (const l of lines) {
     own = (nth++ % 5) * 0.0025;
+    if (l.rank === 0) continue;
     if (l.rank === RAIL) {
       if (!near) continue;
       if (!l.tram) ribbon(l, 1.9, walk, 0x6d675f, PEBBLES);
       for (const o of [-0.72, 0.72]) if (l.tram) strip(l, 0, l.len, o, 0.17, mark, 0x55565a, TRACK); else strip(l, 0, l.len, o, 0.1, curb, 0x8c8c8e, PLAIN);
       continue;
     }
-    if (l.rank === 0) {
-      if (!near) continue;
-      const rgb = l.dirt ? 0x9c8767 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
-      // Cleared paths still stand out when the surrounding paving is snowed in.
-      if (region.snow && !l.dirt && !l.steps) { ribbon(l, l.half, walk, 0x99938a, SLABS); continue; }
-      if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, walk, rgb, kind); continue; }
-      // Over ground that is paved already a path cannot be seen.
-      for (let s = 0, from = -1; ; s += 2) {
-        const q = s < l.len ? spot(l, s) : null, bare = !!q && !laid(q.x, q.z);
-        if (bare && from < 0) from = s;
-        if (!bare && from >= 0) { strip(l, from, Math.min(s, l.len), 0, l.half * 2, walk, rgb, kind); from = -1; }
-        if (!q) break;
-      }
-      continue;
-    }
     if (!near && l.rank < 3) continue;
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
-    if (!near || l.rank < 2) ribbon(l, l.half, road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? SETTS : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
+    if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? SETTS : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
     if (taken && l.rank > 1) paint(l, mark, region, taken);
     if (taken && l.verge) lawns(l, grass, s.lawn, taken);
   }

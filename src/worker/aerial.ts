@@ -86,14 +86,14 @@ export class Photo {
     for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const o = ((j + v) * this.n + i + u) * 4; s += 0.3 * this.a[o] + 0.59 * this.a[o + 1] + 0.11 * this.a[o + 2]; }
     return s / 9;
   }
-  /** What covers the ground: see coverIn. streets: points along the middle of the streets, with how far their edge is seen in the photo. hidden: where a roof is in the way.
+  /** What covers the ground: see coverIn. streets: points along the middle of the streets, with how far their edge is seen in the photo; thin: paths, that say nothing about the colour of asphalt. hidden: where a roof is in the way.
    * town: from 0 among single houses to 1 between shops and offices. Among houses most of the ground is lawn, so there the photo must be surer that it is not. Between shops it is the other way round. */
-  cover(streets: { x: number; z: number; r: number }[], hidden: (x: number, z: number) => boolean, town: (x: number, z: number) => number): Uint8Array<ArrayBuffer> {
+  cover(streets: { x: number; z: number; r: number; thin?: boolean }[], hidden: (x: number, z: number) => boolean, town: (x: number, z: number) => number): Uint8Array<ArrayBuffer> {
     const { a, n, k } = this, seen: number[][] = [[], [], [], []], near = new Uint8Array(n * n);
-    for (const [q, { x, z, r }] of streets.entries()) {
+    for (const [q, { x, z, r, thin }] of streets.entries()) {
       const i = Math.floor(x * k), j = Math.floor(z * k), o = j * n + i, w = Math.ceil(r * k);
       for (let v = Math.max(0, j - w); v <= Math.min(n - 1, j + w); v++) for (let u = Math.max(0, i - w); u <= Math.min(n - 1, i + w); u++) if ((u - i) ** 2 + (v - j) ** 2 <= (r * k) ** 2) near[v * n + u] = 1;
-      if (q % 5 || i < 0 || j < 0 || i >= n || j >= n || this.crowns[o]) continue;
+      if (thin || q % 5 || i < 0 || j < 0 || i >= n || j >= n || this.crowns[o]) continue;
       const [red, green, blue] = [a[o * 4], a[o * 4 + 1], a[o * 4 + 2]];
       for (const [m, v] of [2 * green - red - blue, red - blue, red - green, 0.3 * red + 0.59 * green + 0.11 * blue].entries()) seen[m].push(v);
     }

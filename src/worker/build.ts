@@ -230,7 +230,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       if (what.shop || ['Stage', 'Library', 'Museum', 'Landmark'].includes(what.kind)) pois.push({ x, z, name, kind: what.kind || cls, shop: what.shop, wares: waresOf(cls, sub, name) });
   });
   // The open ground: what is paved, and what is lawn.
-  const middle = photo ? lines.flatMap((l) => (l.rank > 1 && l.rank !== RAIL && !l.dirt ? Array.from({ length: Math.floor(l.len / 1.6) }, (_, i) => ({ ...spot(l, i * 1.6), r: l.half + Math.max(2.5, l.walk + 0.8) })) : [])) : [];
+  const middle = photo ? lines.flatMap((l) => (l.rank > 1 && l.rank !== RAIL && !l.dirt ? Array.from({ length: Math.floor(l.len / 1.6) }, (_, i) => ({ ...spot(l, i * 1.6), r: l.half + Math.max(2.5, l.walk + 0.8) }))
+    // The photo shows a path a little beside where the map has it, and there would be two.
+    : l.rank === 0 ? Array.from({ length: Math.ceil(l.len / 1.6) }, (_, i) => ({ ...spot(l, i * 1.6), r: l.half + 2.8, thin: true })) : [])) : [];
   // Between which kind of houses is it? Counted on a coarse grid.
   const G = 28, side = Math.ceil(size / G), kinds = new Float32Array(side * side * 2);
   if (photo) for (let j = 0; j < side * 4; j++) for (let i = 0; i < side * 4; i++) { const m = mask.at(((i + 0.5) * G) / 4, ((j + 0.5) * G) / 4), o = ((j >> 2) * side + (i >> 2)) * 2; if (m & BLOCK) kinds[o]++; else if (m & HOUSE) kinds[o + 1]++; }
@@ -265,7 +267,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) {
     // Nothing grows on drives.
     for (const d of [...drives, ...aprons]) mask.fill([d], ROAD);
-    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, use, walk, paved));
+    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, walk, paved));
     yards(houses, mask);
     planted = plots.length;
     // For hand-built landmarks the aerial also shows the roof. Do not
@@ -294,7 +296,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   for (const [i, d] of drives.entries()) g.drape(walk, d, [0xa9a69d, 0x9d9a92, 0x5f6062][i % 7 ? 0 : 1], PLAIN, 0.03);
 
-  for (const a of aprons) g.drape(walk, a, 0xa39f96, PLAIN, RISE.walk + 0.026);
+  for (const a of aprons) g.drape(curb, a, 0xa39f96, PLAIN, RISE.walk + 0.026);
 
   const lying: number[] = [];
   if (near) {

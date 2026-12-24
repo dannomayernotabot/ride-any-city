@@ -51,14 +51,20 @@ export const minus = (l: [number, number][], [a, b]: [number, number]) => l.flat
 /** Finds shapes near a place. */
 export class Near {
   private cells = new Map<number, number[]>(); private seen: number[] = []; private turn = 0;
-  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[][] = [];
+  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[][] = []; /** The sides, a centimetre further in. */ private tight: number[][] = [];
   add(p: Piece) {
     p.poly = turned(p.poly);
     const id = this.list.push(p) - 1, all = box(p.poly), [a, b, c, d] = all;
-    this.all.push([p, sides(p.poly), id]); this.boxes.push(all);
+    this.all.push([p, sides(p.poly), id]); this.boxes.push(all); this.tight.push(this.all[id][1].map((v, i) => (i % 3 === 2 ? v - 0.01 : v)));
     for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) { const k = (i + 512) * 4096 + j + 512, l = this.cells.get(k); if (l) l.push(id); else this.cells.set(k, [id]); }
   }
   holds(x: number, z: number): boolean { return this.at([x, z]).some(([, s]) => { for (let i = 0; i < s.length; i += 3) if (s[i] * x + s[i + 1] * z + s[i + 2] < 0) return false; return true; }); }
+  /** What is left of a shape beside those that go before it. They reach a centimetre under each other, so that no hairline shows between them. */
+  left(p: number[], before: (o: Piece, id: number) => boolean): number[][] {
+    let parts = [p];
+    for (const [o, , id] of this.at(p)) if (before(o, id)) { parts = parts.flatMap((q) => without(q, o.poly, this.tight[id])); if (!parts.length) break; }
+    return parts;
+  }
   /** All shapes that may touch the box around q, each with its sides and its number. */
   at(q: number[]): [Piece, number[], number][] {
     const [a, b, c, d] = box(q), t = ++this.turn, out: [Piece, number[], number][] = [];
