@@ -218,8 +218,8 @@ export function roadways(lines: Line[], paths = false): Taken {
         if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         const o = lines[c[k + 4]];
         if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
-        // onlyGrass widened the verge to meet this street's own mapped sidewalk.
-        if (!o.rank && l.verge && Math.abs(q.dx * dx + q.dz * dz) > 0.9 && Math.abs(Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) - (l.half + l.walk - SLAB / 2)) < SLAB / 2) continue;
+        // A path along the street is mostly its own sidewalk. There only the middle has to stay free.
+        if (!o.rank && Math.abs(q.dx * dx + q.dz * dz) > 0.9 && Math.abs(ex * dz - ez * dx) > pad + 0.45) continue;
         // The same street going on under another number is no other street.
         if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
         return true;
