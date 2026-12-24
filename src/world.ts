@@ -632,8 +632,22 @@ export function geometry(m: Mesh, keep = false): THREE.BufferGeometry {
   g.setAttribute('tint', new THREE.BufferAttribute(m.col, 4, true));
   if (m.info) g.setAttribute('info', new THREE.BufferAttribute(m.info, 4));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
-  if (!m.runs) g.computeBoundingSphere();
+  if (!m.runs) g.boundingSphere = bounds(m.pos);
   // Once the graphics card has its copy, this one would only fill the memory.
   if (!keep) for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
   return g;
+}
+
+/** The same sphere as computeBoundingSphere, straight from the packed positions. */
+function bounds(p: Float32Array) {
+  if (!p.length) return new THREE.Sphere(new THREE.Vector3(), 0);
+  let x = Infinity, y = Infinity, z = Infinity, u = -Infinity, v = -Infinity, w = -Infinity;
+  for (let i = 0; i < p.length; i += 3) {
+    x = Math.min(x, p[i]); y = Math.min(y, p[i + 1]); z = Math.min(z, p[i + 2]);
+    u = Math.max(u, p[i]); v = Math.max(v, p[i + 1]); w = Math.max(w, p[i + 2]);
+  }
+  const c = new THREE.Vector3((x + u) / 2, (y + v) / 2, (z + w) / 2);
+  let r = 0;
+  for (let i = 0; i < p.length; i += 3) r = Math.max(r, (p[i] - c.x) ** 2 + (p[i + 1] - c.y) ** 2 + (p[i + 2] - c.z) ** 2);
+  return new THREE.Sphere(c, Math.sqrt(r));
 }
