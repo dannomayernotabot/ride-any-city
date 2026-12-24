@@ -14,6 +14,8 @@ import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
+import { banks } from './banks';
+import { type Flights, stairs } from './stairs';
 import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
@@ -263,11 +265,15 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
-  let plots: number[] = [], fences: number[] = [], planted = 0;
+  let plots: number[] = [], fences: number[] = [], planted = 0, flights: Flights = { ways: [], solid: [] };
+  const hung: number[] = [], strew: Strew = (x, z, turn, big, kind, own, sink = 0) => { if (x >= 0 && z >= 0 && x < size && z < size) hung.push(x + x0, g.height(x, z) - 0.02 - sink, z + z0, turn, 0, big, kind, own); };
   if (near) {
     // Nothing grows on drives.
     for (const d of [...drives, ...aprons]) mask.fill([d], ROAD);
-    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, walk, paved));
+    const held = banks(lines, houses, g, mask, region, seed, curb, green, bits, lawn, strew), steps: Line[] = [];
+    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, walk, paved, held.over, steps));
+    flights = stairs(lines, steps, g, under, curb, bits);
+    fences.push(...held.solid, ...flights.solid);
     yards(houses, mask);
     planted = plots.length;
     // For hand-built landmarks the aerial also shows the roof. Do not
@@ -300,12 +306,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   const lying: number[] = [];
   if (near) {
-    const strew: Strew = (x, z, turn, big, kind, own, sink = 0) => { if (x >= 0 && z >= 0 && x < size && z < size) plots.push(x + x0, g.height(x, z) - 0.02 - sink, z + z0, turn, 0, big, kind, own); };
     for (const p of shared) patches(p, g, mask, seed, (x, z) => inRing(p[0], x, z), use, trim, strew);
     for (const w of wild) bushes(w.rings, g, mask, seed, (x, z) => inRing(w.rings[0], x, z) && !w.rings.slice(1).some((o) => inRing(o, x, z)), w.every, strew);
     shoreline(ground, water, mask, region, seed, x0, z0, lying, (x, z) => sands.some((q) => inRing(q, x, z)), (x, z) => (mask.at(x, z) & (LAWN | ROAD | BLOCK | YARD)) !== 0 || (soil.at(x, z) & HARD) !== 0);
   }
 
+  for (const v of hung) plots.push(v);
   solid.push(...spans.solid);
   for (const v of banks) solid.push(v);
   const firm = solid.length;
@@ -337,6 +343,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     roads.push({ pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true });
   }
   for (const { pts, half } of spans.joints) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
+  for (const { pts, half } of flights.ways) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
   if (map) {
     for (const b of houses) if (b.min < 2.4) map.area(b.rings, '#d5cfc3');
     for (const pass of [0, 1]) for (const r of roads) map.street(r, x0, z0, pass);

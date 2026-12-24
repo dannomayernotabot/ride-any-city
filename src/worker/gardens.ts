@@ -4,6 +4,7 @@ import { PLOT, TREE } from '../shared/types';
 import { HOME, type House } from './buildings';
 import { type Ground, HOUSE, type Mask, MULCH, ROAD, SLABS, type Surf, WATER, WOOD, YARD } from './geom';
 import { inRing } from './rings';
+import { type Line, lineOf } from './streets';
 
 // No map knows what grows in the gardens. So this follows the customs of each country: which shrubs stand along the walls,
 // and whether a hedge, a fence or a wall divides one plot from the next.
@@ -26,9 +27,9 @@ const LONG = { [PLOT.hedge]: 1.5, [PLOT.fence]: 2.4, [PLOT.picket]: 2.4, [PLOT.w
 export interface Plots { /** See `yard` in TileData. */ out: number[]; /** What the rider can't pass. */ solid: number[] }
 
 /** Shrubs, beds, front paths, hedges and fences. Drives are on the mask as roads, and nothing stands on them or before a door. */
-export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0: number, z0: number, beds: Surf, paths: Surf, paved: ((x: number, z: number) => boolean) | null): Plots {
+export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0: number, z0: number, beds: Surf, paths: Surf, paved: ((x: number, z: number) => boolean) | null, /** How much higher than the ground a raised bed is. */ over: (x: number, z: number) => number, /** Takes the front paths that need steps. */ steps: Line[]): Plots {
   const out: number[] = [], solid: number[] = [], custom = customOf(region);
-  const put = (x: number, z: number, turn: number, pitch: number, size: number, kind: number, seed: number) => out.push(x + x0, g.height(x, z) - 0.04, z + z0, turn, pitch, size, kind, seed);
+  const put = (x: number, z: number, turn: number, pitch: number, size: number, kind: number, seed: number) => out.push(x + x0, g.height(x, z) + over(x, z) - 0.04, z + z0, turn, pitch, size, kind, seed);
   const inside = (x: number, z: number) => x > 0 && z > 0 && x < g.size && z < g.size;
   const taken = (x: number, z: number, r: number) => ((mask.at(x, z) | mask.at(x + r, z) | mask.at(x - r, z) | mask.at(x, z + r) | mask.at(x, z - r)) & (ROAD | HOUSE | WATER)) !== 0;
   for (const b of list) {
@@ -37,7 +38,7 @@ export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0
     /** One piece of a row from one point to the next. */
     const piece = (kind: number, ax: number, az: number, bx: number, bz: number, size: number, shift = 0, /** It begins at a wall of the house. */ joins = false) => {
       const l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, x = (ax + bx) / 2 - dz * shift, z = (az + bz) / 2 + dx * shift, h = LONG[kind] / 2, rise = g.height(x + dx * h, z + dz * h) - g.height(x - dx * h, z - dz * h);
-      if (!inside(x, z) || Math.abs(rise) > h || (joins ? [0, 0.8] : [-0.8, 0, 0.8]).some((t) => taken(x + dx * h * t, z + dz * h * t, 0.45)) || paved?.(x, z)) return;
+      if (!inside(x, z) || Math.abs(rise) > h || (joins ? [0, 0.8] : [-0.8, 0, 0.8]).some((t) => taken(x + dx * h * t, z + dz * h * t, 0.45)) || paved?.(x, z) || over(x, z) > 0.15) return;
       put(x, z, Math.atan2(dx, -dz), Math.atan2(rise, h * 2), size, kind, b.seed);
       solid.push(x - dx * h, z - dz * h, x + dx * h, z + dz * h);
     };
@@ -75,6 +76,7 @@ export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0
     // How far is it to the street?
     const at = (t: number, d: number): [number, number] => [f.x - f.nz * t + f.nx * d, f.z + f.nx * t + f.nz * d], open = (t: number, from: number, to: number) => { for (let d = from; d < to; d += 0.4) { const m = mask.at(...at(t, d)); if (m & (HOUSE | WATER)) return 0; if (m & ROAD) return d; } return 0; };
     const far = open(0, f.out + 0.6, 26);
+    if (far > f.out + 1.2 && g.height(...at(0, f.out)) - g.height(...at(0, far)) > 0.09 * (far - f.out)) steps.push(lineOf({ p: [...at(0, far), ...at(0, f.out)], rank: 0, half: 0.76, oneway: 0, bridge: false, dirt: false, tram: false, steps: true }, 1));
     if (far > f.out + 1.2) for (let d = f.out - 0.2; d < far + 0.3; d += 5) { const e = Math.min(far + 0.3, d + 5); g.drape(paths, [...at(-0.6, d), ...at(0.6, d), ...at(0.6, e), ...at(-0.6, e)], 0xaaa69c, SLABS, 0.034, { x: f.x + f.nz * 0.75, z: f.z - f.nx * 0.75, dx: f.nx, dz: f.nz }); }
     /** Half the way to the neighbour on one side, or 0. */
     const room = (side: number, from: number) => { for (let q = 1.2; q < 24; q += 0.4) { const m = mask.at(...at(from + side * q, back / 2)); if (m & (ROAD | WATER)) return 0; if (m & HOUSE) return q / 2; } return 0; };
