@@ -4,7 +4,7 @@ import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import { inSteamboat, type Region } from '../shared/region';
-import { sizeOf, standing } from '../shared/street';
+import { sizeOf } from '../shared/street';
 import { BOOK, BUSY, forFeet, LATE, RISE, WET, type Hang, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { emblemsOf, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
@@ -22,7 +22,7 @@ import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
-import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, type Line, roadways, WHITE } from './streets';
+import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, type Line, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import { gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -262,7 +262,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     mask.fill([[a.x, a.z, b.x, b.z, f.x, f.z, d.x, d.z]], ROAD);
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
-  const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
+  const { onRoad, plan: streetsPlan } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined;
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues);
@@ -271,7 +271,6 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
-  for (const c of props.corners) standing(c, region.street.plate, (x, z, h) => props.posts.push(x, z, 0.06, h));
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
@@ -298,10 +297,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (bridges.length) clearBelow(spans.over, { ...props, forms }, x0, z0);
   for (let i = 0; i < spans.posts.length; i += 4) props.posts.push(spans.posts[i] + x0, spans.posts[i + 1] + z0, spans.posts[i + 2], spans.posts[i + 3]);
 
+  const posts = new Near();
+  for (let i = 0; i < props.posts.length; i += 4) posts.add(props.posts[i] - x0, props.posts[i + 1] - z0, props.posts[i + 2]);
+  if (streetsPlan && taken) namePosts(props, streetsPlan, g, mask, region, x0, z0, taken, posts, under);
+
   // Car parks.
   if (paved) {
-    const posts = new Near();
-    for (let i = 0; i < props.posts.length; i += 4) posts.add(props.posts[i] - x0, props.posts[i + 1] - z0, props.posts[i + 2]);
     const open = (x: number, z: number) => paved(x, z) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8);
     const { bays, marks } = baysOf(lines, open, taken!, seed);
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }

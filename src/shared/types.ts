@@ -10,7 +10,7 @@ export interface Road {
 }
 export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; name: string; kind: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
-export interface Corner { x: number; y: number; z: number; px: number; pz: number; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
+export interface Corner { x: number; y: number; z: number; px: number; pz: number; noPost?: boolean; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
 /** A sign that stands out from a wall or hangs high on it, or a screen. n: which way it looks. */
 export interface Hang { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; deep: number; name: string; seed: number; /** Painted, with no lamp inside. */ dull?: boolean; screen?: boolean }
 /** A sign from the book of fronts. Its lower edge starts on the wall or the edge of the roof. */

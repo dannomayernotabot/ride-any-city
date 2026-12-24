@@ -95,6 +95,7 @@ export const sizeOf = (name: string) => { const n = letters(name); return n > 13
 
 /** The names that found no wall share a tall post or stand on pairs of legs. */
 export function standing(c: Corner, plate: Plate, post: (x: number, z: number, h: number) => void, board?: (text: string, x: number, y: number, z: number, nx: number, nz: number, size: { w: number; h: number }) => void) {
+  if (c.noPost) return;
   const low = plate.on === 'legs' || (plate.on === 'wall' && plate.back === '#f3f2ec');
   const rest = ([[c.a, c.ax, c.az], [c.b, c.bx, c.bz]] as [string, number, number][]).filter(([n]) => !c.plates.some((p) => p.name === n));
   rest.forEach(([text, vx, vz], i) => {

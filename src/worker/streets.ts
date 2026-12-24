@@ -1,9 +1,11 @@
 import type { Photo } from './aerial';
 import { hash, clamp } from '../shared/geo';
+import { standing } from '../shared/street';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
-import { layPavements, Near, planStreets } from './kerbs';
+import { belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
+import type { Near as Posts } from './outside';
 import { lengths, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
@@ -273,7 +275,7 @@ const wide = (l: Line) => Math.min(255, Math.round(l.half * 8)) << 8;
 
 export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf; /** The colour of lawns. */ lawn: number }
 
-export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null): (x: number, z: number) => boolean {
+export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null) {
   // Far away the cards of streets that overlap lie a few millimetres apart: at exactly the same height they would flicker. Close by they are cut.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
@@ -322,7 +324,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (taken && l.rank > 1) paint(l, mark, region, taken);
     if (taken && l.verge) lawns(l, grass, s.lawn, taken);
   }
-  return inside(plan?.roads);
+  return { onRoad: inside(plan?.roads), plan };
 }
 /** Out here, so that whoever keeps it for later does not keep all that was built as well. */
 const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);
@@ -545,14 +547,44 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (!inside(a)) continue;
       const an = names.at(a.x, a.z, a.dx, a.dz), bn = names.at(a.x, a.z, b.dx, b.dz);
       if (!an || !bn || an === bn) continue;
-      const e = c.half + 1.1, w = l.half + 1.1, sgn = a.dx * -b.dz + a.dz * b.dx > 0 ? 1 : -1;
-      const px = a.x + a.dx * e - a.dz * w * sgn, pz = a.z + a.dz * e + a.dx * w * sgn;
-      // On the map a street often comes in pieces that meet at the crossing. One post is enough.
-      if (out.corners.some((k) => Math.hypot(k.px - px - x0, k.pz - pz - z0) < 8)) continue;
-      out.corners.push({ x: a.x + x0, y: g.height(px, pz) + (l.walk || o.walk ? RISE.walk : 0), z: a.z + z0, px: px + x0, pz: pz + z0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
+      // Pieces of the same street often meet here. Keep the crossing even if there is no room for a post.
+      const x = a.x + x0, z = a.z + z0;
+      if (out.corners.some((k) => Math.hypot(k.x - x, k.z - z) < 3 && ((k.a === an && k.b === bn) || (k.a === bn && k.b === an)))) continue;
+      out.corners.push({ x, z, px: x, pz: z, y: 0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
     }
   });
   return out;
+}
+
+/** Try the sidewalks of each street after the lamps and trees are in place. */
+export function namePosts(out: Props, plan: Plan, g: Ground, mask: Mask, region: Region, x0: number, z0: number, taken: Taken, posts: Posts, under: (x: number, z: number) => boolean) {
+  const free = (x: number, z: number) => {
+    // A road in the next tile can reach seven metres past its centre line.
+    if (Math.min(x, z, g.size - x, g.size - z) < 7.6 || mask.at(x, z) & (HOUSE | DRIVE | WATER) || under(x, z) || posts.hit(x, z, 1.35)) return false;
+    return !about(mask, x, z, 1.3, HOUSE | DRIVE | WATER) && belongs(plan, x, z) && !ROUND.some(([a, b]) => plan.roads.holds(x + a * 0.5, z + b * 0.5));
+  };
+  next: for (const c of out.corners) {
+    const feet: number[][] = [], x = c.x - x0, z = c.z - z0;
+    standing(c, region.street.plate, (px, pz, h) => feet.push([px - c.x, pz - c.z, h]));
+    if (!feet.length) continue;
+    // At a bend or a change of width, follow the actual kerb past the crossing.
+    const arms = new Set(plan.roads.at([x, z]).map(([p]) => p.of));
+    for (const l of arms) if (l.walk >= 0.9) for (const [i, k] of l.cross.entries()) {
+      const a = spot(l, k.s);
+      if (Math.hypot(a.x - x, a.z - z) > 2 || Math.max(Math.abs(a.dx * c.ax + a.dz * c.az), Math.abs(a.dx * c.bx + a.dz * c.bz)) < 0.94) continue;
+      for (const extra of [2.8, 5.2, 6.8]) for (const dir of [1, -1]) for (const side of [-1, 1]) {
+        const s = k.s + dir * (k.half + extra), off = side * (l.half + 0.6);
+        if (s < 0 || s > l.len || (extra < 5 && striped(l, i, dir, taken)) || taken(l, s, off, 0.5)) continue;
+        if (l.verge && !taken(l, s - dir * 1.4, off, 0.3, 1, true)) continue;
+        const q = spot(l, s, off);
+        if (!feet.every(([dx, dz]) => free(q.x + dx, q.z + dz))) continue;
+        c.px = q.x + x0; c.pz = q.z + z0; c.y = g.height(q.x, q.z) + RISE.walk;
+        for (const [dx, dz, h] of feet) { out.posts.push(c.px + dx, c.pz + dz, 0.06, h); posts.add(q.x + dx, q.z + dz, 0.06); }
+        continue next;
+      }
+    }
+    c.noPost = true;
+  }
 }
 
 type Paved = ((x: number, z: number) => boolean) | null;
