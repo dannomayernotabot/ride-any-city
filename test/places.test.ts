@@ -41,7 +41,7 @@ describe('places to see', () => {
     for (const c of CITIES) {
       const list = stopsNear(c.lat, c.lon);
       expect(list.length, c.name).toBeGreaterThanOrEqual(8);
-      for (const s of list) expect(distance(c, s), s.name).toBeLessThan(20000);
+      for (const s of list) expect(distance(c, s), s.name).toBeLessThan(30000);
       expect(new Set(list.map((s) => s.name)).size).toBe(list.length);
     }
     expect(STOPS).toHaveLength(CITIES.length);

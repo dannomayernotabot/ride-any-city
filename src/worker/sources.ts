@@ -2,14 +2,16 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { clamp, smooth } from '../shared/geo';
 import { decodePng, decodeWebp } from './png';
+import { middle, pull } from './pull';
 
+export const PLANET = 'https://tiles.openfreemap.org/planet';
 const HEIGHTS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', LASER = 'https://tiles.mapterhorn.com';
 
-async function get(url: string): Promise<ArrayBuffer | null> {
+async function get(url: string, at?: [number, number]): Promise<ArrayBuffer | null> {
   for (let go = 0; ; go++) {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-      if (r.ok) return await r.arrayBuffer();
+      const r = await pull({ url, ms: 12000, at });
+      if (r.body) return r.body;
       if (r.status === 404 || r.status === 204 || r.status === 403) return null;
       throw new Error(`${r.status} for ${url}`);
     } catch (e) {
@@ -23,13 +25,16 @@ const wrap = (x: number, n: number) => ((x % n) + n) % n;
 /** Streets, buildings, water and names: OpenStreetMap as vector tiles. */
 export class MapTiles {
   private kept = new Map<string, Promise<VectorTile | null>>();
-  constructor(private url: string) {}
+  private url: Promise<string> | null = null;
+  /** Every edition of the map has an address of its own. */
+  where(): Promise<string> {
+    return (this.url ??= get(PLANET).then((b) => { if (!b) throw new Error('no map'); return (JSON.parse(new TextDecoder().decode(b)) as { tiles: string[] }).tiles[0]; }).catch((e) => { this.url = null; throw e; }));
+  }
 
   get(z: number, x: number, y: number): Promise<VectorTile | null> {
     const key = `${z}/${x}/${y}`, have = this.kept.get(key);
     if (have) return have;
-    const url = this.url.replace('{z}', `${z}`).replace('{x}', `${wrap(x, 2 ** z)}`).replace('{y}', `${y}`);
-    const tile = get(url).then((b) => (b && b.byteLength ? new VectorTile(new PbfReader(new Uint8Array(b))) : null));
+    const tile = this.where().then((url) => get(url.replace('{z}', `${z}`).replace('{x}', `${wrap(x, 2 ** z)}`).replace('{y}', `${y}`), middle(z, wrap(x, 2 ** z), y))).then((b) => (b && b.byteLength ? new VectorTile(new PbfReader(new Uint8Array(b))) : null));
     tile.catch(() => this.kept.delete(key));
     this.kept.set(key, tile);
     if (this.kept.size > 60) this.kept.delete(this.kept.keys().next().value!);
@@ -48,31 +53,36 @@ export class Elevation {
   private rough = new Set<string>(); private clean = new Map<string, Float32Array>();
   /** Metres from one point to the next. */ readonly step: number;
   private reach: number; private broad: number; private pad: number;
+  /** Nothing lies lower than this. */ floor = 0; private bottom: Promise<unknown> | null = null;
 
   /** laser: look first for heights that were measured from the air by laser. Those show the ground between and below the houses. */
-  constructor(readonly z: number, private floor: number, scale = 4e7, private cc = 'us', private laser = false) {
+  constructor(readonly z: number, floor: number | Promise<number>, scale = 4e7, private cc = 'us', private laser = false) {
+    // How deep the ground may lie can still be on its way. Fetching goes on in the meantime.
+    if (typeof floor === 'number') this.floor = floor; else this.bottom = floor.then((f) => { this.floor = f; });
     this.step = scale / 2 ** z / 256;
     this.reach = Math.max(1, Math.round(150 / this.step));
     this.broad = Math.max(1, Math.round(110 / this.step));
     this.pad = this.reach + this.broad * 3 + 6;
   }
 
-  /** Loads what a box needs, in Mercator units (0..1). */
-  async need(x0: number, y0: number, x1: number, y1: number) {
+  /** Loads what a box needs, in Mercator units (0..1). pad: so many points around it as well. */
+  async need(x0: number, y0: number, x1: number, y1: number, pad = 22) {
     const n = 2 ** this.z, all = async (pad: number) => {
       const keys: string[] = [], jobs: Promise<void>[] = [];
       for (let y = Math.floor(y0 * n - pad); y <= Math.floor(y1 * n + pad); y++) for (let x = Math.floor(x0 * n - pad); x <= Math.floor(x1 * n + pad); x++) { keys.push(`${x}/${y}`); jobs.push(this.load(x, y)); }
       await Promise.all(jobs);
       return keys;
     };
-    const have = await all(22 / 256);
+    const have = await all(pad / 256);
     if (have.some((k) => this.rough.has(k))) await all((this.pad + 86) / 256);
+    await this.bottom;
   }
 
   /** From laser measurements, which are finer than needed here. Null where there are none. */
   private async fine(x: number, y: number): Promise<Float32Array | null> {
-    const b = await get(`${LASER}/${this.z}/${x}/${y}.webp`);
+    const b = await get(`${LASER}/${this.z}/${x}/${y}.webp`, middle(this.z, x, y));
     if (!b) return null;
+    await this.bottom;
     const { w, h, ch, px } = await decodeWebp(b), out = new Float32Array(65536), k = w / 256;
     if (h !== w || k < 1 || k % 1) throw new Error('a height tile of another size');
     for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
@@ -93,12 +103,14 @@ export class Elevation {
       let out: Float32Array | null = null;
       if (this.laser && y >= 0 && y < n) out = await this.fine(wrap(x, n), y).catch((e) => { this.laser = false; console.info('Going on without laser heights.', e instanceof Error ? e.message : e); return null; });
       if (!out) {
-        const b = y < 0 || y >= n ? null : await get(`${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`);
+        const b = y < 0 || y >= n ? null : await get(`${HEIGHTS}/${this.z}/${wrap(x, n)}/${y}.png`, middle(this.z, wrap(x, n), y));
         if (!b) { this.kept.set(key, null); return; }
+        await this.bottom;
         const { w, h, ch, px } = await decodePng(b);
         out = new Float32Array(w * h);
         for (let i = 0; i < out.length; i++) out[i] = Math.max(this.floor, px[i * ch] * 256 + px[i * ch + 1] + px[i * ch + 2] / 256 - 32768);
-        if (!BARE.has(this.cc)) this.rough.add(key);
+        // From far away no roof can be told from the ground.
+        if (!BARE.has(this.cc) && this.z > 11) this.rough.add(key);
       }
       this.kept.set(key, out);
       // A long ride must not fill the memory. What a tile needs right now was asked for last, so it stays.

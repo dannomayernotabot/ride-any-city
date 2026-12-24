@@ -1,9 +1,10 @@
 import type { Local } from './shared/locals';
 import * as THREE from 'three';
-import { originAt, tileAt, type Origin } from './shared/geo';
+import { originAt, tileAt, tileCorner, toLatLon, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { RISE, WET, type Answer, type Ask, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
+import { RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
+import { type Crew, focusOn, takeCrew } from './crew';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
@@ -24,55 +25,13 @@ export class Cells {
   get(x: number, z: number): number[] { return this.at.get(Math.floor(x / this.size) * 65536 + Math.floor(z / this.size)) ?? NONE; }
 }
 const NONE: number[] = [];
+/** So many metres below their place the houses begin to grow. */
+const DEEP = 90;
+/** The squares around the one with the rider in it. */
+const RING: [number, number][] = Array.from({ length: 25 }, (_, q) => [(q % 5) - 2, Math.floor(q / 5) - 2]);
 
 export interface Loaded { data: TileData; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names }
 
-interface Job { by?: Worker; ask: Record<string, unknown>; far: () => number; ok: (v: unknown) => void; no: (e: Error) => void }
-
-/** A few workers that build the city. The nearest tile always goes first. */
-class Crew {
-  private workers: { w: Worker; busy: number }[] = [];
-  private queue: Job[] = [];
-  private waiting = new Map<number, Job>();
-  private id = 0;
-  constructor(n: number) {
-    for (let i = 0; i < n; i++) {
-      const w = new Worker(new URL('./worker/index.ts', import.meta.url), { type: 'module' }), me = { w, busy: 0 };
-      w.onmessage = ({ data }: MessageEvent<Answer>) => {
-        me.busy--;
-        const j = this.waiting.get(data.id);
-        this.waiting.delete(data.id);
-        if (data.error) j?.no(new Error(data.error)); else j?.ok(data.ok);
-        this.next();
-      };
-      // The worker itself could not be loaded or has died: whoever waits for it must hear about that.
-      w.onerror = (e) => { me.busy = 0; for (const [id, j] of this.waiting) if (j.by === w) { this.waiting.delete(id); j.no(new Error(e.message || 'A worker stopped.')); } };
-      this.workers.push(me);
-    }
-  }
-  all(ask: Record<string, unknown>) {
-    return Promise.all(this.workers.map((m) => new Promise((ok, no) => this.send(m, { ask, far: () => 0, ok, no }))));
-  }
-  do<T>(ask: Record<string, unknown>, far: () => number): Promise<T> {
-    return new Promise<T>((ok, no) => { this.queue.push({ ask, far, ok: ok as (v: unknown) => void, no }); this.next(); });
-  }
-  private send(m: { w: Worker; busy: number }, j: Job) {
-    const id = ++this.id;
-    j.by = m.w;
-    this.waiting.set(id, j);
-    m.busy++;
-    m.w.postMessage({ ...j.ask, id } as Ask);
-  }
-  private next() {
-    while (this.queue.length) {
-      const m = this.workers.reduce((a, b) => (b.busy < a.busy ? b : a));
-      if (m.busy >= 2) return;
-      this.queue.sort((a, b) => b.far() - a.far());
-      this.send(m, this.queue.pop()!);
-    }
-  }
-  stop() { for (const m of this.workers) m.w.terminate(); this.queue = []; this.waiting.clear(); }
-}
 
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
 
@@ -85,42 +44,56 @@ export class World {
   failed = 0;
   private asked = new Map<string, number>();
   private crew: Crew;
-  private mats: Record<string, THREE.Material> = {};
+  private mats = (paints ??= mixPaints());
   private center: [number, number] = [0, 0];
   private dead = false;
   /** Towers that stand too far away for the streets around them to be loaded. */
   readonly skyline = new THREE.Group();
   private towers = new Map<string, THREE.Group | null>();
   private still = new Cells(24);
+  /** Squares that were built a second time because something was missing. */
+  private mended = new Set<string>();
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
-  constructor(lat: number, lon: number, cc: string, private url: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = []) {
+  constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = []) {
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
-    this.crew = new Crew(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)));
-    for (const [k, s] of Object.entries(STEP)) this.mats[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
-    this.mats.wall = front();
-    this.mats.water = water();
-    this.mats.woods = treetops();
-    this.mats.farWall = front();
-    this.mats.farRoof = surface(0, THREE.DoubleSide);
+    this.crew = takeCrew();
+    // One corner of nothing for every material, so that the graphics card can get ready for them before there is a street.
+    for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.visible = false; this.group.add(o); }
   }
-  async start(): Promise<void> {
+  start() {
     const { lat, lon } = this.origin;
-    await this.crew.all({ do: 'setup', setup: { lat, lon, cc: this.region.cc, url: this.url, clear: this.clear, known: this.known } });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known });
+  }
+  /** The shops, parks and so on around a point, long before the houses there are built. */
+  async places(x: number, z: number): Promise<Local[]> {
+    const [tx, ty] = tileAt(this.origin, x, z);
+    return (this.early = await this.crew.do<Local[]>({ do: 'locals', tx, ty, reach: 2 }, () => -1));
+  }
+  private early: Local[] | null = null;
+  /** Whether the streets around a point can be ridden on. */
+  stands(x: number, z: number, reach: number): boolean {
+    for (const i of [-reach, reach]) for (const j of [-reach, reach]) if (this.tile(x + i, z + j)?.data.lod !== 0) return false;
+    return true;
   }
   horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 0.5); }
 
   /** Loads what is near and lets go of what is far. */
   update(x: number, z: number) {
-    const [cx, cy] = (this.center = tileAt(this.origin, x, z));
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+    const before = this.center, [cx, cy] = (this.center = tileAt(this.origin, x, z)), [ox, oz] = tileCorner(this.origin, cx, cy), one = tileSize(this.origin);
+    if (before[0] !== cx || before[1] !== cy) { const [lat, lon] = toLatLon(this.origin, x, z); focusOn(lat, lon); }
+    // Nearest to the rider first. The workers take what they are given, so the order must be right from the start.
+    const u = (x - ox) / one - 0.5, v = (z - oz) / one - 0.5, order = RING.map(([i, j]) => [i, j, Math.max(Math.abs(i), Math.abs(j)) * 10 + Math.hypot(i - u, j - v)]).sort((a, b) => a[2] - b[2]);
+    for (const [i, j] of order) {
       const lod = Math.max(Math.abs(i), Math.abs(j)) < 2 ? 0 : 1, tx = cx + i, ty = cy + j, key = `${tx}/${ty}`;
       const have = this.tiles.get(key)?.data.lod ?? 9, asked = this.asked.get(key) ?? 9;
-      if (have <= lod || asked <= lod) continue;
+      const worn = this.tiles.get(key)?.data.poor && have <= lod && !this.mended.has(key) && this.stands(x, z, 300);
+      if (!worn && (have <= lod || asked <= lod)) continue;
+      if (worn) this.mended.add(key);
       this.asked.set(key, lod);
-      const far = () => { const d = Math.max(Math.abs(tx - this.center[0]), Math.abs(ty - this.center[1])); return d + lod * 2; };
+      const far = () => { const d = Math.max(Math.abs(tx - this.center[0]), Math.abs(ty - this.center[1])); return d + lod * 2 + (worn ? 5 : 0); };
       this.crew.do<TileData>({ do: 'tile', tx, ty, lod }, far).then((d) => { if (!this.dead) this.put(d); }).catch((e) => {
         console.warn('tile', key, e);
         this.failed++;
@@ -147,12 +120,27 @@ export class World {
       this.version++;
     }).catch((e) => { console.warn('skyline', key, e); setTimeout(() => this.towers.delete(key), 30000); });
   }
+  /** While the camera flies in, new houses grow out of the ground instead of being there at once. */
+  rising = false;
+  private growing: { m: THREE.Object3D; t: number }[] = [];
+  /** Not on the graphics card yet. A whole square at once would make the picture stand still for a moment. */
+  private hidden: THREE.Mesh[] = [];
+  grow(dt: number) {
+    for (let room = this.rising ? 5e6 : Infinity; this.hidden.length && room > 0;) {
+      const m = this.hidden.shift()!;
+      for (const a of [...Object.values(m.geometry.attributes), m.geometry.index!]) room -= (a as THREE.BufferAttribute).array.byteLength;
+      m.visible = true;
+      if (m.position.y < 0) this.growing.push({ m, t: 0 });
+    }
+    for (const g of this.growing) { g.t = Math.min(1, g.t + dt / 1.1); g.m.position.y = -DEEP * (1 - g.t) ** 3; g.m.updateMatrix(); }
+    if (this.growing.length) this.growing = this.growing.filter((g) => g.t < 1);
+  }
   /** Far towers make way for the real street once it is there. */
   thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.has(key); }
   private put(d: TileData) {
     const old = this.tiles.get(d.key);
-    if (old) { if (old.data.lod <= d.lod) return; this.drop(old); }
-    const group = new THREE.Group();
+    if (old) { if (old.data.lod <= d.lod && !(old.data.poor && !d.poor && old.data.lod === d.lod)) { d.map?.close(); return; } this.drop(old); }
+    const group = new THREE.Group(), tall = new Set<THREE.Object3D>();
     group.position.set(d.x, 0, d.z);
     for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
       if (!m) continue;
@@ -162,6 +150,7 @@ export class World {
       mesh.receiveShadow = true;
       mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
       mesh.matrixAutoUpdate = false;
+      if (name === 'wall' || name === 'roof') tall.add(mesh);
       group.add(mesh);
     }
     d.meshes = {};
@@ -175,6 +164,10 @@ export class World {
     for (const road of d.roads) if (road.bridge) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);
       deckSegs.push({ road, i });
+    }
+    if (this.rising && !old) for (const m of group.children) {
+      m.visible = false; this.hidden.push(m as THREE.Mesh);
+      if (tall.has(m)) { m.position.y = -DEEP; m.updateMatrix(); }
     }
     this.group.add(group);
     this.tiles.set(d.key, { data: d, group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets) });
@@ -192,7 +185,6 @@ export class World {
     this.tiles.clear();
     for (const g of this.towers.values()) g?.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     this.skyline.removeFromParent();
-    for (const m of Object.values(this.mats)) m.dispose();
     this.group.removeFromParent();
   }
 
@@ -201,7 +193,7 @@ export class World {
   *around(x: number, z: number, pad: number): Generator<Loaded> {
     for (const t of this.tiles.values()) { const d = t.data; if (d.lod === 0 && x > d.x - pad && z > d.z - pad && x < d.x + d.size + pad && z < d.z + d.size + pad) yield t; }
   }
-  *locals(): Generator<Local> { for (const t of this.tiles.values()) yield* t.data.locals; }
+  *locals(): Generator<Local> { if (this.early) yield* this.early; else for (const t of this.tiles.values()) yield* t.data.locals; }
   land(x: number, z: number): number {
     const t = this.tile(x, z);
     if (!t) return 0;
@@ -338,6 +330,14 @@ export class World {
 export const sunk = (far: number) => -6 - (far * far) / (2 * 7.4e6);
 
 const NOTHING = new Float32Array();
+/** The materials are the same in every city, and it takes a while until the graphics card knows them. So they are made once. */
+let paints: Record<string, THREE.Material> | null = null;
+function mixPaints(): Record<string, THREE.Material> {
+  const out: Record<string, THREE.Material> = {};
+  for (const [k, s] of Object.entries(STEP)) out[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
+  return { ...out, wall: front(), water: water(), woods: treetops(), farWall: front(), farRoof: surface(0, THREE.DoubleSide) };
+}
+const CORNER = geometry({ pos: new Float32Array(9), nor: new Int8Array(12), uv: new Float32Array(6), col: new Uint8Array(12), info: new Float32Array(12), idx: new Uint32Array(3) } as unknown as Mesh);
 function geometry(m: Mesh): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));

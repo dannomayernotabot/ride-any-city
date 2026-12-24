@@ -15,11 +15,11 @@ export function despike(h: Float32Array, n: number) {
 }
 
 /** What lies beyond the streets you can reach: about 40 km of land with its water, and the mountains out to about 150 km. */
-export async function buildHorizon(site: Site, floor: number): Promise<HorizonData> {
-  const { origin } = site, mid = new Elevation(10, floor, origin.scale, site.region.cc), far = new Elevation(8, floor);
+export async function buildHorizon(site: Site): Promise<HorizonData> {
+  const { origin, low: floor } = site, mid = new Elevation(10, floor, origin.scale, site.region.cc), far = new Elevation(8, floor);
   const grid = async (e: Elevation, n: number, peak: boolean) => {
     const s = 2 ** e.z, tx = Math.floor(mercX(origin.lon) * s) - 1, ty = Math.floor(mercY(origin.lat) * s) - 1, h = new Float32Array((n + 1) ** 2);
-    await e.need((tx + 0.05) / s, (ty + 0.05) / s, (tx + 2.95) / s, (ty + 2.95) / s);
+    await e.need((tx + 0.05) / s, (ty + 0.05) / s, (tx + 2.95) / s, (ty + 2.95) / s, 0);
     const step = 768 / n;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const x = Math.min(767, i * step), y = Math.min(767, j * step);

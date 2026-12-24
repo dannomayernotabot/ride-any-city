@@ -19,9 +19,10 @@ export async function woodsOf(land: Overture, tx: number, ty: number, size: numb
     const f = l.feature(i), kind = f.properties.subtype;
     if (f.type !== 3 || (kind !== 'forest' && kind !== 'mangrove')) continue;
     for (const rings of polygons(f.loadGeometry(), k)) {
-      const here = rings.map((r) => trim(r.map((v, q) => v - (q % 2 ? dz : dx)), size)).filter((r) => r.length > 5);
+      // The edge must be met exactly. A clearing that sticks out of its wood by a rounding error would be lost.
+      const own = (r: number[]) => trim(r.map((v, q) => v - (q % 2 ? dz : dx)), size).map((v) => (Math.abs(v) < 1e-6 ? 0 : Math.abs(v - size) < 1e-6 ? size : v)), wood = own(rings[0]);
       // What lies wholly outside is gone; so is a wood of which only a hole reaches in here.
-      if (here.length && trim(rings[0].map((v, q) => v - (q % 2 ? dz : dx)), size).length > 5) out.push(here);
+      if (wood.length > 5) out.push([wood, ...rings.slice(1).map(own).filter((r) => r.length > 5)]);
     }
   }
   return out;

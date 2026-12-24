@@ -1,3 +1,4 @@
+import './first';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
@@ -15,14 +16,13 @@ import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
 import { Signs } from './scene/signs';
 import { loadMaterials } from './scene/textures';
+import { settle } from './shared/ask';
 import { LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { bestLocals, heartOf, livelier } from './shared/locals';
 import { symbol, Ui } from './ui';
 import { World } from './world';
 import type { Known } from './shared/types';
-
-const TILES = 'https://tiles.openfreemap.org/planet';
 
 let renderer: THREE.WebGLRenderer;
 try {
@@ -118,21 +118,11 @@ function setLight(n: number) {
   city?.props.night(LIGHTS[n].night > 0.8);
 }
 
-let tileUrl = '';
-async function whereTiles(): Promise<string> {
-  for (let n = 0; ; n++) {
-    try {
-      const r = await fetch(TILES, { signal: AbortSignal.timeout(12000) });
-      if (!r.ok) throw new Error(`${r.status} for ${TILES}`);
-      return ((await r.json()) as { tiles: string[] }).tiles[0];
-    } catch (e) {
-      if (n === 2) throw e;
-      await new Promise((ok) => setTimeout(ok, 700 * (n + 1)));
-    }
-  }
-}
+/** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
+const passed = (name: string) => performance.mark(`city: ${name}`);
 async function load(place: Place) {
   const turn = ++turnOfCity, old = city;
+  passed('asked for');
   mode = 'loading'; city = null;
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
   labels.clear(); pins = [];
@@ -140,13 +130,12 @@ async function load(place: Place) {
   sound.update(0, 0, true, 0, false);
   if (old) { old.props.close(); old.trim.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
-    const dressed = loadMaterials();
-    tileUrl ||= await whereTiles();
-    if (turn !== turnOfCity) return;
+    void loadMaterials().then(() => passed('materials'));
     const marks = await landmarksNear(place.lat, place.lon), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
+    passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
-    const world = new World(place.lat, place.lon, place.cc, tileUrl, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks));
+    const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks));
     const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.life.group, now.signs.group, now.marks.group);
@@ -154,35 +143,44 @@ async function load(place: Place) {
     shared.old.value = world.region.old ? 1 : 0;
     shared.fall.value = world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
-    await world.start();
-    if (turn !== turnOfCity) return;
-    world.update(0, 0);
-    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; }).catch((e) => console.warn('horizon', e));
-    ui.status('Raising the houses…', 0.15);
+    world.start();
+    post.prepare(far, farCamera, near, camera);
+    passed('drawing');
+    setTimeout(() => { rider.equip(); post.prepare(far, farCamera, near, camera); }, 40);
+    const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { console.warn('places', e); return []; });
+    // In a town the ride begins in its middle, wherever the map has put its name.
+    let to = { x: 0, z: 0 };
+    if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
+    world.update(to.x, to.z);
+    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => console.warn('horizon', e));
+    ui.status('Raising the houses…', 0.2);
+    // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     const began = performance.now();
+    let stood = 0;
     while (turn === turnOfCity) {
-      world.update(0, 0); // asks again for whatever failed
-      const ready = !!world.tile(0, 0), around = [...world.tiles.values()].filter((t) => t.data.lod === 0).length, waited = performance.now() - began;
-      if (ready && ((around >= (place.town ? 9 : 5) && now.horizon) || waited > 14000)) break;
-      if (!ready && (world.failed > 2 || waited > 45000)) throw new Error('The map service is not answering.');
-      ui.status(ready ? 'Filling in the neighborhood…' : '', 0.15 + 0.7 * Math.min(1, (around + (now.horizon ? 1 : 0)) / 6));
-      await new Promise((ok) => setTimeout(ok, 100));
+      world.update(to.x, to.z); // asks again for whatever failed
+      const here = !!world.tile(to.x, to.z), waited = performance.now() - began, all = world.stands(to.x, to.z, place.see ? 340 : 110);
+      if (all && !stood) { stood = waited; passed('streets'); }
+      if ((all && (now.horizon || waited > stood + 450)) || (here && waited > 9000)) break;
+      if (!here && (world.failed > 2 || waited > 45000)) throw new Error('The map service is not answering.');
+      ui.status(here ? 'Filling in the neighborhood…' : '', 0.2 + 0.75 * Math.min(1, waited / 3500));
+      await new Promise((ok) => setTimeout(ok, 40));
     }
     if (turn !== turnOfCity) return;
-    ui.status('Laying the bricks…', 0.92);
-    await Promise.race([dressed, new Promise((ok) => setTimeout(ok, 9000))]);
-    if (turn !== turnOfCity) return;
-    // The middle of town can lie in a part that is only drawn from afar so far.
-    const middle = place.town && place.look === undefined ? heartOf([...world.locals()], 0, 0) : null, since = performance.now();
-    while (middle && turn === turnOfCity && world.tile(middle.x, middle.z)?.data.lod !== 0 && performance.now() - since < 12000) { world.update(middle.x, middle.z); ui.status('Looking for the middle of town…', 0.9); await new Promise((ok) => setTimeout(ok, 100)); }
-    if (turn !== turnOfCity) return;
-    const s = heart(world, !!place.town && place.look === undefined) ?? stand(world, 0, 0, place.look, place.see, bound?.kind, place.exact);
+    const s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, bound?.kind, place.exact);
     showPlaces(place);
+    settle();
+    if (!town) void lookUp().then(async (all) => {
+      const h = heartOf(all, 0, 0) ?? to, since = performance.now();
+      while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
+      if (turn === turnOfCity) { heart(world, false); showPlaces(place); }
+    });
     if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     rider.put(s.x, s.z, s.yaw, world, s.look, up());
     rider.ridden = 0;
-    fly = 0; mode = 'flying';
+    fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
+    passed('ready');
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) land();
   } catch (e) {
     if (turn !== turnOfCity) return;
@@ -190,7 +188,7 @@ async function load(place: Place) {
     ui.status('The map could not be loaded. Check your connection.', 0, true);
   }
 }
-function land() { mode = 'riding'; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); }
+function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
 function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
   if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
@@ -320,6 +318,7 @@ function step(dt: number, real: number) {
     }
     sound.update(dt, rider.v, !!i.go, shared.wet.value, mode === 'flying');
     c.world.update(rider.x, rider.z);
+    c.world.grow(dt);
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
     const high = mode === 'flying' && fly < 0.7;
     c.props.update(v3.set(rider.x, rider.y, rider.z), high);

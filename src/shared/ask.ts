@@ -8,3 +8,8 @@ export async function ask(url: string, how?: RequestInit): Promise<Response> {
     await new Promise((ok) => setTimeout(ok, 300 * 2 ** go));
   }
 }
+
+let calm = () => {};
+/** Comes true when the first ride has begun. Whatever a start can do without waits for this, so that it does not take anything away from what is needed. */
+export const settled = new Promise<void>((ok) => { calm = ok; });
+export const settle = () => calm();

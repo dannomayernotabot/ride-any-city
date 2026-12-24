@@ -181,14 +181,16 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const x = (i - M) * cell, z = (j - M) * cell, t = clamp(((x - ax) * dx + (z - az) * dz) / l, 0, 1), d = Math.hypot(ax + dx * t - x, az + dz * t - z);
         if (d >= out) continue;
-        const v = 1 - smooth(flat, out, d), o = j * w + i, g = v * v * v / (6 + d);
+        // At the very edge nothing is left of a street but a rounding error, and dividing two of those by each other gives no number.
+        const v = 1 - smooth(flat, out, d); if (v < 1e-6) continue;
+        const o = j * w + i, g = v * v * v / (6 + d);
         sum[o] += g * read(ax + dx * t, az + dz * t); all[o] += g; most[o] = Math.max(most[o], v);
       }
     }
   }
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
     const o = (j + M) * w + i + M, c = j * (n + 1) + i;
-    let v = most[o] ? mix(fine[o], sum[o] / all[o], most[o]) : fine[o];
+    let v = all[o] > 0 ? mix(fine[o], sum[o] / all[o], most[o]) : fine[o];
     const l = tall[o];
     if (l === l) {
       const d = toWater!.at(i, j);

@@ -95,6 +95,13 @@ export class Post {
     this.glow.forEach((g, i) => g.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
   }
 
+  /** Lets the graphics card get ready for what is in the scenes while the map is still on its way. Otherwise it would do that when the first street should appear. */
+  prepare(far: THREE.Scene, farCamera: THREE.Camera, near: THREE.Scene, camera: THREE.Camera) {
+    this.renderer.setRenderTarget(this.full);
+    this.renderer.compile(far, farCamera);
+    this.renderer.compile(near, camera);
+    this.renderer.setRenderTarget(null);
+  }
   draw(far: THREE.Scene, farCamera: THREE.Camera, near: THREE.Scene, camera: THREE.PerspectiveCamera, night: number) {
     const r = this.renderer, info = r.info.render;
     r.setRenderTarget(this.full);

@@ -1,4 +1,5 @@
 import type { Region } from '../shared/region';
+import { middle, pull } from './pull';
 
 // What the aerial photo of a square shows: where trees stand and what colour the roofs have. So far there is an open one for the United States.
 // The pictures come from the USGS National Map. Everything here is optional: without a photo the trees are scattered by chance.
@@ -128,15 +129,18 @@ export class Photo {
 export class Aerial {
   /** Whether there are photos of this country. */ on: boolean; private failed = 0;
   constructor(region: Region) { this.on = region.cc === 'us' || region.cc === 'pr'; }
+  private part(x: number, y: number) { return pull({ url: `${URL}/${y}/${x}`, ms: 7000, at: middle(16, x, y) }); }
+  /** Has the pictures of a square fetched before they are needed. */
+  async warm(tx: number, ty: number) { await Promise.all(Array.from({ length: Q * Q }, (_, i) => this.part(tx * Q + (i % Q), ty * Q + Math.floor(i / Q)))); }
   /** The photo of one square of the map at zoom 14, or null where there is none. It never holds up a ride for long. */
   async get(tx: number, ty: number, size: number): Promise<Photo | null> {
     if (!this.on || this.failed > 2 || typeof OffscreenCanvas === 'undefined') return null;
     try {
-      const c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true })!, late = AbortSignal.timeout(7000);
+      const c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true })!;
       await Promise.all(Array.from({ length: Q * Q }, async (_, i) => {
-        const x = i % Q, y = Math.floor(i / Q), r = await fetch(`${URL}/${ty * Q + y}/${tx * Q + x}`, { signal: late });
-        if (!r.ok) throw new Error(`${r.status} for an aerial photo`);
-        const b = await createImageBitmap(await r.blob());
+        const x = i % Q, y = Math.floor(i / Q), r = await this.part(tx * Q + x, ty * Q + y);
+        if (!r.body) throw new Error(`${r.status} for an aerial photo`);
+        const b = await createImageBitmap(new Blob([r.body]));
         g.drawImage(b, x * 256, y * 256, 256, 256);
         b.close();
       }));

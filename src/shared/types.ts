@@ -41,6 +41,7 @@ export interface TileData {
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
   map?: ImageBitmap;
+  /** Something that would have made it better came too late. */ poor?: boolean;
 }
 export const BIT = 9, BITS_ACROSS = 10;
 /** Side of the coarse "is this water" grid of a tile. */
@@ -52,10 +53,12 @@ export interface HorizonData {
 }
 /** x, z, what the map would call it, and how far its yard reaches. */
 export type Known = [number, number, string, string, number];
-export interface Setup { lat: number; lon: number; cc: string; url: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[] }
+export interface Setup { lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; /** The door to the worker that fetches for all. */ net?: MessagePort }
 
 export type Ask =
   | { id: number; do: 'setup'; setup: Setup }
   | { id: number; do: 'tile'; tx: number; ty: number; lod: number }
+  | { id: number; do: 'warm'; tx: number; ty: number; /** Also the squares farther around. */ wide: boolean }
+  | { id: number; do: 'locals'; tx: number; ty: number; /** So many squares in each direction. */ reach: number }
   | { id: number; do: 'horizon' };
 export type Answer = { id: number; ok?: unknown; error?: string };

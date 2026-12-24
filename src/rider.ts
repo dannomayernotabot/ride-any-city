@@ -35,9 +35,12 @@ export class Rider {
     this.screen.width = 256; this.screen.height = 128;
     this.map = new THREE.CanvasTexture(this.screen);
     this.map.colorSpace = THREE.SRGBColorSpace;
-    this.build();
+
   }
 
+  private equipped = false;
+  /** Builds the handlebars, the gloves and the screen. That takes a moment and nobody sees them before the camera has landed, so it is done when there is time. */
+  equip() { if (!this.equipped) { this.equipped = true; this.build(); } }
   private build() {
     const solid = cockpit();
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.073, 0.0425), new THREE.MeshBasicMaterial({ map: this.map, toneMapped: false }));

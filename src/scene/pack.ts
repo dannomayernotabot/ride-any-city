@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ask } from '../shared/ask';
+import { ask, settled } from '../shared/ask';
 
 // Reads what tools/people.mjs and tools/cars.mjs write: a short description, then all arrays in one piece.
 
@@ -21,5 +21,5 @@ export async function sheet(url: string, size?: [number, number]): Promise<THREE
 }
 /** Phones have little memory for pictures. */
 export const small = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
-/** Keeps what was fetched for every city, and asks again after a failure. */
-export function once<T>(make: () => Promise<T>): () => Promise<T> { let coming: Promise<T> | null = null; return () => (coming ??= make().catch((e) => { coming = null; throw e; })); }
+/** Keeps what was fetched for every city, and asks again after a failure. The first ride does not wait for it. */
+export function once<T>(make: () => Promise<T>): () => Promise<T> { let coming: Promise<T> | null = null; return () => (coming ??= settled.then(make).catch((e) => { coming = null; throw e; })); }

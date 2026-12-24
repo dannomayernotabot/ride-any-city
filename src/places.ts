@@ -10,6 +10,7 @@ export const CITIES: Place[] = [
   HOME,
   { name: 'New York', lat: 40.74185, lon: -73.98935, cc: 'us', look: 209 },
   { name: 'San Francisco', lat: 37.79205, lon: -122.41035, cc: 'us', look: 81 },
+  { name: 'Los Angeles', lat: 34.05568, lon: -118.24876, cc: 'us', look: 214 },
   { name: 'Chicago', lat: 41.88690, lon: -87.62445, cc: 'us', look: 2 },
   { name: 'Washington', lat: 38.8929, lon: -77.0200, cc: 'us', look: 112 },
   { name: 'Detroit', lat: 42.3309, lon: -83.0459, cc: 'us', look: 330 },
@@ -26,6 +27,20 @@ export const CITIES: Place[] = [
 export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
+  {
+    lat: 34.05568, lon: -118.24876, list: [
+      { name: 'Walt Disney Concert Hall', kind: 'Stage', lat: 34.05583, lon: -118.24888, look: 238, exact: true, up: 14 },
+      { name: 'Los Angeles City Hall', kind: 'Landmark', lat: 34.05532, lon: -118.24536, look: 127, exact: true, up: 12 },
+      { name: 'Union Station', kind: 'Landmark', lat: 34.05614, lon: -118.23708, look: 97, exact: true, up: 12 },
+      { name: 'Grand Central Market', kind: 'Market', lat: 34.05055, lon: -118.2484, look: 304, exact: true, up: 13 },
+      { name: 'Griffith Observatory', kind: 'Museum', lat: 34.11881, lon: -118.30022, look: 192, exact: true, up: 9 },
+      { name: 'Hollywood Sign', kind: 'Landmark', lat: 34.13065, lon: -118.32037, look: 344, exact: true, up: 21 },
+      { name: 'Capitol Records Building', kind: 'Tower', lat: 34.10265, lon: -118.32671, look: 29, exact: true, up: 24 },
+      { name: 'Hollywood Walk of Fame', kind: 'Street', lat: 34.10155, lon: -118.34003, look: 277, exact: true, up: 6 },
+      { name: 'Venice Beach Boardwalk', kind: 'Beach', lat: 33.98687, lon: -118.47364, look: 325, exact: true },
+      { name: 'Pacific Wheel, Santa Monica Pier', kind: 'Landmark', lat: 34.00818, lon: -118.49834, look: 84, exact: true, up: 16 },
+    ],
+  },
   {
     lat: 41.885, lon: -87.625, list: [
       { name: 'Cloud Gate', kind: 'Landmark', lat: 41.88268, lon: -87.62302, look: 268, exact: true, up: 4 },
@@ -206,7 +221,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
     ],
   },
 ];
-export const stopsNear = (lat: number, lon: number): Stop[] => STOPS.find((s) => Math.hypot(s.lat - lat, s.lon - lon) < 0.15)?.list ?? [];
+export const stopsNear = (lat: number, lon: number): Stop[] => (STOPS.find((s) => Math.hypot(s.lat - lat, s.lon - lon) < 0.15) ?? /* a pier or a beach far from the center */ STOPS.find((s) => s.list.some((t) => Math.hypot(t.lat - lat, t.lon - lon) < 0.012)))?.list ?? [];
 /** The same for a place that somebody asked for. A town next to a big city has its own name and its own places. */
 export const stopsOf = (p: Place): Stop[] => { const list = stopsNear(p.lat, p.lon); return !p.town || CITIES.some((c) => c.name === p.name) || list.some((s) => distance(s, p) < 1500) ? list : []; };
 

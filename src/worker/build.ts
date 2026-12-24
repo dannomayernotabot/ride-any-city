@@ -13,12 +13,13 @@ import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
 import { fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
+import { within } from './pull';
 import type { Overture } from './overture';
 import { canopy, woodsOf } from './woods';
 import { cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
 import { bridgesOf, clipLine, EXT, finer, hangs, RAIL, waysOf, type Way } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** Nothing lies lower than this. */ floor: number }
+export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
 
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
@@ -28,9 +29,12 @@ const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_sta
 export async function buildTile(site: Site, tx: number, ty: number, lod: number): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
-  const facts = lod < 2 ? site.facts.get(14, tx, ty) : null, above = lod === 0 ? site.aerial.get(tx, ty, size) : null;
+  // What makes a square better but is not needed for it may take only so long. Then the square is built without it and once more later.
+  let poor = false;
+  const soon = <T>(p: Promise<T | null>) => { let there = false; return within(p.then((v) => { there = true; return v; }, () => null), 4500).then((v) => { if (!there) poor = true; return v; }); };
+  const facts = lod < 2 ? soon(site.facts.get(14, tx, ty)) : null, above = lod === 0 ? soon(site.aerial.get(tx, ty, size)) : null;
   // Where there are photos, every single tree near the rider comes from them.
-  const seen = lod === 1 || (near && !site.aerial.on) ? woodsOf(site.land, tx, ty, size) : null;
+  const seen = lod === 1 || (near && !site.aerial.on) ? soon(woodsOf(site.land, tx, ty, size)) : near ? above!.then((p) => (p ? null : soon(woodsOf(site.land, tx, ty, size)))) : null;
   const beside = lod < 2 ? [0, 1, 2, 3, 5, 6, 7, 8].map((q) => site.tiles.get(14, tx + (q % 3) - 1, ty + Math.floor(q / 3) - 1).catch(() => null)) : [];
   const [tile, ...around] = await Promise.all([site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES).then(() => null)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
@@ -49,7 +53,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   each(layers, 'water', (q, geo, s) => {
     if (isWater(q)) for (const rings of polygons(geo, size / s)) { water.push(lakeOf(q, rings, 1)); mask.fill(rings, WATER | (q.class === 'ocean' ? 128 : 0)); }
   });
-  const ground = terrainOf([...around.slice(0, 4), tile, ...around.slice(4, 8)], tx, ty, size, n, site.elev, site.floor), g = ground.g, h = g.h;
+  const ground = terrainOf([...around.slice(0, 4), tile, ...around.slice(4, 8)], tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
   cutShore(ground, mask);
 
   // What covers the ground.
@@ -73,7 +77,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       else { spread(green, rings, tint(GREEN[c], 0xa79d78, region.dry * 0.6), c === 'playground' ? SAND : GRASS, 0.026); if (c === 'pitch' || c === 'track' || c === 'stadium') fields.push(rings); else mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
     }
   });
-  if (seen) for (const rings of await seen) { if (near) spread((blanket ??= new Surf()), rings, 0x3d4b26, PLAIN, 0.014); mask.fill(rings, WOOD); }
+  for (const rings of (await seen) ?? []) { if (near) spread((blanket ??= new Surf()), rings, 0x3d4b26, PLAIN, 0.014); mask.fill(rings, WOOD); }
   each(layers, 'landcover', (q, geo, s) => {
     const c = String(q.class);
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, DIRT, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];
@@ -139,14 +143,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
     for (const r of geo) for (const p of r) areas.push({ name: String(q.name), x: (p.x * size) / s + x0, z: (p.y * size) / s + z0 });
   });
-  each(layers, 'poi', (q, geo, s) => {
-    const cls = String(q.class), sub = String(q.subclass), what = q.name ? localOf(cls, sub) : null;
-    if (!what) return;
-    for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) {
-      const x = (p.x * size) / s, z = (p.y * size) / s, name = String(q.name);
+  eachLocal(layers, size, (x, z, name, what, cls, sub) => {
       locals.push({ name, x: x + x0, z: z + z0, ...what });
       if (what.shop || ['Stage', 'Library', 'Museum', 'Landmark'].includes(what.kind)) pois.push({ x, z, name, kind: what.kind || cls, shop: what.shop, wares: waresOf(cls, sub, name) });
-    }
   });
   // The open ground: what is paved, and what is lawn.
   const middle = photo ? lines.flatMap((l) => (l.rank > 1 && l.rank !== RAIL && !l.dirt ? Array.from({ length: Math.floor(l.len / 1.6) }, (_, i) => ({ ...spot(l, i * 1.6), r: l.half + Math.max(2.5, l.walk + 0.8) })) : [])) : [];
@@ -215,11 +214,37 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, shops, streets, areas, locals, map: map?.done(),
+    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, shops, streets, areas, locals, map: map?.done(), poor,
   };
 }
 
 type Geo = { x: number; y: number }[][];
+/** The places with a name that people know their town by. */
+function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z: number, name: string, what: NonNullable<ReturnType<typeof localOf>>, cls: string, sub: string) => void) {
+  each(layers, 'poi', (q, geo, s) => {
+    const cls = String(q.class), sub = String(q.subclass), what = q.name ? localOf(cls, sub) : null;
+    if (what) for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) fn((p.x * size) / s, (p.y * size) / s, String(q.name), what, cls, sub);
+  });
+}
+/** Fetches what a square will be built from. Whatever fails here is asked for again when it is needed. */
+export function fetchFor(site: Site, tx: number, ty: number, wide: boolean) {
+  const r = wide ? 2 : 1, still = (p: Promise<unknown>) => void p.catch(() => undefined);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) still(site.tiles.get(14, tx + i, ty + j));
+  if (wide) return; // where the ride begins in this town is not known yet
+  still(site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES));
+  still(site.facts.get(14, tx, ty));
+  if (site.aerial.on) still(site.aerial.warm(tx, ty)); else still(woodsOf(site.land, tx, ty, tileSize(site.origin)));
+}
+/** The same for all squares around one, without building anything: to find the middle of a town before its houses stand. */
+export async function localsAround(site: Site, tx: number, ty: number, reach: number): Promise<Local[]> {
+  const size = tileSize(site.origin), out: Local[] = [], jobs: Promise<void>[] = [];
+  for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) jobs.push(site.tiles.get(14, tx + i, ty + j).then((t) => {
+    const [x0, z0] = tileCorner(site.origin, tx + i, ty + j);
+    if (t) eachLocal(t.layers, size, (x, z, name, what) => out.push({ name, x: x + x0, z: z + z0, ...what }));
+  }, () => undefined));
+  await Promise.all(jobs);
+  return out;
+}
 function each(layers: VectorTile['layers'], name: string, fn: (q: Record<string, unknown>, geo: Geo, extent: number, type: number) => void) {
   const l = layers[name];
   if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(f.properties, f.loadGeometry(), l.extent, f.type); }
