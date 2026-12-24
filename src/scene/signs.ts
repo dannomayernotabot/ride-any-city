@@ -8,12 +8,12 @@ import { small } from './pack';
 
 // Every name is written into one layer of a single large picture, 512 by 64 dots. So all signs of a street are one draw:
 // boards over the shops, light boxes on the walls, the names of the streets and the screens of the entertainment districts.
+// The picture only says where there is ink. The colours belong to the boards.
 
-const W = 512, H = 64, BYTES = W * H * 4, MOST = 2200;
-/** What a board is: a painted one, one with a lamp inside, a screen, a plate with a pointed end. */
-const PAINTED = 0, LIT = 1, SCREEN = 2, POINTED = 3;
-type Look = { plate: Plate } | { colours: [string, string]; face: string } | 'bare';
-interface Board { x: number; y: number; z: number; /** The way its front looks. */ nx: number; nz: number; w: number; h: number; deep: number; kind: number; text: string; look: Look; seed: number; /** How far away it is, less for what matters more. */ d: number; /** The shape of its writing: how wide and how high. */ shape: [number, number]; tone: THREE.Color; ink: THREE.Color; key: string }
+const W = 512, H = 64, BYTES = W * H, MOST = 2200;
+/** What a board is: a painted one, one with a lamp inside, a screen, a plate with a pointed end, one with a green border. */
+const PAINTED = 0, LIT = 1, SCREEN = 2, POINTED = 3, FRAMED = 4;
+interface Board { x: number; y: number; z: number; /** The way its front looks. */ nx: number; nz: number; w: number; h: number; deep: number; kind: number; text: string; /** Which letters: a number for shops, or the plate that it is. */ face: number | Plate; seed: number; /** How far away it is, less for what matters more. */ d: number; /** The shape of its writing: how wide and how high. */ shape: [number, number]; tone: THREE.Color; ink: THREE.Color; key: string }
 
 const tint = new Map<string, THREE.Color>(), tone = (s: string) => { let c = tint.get(s); if (!c) tint.set(s, (c = new THREE.Color(s))); return c; };
 const BOARDS: [string, string][] = [['#1f2a2c', '#f4ead2'], ['#f4eee0', '#22302b'], ['#7d2a22', '#fbf1dc'], ['#214a6b', '#ffffff'], ['#f2b21b', '#1c1a14'], ['#2c5b49', '#f6f1df'], ['#ffffff', '#b3261e'], ['#3a2b45', '#f3e6f6']];
@@ -29,7 +29,7 @@ class Names {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     this.g = c.getContext('2d', { willReadFrequently: true })!;
     this.map = new THREE.DataArrayTexture(new Uint8Array(BYTES * this.most), W, H, this.most);
-    Object.assign(this.map, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
+    Object.assign(this.map, { format: THREE.RedFormat, type: THREE.UnsignedByteType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
   }
   /** The layer that holds this text, or -1. */
   find(key: string) { const i = this.at.get(key); if (i === undefined) return -1; this.used[i] = this.turn; return i; }
@@ -40,33 +40,28 @@ class Names {
     if (i >= this.most) { i = 0; for (let k = 1; k < this.most; k++) if (this.used[k] < this.used[i]) i = k; if (this.used[i] === this.turn) return false; this.at.delete(this.keys[i]); }
     this.keys[i] = b.key; this.at.set(b.key, i); this.used[i] = this.turn;
     this.draw(b);
-    (this.map.image.data as Uint8Array).set(this.g.getImageData(0, 0, W, H).data, i * BYTES);
+    const from = this.g.getImageData(0, 0, W, H).data, to = this.map.image.data as Uint8Array;
+    for (let k = 0, o = i * BYTES; k < BYTES; k++) to[o + k] = from[k * 4];
     this.map.addLayerUpdate(i); this.fresh++;
     return true;
   }
   /** Sends what was written to the graphics card. */
   send() { if (!this.fresh) return false; this.fresh = 0; this.map.needsUpdate = true; return true; }
-  private draw({ text, shape: [w, h], look, seed }: Board) {
-    const g = this.g, wide = across(w, h) * W, plate = look !== 'bare' && 'plate' in look ? look.plate : null, [back, ink] = look === 'bare' ? ['#000000', '#ffffff'] : 'plate' in look ? [look.plate.back, look.plate.ink] : look.colours;
+  private draw({ text, shape: [w, h], face: of, seed, kind }: Board) {
+    const g = this.g, wide = across(w, h) * W, plate = typeof of === 'number' ? null : of, edge = plate?.point ? 26 : plate ? 16 : 13;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = back; g.fillRect(0, 0, W, H);
-    let edge = 13;
-    if (plate) {
-      g.strokeStyle = plate.rim; edge = 16;
-      if (plate.on === 'wall' && plate.rim !== plate.ink && !plate.cut) { g.fillStyle = plate.rim; g.fillRect(0, 0, wide, H); g.fillStyle = back; g.fillRect(5, 5, wide - 10, H - 10); g.strokeStyle = ink; g.lineWidth = 1.6; g.strokeRect(6, 6, wide - 12, H - 12); }
-      else { g.lineWidth = plate.on === 'blade' ? 3 : 2.4; g.strokeRect(4, 4, wide - 8, H - 8); }
-      if (plate.point) edge = 26;
-    }
-    const face = !plate ? (look === 'bare' ? '"Overpass Variable", sans-serif' : (look as { face: string }).face) : plate.cut ? '"Times New Roman", Georgia, serif' : plate.ink === '#16181a' ? '"Helvetica Neue", Arial, sans-serif' : '"Overpass Variable", Overpass, sans-serif';
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.fillStyle = g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (plate && !plate.cut) { const e = plate.framed ? 6 : 4; g.lineWidth = plate.framed ? 1.6 : plate.on === 'blade' ? 3 : 2.4; g.strokeRect(e, e, wide - e * 2, H - e * 2); }
+    const face = !plate ? FACE[of as number] : plate.cut ? '"Times New Roman", Georgia, serif' : plate.ink === '#16181a' ? '"Helvetica Neue", Arial, sans-serif' : '"Overpass Variable", Overpass, sans-serif';
     const font = (size: number) => { g.font = `${plate ? 700 : 600} ${size}px ${face}`; }, name = plate?.cut ? text.toUpperCase() : text;
-    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
     if (h > w * 1.5) { this.upright(name, wide, font); return; }
     // Two lines on a short board.
     const lines = w < h * 3.4 && letters(name) > 9 ? halves(name) : [name], room = (H - (plate ? 14 : 8)) / lines.length;
     let size = Math.min(plate ? 40 : 44, room * (lines.length > 1 ? 0.92 : 0.84));
     do { font(size); size -= 1.5; } while (size > 9 && lines.some((l) => g.measureText(l).width > wide - edge * 2));
     lines.forEach((l, i) => g.fillText(l, wide / 2, H / 2 + (i - (lines.length - 1) / 2) * room + 3, wide - edge * 1.4));
-    if (seed > 0.72 && !plate && look !== 'bare') { g.strokeStyle = ink; g.lineWidth = 2; g.strokeRect(4, 4, wide - 8, H - 8); }
+    if (seed > 0.72 && !plate && kind !== SCREEN) { g.lineWidth = 2; g.strokeRect(4, 4, wide - 8, H - 8); }
   }
   /** From top to bottom, which is from left to right in the picture. Chinese characters stand upright, words lie on their side. */
   private upright(text: string, wide: number, font: (size: number) => void) {
@@ -81,8 +76,9 @@ class Names {
       x += long[i] + gap;
     });
   }
-  close() { this.map.dispose(); }
 }
+/** Kept from city to city. */
+let written: Names | undefined;
 /** How much of a layer a board of this shape fills. */
 const across = (w: number, h: number) => Math.min(1, ((h > w * 1.5 ? h / w : w / h) * H) / W);
 /** A name in two lines of about the same length. */
@@ -121,22 +117,22 @@ const FACES = /* glsl */ `
   if (kind > 1.5 && kind < 2.5) { // the name on a screen, as wide as fits
     float shape = vHow.y * ${W / H}., s = min(vSize.x * .84 / shape, vSize.y * .4); vec2 b = m / vec2(s * shape, s); on = step(max(abs(b.x), abs(b.y)), .5); uv = vec2((clamp(b.x, -.5, .5) + .5) * vHow.y, .5 - clamp(b.y, -.5, .5));
   }
-  vec4 text = texture(uNames, vec3(uv, max(layer, 0.))); vec3 c = vTone;
+  float text = texture(uNames, vec3(uv, max(layer, 0.))).r; vec3 c = vTone;
   if (kind > 1.5 && kind < 2.5) {
     vec2 e = vSize * .5 - abs(m); float rim = min(e.x, e.y); c = vec3(.012); sRough = .35;
     if (face > .5 && rim > .1) {
       float says = layer > -.5 && h21(vec2(floor(uTime / (6. + 5. * seed) + seed * 41.), seed * 13.)) < .5 ? 1. : 0.; vec3 s = show_(m, seed, says);
-      s = mix(s, vec3(.97), text.r * on * says); vec2 g = abs(fract(m / .07) - .5); s *= 1. - .5 * (1. - smoothstep(6., 22., dist)) * smoothstep(.3, .46, max(g.x, g.y));
+      s = mix(s, vec3(.97), text * on * says); vec2 g = abs(fract(m / .07) - .5); s *= 1. - .5 * (1. - smoothstep(6., 22., dist)) * smoothstep(.3, .46, max(g.x, g.y));
       sGlow = s * mix(1.25, 1.75, uNight);
     }
-  } else if (face > .5 && kind < 3.5) {
-    if (layer > -.5) c = text.rgb;
+  } else if (face > .5) {
+    if (layer > -.5) { c = mix(vTone, vInk, text); vec2 e = vSize * .5 - abs(m); if (kind > 3.5) c = mix(vec3(.013, .147, .06), c, step(.032, min(e.x, e.y))); }
     else { // too far off to read: strokes that look like writing
       vec2 g = tall ? vec2(m.y, m.x) : m; float s = min(vSize.x, vSize.y), one = s * .8; vec2 p = vec2(g.x / one, g.y / s), i = vec2(floor(p.x), 1.), q = vec2(fract(p.x), p.y + .5); float half_ = max(vSize.x, vSize.y) / one * .5 - .6;
       float px = fwidth(p.x) * 5., in_ = step(abs(p.x), half_) * step(.12, q.x) * step(q.x, .88) * step(.2, q.y) * step(q.y, .8), dots = step(.46, h21(floor(q * 5.5) + i * 7. + floor(seed * 99.)));
       c = mix(vTone, vInk, in_ * mix(dots, .5, clamp(px - .4, 0., 1.)));
     }
-    if (kind > 2.5 && (1. - vSide) * vSize.x < abs(m.y)) discard;
+    if (kind > 2.5 && kind < 3.5 && (1. - vSide) * vSize.x < abs(m.y)) discard;
   }
   if (kind > .5 && kind < 1.5) { float l = dot(c, vec3(.3, .59, .11)); sGlow = c * (uNight * mix(1.1, 1.9, smoothstep(.05, .7, l)) * (face > .5 ? 1. : .35) + .05); sRough = .3; }
   else if (kind < .5) sGlow = c * uNight * (seed > 0. ? .55 : .1) * face;
@@ -146,7 +142,7 @@ const FACES = /* glsl */ `
 /** Signs of shops and streets, and screens. Up close with their names, farther off only as shapes. */
 export class Signs {
   readonly group = new THREE.Group();
-  private names = new Names(); private mesh: THREE.InstancedMesh; private how: THREE.InstancedBufferAttribute; private tone: THREE.InstancedBufferAttribute; private ink: THREE.InstancedBufferAttribute;
+  private names = (written ??= new Names()); private mesh: THREE.InstancedMesh; private how: THREE.InstancedBufferAttribute; private tone: THREE.InstancedBufferAttribute; private ink: THREE.InstancedBufferAttribute;
   private posts: THREE.InstancedMesh; private all: Board[] = []; private todo: Board[] = []; private wait = 0; private hold = 0; private first = true;
   constructor(private world: World) {
     const g = new THREE.BoxGeometry(1, 1, 1), own = (name: string, n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MOST * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
@@ -166,31 +162,35 @@ export class Signs {
   /** Finds everything around. */
   private look(x: number, z: number) {
     const all: Board[] = [], { plate } = this.world.region.street, posts: [number, number, number, number][] = [];
-    const add = (b: Omit<Board, 'key' | 'tone' | 'ink' | 'deep' | 'shape'> & { deep?: number }) => { const l = b.look, shape: [number, number] = b.kind === SCREEN ? [Math.min(8, Math.max(2.2, letters(b.text) * 0.6)), 1] : [b.w, b.h], two = l === 'bare' ? ['#000000', '#ffffff'] : 'plate' in l ? [l.plate.back, l.plate.ink] : l.colours; all.push({ deep: 0.05, ...b, shape, tone: tone(two[0]), ink: tone(two[1]), key: b.text && `${b.text}|${two[0]}${two[1]}|${across(...shape).toFixed(2)}${shape[1] > shape[0] ? 'u' : ''}` }); };
+    const add = (b: Omit<Board, 'key' | 'tone' | 'ink' | 'deep' | 'shape'> & { deep?: number }, [back, ink]: [string, string]) => {
+      const shape: [number, number] = b.kind === SCREEN ? [Math.min(8, Math.max(2.2, letters(b.text) * 0.6)), 1] : [b.w, b.h];
+      all.push({ deep: 0.05, ...b, shape, tone: tone(back), ink: tone(ink), key: b.text && `${b.text}|${typeof b.face === 'number' ? b.face : 'p'}${b.seed > 0.72 && b.kind !== SCREEN ? 'r' : ''}|${across(...shape).toFixed(2)}${shape[1] > shape[0] ? 'u' : ''}` });
+    };
+    const name: [string, string] = [plate.back, plate.ink], sort = plate.point ? POINTED : plate.framed ? FRAMED : PAINTED, low = plate.on === 'legs' || (plate.on === 'wall' && plate.back === '#f3f2ec');
     for (const t of this.world.around(x, z, 460)) {
       for (const s of t.data.shops) {
         const d = Math.hypot(s.x - x, s.z - z), seed = hash(Math.round(s.x * 10), Math.round(s.z * 10));
-        if (d < 95) add({ ...s, h: 0.66, deep: 0.06, kind: PAINTED, text: s.name, look: { colours: BOARDS[Math.floor(hash(Math.floor(seed * 1e6), 5) * BOARDS.length)], face: FACE[Math.floor(seed * 91) % FACE.length] }, seed: 0.05 + seed * 0.9, d });
+        if (d < 95) add({ ...s, h: 0.66, deep: 0.06, kind: PAINTED, text: s.name, face: Math.floor(seed * 91) % FACE.length, seed: 0.05 + seed * 0.9, d }, BOARDS[Math.floor(hash(Math.floor(seed * 1e6), 5) * BOARDS.length)]);
       }
       for (const s of t.data.hangs) {
         const d = Math.hypot(s.x - x, s.z - z);
         if (d > (s.screen ? 460 : 280)) continue;
-        if (s.screen) add({ ...s, kind: SCREEN, text: s.name, look: 'bare', d: d * 0.4 });
-        else add({ ...s, kind: s.dull ? PAINTED : LIT, text: s.name, look: { colours: (s.dull ? BOARDS : LAMPS)[Math.floor(((s.seed * 71) % 1) * (s.dull ? BOARDS : LAMPS).length)], face: FACE[1 + (Math.floor(s.seed * 91) % 4)] }, d: d * (s.h > 2 ? 0.85 : 1.1) });
+        const from = s.dull ? BOARDS : LAMPS;
+        if (s.screen) add({ ...s, kind: SCREEN, text: s.name, face: 1, d: d * 0.4 }, ['#000000', '#ffffff']);
+        else add({ ...s, kind: s.dull ? PAINTED : LIT, text: s.name, face: 1 + (Math.floor(s.seed * 91) % 4), d: d * (s.h > 2 ? 0.85 : 1.1) }, from[Math.floor(((s.seed * 71) % 1) * from.length)]);
       }
       for (const c of t.data.corners) {
         const d = Math.hypot(c.px - x, c.pz - z);
         if (d > 110) continue;
-        for (const p of c.plates) add({ x: p.x, y: p.y, z: p.z, nx: p.nx, nz: p.nz, ...sizeOf(p.name), deep: 0.03, kind: PAINTED, text: p.name, look: { plate }, seed: 0, d: d * 0.75 });
-        [[c.a, c.ax, c.az], [c.b, c.bx, c.bz]].forEach(([name, dx, dz], i) => {
-          if (c.plates.some((p) => p.name === name)) return;
-          // On a post, along the street that it names. A plate for a wall that found none hangs on a post of its own.
-          const n = name as string, vx = dx as number, vz = dz as number, legs = plate.on === 'legs' || (plate.on === 'wall' && plate.back === '#f3f2ec'), size = plate.on === 'blade' ? { w: Math.min(2.6, 0.6 + letters(n) * 0.105), h: 0.32 } : sizeOf(n), away = legs ? (i ? 1.6 : 0) : 0;
-          const px = c.px + vx * away * (i ? 1 : 0), pz = c.pz + vz * away * (i ? 1 : 0), top = legs ? 0.72 : plate.on === 'blade' ? (i ? 2.85 : 3.2) : i ? 1.95 : 2.5;
-          add({ x: px, y: c.y + top, z: pz, nx: -vz, nz: vx, ...size, deep: 0.035, kind: plate.point ? POINTED : PAINTED, text: n, look: { plate }, seed: 0, d: d * 0.75 });
-          if (legs) for (const s of [-0.4, 0.4]) posts.push([px + vx * size.w * s, c.y, pz + vz * size.w * s, 0.9]);
+        for (const p of c.plates) add({ ...p, ...sizeOf(p.name), deep: 0.03, kind: sort, text: p.name, face: plate, seed: 0, d: d * 0.75 }, name);
+        // The others hang on a post, along the street that they name, or stand low on two legs.
+        const rest = ([[c.a, c.ax, c.az], [c.b, c.bx, c.bz]] as [string, number, number][]).filter(([n]) => !c.plates.some((p) => p.name === n));
+        rest.forEach(([text, vx, vz], i) => {
+          const size = plate.on === 'blade' ? { w: Math.min(2.6, 0.6 + letters(text) * 0.105), h: 0.32 } : sizeOf(text), away = low && i ? 1.6 : 0, px = c.px + vx * away, pz = c.pz + vz * away;
+          add({ x: px, y: c.y + (low ? 0.72 : plate.on === 'blade' ? (i ? 2.85 : 3.2) : i ? 1.95 : 2.5), z: pz, nx: -vz, nz: vx, ...size, deep: 0.035, kind: sort, text, face: plate, seed: 0, d: d * 0.75 }, name);
+          if (low) for (const s of [-0.4, 0.4]) posts.push([px + vx * size.w * s, c.y, pz + vz * size.w * s, 0.9]);
         });
-        if (plate.on === 'blade' || (plate.on === 'wall' && plate.back !== '#f3f2ec' && c.plates.length < 2 && !(c.plates.some((p) => p.name === c.a) && c.plates.some((p) => p.name === c.b)))) posts.push([c.px, c.y, c.pz, plate.on === 'blade' ? 3.4 : 2.8]);
+        if (!low && rest.length) posts.push([c.px, c.y, c.pz, plate.on === 'blade' ? 3.4 : 2.8]);
       }
     }
     all.sort((a, b) => a.d - b.d);
@@ -211,7 +211,7 @@ export class Signs {
     for (const b of this.all) {
       const layer = b.key && b.d < 125 ? this.names.find(b.key) : -1, o = n * 16;
       // A board over a shop says nothing without its name.
-      if (layer < 0 && (b.kind === PAINTED || b.kind === POINTED)) continue;
+      if (layer < 0 && b.kind !== LIT && b.kind !== SCREEN) continue;
       m[o] = b.nz * b.w; m[o + 1] = 0; m[o + 2] = -b.nx * b.w; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = b.h; m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = b.nx * b.deep; m[o + 9] = 0; m[o + 10] = b.nz * b.deep; m[o + 11] = 0; m[o + 12] = b.x; m[o + 13] = b.y; m[o + 14] = b.z; m[o + 15] = 1;
       how[n * 4] = layer; how[n * 4 + 1] = across(...b.shape); how[n * 4 + 2] = b.kind; how[n * 4 + 3] = b.seed;
       b.tone.toArray(this.tone.array, n * 3); b.ink.toArray(this.ink.array, n * 3);
@@ -220,5 +220,5 @@ export class Signs {
     this.mesh.count = n; this.mesh.visible = n > 0;
     for (const a of [this.mesh.instanceMatrix, this.how, this.tone, this.ink]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
   }
-  close() { this.group.removeFromParent(); this.names.close(); for (const m of [this.mesh, this.posts]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
+  close() { this.group.removeFromParent(); for (const m of [this.mesh, this.posts]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
 }

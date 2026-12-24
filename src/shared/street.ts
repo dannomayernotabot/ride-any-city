@@ -2,7 +2,7 @@
 // how shops hang their signs, what colour the taxis have, and whether wires run over the road. Written from general knowledge.
 
 /** A sign with the name of a street. on: a blade on a post at the corner, a plate on the wall of the corner house, or a low board on two legs. */
-export interface Plate { on: 'blade' | 'wall' | 'legs'; back: string; ink: string; rim: string; /** Its second end is a point, as in Korea. */ point?: boolean; /** Letters with serifs, cut in stone. */ cut?: boolean }
+export interface Plate { on: 'blade' | 'wall' | 'legs'; back: string; ink: string; /** With a green border, as in Paris. */ framed?: boolean; /** Its second end is a point, as in Korea. */ point?: boolean; /** Letters with serifs, cut in stone. */ cut?: boolean }
 /** where the second colour goes: on the doors, on the roof, or in a stripe along the side. */
 export interface Taxi { body: number; two?: number; where?: 'doors' | 'roof' | 'stripe'; /** Upright, as in London and Tokyo. */ tall?: boolean }
 /** Shares of the shops with each kind of sign that stands out from the wall. */
@@ -15,18 +15,19 @@ export interface Street {
   /** Which taxis there are, and how many of the moving cars they are where most is going on. */ taxis: Taxi[]; taxi: number;
   /** Share of the quiet streets with wires on poles. town: also where houses stand wall to wall. wood: poles of wood, else of concrete. */
   poles: { share: number; town: boolean; wood: boolean };
+  /** Share of the cafés and restaurants with tables outside. */ terrace: number; /** How many bikes stand along the kerbs: 1 is Amsterdam. */ bikes: number;
 }
 
 const list = (s: string) => s.split(' ');
-const blade = (back: string, ink = '#ffffff', rim = ink): Plate => ({ on: 'blade', back, ink, rim }), wall = (back: string, ink = '#ffffff', rim = ink): Plate => ({ on: 'wall', back, ink, rim });
+const blade = (back: string, ink = '#ffffff'): Plate => ({ on: 'blade', back, ink }), wall = (back: string, ink = '#ffffff'): Plate => ({ on: 'wall', back, ink });
 const BLUE = '#17458f', GREEN = '#0c5a3c', WHITE = '#f3f2ec', BLACK = '#16181a';
 const PLATES: [string, Plate][] = [
-  ['us ca cr pa gt hn sv ni do pr tw sg my ph za ke ng gh', blade(GREEN, '#ffffff', '#e9efe9')],
-  ['fr mc ma tn dz sn', wall('#123f8c', '#ffffff', '#1f6b45')],
-  ['gb gg je im', wall(WHITE, BLACK, BLACK)], ['hk mo', { ...wall(WHITE, BLACK, BLACK), on: 'legs' }],
+  ['us ca cr pa gt hn sv ni do pr tw sg my ph za ke ng gh', blade(GREEN)],
+  ['fr mc ma tn dz sn', { ...wall('#123f8c'), framed: true }],
+  ['gb gg je im', wall(WHITE, BLACK)], ['hk mo', { ...wall(WHITE, BLACK), on: 'legs' }],
   ['de', blade(BLUE)], ['no se fi dk is ee lv lt', wall(BLUE)], ['nl be lu ch at gr cy ro bg rs hr si ba mk al me ua by ru ge am kz il jo lb', wall(BLUE)],
-  ['pl', wall(BLUE, '#ffffff', '#c23a36')], ['cz sk tr', wall('#a5222a')], ['hu', wall(WHITE, BLACK, BLACK)], ['ie', wall('#1d3f70')],
-  ['it sm va mt', { ...wall('#e9e6dc', '#26241f', '#cfcabd'), cut: true }], ['es pt ad', wall(WHITE, '#1c3f86', '#1c3f86')],
+  ['pl', wall(BLUE)], ['cz sk tr', wall('#a5222a')], ['hu', wall(WHITE, BLACK)], ['ie', wall('#1d3f70')],
+  ['it sm va mt', { ...wall('#e9e6dc', '#26241f'), cut: true }], ['es pt ad', wall(WHITE, '#1c3f86')],
   ['jp th vn id kh la mm lk', blade('#1b55a8')], ['kr', { ...blade('#1a4f9c'), point: true }], ['cn', blade('#1c5fae')],
   ['in pk bd np', { ...blade('#14663f'), on: 'legs' }], ['br', blade('#173e86')], ['ar uy', blade(BLACK)], ['cl pe bo ec co ve py mx cu', blade('#1b5a3e')],
   ['au', blade('#1d3f6e')], ['nz', blade('#1a4c94')], ['ae qa sa om kw bh eg', blade('#205f9e')],
@@ -57,6 +58,8 @@ const POLES: [string, Street['poles']][] = [
   ['th vn ph id kh la mm in pk bd np lk', { share: 0.75, town: true, wood: false }], ['kr tw my', { share: 0.4, town: true, wood: false }],
   ['br mx co pe ec bo ve py cl ar uy gt hn sv ni cr pa do cu', { share: 0.6, town: true, wood: false }], ['za ke ng gh eg ma dz tn jo lb', { share: 0.3, town: false, wood: false }],
 ];
+const TERRACE: [string, number][] = [['us ca au nz', 0.35], ['jp kr tw hk mo cn', 0.12], ['fr it es pt gr nl be lu dk de at ch se no cz pl hu hr si mt ad mc sm va ro bg rs ee lv lt il lb', 0.85], ['gb ie fi is', 0.5]];
+const BIKES: [string, number][] = [['nl', 1], ['dk', 0.8], ['be de', 0.3], ['se ch fi', 0.25], ['at no jp cn tw', 0.16], ['fr it es gb', 0.06]];
 const ARM = list('us ca mx br ar cl co pe ec ve uy py bo cr pa gt hn sv ni do pr cu ph'), BAR = list('jp kr tw cn');
 
 type Own = Partial<Street>;
@@ -65,8 +68,8 @@ const CITIES: [number, number, number, Own][] = [
   [40.75, -73.95, 0.25, { box: 0xc08a14, post: 0x8f9594, taxis: [plain(YELLOW)], taxi: 0.42 }], // New York
   [41.88, -87.65, 0.25, { taxi: 0.13 }], [37.78, -122.42, 0.12, { taxi: 0.13 }], [36.12, -115.17, 0.2, { taxi: 0.2 }], [38.9, -77.03, 0.15, { taxis: [{ body: 0x9c2320, two: 0xb9bcbc, where: 'stripe' }], taxi: 0.16 }], // Chicago, San Francisco, Las Vegas, Washington
   [51.51, -0.12, 0.35, { taxi: 0.26 }], // London
-  [52.52, 13.4, 0.35, { plate: { on: 'blade', back: WHITE, ink: BLACK, rim: BLACK }, taxi: 0.17 }], // Berlin
-  [41.39, 2.17, 0.2, { taxis: [{ body: INK, two: YELLOW, where: 'doors' }], taxi: 0.26, plate: { on: 'wall', back: '#e4e1d8', ink: '#2b2a27', rim: '#bdb8ab', cut: true } }], [40.42, -3.7, 0.25, { plate: wall('#1d4d9c') }], // Barcelona, Madrid
+  [52.52, 13.4, 0.35, { plate: { on: 'blade', back: WHITE, ink: BLACK }, taxi: 0.17 }], // Berlin
+  [41.39, 2.17, 0.2, { taxis: [{ body: INK, two: YELLOW, where: 'doors' }], taxi: 0.26, plate: { on: 'wall', back: '#e4e1d8', ink: '#2b2a27', cut: true } }], [40.42, -3.7, 0.25, { plate: wall('#1d4d9c') }], // Barcelona, Madrid
   [-22.93, -43.25, 0.5, { taxis: [{ body: YELLOW, two: 0x1d3f8f, where: 'stripe' }], taxi: 0.3 }], // Rio de Janeiro
   [55.95, -3.19, 0.15, { taxi: 0.2 }], [59.33, 18.07, 0.3, { taxis: [plain(YELLOW), plain(INK)] }], [50.85, 4.35, 0.15, { taxis: [{ body: INK, two: YELLOW, where: 'stripe' }] }], // Edinburgh, Stockholm, Brussels
   [35.01, 135.76, 0.2, { taxis: [plain(INK), { body: 0x141b38, tall: true }] }], [34.69, 135.5, 0.25, { taxis: [plain(INK), { body: 0x141b38, tall: true }] }], // Kyoto, Osaka
@@ -78,7 +81,8 @@ export function streetOf(lat: number, lon: number, cc: string): Street {
   return {
     plate: of(PLATES)?.[1] ?? blade(BLUE), light: bar ? 'bar' : ARM.includes(cc) ? 'arm' : 'post',
     box: bar && cc !== 'cn' && cc !== 'tw' ? 0xb4b8b6 : cc === 'ca' ? 0xc08a14 : 0x161817, post: bar ? 0x9da19e : british ? 0x202325 : ARM.includes(cc) ? 0x4a544f : 0x6d7371,
-    hung: of(HUNG)?.[1] ?? NONE, screens: ['us', 'jp', 'kr', 'cn'].includes(cc) ? 1 : ['tw', 'th', 'vn', 'my', 'ph'].includes(cc) ? 0.6 : 0.35, taxis: taxis?.[1] ?? [plain(YELLOW)], taxi: taxis?.[2] ?? 0.1, poles: of(POLES)?.[1] ?? { share: 0, town: false, wood: true }, ...own,
+    hung: of(HUNG)?.[1] ?? NONE, screens: ['us', 'jp', 'kr', 'cn'].includes(cc) ? 1 : ['tw', 'th', 'vn', 'my', 'ph'].includes(cc) ? 0.6 : 0.35, taxis: taxis?.[1] ?? [plain(YELLOW)], taxi: taxis?.[2] ?? 0.1, poles: of(POLES)?.[1] ?? { share: 0, town: false, wood: true },
+    terrace: of(TERRACE)?.[1] ?? 0.4, bikes: of(BIKES)?.[1] ?? 0, ...own,
   };
 }
 
