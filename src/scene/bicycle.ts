@@ -194,7 +194,6 @@ export interface Bike {
 /** What the bicycle is made of. Lacquer, steel and rubber as on the handlebars that you see from the saddle. */
 function skin(own: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
   return patch(new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.1, alphaToCoverage: true }), 'bicycle', ['attribute float part, run; varying float vPart, vRun; varying vec3 vAt, vOut;', 'vPart = part; vRun = run; vAt = position; vOut = normal;'], ['varying float vPart, vRun; varying vec3 vAt, vOut; uniform float uChain, uBlur, uBrake, uShow;', /* glsl */ `
-    if (uShow < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > uShow) discard;
     float sRough = .5, sMetal = 0., part = floor(vPart + .5), away = length(vViewPosition), lack = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb, w = abs(vOut); vec2 flat_ = w.y > max(w.x, w.z) ? vAt.xz : w.x > w.z ? vAt.zy : vAt.xy, lump = vec2(0.);
     if (part == 6.) { vec2 p = flat_ * 900.; float a = vnoise(p), b = vnoise(p * .31); lump = vec2(vnoise(p + vec2(.4, 0.)) - a, vnoise(p + vec2(0., .4)) - a) * .8 * (1. - smoothstep(1., 3., away)); c *= .72 + .4 * a * b + .28 * vnoise(p * .03); sRough = .46 + .25 * b; }
     else if (part == 3.) { sRough = .22 + .14 * vnoise(vAt.xz * 60. + vAt.y * 31.); sMetal = .95; }
@@ -210,7 +209,7 @@ function skin(own: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
     else if (part == 12.) { vec2 g = abs(fract(flat_ * 420.) - .5); c *= .75 + .5 * max(g.x, g.y); sRough = .18; sGlow += vColor.rgb * uNight * .22; }
     else { sRough = .68; c *= .9 + .2 * vnoise(flat_ * 1500.) * (1. - smoothstep(1., 3., away)); }
     if (part < 2. || part == 3.) { float mud = smoothstep(.62, .12, vAt.y) * .4 * vnoise(flat_ * 26.); c = mix(c, vec3(.1, .092, .08), mud * step(.001, vAt.y)); sRough += mud * .5; }
-    sRough = mix(sRough, sRough * .8, uWet); diffuseColor.rgb = c; diffuseColor.a = 1.;`,
+    sRough = mix(sRough, sRough * .8, uWet); diffuseColor.rgb = c; diffuseColor.a = uShow;`, // while it fades, film/marks.ts leaves out other pixels in each frame
     /* glsl */ `normal = normalize(normal + (viewMatrix * vec4(w.y > max(w.x, w.z) ? vec3(lump.x, 0., lump.y) : w.x > w.z ? vec3(0., lump.y, lump.x) : vec3(lump, 0.), 0.)).xyz);
     if (lack > 0.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += street_(rw) * mix(.045, .6, pow(1. - max(dot(vw, normal), 0.), 4.)); }`], undefined, own);
 }
