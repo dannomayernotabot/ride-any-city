@@ -8,7 +8,8 @@ export const bit = (a: V, b: V, r0: number, r1 = r0, sign = 1): Bit => ({ a, b, 
 const far = (q: Bit, x: number, y: number, z: number) => {
   const { a, b } = q, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = dx * dx + dy * dy + dz * dz;
   const t = l ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / l)) : 0;
-  return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - (q.r0 + (q.r1 - q.r0) * t);
+  const u = x - a[0] - dx * t, v = y - a[1] - dy * t, w = z - a[2] - dz * t;
+  return Math.sqrt(u * u + v * v + w * w) - (q.r0 + (q.r1 - q.r0) * t);
 };
 const melt = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 
@@ -29,9 +30,12 @@ export function sculpt(bits: Bit[], cell: number, fuse: number, crinkle?: (x: nu
   for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) f[at(i, j, k)] = field(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
   // One point in every small cube that the skin passes through, in the middle of where it crosses the edges.
   const id = new Int32Array(f.length).fill(-1), pos: number[] = [], nor: number[] = [], idx: number[] = [], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const v = new Float32Array(8), offset = Array.from(v, (_, c) => at(c & 1, (c >> 1) & 1, c >> 2));
   for (let k = 0; k + 1 < n[2]; k++) for (let j = 0; j + 1 < n[1]; j++) for (let i = 0; i + 1 < n[0]; i++) {
-    const v = Array.from({ length: 8 }, (_, c) => f[at(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))]);
-    if (v.every((q) => q >= 0) || v.every((q) => q < 0)) continue;
+    const start = at(i, j, k);
+    let inside = 0;
+    for (let c = 0; c < 8; c++) { v[c] = f[start + offset[c]]; if (v[c] < 0) inside++; }
+    if (!inside || inside === 8) continue;
     let x = 0, y = 0, z = 0, m = 0;
     for (const [a, b] of E) if (v[a] < 0 !== v[b] < 0) { const t = v[a] / (v[a] - v[b]); x += (a & 1) + ((b & 1) - (a & 1)) * t; y += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; z += (a >> 2) + ((b >> 2) - (a >> 2)) * t; m++; }
     id[at(i, j, k)] = pos.length / 3;
