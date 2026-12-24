@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { within } from '../worker/pull';
 import { originAt, toLocal } from '../shared/geo';
 
 /**
@@ -36,9 +37,12 @@ export const FILES: { at: [number, number][]; load(): Promise<Record<string, unk
 
 const REACH = 12000;
 export interface Placed { mark: Landmark; x: number; z: number }
-export async function landmarksNear(lat: number, lon: number): Promise<Placed[]> {
+export async function landmarksNear(lat: number, lon: number, ms?: number): Promise<Placed[]> {
   const o = originAt(lat, lon), far = (a: number, b: number) => Math.hypot(...toLocal(o, a, b));
-  const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map((f) => f.load().catch((e) => { console.warn('landmarks', e); return {}; })));
+  const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => {
+    const p = f.load().catch((e) => { console.warn('landmarks', e); return {}; });
+    return ms === undefined ? p : await within(p, ms) ?? {};
+  }));
   const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
   return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
 }

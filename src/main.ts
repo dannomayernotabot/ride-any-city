@@ -1,6 +1,5 @@
 import './first';
 import { begin } from './crew';
-import { within } from './worker/pull';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
@@ -134,7 +133,7 @@ async function load(place: Place) {
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
-    const marks = await within(landmarksNear(place.lat, place.lon), 1200) ?? [], origin = originAt(place.lat, place.lon);
+    const marks = await landmarksNear(place.lat, place.lon, 1200), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
