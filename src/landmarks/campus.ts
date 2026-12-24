@@ -314,7 +314,7 @@ function strip(n: number, at: (i: number) => P3[], c: number) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   return dye(g, c);
 }
-const stadiumPlan: P2[] = [[-109, -36], [-89, -78], [-62, -105], [68, -105], [88, -77], [88, -29], [59, -29], [59, 29], [88, 29], [88, 82], [62, 104], [-67, 104], [-89, 79], [-109, 37]];
+const stadiumPlan: P2[] = [[-109, -36], [-89, -78], [-62, -105], [68, -105], [88, -77], [88, 82], [62, 104], [-67, 104], [-89, 79], [-109, 37]];
 function husky() {
   const bowl = new Bowl('Husky Stadium', '#4c277b', '#ffda78'), silver = 0xb8bdbd, purple = 0x482168, violet = 0x9227ff;
   bowl.football();
@@ -323,7 +323,7 @@ function husky() {
     for (let i = 0; i < 16; i++) {
       const band = (z: number, y: number, d: number, h: number, colour: number, light = 0) =>
         bowl.face(colour, edge(i, z, y), edge(i + 1, z, y), edge(i + 1, d, h), edge(i, d, h), light);
-      band(30, -3, 30, 2.5, purple);
+      band(30, -3, 30, .9, purple);
       for (const [z, y, d, h] of [[30, 2.5, 59, 17], [47, 25, 85, 49]]) {
         bowl.terrace(edge(i, z, y), edge(i + 1, z, y), edge(i + 1, d, h), edge(i, d, h));
         band(z, y - 1.6, d, h - 1.6, 0x444053, 0x471478);

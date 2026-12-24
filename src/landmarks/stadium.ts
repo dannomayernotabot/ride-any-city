@@ -65,13 +65,15 @@ function sheet(name: string, trim: string, accent: string) {
 /** One draw. Light on the steel is separate from white light on the playing surface.
  * Both follow the city's night setting, including in the water's reflection. */
 export class Bowl {
-  private pos: number[] = []; private uv: number[] = []; private rgb: number[] = []; private glow: number[] = [];
+  private index: number[] = []; private pos: number[] = []; private uv: number[] = []; private rgb: number[] = []; private glow: number[] = [];
   private colour = new THREE.Color();
   constructor(private name: string, private trim: string, private accent: string) {}
   face(c: number, a: P3, b: P3, d: P3, e: P3, light = 0, [x, y, w, h] = blank) {
     const { r, g, b: blue } = this.colour.setHex(c), lamp = this.colour.setHex(light);
-    for (const p of [a, b, d, a, d, e]) { this.pos.push(...p); this.rgb.push(r, g, blue); this.glow.push(lamp.r, lamp.g, lamp.b); }
-    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) this.uv.push((x + u * w) / 2048, (y + v * h) / 1536);
+    const n = this.pos.length / 3;
+    this.index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    for (const p of [a, b, d, e]) { this.pos.push(...p); this.rgb.push(r, g, blue); this.glow.push(lamp.r, lamp.g, lamp.b); }
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) this.uv.push((x + u * w) / 2048, (y + v * h) / 1536);
   }
   beam(c: number, a: P3, b: P3, r: number, light = 0) {
     const dir = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).normalize();
@@ -149,8 +151,10 @@ export class Bowl {
   finish() {
     const g = new THREE.BufferGeometry();
     for (const [name, data] of Object.entries({ position: this.pos, color: this.rgb, uv: this.uv, lit: this.glow })) g.setAttribute(name, new THREE.Float32BufferAttribute(data, name === 'uv' ? 2 : 3));
-    g.computeVertexNormals();
+    g.setIndex(this.index); g.computeVertexNormals();
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: sheet(this.name, this.trim, this.accent) });
+    // Keep the paint ahead of the grass below it even from the upper deck.
+    m.polygonOffset = true; m.polygonOffsetFactor = -1.2; m.polygonOffsetUnits = -18;
     const mat = patch(m, 'stadium', ['attribute vec3 lit; varying vec3 vLit, vHere;', 'vLit = lit; vHere = position;'],
       ['varying vec3 vLit, vHere;', `
         vec3 paint = diffuseColor.rgb * vColor.rgb;

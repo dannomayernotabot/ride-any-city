@@ -562,18 +562,18 @@ function decks(bowl: Bowl, outline: P2[], baseball = false) {
     const a = (i + .5) * angle, north = sin(a) < -.75;
     const at = (j: number, k: number, y: number): P3 => {
       const u = cos(j * angle), v = sin(j * angle);
-      const x = Math.sign(u) * Math.abs(u) ** .54, z = Math.sign(v) * Math.abs(v) ** .54;
+      const d = (u ** 4 + v ** 4) ** .25, x = u / d, z = v / d;
       return baseball ? [x * (74 + 20 * k), y, z * (72 + 21 * k)] : [x * (35 + 71 * k), y, z * (66 + 54 * k)];
     };
     const band = (c: number, k: number, y: number, l: number, h: number, lit = 0) =>
       bowl.face(c, at(i, k, y), at(i + 1, k, y), at(i + 1, l, h), at(i, l, h), lit);
-    const door = baseball ? i === 0 : i === 11;
+    const door = baseball ? i === 0 : i === 10 || i === 11;
     const levels = baseball && north ? 1 : !baseball && Math.abs(sin(a)) > .77 ? 2 : 3;
     for (let j = 0; j < levels; j++) {
       const lo = [0, .36, .58][j], hi = [.42, .66, 1][j], y = [2.5, 17, 28][j];
       const top = j === 0 ? 14 : j === 1 ? 25 : baseball ? 40 : 48 - 10 * Math.abs(sin(a)) ** 3;
       if (door && j === 0) continue;
-      if (!j) band(skin, lo, -2, lo, y);
+      if (!j) band(skin, lo, -2, lo, y - 1.6);
       bowl.terrace(at(i, lo, y), at(i + 1, lo, y), at(i + 1, hi, top), at(i, hi, top));
       band(skin, lo, y - 1.5, hi, top - 1.6);
       band(0xb5eaff, lo - .004, y - 1.3, lo - .004, y - .74, 0x418ec2);

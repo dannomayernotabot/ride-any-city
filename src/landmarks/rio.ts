@@ -258,7 +258,7 @@ function maracana() {
       [143, 30, 158, 30, pale], [158, 30, 158, 32, white], [158, 32, 131, 32, pale], [131, 32, 129, 28, iron]]) band(a, y, b, h, c);
     if (!gate) {
       bowl.terrace(at(i, 76, 2), at(i + 1, 76, 2), at(i + 1, 102, 14), at(i, 102, 14), 0xffc24c);
-      band(76, -5, 76, 2, blue);
+      band(76, -5, 76, .4, blue);
     }
     bowl.terrace(at(i, 102, 15), at(i + 1, 102, 15), at(i + 1, 130, 29), at(i, 130, 29));
     bowl.beam(pale, at(i, 150, -6), at(i, 156, 30), 1.54);
