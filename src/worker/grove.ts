@@ -38,7 +38,12 @@ export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: nu
     let { x, z } = t;
     if (playing(x, z)) continue;
     // From the air one sees only the crown. If its middle lies above a roof, a path or a street, the trunk stands beside that. Trees along a street are where they were measured, unless a car would hit them.
-    const e = t.trunk / 2 + 0.65, free = (px: number, pz: number) => (t.known ? !(mask.at(px, pz) & (HOUSE | WATER)) && !onRoad(px, pz) : ![[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => mask.at(px + a, pz + b) & (HOUSE | WATER | ROAD)));
+    const e = t.trunk / 2 + 0.65, free = (px: number, pz: number) => {
+      if (t.known) return !(mask.at(px, pz) & (HOUSE | WATER)) && !onRoad(px, pz);
+      // At the edge a wider street on the next tile can reach beyond the mask.
+      if (Math.min(px, pz, g.size - px, g.size - pz) < 11 && onRoad(px, pz)) return false;
+      return ![[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => mask.at(px + a, pz + b) & (HOUSE | WATER | ROAD));
+    };
     if (!free(x, z)) {
       let to: [number, number] | null = null;
       for (let q = 0.8; q <= t.r + 1.2 && !to; q += 0.8) for (let a = 0; a < 8 && !to; a++) { const px = x + Math.cos(a * 0.785) * q, pz = z + Math.sin(a * 0.785) * q; if (free(px, pz)) to = [px, pz]; }
