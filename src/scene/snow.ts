@@ -60,7 +60,10 @@ export function frost(m: THREE.Material, what: 'ground' | 'water' | 'woods' | 'c
     const at = what === 'water' ? '#include <opaque_fragment>' : '#include <alphamap_fragment>';
     const coat = what === 'ground' ? GROUND : what === 'water' ? ICE : what === 'woods' ? WOODS : what === 'fir' ? NEEDLES : `
       float snow_ = smoothstep(.35, .83, normalize(vNormal * mat3(viewMatrix)).y);
-      ${what === 'car' ? 'snow_ *= smoothstep(.39,.69,vAt.y) * (.65 + .35 * vnoise(vAt.xz * 4.)); sMetal *= 1. - snow_; sRough = mix(sRough, .79, snow_);' : ''}
+      ${what === 'car' ? `
+        // Drivers clear the glass before setting off. Parked cars can still be snowed in.
+        snow_ *= (1. - pane * step(.5, abs(vGo.z))) * smoothstep(.39,.69,vAt.y) * (.65 + .35 * vnoise(vAt.xz * 4.));
+        lack *= 1. - snow_; sMetal *= 1. - snow_; sRough = mix(sRough, .79, snow_);` : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.71,.8,.94), snow_);`;
     s.fragmentShader = s.fragmentShader.replace(at, coat + '\n' + at);
   };
