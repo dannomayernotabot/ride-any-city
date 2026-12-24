@@ -131,7 +131,7 @@ export class World {
       }).catch((e) => {
         if (this.dead) return;
         console.warn('tile', key, e);
-        this.failed++;
+        if (first && tx === cx && ty === cy) this.failed++;
         this.asked.set(key, performance.now() + (reach === undefined ? 8000 : 500));
       });
     }
