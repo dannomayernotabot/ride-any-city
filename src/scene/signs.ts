@@ -32,6 +32,7 @@ class Names {
     Object.assign(this.map, { format: THREE.RedFormat, type: THREE.UnsignedByteType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
   }
   /** The layer that holds this text, or -1. */
+  layer(key: string) { return this.at.get(key) ?? -1; }
   find(key: string) { const i = this.at.get(key); if (i === undefined) return -1; this.used[i] = this.turn; return i; }
   next() { this.turn++; }
   /** Writes a text into the layer that has not been wanted for the longest time. */
@@ -209,7 +210,7 @@ export class Signs {
     const m = this.mesh.instanceMatrix.array as Float32Array, how = this.how.array as Float32Array;
     let n = 0;
     for (const b of this.all) {
-      const layer = b.key && b.d < 125 ? this.names.find(b.key) : -1, o = n * 16;
+      const layer = b.key && b.d < 125 ? this.names.layer(b.key) : -1, o = n * 16;
       // A board over a shop says nothing without its name.
       if (layer < 0 && b.kind !== LIT && b.kind !== SCREEN) continue;
       m[o] = b.nz * b.w; m[o + 1] = 0; m[o + 2] = -b.nx * b.w; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = b.h; m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = b.nx * b.deep; m[o + 9] = 0; m[o + 10] = b.nz * b.deep; m[o + 11] = 0; m[o + 12] = b.x; m[o + 13] = b.y; m[o + 14] = b.z; m[o + 15] = 1;
