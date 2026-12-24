@@ -2,18 +2,18 @@ import type { Photo } from './aerial';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, THING, type Corner, type Named } from '../shared/types';
-import { ASPHALT, BLOCK, DIRT, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SLABS, Surf, WATER, WOOD, YARD } from './geom';
+import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SLABS, Surf, WATER, WOOD, YARD } from './geom';
 import { layPavements, planStreets } from './kerbs';
 import { lengths, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[] }
+export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[] }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [] };
+  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [] };
 }
 
 /** The point at s metres along, off metres to the right of it. */
@@ -46,28 +46,38 @@ export function fitWidth(l: Line, mask: Mask) {
 }
 
 /**
- * In the suburbs of America many quiet streets have no sidewalk, only grass beside the road. Where there is one, the map mostly shows it as a path beside the street.
- * paths: the footpaths of the same square.
+ * In the suburbs of America many quiet streets have no sidewalk, only grass beside the road. Where there is one, the map mostly shows it as a path beside the street,
+ * and between it and the kerb lies a strip of lawn with trees on it. The pavement of such a street is made as wide as that path is far away, and the strip becomes its verge.
  */
 export function onlyGrass(lines: Line[], mask: Mask) {
-  const C = 12, cells = new Map<number, number[]>(), id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C);
+  const C = 15, cells = new Map<number, number[]>(), id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C);
   for (const l of lines) if (l.rank === 0 && !l.steps) for (let s = 1; s < l.len; s += 3) { const q = spot(l, s), c = cells.get(id(q.x, q.z)); if (c) c.push(q.x, q.z, q.dx, q.dz); else cells.set(id(q.x, q.z), [q.x, q.z, q.dx, q.dz]); }
-  for (const l of lines) if (l.rank === 2 && l.walk && l.len > 15) {
+  for (const l of lines) if (l.rank > 1 && l.rank < 6 && l.walk && l.len > 15) {
     let n = 0, on = 0, town = 0;
+    const away: number[] = [];
     for (let s = 3; s < l.len; s += 5) {
-      const q = spot(l, s);
+      const q = spot(l, s), side = [Infinity, Infinity];
       n++;
-      for (const d of [-12, -8, 8, 12]) if (mask.at(q.x - q.dz * d, q.z + q.dx * d) & BLOCK) { town++; break; }
-      let found = false;
-      for (let i = -1; i <= 1 && !found; i++) for (let j = -1; j <= 1 && !found; j++) {
+      // Wide avenues have their shops farther from the middle.
+      for (const d of [l.half + 4, l.half + 8]) if ((mask.at(q.x - q.dz * d, q.z + q.dx * d) | mask.at(q.x + q.dz * d, q.z - q.dx * d)) & BLOCK) { town++; break; }
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         const c = cells.get(id(q.x + i * C, q.z + j * C)) ?? [];
-        for (let k = 0; k < c.length && !found; k += 4) { const ox = c[k] - q.x, oz = c[k + 1] - q.z, a = ox * q.dx + oz * q.dz, o = Math.abs(oz * q.dx - ox * q.dz); found = Math.abs(a) < 3 && o > 2.5 && o < 12 && Math.abs(c[k + 2] * q.dx + c[k + 3] * q.dz) > 0.9; }
+        for (let k = 0; k < c.length; k += 4) {
+          const ox = c[k] - q.x, oz = c[k + 1] - q.z, a = ox * q.dx + oz * q.dz, o = oz * q.dx - ox * q.dz, e = +(o > 0);
+          if (Math.abs(a) < 3 && Math.abs(o) > 2.5 && Math.abs(o) < 14 && Math.abs(c[k + 2] * q.dx + c[k + 3] * q.dz) > 0.9) side[e] = Math.min(side[e], Math.abs(o));
+        }
       }
-      if (found) on++;
+      if (Math.min(...side) < 12) on++;
+      away.push(...side.filter(Number.isFinite));
     }
-    if (n && on < n * 0.25 && town < n * 0.3) l.walk = 0;
+    if (!n || town >= n * 0.3) continue;
+    if (l.rank === 2 && on < n * 0.25) { l.walk = 0; continue; }
+    const far = away.sort((a, b) => a - b)[away.length >> 1] - l.half;
+    if (away.length > n * 0.5 && far > 2.1 && far < 9) { l.walk = far + 0.8; l.verge = l.walk - SLAB; }
   }
 }
+/** Width of a sidewalk that lies behind a strip of lawn. */
+const SLAB = 1.6;
 
 /** Finds where streets meet. The map often leaves out the shared point on a straight street, so this looks at the lines themselves. */
 export function findCrossings(lines: Line[]) {
@@ -170,13 +180,13 @@ function ribbon(l: Line, half: number, put: Put, rgb: number, kind: number) {
 
 export const TAR = 0x5a5957, PAVE = 0xa9a69f, KERB = 0xc4c1b8, WHITE = 0xe9e8e2, YELLOW = 0xe0ab2e;
 
-export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf }
+export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf; /** The colour of lawns. */ lawn: number }
 
 export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean): (x: number, z: number) => boolean {
   // Streets that overlap lie a few millimetres apart: at exactly the same height they would flicker.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
-  const walk = into(s.walk, 0.03), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015);
+  const walk = into(s.walk, 0.03), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015), grass = into(s.walk, RISE.walk + 0.008);
   let nth = 0;
   const plan = near ? planStreets(lines) : null, taken = near ? roadways(lines) : null;
   if (plan) {
@@ -196,8 +206,20 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, road, l.dirt ? 0x8f7b5e : l.rank === 1 ? 0x626265 : TAR, l.dirt ? DIRT : ASPHALT);
     if (taken && l.rank > 1) paint(l, mark, region, taken);
+    if (taken && l.verge) lawns(l, grass, s.lawn, taken);
   }
   return (x, z) => !!plan && plan.roads.holds(x, z);
+}
+
+/** The strips of lawn between kerb and sidewalk. They end before other streets, lanes and corners. */
+function lawns(l: Line, put: Put, rgb: number, taken: Taken) {
+  const w = l.verge - 0.2, free = (s: number, side: number) => ![0, 0.5, 1].some((k) => [-1.4, 0, 1.4].some((e) => taken(l, Math.min(l.len, Math.max(0, s + e)), side * (l.half + 0.2 + w * k), 0.3, 1, true)));
+  for (const side of [-1, 1]) for (let s = 0, from = -1; ; s += 1.5) {
+    const ok = s < l.len && free(s, side);
+    if (ok && from < 0) from = s;
+    if (!ok && from >= 0) { const to = Math.min(s, l.len); if (to - from > 2) strip(l, from, to, side * (l.half + 0.2 + w / 2), w, put, rgb, GRASS); from = -1; }
+    if (s >= l.len) break;
+  }
 }
 
 function paint(l: Line, put: Put, region: Region, taken: Taken) {
@@ -301,12 +323,12 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       };
       if (p < (region.old ? 0.012 : 0.05)) add(THING.hydrant, q, street);
       else if (p < 0.05 + 0.09 * k) add(THING.bin, q, street);
-      else if (p < 0.05 + 0.17 * k && l.walk > 2.2) add(THING.bench, at(l.half + 0.75), street, 0.75);
+      else if (p < 0.05 + 0.17 * k && l.walk - l.verge > 2.2) add(THING.bench, at(l.half + 0.75), street, 0.75);
       else if (p < 0.05 + 0.3 * k) add(THING.planter, q, street);
-      else if (p < 0.05 + 0.39 * k && l.walk > 2.8) add(THING.rack, at(l.half + 1.2), street, 0.9);
+      else if (p < 0.05 + 0.39 * k && l.walk - l.verge > 2.8) add(THING.rack, at(l.half + 1.2), street, 0.9);
       else if (p < 0.05 + 0.41 * k) add(THING.cabinet, q, street + Math.PI, 0.3);
       else if (p < 0.05 + 0.47 * k && region.old) for (let e = -2; e <= 2; e += 1.3) { const b = spot(l, s + e, side * (l.half + 0.35)); put(out.things, b, street, THING.bollard.id, 0.5); post(b, THING.bollard.r, THING.bollard.h); }
-      else if (p < 0.05 + 0.54 * k && town && l.walk > 3.4 && !(mask.at(at(reach - 1.7).x, at(reach - 1.7).z) & HOUSE)) add(THING.cafe, at(l.half + l.walk - 0.95), street + 1.57 * Math.round(p * 97), 0.4);
+      else if (p < 0.05 + 0.54 * k && town && l.walk - l.verge > 3.4 && !(mask.at(at(reach - 1.7).x, at(reach - 1.7).z) & HOUSE)) add(THING.cafe, at(l.half + l.walk - 0.95), street + 1.57 * Math.round(p * 97), 0.4);
     }
   };
 
@@ -328,13 +350,14 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     for (const side of [-1, 1]) {
       const taken: number[] = [];
       if (l.walk > 1.5) for (let s = 5 + r(7, side) * 6; s < l.len - 3; s += 8.5 + r(8 + side, s) * 4) {
-        const q = spot(l, s, side * (l.half + 0.95)), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
-        if ((photo ? crown < 0.35 : r(10 + side, s) > (l.rank === 2 ? 0.86 : 0.74) * (1 - region.dry * 0.5) * region.trees) || near(l, s, 6) || held(l, s, side * (l.half + 0.95), 0.6)) continue;
+        const off = l.half + (l.verge ? l.verge / 2 + 0.1 : 0.95), q = spot(l, s, side * off), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
+        if ((photo ? crown < 0.35 : r(10 + side, s) > (l.rank === 2 ? 0.86 : 0.74) * (1 - region.dry * 0.5) * region.trees) || near(l, s, 6) || held(l, s, side * off, 0.6)) continue;
         const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
         if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
         put(out.trees, q, size, r(13, s) < region.palm ? 2 : 0, r(14, s) * 6.28);
         post(q, 0.2, 9);
         taken.push(s);
+        if (l.verge) continue;
         // The square of soil that a street tree grows in.
         const e = Math.min(0.75, l.walk * 0.32), a = { x: q.x - q.dx * e - q.dz * e, z: q.z - q.dz * e + q.dx * e }, b = { x: q.x + q.dx * e - q.dz * e, z: q.z + q.dz * e + q.dx * e };
         for (const [k, rgb, kind, up] of [[1, 0x77746d, PLAIN, 0.012], [0.86, 0x6b5642, DIRT, 0.016]]) {

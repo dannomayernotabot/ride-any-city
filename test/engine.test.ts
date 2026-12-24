@@ -227,7 +227,7 @@ describe('bridges', () => {
 });
 
 describe('the start', () => {
-  const road = (pts: number[], more: Partial<Road> = {}): Road => ({ pts: new Float32Array(pts), rank: 2, half: 4, walk: 2, oneway: 0, bridge: false, ...more });
+  const road = (pts: number[], more: Partial<Road> = {}): Road => ({ pts: new Float32Array(pts), rank: 2, half: 4, walk: 2, verge: 0, oneway: 0, bridge: false, ...more });
   it('takes a street rather than a nearer footpath, bridge or motorway', () => {
     const street = road([-100, 0, 30, 100, 0, 30]);
     const at = pickStart([road([-100, 0, 1, 100, 0, 1], { rank: 0 }), road([-100, 9, 2, 100, 9, 2], { bridge: true }), road([-100, 0, 3, 100, 0, 3], { rank: 7 }), street], 0, 0, false)!;

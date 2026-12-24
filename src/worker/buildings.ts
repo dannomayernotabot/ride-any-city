@@ -190,8 +190,8 @@ function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = []): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][] } {
-  const drives: number[][] = [];
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = []): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
+  const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
     let sum = 0, n = 0, low = Infinity, high = -Infinity;
@@ -255,7 +255,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       }
       if (near && street && p.outer && style !== BLANK) dress(trim, b, p, parts, region, ref, top, fh, floors, !!shop && b.style !== HOME, !!pitched, door?.part === p ? door.bay : -1, front);
     }
-    const car = homely && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, trim, walls, mask, drives) : false;
+    const car = homely && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, trim, walls, mask, drives, aprons, onRoad) : false;
     if (door) {
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
       const home = b.style === HOME, wide = home ? Math.min(0.72, 1.1 / w) * w : 0.4 * w, high = fh * (home ? 0.72 : 0.74), stone = home ? 0xa39e94 : [0x7d5a47, 0xa79f92, 0x8c867c][Math.floor(b.seed * 57) % 3];
@@ -316,7 +316,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (inRing(r, x, z) && !b.rings.slice(1).some((o) => inRing(o, x, z))) trim.tank(x, z, top - flat, b.seed);
     }
   }
-  return { solid, walls, bits, drives };
+  return { solid, walls, bits, drives, aprons };
 }
 interface Part { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; ga: number; gb: number; street: boolean; style: number; bays: number; outer: boolean; prev: number; next: number }
 
@@ -337,7 +337,7 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: (x: num
 
 const DOORS = [0xe6e4dc, 0xe6e4dc, 0xd8d3c6, 0x8d7a66, 0x4b4038, 0x5d6468, 0xb9b2a4];
 /** A garage door on the front, away from the front door, and the drive that leads to it. Gives back the side that it is on. */
-function garage(b: House, parts: Part[], door: { part: Part; bay: number } | null, g: Ground, ref: number, trim: Trim, walls: Wall[], mask: Mask, drives: number[][]): Part | false {
+function garage(b: House, parts: Part[], door: { part: Part; bay: number } | null, g: Ground, ref: number, trim: Trim, walls: Wall[], mask: Mask, drives: number[][], aprons: number[][], onRoad: (x: number, z: number) => boolean): Part | false {
   const wide = b.area > 165 ? 4.9 : 2.75, fits = parts.filter((p) => p.outer && p.street && p.style !== BLANK && p.len > (door?.part === p ? wide + 4.5 : wide + 0.7));
   // On a wing of its own if there is one.
   const p = fits.sort((o, q) => +(o === door?.part) - +(q === door?.part) || Math.abs(o.len - wide - 1.6) - Math.abs(q.len - wide - 1.6))[0];
@@ -355,6 +355,10 @@ function garage(b: House, parts: Part[], door: { part: Part; bay: number } | nul
   for (const s of [-1, 1]) trim.box(q, s > 0 ? w : -w - 0.14, s > 0 ? w + 0.14 : -w, y - 0.3, y + h + 0.14, 0, 0.09, white);
   trim.box(q, -w, w, y + h, y + h + 0.14, 0, 0.09, white);
   const e = w + 0.25, a = far + 0.4;
+  // Across the sidewalk and the strip of lawn, down to the kerb.
+  let kerb = 0;
+  for (let d = far; d < far + 11 && !kerb; d += 0.2) if (onRoad(x + p.nx * d, z + p.nz * d)) kerb = d;
+  if (kerb - far > 1) aprons.push([x - tx * e + p.nx * (far + 0.2), z - tz * e + p.nz * (far + 0.2), x + tx * e + p.nx * (far + 0.2), z + tz * e + p.nz * (far + 0.2), x + tx * (e + 0.5) + p.nx * (kerb - 0.1), z + tz * (e + 0.5) + p.nz * (kerb - 0.1), x - tx * (e + 0.5) + p.nx * (kerb - 0.1), z - tz * (e + 0.5) + p.nz * (kerb - 0.1)]);
   for (let d = 0; d < a; d += 4) { const d1 = Math.min(a, d + 4); drives.push([x - tx * e + p.nx * d, z - tz * e + p.nz * d, x + tx * e + p.nx * d, z + tz * e + p.nz * d, x + tx * e + p.nx * d1, z + tz * e + p.nz * d1, x - tx * e + p.nx * d1, z - tz * e + p.nz * d1]); }
   return p;
 }

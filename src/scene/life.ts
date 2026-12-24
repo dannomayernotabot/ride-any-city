@@ -72,8 +72,10 @@ export class Life {
     for (let go = 0; go < 6 && all.length; go++) {
       const p = all[Math.floor(Math.random() * all.length)], r = p.road;
       if (!walks && (r.half < 2.4 || (r.rank < 3 && Math.random() < 0.55) || (KINDS[m.kind].long > 6 && (r.rank < 3 || r.half < 4)))) continue;
+      // Where homes stand behind lawns few people are about.
+      if (walks && r.verge && Math.random() < 0.8) continue;
       const s = Math.random() * p.len, dir = !walks && r.oneway ? 1 : Math.random() < 0.5 ? 1 : -1;
-      const off = walks ? (Math.random() < 0.5 ? 1 : -1) * (r.half + 0.5 + r.walk * (0.28 + Math.random() * 0.4)) : this.lane(r, dir);
+      const off = walks ? (Math.random() < 0.5 ? 1 : -1) * (r.half + (r.verge ? r.verge + 0.35 + Math.random() * 0.8 : 0.5 + r.walk * (0.28 + Math.random() * 0.4))) : this.lane(r, dir);
       const q = this.at(p, s, off), d = Math.hypot(q.x - x, q.z - z);
       if (d < near || d > far || (walks ? this.world.rise(q.x, q.z) !== RISE.walk : this.cars.some((o) => o !== m && o.on && Math.abs(o.y - q.y) < 4 && Math.hypot(o.x - q.x, o.z - q.z) < 2 + (KINDS[o.kind].long + KINDS[m.kind].long) / 2))) continue;
       Object.assign(m, { on: p, s, dir, off, x: q.x, y: q.y, z: q.z, yaw: yawTo(q.dx * dir, q.dz * dir), v: 0, want: walks ? 1.05 + Math.random() * 0.55 : 7 + r.rank * 1.6 + Math.random() * 2.5 });
@@ -85,7 +87,7 @@ export class Life {
   }
   /** Goes along with somebody, side by side, or stands and talks. */
   private join(m: Mover, o: Mover) {
-    const r = o.on!.road, s = Math.sign(o.off) || 1, a = r.half + 0.4, b = r.half + r.walk - 0.4, way = s * o.off + 0.72 < b ? 1 : -1;
+    const r = o.on!.road, s = Math.sign(o.off) || 1, a = r.half + r.verge + 0.4, b = r.half + r.walk - 0.4, way = s * o.off + 0.72 < b ? 1 : -1;
     if (s * o.off + way * 0.72 < a) return false;
     const talk = Math.random() < 0.3, off = o.off + s * way * 0.72, q = this.at(o.on!, o.s, off), side = s * way * o.dir * 1.45;
     Object.assign(m, { on: o.on, s: o.s, dir: o.dir, off, x: q.x, y: q.y, z: q.z, yaw: o.yaw, v: o.v, want: o.want, aside: 0, pitch: 0, walk: o.walk });
@@ -111,7 +113,10 @@ export class Life {
     if (!next) return false;
     const r = next[0].road, same = next[1] === m.dir ? 1 : -1;
     m.on = next[0]; m.dir = next[1]; m.s = m.dir > 0 ? 0 : m.on.len;
-    m.off = walks ? Math.sign(m.off) * same * (r.half + clamp(Math.abs(m.off) - p.road.half, 0.4, Math.max(0.4, r.walk - 0.3))) : this.lane(r, m.dir);
+    if (!walks) { m.off = this.lane(r, m.dir); return true; }
+    // They change over to the sidewalk of the new street step by step, if it lies farther from the kerb or closer to it.
+    const s = Math.sign(m.off) * same, now = r.half + Math.abs(m.off) - p.road.half, least = r.half + r.verge + 0.4;
+    m.off = s * now; m.aside = s * (clamp(now, least, Math.max(least, r.half + r.walk - 0.3)) - now);
     return true;
   }
 
@@ -143,7 +148,7 @@ export class Life {
       // A lone road through the desert is no place for a traffic jam.
       this.room = this.close.reduce((a, p) => a + (p.road.rank > 2 ? p.len / 38 : p.len / 110), 0);
       this.walks = this.close.filter((p) => { const a = p.road.pts; if (p.road.walk < 0.9 || p.road.bridge) return false; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - me.x, a[i + 2] - me.z) < 130) return true; return false; });
-      this.crowd = this.walks.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.walk > 2.4 ? 5 : 9), 0);
+      this.crowd = this.walks.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.walk > 2.4 ? 5 : 9), 0);
     }
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
@@ -207,7 +212,7 @@ export class Life {
       // People see you coming and make room.
       if (away < 4.5 && Math.abs(me.v) > 1.5 && Math.abs(f.aside) < 0.05) {
         const a = Math.sin(me.yaw), b = -Math.cos(me.yaw), over = -px * b + pz * a;
-        if (px * a + pz * b > 0 && Math.abs(over) < 0.95) { const r = f.on.road, w = r.half + 0.35, e = r.half + r.walk - 0.35, h = this.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -b + h.dx * a) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = Math.sign(f.off) || 1; f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
+        if (px * a + pz * b > 0 && Math.abs(over) < 0.95) { const r = f.on.road, w = r.half + r.verge + 0.35, e = r.half + r.walk - 0.35, h = this.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -b + h.dx * a) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = Math.sign(f.off) || 1; f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
       }
       const move = clamp(f.aside, -2.6 * dt, 2.6 * dt);
       f.aside -= move; f.off += move;

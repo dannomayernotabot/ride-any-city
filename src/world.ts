@@ -91,9 +91,11 @@ export class World {
   /** Towers that stand too far away for the streets around them to be loaded. */
   readonly skyline = new THREE.Group();
   private towers = new Map<string, THREE.Group | null>();
+  private still = new Cells(24);
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
-  constructor(lat: number, lon: number, cc: string, private url: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][]) {
+  constructor(lat: number, lon: number, cc: string, private url: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = []) {
+    for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
     this.crew = new Crew(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)));
@@ -259,11 +261,13 @@ export class World {
         const a = t.data.posts, ex = p.x - a[i], ez = p.z - a[i + 1], d = Math.hypot(ex, ez), far = r * 0.75 + a[i + 2];
         if (far - d > deep && clear < a[i + 3] - 0.12) { deep = far - d; nx = d ? ex / d : 1; nz = d ? ez / d : 0; }
       }
-      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
-        const s = t.data.solid, dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], l = dx * dx + dz * dz || 1;
+      const touch = (s: ArrayLike<number>, i: number) => {
+        const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], l = dx * dx + dz * dz || 1;
         const k = Math.min(1, Math.max(0, ((p.x - s[i]) * dx + (p.z - s[i + 1]) * dz) / l)), ex = p.x - s[i] - dx * k, ez = p.z - s[i + 1] - dz * k, d = Math.hypot(ex, ez);
         if (r - d > deep) { deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
-      }
+      };
+      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) touch(t.data.solid, i);
+      for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
       if (deep <= 0) break;
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);
     }

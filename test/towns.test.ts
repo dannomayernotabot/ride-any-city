@@ -3,7 +3,7 @@ import { blend, type Sight } from '../src/guide';
 import { readHash, stopsOf, writeHash } from '../src/places';
 import { bestLocals, heartOf, livelier, type Local, localOf } from '../src/shared/locals';
 import { Photo } from '../src/worker/aerial';
-import { HOUSE, Mask } from '../src/worker/geom';
+import { BLOCK, HOUSE, Mask } from '../src/worker/geom';
 import { wings } from '../src/worker/roofs';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
@@ -116,7 +116,23 @@ describe('sidewalks in the suburbs', () => {
     const lines = [way([10, 100, 390, 100], 2), way([10, 300, 390, 300], 2), way([10, 307, 390, 307], 0), way([10, 200, 390, 200], 3)].map((w) => lineOf(w, 1));
     for (const l of lines) l.walk = 2;
     onlyGrass(lines, mask);
-    expect(lines.map((l) => l.walk)).toEqual([0, 2, 2, 2]);
+    expect(lines[0].walk).toBe(0);
+    // The path runs 7 metres from the middle of the street and 3 from its kerb: a strip of lawn, and behind it the sidewalk.
+    expect(lines[1].walk).toBeCloseTo(3.8, 5);
+    expect(lines[1].verge).toBeCloseTo(2.2, 5);
+    expect([lines[3].walk, lines[3].verge]).toEqual([2, 0]);
+  });
+  it('have no lawn at the kerb between shops', () => {
+    const lines = [way([10, 100, 390, 100], 3), way([10, 107, 390, 107], 0)].map((w) => lineOf(w, 1)), town = new Mask(400);
+    town.fill([[0, 108, 400, 108, 400, 130, 0, 130]], HOUSE | BLOCK);
+    lines[0].walk = 4;
+    onlyGrass(lines, town);
+    expect([lines[0].walk, lines[0].verge]).toEqual([4, 0]);
+    const wide = lineOf({ ...way([10, 100, 390, 100], 4), half: 9 }, 1), path = lineOf(way([10, 112, 390, 112], 0), 1), avenue = new Mask(400);
+    avenue.fill([[0, 114, 400, 114, 400, 135, 0, 135]], HOUSE | BLOCK);
+    wide.walk = 4;
+    onlyGrass([wide, path], avenue);
+    expect([wide.walk, wide.verge]).toEqual([4, 0]);
   });
 });
 

@@ -1,13 +1,9 @@
 import * as THREE from 'three';
 import { originAt, toLocal } from '../shared/geo';
-import { DETROIT } from './detroit';
-import { FAMOUS } from './famous';
-import { MORE } from './more';
-import { SEATTLE } from './seattle';
 
 /**
  * Something the map cannot describe well enough, modelled by hand.
- * To add one for your own city, write a file like seattle.ts and list it below.
+ * To add one for your own city, write a file like newyork.ts and list it below. The tools for it are in kit.ts.
  */
 export interface Landmark {
   name: string; lat: number; lon: number;
@@ -15,22 +11,44 @@ export interface Landmark {
   clear?: number;
   /** Compass bearing the front looks to. */
   look?: number;
+  /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
+  body?: [number, number][][];
   build(): THREE.Object3D;
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
 }
-export const LANDMARKS: Landmark[] = [...SEATTLE, ...FAMOUS, ...MORE, ...DETROIT];
+
+/** Each file is fetched only by those who ride near one of its places. */
+export const FILES: { at: [number, number][]; load(): Promise<Record<string, unknown>> }[] = [
+  { at: [[47.61, -122.34]], load: () => import('./seattle') },
+  { at: [[42.33, -83.06]], load: () => import('./detroit') },
+  { at: [[40.75, -73.98]], load: () => import('./newyork') },
+  { at: [[48.86, 2.3], [51.5, -0.1], [35.66, 139.75], [37.82, -122.48]], load: () => import('./famous') },
+  { at: [[51.5, -0.1], [-22.95, -43.21], [40.71, -74.0], [41.89, 12.49], [37.795, -122.4], [48.87, 2.34], [52.37, 4.93], [35.71, 139.81], [38.89, -77.04], [-33.86, 151.22]], load: () => import('./more') },
+];
 
 const REACH = 12000;
-export function landmarksNear(lat: number, lon: number): { mark: Landmark; x: number; z: number }[] {
-  const o = originAt(lat, lon);
-  return LANDMARKS.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
+export interface Placed { mark: Landmark; x: number; z: number }
+export async function landmarksNear(lat: number, lon: number): Promise<Placed[]> {
+  const o = originAt(lat, lon), far = (a: number, b: number) => Math.hypot(...toLocal(o, a, b));
+  const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map((f) => f.load().catch((e) => { console.warn('landmarks', e); return {}; })));
+  const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
+  return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
+}
+/** The sides of all bodies as x0, z0, x1, z1, turned the way the models are. */
+export function bodiesOf(list: Placed[]): number[] {
+  const out: number[] = [];
+  for (const { mark, x, z } of list) {
+    const a = ((mark.look ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), at = ([u, v]: [number, number]) => [x + u * c - v * s, z + u * s + v * c];
+    for (const ring of mark.body ?? []) ring.forEach((p, i) => out.push(...at(p), ...at(ring[(i + 1) % ring.length])));
+  }
+  return out;
 }
 
 export class Landmarks {
   readonly group = new THREE.Group();
   private all: { mark: Landmark; o: THREE.Object3D; placed: boolean }[] = [];
-  constructor(list: ReturnType<typeof landmarksNear>) {
+  constructor(list: Placed[]) {
     for (const { mark, x, z } of list) {
       const o = mark.build();
       o.position.set(x, 0, z);

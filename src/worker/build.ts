@@ -4,7 +4,7 @@ import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { WET, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { RISE, WET, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { ASPHALT, BLOCK, DIRT, GRASS, HOUSE, LAND, LAWN, PAINT, PLAIN, ROAD, SAND, SLABS, WATER, WOOD, Ground, Mask, Surf } from './geom';
@@ -99,7 +99,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
   findCrossings(lines);
   for (const l of lines) if (l.rank !== RAIL || !l.tram) for (let s = 0; s <= l.len; s += 1.2) { const q = spot(l, s); mask.disc(q.x, q.z, l.half + l.walk * 0.8, ROAD); }
-  const onRoad = paveStreets(lines, g, { walk, curb, road, mark }, region, near);
+  const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near);
   // Below a bridge is the water, not the land that the quays stand on.
   const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
   const bridges = await bridgesOf(tx, ty, k, site.tiles, site.elev, (x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)));
@@ -155,7 +155,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   if (near) for (const b of tradesIn(houses, pois, locals.map((l) => ({ ...l, x: l.x - x0, z: l.z - z0 })), paved, mask, region)) mask.fill(b.rings, BLOCK);
 
   const wall = new Surf(true);
-  const { solid, walls, drives } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
+  const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
   const names = new Names(streets), shops = near ? hangSigns(pois, walls, lines, x0, z0, trim) : [];
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed, photo); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
@@ -173,6 +173,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
 
   for (const [i, d] of drives.entries()) g.drape(walk, d, [0xa9a69d, 0x9d9a92, 0x5f6062][i % 7 ? 0 : 1], PLAIN, 0.03);
 
+  for (const a of aprons) g.drape(walk, a, 0xa39f96, PLAIN, RISE.walk + 0.026);
+
   const firm = solid.length;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
   for (let i = 0; i < props.cars.length; i += 7) {
@@ -182,12 +184,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
 
   const roads: Road[] = [];
   for (const l of lines) if (l.rank !== RAIL && !l.steps) {
-    for (const p of clipLine(l.p, 0, 0, size, size)) roads.push({ pts: lifted(p, g, x0, z0), rank: l.rank, half: l.half, walk: l.walk, oneway: l.oneway, bridge: false });
+    for (const p of clipLine(l.p, 0, 0, size, size)) roads.push({ pts: lifted(p, g, x0, z0), rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false });
   }
   for (const b of bridges) if (b.rank !== RAIL) {
     const pts = new Float32Array((b.p.length / 2) * 3);
     for (let i = 0; i < b.p.length / 2; i++) { pts[i * 3] = (b.p[i * 2] - tx * EXT) * k + x0; pts[i * 3 + 1] = b.y![i]; pts[i * 3 + 2] = (b.p[i * 2 + 1] - ty * EXT) * k + z0; }
-    roads.push({ pts, rank: b.rank, half: b.half, walk: 0, oneway: b.oneway, bridge: true });
+    roads.push({ pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true });
   }
   if (map) {
     for (const b of houses) if (b.min < 2.4) map.area(b.rings, '#d5cfc3');

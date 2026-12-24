@@ -98,10 +98,12 @@ export class Photo {
     }
     const mid = (v: number[], or: number) => (v.length < 40 ? or : v.sort((p, q) => p - q)[v.length >> 1]);
     const out = coverIn(a, n, this.crowns, { green: mid(seen[0], 4), warm: mid(seen[1], 6), red: mid(seen[2], 0), light: Math.max(40, mid(seen[3], 130)) }, (o) => near[o] > 0 || hidden(((o % n) + 0.5) / k, (Math.floor(o / n) + 0.5) / k));
-    const B = 16;
-    for (let y = 0; y < n; y += B) for (let x = 0; x < n; x += B) {
-      const t = town((x + B / 2) / k, (y + B / 2) / k), more = 50 * t - 75 * (1 - t);
-      for (let v = y; v < Math.min(n, y + B); v++) for (let u = x; u < Math.min(n, x + B); u++) out[(v * n + u) * 2] = Math.min(255, Math.max(0, out[(v * n + u) * 2] + more));
+    // Asked for at every sixteenth point and blended in between, so that no edges show.
+    const B = 16, w = Math.ceil(n / B) + 1, more = new Float32Array(w * w);
+    for (let v = 0; v < w; v++) for (let u = 0; u < w; u++) more[v * w + u] = 125 * town((u * B) / k, (v * B) / k) - 75;
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+      const o = Math.floor(v / B) * w + Math.floor(u / B), f = (u % B) / B, h = (v % B) / B, q = (v * n + u) * 2;
+      out[q] = Math.min(255, Math.max(0, out[q] + (more[o] * (1 - f) + more[o + 1] * f) * (1 - h) + (more[o + w] * (1 - f) + more[o + w + 1] * f) * h));
     }
     return out;
   }
