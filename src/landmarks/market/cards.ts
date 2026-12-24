@@ -4,10 +4,12 @@ import type { P3 } from '../kit';
 
 // One sheet per department. Each card has a slightly crooked stick and a hand-painted rule.
 export class Cards {
-  private g = canvas(1024,1024);
+  private g: CanvasRenderingContext2D;
   private signs = new Batch();
   private labels = new Map<string,number>();
-  constructor(private supports: Batch) {}
+  constructor(private supports: Batch, private rows = 8) {
+    this.g = canvas(1024, rows * 128);
+  }
   put(title: string, price: string, x: number, y: number, z: number, w: number, brown = false, side = -1) {
     const key = title+price, g = this.g, i = this.labels.get(key) ?? this.labels.size;
     const u = i % 4, v = Math.floor(i/4);
@@ -29,7 +31,7 @@ export class Cards {
     const p = (a: number, b: number): P3 => [x+side*a*w/2-k*b*h/2,y+b*h/2+k*a*w/2,z+side*(0.012-b*0.018)];
     this.supports.box(0x986230,x,y-0.19,z-side*0.027,0.022,0.38,0.024);
     this.signs.quad(0xffffff,p(-1,-1),p(1,-1),p(1,1),p(-1,1));
-    const l = u/4+0.002, r = l+0.246, t = 1-v/8-0.002, b = t-0.121;
+    const l = u/4+0.002, r = l+0.246, t = 1-v/this.rows-0.002, b = t-1/this.rows+0.004;
     this.signs.uv.push(l,b,r,b,r,t,l,t);
   }
   mesh() {

@@ -14,22 +14,30 @@ import type { Sound } from '../../audio';
 // the fish. The musician sits on the crate with bent knees and his hands around the instrument.
 function dressed(person: Person) {
   const m = person.look.clone();
-  m.defines = { ...m.defines, INSIDE: 1 };
+  m.defines = { ...person.look.defines, INSIDE: 1 };
   m.customProgramCacheKey = () => 'market-folk';
   m.onBeforeCompile = (s,r) => {
     person.look.onBeforeCompile(s,r);
     s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `
-      if(gait.z > 0.) {
-        float arm=smoothstep(.165,.225,abs(transformed.x))*(1.-smoothstep(1.24,1.48,transformed.y));
-        float lift=arm*gait.z;
-        transformed.z-=.43*lift;
-        transformed.y+=lift*.55;
-        transformed.x*=1.-.21*lift;
-      }
-      if(gait.w>0.) {
-        float seat=smoothstep(.42,.96,transformed.y);
-        transformed.z-=.38*(1.-seat);
-        transformed.y-=.434*seat;
+      // In the bind pose the arms are spread. Use that separation to rotate
+      // about the elbow without catching the apron or pulling the hips along.
+      if(gait.z != 0.) {
+        float reach=abs(position.x);
+        float arm=smoothstep(.21,.315,reach);
+        float elbow=smoothstep(.35,.455,reach);
+        float lift=abs(gait.z);
+        float a=lift*(.48*arm+1.15*elbow);
+        float h=mix(1.375,1.11,elbow);
+        vec2 d=transformed.yz-vec2(h,0.);
+        mat2 bend=mat2(cos(a),sin(a),-sin(a),cos(a));
+        transformed.yz=bend*d+vec2(h,0.);
+        transformed.z-=arm*lift*.092;
+        if(gait.z<0.) {
+          float seat=smoothstep(.42,.96,transformed.y);
+          transformed.z-=.38*(1.-seat);
+          transformed.y-=.434*seat;
+          transformed.x+=elbow*(transformed.x<0.?-.202:-.10);
+        }
       }
       #include <project_vertex>`);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>',`
@@ -94,7 +102,7 @@ function pigeons(hall: THREE.Group) {
   const birds=new THREE.InstancedMesh(b.geo(),skin(0.77),4);
   birds.name='Pigeons'; birds.frustumCulled=false; hall.add(birds);
   const tick: Tick=(x,z,t)=>{
-    birds.visible=z>-4 && Math.hypot(x,z)<13;
+    birds.visible=z>-2.8 && x<6 && Math.hypot(x,z)<13;
     if(!birds.visible)return;
     for(let i=0;i<4;i++){
       const a=i*2.11+0.37*t,u=1.54+Math.cos(a)*1.37,w=-0.03+Math.sin(a)*0.81;
@@ -112,7 +120,7 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound, 
   const stand=busker(hall,night), flying=new THREE.Mesh(salmon(),skin(0.23));
   flying.visible=false; flying.name='Catch'; hall.add(flying);
   const under=new Under(64); hall.add(under.mesh);
-  const types=[8,2,9,5,7,1,11], groups: ReturnType<typeof crowd>[]=[];
+  const types=[8,2,9,5,7,1], groups: ReturnType<typeof crowd>[]=[];
   let models: Person[]=[];
   const coats:number[][]=[];
   const cancel = folk(all=>{
@@ -124,11 +132,12 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound, 
     }
   });
   flying.geometry.addEventListener('dispose',cancel);
-  let next=0, thrown=-10, count=0, called=false;
+  let next=0, thrown=-10, count=0, called=false, last=0;
   const tick: Tick=(x,z,t)=>{
+    const dt=clamp(t-last,0,0.1); last=t;
     birds(x,z,t,night.value);
     const d=Math.hypot(x+2.5,z-3.8), inside=z>-2.8 && z<7.8 && x<6 && x>-106;
-    stand.visible=z>-4 && Math.hypot(x+3.4,z+1)<15;
+    stand.visible=inside && Math.hypot(x+3.4,z+1)<15;
     if(inside || stand.visible)noise?.(inside?1:0,Math.max(0,1-Math.hypot(x+3.36,z+1)/7));
     if(!groups.length)return;
     for(const g of groups)g.mesh.count=0;
@@ -136,14 +145,17 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound, 
     let close=0,n=0;
     const person=(i:number,a:number,y:number,w:number,look:number,walk=0,arms=0,sit=0,apron=false)=>{
       const distance=Math.hypot(x-a,z-w);
-      if (distance>(inside?32:13) || n>=(inside?51:6))return;
+      if (distance>(inside?31:13) || n>=(inside?47:6))return;
       const who=i%types.length,p=models[who];
       const near=inside && distance<6.7 && close<8;
       if(near)close++;
       const {mesh,own}=groups[who*2+(near?0:1)], j=mesh.count++;
       const size=0.925+0.123*hash(i,4), sway=Math.sin(t*1.4+i)*0.012;
       place(mesh.instanceMatrix.array as Float32Array,j,a,y,w,look+sway*2,0,size,sway);
-      own[0].setXYZW(j,t*walk/p.stride+hash(i,2),walk?0.84:0,arms,sit);
+      // Reserve gait.w for the camera's previous pose. Negative lift sits the musician down.
+      own[0].setXYZW(j,t*walk/p.stride+hash(i,2),walk?0.84:0,sit?-arms:arms,walk*dt/p.stride);
+      const dx=Math.sin(look)*walk*dt;
+      own[3].setXYZW(j,dx*0.743145,0,dx*0.669131,0);
       own[1].setXYZW(j,coats[i][0],coats[i][1],coats[i][2],coats[i][3]);
       if(apron)own[2].setXYZW(j,1,0.168,0.009,1);
       else own[2].setXYZW(j,coats[i][4],coats[i][5],coats[i][6],coats[i][7]);
@@ -158,37 +170,37 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound, 
       if(vans.some(([u,v])=>Math.abs(a-u)<3.6 && Math.abs(w-v)<1.4))continue;
       person(111+i,a,level(a,w,land(a,w)+pavement(a,w)),w,dir*Math.PI/2,speed);
     }
-    const near=d<14;
+    const near=inside && d<14;
     if(!near){next=0;called=false;}
     else {
-      if(!next)next=t+4;
+      if(!next)next=t+20;
       if(t>=next-0.66 && !called){noise?.(1-d/14,0,true);called=true;}
-      if(t>=next){thrown=t;next=t+21+hash(count++,52)*18;called=false;}
+      if(t>=next){thrown=next;next=t+21+hash(count++,52)*18;called=false;}
     }
     const flight=(t-thrown)/0.94;
     flying.visible=near && flight>=0 && flight<1;
     if (flying.visible) {
-      flying.position.set(0.12-4.46*flight,1.51+0.35*flight+4.33*flight*(1-flight),4.02+1.47*flight);
+      flying.position.set(0.49-4.88*flight,1.49+0.49*flight+3.47*flight*(1-flight),4.04+1.45*flight);
       flying.rotation.set(0,1.89,Math.atan2(2*flight-1,1.24));
     }
     const lift=(u:number)=>smooth(-0.4,0,u)*(1-smooth(0.1,0.46,u));
     const launch=near ? lift(t-next)+lift(t-thrown):0;
-    person(0,0.56,grade(0.56),3.74,-2.04,0,0.22+launch*0.87,0,true);
-    person(14,-4.78,grade(-4.78)+0.34,5.78,1.06,0,0.42+lift(t-thrown-0.94)*0.62,0,true);
-    person(9,-3.36,grade(-3.36),-1.03,Math.PI,0,0.55+0.043*Math.sin(t*12),1);
+    person(0,0.89,grade(0.89),3.96,-2.04,0,0.22+launch*0.87,0,true);
+    person(12,-4.78,grade(-4.78)+0.51,5.78,1.06,0,0.42+lift(t-thrown-0.94)*0.62,0,true);
+    person(8,-3.36,grade(-3.36),-1.03,Math.PI,0,0.97+0.104*Math.sin(t*12),1);
     for(let i=1;i<13;i++) {
       const a=bay(i)+0.86*Math.sin(i*12);
       person(14+i,a,grade(a)+0.43,5.974,Math.sin(t*0.72+i)*0.55,0,0.26);
       const u=bay(i)+(i%2 ? 2.35:-1.39);
       person(30+i,u,grade(u),3.74,Math.PI+0.3*Math.cos(i));
     }
-    for(let i=0;i<62;i++) {
+    for(let i=0;i<80;i++) {
       const dir=i%2 ? 1:-1,speed=0.34+hash(i,52)*0.30;
       const a=-94+((i*17.19+t*speed*dir+9400)%94+94)%94;
-      if(a>-5 || Math.abs(x-a)>32) continue;
+      if(a>-4.3 || Math.abs(x-a)>31) continue;
       const center=2.48+dir*(0.55+hash(i)*0.45)+Math.sin(i*16+t*0.7)*0.16;
       const aside=Math.max(0,1-Math.hypot(x-a,z-center)/2.35);
-      const w=clamp(center+Math.sign(center-z)*aside*0.91,1.02,3.84);
+      const w=clamp(center+Math.sign(center-z)*aside*1.14,1.02,3.84);
       person(49+i,a,grade(a),w,dir*Math.PI/2,speed);
     }
     for(const {mesh,own} of groups) {

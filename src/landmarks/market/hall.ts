@@ -33,6 +33,7 @@ function* tiles(land: Land, night: THREE.IUniform) {
   const pt = (x: number, z: number): P3 => [x, level(x, z, land(x, z) + pavement(x,z)), z];
   const depths = [-5.06, -4.06, -3, -2, -1.35, 0.4, 0.8, 1.5, mid, 3.5, 4.2, 4.5, 6.7];
   for (let x = -110; x < 6; x++) for (let j = 1; j < depths.length; j++) {
+    if (j === 1 && x % 20 === 0) yield;
     const a = depths[j - 1], b = depths[j];
     floor.quad(0xffffff, pt(x, a), pt(x, b), pt(x + 1, b), pt(x + 1, a));
   }
@@ -181,7 +182,7 @@ function* arcade(group: THREE.Group, land: Land, night: THREE.IUniform) {
   group.add(bulbs.mesh(new THREE.MeshBasicMaterial({ color: new THREE.Color(8,6,3.9), vertexColors:true, side: THREE.DoubleSide }), false));
   return (x: number,z: number) => {
     if (z > -2.8 && x > -106 && x < 6) bulbsInView(-50,55);
-    else bulbsInView(Math.round(x/5)*5,11);
+    else bulbsInView(Math.round(x/5)*5,6);
   };
 }
 
@@ -192,7 +193,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Gr
   let walk: Tick | undefined, bulbs: Tick | undefined;
   let stores: Tick | undefined, visit: Tick | undefined;
   let produce: Tick | undefined;
-  let fish: THREE.Group | undefined;
+  let fish: Tick | undefined;
   let pig: ((x: number,z: number) => void) | undefined;
   let light: ((n: number, far: boolean) => void) | undefined;
   function* prepare() {
@@ -201,8 +202,10 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Gr
     bulbs = yield* arcade(hall, land, night);
     pig = yield* rachel(hall);
     fish = yield* seafood(hall, night);
+    yield;
     produce = yield* stalls(hall, night);
     stores = yield* shops(hall, night);
+    yield;
     visit = people(road,night,sound,land);
   }
   const jobs = prepare();
@@ -210,7 +213,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Gr
   return (x, z, time, n) => {
     if (!done) {
       const start = performance.now();
-      do { done = !!jobs.next().done; } while (!done && performance.now() - start < 3);
+      do { done = !!jobs.next().done; } while (!done && performance.now() - start < 2);
     }
     const near = Math.hypot(Math.max(0,x,-x-100),z-mid) < 52;
     const far = Math.hypot(Math.max(0,x-25,-x-210), Math.max(0,z-42,-z-19)) > 85;
@@ -222,7 +225,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Gr
     stores?.(x,z,time,n);
     if (road.visible) visit?.(x,z,time,n);
     produce?.(x,z,time,n);
-    if (fish) fish.visible = Math.hypot(x+3,z-4.28) < 19 && z > -2.8;
+    fish?.(x,z,time,n);
     light?.(n,far);
     night.value = n;
   };

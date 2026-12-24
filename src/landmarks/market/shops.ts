@@ -25,7 +25,7 @@ const goods=[0xbd783b,0xffbf50,0xc4491d,0x93271f,0x535b38,0x6d1923,0xeee9d6,0x35
 
 export function* shops(hall: THREE.Group, night: THREE.IUniform) {
   const mat=finish(night), b=new Batch(), sign=new Batch(), g=canvas(1024,2048);
-  const labels=new Cards(b), trays: {x: number; mesh: THREE.Mesh}[]=[];
+  const labels=new Cards(b,16), trays: {x: number; mesh: THREE.Mesh}[]=[];
   const loaves = new Stock(new THREE.SphereGeometry(1,7,4),skin(0.66,false));
   const glass=new Batch();
   for(const [j,[name,left,middle,right]] of stores.entries()) {
@@ -61,12 +61,17 @@ export function* shops(hall: THREE.Group, night: THREE.IUniform) {
         const f=y+0.89+0.4*row,height=0.178+0.124*hash(i,a,row), tone=tint(c,q>0.48?0xf9dd88:0x231407,hash(a>>2,row,i)*0.62);
         d.gain=1.36;
         d.box(tone,p,f+height/2,-0.91,0.158,height,0.183);
-        d.box(cream,p,f+height*0.45,-0.813,0.131,0.065,0.014);
+        if(q<0.81)d.box(a%4 ? cream:0xc29663,p,f+height*0.45,-0.813,0.131,0.065,0.014);
         d.box(q>0.35?0x996a37:iron,p,f+height,-0.91,0.164,0.032,0.197);
       }
       for(let row=0;row<2;row++) {
         const f=y+0.848+row*0.227, z=0.38-row*0.36, tone=tint(c,q<0.5?0xf1c681:0x290d09,hash(i,row,a)*0.36);
-        if (craft || bakery) {
+        if (j===1) {
+          // Waxed halves and cheddar wedges, cut face towards the glass.
+          d.spin(a%3 ? 0xd58022:0xf0cc74,p,f,z,[[0.113,-0.074],[0.113,0.108],[0,0.108]],8);
+          if((a+row)%2) d.box(0xffdd98,p,f+0.033,z+0.087,0.128,0.128,0.068);
+          if(a%3===1)d.spin(0xefdda6,p,f+0.137,z,[[0.088,-0.029],[0.088,0.071],[0,0.071]],7);
+        } else if (craft || bakery) {
           loaves.put(craft?colours[(a+row)%6]:tone,p,f,z,0.11,bakery?0.094:0.168,0.153,q*0.9);
           if(craft) {
             d.box(iron,p,y+2.05,0.12,0.009,0.667,0.009);
@@ -104,7 +109,7 @@ export function* shops(hall: THREE.Group, night: THREE.IUniform) {
   group.name='Shopfronts';
   group.add(sign.mesh(lettering,false),labels.mesh(),b.mesh(mat),glass.mesh(new THREE.MeshBasicMaterial({color:0x83b6c5,transparent:true,opacity:0.12,depthWrite:false}),false));
   hall.add(group);
-  const show=loaves.hang(group,'Baking and glass');
+  const show=loaves.hang(group,'Baking and glass',0);
   const tick: Tick=(x,z)=>{
     group.visible=z>-2.8 && z<7.8 && x>-106 && x<6;
     for(const t of trays)t.mesh.visible=group.visible&&Math.abs(x-t.x)<12;

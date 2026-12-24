@@ -69,6 +69,7 @@ function* cast(near: boolean) {
   yield;
   const base = new THREE.Color(0x4a2e1c), hand = new THREE.Color(0xc68a48), mixed = new THREE.Color();
   for (let i = 0; i < body.pos.length; i+=3) {
+    if (i % 4500 === 0) yield;
     const x = body.pos[i], y = body.pos[i+1], z = body.pos[i+2];
     const crown = bell(y-0.925,0.127), rump = bell(x-0.57,0.14)*bell(y-0.71,0.17);
     const rub = Math.min(1,0.23 + 0.55*crown + 0.58*rump + 0.84*bell(x+0.804,0.066) + 0.61*bell(x+0.465,0.11)*bell(y-0.805,0.087));
@@ -106,7 +107,7 @@ export function* rachel(group: THREE.Group) {
   group.add(far);
   return (x: number,z: number) => {
     const d = Math.hypot(x+0.46,z-1.36);
-    pig.visible = d < 12 && z > -3.8;
+    pig.visible = d < 10 && z > -2.8 && x < 6;
     far.visible = !pig.visible && d < 34;
   };
 }

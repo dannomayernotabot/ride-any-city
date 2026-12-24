@@ -175,7 +175,24 @@ export function* seafood(hall: THREE.Group,night: THREE.IUniform) {
     }
     yield;
   }
-  slices.hang(group,'Sockeye'); fish.hang(group,'Salmon'); dungeness.hang(group,'Crabs'); meat.hang(group,'Fillets'); shell.hang(group,'Ice and shellfish');
+  const fresh = new THREE.Group(), far = new Batch();
+  group.add(fresh);
+  slices.hang(fresh,'Sockeye'); fish.hang(fresh,'Salmon'); dungeness.hang(fresh,'Crabs'); meat.hang(fresh,'Fillets'); shell.hang(fresh,'Ice and shellfish');
+  yield;
+  // From across the street, keep the lamps, signs, prices and the coloured rows on ice.
+  for (let i=0; i<37; i++) {
+    const x = 0.55 - i*0.195, k=[0x667782,0xea5323,0xf09a6d,0x656355,0xb6ada0,0xec8f70,0xd85828][Math.floor(i*7/37)];
+    const z=4.35+rnd()*0.14;
+    far.quad(k,pt(x-0.08,z,0.06),pt(x-0.08,5.47,0.08),pt(x+0.09,5.47,0.08),pt(x+0.08,z,0.06));
+    far.quad(k,pt(x-0.08,z,0),pt(x-0.08,z,0.06),pt(x+0.08,z,0.06),pt(x+0.08,z,0));
+  }
+  const rows=far.mesh(finish(night));
+  group.add(rows);
   group.add(b.mesh(finish(night)),tags.mesh());
-  return group;
+  return (x: number,z: number) => {
+    const distance=Math.hypot(x+3,z-4.28);
+    group.visible = distance < 33;
+    fresh.visible = distance < 12 && z > -2.8 && x < 6;
+    rows.visible = !fresh.visible;
+  };
 }
