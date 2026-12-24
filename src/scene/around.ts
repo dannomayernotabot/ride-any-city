@@ -85,7 +85,7 @@ export class Surroundings {
         if (own.g > up) { vec2 to = c; float best = 9.; for (int i = 0; i < 24; i++) { float a = float(i) * .7854, r = 1. + floor(float(i) / 8.); vec2 u = c + vec2(cos(a), sin(a)) * r * 1.2 / ${n(POINTS)}; vec4 h = texture(tHigh, u); if (h.g < up && r < best) { best = r; to = u; } } if (best < 8.) { c = to; own = texture(tHigh, c); } else own.r += own.g; }
         float eye = own.r + up; vec4 open = vec4(0.); vec3 back = vec3(0.), way = vec3(0.), skyE = (uTop + uLow) * 1.57;
         // Trees are counted apart from houses, since leaves themselves get more light than the ground below them.
-        float under = own.b > up ? .6 : 1., some = 0., total = 0.;
+        float under = own.b > up ? .8 : 1., some = 0., total = 0.;
         for (int k = 0; k < ${DIRS}; k++) {
           float a = (float(k) + .5) * ${n((Math.PI * 2) / DIRS)}; vec2 d = vec2(cos(a), sin(a)); float low = -40., leaves = -40., many = 0., was = texture(tLong, c).r; vec3 dirt = texture(tHue, c).rgb;
           for (int i = 0; i < ${FROM.length}; i++) {
@@ -104,12 +104,13 @@ export class Surroundings {
             was = dark;
           }
           if (low < 0.) { vec3 L = dirt * dirt * (uPower * uSun.y * .6 + skyE * .75) * .3183 * -sin_(low); back += L; way.y += dot(L, vec3(.3, .59, .11)) * sin_(low) * .5; low = 0.; }
-          float s0 = sin_(low), s1 = max(s0, sin_(leaves)), thin = max(exp(-.35 * many), .22); vec2 m = vec2(.5 * (s0 + 1.), 0.); m.y = sqrt(1. - m.x * m.x);
+          float s0 = sin_(low), s1 = max(s0, sin_(leaves)), thin = max(exp(-.35 * many), .45); vec2 m = vec2(.5 * (s0 + 1.), 0.); m.y = sqrt(1. - m.x * m.x);
           // The sky is brighter on the side of the sun.
           float glow = 1. + uGlow * pow(max(dot(normalize(vec3(d.x * m.y, m.x, d.y * m.y)), uSun), 0.), 4.); vec3 at = vec3(d.x, 0., d.y);
           float A = s1 - s0, B = 1. - s1; open.w += (A + B) * glow; some += (A * thin + B) * under; total += A + B;
           open.xyz += glow * (at * (lean(1.) - lean(s0)) + vec3(0., .5, 0.) * (1. - s0 * s0));
-          vec3 green = vec3(.03, .05, .014) * (skyE + uPower * .5) * .3183 * (A * (1. - thin) + (1. - under) * .7); back += green; way += dot(green, vec3(.3, .59, .11)) * vec3(0., .6, 0.);
+          // In a closed wood most of the light is what sunny crowns let through and pass on.
+          vec3 green = vec3(.07, .095, .026) * (skyE + uPower * .5) * .3183 * (A * (1. - thin) + (1. - under) * .7); back += green; way += dot(green, vec3(.3, .59, .11)) * vec3(0., .6, 0.);
         }
         float all = dot(back, vec3(.3, .59, .11)); oOpen = open / ${n(DIRS)}; oBack = vec4(back / ${n(DIRS)}, some / max(total, 1e-4)); oWay = vec4(way / max(all, 1e-5), ground);
       }`, GLSL3);
