@@ -14,6 +14,7 @@ export const world = {
   /** How far the scanned plants have taken the place of the simple trees: from 0 to 1, then 2. */ come: { value: 0 },
   night: { value: 0 },
   wet: { value: 0 },
+  snow: { value: 0 },
   /** Towards the sun, and the colours of the sky, for reflections in glass. */
   sun: { value: new THREE.Vector3(0, 1, 0) },
   sunColour: { value: new THREE.Color() },

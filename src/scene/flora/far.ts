@@ -72,7 +72,7 @@ export class Far {
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
     moving(m).defines!.LEAF = '';
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uShots: { value: this.all.textures[0] }, uTurns: { value: this.all.textures[1] }, uForm: { value: NAMES.map((n, k) => new THREE.Vector4(LOOKS[n].high / 2, ...half(k))) }, uEnd: { value: NAMES.map((n) => LOOKS[n].end ?? 1e6) }, uCome: shared.come });
+      Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uShots: { value: this.all.textures[0] }, uTurns: { value: this.all.textures[1] }, uForm: { value: NAMES.map((n, k) => new THREE.Vector4(LOOKS[n].high / 2, ...half(k))) }, uEnd: { value: NAMES.map((n) => LOOKS[n].end ?? 1e6) }, uCome: shared.come, uSnow: shared.snow });
       // own.y: which plant it is.
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 own; varying vec3 vOwn; varying vec2 vShot; flat varying vec4 vCells; flat varying vec3 vMix; flat varying vec2 vYaw; uniform vec4 uForm[${NAMES.length}]; uniform float uEnd[${NAMES.length}]; uniform float uTime, uWas;`)
         .replace('#include <begin_vertex>', /* glsl */ `
@@ -98,7 +98,8 @@ export class Far {
     vec4 c = textureGrad(uShots, u, gx, gy), t = textureGrad(uTurns, u, gx, gy); if (c.a < .05) discard;
     float lod = log2(max(max(length(gx * vec2(${W}., ${H}.)), length(gy * vec2(${W}., ${H}.))), 1.)); c.rgb /= c.a; t /= c.a;
     vShade = clamp(t.a, 0., 1.); vec3 n = t.xyz * 2. - 1.; turn_ = vec3(n.x * vYaw.x - n.z * vYaw.y, n.y, n.x * vYaw.y + n.z * vYaw.x);
-    diffuseColor = vec4(c.rgb * c.rgb * 2.5 * vColor.rgb * (.55 + .45 * vShade), min(1., c.a * (1. + .22 * lod))); }`)
+    diffuseColor = vec4(c.rgb * c.rgb * 2.5 * vColor.rgb * (.55 + .45 * vShade), min(1., c.a * (1. + .22 * lod)));
+    diffuseColor.rgb = frosted(diffuseColor.rgb, turn_.y, vShade, c.g * c.g * .75); }`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(turn_, 0.)).xyz);');
     };
     m.customProgramCacheKey = () => 'flora far';

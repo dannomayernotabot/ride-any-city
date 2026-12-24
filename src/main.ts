@@ -24,7 +24,7 @@ import { Signs } from './scene/signs';
 import { loadMaterials } from './scene/textures';
 import { settle } from './shared/ask';
 import { FARTHER } from './scene/shade';
-import { LIGHTS, Sky } from './scene/sky';
+import { lightFor, LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { bestLocals, heartOf, livelier } from './shared/locals';
 import { symbol, Ui } from './ui';
@@ -153,15 +153,11 @@ let bound: Stop | null = null;
 const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
 function arrived() { if (bound) ui.arrive(bound.name, bound.everyday ?? say(bound.kind)); bound = null; }
 
-function lightName(n: number, w?: World) {
-  if (w?.region.snow) return ['Winter sun', 'Snowfall', 'Blue hour', 'Snowy night'][n];
-  return w?.hasWinter && !n ? 'Summer sun' : LIGHTS[n].name;
-}
 function setLight(n: number) {
   lightNo = n;
-  sky.set(LIGHTS[n]);
-  ui.lightName(lightName(n, city?.world));
-  city?.props.night(LIGHTS[n].night > 0.8);
+  sky.set(lightFor(n, city?.world));
+  ui.lightName(sky.light.name);
+  city?.props.night(sky.light.night > 0.8);
 }
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
@@ -185,21 +181,22 @@ async function load(place: Place) {
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages, summer);
     const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: world.region.alpine ? new Life(world, props, 22, 68) : new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks, world.region.snow ? capLandmark : undefined), horizon: null };
     world.marks = now.marks.top;
-    sky.place(place.lat);
+    sky.place(place.lat, lightFor(lightNo, world));
     if (world.region.snow) {
       now.flakes = new Flurries();
       near.add(now.flakes.cloud, now.flakes.smoke);
       rider.rig.add(now.flakes.breath);
     }
     ui.season(world.hasWinter, !!world.region.snow);
-    ui.lightName(lightName(lightNo, world));
+    ui.lightName(sky.light.name);
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
     if (world.region.alpine || old?.world.region.alpine) { low = 1e4; lowWait = 0; }
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
+    shared.snow.value = world.region.snow;
     shared.fall.value = world.region.snow ? 0 : world.region.fall ? 0.45 : 0.08;
-    props.night(LIGHTS[lightNo].night > 0.8);
+    props.night(sky.light.night > 0.8);
     world.start();
     post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');

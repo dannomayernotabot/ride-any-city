@@ -41,6 +41,7 @@ function guess(kind: number, size: number, sort: number, turn: number, region: R
 /** Fills in what a plant looks like. False: these plants have no model for it (palms, cypresses). species: its name, if it was surveyed; high and wide in metres then. */
 export function dress(out: Dress, region: Region, kind: number, size: number, x: number, z: number, turn: number, species?: string, high = 0, wide = 0): boolean {
   const lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), fall = lone ? (turn * 53) % 1 : grove(x, z, 2);
+  if (region.snow && kind === TREE.leaf && !(species && EVER.has(species))) return false;
   const way = species ? WAYS[species] : undefined;
   let name: LookName, own: number[] | undefined, late: number[] | undefined;
   if (way) {

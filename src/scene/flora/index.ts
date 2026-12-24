@@ -98,6 +98,7 @@ export class Flora {
       const x = a[i], z = a[i + 2]; let turn = a[i + 5];
       if (garden) {
         const kind = a[i + 6], seed = a[i + 7], own = (Math.abs(x * 7.31 + z * 3.77) + seed) % 1; turn = a[i + 3];
+        if (this.region.snow && kind !== PLOT.bush) continue;
         if (kind !== PLOT.bush && kind !== PLOT.bloom && kind !== PLOT.fern) continue;
         const name: LookName = kind === PLOT.fern ? 'fern' : (seed * 23) % 1 < 0.55 ? 'shrub' : 'bush', l = LOOKS[name], high = a[i + 5] * (name === 'fern' ? 1 : 1.12) * (0.85 + own * 0.35);
         d.look = NAMES.indexOf(name); d.high = high; d.wide = (l.wide * high) / l.high * (name === 'fern' ? 1 : 1.15); d.tint.set(l.tint[Math.floor(own * l.tint.length)]).multiplyScalar(0.85 + ((own * 13) % 1) * 0.3); d.moss = 0;

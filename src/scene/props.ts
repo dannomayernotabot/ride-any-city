@@ -187,10 +187,11 @@ export class Props {
     for (const m of all) m.n = 0;
     const { flora } = this;
     const tree = (a: Float32Array, i: number, d: number) => {
-      if (flora.there && flora.covers(a[i + 4], a[i + 6] >= 0)) return;
+      const bare = region.snow && a[i + 4] === TREE.leaf && !EVERGREEN.has(a[i + 6]);
+      if (!bare && flora.there && flora.covers(a[i + 4], a[i + 6] >= 0)) return;
       const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < (region.alpine ? 47 : CLOSE) && !c.near[v].full;
       const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
-      if (region.snow && kind === TREE.leaf && !EVERGREEN.has(a[i + 6])) {
+      if (bare) {
         if (!stem.full && d < FROM_AFAR) stem.add(x, y, z, turn, 0, size, 0, tall);
         return;
       }

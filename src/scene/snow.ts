@@ -66,10 +66,11 @@ export function frost(m: THREE.Material, what: 'ground' | 'water' | 'woods' | 'c
 // The landmark loader builds some meshes only when their tile arrives.
 export function capLandmark(group: THREE.Object3D) {
   group.traverse(o => {
-    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && o.geometry.hasAttribute('color') && !o.material.userData.frosted) {
-      frost(o.material);
-      o.material.userData.frosted = true;
-    }
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || o.material.userData.frosted) return;
+    if (o.userData.needles) frost(o.material, 'fir');
+    else if (o.material instanceof THREE.MeshStandardMaterial && o.geometry.hasAttribute('color')) frost(o.material);
+    else return;
+    o.material.userData.frosted = true;
   });
 }
 
