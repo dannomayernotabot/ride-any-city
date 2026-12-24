@@ -45,7 +45,7 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
       post({ id: data.id, ok: probe.at(x, y) < -8 ? -500 : 0 });
       return;
     }
-    const ok = data.do === 'tile' ? await buildTile(site, data.tx, data.ty, data.lod) : data.do === 'locals' ? await localsAround(site, data.tx, data.ty, data.reach) : await buildHorizon(site);
+    const ok = data.do === 'tile' ? await buildTile(site, data.tx, data.ty, data.lod, data.first) : data.do === 'locals' ? await localsAround(site, data.tx, data.ty, data.reach) : await buildHorizon(site);
     post({ id: data.id, ok }, [...new Set(movable(ok))]);
   } catch (e) {
     post({ id: data.id, error: e instanceof Error ? e.message : String(e) });

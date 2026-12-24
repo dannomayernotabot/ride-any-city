@@ -73,7 +73,7 @@ export type Ask =
   | { do: 'net'; port: MessagePort }
   | { do: 'floor'; floor: number }
   | { id: number; do: 'setup'; setup: Setup }
-  | { id: number; do: 'tile'; tx: number; ty: number; lod: number }
+  | { id: number; do: 'tile'; tx: number; ty: number; lod: number; first?: boolean }
   | { id: number; do: 'warm'; tx: number; ty: number; /** Also the squares farther around. */ wide: boolean }
   | { id: number; do: 'locals'; tx: number; ty: number; /** So many squares in each direction. */ reach: number }
   | { id: number; do: 'horizon' };

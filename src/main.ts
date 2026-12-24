@@ -155,7 +155,7 @@ async function load(place: Place) {
     let to = { x: 0, z: 0 };
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     const reach = place.see ? 340 : 110, search = place.exact ? 175 : 900;
-    world.update(to.x, to.z, reach);
+    world.update(to.x, to.z, { reach });
     world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
@@ -176,7 +176,7 @@ async function load(place: Place) {
         }
       }
       if (!world.alive || waited > 45000) throw new Error('The map service is not answering.');
-      world.update(to.x, to.z, radius);
+      world.update(to.x, to.z, { reach: radius, look: waited > 650 && !calm.matches ? place.look : undefined });
       ui.status(here ? 'Filling in the neighborhood…' : '', 0.2 + 0.75 * Math.min(1, waited / 3500));
       await new Promise((ok) => setTimeout(ok, 40));
     }
@@ -330,7 +330,7 @@ function step(dt: number, real: number) {
       if (rider.knock > 0.8) sound.thud(rider.knock * 1.4);
     }
     sound.update(dt, rider.v, !!i.go, shared.wet.value, mode === 'flying');
-    c.world.update(rider.x, rider.z, undefined, camera);
+    c.world.update(rider.x, rider.z, { camera });
     c.world.grow(dt);
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
     const high = mode === 'flying' && fly < 0.7;

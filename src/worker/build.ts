@@ -34,11 +34,11 @@ const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, p
 const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_station', 'garages', 'dam', 'quarry']);
 
 /** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it, 2 is only the towers, seen from far away. */
-export async function buildTile(site: Site, tx: number, ty: number, lod: number): Promise<TileData> {
+export async function buildTile(site: Site, tx: number, ty: number, lod: number, first = false): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
   // All optional inputs share one deadline. A genuine empty answer is complete.
-  const until = performance.now() + 1800;
+  const until = performance.now() + (first ? 1800 : 4500);
   let missing = 0;
   async function soon<T>(bit: number, p: Promise<T>) {
     const got = await within(p.then((value) => ({ value }), () => null), until - performance.now());
@@ -47,9 +47,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   }
   const facts = lod < 2 ? soon(1, site.facts.get(14, tx, ty)) : null;
   const above = near ? soon(2, site.aerial.get(tx, ty, size)) : null;
-  const covered = (kinds: string[]) => soon(4, woodsOf(site.land, tx, ty, size, kinds));
-  const vegetation = (kinds: string[]) => near ? above!.then((p) => p ? null : covered(kinds)) : lod === 1 ? covered(kinds) : null;
-  const seen = vegetation(TREES), fallow = vegetation(FIELDS);
+  const woods = () => soon(4, Promise.all([TREES, FIELDS].map((kinds) => woodsOf(site.land, tx, ty, size, kinds))));
+  const coverMap = near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(16 << q, site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   const bridgesReady = lod < 2 ? soon(8, planBridges(tx, ty, k, site.tiles, site.elev)) : null;
@@ -97,8 +96,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       else { sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * 0.6), kind: c === 'playground' ? SAND : GRASS, park: false }); if (c === 'pitch' || c === 'track' || c === 'stadium') { fields.push(rings); soil.fill(rings, OTHER); } else mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
     }
   });
-  for (const rings of (await fallow) ?? []) soil.fill(rings, WILD);
-  for (const rings of (await seen) ?? []) mask.fill(rings, WOOD);
+  const [seen, fallow] = await coverMap ?? [];
+  for (const rings of fallow ?? []) soil.fill(rings, WILD);
+  for (const rings of seen ?? []) mask.fill(rings, WOOD);
   each(layers, 'landcover', (q, geo, s) => {
     const c = String(q.class);
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];

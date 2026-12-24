@@ -1,6 +1,6 @@
 import type { Local } from './shared/locals';
 import * as THREE from 'three';
-import { originAt, tileAt, tileCorner, tileSize, type Origin } from './shared/geo';
+import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
 import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
@@ -50,6 +50,7 @@ export class World {
   private crew: Crew;
   private mats = (paints ??= mixPaints());
   private center: [number, number] = [0, 0];
+  private check = 0;
   private dead = false;
   /** Towers that stand too far away for the streets around them to be loaded. */
   readonly skyline = new THREE.Group();
@@ -94,16 +95,28 @@ export class World {
   }
   horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 2); }
 
-  /** While the cover is up, give the first streets the whole line. */
-  update(x: number, z: number, reach?: number, camera?: THREE.Camera) {
-    const [cx, cy] = (this.center = tileAt(this.origin, x, z)), [ox, oz] = tileCorner(this.origin, cx, cy), one = tileSize(this.origin);
+  /** The squares for placement first. The one under the approaching camera can start next without holding up the ride. */
+  update(x: number, z: number, { reach, look, camera }: { reach?: number; look?: number; camera?: THREE.Camera } = {}) {
+    const [cx, cy] = tileAt(this.origin, x, z), now = performance.now();
+    if (cx !== this.center[0] || cy !== this.center[1]) { this.center = [cx, cy]; this.version++; }
+    else if (camera && now < this.check) return;
+    this.check = camera ? now + 200 : 0;
     this.crew.net.focus = [this.origin.x + x / this.origin.scale, this.origin.y + z / this.origin.scale];
-    const u = cx + (x - ox) / one - 0.5, v = cy + (z - oz) / one - 0.5;
+    const range = (i: number, j: number) => Math.max(Math.abs(i - this.center[0]), Math.abs(j - this.center[1]));
+    const rank = (i: number, j: number) => {
+      const [u, v] = this.crew.net.focus;
+      return range(i, j) + Math.hypot(i + 0.5 - u * TILES, j + 0.5 - v * TILES) / 10;
+    };
     const wanted = reach === undefined ? RING.map(([i, j]) => [cx + i, cy + j]) : this.squares(x, z, reach);
-    const now = performance.now(), range = (i: number, j: number) => Math.max(Math.abs(i - this.center[0]), Math.abs(j - this.center[1]));
-    const rank = (i: number, j: number) => range(i, j) + Math.hypot(i - u, j - v) / 10;
-    for (const [tx, ty] of wanted.sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]))) {
-      const lod = reach !== undefined || range(tx, ty) < 2 ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
+    wanted.sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]));
+    const required = reach === undefined ? 0 : wanted.length;
+    if (look !== undefined) {
+      const a = look * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
+      const from = tileAt(this.origin, x - s * 800 + c * 300, z + c * 800 + s * 300);
+      if (range(...from) === 1) wanted.push(from);
+    }
+    for (const [i, [tx, ty]] of wanted.entries()) {
+      const first = i < required, lod = first || range(tx, ty) < 2 ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
       if ((this.asked.get(key) ?? 0) > now) continue;
       const repair = old && old.data.lod === lod;
       if (repair) {
@@ -111,7 +124,7 @@ export class World {
         old.retry = now + 30000;
       } else if (old && old.data.lod < lod) continue;
       this.asked.set(key, Infinity);
-      this.crew.do<TileData>({ do: 'tile', tx, ty, lod }, () => rank(tx, ty) + lod * 2 + (repair ? 5 : 0)).then((d) => {
+      this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair ? 5 : 0)).then((d) => {
         this.asked.delete(key);
         if (this.dead || (repair && (old !== this.tiles.get(key) || !this.outOfSight(d, camera!)))) { d.map?.close(); return; }
         this.put(d);
