@@ -28,7 +28,7 @@ export class Wake {
   /** x, z: the middle of the tail. id tells one cloud from the other. */
   back(x: number, y: number, z: number, yaw: number, pitch: number, wide: number, v: number, brake: number, id: number) {
     const l = this.lights, m = this.spray, s = Math.sin(yaw), c = -Math.cos(yaw); if (shared.night.value > 0.25 && !l.full) l.own!.setXYZ(l.add(x, y, z, yaw + Math.PI, -pitch), wide * 1.3, 1.6 + brake * 2.4, 0);
-    if (shared.wet.value < 0.55 || v < 3.5) return;
+    if (shared.wet.value < 0.6 || v < 3.5) return;
     const k = Math.min(1, (v - 3.5) / 9) * shared.wet.value; for (const [b, w, e] of [[0.35, 1, 0], [1.6, 1.5, 3], [3.2, 2, 6]]) if (!m.full) m.own!.setXYZ(m.add(x - s * b, y, z - c * b, 0), wide * (0.75 + w * 0.35), (0.5 + 0.35 * w) * (0.6 + 0.6 * k), Math.floor(id * 7 + e) + (0.95 * k) / w);
   }
   done() { this.lights.done(); this.spray.done(); }

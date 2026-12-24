@@ -86,9 +86,10 @@ export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: r
     w.net(net, TOP, 0.94, false); if (fine) { w.net(net.map((r) => r.map((p) => [k.x + (p[0] - k.x) * 0.95, p[1], k.z + (p[2] - k.z) * 0.95] as V)), TOP, 0.4, false, true); w.tube([...net.map((r) => r[0]), ...net.map((r) => r[r.length - 1]).reverse()], 0.007, TOP, 5); }
   }
   if (start('helmet', 'Head')) {
-    const rows = [[k.brim - 0.004, 0.012, 1], [k.brim, 0.026, 1.02], [k.brim + 0.03, 0.028, 1.03], ...crown(0.026, 0.034, fine ? 5 : 2)] as [number, number, number][], net = shell(rows, 0, 1, -0.012); for (const r of net) for (const p of r) p[2] = k.z + (p[2] - k.z) * (p[2] > k.z ? 1.09 : 1.03);
-    // Holes for the air: dark stripes from front to back.
-    w.net(net, HAT, (r, i) => { const a = Math.abs(Math.sin((i / n) * Math.PI * 2)); return r > 2 && r < rows.length - 1 && (i + 1) % 3 === 0 && a < 0.95 ? 0.12 : 1; });
+    // Ribs run from the brow to the back of the head, and between them are holes for the air. It is long, and higher over the temples.
+    const across = fine ? [-1, -0.74, -0.66, -0.48, -0.4, -0.17, -0.09, 0.09, 0.17, 0.4, 0.48, 0.66, 0.74, 1] : [-1, -0.6, 0, 0.6, 1], steps = fine ? 22 : 5, hole = (i: number, t: number) => (fine && (i % 4 === 2 || i % 4 === 3) && i > 1 && i < 12 && t > 0.14 && t < 0.86 && Math.abs(t - 0.4) > 0.05 && Math.abs(t - 0.66) > 0.04 ? 1 : 0);
+    const y0 = k.brim + 0.004, wide = Math.max(k.reach(Math.PI / 2, y0), k.reach(-Math.PI / 2, y0)) + 0.02, to = k.reach(0, y0) + 0.026, back = Math.min(0.125, k.reach(Math.PI, y0) + 0.03), high = k.top + 0.027 - y0;
+    w.net(across.map((u, i) => Array.from({ length: steps + 1 }, (_, v): V => { const t = v / steps, q = t * Math.PI, f = u * 1.36, c = Math.cos(f), sunk = 1 - 0.09 * hole(i, t) + (fine && !hole(i, t) && Math.abs(u) < 0.7 ? 0.02 * Math.sin(q) : 0), front = Math.cos(q); return [k.x + wide * Math.sin(f) * sunk, y0 + (Math.sin(q) ** 0.8 * high * c ** 0.85 + 0.012 * (1 - c)) * sunk - 0.032 * Math.max(0, -front) * c, k.z + 0.004 - front * (front > 0 ? to : back) * c ** 0.75 * sunk]; })), HAT, (j, i) => (hole(j, i / steps) ? 0.06 : 1), false);
     if (fine) for (const e of [-1, 1]) w.tube([[k.x + e * (k.reach((e * Math.PI) / 2, k.brim) + 0.008), k.brim, k.z], [k.x + e * 0.07, k.brim - 0.09, k.z - 0.02], [k.x, k.brim - 0.128, k.z - 0.045]], 0.0055, DARK, 4);
   }
   // The neck: the hood that lies on the back, and a scarf.
