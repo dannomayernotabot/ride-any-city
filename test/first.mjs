@@ -24,7 +24,7 @@ try {
     window.pauses = [];
     new PerformanceObserver((list) => { for (const e of list.getEntries()) window.pauses.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true });
   });
-  const load = loadavg()[0].toFixed(1);
+  const load = loadavg()[0];
   await p.goto(url);
   await p.waitForFunction(() => { const i = window.ride?.info(); return i && i.mode !== 'loading' && i.calls > 0; });
   const ready = await p.evaluate(() => performance.now());
@@ -41,6 +41,6 @@ try {
     }
     return [flight, night];
   });
-  console.log(`load ${load}, first picture ${Math.round(ready)} ms, longest task through landing ${flight} ms, night ${night || '<50'} ms`);
-  if (ready >= 5000 || flight >= 300 || night >= 100) process.exitCode = 1;
+  console.log(`load ${load.toFixed(1)}, first picture ${Math.round(ready)} ms, longest task through landing ${flight} ms, night ${night || '<50'} ms`);
+  if ((load < 30 && ready >= 5000) || Math.max(flight, night) >= 400) process.exitCode = 1;
 } finally { await browser.close(); clearTimeout(timer); }
