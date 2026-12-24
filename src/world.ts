@@ -5,6 +5,7 @@ import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
 import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
 import { type Crew, takeCrew } from './crew';
+import { within } from './worker/pull';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
@@ -70,37 +71,47 @@ export class World {
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {
     const [tx, ty] = tileAt(this.origin, x, z);
-    return (this.early = await this.crew.do<Local[]>({ do: 'locals', tx, ty, reach: 2 }, () => -1));
+    const all = await within(this.crew.do<Local[]>({ do: 'locals', tx, ty, reach: 2 }, () => -1), 1250);
+    if (all?.length) this.early = all;
+    return all ?? [];
   }
   private early: Local[] | null = null;
-  /** Whether the streets around a point can be ridden on. */
-  stands(x: number, z: number, reach: number): boolean {
-    for (const i of [-reach, reach]) for (const j of [-reach, reach]) if (this.tile(x + i, z + j)?.data.lod !== 0) return false;
-    return true;
+  get alive() { return this.crew.alive; }
+  /** Every square touched by the search, including the middle even near the poles. */
+  private squares(x: number, z: number, reach: number) {
+    const [a, b] = tileAt(this.origin, x - reach, z - reach), [c, d] = tileAt(this.origin, x + reach, z + reach), out: [number, number][] = [];
+    for (let j = b; j <= d; j++) for (let i = a; i <= c; i++) out.push([i, j]);
+    return out;
   }
-  horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 0.5); }
+  stands(x: number, z: number, reach: number): boolean {
+    return this.squares(x, z, reach).every(([i, j]) => this.tiles.get(`${i}/${j}`)?.data.lod === 0);
+  }
+  horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 2); }
 
-  /** Loads what is near and lets go of what is far. */
-  update(x: number, z: number) {
-    const before = this.center, [cx, cy] = (this.center = tileAt(this.origin, x, z)), [ox, oz] = tileCorner(this.origin, cx, cy), one = tileSize(this.origin);
-    if (before[0] !== cx || before[1] !== cy) this.crew.net.focus = [this.origin.x + x / this.origin.scale, this.origin.y + z / this.origin.scale];
-    // Nearest to the rider first. The workers take what they are given, so the order must be right from the start.
-    const u = (x - ox) / one - 0.5, v = (z - oz) / one - 0.5, order = RING.map(([i, j]) => [i, j, Math.max(Math.abs(i), Math.abs(j)) * 10 + Math.hypot(i - u, j - v)]).sort((a, b) => a[2] - b[2]);
-    for (const [i, j] of order) {
-      const lod = Math.max(Math.abs(i), Math.abs(j)) < 2 ? 0 : 1, tx = cx + i, ty = cy + j, key = `${tx}/${ty}`;
+  /** While the cover is up, give the first streets the whole line. */
+  update(x: number, z: number, reach?: number) {
+    const [cx, cy] = (this.center = tileAt(this.origin, x, z)), [ox, oz] = tileCorner(this.origin, cx, cy), one = tileSize(this.origin);
+    this.crew.net.focus = [this.origin.x + x / this.origin.scale, this.origin.y + z / this.origin.scale];
+    const u = cx + (x - ox) / one - 0.5, v = cy + (z - oz) / one - 0.5;
+    const wanted = reach === undefined ? RING.map(([i, j]) => [cx + i, cy + j]) : this.squares(x, z, reach);
+    const range = (i: number, j: number) => Math.max(Math.abs(i - cx), Math.abs(j - cy));
+    const rank = ([i, j]: number[]) => range(i, j) * 10 + Math.hypot(i - u, j - v);
+    for (const [tx, ty] of wanted.sort((a, b) => rank(a) - rank(b))) {
+      const lod = reach !== undefined || range(tx, ty) < 2 ? 0 : 1, key = `${tx}/${ty}`;
       const have = this.tiles.get(key)?.data.lod ?? 9, asked = this.asked.get(key) ?? 9;
       const worn = this.tiles.get(key)?.data.poor && have <= lod && !this.mended.has(key) && this.stands(x, z, 300);
       if (!worn && (have <= lod || asked <= lod)) continue;
       if (worn) this.mended.add(key);
       this.asked.set(key, lod);
-      const far = () => { const d = Math.max(Math.abs(tx - this.center[0]), Math.abs(ty - this.center[1])); return d + lod * 2 + (worn ? 5 : 0); };
+      const far = () => Math.max(Math.abs(tx - this.center[0]), Math.abs(ty - this.center[1])) + lod * 2 + (worn ? 5 : 0) + Math.hypot(tx - u, ty - v) / 10;
       this.crew.do<TileData>({ do: 'tile', tx, ty, lod }, far).then((d) => { if (!this.dead) this.put(d); }).catch((e) => {
         if (this.dead) return;
         console.warn('tile', key, e);
         this.failed++;
-        setTimeout(() => this.asked.delete(key), 8000);
+        setTimeout(() => this.asked.delete(key), reach === undefined ? 8000 : 500);
       });
     }
+    if (reach !== undefined) return;
     for (const [a, b] of this.centres) if (Math.hypot(a - x, b - z) < 14000) {
       const [mx, my] = tileAt(this.origin, a, b);
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > 2) this.raise(mx + i, my + j);
@@ -242,13 +253,13 @@ export class World {
     return d.wet[j * WET + i] === 1;
   }
   /** The closest point that is not in the water. */
-  dry(x: number, z: number): { x: number; z: number } {
+  dry(x: number, z: number): { x: number; z: number } | null {
     for (let r = 0; r < 170; r += 6) for (let k = 0, n = r ? 16 : 1; k < n; k++) {
       const a = (k / 16) * Math.PI * 2, p = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
       // Not on the very edge either.
-      if (![[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].some(([i, j]) => this.wet(p.x + i, p.z + j))) return p;
+      if (![[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].some(([i, j]) => this.tile(p.x + i, p.z + j)?.data.lod !== 0 || this.wet(p.x + i, p.z + j))) return p;
     }
-    return { x, z };
+    return null;
   }
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
   push(p: { x: number; z: number }, r: number, clear = 0): number {

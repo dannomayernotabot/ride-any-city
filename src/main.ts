@@ -123,7 +123,7 @@ function setLight(n: number) {
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
 async function load(place: Place) {
-  const turn = ++turnOfCity, old = city;
+  const turn = ++turnOfCity, old = city, began = performance.now();
   passed('asked for');
   mode = 'loading'; city = null;
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
@@ -149,28 +149,39 @@ async function load(place: Place) {
     world.start();
     post.prepare(far, farCamera, near, camera);
     passed('drawing');
-    setTimeout(() => { rider.equip(); post.prepare(far, farCamera, near, camera); }, 40);
+    setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera); }, 40);
     const town = !!place.town && place.look === undefined, lookUp = () => world.places(0, 0).catch((e) => { if (turn === turnOfCity) console.warn('places', e); return []; });
     // In a town the ride begins in its middle, wherever the map has put its name.
     let to = { x: 0, z: 0 };
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
-    world.update(to.x, to.z);
+    const reach = place.see ? 340 : 110, search = place.exact ? 175 : 900;
+    world.update(to.x, to.z, reach);
     world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
-    const began = performance.now();
-    let stood = 0;
+    let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
     while (turn === turnOfCity) {
-      world.update(to.x, to.z); // asks again for whatever failed
-      const here = !!world.tile(to.x, to.z), waited = performance.now() - began, all = world.stands(to.x, to.z, place.see ? 340 : 110);
-      if (all && !stood) { stood = waited; passed('streets'); }
-      if ((all && (now.horizon || waited > stood + 450)) || (here && waited > 9000)) break;
-      if (!here && (world.failed > 2 || waited > 45000)) throw new Error('The map service is not answering.');
+      const waited = performance.now() - began, here = world.tile(to.x, to.z)?.data.lod === 0;
+      if (here && (world.stands(to.x, to.z, reach) || waited >= 3000)) {
+        if (tried !== world.version) {
+          tried = world.version;
+          s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, bound?.kind, place.exact);
+        }
+        if (s) {
+          if (!stood) { stood = waited; passed('streets'); }
+          if (now.horizon || waited > stood + 250 || waited >= 3000) break;
+        } else {
+          radius = search;
+          if (world.stands(to.x, to.z, search)) break;
+        }
+      }
+      if (!world.alive || waited > 45000) throw new Error('The map service is not answering.');
+      world.update(to.x, to.z, radius);
       ui.status(here ? 'Filling in the neighborhood…' : '', 0.2 + 0.75 * Math.min(1, waited / 3500));
       await new Promise((ok) => setTimeout(ok, 40));
     }
     if (turn !== turnOfCity) return;
-    const s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, bound?.kind, place.exact);
+    if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     showPlaces(place);
     settle();
     if (!town) void lookUp().then(async (all) => {
@@ -178,7 +189,6 @@ async function load(place: Place) {
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
       if (turn === turnOfCity) { heart(world, false); showPlaces(place); }
     });
-    if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     rider.put(s.x, s.z, s.yaw, world, s.look, up());
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
@@ -194,7 +204,7 @@ async function load(place: Place) {
 function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
 function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
-  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
+  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
   return s && { look: s.yaw, ...s };

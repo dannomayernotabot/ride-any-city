@@ -282,8 +282,9 @@ function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z
 }
 /** Fetches what a square will be built from. Whatever fails here is asked for again when it is needed. */
 export function fetchFor(site: Site, tx: number, ty: number, wide: boolean) {
-  const r = wide ? 2 : 1, still = (p: Promise<unknown>) => void p.catch(() => undefined);
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) still(site.tiles.get(14, tx + i, ty + j));
+  const still = (p: Promise<unknown>) => void p.catch(() => undefined);
+  still(site.tiles.get(14, tx, ty));
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) still(site.tiles.get(14, tx + i, ty + j));
   if (wide) return; // where the ride begins in this town is not known yet
   still(site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES));
   still(site.facts.get(14, tx, ty));
@@ -292,11 +293,11 @@ export function fetchFor(site: Site, tx: number, ty: number, wide: boolean) {
 /** The same for all squares around one, without building anything: to find the middle of a town before its houses stand. */
 export async function localsAround(site: Site, tx: number, ty: number, reach: number): Promise<Local[]> {
   const size = tileSize(site.origin), out: Local[] = [], jobs: Promise<void>[] = [];
-  for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) jobs.push(site.tiles.get(14, tx + i, ty + j).then((t) => {
+  for (let r = 0; r <= reach; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r) jobs.push(site.tiles.get(14, tx + i, ty + j).then((t) => {
     const [x0, z0] = tileCorner(site.origin, tx + i, ty + j);
     if (t) eachLocal(t.layers, size, (x, z, name, what) => out.push({ name, x: x + x0, z: z + z0, ...what }));
   }, () => undefined));
-  await Promise.all(jobs);
+  await within(Promise.all(jobs), 950);
   return out;
 }
 function each(layers: VectorTile['layers'], name: string, fn: (q: Record<string, unknown>, geo: Geo, extent: number, type: number) => void) {
