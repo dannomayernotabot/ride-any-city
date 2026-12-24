@@ -39,7 +39,7 @@ function write(g: Pen, e: Emblem, w: number, h: number) {
     if (shape === 'painted') { g.fillStyle = '#111'; g.fillText(line, x + 2, y + 4); }
     g.fillStyle = neon ? '#292929' : 'white'; g.fillText(line, x, y);
     if (neon) {
-      g.strokeStyle = '#909090'; g.lineWidth = 6; g.strokeText(line, x, y);
+      g.strokeStyle = '#777'; g.lineWidth = 6; g.strokeText(line, x, y);
       g.strokeStyle = 'white'; g.lineWidth = 3.6; g.strokeText(line, x, y);
     }
     g.restore();
@@ -102,6 +102,7 @@ class Picture {
         g.strokeStyle = 'white'; g.lineWidth = 0.02 * h; g.stroke();
       }
       dial(g, w, height);
+      if (e.text && !/^clock$/i.test(e.text)) { g.translate(w * 0.28, h * 0.58); write(g, e, w * 0.44, h * 0.15); }
     } else if (shape === 'figure') figure(g, e);
     else if (shape === 'round') { g.translate(w * 0.07, h * 0.18); write(g, e, w * 0.86, h * 0.64); }
     else {
@@ -154,6 +155,7 @@ const FACE = /* glsl */ `
   vec2 at = vPrint.xy; float lamp = vPrint.w;
   vec2 pic = texture(uSigns, vec3(at, vPrint.z)).rg;
   float a = pic.r, k = pic.g;
+  vec2 slope = vec2(dFdx(k), dFdy(k));
   vec3 c = mix(vColor.rgb, vInk, k);
   if (lamp < -.5) {
     // Old paint has worn away in flecks and in the joints of the brick.
@@ -170,12 +172,21 @@ const FACE = /* glsl */ `
   } else if (lamp > 2.5) sGlow = c * vec3(1., .8, .54) * uNight * .68;
   else if (lamp > 1.5) {
     float tube = smoothstep(.16, .92, k);
-    c += vec3(.25) * pow(k, 6.); sRough = .52 - .37 * tube;
+    c = mix(c, vInk * .73 + vec3(.13), tube); sRough = .52 - .37 * tube;
     sGlow += (vInk * (tube * 2.6 + k * .38) + vec3(.14) * pow(k, 5.)) * uNight;
   } else if (lamp > .5) {
     sGlow = c * (uNight * mix(1.1, 1.9, smoothstep(.05, .7, dot(c, vec3(.3, .59, .11)))) + .05); sRough = .3;
   }
   diffuseColor.rgb = c;
+`;
+// The sides of a glass tube catch different parts of the sky as you ride by.
+const GLASS = /* glsl */ `
+  if (lamp > 1.5 && lamp < 2.5 && k > .16 && uNight < .95) {
+    vec3 eye = normalize(vViewPosition);
+    normal = normalize(normal - vec3(slope, 0.) * (1. - smoothstep(8., 30., length(vViewPosition))));
+    vec3 r = (vec4(reflect(-eye, normal), 0.) * viewMatrix).xyz;
+    sGlow += street_(r) * k * (.12 + .4 * pow(1. - max(dot(eye, normal), 0.), 4.));
+  }
 `;
 const CASE = /* glsl */ `
   float sRough = vLamp > .8 ? .16 : .54, sMetal = vLamp < 0. ? .52 : 0.;
@@ -207,7 +218,7 @@ function make(e: Emblem, layer: number, mask: Uint8Array, ground: number) {
     tint(g, 'color', board); tint(g, 'ink', ink);
     const uv = g.attributes.uv, a = new Float32Array(uv.count * 4);
     for (let i = 0; i < uv.count; i++) {
-      const u = uv.getX(i), v = uv.getY(i);
+      const u = shape === 'roof' && turn ? 1 - uv.getX(i) : uv.getX(i), v = uv.getY(i);
       a.set([tall(e) ? 1 - v : u, tall(e) ? 1 - u : 1 - v, layer, shape === 'painted' ? -1 - lamp : lamp], i * 4);
     }
     g.deleteAttribute('uv'); g.setAttribute('printAt', new THREE.BufferAttribute(a, 4)); faces.push(g);
@@ -215,7 +226,18 @@ function make(e: Emblem, layer: number, mask: Uint8Array, ground: number) {
   const rail = bulbs ? gold : edge, rim = Math.min(0.065, h * 0.055, w * 0.05), pi = Math.PI;
   const lampRow = (x: number, y: number, z: number, dx: number, dy: number, dz: number) => {
     const n = Math.max(2, Math.round(Math.hypot(dx, dy, dz) / 0.165)), r = Math.min(0.042, rim * 0.79);
-    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; body(globe.clone().scale(r, r, r).translate(x + dx * t, y + dy * t, z + dz * t), warm, 3.6); }
+    const unit = globe.attributes.position, a = globe.index!, pos = new Float32Array(n * unit.count * 3), nor = new Float32Array(pos.length), idx = new Uint16Array(n * a.count);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, start = i * unit.count;
+      nor.set(unit.array, start * 3);
+      for (let j = 0, k = start * 3; j < unit.count; j++, k += 3) {
+        pos[k] = x + dx * t + r * nor[k]; pos[k + 1] = y + dy * t + r * nor[k + 1]; pos[k + 2] = z + dz * t + r * nor[k + 2];
+      }
+      for (let j = 0; j < a.count; j++) idx[i * a.count + j] = start + a.array[j];
+    }
+    const row = new THREE.BufferGeometry();
+    row.setAttribute('position', new THREE.BufferAttribute(pos, 3)); row.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); row.setIndex(new THREE.BufferAttribute(idx, 1));
+    body(row, warm, 3.6);
   };
   const trim = (g: Part) => body(g, neon ? ink : rail, neon ? 1.9 : 0.08);
   if (shape === 'blade' || shape === 'hanging' || shape === 'round') {
@@ -224,7 +246,7 @@ function make(e: Emblem, layer: number, mask: Uint8Array, ground: number) {
       for (const y of [h * 0.18, h * 0.82]) {
         body(box(0.21, 0.32, 0.08, 0, y, 0.04)); body(box(0.095, 0.085, z, 0, y, z / 2));
       }
-      if (blade) for (const s of [-1, 1]) body(bar([s * 0.68, h, 0], [s * d, h * 0.84, gap + w * 0.82], 0.014));
+      if (blade) for (const s of [-1, 1]) body(bar([s * 0.68, h + 0.46, 0], [s * d, h + rim, gap + w * 0.82], 0.014));
     } else {
       body(box(0.115, 0.58, 0.055, 0, h + 0.18, 0.025));
       body(bar([0, h + 0.26, 0], [0, h + 0.26, gap + w + 0.13], 0.034));
@@ -330,7 +352,7 @@ export class Emblems {
   readonly group = new THREE.Group();
   private picture?: Picture;
   private body?: THREE.Mesh<Part, THREE.Material>; private face?: THREE.Mesh<Part, THREE.Material>;
-  private built = new Map<Emblem, ReturnType<typeof make>>(); private free: number[] = []; private todo: Emblem[] = []; private changed = false;
+  private built = new Map<Emblem, ReturnType<typeof make>>(); private free: number[] = []; private todo: Emblem[] = []; private changed = false; private sent = 0;
   private open() {
     const pic = this.picture = new Picture();
     this.free = Array.from({ length: pic.most }, (_, i) => i);
@@ -341,7 +363,7 @@ export class Emblems {
     this.body.castShadow = this.body.receiveShadow = true;
     this.face = new THREE.Mesh(new THREE.BufferGeometry(), patch(material(), 'book signs', [
       'attribute vec3 ink; attribute vec4 printAt; ' + VARY, 'vInk = ink; vPrint = printAt;',
-    ], ['uniform highp sampler2DArray uSigns; ' + VARY, FACE, ''], undefined, { uSigns: { value: pic.map } }));
+    ], ['uniform highp sampler2DArray uSigns; ' + VARY, FACE, GLASS], undefined, { uSigns: { value: pic.map } }));
     this.face.receiveShadow = true;
     this.group.add(this.body, this.face);
   }
@@ -360,20 +382,22 @@ export class Emblems {
   }
   update(world: World) {
     if (!this.changed && !this.todo.length) return;
-    const picture = this.picture!;
-    for (let i = 0; i < 4 && this.todo.length; i++) {
+    // Pay for a few names each frame. Send the nearest ones first, then larger groups.
+    const picture = this.picture!, start = performance.now();
+    for (let i = 0; i < 4 && this.todo.length && (i === 0 || performance.now() - start < 2); i++) {
       const e = this.todo.shift()!, layer = this.free.pop()!, mask = picture.paint(e, layer);
       const ground = e.shape === 'pole' ? Math.min(0, world.land(e.x + 1.5 * e.nx, e.z + 1.5 * e.nz) - e.y) : 0;
       this.built.set(e, make(e, layer, mask, ground));
     }
-    picture.map.needsUpdate = true;
+    if (this.todo.length && !this.changed && this.sent && this.built.size < this.sent + 12) return;
+    if (picture.map.layerUpdates.size) picture.map.needsUpdate = true;
     for (const part of ['body', 'face'] as const) {
       const mesh = this[part]!, pieces: Part[] = [];
       for (const sign of this.built.values()) if (sign[part]) pieces.push(sign[part]);
       mesh.geometry.dispose(); mesh.visible = !!pieces.length;
-      if (pieces.length) mesh.geometry = join(pieces);
+      mesh.geometry = pieces.length ? join(pieces) : new THREE.BufferGeometry();
     }
-    this.changed = false;
+    this.sent = this.built.size; this.changed = false;
   }
   close() {
     for (const mesh of [this.body, this.face]) if (mesh) { mesh.geometry.dispose(); mesh.material.dispose(); }
