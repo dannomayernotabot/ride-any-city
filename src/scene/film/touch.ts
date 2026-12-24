@@ -1,50 +1,47 @@
 import * as THREE from 'three';
 import type { Sky } from '../sky';
 import { HALF, Pass, SPLIT, WHERE } from './kit';
+import { LOOK } from './mirror';
 
-const MAPS = 3;
+const MAPS = [0, 1, 2];
+/** How much of the sun reaches a point of the world: lit(p). Asks the shadow maps, the sharpest first. Beyond them it is uOpen. */
+export const LIT = /* glsl */ `
+${MAPS.map((i) => `uniform highp sampler2DShadow tShade${i}; uniform mat4 uTo${i}; uniform vec4 uBox${i};`).join('\n')}
+float lit(vec3 p) { vec3 q; ${MAPS.map((i) => `q = (uTo${i} * vec4(p, 1.)).xyz; if (q.x > uBox${i}.x && q.y > uBox${i}.y && q.x < uBox${i}.z && q.y < uBox${i}.w && q.z < 1.) return texture(tShade${i}, q);`).join('\n')} return uOpen; }`;
 
-/** The shadow maps, for passes that ask how much of the sun reaches a point of the world: lit(p). They need uOpen for places beyond the maps. */
+/** The three shadow maps as LIT needs them. One that is not there yet covers nothing, so the shaders never have to be written anew. */
 export class Sunlit {
-  readonly on: Record<string, THREE.IUniform> = {}; /** Changes when there are other maps than before. Then a shader has to be written anew. */ code = ''; private kinds = '';
-  /** How many metres the widest map covers. */ reach = 60;
-  private list = Array.from({ length: MAPS }, () => ({ map: { value: null as THREE.Texture | null }, to: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4() } }));
-  constructor() { this.list.forEach((s, i) => Object.assign(this.on, { [`tShade${i}`]: s.map, [`uTo${i}`]: s.to, [`uBox${i}`]: s.box })); this.write(0, true); }
-  private write(maps: number, compare: boolean) {
-    const all = Array.from({ length: maps }, (_, i) => i);
-    this.code = `${all.map((i) => `uniform highp ${compare ? 'sampler2DShadow' : 'sampler2D'} tShade${i}; uniform mat4 uTo${i}; uniform vec4 uBox${i};`).join('\n')}
-      float lit(vec3 p) { vec3 q; ${all.map((i) => `q = (uTo${i} * vec4(p, 1.)).xyz; if (q.x > uBox${i}.x && q.y > uBox${i}.y && q.x < uBox${i}.z && q.y < uBox${i}.w && q.z < 1.) return ${compare ? `texture(tShade${i}, q)` : `step(q.z, texture(tShade${i}, q.xy).x)`};`).join('\n')} return uOpen; }`;
-  }
+  readonly on: Record<string, THREE.IUniform> = {}; /** How many metres the widest map covers. */ reach = 60;
+  private list = MAPS.map(() => ({ map: { value: null as THREE.Texture | null }, to: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4() } }));
+  constructor() { this.list.forEach((s, i) => Object.assign(this.on, { [`tShade${i}`]: s.map, [`uTo${i}`]: s.to, [`uBox${i}`]: s.box })); }
   /** Call it after the city is drawn, so that the shadows are the ones that it shows. */
   update(sky: Sky) {
-    const maps = sky.shades().filter((s) => s.map).slice(0, MAPS), compare = !maps[0] || (maps[0].map as THREE.DepthTexture).compareFunction != null, kinds = `${maps.length}${compare}`;
     this.reach = 60;
-    maps.forEach(({ map, matrix, box }, i) => { const s = this.list[i], e = matrix.elements; s.map.value = map; s.to.value.copy(matrix); s.box.value.set(...box); this.reach = Math.max(this.reach, ((box[2] - box[0]) / Math.hypot(e[0], e[4], e[8])) * 0.7); });
-    if (kinds !== this.kinds) { this.kinds = kinds; this.write(maps.length, compare); }
+    sky.shades().forEach(({ map, matrix, box }, i) => { const s = this.list[i], e = matrix.elements; s.map.value = map; s.to.value.copy(matrix); s.box.value.set(...box); this.reach = Math.max(this.reach, ((box[2] - box[0]) / Math.hypot(e[0], e[4], e[8])) * 0.7); });
   }
 }
 
 /**
  * Where things touch. For one point in four: how much of the sky the neighbourhood hides (x), how much of the light there comes from the sun (y), and whether
- * something small stands between it and the sun (z). A shadow map leaves a gap under wheels, shoes and kerbs, and this closes it.
+ * something small stands between it and the sun (z). A shadow map leaves a gap under wheels, shoes and kerbs, and this closes it. The second picture is what wet ground mirrors, see mirror.ts.
  */
 export class Touch {
-  private pass: Pass; private code = '';
-  constructor(private common: Record<string, THREE.IUniform>, private sun: Sunlit, private open: THREE.IUniform) { this.pass = this.make(); }
-  private make() {
-    this.code = this.sun.code;
-    return new Pass({ ...this.common, ...this.sun.on, uOpen: this.open, uEye: { value: new THREE.Vector3() }, uSunV: { value: new THREE.Vector3() }, uShare: { value: new THREE.Vector2() } }, /* glsl */ `
-      uniform vec2 uShare; uniform vec3 uEye, uSunV; uniform mat4 uTurn; uniform float uFrame, uOpen; ${WHERE} ${HALF} ${this.sun.code}
+  readonly out = new THREE.WebGLRenderTarget(4, 4, { count: 2, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); private pass: Pass;
+  constructor(common: Record<string, THREE.IUniform>, sun: Sunlit, open: THREE.IUniform, mark: THREE.Texture) {
+    this.out.textures[1].type = THREE.HalfFloatType;
+    this.pass = new Pass({ ...common, ...sun.on, uOpen: open, tMark: { value: mark }, tWas: { value: null }, uSteps: { value: 0 }, uEye: { value: new THREE.Vector3() }, uSunV: { value: new THREE.Vector3() }, uShare: { value: new THREE.Vector2() } }, /* glsl */ `
+      uniform vec2 uShare; uniform vec3 uEye, uSunV; uniform mat4 uTurn; uniform float uFrame, uOpen; layout(location = 1) out highp vec4 gMirror; ${WHERE} ${HALF} ${LOOK} ${LIT}
       vec3 seen(vec2 uv) { vec2 m = floor(uv * uIn) + .5; return place(m / uIn, texelFetch(tDepth, clamp(ivec2(m), ivec2(0), ivec2(uIn) - 1), 0).x); }
       float bow(float c) { return acos(clamp(c, -1., 1.)); }
       void main() {
-        gl_FragColor = vec4(1., 0., 1., 1.);
+        gl_FragColor = vec4(1., 0., 1., 1.); gMirror = vec4(0.);
         ivec2 c = whole_(ivec2(gl_FragCoord.xy)); vec2 px = 1. / uIn, at = (vec2(c) + .5) * px; float d = texelFetch(tDepth, c, 0).x; if (d >= ${SPLIT}) return;
-        vec3 p = place(at, d); float far_ = -p.z; if (far_ > 1000.) return; // out there depth comes in steps of metres, which look like black specks on the sea
+        vec3 p = place(at, d), luck = luck_(uFrame); float far_ = -p.z; if (uSteps > 0.) { vec4 m = texelFetch(tMark, c, 0); if (m.z < .5 && m.w > .01) gMirror = mirror_(at, p, m, luck); }
+        if (far_ > 1000.) return; // out there depth comes in steps of metres, which look like black specks on the sea
         vec3 r = seen(at + vec2(px.x, 0.)), l = seen(at - vec2(px.x, 0.)), t = seen(at + vec2(0., px.y)), b = seen(at - vec2(0., px.y));
         vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l, dy = abs(t.z - p.z) < abs(p.z - b.z) ? t - p : p - b, n = normalize(cross(dx, dy)), v = normalize(-p);
         float steep = max(abs(dx.z), abs(dy.z)), layer = steep * max(dot(n, v), 0.) * 3.2; if (steep > far_ * (.02 + far_ * .0015)) return; // a rim one point wide: its neighbours belong to something else, so nobody knows its slope
-        vec3 luck = luck_(uFrame); float noise = luck.x, noise2 = luck.y;
+        float noise = luck.x, noise2 = luck.y;
 
         // The horizon in two directions and their opposites, and how much of the sky lies above it. After Jimenez and others, Practical Realtime Strategies for Accurate Indirect Occlusion.
         float reach = mix(1.2, 3.5, smoothstep(4., 70., far_)), span = clamp(reach / (far_ * uLens.y * 2.), 3. * px.y, .22), open_ = 0.;
@@ -76,10 +73,11 @@ export class Touch {
         gl_FragColor = vec4(ao, share, free_, 1.);
       }`);
   }
-  /** sun: towards it, as the camera sees it. power, sky: how bright the sun lights what faces it, and the sky. */
-  run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget, eye: THREE.Vector3, sun: THREE.Vector3, power: number, sky: number) {
-    if (this.code !== this.sun.code) { this.pass.close(); this.pass = this.make(); }
-    const u = this.pass.on; u.uEye.value.copy(eye); u.uSunV.value.copy(sun); u.uShare.value.set(power, sky);
-    this.pass.run(r, to);
+  /** sun: towards it, as the camera sees it. power, sky: how bright the sun lights what faces it, and the sky. was: the last finished picture. steps: how carefully to look for what is mirrored, 0 for not at all. */
+  run(r: THREE.WebGLRenderer, eye: THREE.Vector3, sun: THREE.Vector3, power: number, sky: number, was: THREE.Texture, steps: number) {
+    const u = this.pass.on; u.uEye.value.copy(eye); u.uSunV.value.copy(sun); u.uShare.value.set(power, sky); u.tWas.value = was; u.uSteps.value = steps;
+    this.pass.run(r, this.out);
   }
+  /** No shade, no small shadows, no mirrors. */
+  clear(r: THREE.WebGLRenderer) { const gl = r.getContext() as WebGL2RenderingContext; r.setRenderTarget(this.out); gl.clearBufferfv(gl.COLOR, 0, [1, 0, 1, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); }
 }

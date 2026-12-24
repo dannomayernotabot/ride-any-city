@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Light, Sky } from '../sky';
 import { Pair, Pass, SIFT, WHERE } from './kit';
-import type { Sunlit } from './touch';
+import { LIT, type Sunlit } from './touch';
 
 // The air. It gets thinner with height and lies thickest over water and in hollows. It hides what is far away behind the colour
 // of the sky in that direction, and it lights up where the sun shines into it, which the shadow maps know: that makes the shafts.
@@ -22,7 +22,7 @@ export class Air {
   /** The sky all around as a small picture: from left to right the compass, upwards from the horizon to overhead. */ readonly sky: THREE.WebGLRenderTarget;
   /** What a shader needs that puts the air in, see COVER. */ readonly on: Record<string, THREE.IUniform>;
   private march: Pass; private unroll: Pass; private cube: THREE.WebGLCubeRenderTarget; private eye: THREE.CubeCamera; private stage = new THREE.Scene();
-  private age = 1e9; private lit: Light | null = null; private code = '';
+  private age = 1e9; private lit: Light | null = null;
 
   constructor(private common: Record<string, THREE.IUniform>, private sun: Sunlit) {
     const half = { type: THREE.HalfFloatType, depthBuffer: false };
@@ -49,11 +49,10 @@ export class Air {
   }
 
   private ray() {
-    this.code = this.sun.code;
     const on: Record<string, THREE.IUniform> = { ...this.common, ...this.on, ...this.sun.on, tOld: { value: null }, uEye: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2() }, uFresh: { value: 1 }, uSteps: { value: STEPS } };
     return new Pass(on, /* glsl */ `
       varying vec2 vUv; uniform highp sampler2D tOld; uniform mat4 uTurn, uPast; uniform vec3 uEye; uniform vec2 uSize; uniform float uReach, uFrame, uFresh, uOpen, uSteps;
-      ${WHERE} ${AIR} ${SIFT} ${this.sun.code}
+      ${WHERE} ${AIR} ${SIFT} ${LIT}
       void main() {
         ivec2 at = min(ivec2(gl_FragCoord.xy) * 4 + 2, ivec2(uSize) - 1); float d = texelFetch(tDepth, at, 0).x; vec2 uv = (vec2(at) + .5) / uSize;
         vec3 v = place(uv, d); float t = length(v), end = min(t, uReach), sum = 0., noise = sift(gl_FragCoord.xy, uFrame); vec3 dir = mat3(uTurn) * (v / t);
@@ -90,7 +89,6 @@ export class Air {
 
   draw(r: THREE.WebGLRenderer, eye: THREE.Vector3, size: THREE.Vector2, fresh: boolean, poor: boolean) {
     this.on.uReach.value = Math.min(this.sun.reach, 320);
-    if (this.code !== this.sun.code) { this.march.close(); this.march = this.ray(); }
     this.shafts.turn();
     const on = this.march.on;
     on.tOld.value = this.shafts.was.texture; on.uFresh.value = fresh ? 1 : 0; on.uSteps.value = poor ? 7 : STEPS; on.uEye.value.copy(eye); on.uSize.value.copy(size);
