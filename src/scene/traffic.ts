@@ -63,6 +63,7 @@ export class Traffic {
   }
   /** Which lane it keeps to: buses drive at the kerb, trams on their rails, and those on two wheels to the side of the cars. */
   private place(c: Car, r: Road, dir: number, pick?: number): number {
+    if (r.pass) return r.pass[+(dir * (this.streets.world.region.left ? -1 : 1) > 0)];
     if (c.make) return this.transit.place(r, dir, c.sort as Sort);
     if (c.sort === 'car') return this.lane(r, dir, pick);
     const side = this.streets.world.region.left ? -1 : 1; return (r.oneway ? 1 : dir) * side * Math.max(r.half * 0.4, r.half - (r.half > 5.8 ? 1.1 : r.half > 4.3 ? 2.75 : 1));
@@ -104,7 +105,7 @@ export class Traffic {
     if (c.line >= 0) { if (along.length) c.row = c.line; else c.row = this.transit.sign(-2); }
     for (const n of along.length ? along : all) { const r = n.p.road; if (r.rank < 2 || (r.oneway && n.dir < 0) || (long > 6 && r.half < 3.6 && r.rank < 3 && !along.length)) continue; const cost = Math.abs(n.turn) + Math.random() * 0.9 + (r.rank < 3 ? 0.35 : 0); if (cost < best) { best = cost; to = n; } }
     if (!to) return null;
-    const sharp = Math.abs(to.turn), r = to.p.road, straight = sharp < 0.35, same = straight && c.sort === 'car' && p.road.oneway === r.oneway && Math.abs(p.road.half - r.half) < 1.2 ? Math.abs(c.off) * Math.sign(this.lane(r, to.dir)) : null;
+    const sharp = Math.abs(to.turn), r = to.p.road, straight = sharp < 0.35, same = straight && !r.pass && !p.road.pass && c.sort === 'car' && p.road.oneway === r.oneway && Math.abs(p.road.half - r.half) < 1.2 ? Math.abs(c.off) * Math.sign(this.lane(r, to.dir)) : null;
     // Whoever turns to the side of the kerb comes out at the kerb.
     const off = same !== null && !r.oneway ? same : this.place(c, r, to.dir, straight ? 0.3 + Math.random() * 0.4 : r.oneway ? ((to.turn > 0 ? 1 : 0) ? 0.95 : 0.05) : 0.2), cut = Math.min(straight ? 5 : 3 + r.half + long * 0.25, p.len * 0.45), into = Math.min(straight ? 5 : 3 + p.road.half + long * 0.25, to.p.len * 0.45);
     const from = c.dir > 0 ? p.len - cut : cut, start = to.dir > 0 ? into : to.p.len - into, A = this.streets.at(p, from, c.off), B = this.streets.at(to.p, start, off), k = Math.hypot(B.x - A.x, B.z - A.z) * 0.42, curve: Curve = { x: [], z: [], s: [0], len: 0, to: to.p, dir: to.dir, off, from, turn: to.turn };

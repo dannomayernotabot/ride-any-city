@@ -8,7 +8,7 @@ import { inRing, polygons } from '../src/worker/rings';
 import { cut, Ground, gridHeight, HOUSE, Mask, ROAD, Surf, WOOD } from '../src/worker/geom';
 import { despike } from '../src/worker/horizon';
 import { decodePng } from '../src/worker/png';
-import { findCrossings, lineOf, plant, roadways } from '../src/worker/streets';
+import { findCrossings, lineOf, plant, roadways, underRail } from '../src/worker/streets';
 import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, hangs, lengths, touching, type Way } from '../src/worker/ways';
 
 const way = (p: number[], more: Partial<Way> = {}): Way => ({ p, rank: 3, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false, ...more });
@@ -161,6 +161,11 @@ describe('streets', () => {
     const a = lineOf(way([0, 0, 50, 0]), 1), b = lineOf(way([50, 0, 100, 12]), 1);
     findCrossings([a, b]);
     expect(a.cross).toHaveLength(0);
+  });
+  it('leaves a way past a row of columns that shifts across the street', () => {
+    const l = lineOf(way([0, 50, 100, 50], { oneway: 1, half: 5.2 }), 1);
+    underRail([l], [[20, 47, 50, 50, 80, 54]], 0, 0, 100);
+    expect(l.pass).toEqual([2, 2]);
   });
   it('knows when the edge of one street lies in the roadway of another', () => {
     // Two carriageways side by side, 9 m from middle to middle, each 8 m wide.

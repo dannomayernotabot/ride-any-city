@@ -23,7 +23,7 @@ export interface Landmark {
   look?: number;
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
   body?: [number, number][][];
-  /** Centre line of a monorail this model replaces, in local metres. */
+  /** Column centres along the monorail this model replaces, in local metres. */
   rail?: [number, number][];
   build(): THREE.Object3D;
   /** Offset from the landmark in world metres, for details that appear on approach. A walkable interior can supply its own floor, and says true while the rider is inside. */

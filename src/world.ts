@@ -3,7 +3,7 @@ import type { Me, Walkers } from './scene/walkers';
 import * as THREE from 'three';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
-import { pickStart, type Start } from './shared/start';
+import { pickStart, ridingOffset, type Start } from './shared/start';
 import { forFeet, LATE, RISE, WET, type HorizonData, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
@@ -525,6 +525,7 @@ export class World {
 
   street(x: number, z: number, dx: number, dz: number): string { return this.tile(x, z)?.names.at(x, z, dx, dz, 22) ?? ''; }
 
+  ridingOffset(r: Road, back = false) { return ridingOffset(r, this.region.left, back); }
   start_at(x: number, z: number, heading?: number): Start | null {
     const roads: Road[] = [];
     for (const t of this.around(x, z, 900)) roads.push(...t.data.roads);
@@ -548,7 +549,7 @@ export class World {
           score += this.between(px, pz, x, z, Math.min(70, d * 0.45)) * 60;
           if (score >= best) continue;
           best = score;
-          const yaw = Math.atan2(dx, -dz) + (back && !wrong ? Math.PI : 0), off = r.oneway ? 0 : Math.max(0, Math.min(r.half * 0.42, r.half - 3.6)) * (this.region.left ? -1 : 1);
+          const yaw = Math.atan2(dx, -dz) + (back && !wrong ? Math.PI : 0), off = this.ridingOffset(r, back && !wrong);
           out = { x: px + Math.cos(yaw) * off, z: pz + Math.sin(yaw) * off, yaw, look: Math.atan2(ex, -ez) };
         }
       }

@@ -10,7 +10,7 @@ import { lengths, Pieces, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean }
+export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
@@ -201,6 +201,29 @@ export function findCrossings(lines: Line[]) {
     add(B, sb, A, m);
   }
   for (const l of lines) l.cross.sort((a, b) => a.s - b.s);
+}
+
+/** The model knows where its columns stand. Find lanes that pass them all, including where the tracks change sides. */
+export function underRail(lines: Line[], rails: number[][], x0: number, z0: number, size: number) {
+  if (!rails.some((p) => p.some((x, i) => !(i % 2) && x >= x0 - 8 && x <= x0 + size + 8 && p[i + 1] >= z0 - 8 && p[i + 1] <= z0 + size + 8))) return;
+  const roads = lines.filter((l) => l.rank > 1 && l.rank < 6), parts = new Pieces(roads, 8, 32);
+  for (const rail of rails) for (let i = 0; i < rail.length; i += 2) {
+    const x = rail[i] - x0, z = rail[i + 1] - z0;
+    if (x < -8 || x > size + 8 || z < -8 || z > size + 8) continue;
+    const c = parts.at(x, z);
+    for (let j = 0; j < c.length; j += 2) {
+      const l = roads[c[j]], k = c[j + 1], p = l.p, len = l.s[k / 2 + 1] - l.s[k / 2];
+      const dx = (p[k + 2] - p[k]) / len, dz = (p[k + 3] - p[k + 1]) / len, u = x - p[k], v = z - p[k + 1], d = u * dx + v * dz, off = v * dx - u * dz;
+      if (d < 0 || d > len || Math.abs(off) > l.half - 0.7) continue;
+      (l.piers ??= []).push({ s: l.s[k / 2] + d, off });
+    }
+  }
+  for (const l of roads) if (l.piers) {
+    const offsets = [-l.half - 1, ...l.piers.map((p) => p.off).sort((a, b) => a - b), l.half + 1];
+    const gaps = offsets.slice(1).map((b, i) => ({ width: b - offsets[i] - 2, mid: (b + offsets[i]) / 2 }));
+    const best = gaps.reduce((a, b) => a.width > b.width ? a : b), open = gaps.filter((g) => g.width >= 2.6);
+    l.pass = open.length > 1 ? [open[0].mid, open[open.length - 1].mid] : [best.mid, best.mid];
+  }
 }
 
 export type Occupied = ReturnType<typeof roadbed>;
@@ -406,6 +429,14 @@ export function lane(l: Line, a: number, b: number, lanes: number, put: Put, reg
     for (let s = a; s < b + 2; s += 2) { const e = Math.min(s + 2, b); if (s >= b || taken(l, (s + e) / 2, off, 0, 2)) { if (s > from) strip(l, from, Math.min(s, b), off, w, put, rgb, PAINT); from = e; } }
   };
   const dashes = (off: number, w: number) => { for (let s = a + 1; s + 3 < b; s += 9) if (!taken(l, s + 1.5, off, 0, 2)) strip(l, s, s + 3, off, w, put, WHITE, PAINT); };
+  if (l.piers) {
+    for (const p of l.piers) {
+      const from = Math.max(a, p.s - 12), to = Math.min(b, p.s + 12);
+      if (to <= from) continue;
+      for (const side of [-1, 1]) if (Math.abs(p.off + side) < l.half) strip(l, from, to, p.off + side, 0.16, put, l.oneway || !region.yellow ? WHITE : YELLOW, PAINT);
+    }
+    return;
+  }
   if (l.rank === 7) for (const e of [-1, 1]) line(e * (l.half - 0.5), 0.15, e < 0 && l.oneway && region.yellow ? YELLOW : WHITE);
   if (l.oneway) {
     if (l.rank > 2) for (let i = 1; i < lanes; i++) dashes(-l.half + (l.half * 2 * i) / lanes, 0.12);
@@ -528,11 +559,13 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     const few = region.cc === 'jp' ? 0.04 : town > 0.35 ? 0.6 : old ? 0.5 : 0.17, lane = gap < (old ? 13.5 : 11) || (!old && l.rank > 2 && town < 0.3 && gap > 36);
     if (l.rank <= 4 && l.half >= 3.3 && l.walk && !lane) for (const side of [-1, 1]) {
       if (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4) || (old && gap < 17 && side === (r(31, 0) < 0.5 ? 1 : -1))) continue;
+      if (l.pass?.some((off) => side * off > l.half - 3.4)) continue;
       // The two sides have nothing to do with each other: other cars, in other places.
       for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += 6.3) {
         if (r(3 + side, s) > few || near(l, s, 9)) continue;
         const q = spot(l, s, side * (l.half - 1.05));
         if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9, 0))) continue;
+        if (l.piers?.some((p) => Math.abs(p.s - s) < 5 && side * p.off > l.half - 3.4)) continue;
         // The car is straight even where the kerb turns.
         if ([-2.8, -1.4, 0, 1.4, 2.8].some((e) => occupied(q.x + q.dx * e, q.z + q.dz * e, 1.2, 2, l))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);

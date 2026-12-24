@@ -14,7 +14,7 @@ if (QUEUE) await import(QUEUE);
 
 /** Runs inside the page. */
 async function ride({ metres, wander }) {
-  const { rider: r, city } = window.ride, w = city().world, DT = 1 / 30, side = w.region.left ? -1 : 1;
+  const { rider: r, city } = window.ride, w = city().world, DT = 1 / 30;
   const nap = (ms) => new Promise((done) => setTimeout(done, ms));
   // Nobody watches: no limbs to move and no camera to steer.
   const own = ['pose', 'move'], chase = r.chase.update;
@@ -74,7 +74,7 @@ async function ride({ metres, wander }) {
   const streets = () => { const out = []; for (const t of w.tiles.values()) if (!t.data.lod) for (const road of t.data.roads) if (road.rank > 1 && road.rank < 6 && road.pts.length > 5) out.push(road); return out; };
   /** The line to ride along a street, a point every three metres in the lane one keeps to. */
   const lane = (road, back) => {
-    const p = road.pts, n = p.length / 3, order = [...Array(n).keys()], out = [], off = road.oneway ? 0 : Math.max(0, Math.min(road.half * 0.42, road.half - 3.6)) * side;
+    const p = road.pts, n = p.length / 3, order = [...Array(n).keys()], out = [], off = w.ridingOffset(road, back);
     if (back) order.reverse();
     for (let k = 0; k + 1 < n; k++) {
       const a = order[k] * 3, b = order[k + 1] * 3, dx = p[b] - p[a], dz = p[b + 2] - p[a + 2], l = Math.hypot(dx, dz);

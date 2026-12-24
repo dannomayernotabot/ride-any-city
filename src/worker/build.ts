@@ -25,7 +25,7 @@ import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
-import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, type Line, roadbed, roadways, WHITE } from './streets';
+import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import { gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -224,6 +224,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     else if (region.setts && old[cellOf(r[1]) * C + cellOf(r[0])]) spread(green, rings, region.setts[3], ARCS, 0.026);
     else spread(green, rings, rgb, kind, 0.026);
   }
+  if (near && site.rails.length) underRail(lines, site.rails, x0, z0, size);
   findCrossings(lines);
   for (const l of lines) if (l.rank !== RAIL || !l.tram) for (let s = 0; s <= l.len; s += 1.2) { const q = spot(l, s); mask.disc(q.x, q.z, l.half + l.walk * 0.8, ROAD); }
   // Below a bridge is the water, not the land that the quays stand on.
@@ -400,7 +401,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   const roads: Road[] = [];
   for (const l of lines) if (l.rank !== RAIL && !l.steps) {
-    for (const p of clipLine(l.p, 0, 0, size, size)) roads.push({ pts: lifted(p, g, x0, z0), rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt });
+    for (const p of clipLine(l.p, 0, 0, size, size)) roads.push({ pts: lifted(p, g, x0, z0), rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt, pass: l.pass });
   }
   for (const b of bridges) if (b.rank !== RAIL) {
     const pts = new Float32Array((b.p.length / 2) * 3);
