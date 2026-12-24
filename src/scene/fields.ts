@@ -123,6 +123,22 @@ function track(g: Pen) {
   line(g, 40, 36.5, 40, 46.26);
 }
 
+export function benches(g: Pen, left: number, top: number, trim: string, accent: string, rio = false) {
+  // Shaded seat backs, concrete steps, a dark tunnel halfway up and its rail.
+  g.save(); g.translate(left, top); g.fillStyle = '#414553'; g.fillRect(0, 0, 512, 496);
+  for (let j = 0; j < 31; j++) {
+    const y = j * 16;
+    g.fillStyle = '#aaaeb7'; g.fillRect(0, y, 36, 13);
+    for (let i = 0; i < 28; i++) {
+      const x = 36 + 17 * i;
+      g.fillStyle = (j === 8 || j === 23) && !rio ? accent : rio && j > 18 ? '#f7ce45' : trim; g.fillRect(x, y, 16, 13);
+      g.fillStyle = '#ffffff55'; g.fillRect(x, y, 16, 3); g.fillStyle = '#0004'; g.fillRect(x + 1, y + 9, 14, 5);
+    }
+  }
+  g.fillStyle = '#a6aabd'; g.fillRect(210, 254, 112, 103); g.fillStyle = '#111424'; g.fillRect(220, 267, 92, 90);
+  g.fillStyle = '#fffbd2'; g.fillRect(234, 275, 64, 5); g.fillRect(210, 352, 112, 4); g.restore();
+}
+
 export function fabric(canvas: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
@@ -139,6 +155,10 @@ export function fieldPaint() {
     if (key === 'baseball') g.translate(0, 54);
     draw[key](g); g.restore();
   }
+  benches(g, 0, 1536, '#235792', '#e1ebea');
+  benches(g, 512, 1536, '#6f99b7', '#305687');
+  g.fillStyle = '#f7fbff'; g.fillRect(1024, 1536, 256, 256);
+  g.fillStyle = '#ffca19'; g.fillRect(1280, 1536, 256, 256);
   const m = new THREE.MeshStandardMaterial({ map: fabric(canvas), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1.3, polygonOffsetUnits: -18 });
   return patch(m, 'fields', ['attribute vec4 tint; varying vec4 vPaint; varying vec2 vGrass;', 'vPaint = tint; vGrass = position.xz;'],
     ['varying vec4 vPaint; varying vec2 vGrass;', `

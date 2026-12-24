@@ -323,7 +323,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     };
     clear(props.cars, 7); clear(props.lamps, 5); clear(props.signals, 5); clear(props.things, 6); clear(props.posts, 4, 1); clear(plots, 8); clear(poles, 5);
   }
-  stands(bowls, g, roof, solid, floods, x0, z0);
+  const ink = bowls.length ? new Surf() : undefined;
+  if (ink) stands(bowls, g, roof, ink, solid, floods, x0, z0);
   solid.push(...spans.solid);
   const firm = solid.length;
   for (const v of fences) solid.push(v);
@@ -369,7 +370,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(), use: use.mesh(), green: green.mesh(), woods: blanket?.mesh(), water: wet.mesh(), walk: walk.mesh(), curb: curb.mesh(),
-      fields: paint(g, games), road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
+      fields: paint(g, games, ink), road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,

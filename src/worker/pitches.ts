@@ -92,9 +92,9 @@ export function pitches(plots: Plot[], sports: Sport[], us: boolean, inside: (x:
   return out;
 }
 
-export function paint(g: Ground, list: Pitch[]) {
+export function paint(g: Ground, list: Pitch[], ink?: Surf) {
   if (!list.length) return;
-  const s = new Surf();
+  const s = ink ?? new Surf();
   for (const { x, z, ux, uz, l, w, game, arena, ring } of list) {
     const [a, b, h, v] = games[game], start = s.count;
     const quad = [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([i, j]) => [x + ux * i - uz * j, z + uz * i + ux * j]);

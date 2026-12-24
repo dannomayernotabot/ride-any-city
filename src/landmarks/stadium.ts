@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { diamond, fabric, football, soccer } from '../scene/fields';
+import { benches, diamond, fabric, football, soccer } from '../scene/fields';
 import { patch } from '../scene/materials';
 import type { P3 } from './kit';
 
@@ -39,19 +39,7 @@ function sheet(name: string, trim: string, accent: string) {
   text(ball ? 'BALL   2       STRIKE   1       OUT   1' : rio ? 'RIO DE JANEIRO' : '2ND   &   6      •      BALL ON   34', 508, 1364, 47, '#fff');
   g.fillStyle = '#03061844'; for (let i = 0; i < 70; i++) g.fillRect(4, 1040 + i * 5, 1008, 1);
   g.fillStyle = trim; g.fillRect(0, 1405, 1020, 131); text(name.toUpperCase(), 508, 1474, 92, '#fff');
-  // Shaded seat backs, concrete steps, a dark tunnel halfway up and its rail.
-  g.save(); g.translate(seats[0], seats[1]); g.fillStyle = '#414553'; g.fillRect(0, 0, 512, 496);
-  for (let j = 0; j < 31; j++) {
-    const y = j * 16;
-    g.fillStyle = '#aaaeb7'; g.fillRect(0, y, 36, 13);
-    for (let i = 0; i < 28; i++) {
-      const x = 36 + 17 * i;
-      g.fillStyle = (j === 8 || j === 23) && !rio ? accent : rio && j > 18 ? '#f7ce45' : trim; g.fillRect(x, y, 16, 13);
-      g.fillStyle = '#ffffff55'; g.fillRect(x, y, 16, 3); g.fillStyle = '#0004'; g.fillRect(x + 1, y + 9, 14, 5);
-    }
-  }
-  g.fillStyle = '#a6aabd'; g.fillRect(210, 254, 112, 103); g.fillStyle = '#111424'; g.fillRect(220, 267, 92, 90);
-  g.fillStyle = '#fffbd2'; g.fillRect(234, 275, 64, 5); g.fillRect(210, 352, 112, 4); g.restore();
+  benches(g, seats[0], seats[1], trim, accent, rio);
   g.save(); g.translate(front[0], front[1]); g.fillStyle = '#914f3c'; g.fillRect(0, 0, 344, 496);
   for (let i = 0; i < 4; i++) {
     const y = 124 * i; g.fillStyle = '#beaea0'; g.fillRect(0, y, 344, 14);

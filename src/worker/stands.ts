@@ -40,25 +40,31 @@ export function openStands(list: Pitch[], raw: Raw[], g: Ground) {
   return bowls;
 }
 
-export function stands(bowls: Pitch[], g: Ground, roof: Surf, solid: number[], lights: number[], x0: number, z0: number) {
+export function stands(bowls: Pitch[], g: Ground, roof: Surf, ink: Surf, solid: number[], lights: number[], x0: number, z0: number) {
   for (const p of bowls) {
     const { x, z, ux, uz, l, w } = p, y = g.height(x, z);
     const point = (a: number, h: number, b: number): P => [x + a * ux - b * uz, y + h, z + a * uz + b * ux];
-    const face = (c: number, a: P, b: P, d: P, e: P) => {
+    // The seats, lamps and goals share the sheet of painted lines.
+    const face = (c: number, a: P, b: P, d: P, e: P, patch = -1) => {
       const u = b.map((v, i) => v - a[i]), v = e.map((t, i) => t - a[i]);
       const nx = u[1] * v[2] - u[2] * v[1], ny = u[2] * v[0] - u[0] * v[2], nz = u[0] * v[1] - u[1] * v[0], n = Math.hypot(nx, ny, nz) || 1;
-      const put = ([x, h, z]: P) => roof.vert(x, h, z, nx / n, ny / n, nz / n, x, z, c, PLAIN);
-      roof.quad(put(a), put(b), put(d), put(e));
+      const surface = patch < 0 ? roof : ink;
+      const put = ([x, h, z]: P, i: number, j: number) => {
+        const u = patch < 0 ? x : (patch + (patch < 1024 ? 2 + 508 * i : 128)) / 2048;
+        const v = patch < 0 ? z : (1538 + (patch < 1024 ? 492 * j : 128)) / 2048;
+        return surface.vert(x, h, z, nx / n, ny / n, nz / n, u, v, c, PLAIN);
+      };
+      surface.quad(put(a, 0, 1), put(b, 1, 1), put(d, 1, 0), put(e, 0, 0));
     };
-    const post = (a: number, h: number, b: number, r: number, height: number, c: number) => {
-      for (const t of [-1, 1]) face(c, point(a - r, h, b - t * r), point(a + r, h, b + t * r), point(a + r, height, b + t * r), point(a - r, height, b - t * r));
+    const post = (a: number, h: number, b: number, r: number, height: number, colour: number) => {
+      for (const t of [-1, 1]) face(0x990000, point(a - r, h, b - t * r), point(a + r, h, b + t * r), point(a + r, height, b + t * r), point(a - r, height, b - t * r), colour);
     };
     const soccer = p.game === 'soccer', white = 0xf6f4ef;
     for (const s of [-1, 1]) {
-      const a = s * (soccer ? 52.5 : 54.864), h = soccer ? 2.5 : 3.1, width = soccer ? 3.66 : 2.82, c = soccer ? white : 0xffc30c;
+      const a = s * (soccer ? 52.5 : 54.864), h = soccer ? 2.5 : 3.1, width = soccer ? 3.66 : 2.82, c = soccer ? 1024 : 1280;
       if (!soccer) post(a, 0, 0, .14, h, c);
       for (const t of [-1, 1]) post(a, soccer ? 0 : h, t * width, .095, soccer ? h : 13, c);
-      face(c, point(a, h, -width), point(a, h, width), point(a, h + .16, width), point(a, h + .16, -width));
+      face(0x990000, point(a, h, -width), point(a, h, width), point(a, h + .16, width), point(a, h + .16, -width), c);
     }
     const site = p.site!, small = site.w < 83, round = site.fill < .84, high = Math.min(68, Math.max(p.height!, small ? 19 : 48));
     const dark = 0x273342, pale = 0xc8ceca, blue = round ? 0x6994aa : 0x28598c;
@@ -92,12 +98,9 @@ export function stands(bowls: Pitch[], g: Ground, roof: Surf, solid: number[], l
         if (!deck && gate) continue;
         const low = deck * .95 / n, start = 2 + deck * height / n;
         band(low, start - 1.4, low, start, dark);
-        for (let j = 0; j < 12; j++) {
-          const d = .97 / n / 12, v = (height / n - 2) / 12;
-          band(low + j * d, start + j * v, low + (j + 1) * d, start + (j + 1) * v, j % 2 ? blue : blue + 0x101010);
-        }
-        const a = at(i, low, start + .1), b = at(i, low + .97 / n, start + height / n - 1.9);
-        face(pale, a, at(i + .1, low, start + .1), at(i + .1, low + .97 / n, start + height / n - 1.9), b);
+        const back = low + .97 / n, top = start + height / n - 2;
+        band(low, start, back, top, blue);
+        face(0x590000, at(i, low, start + .04), at(i + 1, low, start + .04), at(i + 1, back, top + .04), at(i, back, top + .04), round ? 512 : 0);
       }
       band(.96, height, 1, high, dark);
       band(1, high, .16, high + 2, i % 3 ? pale : white);
@@ -105,7 +108,7 @@ export function stands(bowls: Pitch[], g: Ground, roof: Surf, solid: number[], l
       if (i % 2 === 0) {
         const [a, h, b] = at(i, .21, high - 2);
         lights.push(a + x0, h, b + z0, high * high * .6, high * 1.6, 0, 0, .87, .93, 1);
-        band(.15, high, .15, high + 1, white);
+        face(0xff0000, at(i, .15, high), at(i + .94, .15, high), at(i + .94, .15, high + 1), at(i, .15, high + 1), 1024);
       }
     }
   }
