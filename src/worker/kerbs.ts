@@ -243,7 +243,7 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
       const l = e.of, q = e.ins;
       if (!l || !q || l.stone || l.dirt) continue;
       // Seen from the kerb the roadway lies on the side where v grows.
-      const w = 0.95, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
+      const w = 1.4, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
       g.drape(road, [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)], l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f);
     }
   }
