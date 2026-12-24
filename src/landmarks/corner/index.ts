@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { settled } from '../../shared/ask';
+import type { Me, Walkers } from '../../scene/walkers';
 import type { World } from '../../world';
 import type { Landmark } from '..';
 
@@ -8,6 +9,12 @@ export interface Site {
   ground(x: number, z: number): number;
   solid(x: number, z: number, r: number): void;
   clear(x: number, z: number, r: number): boolean;
+  /** Lets somebody add people to those of the city, in each frame. */
+  folk(show: (dt: number, walkers: Walkers, me: Me) => void): void;
+  /** Where this place is and how it is turned, and the way from there into the city and back. */
+  at(): { x: number; y: number; z: number; turn: number };
+  far(x: number, z: number): { x: number; y: number; z: number };
+  near(x: number, z: number): { x: number; z: number };
 }
 export type Model = Generator<void, { object: THREE.Object3D; move: Tick }>;
 type Builder = (site: Site) => Model;
@@ -34,8 +41,12 @@ function scene(name: string, lat: number, lon: number, look: number, load: () =>
           };
           const solid = (u: number, v: number, r: number) => bodies.push(p.x + c * u - s * v, p.z + s * u + c * v, r);
           const clear = (u: number, v: number, r: number) => !world.push({ x: p.x + c * u - s * v, z: p.z + s * u + c * v }, r);
-          world.bystanders.push({ x: p.x + c * cx - s * cz, z: p.z + s * cx + c * cz, bodies });
-          state.work = build({ ground, solid, clear });
+          const group: World['bystanders'][number] = { x: p.x + c * cx - s * cz, z: p.z + s * cx + c * cz, bodies };
+          world.bystanders.push(group);
+          state.work = build({ ground, solid, clear,
+            folk: (show) => { group.show = show; }, at: () => ({ x: p.x, y: p.y, z: p.z, turn: a }),
+            far: (u, v) => ({ x: p.x + c * u - s * v, y: p.y, z: p.z + s * u + c * v }),
+            near: (i, j) => ({ x: (i - p.x) * c + (j - p.z) * s, z: (j - p.z) * c - (i - p.x) * s }) });
         }).catch((e) => { state.loading = false; console.warn(name, e); });
       }
       if (state.work) {

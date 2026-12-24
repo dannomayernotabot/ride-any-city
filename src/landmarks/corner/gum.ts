@@ -157,22 +157,18 @@ export function* gum(site: Site): Model {
   const mat = painted(picture,{ side: THREE.DoubleSide, roughness: .53 });
   mat.emissiveMap = mat.map; mat.emissive.setScalar(.036);
   const baked = strips.mesh(mat,false);
-  const visitors = new Visitors(site,root,2);
-  const ax = 23.68, az = -3.58, angle = Math.PI-.19, y = ground(ax,az)+.098;
-  const phoneX = ax+.401*Math.sin(angle), phoneZ = az-.401*Math.cos(angle);
-  b.box(0x191519,phoneX,y+1.612,phoneZ,.158,.083,.014);
-  b.box(0x96b3c4,phoneX,y+1.612,phoneZ-.009,.139,.071,.003);
+  // One poses for a photo, two talk about the wall, others look for a free place on it.
+  const visitors = new Visitors(site,[
+    [23.68,-3.58,Math.PI-.19,['snap']],[24.22,-.68,-.19,['hip','standL','folded'],false,.012],
+    [27.3,-1.55,2.72,['pockets','standR']],[28.05,-1.3,-2.6,['drink'],true],
+    [30.4,-.95,Math.PI+.3,['read','standL','clasp']],[21.9,-1.75,2.8,['straps','standR','snap']]
+  ],60);
   const strings = b.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .32, side: THREE.DoubleSide }),false);
   root.add(field,baked,strings);
-  const move = (t: number, _: number, x: number, z: number) => {
+  const move = (_t: number, _: number, x: number, z: number) => {
     const d = Math.hypot(x-27,z+2);
     field.visible = d<23; strings.visible = d<30;
-    visitors.begin();
-    if (d<30) {
-      visitors.put(11,122,0,ax,y,az,angle,1,0,0,0,2);
-      visitors.put(2,323,0,24.22,ground(24.22,-.68)+.11,-.68,-.19+.078*Math.sin(t),.98,.01*Math.cos(t*1.27));
-    }
-    visitors.end();
+    visitors.solid();
   };
   return { object: root, move };
 }

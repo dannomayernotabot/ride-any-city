@@ -18,7 +18,7 @@ interface Sheet { id: string; sex: string; count: number; bones: number; stride:
 /** A shape and how much of it to draw: up to the body, or up to the last thing that somebody has. */
 interface Shape { g: THREE.BufferGeometry; ends: number[] }
 /** Someone who can be drawn: from close by, across the street, farther down and far away. */
-export interface Person { shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; uniforms: Record<string, THREE.IUniform> }
+export interface Person { shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; /** Has a face that also suits a child. */ young: boolean; uniforms: Record<string, THREE.IUniform> }
 
 /** How many points of the texture belong to each person. */
 const WIDE = 7;
@@ -30,12 +30,12 @@ void at_(float u, float k, inout vec4 a, inout vec4 b, inout vec4 c) {
     a += w * textureLod(uMove, vec2(u, (y + .5) / uSize.y), 0.); b += w * textureLod(uMove, vec2(u, (y + 1.5) / uSize.y), 0.); c += w * textureLod(uMove, vec2(u, (y + 2.5) / uSize.y), 0.); }
 }
 vec3 joint_(float u, float b, vec3 p) { vec4 q = vec4(p, 1.); return vec3(dot(textureLod(uMove, vec2(u, (b * 3. + .5) / uSize.y), 0.), q), dot(textureLod(uMove, vec2(u, (b * 3. + 1.5) / uSize.y), 0.), q), dot(textureLod(uMove, vec2(u, (b * 3. + 2.5) / uSize.y), 0.), q)); }
-/** The bones at this point, and the head turned to whatever it looks at. */
+/** The bones at this point, and the head turned to whatever it looks at. A child's is large for its body. */
 mat4 bend_(vec4 now, float look) { vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
   at_(now.x / uSize.x, 1. - now.z, a, b, c); if (now.z > .002) at_(now.y / uSize.x, now.z, a, b, c);
   mat4 m = transpose(mat4(a, b, c, vec4(0., 0., 0., 1.)));
-  float h = 0.; for (int i = 0; i < 4; i++) h += weight[i] * (abs(joint[i] - 5.) < .5 ? 1. : abs(joint[i] - 4.) < .5 ? .45 : 0.);
-  if (h > .01 && abs(look) > .01) { vec3 o = joint_(now.x / uSize.x, 4., uNeck); float s = sin(look * h), k = cos(look * h); mat4 t = mat4(k, 0., -s, 0., 0., 1., 0., 0., s, 0., k, 0., 0., 0., 0., 1.); t[3].xyz = o - mat3(t) * o; m = t * m; }
+  float h = 0., big = me_(4).z; for (int i = 0; i < 4; i++) h += weight[i] * (abs(joint[i] - 5.) < .5 ? 1. : abs(joint[i] - 4.) < .5 ? .45 : 0.);
+  if (h > .01 && abs(look) + big > .01) { vec3 o = joint_(now.x / uSize.x, 4., uNeck); float g = 1. + big * h, s = sin(look * h) * g, k = cos(look * h) * g; mat4 t = mat4(k, 0., -s, 0., 0., g, 0., 0., s, 0., k, 0., 0., 0., 0., 1.); t[3].xyz = o - mat3(t) * o; m = t * m; }
   return m;
 }
 bool has_(float zone, float kit) { return zone < 2.5 || ((int(kit + .5) >> (int(zone + .5) - 3)) & 1) == 1; }
@@ -120,6 +120,9 @@ function shade(uniforms: Record<string, THREE.IUniform>): THREE.MeshDepthMateria
   return m;
 }
 
+/** The old man's hair is painted on his head. The few loose strands above it look like dark marks there, so they are left out. */
+const GREY = 'm004', YOUNG = ['f007', 'f011', 'm007', 'm013'];
+const scalp = (index: Uint16Array, wear: Uint8Array) => index.filter((_, i) => ((wear[index[i - (i % 3)]] >> 2) & 3) !== 2);
 /** Work that takes long is cut into pieces, with a picture in between. */
 const breath = () => new Promise<void>((ok) => setTimeout(ok, 0));
 async function slices(it: Iterator<unknown>, most = 4) { for (let since = performance.now(); !it.next().done; ) if (performance.now() - since > most) { await breath(); since = performance.now(); } }
@@ -138,7 +141,7 @@ async function load(): Promise<Person[]> {
     [fine, plain].forEach((e, k) => { P.set(e.pos, from[k] * 3); N.set(e.nor, from[k] * 3); for (let v = 0, at = from[k]; v < e.joint.length; v++, at++) { joint[at * 4] = e.joint[v]; weight[at * 4] = 255; wear[at] = e.zone[v] * 16; uv[at * 2] = (e.ink[v * 2] / 16) * 65535; uv[at * 2 + 1] = (e.ink[v * 2 + 1] / 2) * 65535; } });
     const whole: [string, THREE.BufferAttribute][] = [['position', new THREE.BufferAttribute(P, 3)], ['normal', new THREE.BufferAttribute(N, 3)], ['uv', new THREE.BufferAttribute(uv, 2, true)], ['joint', new THREE.BufferAttribute(joint, 4)], ['weight', new THREE.BufferAttribute(weight, 4, true)], ['wear', new THREE.BufferAttribute(wear, 1)]];
     const shapes = p.lods.map((l, lod): Shape => {
-      const own = view(Uint16Array, l), e: Extra = lod ? plain : fine, base = from[lod ? 1 : 0], lists: number[][] = KIT.map(() => []), ends = [own.length];
+      const own = GREY === p.id ? scalp(view(Uint16Array, l), body.wear) : view(Uint16Array, l), e: Extra = lod ? plain : fine, base = from[lod ? 1 : 0], lists: number[][] = KIT.map(() => []), ends = [own.length];
       for (let v = 0; v < e.index.length; v += 3) lists[e.zone[e.index[v]] - 3].push(base + e.index[v], base + e.index[v + 1], base + e.index[v + 2]);
       for (const q of lists) ends.push(ends[ends.length - 1] + q.length);
       const index = new Uint16Array(ends[ends.length - 1]); index.set(own); lists.forEach((q, k) => index.set(q, ends[k]));
@@ -146,7 +149,7 @@ async function load(): Promise<Person[]> {
     });
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
     const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(COLUMNS, ROWS) }, uNeck: { value: neck }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
-    out.push({ shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild, uniforms });
+    out.push({ shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011', young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
   return out;
@@ -162,7 +165,7 @@ const HATS = [0x22252a, 0x7a2f2a, 0x33475a, 0x8a7a3e, 0x4a4d50, 0x2f4a3c, 0xa9a2
 const inkOf = new THREE.Color(), pick = (l: number[], k: number) => l[Math.min(l.length - 1, Math.floor(k * l.length))];
 
 /** Who somebody is and what they wear. */
-export interface Dress { who: number; size: number; /** Colours, one after the other as the shader wants them. */ ink: Float32Array; kit: number }
+export interface Dress { who: number; size: number; /** Colours, one after the other as the shader wants them. */ ink: Float32Array; kit: number; /** How much larger the head is than that of a grown-up of this size. */ head?: number }
 /** chill: how many wear a jacket, from 0 to 1. sporty: for runners and riders. */
 export function dress(seed: number, p: Person, who: number, chill: number, sporty = false, has: Item[] = []): Dress {
   const h = (k: number) => hash(Math.floor(seed * 1e6), k), ink = new Float32Array(10), warm = h(1) < chill, style = !warm ? 0 : sporty ? (h(2) < 0.7 ? 2 : 3) : h(2) < 0.36 ? 1 : h(2) < 0.72 ? 2 : 3;
@@ -225,13 +228,14 @@ export class Crowd {
     this.reach = Math.max(2.5, Math.min(8, this.reach + (this.close > 8 ? -0.12 : 0.05))); this.close = 0; this.n = 0; this.feet.n = 0;
     for (const s of this.sets) for (const m of [...s.lods, ...s.dark]) { m.mesh.count = 0; m.last = 0; }
   }
+  /** Whether somebody at this place can be seen. */ sees(x: number, y: number, z: number) { return this.eye.in(x, y + 0.9, z, 1.5); }
   /** How everybody stood in the last frame. */ private acts = new WeakMap<Dress, Float32Array>();
   /** look: how far they turn their head to the left. more: what they carry besides. */
   put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT) {
     const s = this.sets[d.who]; if (!s || this.n >= this.most) return;
     const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30; if (!seen && !dark) return;
     const row = this.n++, a = this.data, o = row * WIDE * 4, kit = d.kit | more, last = 32 - Math.clz32(kit);
-    act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1];
+    act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1]; a[o + 18] = d.head ?? 0;
     const had = since(d, x, y, z, yaw, a, o + 20); let was = this.acts.get(d); if (!was) this.acts.set(d, (was = new Float32Array(3)));
     for (let i = 0; i < 3; i++) { a[o + 24 + i] = was[i]; was[i] = a[o + i]; } a[o + 27] = had && away < 24 ? 1 : 0;
     const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };

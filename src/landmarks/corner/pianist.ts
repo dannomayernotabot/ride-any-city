@@ -4,6 +4,7 @@ import { pedestrian, type Ride } from '../../scene/cyclist';
 import type { Model, Site } from '.';
 import { canvas, Detail, painted } from './detail';
 import { Visitors } from './visitors';
+import { Under } from '../../scene/many';
 
 const brass = 0xbe9451, ink = 0x1d1511, wood = 0x503126, teal = 0x305046, edge = 0x537163;
 const top = 1.29, level = .806, player = .634, seat = .535;
@@ -272,25 +273,28 @@ export function* pianist(site: Site): Model {
   yield;
   const hair = yield* whiskers();
   yield;
-  const visitors = new Visitors(site,root,2);
+  // They stand where nobody looks over their shoulders at him.
+  const visitors = new Visitors(site,[
+    [-1.28,.68,1.09,['folded','standL','clasp']],[-.73,1.37,.74,['hip','standR']],[-1.72,1.55,.92,['snap','standL','snap']],
+    [-2.12,.42,1.45,['drink']],[-2.3,1.12,1.0,['pockets','standR'],true]
+  ],70), under = new Under(2);
+  under.mesh.userData.shared = true; root.add(under.mesh);
   musician(instrument,fingers,hair,layers()).then((tick)=>{ play=tick; }).catch((e)=>console.warn('Pianist',e));
   const move = (t: number, _: number, x: number, z: number) => {
     const d = Math.hypot(x,z), near = d<38;
     keyboard.visible = shine.visible = near;
     for (const m of jar) m.visible = near;
     play?.(t,near);
-    visitors.begin();
+    visitors.solid(); under.n = 0;
     for (const u of [-.47,0,.47]) site.solid(u,-.28,.38);
     // Keep passers-by out of the leg room between his stool and the keys.
     site.solid(0,.19,.64);
     site.solid(0,player,.41);
     if (near) {
-      visitors.put(4,52,d<14?0:2,-1.28,ground(-1.28,.68),.68,1.09,.96,.013*Math.sin(t));
-      visitors.put(10,44,d<14?0:2,-.73,ground(-.73,1.37),1.37,.74,1.02,.009*Math.sin(t+3));
-      visitors.shadow.put(1.72,1.04,.71,0,base,-.291,0);
-      visitors.shadow.put(.77,.69,.51,0,base,player,0);
+      under.put(1.72,1.04,.71,0,base,-.291,0);
+      under.put(.77,.69,.51,0,base,player,0);
     }
-    visitors.end();
+    under.done();
   };
   return { object: root, move };
 }

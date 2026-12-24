@@ -161,6 +161,10 @@ const talk = (b: Body, t: number, k: number, y = 0) => {
 /** Both hands on something at this height, before the body. */
 const hold = (b: Body, k: number, x: number, y: number, z: number, palm: V = [0, -1, 0.1], close = 0.5) => { for (const s of [0, 1]) b.arm(s, [out(s) * x * k, y * k, z * k], [out(s) * 0.6, -1, 0.35], [-out(s) * 0.2, -0.1, -1], [palm[0] * out(s), palm[1], palm[2]], close); };
 
+/** How far apart the two are, and where their hands meet: seen from the grown-up, and from the child, who is smaller by KID. */
+export const HAND = 0.62, KID = 0.7;
+const given = (b: Body) => b.arm(0, [-0.33, 0.83, -0.05], [-0.45, 0, 1], [-0.4, -0.9, -0.12], [-0.35, 0.15, 0.9], 0.45), taken = (b: Body) => b.arm(1, [(HAND - 0.335) / KID, 0.81 / KID, -0.055 / KID], [0.7, -0.9, 0.35], [0.7, 0.65, -0.2], [0.1, -0.1, -1], 0.4);
+
 export const CLIPS = {
   walk: { n: 24, secs: 0, make: (_, t, m) => void m.walk(t) },
   /** With the hands in the pockets, a cup, a phone, a leash, a pram, an umbrella. */
@@ -194,6 +198,14 @@ folded: { n: 10, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } 
   strum: { n: 24, secs: 1.6, make: (_, t, m) => { const b = lean(m, 0, 0), { k } = m, w = Math.sin(t * 2 * TURN); b.bow(HEAD, 9); b.look(HEAD, 14); b.tip(CHEST, 1.5 * Math.sin(t * TURN)); b.arm(0, from(b, 0, k, 0.27, -0.14, -0.24), [-0.3, -1, 0.1], [0.4, 0.75, -0.25], [0.5, 0.1, 0.85], 0.5); b.arm(1, from(b, 1, k, -0.1, -0.33 + 0.05 * w, -0.2), [1, -0.2, 0.25], [-0.9, -0.35 - 0.2 * w, -0.1], [0, -0.1, 1], 0.3); } },
   throw: { n: 32, secs: 2.2, make: (_, t, m) => { const b = lean(m, 0, 1), { k } = m, p = point([[0, [0.02, -0.42, -0.2]], [0.32, [0.2, -0.5, 0.16]], [0.52, [-0.05, 0.05, -0.56]], [0.66, [-0.05, 0.16, -0.5]], [1, [0.02, -0.42, -0.2]]], t), s = t > 0.15 && t < 0.52 ? -26 * Math.sin(((t - 0.15) / 0.37) * TURN * 0.5) : 0; b.look(SPINE, s * 0.5); b.look(CHEST, s * 0.5); b.look(NECK, -s); for (const e of [0, 1]) b.arm(e, from(b, e, k, e ? p[0] - 0.02 : -p[0] - 0.02, p[1], p[2]), [out(e) * 0.7, -1, 0.4], [-out(e) * 0.2, 0.3, -1], [-out(e) * 0.4, 0.9, -0.1], 0.2); } },
   catch: { n: 32, secs: 2.2, make: (_, t, m) => { const b = lean(m, 0, 0), { k } = m, p = point([[0, [0, -0.36, -0.3]], [0.35, [0, 0.02, -0.5]], [0.52, [0, -0.02, -0.42]], [0.68, [0, -0.3, -0.22]], [1, [0, -0.36, -0.3]]], t); b.bow(HEAD, -6 + 14 * t); for (const e of [0, 1]) b.arm(e, from(b, e, k, p[0] - 0.04, p[1], p[2]), [out(e) * 0.7, -1, 0.4], [-out(e) * 0.3, 0.75 - 0.7 * t, -0.8], [-out(e) * 0.4, 0.4 + 0.5 * t, -0.6 * (1 - t)], 0.15); } },
+  /** For those who wait or look around: a photo, a hand on the hip, hands before the belly, both hands on the straps of a pack. */
+  snap: { n: 8, secs: 5, make: (_, t, m) => { const b = lean(m, t, 0), { k } = m, w = Math.sin(t * TURN); b.look(CHEST, 4 * w); b.bow(HEAD, -3); const h = b.at(HEAD); b.arm(1, [h[0] + 0.035 * k, h[1] - 0.055 * k, h[2] - 0.35 * k], [0.7, -1, 0.15], [-0.3, 0.88, -0.35], [-0.2, 0.1, 1], 0.3); b.arm(0, [h[0] - 0.07 * k, h[1] - 0.09 * k, h[2] - 0.33 * k], [-0.7, -1, 0.15], [0.45, 0.8, -0.35], [0.3, 0.1, 1], 0.3); } },
+  hip: { n: 8, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } = m, h = b.at(LIMB[1].thigh); b.arm(1, [h[0] + 0.115 * k, h[1] + 0.13 * k, h[2] + 0.02], [1, 0.1, 0.45], [-0.45, -0.45, -0.75], [-0.9, 0.1, 0.3], 0.3); } },
+  clasp: { n: 8, secs: 4.8, make: (_, t, m) => { const b = lean(m, t, 1), { k } = m, c = b.at(PELVIS), z = c[2] - 0.185 * k, y = c[1] + 0.055 * k; b.arm(0, [c[0] - 0.075 * k, y, z], [-1, -0.6, 0.5], [0.8, -0.55, -0.2], [0.1, 0.1, 1], 0.3); b.arm(1, [c[0] + 0.07 * k, y + 0.01, z - 0.03], [1, -0.6, 0.5], [-0.8, -0.55, -0.1], [0, 0.1, 1], 0.3); } },
+  straps: { n: 8, secs: 4.6, make: (_, t, m) => { const b = lean(m, t, 1); for (const s of [0, 1]) b.arm(s, from(b, s, m.k, -0.055, -0.2, -0.165), [out(s) * 0.5, -1, 0.2], [-out(s) * 0.35, 0.75, 0.25], [-out(s) * 0.35, -0.1, 1], 0.75); } },
+  /** A grown-up of size 1 and a child of size 0.7 beside the left hand, HAND apart, who stand or walk hand in hand. */
+  lead: { n: 6, secs: 4.4, make: (_, t, m) => given(lean(m, t, 1)) }, leadWalk: { n: 12, secs: 0, make: (_, t, m) => given(m.walk(t)) },
+  led: { n: 6, secs: 3.4, make: (_, t, m) => taken(lean(m, t, 0)) }, ledWalk: { n: 12, secs: 0, make: (_, t, m) => taken(m.walk(t)) },
 } satisfies Record<string, Clip>;
 export type Doing = keyof typeof CLIPS;
 

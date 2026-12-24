@@ -45,7 +45,7 @@ export class Life {
     const { crowd } = this.walkers; this.eye.look(camera); crowd.begin(); this.wheels.begin(); this.wake.begin();
     beams.length = 0; beams.push(me.x, me.z, me.yaw, 0.4);
     this.cars.update(dt, me, (fn) => this.walkers.crossing(fn)); this.props.fleet.show();
-    this.walkers.update(dt, me, this.busy); this.transit.hired(this.wheels);
+    this.walkers.update(dt, me, this.busy); for (const b of this.streets.world.bystanders) b.show?.(dt, this.walkers, me); this.transit.hired(this.wheels);
     crowd.done(); this.wheels.done(); this.wake.done(); this.wild?.update(dt, me, shared.night.value > 0.5);
   }
   close_() { this.walkers.close(); this.transit.close(); this.wheels.close(); this.wake.close(); this.wild?.close(); this.group.removeFromParent(); }

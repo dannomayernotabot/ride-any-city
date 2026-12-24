@@ -19,7 +19,7 @@ export interface Spot { x: number; z: number; yaw: number; many: number }
 export interface Me { x: number; y: number; z: number; yaw: number; v: number }
 
 const REST: Partial<Record<Doing, Doing[]>> = { walk: ['standL', 'standR', 'standL', 'folded'], stroll: ['pockets'], sip: ['drink'], text: ['read'], leash: ['standL'], push: ['push'], shelter: ['brolly'], run: ['standR'] };
-const HOLDS: Partial<Record<Doing, number>> = { sip: bit('cup'), drink: bit('cup'), sitCup: bit('cup'), text: bit('phone'), read: bit('phone'), sitText: bit('phone'), shelter: bit('umbrella'), brolly: bit('umbrella') };
+export const HOLDS: Partial<Record<Doing, number>> = { sip: bit('cup'), drink: bit('cup'), sitCup: bit('cup'), text: bit('phone'), read: bit('phone'), sitText: bit('phone'), snap: bit('phone'), shelter: bit('umbrella'), brolly: bit('umbrella') };
 const one = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
 
 /** Everybody on foot. They only exist near the rider and start again somewhere else when left behind. */
@@ -28,7 +28,7 @@ export class Walkers {
   all: Walker[] = []; private sitters = new Map<string, Sitter>(); private dogs = new Dogs(24); private prams = prams(8);
   private tick = 0; private here = 0; private many = 0; private wait = 0; private time = 0;
   /** Where people wait: src/scene/transit.ts puts its stops here. */ spots: Spot[] = [];
-  constructor(private streets: Streets, private props: Props, eye: Eye, private most: number, /** How many wear a jacket. */ private chill: number) {
+  constructor(private streets: Streets, private props: Props, eye: Eye, private most: number, /** How many wear a jacket. */ readonly chill: number) {
     this.crowd = new Crowd(most + 120, eye, () => { for (let i = 0; i < most; i++) this.all.push(this.blank(i)); });
     this.group.add(this.crowd.group, this.dogs.mesh, this.prams.mesh);
   }
@@ -39,7 +39,7 @@ export class Walkers {
 
   private spawn(m: Walker, i: number, me: Me, near: number, far: number, busy: number) {
     const { streets } = this, rain = shared.wet.value > 0.8;
-    m.mates = []; m.more = 0;
+    m.mates = []; m.more = 0; if (m.dress.head) m.dress = this.blank(i).dress;
     // Some wait for the bus.
     const spot = this.spots.length && Math.random() < 0.2 ? one(this.spots) : null, there = spot && Math.hypot(spot.x - me.x, spot.z - me.z);
     if (spot && there! > near && there! < far && this.all.filter((o) => o.on && Math.hypot(o.x - spot.x, o.z - spot.z) < 4).length < spot.many) {
@@ -79,6 +79,19 @@ export class Walkers {
     if (s * o.off + way * 0.72 < a) return false;
     const q = this.streets.at(o.on, o.s, off); Object.assign(m, { on: o.on, job: 'walk', way: one<Doing>(['walk', 'walk', 'stroll', 'sip']), s: o.s, dir: o.dir, off, x: q.x, y: o.y, z: q.z, yaw: o.yaw, v: o.v, want: o.want, aside: 0, halt: false, more: 0, mates: [m, o] });
     m.rest = one(REST[m.way]!); m.act.to(m.way); return true;
+  }
+  /** Somebody who comes out of a door goes on along the street like everybody else. Says whether there is a way for them. */
+  adopt(who: Dress, act: Act, way: Doing, rest: Doing, x: number, y: number, z: number, yaw: number, v: number): boolean {
+    const on = (p: Path) => {
+      const a = p.road.pts, [lo, hi] = band(p.road);
+      for (let i = 3; i < a.length; i += 3) {
+        const k = i / 3, l = p.s[k] - p.s[k - 1] || 1, dx = (a[i] - a[i - 3]) / l, dz = (a[i + 2] - a[i - 1]) / l, ex = x - a[i - 3], ez = z - a[i - 1], t = ex * dx + ez * dz, off = ez * dx - ex * dz, s = sideOf(p.road, off), dir = dx * Math.sin(yaw) - dz * Math.cos(yaw);
+        if (t >= 0 && t <= l && s * off > lo - 0.8 && s * off < hi + 1.6 && Math.abs(dir) > 0.7) return { on: p, s: p.s[k - 1] + t, off, aside: s * clamp(s * off, lo, Math.max(lo, hi)) - off, dir: dir > 0 ? 1 : -1 };
+      }
+      return null;
+    };
+    const m = this.all.find((o) => !o.on), at = m && this.streets.walks.map(on).find((q) => q); if (!m || !at) return false;
+    Object.assign(m, at, { job: 'walk', way, rest, x, y, z, yaw, v, want: 1.15, halt: false, more: 0, look: 0, mates: [], dress: who, act }); return true;
   }
   /** At the end of a street: go on along whichever leads most nearly straight ahead. */
   private onward(m: Walker): boolean {

@@ -1,4 +1,5 @@
 import type { Local } from './shared/locals';
+import type { Me, Walkers } from './scene/walkers';
 import * as THREE from 'three';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
@@ -373,8 +374,8 @@ export class World {
     }
     return null;
   }
-  /** Small groups of people attached to landmarks, in triples of x, z and radius. */
-  readonly bystanders: { x: number; z: number; bodies: number[] }[] = [];
+  /** Small groups of people attached to landmarks, in triples of x, z and radius, and who draws them together with everybody else in the city. */
+  readonly bystanders: { x: number; z: number; bodies: number[]; show?: (dt: number, walkers: Walkers, me: Me) => void }[] = [];
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
   push(p: { x: number; z: number }, r: number, clear = 0, /** Walls that end below this height do not count. */ above = -Infinity): number {
     let hit = 0;

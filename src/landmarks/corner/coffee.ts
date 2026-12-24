@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { hash, mix, smooth, tint } from '../../shared/geo';
+import { hash, smooth, tint } from '../../shared/geo';
 import { small } from '../../scene/pack';
 import type { Model, Site } from '.';
 import { canvas, Detail, painted } from './detail';
-import { Visitors } from './visitors';
+import { Line, Rail } from './visitors';
 
 const brown = 0x4c3024, walnut = 0x301e1a, trim = 0x74462b, brass = 0xddaa60, cream = 0xeedbc1, dark = 0x1c1414;
 const door = -2.41, front = 1.82, width = 8.36;
@@ -171,12 +171,6 @@ function* shop(root: THREE.Group) {
   inside.box(0xa87650,2.39,1.28,1.05,.9,.41,.49);
   for (const h of [1.13,1.39,1.49]) inside.box(brass,2.39,h,1.06,.93,.044,.53);
   yield;
-  // Four phones share the exterior draw. Move just the last few vertices as
-  // their owners turn or take a step.
-  for (let i=0;i<4;i++) {
-    b.box(0x18191b,0,0,0,.127,.16,.014);
-    b.box(0x78a1bd,0,0,.008,.107,.135,.003);
-  }
   const walls = b.mesh(wood()), merchandise = inside.mesh(room(),false);
   const mat = painted(g,{ alphaTest:0,transparent:true,side:THREE.DoubleSide,roughness:.2,depthWrite:false });
   mat.emissiveMap = mat.map; mat.emissive.setScalar(.72); mat.forceSinglePass = true;
@@ -192,97 +186,36 @@ function* shop(root: THREE.Group) {
   const panes = glass.mesh(mat,false);
   for (const m of [walls,merchandise,panes]) { m.scale.z = .52; m.position.y = .047; }
   root.add(walls,merchandise,panes);
-  const pos = walls.geometry.getAttribute('position') as THREE.BufferAttribute;
-  const start = pos.count-4*48, rest = pos.array.slice(start*3);
-  function phone(index: number, x: number, y: number, z: number, size: number, yaw: number) {
-    const s = Math.sin(yaw), c = Math.cos(yaw);
-    for (let j=0;j<48;j++) {
-      const a = rest[j*3], d = rest[j*3+2]-.481;
-      pos.setXYZ(start+index*48+j,x+size*(c*a-s*d),y+size*(1.426+rest[j*3+1])-.047,(z+size*(s*a+c*d))/.52);
-    }
-  }
-  function finish(used: number) {
-    walls.geometry.setDrawRange(0,walls.geometry.index!.count-(4-used)*72);
-    if (used) { pos.clearUpdateRanges(); pos.addUpdateRange(start*3,used*144); pos.needsUpdate = true; }
-  }
-  return { merchandise,phone,finish };
+  return merchandise;
 }
 
-interface Slot { x: number; z: number; y: number; yaw: number }
-
-// Each turn the first customer walks through the open door. Start each follower
-// slightly later. Keep one long stride across the passage to the next entrance.
-function* waiting(site: Site, count: number) {
-  const path: Slot[] = [];
-  const spot = (x: number, z: number, yaw: number) => path.push({ x,z,y:site.ground(x,z),yaw });
-  spot(door,.44,0); spot(door,zAt(0),0);
-  let x = door-.03;
-  for (let j=1;j<=count;j++) {
-    const pair = j%8===5 && j!==21, gap = j===12;
-    x -= gap ? 2.34 : pair ? .46 : .74+.29*hash(j,773);
-    let z = zAt(x)+.14*(hash(j,73)-.5)+(pair ? .38 : j%8===4 && j!==20 ? -.21 : 0);
-    // A bench and a lamp constrict the walk here. Stay in single file until
-    // past the last leg, including on the way between two stopping places.
+// From the counter through the open door and along the shop fronts. Everybody in the line stands somewhere on this way.
+function* waiting(site: Site) {
+  const path: [number, number][] = [[door,.44],[door,1.1],[door-.13,1.42],[door-.45,1.6]];
+  for (let x = door-.8, n = 0; x > -52; x -= .3) {
+    let z = zAt(x);
+    // A bench and a lamp constrict the walk here.
     if (x < -20.15 && x > -23.71) z = .776;
-    if (gap) z = .66;
-    for (const shift of [0,-.15,.15,-.31,.31,-.47,-.62]) if (site.clear(x,z+shift,.38)) { z+=shift; break; }
-    const yaw = j===1 ? 1.06 : Math.PI/2 + .48*(hash(j,711)-.5) + (pair ? .71 : j%8===4 && j!==20 ? -1.22 : 0);
-    spot(x,z,yaw);
-    if (j%6===0) yield;
+    for (const shift of [0,-.15,.15,-.31,.31,-.47,-.62,.55,.8]) if (site.clear(x,z+shift,.38)) { z+=shift; break; }
+    path.push([x,z]);
+    if (++n%12===0) yield;
   }
-  return path;
+  for (let go=0;go<3;go++) for (let i=5;i<path.length-1;i++) path[i][1] = (path[i-1][1]+path[i][1]*2+path[i+1][1])/4;
+  return new Rail(path);
 }
-function zAt(x: number) { return 1.59-.86*smooth(4.6,6.7,-x)+.038*Math.max(0,-x-15); }
+function zAt(x: number) { return 1.59-.86*smooth(4.6,6.7,-x)+.038*Math.min(.9,Math.max(0,-x-15)/20); }
 
 export function* coffee(site: Site): Model {
-  const root = new THREE.Group();
-  const { merchandise,phone,finish } = yield* shop(root);
-  const n = small() ? 20 : 38, path = yield* waiting(site,n);
-  const visitors = new Visitors(site,root,45);
-  // Six batches for four different people. The two rarer figures keep their
-  // middle-distance mesh, so changing detail never changes somebody's face.
-  const clothing = [2,11,7,2,4,11,2,7,11,2,11,4,11,2,7,11,2,11,4];
-  const move = (t: number, _: number, x: number, z: number) => {
+  const root = new THREE.Group(), merchandise = yield* shop(root), way = yield* waiting(site);
+  const leave = new Rail([[door,.44],[door+.02,1.2],[door+.3,1.66],[door+.9,1.98],[door+2.4,2.06]]);
+  // The line leaves the entrance of the next house open.
+  const line = new Line(site,way,leave,1.45,[9.6,2.34],small() ? 20 : 41);
+  const move = (_t: number, _: number, x: number, z: number) => {
     const d = Math.hypot(x,z);
     merchandise.visible = d<48;
-    let phones = 0;
+    if (d>125) return;
     for (let j=-4;j<=4;j++) if (Math.abs(j-door)>.58) site.solid(j,.54,.54);
-    visitors.begin();
-    if (d<89) {
-      const turns = Math.floor(t/14.5), now = t%14.5;
-      let detailed = 0;
-      for (let i=0;i<=n;i++) {
-        const id = (turns+i)%n, a = path[i+1], b = path[i];
-        const f = smooth(i*.19,i*.19+(i===0 ? 1.84 : i===12 ? 2.46 : 1.31),now);
-        if ((!i && f>=1) || (i===n && now<n*.19)) continue;
-        const u = mix(a.x,b.x,f), v = mix(a.z,b.z,f), y = mix(a.y,b.y,f);
-        const close = Math.hypot(u-x,v-z)<5.7;
-        const who = clothing[id%clothing.length], medium = who===4 || who===7;
-        const level = medium ? 1 : close && detailed++<7 ? 0 : 2;
-        const idle = Math.sin(t*1.17+id*5.31), stride = Math.sin(f*Math.PI);
-        const face = mix(a.yaw,b.yaw,f)+.095*idle;
-        const family = id===6;
-        let yaw = mix(face,Math.atan2(b.x-a.x,a.z-b.z),stride), dx = 0, dz = 0, offset = 0;
-        if (family) {
-          // Turn together past the bench, then go through the door side by side.
-          // The middle of the pair follows the line even as they turn.
-          const narrow = smooth(19,20.2,-u)*(1-smooth(23.7,25,-u));
-          yaw = mix(mix(a.yaw,b.yaw,f)*.29+1.11,.65,narrow)*(1-smooth(-3.52,door,u));
-          dx = .261*Math.cos(yaw); dz = .522*Math.sin(yaw);
-          const curb = .085*smooth(-5,-4,u)+.09*smooth(1.44,1.72,v)*(1-smooth(-6,-4,u));
-          offset = mix(mix(.19,.145,narrow)+curb,dz*.5,smooth(-3.8,-3.05,u));
-        }
-        const height = .9+hash(id,98)*.15;
-        const hold = who===11 && id%3===1 && phones<4 && d<32;
-        if (hold) phone(phones++,u,y,v,height,yaw);
-        visitors.put(who,id+736,level,u-dx,family ? site.ground(u-dx,v-offset) : y,v-offset,yaw,family ? .98 : height,hold||family?0:.016*idle,f*.72,stride,hold?1:0);
-        if (family) {
-          const a = u+dx, c = v-offset+dz;
-          visitors.put(11,981,close && detailed++<7?0:2,a,site.ground(a,c),c,yaw,.693,0,f*1.12,stride,3);
-        }
-      }
-    }
-    finish(phones); visitors.end();
+    line.solid();
   };
   return { object: root, move };
 }
