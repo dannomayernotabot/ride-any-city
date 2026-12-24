@@ -22,7 +22,12 @@ export class Sound {
   muted = remember() === '1';
 
   /** Browsers only allow sound after a key or a touch. */
-  wake() { this.build(); this.ac = this.asleep; void this.ac?.resume(); }
+  wake() {
+    if (this.ac?.state === 'running') return;
+    this.build();
+    this.ac = this.asleep;
+    void this.ac?.resume();
+  }
   /** The first time, the browser needs about 150 ms to start its part of the sound, and nothing moves meanwhile. So that is done ahead, while the streets are still loading. */
   build() {
     const Ctx = window.AudioContext;
@@ -67,7 +72,7 @@ export class Sound {
     }
   }
   effects() { return this.ac && !this.muted ? { ac: this.ac, out: this.out } : null; }
-  mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ac.currentTime, 0.05); }
+  mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.asleep) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.asleep.currentTime, 0.05); }
 
   private set(name: string, loud: number, hz = 0, soft = 0.12) {
     const l = this.layers[name], t = this.ac!.currentTime;

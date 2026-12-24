@@ -65,7 +65,7 @@ const ui = new Ui({
     void load({ ...city.place, lat, lon, exact: true, look: rider.yaw * 180 / Math.PI });
   },
   light: () => setLight((lightNo + 1) % LIGHTS.length),
-  mute: () => { sound.wake(); sound.mute(); return sound.muted; },
+  mute: () => { sound.mute(); return sound.muted; },
   share: () => { const u = new URL(location.href); if (city) { const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); u.hash = writeHash({ ...city.place, lat, lon, look: ((rider.yaw * 180) / Math.PI + 3600) % 360 }); } return u.href; },
   reset,
   opened: (open) => { if (open) held.clear(); },
@@ -317,7 +317,6 @@ function jump(s: Stop) {
 async function pack() {
   if (!city || mode !== 'riding' || rider.keen) return;
   const w = city.world, f = rider.flight;
-  sound.wake();
   if (!f.on) {
     ui.flying(true); ui.keys(true); sound.ignite();
     // Whoever is very quick gets up on the pedals until the pack is there, but does not wait long for it.
@@ -353,6 +352,13 @@ function reset() {
 
 // Keys, touch and looking around.
 const held = new Set<string>(), touch = { turn: 0, brake: 0, go: false, up: false };
+// Remember a gesture during loading. Give the browser a frame to show the street before opening the speakers.
+let pictured = false, heard = false;
+function listen() {
+  if (pictured) sound.wake();
+  else heard = true;
+}
+for (const event of ['keydown', 'pointerdown', 'touchstart', 'click']) addEventListener(event, listen, { capture: true, passive: true });
 let hopped = false;
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (ui.open) ui.toggle(false); else ui.guide(false); return; }
@@ -361,8 +367,6 @@ addEventListener('keydown', (e) => {
   if (ui.open || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code;
   if (/Space|Enter/.test(c) && (e.target as Element).closest?.('button, a')) return; // that key presses the button
-  // Opening the sound device can take longer than changing the light. Leave it to the ride.
-  if (c !== 'KeyT') sound.wake();
   if (/^Arrow|^Space$/.test(c)) e.preventDefault();
   if (e.repeat) return;
   held.add(c);
@@ -386,16 +390,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) letGo
 $('bar').addEventListener('mousedown', (e) => e.preventDefault());
 const view = renderer.domElement;
 let drag: { id: number; x: number; y: number } | null = null, looked = 0;
-view.addEventListener('pointerdown', (e) => { sound.wake(); view.focus(); if (e.pointerType === 'mouse' || e.clientY < innerHeight * 0.5) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } });
+view.addEventListener('pointerdown', (e) => { view.focus(); if (e.pointerType === 'mouse' || e.clientY < innerHeight * 0.5) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } });
 view.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; rider.look.yaw = rider.outside && rider.mounted ? rider.look.yaw + (e.clientX - drag.x) * -0.0042 : clamp(rider.look.yaw + (e.clientX - drag.x) * -0.0034, -2.7, 2.7); rider.look.pitch = clamp(rider.look.pitch + (e.clientY - drag.y) * 0.0028, -1.1, 1.1); drag.x = e.clientX; drag.y = e.clientY; looked = 1.6; });
 for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, (e) => { if (drag?.id === (e as PointerEvent).pointerId) drag = null; });
 for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) {
   const set = (on: boolean) => { const w = b.dataset.hold; if (w === 'left') touch.turn = on ? -1 : 0; else if (w === 'right') touch.turn = on ? 1 : 0; else if (w === 'brake') touch.brake = on ? 1 : 0; else if (w === 'hop') { hopped ||= on && mode === 'riding'; touch.up = on; } else touch.go = on; b.classList.toggle('on', on); };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); sound.wake(); b.setPointerCapture(e.pointerId); set(true); });
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => set(false));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-$('bell').onclick = () => { sound.wake(); sound.bell(); };
+$('bell').onclick = () => { sound.bell(); };
 function $(id: string) { return document.getElementById(id)!; }
 function input(): Input {
   const on = (...k: string[]) => k.some((c) => held.has(c)), hop = hopped;
@@ -484,6 +488,10 @@ function frame(now: number) {
   }
   sendLayers(renderer);
   step(dt, real);
+  if (!pictured && city) requestAnimationFrame(() => {
+    pictured = true;
+    if (heard) sound.wake();
+  });
 }
 function step(dt: number, real: number) {
   shared.was.value = shared.time.value;
