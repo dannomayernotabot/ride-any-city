@@ -35,13 +35,15 @@ float figure_(vec2 g, int n, float w) {
   if ((s & 16) > 0) d = min(d, max(abs(g.x - .12), abs(g.y - .28) - .22)); if ((s & 32) > 0) d = min(d, max(abs(g.x - .88), abs(g.y - .28) - .22));
   return 1. - smoothstep(.09 - w, .09 + w, d);
 }
-/** What varnish mirrors: sky, the roofs on both sides, and the road. A bent sheet draws all of it out into long soft bands, so nothing in it is as small as a window. */
-vec3 gloss_(vec3 r, float dull) {
+vec3 lxLamps(vec3 p, vec3 flat_, vec3 n);
+/** What varnish mirrors: the sky as it is in that direction, the houses that really stand there, and the road. A bent sheet draws all of it out into long soft bands, so nothing in it is as small as a window.
+ * other: light and roofs of the houses, see lxAcross. lamps: light of lamps and shops from there. */
+vec3 gloss_(vec3 r, float dull, vec4 other, vec3 lamps) {
   float flat_ = length(r.xz) + 1e-3, high = r.y / flat_, a = atan(r.x, r.z) * 5.5, e = .07 + dull * .3; vec2 d = r.xz / flat_;
-  float roof = .16 + .42 * vnoise(d * 2.1 + 9.) + .1 * vnoise(d * 6. + 3.), clouds = smoothstep(.45, .7, fbm(r.xz / (abs(r.y) + .3) * 1.7));
-  vec3 sky = mix(mix(uLow * 1.15, uTop, 1. - pow(1. - clamp(r.y, 0., 1.), 3.)), uLow * 1.2 + uSunColour * .2, clouds * .6), front = mix(vec3(.13, .1, .08), vec3(.25, .23, .19), vnoise(d * 3.4 + 21.)) * (uLow + .12) * (.55 + .4 * vnoise(vec2(a * .8, high * 2.5)) * (1. - dull)), road = vec3(.1, .1, .105) * (uLow + uSunColour * .3 + .08);
-  // At night the shops along the street are one warm band low down, stronger here and weaker there. The walls above them are dark.
-  front = mix(front, front * .4 + vec3(.9, .6, .32) * .3 * smoothstep(.3, .02, high) * smoothstep(.25, .8, vnoise(vec2(a * .7, 5.))), uNight);
+  float roof = other.a * (.75 + .5 * vnoise(d * 2.1 + 9.));
+  vec3 there = mix(vec3(grey(other.rgb)), other.rgb, .45), sky = lxSkyAt(r, 1. + dull * 2.), front = there * mix(vec3(1.1, .97, .86), vec3(.9, .98, 1.08), vnoise(d * 3.4 + 21.)) * (.65 + .6 * vnoise(vec2(a * .8, high * 2.5)) * (1. - dull)), road = vec3(grey(there)) * vec3(.36, .36, .37);
+  // Lamps and shops are one bright band low down.
+  front += lamps * .5 * smoothstep(.7, .05, high) * (.4 + .8 * vnoise(vec2(a * .7, 5.)));
   return mix(road, mix(front, sky, smoothstep(roof - e, roof + e, high)), smoothstep(-.02 - e, .01 + e, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 1400.) * 22. * (1. - dull);
 }
 bool hits_(vec3 o, vec3 d, vec3 r) { vec3 a = (-r - o) / d, b = (r - o) / d, lo = min(a, b), hi = max(a, b); return max(max(lo.x, lo.y), lo.z) < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.; }
@@ -109,7 +111,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       float soft_ = clamp(fwidth(vPic.y) * 2., .02, .5), ink = figure_(g, int(h21(vec2(i * 7., floor(vColor.r * 90.) + floor(vWhich * 977.))) * 9.99), soft_) * sign_ * step(-.1, g.x) * step(g.x, 1.1); c = mix(vec3(.05), mix(vec3(.66, .67, .66), vec3(.05, .07, .16), ink), edge); sRough = .45; }
     diffuseColor.rgb = c;`,
   // Varnish and glass mirror the street, more so at a low angle.
-  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = gloss_(rw, clamp(away / 90., 0., .8)); float to = 1. - max(dot(vw, normal), 0.);
+  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), at_ = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), mi = gloss_(rw, clamp(away / 90., 0., .8), lxAcross(at_, nw, rw), lxLamps(at_, nw, normalize(vec3(rw.x, .15, rw.z)))); float to = 1. - max(dot(vw, normal), 0.);
     sGlow += mix(mi, vec3(grey(mi)), .25 * pane) * mix(lack * mix(.075, .95, pow(to, 3.6)), mix(.08, .95, pow(to, 3.6)), pane); }`], undefined, own);
 }
 
