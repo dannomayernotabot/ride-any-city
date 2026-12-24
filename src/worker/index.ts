@@ -24,7 +24,7 @@ function movable(v: unknown, out: Transferable[] = []): Transferable[] {
 }
 
 self.onmessage = async ({ data }: MessageEvent<Ask>) => {
-  if (data.do === 'net') return through(data.port);
+  if (data.do === 'net') { through(data.port); post({ id: 0 }); return; }
   if (data.do === 'floor') return bottom(data.floor);
   try {
     if (data.do === 'setup') {
