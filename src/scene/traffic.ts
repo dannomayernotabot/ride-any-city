@@ -197,7 +197,7 @@ export class Traffic {
         c.act.to(bike ? (c.v < 0.5 ? 'wait' : 'ride') : 'scoot', bike ? 0.75 : 0); c.act.step(dt, force < -0.3 || c.pitch < -0.045 ? 0 : (c.v * dt) / 5.2);
         return;
       }
-      this.fleet.moving.push({ kind: c.kind, colour: c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, rolled: c.rolled, brake: c.brake, driver: left ? 1 : -1, taxi: c.taxi, dip: c.dip, lean: c.lean, steer: c.steer, blink: c.blink });
+      this.fleet.moving.push({ who: c, kind: c.kind, colour: c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, rolled: c.rolled, brake: c.brake, driver: left ? 1 : -1, taxi: c.taxi, dip: c.dip, lean: c.lean, steer: c.steer, blink: c.blink });
     });
     this.show();
   }
@@ -220,9 +220,9 @@ export class Traffic {
     const { eye, wake } = this, { coaches } = this.transit; coaches?.begin();
     for (const c of this.all) {
       if (!c.on || !c.parts.length) continue;
-      if (c.dress) { const away = Math.hypot(c.x - eye.at.x, c.z - eye.at.z), t = -turnTo(c.yaw, yawTo(eye.at.x - c.x, eye.at.z - c.z)); if (eye.in(c.x, c.y + 0.6, c.z, 1.3)) this.wheels.put(c.sort === 'bike' ? TWO.bike : TWO.scooter, c.colour, c.x, c.y, c.z, c.yaw, away, c.pitch, c.lean, c.rolled, c.v < 0.5 ? 0.75 : c.act.t, c.steer); this.crowd.put(c.dress, c.act, c.x, c.y, c.z, c.yaw, away, away < 9 && Math.abs(t) < 1.6 ? clamp(t, -0.9, 0.9) * 0.7 : 0, 0, c.pitch, c.lean); continue; }
+      if (c.dress) { const away = Math.hypot(c.x - eye.at.x, c.z - eye.at.z), t = -turnTo(c.yaw, yawTo(eye.at.x - c.x, eye.at.z - c.z)); if (eye.in(c.x, c.y + 0.6, c.z, 1.3)) this.wheels.put(c.sort === 'bike' ? TWO.bike : TWO.scooter, c.colour, c.x, c.y, c.z, c.yaw, away, c.pitch, c.lean, c.rolled, c.v < 0.5 ? 0.75 : c.act.t, c.steer, c); this.crowd.put(c.dress, c.act, c.x, c.y, c.z, c.yaw, away, away < 9 && Math.abs(t) < 1.6 ? clamp(t, -0.9, 0.9) * 0.7 : 0, 0, c.pitch, c.lean); continue; }
       const p = c.parts, k = p.length - 4, pitch = c.make ? 0 : c.pitch, up = Math.tan(pitch) * p[3], end = c.make ? c.trail!.at(c.len - 2)[1] : c.y - up; if (eye.in(p[0], c.y, p[1], c.len + 12)) { wake.front(p[0] + Math.sin(p[2]) * p[3] * 0.96, c.y + up, p[1] - Math.cos(p[2]) * p[3] * 0.96, p[2], pitch, c.wide); wake.back(p[k] - Math.sin(p[k + 2]) * p[k + 3] * 0.96, end, p[k + 1] + Math.cos(p[k + 2]) * p[k + 3] * 0.96, p[k + 2], pitch, c.wide, c.v, c.brake, c.slot); }
-      if (coaches && c.trail) coaches.put({ model: c.make!.model, colour: c.colour, at: (d) => c.trail!.at(d), rolled: c.rolled, brake: c.brake > 0.5, blink: c.blink, row: c.row, poles: c.sort === 'trolley' && this.transit.wired(c.on.road) ? WIRE : 0 });
+      if (coaches && c.trail) coaches.put({ who: c, model: c.make!.model, colour: c.colour, at: (d) => c.trail!.at(d), rolled: c.rolled, brake: c.brake > 0.5, blink: c.blink, row: c.row, poles: c.sort === 'trolley' && this.transit.wired(c.on.road) ? WIRE : 0 });
     }
     if (coaches) { this.transit.stand(coaches); coaches.done(); }
   }

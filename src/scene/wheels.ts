@@ -58,14 +58,14 @@ export class Wheels {
   readonly group = new THREE.Group(); private rows: [Many, Many][];
   constructor(near = 24, far = 160) {
     const look = alive(ROLL(BACK, FORE, R, CRANK, -0.42), 'bike', 0.45), small = alive(ROLL(SW, SF, 0.122, CRANK, -0.42), 'scooter', 0.45);
-    this.rows = [[bike(false, true), bike(false, false), look], [bike(true, true), bike(true, false), look], [scooter(true), scooter(false), small]].map((row) => { const [a, b, m] = row as [(w: Sewing) => void, (w: Sewing) => void, THREE.MeshStandardMaterial], many = (g: (w: Sewing) => void, max: number, dark: boolean) => { const q = new Many(sewn(g, INKS), m, max, dark, true, 'go'); q.mesh.receiveShadow = true; if (dark) q.mesh.customDepthMaterial = m.userData.shade; this.group.add(q.mesh); return q; }; return [many(a, near, true), many(b, far, false)]; });
+    this.rows = [[bike(false, true), bike(false, false), look], [bike(true, true), bike(true, false), look], [scooter(true), scooter(false), small]].map((row) => { const [a, b, m] = row as [(w: Sewing) => void, (w: Sewing) => void, THREE.MeshStandardMaterial], many = (g: (w: Sewing) => void, max: number, dark: boolean) => { const q = new Many(sewn(g, INKS), m, max, dark, true, 'go', true); q.mesh.receiveShadow = true; if (dark) q.mesh.customDepthMaterial = m.userData.shade; this.group.add(q.mesh); return q; }; return [many(a, near, true), many(b, far, false)]; });
     for (const r of this.rows) for (const m of r) m.done();
   }
   begin() { for (const r of this.rows) for (const m of r) m.n = 0; }
   /** rolled: metres. crank: where the pedals are, from 0 to 1. */
-  put(kind: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, away: number, pitch = 0, bank = 0, rolled = 0, crank = 0.25, steer = 0) {
+  put(kind: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, away: number, pitch = 0, bank = 0, rolled = 0, crank = 0.25, steer = 0, who: object | null = null) {
     const [near, far] = this.rows[kind], m = away < 24 && !near.full ? near : far; if (m.full) return;
-    const i = m.add(x, y, z, yaw, pitch, 1, bank); m.tint(i, colour); m.own!.setXYZ(i, rolled, crank, steer);
+    const i = m.add(x, y, z, yaw, pitch, 1, bank); m.tint(i, colour); m.own!.setXYZ(i, rolled, crank, steer); m.follow(i, who, yaw);
   }
   done() { for (const r of this.rows) for (const m of r) m.done(); }
   /** One of them as a plain shape, for what stands still. */

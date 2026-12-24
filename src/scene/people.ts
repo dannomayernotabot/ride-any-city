@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hash, smooth } from '../shared/geo';
-import { Eye, place, Under } from './many';
+import { back, DRIFTED, moving } from './film/marks';
+import { Eye, place, since, Under } from './many';
 import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 import { CLIPS, COLUMNS, column, type Doing, poses, ROWS } from './poses';
@@ -20,7 +21,7 @@ interface Shape { g: THREE.BufferGeometry; ends: number[] }
 export interface Person { shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; uniforms: Record<string, THREE.IUniform> }
 
 /** How many points of the texture belong to each person. */
-const WIDE = 5;
+const WIDE = 7;
 const BEND = /* glsl */ `
 attribute vec4 joint, weight; attribute float wear, row; uniform sampler2D uMove, uFolk; uniform vec2 uSize; uniform vec3 uNeck;
 vec4 me_(int k) { return texelFetch(uFolk, ivec2(k, int(row + .5)), 0); }
@@ -44,9 +45,9 @@ vec3 hex_(float v) { vec3 c = vec3(floor(v / 65536.), mod(floor(v / 256.), 256.)
 `;
 
 function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.6, alphaToCoverage: true, side: THREE.DoubleSide });
+  const m = moving(new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.6, alphaToCoverage: true, side: THREE.DoubleSide }));
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
+    Object.assign(s.uniforms, uniforms, back);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         vec4 now_ = me_(0), top_ = me_(1), legs_ = me_(2), own_ = me_(3); mat4 pose = bend_(now_, own_.w); objectNormal = mat3(pose) * objectNormal;`)
@@ -62,7 +63,9 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
           // A jacket stands off a little, also over bare arms.
           vDye = vec4(top_.rgb, top_.a - style_ * 2.); vKind = vec4(1., 0., 0., style_); bind += normal * (style_ < .5 ? 0. : style_ < 1.5 ? .017 : style_ < 2.5 ? .009 : .012);
         } else if (cloth_ > 1.5 || (zone_ > 1.5 && long_ > .5)) { vDye = vec4(legs_.rgb, legs_.a - long_ * 2.); vKind = vec4(2., 0., 0., long_); bind += normal * long_ * .006; }
-        vec3 transformed = (pose * vec4(bind, 1.)).xyz; hill_(transformed);`);
+        vec3 transformed = (pose * vec4(bind, 1.)).xyz; hill_(transformed);
+        // How far they have come since the last frame, and close by also how far each limb has.
+        vec4 drift = me_(5), was_ = me_(6); ${DRIFTED} if (was_.w > .5) { vec3 old_ = (bend_(was_, own_.w) * vec4(bind, 1.)).xyz; hill_(old_); moved_ += mat3(instanceMatrix) * (transformed - old_); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
         flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; uniform vec2 uLight; uniform vec4 uArm; uniform float uWetness;
         float lum_(vec3 c) { return dot(c, vec3(.3, .59, .11)); } float n_(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
@@ -222,12 +225,15 @@ export class Crowd {
     this.reach = Math.max(2.5, Math.min(8, this.reach + (this.close > 8 ? -0.12 : 0.05))); this.close = 0; this.n = 0; this.feet.n = 0;
     for (const s of this.sets) for (const m of [...s.lods, ...s.dark]) { m.mesh.count = 0; m.last = 0; }
   }
+  /** How everybody stood in the last frame. */ private acts = new WeakMap<Dress, Float32Array>();
   /** look: how far they turn their head to the left. more: what they carry besides. */
   put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT) {
     const s = this.sets[d.who]; if (!s || this.n >= this.most) return;
     const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30; if (!seen && !dark) return;
     const row = this.n++, a = this.data, o = row * WIDE * 4, kit = d.kit | more, last = 32 - Math.clz32(kit);
     act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1];
+    const had = since(d, x, y, z, yaw, a, o + 20); let was = this.acts.get(d); if (!was) this.acts.set(d, (was = new Float32Array(3)));
+    for (let i = 0; i < 3; i++) { a[o + 24 + i] = was[i]; was[i] = a[o + i]; } a[o + 27] = had && away < 24 ? 1 : 0;
     const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };
     if (seen) { const lod = away < this.reach ? 0 : away < 17 ? 1 : away < 46 ? 2 : 3; if (!lod) this.close++; add(s.lods[lod]); if (away < 45 && !pitch) this.feet.put(0.8, 0.8, 0.5, x, y, z, yaw); }
     if (dark) add(s.dark[away < 11 && s.dark[0].mesh.count < 16 ? 0 : 1]);

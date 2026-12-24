@@ -56,8 +56,8 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 export class Wild {
   readonly group = new THREE.Group(); private birds: Bird[] = []; private nuts: Nut[] = []; private rows: [Many, Many][]; private nut: Many; private tick = 0; private lamps: V[] = []; private ledges: V[] = []; private trees: [number, number][] = []; private seek = 0; private time = 0;
   constructor(private streets: Streets, private props: Props, private eye: Eye, /** From 0 to 1: how many gulls there are. */ private sea: number) {
-    this.rows = ([[CROW, 'crow', [0x15161a, 0x17181d, 0x101114, 0x0c0c0d, 0x101010, 0x030303]], [GULL, 'gull', [0xe9e9e4, 0x9aa2a8, 0x25282b, 0xd9a22e, 0xcf9a86, 0x0a0a0a]]] as [Shape, string, number[]][]).map(([s, name, inks]) => { const m = alive(FLAP(s), name, name === 'crow' ? 0.55 : 0.85), all = [true, false].map((fine) => { const q = new Many(sewn(bird(s, fine), inks), m, 40, fine, false, 'go'); q.mesh.receiveShadow = true; if (fine) q.mesh.customDepthMaterial = m.userData.shade; return q; }); return all as [Many, Many]; });
-    const m = alive(HOP, 'squirrel'); this.nut = new Many(sewn(squirrel, [0x6f6a63, 0xb9b0a2, 0x080808, 0x7d766c]), m, 12, true, false, 'go'); this.nut.mesh.customDepthMaterial = m.userData.shade;
+    this.rows = ([[CROW, 'crow', [0x15161a, 0x17181d, 0x101114, 0x0c0c0d, 0x101010, 0x030303]], [GULL, 'gull', [0xe9e9e4, 0x9aa2a8, 0x25282b, 0xd9a22e, 0xcf9a86, 0x0a0a0a]]] as [Shape, string, number[]][]).map(([s, name, inks]) => { const m = alive(FLAP(s), name, name === 'crow' ? 0.55 : 0.85), all = [true, false].map((fine) => { const q = new Many(sewn(bird(s, fine), inks), m, 40, fine, false, 'go', true); q.mesh.receiveShadow = true; if (fine) q.mesh.customDepthMaterial = m.userData.shade; return q; }); return all as [Many, Many]; });
+    const m = alive(HOP, 'squirrel'); this.nut = new Many(sewn(squirrel, [0x6f6a63, 0xb9b0a2, 0x080808, 0x7d766c]), m, 12, true, false, 'go', true); this.nut.mesh.customDepthMaterial = m.userData.shade;
     this.group.add(...this.rows.flat().map((r) => r.mesh), this.nut.mesh);
     for (let i = 0; i < 34; i++) this.birds.push({ gull: i % 34 < 34 * (0.3 + 0.35 * sea), how: 'gone', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, bank: 0, v: 0, beat: 0, fold: 1, wait: 0, look: 0, seed: (i * 0.618) % 1, path: [], t: 0, secs: 1, down: 'sit' });
     for (let i = 0; i < 7; i++) this.nuts.push({ on: false, x: 0, y: 0, z: 0, yaw: 0, hop: 0, go: 0, wait: 0, up: 0, tree: [0, 0], flee: false, seed: (i * 0.618) % 1 });
@@ -116,7 +116,7 @@ export class Wild {
       }
       if (!this.eye.in(b.x, b.y, b.z, 0.8)) return;
       const far = Math.hypot(b.x - this.eye.at.x, b.y - this.eye.at.y, b.z - this.eye.at.z), m = this.rows[b.gull ? 1 : 0][far < 22 ? 0 : 1]; if (m.full) return;
-      m.own!.setXYZ(m.add(b.x, b.y, b.z, b.yaw, b.pitch, 1, b.bank), b.fold, b.beat < 0 ? -1 : b.beat, b.look);
+      const n = m.add(b.x, b.y, b.z, b.yaw, b.pitch, 1, b.bank); m.own!.setXYZ(n, b.fold, b.beat < 0 ? -1 : b.beat, b.look); m.follow(n, b, b.yaw);
     });
     this.nuts.forEach((q, i) => this.scurry(q, i, dt, me, night));
     for (const r of this.rows.flat()) r.done(); this.nut.done();
@@ -134,7 +134,7 @@ export class Wild {
     const still = !q.flee && q.go <= 0; if (still) q.hop = 0;
     if (this.nut.full || !this.eye.in(q.x, q.y, q.z, 0.4)) { q.y = world.land(q.x, q.z); return; }
     const y = world.land(q.x, q.z) + q.up + (still || q.up ? 0 : Math.max(0, Math.sin(q.hop * 6.28)) * 0.07); q.y = y;
-    this.nut.own!.setXYZ(this.nut.add(q.x, y, q.z, q.yaw, q.up > 0 ? 1.5 : still ? 0 : 0.22 * Math.cos(q.hop * 6.28), 1.15), q.hop, still && q.wait > 0.4 ? 1 : 0, still ? 0.18 * Math.max(0, Math.sin(this.time * 11 + q.seed * 9)) * Math.max(0, Math.sin(this.time * 0.8 + q.seed * 30)) : 0);
+    const n = this.nut.add(q.x, y, q.z, q.yaw, q.up > 0 ? 1.5 : still ? 0 : 0.22 * Math.cos(q.hop * 6.28), 1.15); this.nut.follow(n, q, q.yaw); this.nut.own!.setXYZ(n, q.hop, still && q.wait > 0.4 ? 1 : 0, still ? 0.18 * Math.max(0, Math.sin(this.time * 11 + q.seed * 9)) * Math.max(0, Math.sin(this.time * 0.8 + q.seed * 30)) : 0);
   }
   close() { this.group.removeFromParent(); for (const m of [...this.rows.flat(), this.nut]) { m.mesh.geometry.dispose(); (m.mesh.material as THREE.Material).dispose(); m.mesh.dispose(); } }
 }

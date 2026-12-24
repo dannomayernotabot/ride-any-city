@@ -164,8 +164,8 @@ export class Walkers {
       const kept = HOLDS[f.job === 'talk' ? f.rest : doing] ?? 0;
       crowd.put(f.dress, f.act, f.x, f.y, f.z, f.yaw, away, f.look, kept, 0, 0, f.slope);
       if (away < 80 && f.job === 'walk') {
-        if (f.way === 'leash') { const l = streets.world; this.dogs.walk(f.x, f.z, f.yaw, f.seed, f.v, dt, this.time, i, (x, z) => l.land(x, z) + l.rise(x, z)); }
-        else if (f.way === 'push') { const x = f.x + Math.sin(f.yaw) * 0.86, z = f.z - Math.cos(f.yaw) * 0.86; this.prams.tint(this.prams.add(x, streets.ground(x, z), z, f.yaw, Math.atan(f.slope[0])), PRAM[Math.floor(f.seed * 97) % PRAM.length]); }
+        if (f.way === 'leash') { const l = streets.world; this.dogs.walk(f.x, f.z, f.yaw, f.seed, f.v, dt, this.time, i, f, (x, z) => l.land(x, z) + l.rise(x, z)); }
+        else if (f.way === 'push') { const x = f.x + Math.sin(f.yaw) * 0.86, z = f.z - Math.cos(f.yaw) * 0.86; const n = this.prams.add(x, streets.ground(x, z), z, f.yaw, Math.atan(f.slope[0])); this.prams.follow(n, f, f.yaw, 1); this.prams.tint(n, PRAM[Math.floor(f.seed * 97) % PRAM.length]); }
       }
     });
     if (cast.length) this.sit(dt, me, busy, glance);

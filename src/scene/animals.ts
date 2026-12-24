@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Many } from './many';
+import { back, DRIFT, DRIFTED, moving } from './film/marks';
+import { carried, Many } from './many';
 import { Sewing } from './wear';
 
 // Animals are sewn from a few rounded sheets. Each part knows which limb it is, and the graphics card moves the limbs.
@@ -14,8 +15,8 @@ export function sewn(make: (w: Sewing) => void, colours: number[]): THREE.Buffer
 }
 /** Gives each instance three numbers of its own, and moves the limbs by them. motion: a piece of shader that changes p and n, knowing limb, go and uTime. */
 export function alive(motion: string, name: string, rough = 0.95): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, side: THREE.DoubleSide }), patch = (s: { vertexShader: string }) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float limb; attribute vec3 go; void turn_(inout vec3 p, inout vec3 n, vec3 o, float a) { float s = sin(a), c = cos(a); p -= o; p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z); n.yz = vec2(c * n.y - s * n.z, s * n.y + c * n.z); p += o; }\nvoid move_(inout vec3 p, inout vec3 n) { ${motion} }`); };
-  m.onBeforeCompile = (s) => { patch(s); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 moved = position; move_(moved, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = moved;'); };
+  const m = moving(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, side: THREE.DoubleSide })), patch = (s: { vertexShader: string }) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float limb; attribute vec3 go; void turn_(inout vec3 p, inout vec3 n, vec3 o, float a) { float s = sin(a), c = cos(a); p -= o; p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z); n.yz = vec2(c * n.y - s * n.z, s * n.y + c * n.z); p += o; }\nvoid move_(inout vec3 p, inout vec3 n) { ${motion} }`); };
+  m.onBeforeCompile = (s) => { patch(s); Object.assign(s.uniforms, back); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRIFT}`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 at_ = position; move_(at_, objectNormal);').replace('#include <begin_vertex>', `vec3 transformed = at_; ${DRIFTED}`); };
   m.customProgramCacheKey = () => name;
   const d = new THREE.MeshDepthMaterial(); d.onBeforeCompile = (s) => { patch(s); s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position, n_ = vec3(0.); move_(transformed, n_);'); }; d.customProgramCacheKey = () => `${name}-shade`; m.userData.shade = d;
   return m;
@@ -47,12 +48,12 @@ const TROT = /* glsl */ `
 const COATS = [0xb98a55, 0x2a2624, 0xd9c9ac, 0x6b4a30, 0x8d8d8a, 0xe6e2d8, 0x4a3526].map((c) => new THREE.Color(c));
 /** Dogs that are taken for a walk. */
 export class Dogs extends Many {
-  constructor(max: number) { const m = alive(TROT, 'dog'); super(sewn(dog, [0xffffff, 0xb8b0a4, 0x0b0a0a, 0x7a2320]), m, max, true, true, 'go'); this.mesh.customDepthMaterial = m.userData.shade; }
+  constructor(max: number) { const m = alive(TROT, 'dog'); super(sewn(dog, [0xffffff, 0xb8b0a4, 0x0b0a0a, 0x7a2320]), m, max, true, true, 'go', true); this.mesh.customDepthMaterial = m.userData.shade; }
   /** Beside the person who stands here and holds the lead in the right hand. */
-  walk(x: number, z: number, yaw: number, seed: number, v: number, dt: number, time: number, id: number, ground: (x: number, z: number) => number) {
+  walk(x: number, z: number, yaw: number, seed: number, v: number, dt: number, time: number, id: number, who: object, ground: (x: number, z: number) => number) {
     if (this.full) return;
     const size = 0.62 + ((seed * 53) % 1) * 0.5, c = Math.cos(yaw), s = Math.sin(yaw), lx = 0.23 + 0.22 * size, lz = -0.33 - 0.62 * size, dx = x + c * lx - s * lz, dz = z + s * lx + c * lz; this.gone[id] = ((this.gone[id] ?? seed) + (v * dt) / (0.62 * size)) % 1;
-    const i = this.add(dx, ground(dx, dz), dz, yaw + (v < 0.2 ? 0.5 * Math.sin(time * 0.3 + seed * 30) : 0), 0, size); this.tint(i, COATS[Math.floor(seed * 91) % COATS.length]); this.own!.setXYZ(i, this.gone[id], Math.min(1, v / 0.9), 1 / size);
+    const way = yaw + (v < 0.2 ? 0.5 * Math.sin(time * 0.3 + seed * 30) : 0), i = this.add(dx, ground(dx, dz), dz, way, 0, size); this.follow(i, who, way); this.tint(i, COATS[Math.floor(seed * 91) % COATS.length]); this.own!.setXYZ(i, this.gone[id], Math.min(1, v / 0.9), 1 / size);
   }
   private gone: number[] = [];
 }
@@ -66,5 +67,5 @@ export function prams(max: number): Many {
     w.lump([0, 0.52, -0.08], [0.2, 0.09, 0.34], 0, 0.65, 14, 6); w.lump([0, 0.63, -0.2], [0.17, 0.07, 0.2], 3, 0.5, 12, 5);
     w.net(Array.from({ length: 6 }, (_, j) => { const b = (j / 5) * 1.75 - 0.1; return Array.from({ length: 11 }, (_, i): V => { const a = (i / 10) * Math.PI; return [Math.cos(a) * 0.205, 0.58 + Math.sin(a) * Math.cos(b - 0.5) * 0.36, 0.12 - Math.sin(a) * Math.sin(b - 0.5) * 0.32 + 0.02]; }); }), 0, (j) => (j % 2 ? 0.9 : 1), false);
   }, [0xffffff, 0x121314, 0x55595c, 0xcfc6b6]);
-  return new Many(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), max, true, true);
+  return new Many(g, carried(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })), max, true, true, undefined, true);
 }
