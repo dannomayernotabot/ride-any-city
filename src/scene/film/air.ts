@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Light, Sky } from '../sky';
 import { Pair, Pass, SIFT, WHERE } from './kit';
+import type { Sunlit } from './touch';
 
 // The air. It gets thinner with height and lies thickest over water and in hollows. It hides what is far away behind the colour
 // of the sky in that direction, and it lights up where the sun shines into it, which the shadow maps know: that makes the shafts.
@@ -14,17 +15,16 @@ float haze(float t, float dy) {
   return dot(uAir.xz, exp(-uUp * uAir.yw) * g) * (t < 4000. ? t : 4000. + (t - 4000.) * .12);
 }`;
 
-const MAPS = 3, STEPS = 14;
+const STEPS = 14;
 
 export class Air {
   /** Sunlit haze up to where the shadow maps end, and the distance that it was measured for. */ readonly shafts: Pair;
   /** The sky all around as a small picture: from left to right the compass, upwards from the horizon to overhead. */ readonly sky: THREE.WebGLRenderTarget;
   /** What a shader needs that puts the air in, see COVER. */ readonly on: Record<string, THREE.IUniform>;
   private march: Pass; private unroll: Pass; private cube: THREE.WebGLCubeRenderTarget; private eye: THREE.CubeCamera; private stage = new THREE.Scene();
-  private age = 1e9; private lit: Light | null = null; private kinds = `${MAPS}true`;
-  private shade = Array.from({ length: MAPS }, () => ({ map: { value: null as THREE.Texture | null }, to: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4() } }));
+  private age = 1e9; private lit: Light | null = null; private code = '';
 
-  constructor(private common: Record<string, THREE.IUniform>) {
+  constructor(private common: Record<string, THREE.IUniform>, private sun: Sunlit) {
     const half = { type: THREE.HalfFloatType, depthBuffer: false };
     this.shafts = new Pair({ ...half, format: THREE.RGFormat });
     this.sky = new THREE.WebGLRenderTarget(64, 24, { ...half, wrapS: THREE.RepeatWrapping });
@@ -45,19 +45,15 @@ export class Air {
         }
         gl_FragColor = vec4(sum / all, 1.);
       }`);
-    this.march = this.ray(MAPS, true);
+    this.march = this.ray();
   }
 
-  private ray(maps: number, compare: boolean) {
-    const on: Record<string, THREE.IUniform> = { ...this.common, ...this.on, tOld: { value: null }, uEye: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2() }, uFresh: { value: 1 }, uSteps: { value: STEPS } };
-    const list = Array.from({ length: maps }, (_, i) => i);
-    for (const i of list) Object.assign(on, { [`tShade${i}`]: this.shade[i].map, [`uTo${i}`]: this.shade[i].to, [`uBox${i}`]: this.shade[i].box });
-    const inside = (i: number) => `q = (uTo${i} * vec4(p, 1.)).xyz; if (q.x > uBox${i}.x && q.y > uBox${i}.y && q.x < uBox${i}.z && q.y < uBox${i}.w && q.z < 1.) return ${compare ? `texture(tShade${i}, q)` : `step(q.z, texture(tShade${i}, q.xy).x)`};`;
+  private ray() {
+    this.code = this.sun.code;
+    const on: Record<string, THREE.IUniform> = { ...this.common, ...this.on, ...this.sun.on, tOld: { value: null }, uEye: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2() }, uFresh: { value: 1 }, uSteps: { value: STEPS } };
     return new Pass(on, /* glsl */ `
       varying vec2 vUv; uniform highp sampler2D tOld; uniform mat4 uTurn, uPast; uniform vec3 uEye; uniform vec2 uSize; uniform float uReach, uFrame, uFresh, uOpen, uSteps;
-      ${list.map((i) => `uniform highp ${compare ? 'sampler2DShadow' : 'sampler2D'} tShade${i}; uniform mat4 uTo${i}; uniform vec4 uBox${i};`).join('\n')}
-      ${WHERE} ${AIR} ${SIFT}
-      float lit(vec3 p) { vec3 q; ${list.map(inside).join('\n')} return uOpen; }
+      ${WHERE} ${AIR} ${SIFT} ${this.sun.code}
       void main() {
         ivec2 at = min(ivec2(gl_FragCoord.xy) * 4 + 2, ivec2(uSize) - 1); float d = texelFetch(tDepth, at, 0).x; vec2 uv = (vec2(at) + .5) / uSize;
         vec3 v = place(uv, d); float t = length(v), end = min(t, uReach), sum = 0., noise = sift(gl_FragCoord.xy, uFrame); vec3 dir = mat3(uTurn) * (v / t);
@@ -92,13 +88,9 @@ export class Air {
     (u.uSunLight.value as THREE.Color).copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
   }
 
-  /** After the city is drawn, so that the shadows are the ones that it shows. */
-  draw(r: THREE.WebGLRenderer, sky: Sky, eye: THREE.Vector3, size: THREE.Vector2, fresh: boolean, poor: boolean) {
-    const maps = sky.shades().filter((s) => s.map).slice(0, MAPS), compare = !maps[0] || (maps[0].map as THREE.DepthTexture).compareFunction != null, kinds = `${maps.length}${compare}`;
-    let reach = 60;
-    maps.forEach(({ map, matrix, box }, i) => { const s = this.shade[i], e = matrix.elements; s.map.value = map; s.to.value.copy(matrix); s.box.value.set(...box); reach = Math.max(reach, ((box[2] - box[0]) / Math.hypot(e[0], e[4], e[8])) * 0.7); });
-    this.on.uReach.value = Math.min(reach, 320);
-    if (kinds !== this.kinds) { this.kinds = kinds; this.march.close(); this.march = this.ray(maps.length, compare); }
+  draw(r: THREE.WebGLRenderer, eye: THREE.Vector3, size: THREE.Vector2, fresh: boolean, poor: boolean) {
+    this.on.uReach.value = Math.min(this.sun.reach, 320);
+    if (this.code !== this.sun.code) { this.march.close(); this.march = this.ray(); }
     this.shafts.turn();
     const on = this.march.on;
     on.tOld.value = this.shafts.was.texture; on.uFresh.value = fresh ? 1 : 0; on.uSteps.value = poor ? 7 : STEPS; on.uEye.value.copy(eye); on.uSize.value.copy(size);

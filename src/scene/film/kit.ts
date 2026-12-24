@@ -39,6 +39,11 @@ uniform highp sampler2D tDepth; uniform vec4 uLens, uLensFar; // 1 / P00, 1 / P1
 float away(float d) { return d < ${SPLIT} ? uLens.w / (d * ${(2 / SPLIT).toFixed(6)} - 1. + uLens.z) : uLensFar.w / ((d - ${SPLIT}) * ${(2 / (1 - SPLIT)).toFixed(6)} - 1. + uLensFar.z); }
 vec3 place(vec2 uv, float d) { float z = away(d); return vec3((uv * 2. - 1.) * uLens.xy * z, -z); }`;
 
+/** Pictures of half the width see one point in four, another one in each frame: which one of the whole picture is it? */
+export const HALF = /* glsl */ `
+uniform ivec2 uOdd; uniform vec2 uIn;
+ivec2 whole_(ivec2 h) { return min(h * 2 + uOdd, ivec2(uIn) - 1); }`;
+
 /** Noise that is even all over the picture. n: another pattern for each frame. */
 export const SIFT = /* glsl */ `
 float sift(vec2 p, float n) { p += 5.588238 * mod(n, 64.); return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }`;

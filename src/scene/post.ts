@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { Air, COVER } from './film/air';
-import { Clock, Pass, SHEET, SIFT, SPLIT, steps, WHERE } from './film/kit';
+import { Clock, HALF, Pass, SHEET, SPLIT, steps, WHERE } from './film/kit';
 import { Eye, Film } from './film/lens';
 import { Body } from './film/marks';
 import { Steady, tremble } from './film/steady';
+import { Sunlit, Touch } from './film/touch';
 import { world } from './materials';
 import { small } from './pack';
 import type { Sky } from './sky';
@@ -27,7 +28,7 @@ export class Post {
   calls = 0; tris = 0; /** Points of the finished picture for one point of the page. */ ratio = 1; /** Width that is drawn, as a part of the finished width. */ scale = 1;
   readonly clock: Clock; /** Times each part by itself, for shots/views.mjs. */ timing = false;
   private full: THREE.WebGLRenderTarget; private shade: THREE.WebGLRenderTarget; private whole: THREE.WebGLRenderTarget;
-  private occlude: Pass; private compose: Pass; private air: Air; private steady: Steady; private eye: Eye; private film: Film; private body = new Body();
+  private sunlit = new Sunlit(); private touch: Touch; private compose: Pass; private air: Air; private steady: Steady; private eye: Eye; private film: Film; private body = new Body();
   private in = new THREE.Vector2(1, 1); private out = new THREE.Vector2(1, 1); private common: Record<string, THREE.IUniform>;
   private step: number; private slow = 0; private quick = 0; private patience = 12; private raised = 1e9;
   private n = 0; private still = 0; private fresh = true; private view = new THREE.Matrix4(); private proj = new THREE.Matrix4(); private place = new THREE.Vector3(); private ahead = new THREE.Vector3(); private light: unknown = null;
@@ -43,51 +44,28 @@ export class Post {
     const [pic, mark] = this.full.textures;
     this.common = {
       tDepth: { value: this.full.depthTexture }, uLens: { value: new THREE.Vector4() }, uLensFar: { value: new THREE.Vector4() }, uIn: { value: this.in }, uJit: { value: new THREE.Vector2() },
-      uTurn: { value: new THREE.Matrix4() }, uPast: world.back, uFrame: { value: 0 }, uBase: { value: 1 },
+      uTurn: { value: new THREE.Matrix4() }, uPast: world.back, uFrame: { value: 0 }, uBase: { value: 1 }, uOdd: { value: new THREE.Vector2() },
     };
 
-    // For a few directions across the picture: how high does the neighbourhood rise above this spot?
-    this.occlude = new Pass({ ...this.common }, /* glsl */ `
-      uniform vec2 uIn; uniform float uFrame; ${WHERE} ${SIFT}
-      vec3 seen(vec2 uv) { vec2 m = floor(uv * uIn) + .5; return place(m / uIn, texelFetch(tDepth, clamp(ivec2(m), ivec2(0), ivec2(uIn) - 1), 0).x); }
-      void main() {
-        vec2 px = 1. / uIn, at = (floor(gl_FragCoord.xy) * 2. + .5) * px; float d = texelFetch(tDepth, ivec2(gl_FragCoord.xy) * 2, 0).x; if (d >= ${SPLIT}) { gl_FragColor = vec4(1.); return; }
-        vec3 p = place(at, d); if (p.z < -1000.) { gl_FragColor = vec4(1.); return; } // out there depth comes in steps of metres, which look like black specks on the sea
-        vec3 r = seen(at + vec2(px.x, 0.)), l = seen(at - vec2(px.x, 0.)), t = seen(at + vec2(0., px.y)), b = seen(at - vec2(0., px.y));
-        vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l, dy = abs(t.z - p.z) < abs(p.z - b.z) ? t - p : p - b, n = normalize(cross(dx, dy));
-        float far_ = -p.z, reach = mix(.9, 3., smoothstep(4., 60., far_)), span = clamp(reach / (far_ * uLens.y * 2.), 3. * px.y, .16), sum = 0.;
-        float noise = sift(floor(gl_FragCoord.xy), uFrame), turn = noise * 3.14159;
-        for (int i = 0; i < 3; i++) {
-          float a = turn + float(i) * 1.0472; vec2 way = vec2(cos(a) * px.x / px.y, sin(a)) * span;
-          for (int s = -1; s <= 1; s += 2) {
-            float top = 0.;
-            for (int k = 1; k <= 4; k++) {
-              float f = (float(k) - .5 + fract(noise * 7.13) * .5) / 4.; vec3 q = seen(at + way * float(s) * f * f) - p; float len = length(q);
-              top = max(top, (dot(q, n) / (len + 1e-4) - .08) * (1. - smoothstep(reach * .5, reach * 1.6, len)));
-            }
-            sum += top;
-          }
-        }
-        gl_FragColor = vec4(clamp(1. - sum / 6. * 1.55 * (1. - smoothstep(400., 1000., far_)), 0., 1.), 0., 0., 1.);
-      }`);
-
     prepareMirror(this.common);
-    this.air = new Air(this.common);
-    this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.shade.texture } }, /* glsl */ `
-      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec2 uIn; ${WHERE} ${COVER}
+    this.air = new Air(this.common, this.sunlit);
+    this.touch = new Touch(this.common, this.sunlit, this.air.on.uOpen);
+    this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.shade.texture }, uWarm: { value: new THREE.Color() } }, /* glsl */ `
+      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec3 uWarm; ${WHERE} ${HALF} ${COVER}
       void main() {
         ivec2 p = ivec2(gl_FragCoord.xy), last = ivec2(uIn) - 1; vec2 uv = gl_FragCoord.xy / uIn; vec3 c = texelFetch(tPic, p, 0).rgb; float d = texelFetch(tDepth, p, 0).x;
         if (!(c.r + c.g + c.b >= 0.)) c = vec3(.1); c = min(c, 400.); // one broken point must not spoil the picture
-        if (d < ${SPLIT}) { // smooth the shading, but not across edges
-          float z = away(d), sum = 0., all = 0., metres = 2. * z * z / abs(uLens.w) / ${SPLIT}; ivec2 end = textureSize(tShade, 0) - 1;
+        if (d < ${SPLIT}) { // smooth the shading, but not across edges, and small shadows less than the rest
+          float z = away(d), all = 0., all2 = 0.; vec2 sum = vec2(0.); float small_ = 0., metres = 2. * z * z / abs(uLens.w) / ${SPLIT}; ivec2 end = textureSize(tShade, 0) - 1;
           float r = texelFetch(tDepth, min(p + ivec2(1, 0), last), 0).x - d, l = d - texelFetch(tDepth, max(p - ivec2(1, 0), ivec2(0)), 0).x, t = texelFetch(tDepth, min(p + ivec2(0, 1), last), 0).x - d, b = d - texelFetch(tDepth, max(p - ivec2(0, 1), ivec2(0)), 0).x;
           vec2 slope = vec2(abs(r) < abs(l) ? r : l, abs(t) < abs(b) ? t : b);
           for (int j = -2; j <= 1; j++) for (int i = -2; i <= 1; i++) {
-            ivec2 h = clamp(p / 2 + ivec2(i, j) + (p & 1), ivec2(0), end), q = h * 2; float w = exp(-abs(texelFetch(tDepth, q, 0).x - d - dot(slope, vec2(q - p))) * metres * 9. / (.12 + z * .02));
-            sum += texelFetch(tShade, h, 0).x * w; all += w;
+            ivec2 h = clamp((p - uOdd) / 2 + ivec2(i, j) + ((p - uOdd) & 1), ivec2(0), end), q = whole_(h); float w = 1e-3 + exp(-abs(texelFetch(tDepth, q, 0).x - d - dot(slope, vec2(q - p))) * metres * 9. / (.12 + z * .02));
+            vec3 s = texelFetch(tShade, h, 0).xyz; vec2 o = vec2(q - p); float w2 = w * exp(-dot(o, o) * .14); sum += s.xy * w; all += w; small_ += s.z * w2; all2 += w2;
           }
-          float ao = mix(1., all > .02 ? sum / all : 1., smoothstep(.75, 1.6, z)), light = dot(c, vec3(.3, .59, .11));
-          c *= mix(vec3(ao), vec3(1.), .55 * smoothstep(.35, 1.6, light)) * mix(vec3(1.05, 1., .96), vec3(1.), ao); // sunlit spots keep more of their light
+          vec2 got = sum / all; float ao = mix(1., got.x, smoothstep(.75, 1.6, z)), light = dot(c, vec3(.3, .59, .11));
+          // Corners lose light of the sky. Small shadows lose that of the sun, which is warmer, so what is left is blue. What shines by itself loses nothing.
+          c *= mix(mix(vec3(ao), vec3(1.), .55 * smoothstep(.35, 1.6, light)) * mix(vec3(1.06, 1., .95), vec3(1.), ao), vec3(1.), got.y) * mix(vec3(1.), 1. / (1. + uWarm * got.y / max(1. - got.y, .02)), 1. - small_ / all2);
         }
         gl_FragColor = vec4(cover(c, place(uv, d), d, uv), 1.);
       }`);
@@ -290,7 +268,7 @@ export class Post {
     this.n++;
     const of = this.scale > 0.95 ? 16 : Math.round(8 / this.scale ** 2) * 2, [jx, jy] = tremble(this.n, of), p = P.elements, f = F.elements;
     u.uLens.value.set(1 / p[0], 1 / p[5], p[10], p[14]); u.uLensFar.value.set(1 / f[0], 1 / f[5], f[10], f[14]);
-    u.uJit.value.set(jx, jy); u.uTurn.value.copy(camera.matrixWorld).setPosition(0, 0, 0); u.uFrame.value = this.n; u.uBase.value = r.toneMappingExposure;
+    u.uJit.value.set(jx, jy); u.uTurn.value.copy(camera.matrixWorld).setPosition(0, 0, 0); u.uFrame.value = this.n; u.uOdd.value.set(this.n & 1, ((this.n >> 1) ^ this.n) & 1); u.uBase.value = r.toneMappingExposure;
     if (flying) r.setRenderTarget(this.full);
     const first = flying ? this.introduce(s.near, camera) : null;
     part('sky', () => this.air.ready(r, sky, s.low, at, s.dt));
@@ -320,8 +298,11 @@ export class Post {
     if (q.w > 0) sun.z = Math.max(0, 1 - 9 * Math.max(0, Math.abs(sun.x - 0.5) - 0.47, Math.abs(sun.y - 0.5) - 0.47));
     const l = sky.light, tint = new THREE.Color(1, 1, 1).lerp(sky.sun.color, 0.35).multiplyScalar(Math.min(1, l.sunPower / 4));
 
-    part('shade', () => { if (this.step < 5) this.occlude.run(r, this.shade); else { r.setRenderTarget(this.shade); r.setClearColor(0xffffff); r.clear(); r.setClearColor(0); } });
-    part('shafts', () => this.air.draw(r, sky, at, this.in, fresh, this.step > 3));
+    this.sunlit.update(sky);
+    const bright = (c: THREE.Color) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11, dark = new THREE.Color(l.top).lerp(new THREE.Color(l.low), 0.45), s1 = bright(sky.sun.color), s2 = bright(dark);
+    (this.compose.on.uWarm.value as THREE.Color).setRGB(sky.sun.color.r / dark.r, sky.sun.color.g / dark.g, sky.sun.color.b / dark.b).multiplyScalar(s2 / s1);
+    part('shade', () => { if (this.step < 5) this.touch.run(r, this.shade, at, ahead.copy(sky.towards).transformDirection(this.view), s1 * sky.sun.intensity, s2 * l.give * 4); else { r.setRenderTarget(this.shade); r.setClearColor(0xff00ff); r.clear(); r.setClearColor(0); } });
+    part('shafts', () => this.air.draw(r, at, this.in, fresh, this.step > 3));
     part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
     part('mirror', () => mirror(r, this.whole.texture, camera));
     part('steady', () => this.steady.run(r, this.still, fresh, this.scale));
