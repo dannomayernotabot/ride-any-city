@@ -179,7 +179,8 @@ export class Mask {
     const i = Math.floor(x * this.k), j = Math.floor(z * this.k);
     return i < 0 || j < 0 || i >= Mask.N || j >= Mask.N ? 0 : this.a[j * Mask.N + i];
   }
-  fill(rings: number[][], bit: number) {
+  /** Sets a mark on everything inside, or with `off` takes it away. */
+  fill(rings: number[][], bit: number, off = false) {
     const N = Mask.N, k = this.k, xs: number[] = [];
     let z0 = Infinity, z1 = -Infinity;
     for (const r of rings) for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }
@@ -191,7 +192,7 @@ export class Mask {
       xs.sort((a, b) => a - b);
       for (let q = 0; q + 1 < xs.length; q += 2) {
         const a = Math.max(0, Math.round(xs[q] * k)), b = Math.min(N, Math.round(xs[q + 1] * k));
-        for (let i = a; i < b; i++) this.a[j * N + i] |= bit;
+        for (let i = a; i < b; i++) { if (off) this.a[j * N + i] &= ~bit; else this.a[j * N + i] |= bit; }
       }
     }
   }

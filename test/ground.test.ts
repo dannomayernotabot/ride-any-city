@@ -76,12 +76,17 @@ describe('the ground', () => {
     const a = terrainOf([NONE, NONE, NONE, NONE, left, right, NONE, NONE, NONE], TX, TY, SIZE, N, rough, 0).g, b = terrainOf([NONE, NONE, NONE, left, right, NONE, NONE, NONE, NONE], TX + 1, TY, SIZE, N, rough, 0).g;
     for (let j = 0; j <= N; j++) expect(Math.abs(a.h[j * (N + 1) + N] - b.h[j * (N + 1)])).toBeLessThan(1e-3);
   });
-  it('keeps a quay above its water and lets a natural shore slip under it', () => {
+  it('keeps a quay above its water and brings a natural shore down to it', () => {
     const river = [[1500, -64], [2500, -64], [2500, 4160], [1500, 4160]], k = SIZE / 4096, land = heights((X) => { const x = (X * TILES - TX) * 4096; return x > 1500 && x < 2500 ? 10 : 13; });
     const make = (street: number[][] | null) => { const t = terrainOf(alone(mapTile(street, river)), TX, TY, SIZE, N, land, 0), m = new Mask(SIZE); m.fill([river.flatMap(([x, y]) => [x * k, y * k])], WATER); cutShore(t, m); return t; };
     const town = make([[1440, -64], [1440, 4160]]), wild = make(null);
     expect(town.g.height(1490 * k, 800) - levelAt(town, 1510 * k, 800)).toBeGreaterThan(1);
-    expect(wild.g.height(1600 * k, 800)).toBeLessThan(levelAt(wild, 1600 * k, 800));
+    const over = (x: number) => wild.g.height(x * k, 800) - levelAt(wild, 1510 * k, 800);
+    expect(over(1470)).toBeGreaterThan(0);
+    // Three metres in 24: the last corner of the grid on land is one cell away from the water, the point asked for a little further.
+    expect(over(1470)).toBeLessThan(0.1 + (SIZE / N) * 1.1 * (3 / 24));
+    expect(over(1380)).toBeGreaterThan(over(1470) + 0.8);
+    expect(wild.g.dry.size).toBeGreaterThan(0);
     expect(town.g.dry.size).toBeGreaterThan(0);
     // The water itself is flat.
     const s: Surf = waterOf(town, () => false), ys = [...Array(s.count)].map((_, i) => s.pos.a[i * 3 + 1]);

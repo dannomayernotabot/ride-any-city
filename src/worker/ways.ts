@@ -184,6 +184,7 @@ const HIGH = [
   [40.707269, -73.998335, 40.704104, -73.994353, 41], // Brooklyn Bridge
   [40.70945, -73.99175, 40.70555, -73.98935, 41], // Manhattan Bridge
   [37.82565, -122.47915, 37.81405, -122.47775, 6], // Golden Gate Bridge
+  [42.314459, -83.075675, 42.309887, -83.072719, 47], // Ambassador Bridge
 ];
 export function deckOver(x: number, y: number, unit: number): number {
   const size = EXT * TILES;

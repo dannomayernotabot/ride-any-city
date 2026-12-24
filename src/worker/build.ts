@@ -56,13 +56,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     const t = earcut(flat, holes);
     for (let i = 0; i < t.length; i += 3) g.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift, undefined, ashore);
   };
-  const map = near ? new Map2(size) : null;
+  const map = near ? new Map2(size) : null, fields: number[][][] = [];
   each(layers, 'landuse', (q, geo, s) => {
     const c = String(q.class), paved = PAVED.has(c);
     if (!paved && !(c in GREEN)) return;
     for (const rings of polygons(geo, size / s)) {
       if (paved) spread(use, rings, c === 'industrial' || c === 'railway' ? 0x97938a : 0xa5a29a, PLAIN, 0.012);
-      else { spread(green, rings, tint(GREEN[c], 0xa79d78, region.dry * 0.6), c === 'playground' ? SAND : GRASS, 0.026); if (c !== 'pitch' && c !== 'track') mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
+      else { spread(green, rings, tint(GREEN[c], 0xa79d78, region.dry * 0.6), c === 'playground' ? SAND : GRASS, 0.026); if (c === 'pitch' || c === 'track' || c === 'stadium') fields.push(rings); else mask.fill(rings, LAWN); map?.area(rings, '#c3d3a4'); }
     }
   });
   each(layers, 'landcover', (q, geo, s) => {
@@ -70,6 +70,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, DIRT, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];
     for (const rings of polygons(geo, size / s)) { spread(green, rings, rgb, kind, 0.02); if (bit) mask.fill(rings, bit); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4'); }
   });
+  // No trees where people play, even if the lawn or the park around goes on under the field.
+  for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
   for (const w of water) map?.area(w.rings, '#8fb6c6');
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
@@ -271,13 +273,13 @@ function markHouses(houses: House[], lines: Line[], pois: { x: number; z: number
     }
   }
   const at = (x: number, z: number, pad: number) => (cells.get(id(x, z)) ?? []).filter((b) => { const q = box.get(b)!; return x > q[0] - pad && z > q[1] - pad && x < q[2] + pad && z < q[3] + pad; });
-  for (const p of pois) for (const b of at(p.x, p.z, 1)) if (!b.grand) b.shop = true;
+  for (const p of pois) for (const b of at(p.x, p.z, 1)) if (!b.grand && b.use !== 'stand') b.shop = true;
   for (const l of lines) if (l.rank > 1 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 3) {
     const q = spot(l, s);
     if (q.x < 0 || q.z < 0 || q.x > size || q.z > size) continue;
     for (const b of at(q.x, q.z, 0)) if (!b.ghost && inRing(b.rings[0], q.x, q.z)) b.ghost = true;
   }
-  for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.35 : 0.2)))) b.shop = true;
+  for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.35 : 0.2)))) b.shop = true;
 }
 
 /** Real shops, on the nearest wall that faces a street. */

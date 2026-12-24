@@ -4,7 +4,7 @@ import { areaOf, polygons } from './rings';
 
 // What is known about each building, from Overture Maps where it can be reached and otherwise from the street map.
 
-export type Use = '' | 'house' | 'flats' | 'office' | 'shop' | 'works' | 'parking' | 'small' | 'cover' | 'public';
+export type Use = '' | 'house' | 'flats' | 'office' | 'shop' | 'works' | 'parking' | 'small' | 'cover' | 'stand' | 'public';
 export interface Raw {
   rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
   /** Height in metres, 0 if nobody knows. */ hi: number;
@@ -21,6 +21,7 @@ const USES: Record<string, Use> = {
   industrial: 'works', warehouse: 'works', factory: 'works', manufacture: 'works', hangar: 'works', depot: 'works', barn: 'works', storage_tank: 'works', silo: 'works', cowshed: 'works', farm_auxiliary: 'works', transportation: 'works',
   parking: 'parking',
   garage: 'small', garages: 'small', shed: 'small', outbuilding: 'small', hut: 'small', toilets: 'small', service: 'small', guardhouse: 'small', allotment_house: 'small', boathouse: 'small', greenhouse: 'small', transformer_tower: 'small',
+  grandstand: 'stand', stadium: 'stand',
   roof: 'cover', carport: 'cover', shelter: 'cover', canopy: 'cover',
 };
 const KINDS: Record<string, Use> = { residential: 'flats', commercial: 'office', industrial: 'works', outbuilding: 'small', agricultural: 'works', education: 'public', medical: 'public', civic: 'public', religious: 'public', entertainment: 'public', transportation: 'public' };
@@ -76,10 +77,13 @@ export function neighbours(raw: Raw[], tops: (x: number, z: number) => number): 
     const key = `${Math.floor((o.x0 + o.x1) / 2 / C)}/${Math.floor((o.z0 + o.z1) / 2 / C)}`, c = cells.get(key);
     if (c) c.push(h); else cells.set(key, [h]);
   }
+  const sorted = new Map<string, number[]>();
   const beside = (o: Raw) => {
-    const i = Math.floor((o.x0 + o.x1) / 2 / C), j = Math.floor((o.z0 + o.z1) / 2 / C), near: number[] = [];
+    const i = Math.floor((o.x0 + o.x1) / 2 / C), j = Math.floor((o.z0 + o.z1) / 2 / C), key = `${i}/${j}`, known = sorted.get(key), near: number[] = [];
+    if (known) return known;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) near.push(...(cells.get(`${i + a}/${j + b}`) ?? []));
-    return near.sort((p, q) => p - q);
+    sorted.set(key, near.sort((p, q) => p - q));
+    return near;
   };
   const usual = (o: Raw) => { const near = beside(o); return near.length > 3 ? near[near.length >> 1] : tops((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) * 1.65; };
   return { usual, likely: (o, area, chance) => {

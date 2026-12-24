@@ -9,6 +9,7 @@ export const CITIES: Place[] = [
   HOME,
   { name: 'New York', lat: 40.74185, lon: -73.98935, cc: 'us', look: 209 },
   { name: 'San Francisco', lat: 37.79205, lon: -122.41035, cc: 'us', look: 81 },
+  { name: 'Detroit', lat: 42.3309, lon: -83.0459, cc: 'us', look: 330 },
   { name: 'Paris', lat: 48.8722, lon: 2.3003, cc: 'fr', look: 296 },
   { name: 'Tokyo', lat: 35.65955, lon: 139.70055, cc: 'jp', look: 320 },
   { name: 'London', lat: 51.5136, lon: -0.1365, cc: 'gb', look: 150 },
@@ -22,6 +23,20 @@ export const CITIES: Place[] = [
 export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
+  {
+    lat: 42.34, lon: -83.05, list: [
+      { name: 'Campus Martius', kind: 'Square', lat: 42.3309, lon: -83.0459, look: 330 },
+      { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.3304, lon: -83.0770, look: 197, exact: true, up: 6 },
+      { name: 'Guardian Building', kind: 'Tower', lat: 42.32935, lon: -83.04665, look: 40, exact: true, up: 30 },
+      { name: 'Ambassador Bridge', kind: 'Bridge', lat: 42.3150, lon: -83.0742, look: 200, exact: true, up: 8 },
+      { name: 'Fox Theatre', kind: 'Stage', lat: 42.33835, lon: -83.05150, look: 285, exact: true, up: 14 },
+      { name: 'Comerica Park', kind: 'Stadium', lat: 42.33945, lon: -83.04895, look: 148, exact: true, up: 4 },
+      { name: 'Eastern Market', kind: 'Market', lat: 42.34668, lon: -83.04065, look: 28, exact: true, up: 2 },
+      { name: 'Detroit Institute of Arts', kind: 'Museum', lat: 42.35895, lon: -83.0655, look: 62, exact: true, up: 3 },
+      { name: 'Motown Museum', kind: 'Museum', lat: 42.36432, lon: -83.08857, look: 154, exact: true, up: 4 },
+      { name: 'Belle Isle', kind: 'Park', lat: 42.3317, lon: -83.0018, look: 250 },
+    ],
+  },
   {
     lat: 47.61, lon: -122.33, list: [
       { name: 'Pike Place Market', kind: 'Market', lat: 47.60932, lon: -122.33942, look: 239 },

@@ -191,9 +191,10 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
     let v = most[o] ? mix(fine[o], sum[o] / all[o], most[o]) : fine[o];
     const l = tall[o];
     if (l === l) {
-      const out = toLand!.at(i, j);
-      // A beach goes on below the water. A quay stays as high as it is, and the water is cut out of it.
-      if (!built[c] && out > 0) v = l - clamp(out * 0.07, 0.5, 4); else v = Math.max(v, l + (toWater!.at(i, j) < 3 && !built[c] ? 0.12 : 0.3));
+      const d = toWater!.at(i, j);
+      // A quay stays as high as it is up to the water, which is cut out of the land. A natural shore comes down to it gently.
+      v = Math.max(v, l + 0.3);
+      if (!built[c]) v = d ? Math.min(v, l + 0.1 + d * Math.max(0.1, (v - l) / 24)) : l + 0.07;
     }
     h[c] = v;
   }
@@ -202,16 +203,15 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
 
 /** Cuts the water out of the squares of land that it runs through, and leaves out those that are nothing but water. */
 export function cutShore(t: Terrain, mask: Mask) {
-  const { g, built } = t, { n, cell } = g, w = n + 1, K = 8, s = cell / K;
+  const { g } = t, { n, cell } = g, K = 8, s = cell / K;
   const dry = (x: number, z: number) => !(mask.at(clamp(x, 0.01, g.size - 0.01), clamp(z, 0.01, g.size - 0.01)) & WATER);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const o = j * w + i, x0 = i * cell, z0 = j * cell, on: boolean[] = [];
+    const x0 = i * cell, z0 = j * cell, on: boolean[] = [];
     let some = 0;
     for (let b = 0; b <= K; b++) for (let a = 0; a <= K; a++) { const q = dry(x0 + a * s, z0 + b * s); on.push(q); if (!q) some++; }
     if (!some) continue;
     t.wet.add(j * n + i);
     if (some === on.length) { g.dry.set(j * n + i, []); continue; }
-    if (!(built[o] || built[o + 1] || built[o + w] || built[o + w + 1])) continue;
     const parts: number[][] = [];
     for (let b = 0; b < K; b++) {
       let run = -1;

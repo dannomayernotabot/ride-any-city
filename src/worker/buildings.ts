@@ -49,7 +49,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       let h = o.hi || (o.floors ? o.floors * (o.use === 'office' ? 3.6 : 3.15) + (steep && o.floors > 2 ? 2.8 : 0.6) : min ? min + 3 : cover ? 3.6 : o.use === 'small' ? 2.8 + s * 0.6 : (o.use === 'house' && area < 260 ? 0 : likely(o, area, s)) || guess(area, s));
       if (h - min < 1) h = min + (cover ? 0.4 : 2.5);
       if (!near && h < 14 && area < 1500) continue;
-      let style = cover ? BLANK : styleOf(o, h, area, s, region);
+      const around = region.europe && region.modern < 0.4 ? usual(o) : 0;
+      let style = cover ? BLANK : styleOf(o, h, area, s, region, around > 10 && around < 26);
       // Between tall houses a small one is a shop or a pavilion, not a cottage.
       if (style === HOME && o.use !== 'house' && usual(o) > 13) style = area < 60 ? PLASTER : (s * 7.13) % 1 < region.brick * 0.6 ? BRICK : (s * 11.3) % 1 < 0.5 ? BANDS : PLASTER;
       // Colours by which the street map means glass and brick.
@@ -125,11 +126,14 @@ const guess = (area: number, r: number) =>
   area < 40 ? 2.8 + r * 0.8 : area < 130 ? 4.5 + r * 3 : area < 420 ? 6 + r * 8 : area < 2200 ? 8 + r * 11 : 8 + r * 5;
 
 /** What the front of a building looks like: from what it is for, what it is made of, its size, and what is common in this city. */
-function styleOf(o: Raw, h: number, area: number, r: number, region: Region): number {
-  const { use, mat } = o, q = (r * 7.13) % 1, glass = region.glass, stone = glass + (1 - glass) * region.piers, plain = q < region.brick ? BRICK : PLASTER;
+function styleOf(o: Raw, h: number, area: number, r: number, region: Region, aged: boolean): number {
+  // In an old quarter few of the ordinary houses are from this century.
+  const { use, mat } = o, q = (r * 7.13) % 1, late = aged ? 0.2 : 1, glass = region.glass, stone = glass + (1 - glass) * region.piers, plain = q < region.brick ? BRICK : PLASTER;
   if (use === 'parking' && h > 5.5 && area > 500) return DECKS;
   if (use === 'works' || (!use && h < 14 && area > 2600)) return area < 9000 && h > 6 && r < region.brick * 0.75 ? LOFT : r < 0.8 ? SHED : BANDS;
-  if (use === 'small') return HOME;
+  // A market hall is a shed on the map too, but not one of boards.
+  if (use === 'small') return area < 450 ? HOME : r < region.brick ? LOFT : SHED;
+  if (use === 'stand') return mat === 'brick' ? BRICK : BANDS;
   if (h <= 11.5 && area < 340 && use !== 'shop' && use !== 'office') return h > 6.5 && area < 260 && r < region.rows ? BRICK : HOME;
   if (use === 'house' && h < 13 && area < 800) return r < region.rows ? BRICK : HOME;
   if (/glass|metal/.test(mat)) return h > 14 ? GLASS : BANDS;
@@ -138,12 +142,12 @@ function styleOf(o: Raw, h: number, area: number, r: number, region: Region): nu
   if (/concrete|cement/.test(mat)) return use === 'flats' ? MODERN : BANDS;
   if (use === 'flats') {
     if (h > 32) return r < glass * 0.5 ? GLASS : r < glass * 0.5 + region.modern * 0.6 ? MODERN : q < region.piers * 0.6 ? PIERS : q < 0.75 ? plain : BANDS;
-    return r < region.modern ? MODERN : plain;
+    return r < region.modern * late ? MODERN : plain;
   }
   if (h > 32) return r < glass ? GLASS : r < stone ? PIERS : q < 0.45 ? BANDS : plain;
-  if (use === 'office' || use === 'public') return r < glass * 0.25 ? GLASS : r < glass * 0.25 + 0.2 ? BANDS : q < region.brick * 0.3 ? LOFT : plain;
-  if (use === 'shop') return r < 0.2 ? BANDS : plain;
-  return r < region.modern * 0.5 ? MODERN : r > 0.92 ? BANDS : q < region.brick * 0.12 ? LOFT : plain;
+  if (use === 'office' || use === 'public') return r < glass * 0.25 * late ? GLASS : r < (glass * 0.25 + 0.2) * late ? BANDS : q < region.brick * 0.3 ? LOFT : plain;
+  if (use === 'shop') return r < 0.2 * late ? BANDS : plain;
+  return r < region.modern * 0.5 * late ? MODERN : r > 1 - 0.08 * late ? BANDS : q < region.brick * 0.12 ? LOFT : plain;
 }
 /** What a small house is made of. */
 function skinOf(seed: number, mat: string, region: Region): number {

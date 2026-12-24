@@ -25,6 +25,8 @@ export function grandOf(cls: string, sub: string, region: Region): { kind: Grand
   if (sub === 'townhall' || sub === 'courthouse') return { kind: 'civic', from: 250, to: 30000, high: 45 };
   // In old towns these are mostly houses with columns; elsewhere they look like anything at all.
   if (region.europe && ['museum', 'theatre', 'library'].includes(sub)) return { kind: 'civic', from: 700, to: 40000, high: 40 };
+  // The great museums of the older American cities were built as temples of stone. The small ones there can be anything.
+  if (region.piers >= 0.55 && sub === 'museum') return { kind: 'civic', from: 5000, to: 60000, high: 40 };
   return null;
 }
 const STONES = [0xd6c8ab, 0xcbbd9f, 0xdcd2bb, 0xc4b79c, 0xb9b0a0];

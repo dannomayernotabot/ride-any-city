@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { regionFor } from '../src/shared/region';
-import { DECKS, HOME, readHouses, SHED } from '../src/worker/buildings';
+import { BANDS, DECKS, GLASS, HOME, MODERN, readHouses, SHED } from '../src/worker/buildings';
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
+import { grandOf } from '../src/worker/grand';
 import { directory, find, tileId } from '../src/worker/overture';
 import { attic, inset } from '../src/worker/roofs';
 import { Surf } from '../src/worker/geom';
@@ -59,6 +60,22 @@ describe('what a building is', () => {
     expect(list[7].style).not.toBe(HOME);
     expect(list[8].style).toBe(HOME);
     expect([SHED, 10, 4]).toContain(list[9].style);
+  });
+  it('puts few new fronts between the old houses of Amsterdam, and more in Rotterdam', () => {
+    const block = [...Array(400)].map((_, i) => raw(100 + (i % 20) * 60, 100 + Math.floor(i / 20) * 60, 25, { hi: 17, use: i % 2 ? 'office' : 'flats' }));
+    const late = (lat: number, lon: number) => readHouses(block, 1800, regionFor(lat, lon, 'nl'), 7, () => false, true).filter((o) => [GLASS, BANDS, MODERN].includes(o.style)).length / 400;
+    expect(late(52.37, 4.89)).toBeLessThan(0.1);
+    expect(late(51.92, 4.48)).toBeGreaterThan(0.3);
+  });
+  it('knows the stands of a stadium, and the great museums of older American cities', () => {
+    expect([useOf('grandstand', ''), useOf('stadium', 'entertainment')]).toEqual(['stand', 'stand']);
+    const detroit = regionFor(42.33, -83.05, 'us'), kind = (region = detroit) => grandOf('museum', 'museum', region)?.kind;
+    expect(kind()).toBe('civic');
+    expect(kind(regionFor(47.61, -122.33, 'us'))).toBeUndefined();
+    expect(kind(regionFor(48.86, 2.34, 'fr'))).toBe('civic');
+    expect(readHouses([raw(300, 300, 90, { hi: 25, use: 'stand' })], 1800, detroit, 7, () => false, true)[0].style).toBe(BANDS);
+    // A market hall counts as a shed on the map.
+    expect(readHouses([raw(300, 300, 70, { hi: 10, use: 'small' }), raw(600, 300, 5, { use: 'small' })], 1800, detroit, 7, () => false, true).map((o) => o.style === HOME)).toEqual([false, true]);
   });
   it('gives cities their own character', () => {
     expect(regionFor(48.86, 2.34, 'fr').attic).toBeGreaterThan(0.8);
