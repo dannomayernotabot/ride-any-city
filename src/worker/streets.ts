@@ -200,10 +200,10 @@ export function findCrossings(lines: Line[]) {
 
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
 export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number, /** Its pavements count as well. */ walks?: boolean) => boolean;
-export function roadways(lines: Line[]): Taken {
+export function roadways(lines: Line[], paths = false): Taken {
   const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
-    if (l.rank < 1 || l.rank === RAIL) return;
+    if ((!paths && !l.rank) || l.rank === RAIL) return;
     for (let s = 0; s <= l.len; s += 1.5) {
       const q = spot(l, s), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
       if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
@@ -218,6 +218,8 @@ export function roadways(lines: Line[]): Taken {
         if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         const o = lines[c[k + 4]];
         if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
+        // onlyGrass widened the verge to meet this street's own mapped sidewalk.
+        if (!o.rank && l.verge && Math.abs(q.dx * dx + q.dz * dz) > 0.9 && Math.abs(Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) - (l.half + l.walk - SLAB / 2)) < SLAB / 2) continue;
         // The same street going on under another number is no other street.
         if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
         return true;
@@ -431,7 +433,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
-  const held = roadways(lines);
+  const held = roadways(lines, true);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
   const drive = region.left ? -1 : 1;
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
@@ -469,7 +471,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += 6.3) {
         if (r(3 + side, s) > few || near(l, s, 9)) continue;
         const q = spot(l, s, side * (l.half - 1.05));
-        if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9))) continue;
+        if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9, 0))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
         const pitch = Math.atan2(g.height(q.x + q.dx * ahead * 1.4, q.z + q.dz * ahead * 1.4) - g.height(q.x - q.dx * ahead * 1.4, q.z - q.dz * ahead * 1.4), 2.8);
         put(out.cars, q, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), Math.atan2(g.height(q.x - q.dz * ahead * 0.8, q.z + q.dx * ahead * 0.8) - g.height(q.x + q.dz * ahead * 0.8, q.z - q.dx * ahead * 0.8), 1.6));
@@ -500,7 +502,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       }
       for (let s = 12 + (side > 0 ? 17 : 0); s < l.len; s += 34) {
         const q = spot(l, s, side * (l.half + 0.45));
-        if (near(l, s, 2) || !inside(q) || mask.at(q.x, q.z) & DRIVE || held(l, s, side * (l.half + 0.45), 0.3)) continue;
+        if (near(l, s, 2) || !inside(q) || mask.at(q.x, q.z) & DRIVE || held(l, s, side * (l.half + 0.45), 0.3, 0)) continue;
         put(out.lamps, q, yawOf(q.dz * side, -q.dx * side), 0);
         post(q, 0.17, 9);
         taken.push(s);
