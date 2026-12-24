@@ -11,7 +11,7 @@ uniform vec4 uAir; uniform float uUp; // height of the eye above the lowest grou
 float haze(float t, float dy) {
   vec2 k = dy * t * uAir.yw, flat_ = step(abs(k), vec2(1e-3)), g = mix((1. - exp(-k)) / (k + flat_), 1. - k * .5, flat_);
   // Far out the air is clearer than over a city, or no mountain would ever be seen.
-  return dot(uAir.xz, exp(-uUp * uAir.yw) * g) * (t < 4000. ? t : 4000. + (t - 4000.) * .3);
+  return dot(uAir.xz, exp(-uUp * uAir.yw) * g) * (t < 4000. ? t : 4000. + (t - 4000.) * .12);
 }`;
 
 const MAPS = 3, STEPS = 14;
