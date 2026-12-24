@@ -17,6 +17,9 @@ export function openStands(list: Pitch[], raw: Raw[], g: Ground) {
     const m = p.site;
     if (!m || m.w < p.w + 16 || m.l < p.l + 13 || m.l > 180 || Math.hypot(m.x - x, m.z - z) > 25) continue;
     if (x < m.l || z < m.l || x + m.l > g.size || z + m.l > g.size) continue;
+    // Some big stands make the ground wider than it is long.
+    if (Math.abs(m.ux * p.ux + m.uz * p.uz) < .707) [m.l, m.w] = [m.w, m.l];
+    if (m.l < p.l + 13) continue;
     const house = raw.filter(b => !b.hidden && b.x1 - b.x0 > 60 && b.z1 - b.z0 > 60 && inRing(arena, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2));
     if (!house.length) continue;
     for (const b of house) if (b.use === 'stand' || b.use === 'cover' || inRing(b.rings[0], x, z) || b.rings[0].some((v, i, r) => i % 2 && inRing(p.ring, r[i - 1], v))) {
@@ -59,7 +62,9 @@ export function stands(bowls: Pitch[], g: Ground, roof: Surf, solid: number[], l
       const a = j * 2 * Math.PI / sections, u = Math.cos(a), v = Math.sin(a);
       const dx = u / Math.max(Math.abs(u), Math.abs(v), .8), dz = v / Math.max(Math.abs(u), Math.abs(v), .8);
       const r = round ? 1 : 1 / Math.max(Math.abs(u), Math.abs(v), .82);
-      return point(dx * (l + 7) * (1 - k) + u * r * (site.l - 5) * k, h, dz * (w + 6) * (1 - k) + v * r * (site.w - 5) * k);
+      const q = point(dx * (l + 7) * (1 - k) + u * r * (site.l - 5) * k, h, dz * (w + 6) * (1 - k) + v * r * (site.w - 5) * k);
+      q[0] += (site.x - x) * k; q[2] += (site.z - z) * k;
+      return q;
     };
     for (let i = 0; i < sections; i++) {
       if (small && i % 12 === 11) continue;
@@ -69,9 +74,11 @@ export function stands(bowls: Pitch[], g: Ground, roof: Surf, solid: number[], l
       band(1, gate ? 6 : -12, 1, high, pale);
       for (const k of [.3, .55, .8]) band(1.005, k * high, 1.005, k * high + 1.7, dark);
       if (!gate) {
-        const a = at(i, 0, 0), b = at(i + 1, 0, 0);
-        solid.push(a[0], a[2], b[0], b[2]);
-        band(0, -4, 0, 2, dark);
+        for (const k of [0, 1]) {
+          const a = at(i, k, 0), b = at(i + 1, k, 0);
+          solid.push(a[0], a[2], b[0], b[2]);
+        }
+        band(0, -4, 0, .6, dark);
       }
       const n = small ? 1 : 3;
       for (let deck = 0; deck < n; deck++) {
