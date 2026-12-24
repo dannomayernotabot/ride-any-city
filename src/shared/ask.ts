@@ -1,7 +1,7 @@
 /** Fetches a file of our own. A connection that breaks is tried again, because the city would stay without its pictures for the whole ride. */
 export async function ask(url: string, how?: RequestInit): Promise<Response> {
-  // The same clock covers retries and reading the response body.
-  const signal = how?.signal ?? AbortSignal.timeout(15000);
+  // The same clock covers retries and reading the response body. It is long, because these files wait behind the map on a slow line.
+  const signal = how?.signal ?? AbortSignal.timeout(40000);
   for (let go = 0; ; go++) {
     let r: Response | null = null;
     try { r = await fetch(url, { ...how, signal }); } catch (e) { if (signal.aborted || go === 4) throw e; }

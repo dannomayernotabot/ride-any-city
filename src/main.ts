@@ -84,6 +84,21 @@ function seat(outside: boolean, keep = true) {
   try { localStorage.setItem('seat', outside ? '1' : '0'); } catch { /* not allowed here */ }
 }
 try { rider.outside = localStorage.getItem('seat') !== '0'; } catch { /* not allowed here */ }
+/** In the saddle only because there is nobody to look at yet. */
+let inside = false;
+/** Gets the person onto the bicycle. If the files do not come, the ride goes on in the saddle and they are asked for again, less and less often. */
+async function board(turn: number) {
+  for (let wait = 2000; turn === turnOfCity; wait = Math.min(wait * 2, 30000)) {
+    try {
+      const on = await rider.mount();
+      if (inside) { inside = false; seat(true, false); ui.view(true); }
+      if (on && turn === turnOfCity) post.prepare(far, farCamera, near, camera);
+      return;
+    } catch (e) { console.warn('rider', e); }
+    if (rider.outside) { inside = true; seat(false, false); ui.view(false); }
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+}
 ui.view(rider.outside);
 
 /** The places that go with the city on show: what Wikipedia knows, and what is on the street map. They stay the same when a jump within the city starts it anew. */
@@ -203,7 +218,7 @@ async function load(place: Place) {
     showPlaces(place);
     settle();
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.
-    void rider.mount().then((on) => { if (on && turn === turnOfCity) post.prepare(far, farCamera, near, camera); }, (e) => { console.warn('rider', e); seat(false, false); ui.view(false); });
+    void board(turn);
     if (!town) void lookUp().then(async (all) => {
       const h = heartOf(all, 0, 0) ?? to, since = performance.now();
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
