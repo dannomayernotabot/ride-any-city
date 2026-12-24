@@ -65,19 +65,20 @@ export function fromOverture(tile: VectorTile, size: number): Raw[] {
   return out;
 }
 
-/** What stands around a building: its likely height if nobody knows it, and how high the houses near it are. */
-export interface Around { likely(o: Raw, area: number, chance: number): number; usual(o: Raw): number }
+/** What stands around a building: its likely height if nobody knows it, how high the houses near it are, and how much of the ground small ones cover: 0.05 to 0.15 in a suburb, 0.25 to 0.4 where they stand wall to wall. */
+export interface Around { likely(o: Raw, area: number, chance: number): number; usual(o: Raw): number; small(o: Raw): { covers: number; /** Square metres of one of them. */ mean: number } }
 /**
  * Heights for buildings about which nothing is known. First from what stands around: in one street houses are about as high as each other.
  * Then from `tops`, how far roofs measured from space lie above the ground. The answer is 0 where neither helps.
  */
 export function neighbours(raw: Raw[], tops: (x: number, z: number) => number): Around {
-  const C = 90, cells = new Map<string, number[]>();
+  const C = 90, cells = new Map<string, number[]>(), plots = new Map<string, [number, number]>();
   for (const o of raw) {
-    const h = o.hi || o.floors * 3.2;
-    if (!h || o.lo || o.hidden || o.use === 'small' || o.use === 'cover' || Math.abs(areaOf(o.rings[0])) < 90) continue;
-    const key = `${Math.floor((o.x0 + o.x1) / 2 / C)}/${Math.floor((o.z0 + o.z1) / 2 / C)}`, c = cells.get(key);
-    if (c) c.push(h); else cells.set(key, [h]);
+    const h = o.hi || o.floors * 3.2, a = o.lo || o.hidden ? 0 : Math.abs(areaOf(o.rings[0])), k = `${Math.floor((o.x0 + o.x1) / 2 / C)}/${Math.floor((o.z0 + o.z1) / 2 / C)}`, p = plots.get(k) ?? [0, 0];
+    if (a) { if (a > 30 && a < 420) { p[0]++; p[1] += a; } plots.set(k, p); }
+    if (!h || o.lo || o.hidden || o.use === 'small' || o.use === 'cover' || a < 90) continue;
+    const c = cells.get(k);
+    if (c) c.push(h); else cells.set(k, [h]);
   }
   const sorted = new Map<string, number[]>();
   const beside = (o: Raw) => {
@@ -94,7 +95,15 @@ export function neighbours(raw: Raw[], tops: (x: number, z: number) => number): 
     if (area < 400 && o.hi > Math.sqrt(area) * 1.1 && near.length > 7 && o.hi > near[near.length >> 1] * 2.2) o.hi = 0;
   }
   const usual = (o: Raw) => { const near = beside(o); return near.length > 3 ? near[near.length >> 1] : tops((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) * 1.65; };
-  return { usual, likely: (o, area, chance) => {
+  const dense = new Map<string, { covers: number; mean: number }>();
+  const small = (o: Raw) => {
+    const i = Math.floor((o.x0 + o.x1) / 2 / C), j = Math.floor((o.z0 + o.z1) / 2 / C), key = `${i}/${j}`; let d = dense.get(key), full = 0, n = 0, area = 0;
+    if (d) return d;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const p = plots.get(`${i + a}/${j + b}`); if (p) { full++; n += p[0]; area += p[1]; } }
+    dense.set(key, (d = { covers: area / (Math.max(full, 4) * C * C), mean: n ? area / n : 0 }));
+    return d;
+  };
+  return { usual, small, likely: (o, area, chance) => {
     if (area < 90) return 0;
     const near = beside(o);
     // Streets lie between the houses, so on average the roofs reach only about six tenths of their height.

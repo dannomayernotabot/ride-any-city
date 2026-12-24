@@ -24,6 +24,15 @@ export interface Region {
   /** Water tanks on the roofs and iron fire escapes, as in New York. */ tanks: boolean;
   /** Streets of setts or bricks: all where the houses stand closer to the middle of the street than the first number of metres, of the quiet ones up to the second number the given share; and their colour. */
   setts?: [number, number, number, number];
+  /** Share of fronts with louvred shutters: town houses, small houses. */ shutters: [number, number]; /** How many of those are white or grey, as in Paris. */ pale: number;
+  /** Share of plaster fronts that are really cut stone; of the public and large buildings, how many are of stone even where houses are of brick; and the colours of that stone, if it has its own. */ stone: number; stately: number; stones?: number[];
+  /** Share of brick among the towers. */ tall: number;
+  /** Share of plaster fronts without any mouldings; of flat fronts with a cornice. */ bare: number; cornices: number;
+  /** East Asia: the share of low town houses with tiles or bare concrete, wide windows and air conditioners. Tall ones nearly always have them. 0 elsewhere. */ tiled: number;
+  /** Where people build their own houses of hollow bricks, as in the favelas of Rio. */ raw: boolean;
+  /** Share of narrow town houses with a bay window, and of those with a garage under it, as in San Francisco. */ bays: number; garages: number;
+  /** Share of brick row houses with steps up to the door; of small houses with a chimney of brick. */ stoops: number; chimneys: number;
+  /** How strong the colours of walls may be: a saturation. */ bold: number;
 }
 
 const list = (s: string) => s.split(' ');
@@ -42,6 +51,9 @@ const SETTS: Record<string, Region['setts']> = {
   gr: [4.2, 0, 0, 0x8f8a80], mt: [4.2, 0, 0, 0x9a958a], ua: [6, 11, 0.3, BASALT], tr: [5, 8, 0.4, 0x74716e], gb: [3.4, 0, 0, 0x62605f], ie: [3.4, 0, 0, 0x62605f], je: [3.4, 0, 0, GRANITE],
 };
 
+/** Louvred shutters belong to the south of Europe and to what it once ruled: the share of town houses and of small houses with them. */
+const SHUTTERS: Record<string, [number, number]> = { it: [0.6, 0.7], fr: [0.4, 0.75], mc: [0.6, 0.6], va: [0.4, 0.4], sm: [0.6, 0.7], ad: [0.3, 0.5], es: [0.14, 0.2], pt: [0.2, 0.2], gr: [0.4, 0.5], cy: [0.3, 0.4], mt: [0.3, 0.3], hr: [0.5, 0.55], si: [0.25, 0.4], me: [0.5, 0.5], al: [0.3, 0.3], lb: [0.4, 0.4], eg: [0.4, 0.2], tn: [0.4, 0.3], dz: [0.4, 0.3], ma: [0.12, 0.1], cu: [0.45, 0.4], ch: [0.45, 0.55], at: [0.22, 0.35], lu: [0.2, 0.3], be: [0.05, 0.08], nl: [0.03, 0.08], de: [0.03, 0.1], hu: [0.06, 0.1], ro: [0.08, 0.1], vn: [0.35, 0.2], mq: [0.5, 0.5], gp: [0.5, 0.5], re: [0.4, 0.4], sn: [0.2, 0.2], mu: [0.3, 0.3] };
+const RAW = list('br co ve pe bo ec mx gt hn sv ni do ht pa py eg in bd pk np lk ng gh ke tz ug et sn cm ci cd ao mz mg id ph');
 const BRICKS = [0x8d4a38, 0x9c5843, 0x7d4636, 0xa46a50, 0x85503f, 0xb08a6c, 0x6e4438];
 const LOOK = {
   na: { walls: [0xd9d2c3, 0xb9b4a8, 0x8e979c, 0xc8bda6, 0xe6e1d6, 0x9aa79c, 0x7d8a99, 0xcfc4b8, 0xa8543f, 0x6f7f74], brick: 0.5, roofs: [0x4a4a4d, 0x5b524b, 0x3f4549, 0x6a5a4e] },
@@ -69,7 +81,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
   const york = lat > 40.45 && lat < 41 && lon > -74.35 && lon < -73.6, east = american && lon > -80 && lat > 38 && lat < 46;
   return {
     cc, ...look, bricks: BRICKS,
-    glass: look === LOOK.na ? 0.45 : look === LOOK.asia ? 0.45 : 0.35, piers: american ? 0.45 : 0.12, modern: look === LOOK.med || look === LOOK.paris ? 0.12 : 0.3,
+    glass: look === LOOK.na ? 0.45 : look === LOOK.asia ? 0.45 : 0.35, piers: american ? 0.45 : look === LOOK.asia ? 0.03 : 0.12, modern: look === LOOK.med || look === LOOK.paris ? 0.12 : 0.3,
     homes: american ? [0.5, 0.15, 0.2] : look === LOOK.north ? [0.05, 0, 0.5] : look === LOOK.na ? [0.3, 0, 0.45] : [0, 0, 0.12],
     hip: look === LOOK.med ? 0.7 : american ? 0.35 : look === LOOK.asia ? 0.5 : 0.4, attic: look === LOOK.paris ? 0.8 : look === LOOK.north ? 0.6 : look === LOOK.med ? 0.4 : 0,
     europe: look === LOOK.paris || look === LOOK.med || look === LOOK.north,
@@ -89,6 +101,12 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     tanks: york, rows: york ? 0.82 : east ? 0.5 : look === LOOK.north ? 0.25 : 0.04,
     setts: SETTS[cc],
     snowline: a < 25 ? 5000 : a < 48 ? 5000 - (a - 25) * 144 : Math.max(400, 1690 - (a - 48) * 80),
+    shutters: american ? [0.02, east ? 0.25 : 0.05] : SHUTTERS[cc] ?? [0, 0.02], pale: look === LOOK.paris ? 0.85 : 0.15,
+    stone: look === LOOK.paris ? 0.8 : look === LOOK.na ? 0.35 : look === LOOK.asia ? 0 : 0.12, stately: cc === 'gb' || cc === 'ie' ? 0.6 : american || look === LOOK.north ? 0.35 : 0,
+    tall: look === LOOK.warm ? 0.3 : 0.12, bare: look === LOOK.paris ? 0.06 : look === LOOK.med ? 0.2 : look === LOOK.north ? 0.18 : look === LOOK.na ? 0.35 : look === LOOK.warm ? 0.55 : 0.9, cornices: american ? 0.92 : look === LOOK.na ? 0.6 : look === LOOK.asia ? 0.1 : look === LOOK.warm ? 0.3 : 0.88,
+    tiled: ['jp', 'kr', 'cn', 'tw', 'hk', 'mo'].includes(cc) ? 0.85 : look === LOOK.asia ? 0.3 : 0, raw: RAW.includes(cc),
+    bays: cc === 'gb' || cc === 'ie' ? 0.3 : 0, garages: 0, stoops: american || cc === 'gb' || cc === 'ie' ? 0.72 : 0, chimneys: american ? 0.55 : look === LOOK.north || look === LOOK.paris ? 0.6 : look === LOOK.med ? 0.4 : look === LOOK.na ? 0.35 : 0,
+    bold: look === LOOK.warm ? 0.46 : 0.38,
     ...characterOf(lat, lon),
   };
 }
