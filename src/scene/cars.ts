@@ -2,7 +2,7 @@ import { frost, skiRack } from './snow';
 import * as THREE from 'three';
 import type { Taxi } from '../shared/street';
 import { Many, Under } from './many';
-import { back, DRIFT, DRIFTED, moving } from './film/marks';
+import { back, DRIFT, DRIFTED, drifting, moving } from './film/marks';
 import { patch, world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 
@@ -125,8 +125,7 @@ function cabSign(): [THREE.BufferGeometry, THREE.Material] {
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   // Only its front and back have letters.
   for (let i = 0; i < 16; i++) uv.setXY(i, 0.02, 0.02);
-  const m = moving(new THREE.MeshStandardMaterial({ map, color: 0xffe9b0, emissiveMap: map, emissive: 0xffd98a, roughness: 0.4 }));
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, back); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRIFT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${DRIFTED}`); };
+  const m = drifting(new THREE.MeshStandardMaterial({ map, color: 0xffe9b0, emissiveMap: map, emissive: 0xffd98a, roughness: 0.4 }));
   return [b, m];
 }
 
@@ -141,7 +140,7 @@ export class Fleet {
     this.cancel = cars((all) => {
       for (const c of all) {
         const m = this.snowy ? c.look.clone() : c.look;
-        if (this.snowy) { m.onBeforeCompile = c.look.onBeforeCompile; m.customProgramCacheKey = c.look.customProgramCacheKey; frost(m, 'car'); }
+        if (this.snowy) { moving(m); m.onBeforeCompile = c.look.onBeforeCompile; m.customProgramCacheKey = c.look.customProgramCacheKey; frost(m, 'car'); }
         this.near.push(new Many(c.shapes[0].clone(), m, close, true, true, 'go', true));
         this.far.push(new Many(c.shapes[1].clone(), m, most, !snowy, true, 'go', true));
       }

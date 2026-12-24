@@ -477,7 +477,7 @@ function step(dt: number, real: number) {
   camera.getWorldQuaternion(farCamera.quaternion);
   if (city?.world.region.alpine && mode === 'riding') city.world.alpineView(camera, rider.x, rider.z);
   if (city?.flakes) {
-    city.flakes.update(farCamera.position, time, lightNo === 1 || lightNo === 3, city.world);
+    city.flakes.update(farCamera.position, lightNo === 1 || lightNo === 3, city.world);
     city.flakes.breath.visible = mode === 'riding';
     city.flakes.breath.material.uniforms.speed.value = Math.abs(rider.v);
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { speciesOf, leafPicture } from '../scene/trees';
 import { vapour } from '../scene/snow';
+import { drifting } from '../scene/film/marks';
 import { world } from '../scene/materials';
 import { TREE } from '../shared/types';
 import type { Landmark } from './index';
@@ -36,7 +37,9 @@ function lift(section: Lift, start: P2, end: P2): Landmark {
   return {
     name: section.name, lat, lon,
     build() {
-      const cars = new THREE.InstancedMesh(carrier(gondola,poma,section.name.includes('Blue')), new THREE.MeshStandardMaterial({vertexColors:true}),count);
+      const cars = new THREE.InstancedMesh(carrier(gondola,poma,section.name.includes('Blue')), drifting(new THREE.MeshStandardMaterial({vertexColors:true})),count);
+      const drift = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      cars.geometry.setAttribute('drift', drift);
       cars.count = 0;
       const o=group(cars), y = new Float32Array(spans+1).fill(NaN), m = new THREE.Matrix4().makeRotationY(yaw);
       const xz = (i: number, off=0): P2 => [dx*(i*stride-length/2)-dz*off,dz*(i*stride-length/2)+dx*off];
@@ -103,14 +106,21 @@ function lift(section: Lift, start: P2, end: P2): Landmark {
         if(o.userData.station && !o.userData.station.parent)o.add(o.userData.station);
       };
       o.userData.ride=(time:number)=>{
+        // A missing tile can change which cabins are drawn. Follow the cable back
+        // one frame instead of assuming the same cabin occupied this slot.
+        const speed = gondola ? 5 : 3.4, step = (time - world.was.value) * speed / stride;
         let k=0;
         for(let j=0;j<count;j++){
-          const t=(j/n+time*(gondola?5:3.4)/length)%2, at=(t<1?t:2-t)*spans, i=Math.min(spans-1,Math.floor(at)), h=cable(i,at-i);
+          const t=(j/n+time*speed/length)%2, at=(t<1?t:2-t)*spans, i=Math.min(spans-1,Math.floor(at)), h=cable(i,at-i);
           if(!Number.isFinite(h))continue;
           const [x,z]=xz(at,t<1?half:-half);
+          const delta = t < 1 ? step : -step, was = at - delta, before = Math.floor(was);
+          const prev = was >= 0 && was < spans ? cable(before, was - before) : NaN;
+          if (Number.isFinite(prev)) drift.setXYZW(k, dx * stride * delta, h - prev, dz * stride * delta, 0);
+          else drift.setXYZW(k, 0, 0, 0, 0);
           cars.setMatrixAt(k++,m.makeRotationY(yaw+(t<1?0:Math.PI)).setPosition(x,h,z));
         }
-        cars.count=k;cars.instanceMatrix.needsUpdate=true;
+        cars.count=k;cars.instanceMatrix.needsUpdate=drift.needsUpdate=true;
         if(k)cars.computeBoundingSphere();
       };
       return o;
@@ -487,7 +497,7 @@ function spring(lat:number,lon:number,outline?:P2[]):Landmark {
   return {
     name: outline ? 'Old Town Hot Springs' : 'Yampa at Dr. Rich Weiss Park',lat,lon,
     build(){
-      const mist = vapour(5,world.time,'pool'), p=mist.geometry.attributes.position;
+      const mist = vapour(5,'pool'), p=mist.geometry.attributes.position;
       for(let i=0;i<60;i++)p.setXYZ(i,Math.sin(i*7)*2.25,.28,Math.cos(i*7)*2.25);
       const o=group(mist);
       if(outline) {

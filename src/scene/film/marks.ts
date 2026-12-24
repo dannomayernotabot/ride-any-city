@@ -76,9 +76,9 @@ chunk.opaque_fragment = /* glsl */ `
   diffuseColor.a = 1.;
 #endif
 ${chunk.opaque_fragment}`;
-// Shaders of our own have no fog parts, and a graphics card refuses to draw what leaves out one of the pictures.
+// Give custom shaders without fog parts a second output too. The card needs both pictures.
 THREE.ShaderMaterial.prototype.onBeforeCompile = function (s) {
-  if (!s.fragmentShader.includes('layout(location')) s.fragmentShader = `layout(location = 1) out highp vec4 gMark;\n${s.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, '$& gMark = vec4(0.);')}`;
+  if (!s.fragmentShader.includes('layout(location') && !s.fragmentShader.includes('#include <fog_pars_fragment>')) s.fragmentShader = `layout(location = 1) out highp vec4 gMark;\n${s.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)\s*\{/, '$& gMark = vec4(0.);')}`;
 };
 
 /** For anything that comes in many copies. drift: how far a copy has come since the last frame, and how far it has turned. */
@@ -87,6 +87,15 @@ export const DRIFTED = 'vec3 moved_; { vec3 r = mat3(instanceMatrix) * transform
 /** Lets a material mark its own way. It needs a moved_ in its vertex shader and the uniform uPast. */
 export function moving<M extends THREE.Material>(m: M): M { m.defines = { ...m.defines, MOVES: '1.' }; return m; }
 export const back = { uPast: world.back };
+
+/** A rigid part that moves with each instance, like a taxi sign or a gondola. */
+export function drifting(m: THREE.MeshStandardMaterial) {
+  moving(m).onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, back);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRIFT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${DRIFTED}`);
+  };
+  return m;
+}
 
 interface Part { was: THREE.Matrix4; shift: THREE.Matrix4; model: THREE.Matrix4; bind: THREE.Matrix4; bindWas: THREE.Matrix4; bones: { value: THREE.Texture | null } }
 /** Whatever hangs below one group: the rider with bike and limbs (what = 2), or a landmark with parts that turn (1). Knows where each part was one frame ago. */

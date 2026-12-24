@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { World } from '../world';
+import { back, moving } from './film/marks';
+import { world } from './materials';
 import { Many } from './many';
 import { box, dye, join } from './models';
 import { hash } from '../shared/geo';
@@ -71,30 +73,58 @@ export function capLandmark(group: THREE.Object3D) {
   });
 }
 
+// Flakes wrap around the eye. Steam rises in place, but breath also follows
+// the rider. The phase in w controls the size and opacity of each puff.
+function particles(path: string, size: string, fade: string, colour: string) {
+  const was = new THREE.Matrix4();
+  const m = moving(new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { ...back, uTime: world.time, uWas: world.was, uModelWas: { value: was }, speed: { value: 0 } },
+    vertexShader: `
+      #include <fog_pars_vertex>
+      uniform float uTime, uWas, speed; uniform mat4 uModelWas; varying float opacity_;
+      vec4 atTime(float seconds) { ${path} }
+      void main() {
+        vec4 p = atTime(uTime), q = atTime(uWas);
+        vec4 mvPosition = modelViewMatrix * vec4(p.xyz, 1.);
+        vec3 moved_ = (modelMatrix * vec4(p.xyz, 1.) - uModelWas * vec4(q.xyz, 1.)).xyz;
+        gl_Position = projectionMatrix * mvPosition;
+        float f = p.w;
+        gl_PointSize = ${size};
+        opacity_ = ${fade};
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      varying float opacity_;
+      void main() {
+        gl_FragColor = vec4(${colour}, opacity_ * (1. - smoothstep(.0,.5,length(gl_PointCoord - .5))));
+        #include <fog_fragment>
+        gMark.a = gl_FragColor.a;
+      }`,
+  }));
+  const puff = new THREE.Points(new THREE.BufferGeometry(), m);
+  puff.onAfterRender = () => { was.copy(puff.matrixWorld); };
+  puff.frustumCulled = false;
+  return puff;
+}
+
 /** A small volume of flakes around the camera, wrapped in world space as the rider moves. */
 export class Flurries {
-  private time = { value: 0 };
-  readonly smoke = vapour(32, this.time);
-  readonly breath = vapour(1, this.time, 'breath');
+  readonly smoke = vapour(32);
+  readonly breath = vapour(1, 'breath');
   private last = new THREE.Vector3(Infinity, 0, 0);
   private seen = -1;
-  readonly cloud = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { seconds: this.time },
-    vertexShader: `uniform float seconds;
-      void main() {
-        vec3 p = position + vec3(.45 * seconds + .38 * sin(seconds + position.z), -seconds * (.75 + position.x * .025), .27 * seconds);
-        vec3 d = mod(p - cameraPosition, 24.) - 12.;
-        gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + d, 1.);
-        gl_PointSize = clamp(11. / max(.4, gl_Position.w), 1., 6.);
-      }`,
-    fragmentShader: `void main() { gl_FragColor = vec4(.9,.94,1.,.7 * (1. - smoothstep(.12,.5,length(gl_PointCoord - .5)))); }`,
-  }));
+  readonly cloud = particles(`
+    vec3 p = position + vec3(.45 * seconds + .38 * sin(seconds + position.z), -seconds * (.75 + position.x * .025), .27 * seconds);
+    return vec4(cameraPosition + mod(p - cameraPosition, 24.) - 12., 0.);
+  `, 'clamp(11. / max(.4, gl_Position.w), 1., 6.)', '.7', '.9,.94,1.');
   constructor() {
     this.cloud.geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 4608 }, (_, i) => hash(i, 17) * 24), 3));
     this.cloud.frustumCulled = false;
   }
-  update(p: THREE.Vector3, t: number, on: boolean, w: World) {
-    this.time.value = t; this.cloud.visible = on;
+  update(p: THREE.Vector3, on: boolean, w: World) {
+    this.cloud.visible = on;
     if (this.seen === w.version && this.last.distanceTo(p) < 25) return;
     this.seen = w.version; this.last.copy(p);
     const sources: number[][] = [];
@@ -111,31 +141,16 @@ export class Flurries {
 }
 
 /** Twelve overlapping puffs per source. Also used over warm water. */
-export function vapour(count: number, time: THREE.IUniform<number>, source: 'chimney' | 'pool' | 'breath' = 'chimney') {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 36), 3));
-  const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { seconds: time, high: { value: source === 'pool' ? 2.8 : 7 }, speed: { value: 0 } },
-    vertexShader: source === 'breath' ? `uniform float seconds, speed; varying float fade;
-      void main(){
-        float i = float(gl_VertexID), f = min(1., fract(seconds * .4 - i * .014) * 2.9);
-        vec3 p = vec3(f * (.17 + .08 * sin(i)), -.14 + f * (.11 + .04 * cos(i)), -.19 - f * .67);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-        gl_PointSize = clamp((.05 + f * .39) * 530. / max(.1,gl_Position.w), 1., 138.);
-        fade = .048 * (1. - f) * smoothstep(0.,.14,f) / (1. + speed * .35);
-      }` : `uniform float seconds, high; varying float fade;
-      void main(){
-        float i = float(gl_VertexID), f = fract(i / 12. + seconds * .16 + position.x * .34);
-        vec3 p = position + vec3(f * f * 3. + sin(i + seconds) * f * .5, high * f, f * sin(i * 5.));
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-        gl_PointSize = clamp((.38 + f * 2.8) * 630. / max(.1,gl_Position.w), 1., 124.);
-        fade = .15 * (1. - f) * smoothstep(0.,.09,f);
-      }`,
-    fragmentShader: `varying float fade;
-      void main(){gl_FragColor = vec4(.86,.9,.96,fade * (1. - smoothstep(.0,.5,length(gl_PointCoord - .5))));}`,
-  });
-  const puff = new THREE.Points(g, m);
-  puff.frustumCulled = false;
+export function vapour(count: number, source: 'chimney' | 'pool' | 'breath' = 'chimney') {
+  const colour = '.86,.9,.96';
+  const puff = source === 'breath' ? particles(`
+    float i = float(gl_VertexID), f = min(1., fract(seconds * .4 - i * .014) * 2.9);
+    return vec4(f * (.17 + .08 * sin(i)), -.14 + f * (.11 + .04 * cos(i)), -.19 - f * .67, f);
+  `, 'clamp((.05 + f * .39) * 530. / max(.1,gl_Position.w), 1., 138.)', '.048 * (1. - f) * smoothstep(0.,.14,f) / (1. + speed * .35)', colour) : particles(`
+    float i = float(gl_VertexID), f = fract(i / 12. + seconds * .16 + position.x * .34);
+    return vec4(position + vec3(f * f * 3. + sin(i + seconds) * f * .5, ${source === 'pool' ? '2.8' : '7.'} * f, f * sin(i * 5.)), f);
+  `, 'clamp((.38 + f * 2.8) * 630. / max(.1,gl_Position.w), 1., 124.)', '.15 * (1. - f) * smoothstep(0.,.09,f)', colour);
+  puff.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 36), 3));
   return puff;
 }
 
