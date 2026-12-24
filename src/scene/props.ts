@@ -114,7 +114,8 @@ export class Props {
     if (have) return have;
     const lists = new Map<number, number[]>();
     for (let i = 0; i < a.length; i += width) {
-      const k = Math.floor((a[i] - t.x) / BIN) * 64 + Math.floor((a[i + 2] - t.z) / BIN), l = lists.get(k) ?? [];
+      // Leave a block before zero for things offset past the north or west edge.
+      const k = (Math.floor((a[i] - t.x) / BIN) + 1) * 64 + Math.floor((a[i + 2] - t.z) / BIN) + 1, l = lists.get(k) ?? [];
       for (let j = 0; j < width; j++) l.push(a[i + j]);
       lists.set(k, l);
     }
@@ -129,7 +130,7 @@ export class Props {
       const d = t.data;
       if (d.lod || x < d.x - reach || z < d.z - reach || x > d.x + d.size + reach || z > d.z + d.size + reach) continue;
       for (const [k, a] of this.bin(d, name, width)) {
-        const away = Math.hypot(d.x + Math.floor(k / 64) * BIN + BIN / 2 - x, d.z + (k % 64) * BIN + BIN / 2 - z);
+        const away = Math.hypot(d.x + (Math.floor(k / 64) - 0.5) * BIN - x, d.z + (k % 64 - 0.5) * BIN - z);
         if (away <= reach + BIN * 0.71) out.push([away, a]);
       }
     }
