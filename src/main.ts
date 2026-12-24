@@ -177,22 +177,26 @@ async function load(place: Place) {
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
-    const marks = await landmarksNear(place.lat, place.lon, 1200), origin = originAt(place.lat, place.lon);
+    const [marks] = await Promise.all([landmarksNear(place.lat, place.lon, 1200), post.finished(2000)]), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks');
+    sky.place(place.lat);
+    await new Promise((ok) => setTimeout(ok, 0));
+    if (turn !== turnOfCity) return;
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages);
+    near.add(world.group);
+    world.start(railsOf(marks));
+    const drawn = post.rehearse(near, camera, world.samples);
     const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound), horizon: null, extras: [] };
     world.marks = now.marks.top;
-    sky.place(place.lat);
     far.add(world.skyline);
-    near.add(world.group, props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
+    near.add(props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
     shared.fall.value = world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
-    world.start(railsOf(marks));
     post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');
     if (!rider.outside) setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera, rider.rig); }, 40);
@@ -231,7 +235,13 @@ async function load(place: Place) {
     if (turn !== turnOfCity) return;
     if (!s) { closeCity(); bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     // The first picture needs dozens of shaders. A card that has never seen them takes seconds, so they are all asked for before, and side by side.
-    post.prepare(far, farCamera, near, camera, rider.rig); await post.finished(4000);
+    await drawn;
+    if (turn !== turnOfCity) return;
+    now.horizon?.cut(world.solidSquare());
+    post.prepare(far, farCamera, near, camera, rider.rig);
+    await post.finished(4000);
+    if (turn !== turnOfCity) return;
+    await post.distance(far, farCamera);
     if (turn !== turnOfCity) return;
     passed('shaders');
     showPlaces(place);
@@ -425,6 +435,7 @@ let last = performance.now(), hud = 0, wasBump = 0, wasHonk = 0;
 const v3 = new THREE.Vector3(), ahead = new THREE.Vector3();
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (mode === 'flying' && post.busy()) return;
   const real = (now - last) / 1000, dt = Math.min(0.05, real);
   last = now;
   if (document.hidden || mode === 'loading') return;
@@ -492,7 +503,7 @@ function step(dt: number, real: number) {
   // Shadows are worked out where they fall: down on the ground when the flyer is far above it.
   sky.follow(v3.set(rider.x, rider.y - (rider.flight.on && rider.flight.over > 45 ? rider.flight.over : 0), rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
   if (city && mode !== 'loading') city.turf.update(dt, camera, mode === 'flying' ? fly < 0.8 : rider.flight.on && rider.flight.over > 25);
-  if (city) post.draw(shot(dt)); else { renderer.setRenderTarget(null); renderer.clear(); }
+  if (city) post.draw(shot(dt), mode === 'flying'); else { renderer.setRenderTarget(null); renderer.clear(); }
 
   // Sharper on fast machines, smoother on slow ones.
   if (mode === 'riding' && real < 0.2) { post.pace(real); Turf.much = Turf.most * post.ease; }
@@ -538,7 +549,7 @@ function showHud(c: City) {
 
 addEventListener('hashchange', () => { const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
 size();
-setLight(0);
+ui.lightName(LIGHTS[0].name);
 void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 

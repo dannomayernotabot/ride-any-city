@@ -7,7 +7,10 @@ import { Steady, tremble } from './film/steady';
 import { world } from './materials';
 import { small } from './pack';
 import type { Sky } from './sky';
-import { mirror, stir, water } from './water';
+import { mirror, prepareMirror, stir, water } from './water';
+
+interface Program { isReady(): boolean; getUniforms(): unknown }
+const only = (list: THREE.Object3D[]) => Object.assign(new THREE.Object3D(), { traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible: () => {} });
 
 /** What the camera is to film. low: the lowest ground around, where haze gathers. me: the rider. dt: seconds since the last picture. */
 export interface Shot { far: THREE.Scene; farCamera: THREE.PerspectiveCamera; near: THREE.Scene; camera: THREE.PerspectiveCamera; sky: Sky; me: THREE.Object3D; low: number; dt: number }
@@ -67,6 +70,7 @@ export class Post {
         gl_FragColor = vec4(clamp(1. - sum / 6. * 1.55 * (1. - smoothstep(400., 1000., far_)), 0., 1.), 0., 0., 1.);
       }`);
 
+    prepareMirror(this.common);
     this.air = new Air(this.common);
     this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.shade.texture } }, /* glsl */ `
       uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec2 uIn; ${WHERE} ${COVER}
@@ -127,27 +131,119 @@ export class Post {
 
   /** Lets the graphics card get ready for what is in the scenes while the map is still on its way. Otherwise it would do that when the first street should appear. */
   prepare(far: THREE.Scene, farCamera: THREE.Camera, near: THREE.Scene, camera: THREE.Camera, me: THREE.Object3D) {
-    const r = this.renderer, only = (list: THREE.Object3D[]) => Object.assign(new THREE.Object3D(), { traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible: () => {} });
+    const r = this.renderer;
     this.body.update(me);
     r.setRenderTarget(this.full);
     r.compile(far, farCamera); r.compile(near, camera);
     r.compile(only([...steps].map((q) => new THREE.Mesh(SHEET, q.material as THREE.Material))), camera, this.nothing);
-    // Whatever throws a shadow is drawn with a shader of its own for that, and without haze.
-    const casts: THREE.Mesh[] = [], looks: THREE.Mesh['material'][] = [], fog = near.fog;
-    near.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow && !Array.isArray(o.material)) casts.push(o); });
-    for (const o of casts) { const m = o.material as THREE.Material, side = m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side], own = o.customDepthMaterial; looks.push(m); if (own) own.side = side; o.material = own ?? this.dark[side]; }
-    near.fog = null; r.compile(only(casts), camera, near); near.fog = fog;
-    casts.forEach((o, i) => { o.material = looks[i]; });
+    this.shadows(near, camera, near);
     r.setRenderTarget(null);
     r.compile(only([new THREE.Mesh(SHEET, this.film.look)]), camera, this.nothing);
     r.getContext().flush(); // or all of it would lie in the browser until the first picture
   }
-  private nothing = new THREE.Scene(); private dark = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshDepthMaterial({ side }));
+
+  private shadows(near: THREE.Scene, camera: THREE.Camera, part: THREE.Object3D) {
+    const r = this.renderer;
+    // Whatever throws a shadow is drawn with a shader of its own for that, and without haze.
+    const casts: THREE.Mesh[] = [], looks: THREE.Mesh['material'][] = [], fog = near.fog;
+    part.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow && !Array.isArray(o.material)) casts.push(o); });
+    for (const o of casts) {
+      const m = o.material as THREE.MeshStandardMaterial, side = m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side], own = o.customDepthMaterial;
+      looks.push(m);
+      if (own) own.side = side;
+      const cut = m.alphaToCoverage || m.alphaTest > 0, depth = this.dark[side + (m.map ? 3 : 0) + (cut ? 6 : 0)];
+      depth.map = m.map ?? null; depth.alphaTest = m.alphaToCoverage ? .5 : m.alphaTest; o.material = own ?? depth;
+    }
+    near.fog = null;
+    try { r.compile(only(casts), camera, near); }
+    finally { near.fog = fog; casts.forEach((o, i) => { o.material = looks[i]; }); }
+  }
+  private nothing = new THREE.Scene(); private dark = Array.from({ length: 12 }, (_, i) => new THREE.MeshDepthMaterial({ side: (i % 3) as THREE.Side }));
 
   /** Waits until the graphics card has everything it was asked for, but not for ever. The page goes on meanwhile. */
   async finished(most: number) {
-    const all = this.renderer.info.programs as unknown as { isReady(): boolean }[], until = performance.now() + most;
-    while (performance.now() < until && all.some((p) => !p.isReady())) await new Promise((ok) => setTimeout(ok, 16));
+    const list = this.renderer.info.programs as unknown as Program[], all = list.slice(), until = performance.now() + most;
+    while (performance.now() < until && all.some((p) => list.includes(p) && !p.isReady())) await new Promise((ok) => setTimeout(ok, 16));
+    for (const p of all) if (list.includes(p) && p.isReady()) p.getUniforms();
+  }
+
+  /** The card still has to put each shader together with its input and output the first time it draws. Let it do that while the streets load. */
+  async rehearse(near: THREE.Scene, camera: THREE.Camera, samples: THREE.Group) {
+    const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, scene = new THREE.Scene();
+    r.setRenderTarget(this.full); r.compile(samples, camera, near); r.setRenderTarget(null); gl.flush();
+    await this.finished(4000);
+    if (samples.parent?.parent !== near) return;
+    scene.environment = near.environment; scene.fog = near.fog;
+    for (const o of near.children) if (o instanceof THREE.DirectionalLight) { o.shadow.needsUpdate = true; scene.children.push(o); }
+    scene.children.push(samples); samples.visible = true;
+    samples.traverse((o) => { const p = o instanceof THREE.Mesh && this.program(o.material); if (p) this.shown.add(p); });
+    const to = new THREE.WebGLRenderTarget(1, 1, { count: 2, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
+    r.setRenderTarget(to);
+    try { r.render(scene, camera); }
+    finally { r.setRenderTarget(null); samples.visible = false; to.dispose(); }
+    await this.idle(gl);
+  }
+
+  async distance(far: THREE.Scene, camera: THREE.Camera) {
+    // Finish the hills before sending the large buffers of the streets. Otherwise the upload waits for the first drawing.
+    const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext;
+    stir(r);
+    r.setRenderTarget(this.full);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    try { r.render(far, camera); }
+    finally { gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); r.setRenderTarget(null); }
+    await this.idle(gl);
+  }
+
+  private async idle(gl: WebGL2RenderingContext) {
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), until = performance.now() + 6000;
+    gl.flush();
+    if (fence) {
+      while (performance.now() < until && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((ok) => setTimeout(ok, 10));
+      gl.deleteSync(fence);
+    }
+  }
+
+  // During the flight another upload can wait behind the first draw of a new shader. Leave the page free until that draw has finished.
+  private pending: WebGLSync | null = null;
+  busy() {
+    if (!this.pending) return false;
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (gl.clientWaitSync(this.pending, 0, 0) === gl.TIMEOUT_EXPIRED) return true;
+    gl.deleteSync(this.pending); this.pending = null;
+    return false;
+  }
+  private shown = new WeakSet<Program>();
+  private program(m: THREE.Material) { return (this.renderer.properties.get(m) as { currentProgram?: Program }).currentProgram; }
+  /** A lot arrives while the camera comes down. Let the card build it all at once, but draw only one new shader in any one picture. */
+  private introduce(scene: THREE.Scene, camera: THREE.Camera) {
+    const fresh: THREE.Mesh[] = [], wait: THREE.Material[] = [], all = new Set<THREE.Material>();
+    scene.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.visible && !all.has(m)) {
+        all.add(m);
+        if (!this.program(m)) fresh.push(o);
+      }
+    });
+    if (fresh.length) {
+      const part = only(fresh);
+      this.renderer.compile(part, camera, scene);
+      this.shadows(scene, camera, part);
+    }
+    let added: Program | undefined;
+    for (const m of all) {
+      const p = this.program(m);
+      if (!p || this.shown.has(p)) continue;
+      if (!added && p.isReady()) { p.getUniforms(); added = p; }
+      if (p !== added) { wait.push(m); continue; }
+      // Cars and people share a shader, but each model has its own picture. Send them all before the first draw blocks the next upload.
+      const map = (m as THREE.MeshStandardMaterial).map;
+      if (map?.image instanceof ImageBitmap) this.renderer.initTexture(map);
+      const { uniforms } = this.renderer.properties.get(m) as { uniforms: Record<string, THREE.IUniform> };
+      for (const { value } of Object.values(uniforms ?? {})) if (value instanceof THREE.Texture && value.image instanceof ImageBitmap) this.renderer.initTexture(value);
+    }
+    if (added) this.shown.add(added);
+    return { wait, added };
   }
 
   /** The same for a part of the rider that joins later. Done when the graphics card is, without holding up a picture. */
@@ -162,7 +258,7 @@ export class Post {
   /** Films the same moment over and over, until the picture has settled. For photographs. */
   settle(s: Shot, n = 40) { this.fresh = true; for (let i = 0; i < n; i++) this.draw({ ...s, dt: 0.1 }); }
 
-  draw(s: Shot) {
+  draw(s: Shot, flying = false) {
     const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, info = r.info.render, { camera, farCamera, sky } = s, u = this.common, P = camera.projectionMatrix, F = farCamera.projectionMatrix;
     const part = <T>(name: string, work: () => T): T => { if (!this.timing) return work(); this.clock.stop(); this.clock.start(name); const v = work(); this.clock.stop(); return v; };
     this.clock.read(); if (!this.timing) this.clock.start('frame');
@@ -183,6 +279,8 @@ export class Post {
     const of = this.scale > 0.95 ? 16 : Math.round(8 / this.scale ** 2) * 2, [jx, jy] = tremble(this.n, of), p = P.elements, f = F.elements;
     u.uLens.value.set(1 / p[0], 1 / p[5], p[10], p[14]); u.uLensFar.value.set(1 / f[0], 1 / f[5], f[10], f[14]);
     u.uJit.value.set(jx, jy); u.uTurn.value.copy(camera.matrixWorld).setPosition(0, 0, 0); u.uFrame.value = this.n; u.uBase.value = r.toneMappingExposure;
+    if (flying) r.setRenderTarget(this.full);
+    const first = flying ? this.introduce(s.near, camera) : null;
     part('sky', () => this.air.ready(r, sky, s.low, at, s.dt));
 
     part('waves', () => stir(r));
@@ -198,7 +296,9 @@ export class Post {
       r.render(s.far, farCamera);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.depthRange(0, 1);
       this.calls = info.calls; this.tris = info.triangles;
-      r.render(s.near, camera);
+      if (first) for (const m of first.wait) m.visible = false;
+      try { r.render(s.near, camera); }
+      finally { if (first) for (const m of first.wait) m.visible = true; }
       this.calls += info.calls; this.tris += info.triangles;
     });
     P.copy(keep); F.copy(keepFar);
@@ -211,7 +311,7 @@ export class Post {
     part('shade', () => { if (this.step < 5) this.occlude.run(r, this.shade); else { r.setRenderTarget(this.shade); r.setClearColor(0xffffff); r.clear(); r.setClearColor(0); } });
     part('shafts', () => this.air.draw(r, sky, at, this.in, fresh, this.step > 3));
     part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
-    part('mirror', () => mirror(r, this.whole.texture, u, camera));
+    part('mirror', () => mirror(r, this.whole.texture, camera));
     part('steady', () => this.steady.run(r, this.still, fresh, this.scale));
     const pic = this.steady.pair.now.texture;
     part('eye and glow', () => this.eye.run(r, pic, sun, l.night, s.dt, fresh));
@@ -220,5 +320,6 @@ export class Post {
     const develop = (to: THREE.WebGLRenderTarget | null) => this.film.run(r, pic, this.eye.pair.now.texture, sun, tint, l.night, this.scale > 0.95 ? 0.55 : 0.8, to);
     if (this.timing) { const t = new THREE.WebGLRenderTarget(this.out.x, this.out.y, { depthBuffer: false }); part('film', () => develop(t)); t.dispose(); }
     develop(null);
+    if (first && (first.added || first.wait.length || fresh) && !this.pending) this.pending = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
 }

@@ -61,6 +61,7 @@ export class World {
   private center: [number, number] = [0, 0];
   private check = 0;
   private dead = false;
+  readonly samples = new THREE.Group();
   /** Towers that stand too far away for the streets around them to be loaded. */
   readonly skyline = new THREE.Group();
   private towers = new Map<string, THREE.Group | null>();
@@ -79,7 +80,8 @@ export class World {
     this.crew = takeCrew();
     this.crew.late = (l) => this.plant(l);
     // One corner of nothing for every material, so that the graphics card can get ready for them before there is a street.
-    for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.visible = false; this.group.add(o); }
+    for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.frustumCulled = false; this.samples.add(o); }
+    this.samples.visible = false; this.group.add(this.samples);
   }
   start(rails: number[][]) {
     const { lat, lon } = this.origin;
@@ -522,8 +524,8 @@ function mixPaints(): Record<string, THREE.Material> {
   for (const [k, s] of Object.entries(STEP)) out[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
   return { ...out, wall: front(), water: waterMaterial(), woods: treetops(), wood: surface(2.3), farWall: front(), farRoof: surface(0, THREE.DoubleSide) };
 }
-const CORNER = geometry({ pos: new Float32Array(9), nor: new Int8Array(12), uv: new Float32Array(6), col: new Uint8Array(12), info: new Float32Array(12), idx: new Uint32Array(3) } as unknown as Mesh);
-export function geometry(m: Mesh): THREE.BufferGeometry {
+const CORNER = geometry({ pos: new Float32Array(9), nor: new Int8Array(12), uv: new Float32Array(6), col: new Uint8Array(12), info: new Float32Array(12), idx: new Uint32Array([0, 1, 2]) } as unknown as Mesh, true);
+export function geometry(m: Mesh, keep = false): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true));
@@ -533,6 +535,6 @@ export function geometry(m: Mesh): THREE.BufferGeometry {
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   g.computeBoundingSphere();
   // Once the graphics card has its copy, this one would only fill the memory.
-  for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
+  if (!keep) for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
   return g;
 }
