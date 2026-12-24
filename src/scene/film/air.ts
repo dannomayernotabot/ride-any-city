@@ -21,7 +21,7 @@ export class Air {
   /** The sky all around as a small picture: from left to right the compass, upwards from the horizon to overhead. */ readonly sky: THREE.WebGLRenderTarget;
   /** What a shader needs that puts the air in, see COVER. */ readonly on: Record<string, THREE.IUniform>;
   private march: Pass; private unroll: Pass; private cube: THREE.WebGLCubeRenderTarget; private eye: THREE.CubeCamera; private stage = new THREE.Scene();
-  private age = 1e9; private lit: Light | null = null; private kinds = '';
+  private age = 1e9; private lit: Light | null = null; private kinds = `${MAPS}true`;
   private shade = Array.from({ length: MAPS }, () => ({ map: { value: null as THREE.Texture | null }, to: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4() } }));
 
   constructor(private common: Record<string, THREE.IUniform>) {
@@ -45,7 +45,7 @@ export class Air {
         }
         gl_FragColor = vec4(sum / all, 1.);
       }`);
-    this.march = this.ray(0, true);
+    this.march = this.ray(MAPS, true);
   }
 
   private ray(maps: number, compare: boolean) {

@@ -115,8 +115,8 @@ export class Heaven {
     this.quad = pass(this.u, SKY);
     this.copy = pass({ tPic: { value: this.rough.texture } }, 'varying vec2 vUv; uniform sampler2D tPic; void main(){ gl_FragColor = texture2D(tPic, vUv); }');
     this.plain = pass({ uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() } }, 'varying vec2 vUv; uniform vec3 uTop, uLow; void main(){ gl_FragColor = vec4(mix(uLow, uTop, 1. - pow(1. - sin(vUv.y * vUv.y * 1.5707963), 3.2)), 1.); }');
-    void warm(renderer, [[this.quad, this.rough]]).then(() => { this.ready = true; });
     this.both = pass({ tNow: this.now, tNext: this.next, uMix: this.mix }, 'varying vec2 vUv; uniform sampler2D tNow, tNext; uniform float uMix; void main(){ gl_FragColor = mix(texture2D(tNow, vUv), texture2D(tNext, vUv), uMix); }');
+    void warm(renderer, [[this.quad, this.rough], [this.copy, this.skies[0]], [this.both, this.mirror]]).then(() => { this.ready = true; });
   }
   /** Takes a photograph of the sky all around (as wide as 360 degrees, twice as wide as high, in linear light) in place of the drawn one. bearing: where its sun stands, in degrees. null: draws again. */
   photo(picture: THREE.Texture | null, bearing = 0, bright = 1) { this.u.uPhoto.value = picture; this.bearing = bearing; this.u.uTurn.value.y = picture ? bright : 0; }

@@ -60,11 +60,17 @@ export class Sky {
     this.dome.renderOrder = -10;
     this.shade = new Shade(renderer, near); this.sun = this.shade.lights[0]; this.around = new Surroundings(renderer);
     far.add(this.dome, this.farSun, this.farSun.target);
+    this.pm = new THREE.PMREMGenerator(renderer);
+    this.reflection.add(this.dome.clone(), this.ground);
+    // The reflections need three more shaders. Ask for them together with the sky, before drawing even one face of the cube.
+    const draw = renderer.render;
+    renderer.render = (scene, camera) => { renderer.compile(scene, camera); };
+    try { this.pm.fromScene(this.reflection, .015, .1, 2000).dispose(); } finally { renderer.render = draw; }
   }
 
   /** In the south the sun stands in the north, and near the equator it goes down in the west all year. */
   place(lat: number) {
-    if (this.lat === lat) return;
+    if (this.lat === lat && this.near.environment) return;
     this.lat = lat; this.set(this.light);
   }
   set(l: Light) {
@@ -93,20 +99,21 @@ export class Sky {
 
     u.uDisc.value = disc; this.floor.setRGB(back('r'), back('g'), back('b')); this.mirror(seen);
   }
-  private floor = new THREE.Color();
+  private reflection = new THREE.Scene();
+  private ground = new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2).translate(0, -40, 0), new THREE.MeshBasicMaterial());
+  private floor = this.ground.material.color;
+  private pm: THREE.PMREMGenerator;
   /** Haze takes on the colour of the sky, and shiny things mirror the sky as it is now, over plain ground. */
   private mirror(seen: { top: THREE.Color; low: THREE.Color }) {
     if (!(seen.low.g > 0)) { seen.top.set(this.light.top); seen.low.set(this.light.low); } // this browser does not let us read the picture
     world.top.value.copy(seen.top); world.low.value.copy(seen.low); this.near.fog!.color.copy(seen.low); this.far.fog!.color.copy(seen.low);
-    const u = this.uniforms, disc = u.uDisc.value, pm = new THREE.PMREMGenerator(this.renderer), s = new THREE.Scene(), dome = this.dome.clone();
-    s.add(dome, new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2).translate(0, -40, 0), new THREE.MeshBasicMaterial({ color: this.floor })));
+    const u = this.uniforms, disc = u.uDisc.value;
     const old = this.near.environment, keep = this.renderer.toneMapping;
     this.renderer.toneMapping = THREE.NoToneMapping; u.uDisc.value = 0; // its mirror image comes from the light itself
-    this.near.environment = pm.fromScene(s, 0.015, 0.1, 2000).texture;
+    this.near.environment = this.pm.fromScene(this.reflection, 0.015, 0.1, 2000).texture;
     this.far.environment = this.near.environment;
     this.renderer.toneMapping = keep; u.uDisc.value = disc;
-    old?.dispose();
-    pm.dispose();
+    old?.renderTarget?.dispose();
   }
 
   /** Once for each picture, before it is drawn: moves the shadows along with the rider and goes on working out the light around. */
