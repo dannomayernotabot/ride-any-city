@@ -1,0 +1,35 @@
+import * as THREE from 'three';
+import type { TileData } from '../shared/types';
+import { small } from './pack';
+
+/** So many squares of the map can show their ground as the aerial photo has it. The nearest nine always do. */
+export const PLOTS = 12;
+/** The mesh of the ground keeps the number of its layer. Should another square take the layer over, the shader sees that its points lie outside of it. */
+interface Plot { land: THREE.BufferGeometry; x: number; z: number }
+const plots: (Plot | null)[] = Array(PLOTS).fill(null);
+/** x and z of the corner of each square and one over its size. */
+export const cover: { uPlots: THREE.IUniform<THREE.DataArrayTexture | null>; uPlot: THREE.IUniform<THREE.Vector4[]> } = { uPlots: { value: null }, uPlot: { value: Array.from({ length: PLOTS }, () => new THREE.Vector4()) } };
+
+function make(): THREE.DataArrayTexture {
+  if (cover.uPlots.value) return cover.uPlots.value;
+  const n = small() ? 512 : 1024, t = new THREE.DataArrayTexture(new Uint8Array(n * n * 2 * PLOTS), n, n, PLOTS);
+  Object.assign(t, { format: THREE.RGFormat, type: THREE.UnsignedByteType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
+  return (cover.uPlots.value = t);
+}
+/** Puts the ground of a square on the graphics card. If there is no room, the farthest one goes back to being plain. */
+export function lay(d: TileData, land: THREE.BufferGeometry) {
+  const from = d.cover;
+  if (!from) return;
+  const t = make(), n = t.image.width, m = Math.round(Math.sqrt(from.length / 2)), step = m / n, to = t.image.data as Uint8Array;
+  let i = plots.indexOf(null);
+  if (i < 0) i = plots.reduce((best, p, k) => (Math.hypot(p!.x - d.x, p!.z - d.z) > Math.hypot(plots[best]!.x - d.x, plots[best]!.z - d.z) ? k : best), 0);
+  plots[i] = { land, x: d.x, z: d.z };
+  if (step === 1) to.set(from, i * n * n * 2);
+  else for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const c of [0, 1]) to[(i * n * n + y * n + x) * 2 + c] = from[(Math.floor(y * step) * m + Math.floor(x * step)) * 2 + c];
+  t.addLayerUpdate(i); t.needsUpdate = true;
+  cover.uPlot.value[i].set(d.x, d.z, 1 / d.size, 0);
+  const grid = land.getAttribute('grid') as THREE.BufferAttribute;
+  for (let k = 0; k < grid.count; k++) grid.setY(k, i + 1);
+  d.cover = undefined;
+}
+export function lift(land: THREE.BufferGeometry) { const i = plots.findIndex((p) => p?.land === land); if (i >= 0) plots[i] = null; }

@@ -50,7 +50,7 @@ https://dannomayernotabot.github.io/ride-any-city/#48.8722,2.3003,296,fr,Paris
 
 ## What is real and what is made up
 
-From an aerial photo, in the United States: where trees stand, and the color of each roof.
+From an aerial photo, in the United States: where trees stand, the color of each roof, and whether open ground is asphalt, concrete, lawn or dry grass.
 
 From the map: where streets run and what they are called, the outlines of buildings, the names of shops, parks, water, hills and mountains. How high a building is, what it is used for and what it is made of are real where somebody has recorded it. In downtown Detroit that is nine heights out of ten, in central Paris seven out of ten, in Copacabana one in four.
 
@@ -61,7 +61,7 @@ Made up, because open maps do not have it:
 - **The ground in some countries.** Where the land was measured by laser, as in the United States, France, the Netherlands or Japan, hills are true to a metre or so. Elsewhere the only open data was measured from space and shows the tops of the houses. The ground below is worked out from the open spots between them, and can be a few metres off.
 - **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's floating bridges and a few high ones, such as the Brooklyn Bridge, are set by hand.
 - **Trees outside the United States.** They stand where they plausibly would. In the United States they stand where the aerial photo shows them, but what kind of tree it is and how tall is a guess from its color and from how close the trees stand.
-- **Lamps, signals and parked cars.** They stand where they plausibly would. Which cars you meet depends on the country: pickups in the United States, small cars in Europe and Japan.
+- **Lamps, signals and parked cars.** They stand where they plausibly would. In car parks the lanes are on the map and the asphalt in the photo, but the bays and the cars in them are made up. Which cars you meet depends on the country: pickups in the United States, small cars in Europe and Japan.
 - **Traffic and people.** Nobody you meet lives there. The crowd is made of fourteen people in clothes of different colors.
 
 Some landmarks are modelled by hand, among them the Space Needle, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
@@ -92,7 +92,8 @@ npm run dev
 | --- | --- |
 | `src/worker/build.ts` | Builds one tile |
 | `src/worker/sources.ts` | Loads the map and the heights, and takes roofs out of the heights |
-| `src/worker/aerial.ts` | Finds trees and roof colors in aerial photos |
+| `src/worker/aerial.ts` | Finds trees, roof colors and paved ground in aerial photos |
+| `src/worker/lots.ts` | Parking bays |
 | `src/worker/terrain.ts` | The ground: level streets, shores, quays and piers |
 | `src/worker/streets.ts` | Roads, markings, crossings, and what stands beside them |
 | `src/worker/kerbs.ts` | Sidewalks and curbs |

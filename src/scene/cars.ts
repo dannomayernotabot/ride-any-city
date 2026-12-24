@@ -23,6 +23,14 @@ export const KINDS: { body: string; size: [number, number]; long: number; wide: 
 ];
 
 const PAINT = /* glsl */ `
+/** A figure made of seven strokes. g: where in it, from 0 to 1. w: how soft its edges are. */
+float figure_(vec2 g, int n, float w) {
+  int on[10] = int[10](119, 36, 93, 109, 46, 107, 123, 37, 127, 111); int s = on[n]; float d = 9.; vec2 q = g - .5; q.x = abs(q.x);
+  if ((s & 1) > 0) d = min(d, max(q.x - .36, abs(g.y - .92))); if ((s & 8) > 0) d = min(d, max(q.x - .36, abs(g.y - .5))); if ((s & 64) > 0) d = min(d, max(q.x - .36, abs(g.y - .08)));
+  if ((s & 2) > 0) d = min(d, max(abs(g.x - .12), abs(g.y - .72) - .22)); if ((s & 4) > 0) d = min(d, max(abs(g.x - .88), abs(g.y - .72) - .22));
+  if ((s & 16) > 0) d = min(d, max(abs(g.x - .12), abs(g.y - .28) - .22)); if ((s & 32) > 0) d = min(d, max(abs(g.x - .88), abs(g.y - .28) - .22));
+  return 1. - smoothstep(.09 - w, .09 + w, d);
+}
 bool hits_(vec3 o, vec3 d, vec3 r) { vec3 a = (-r - o) / d, b = (r - o) / d, lo = min(a, b), hi = max(a, b); return max(max(lo.x, lo.y), lo.z) < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.; }
 bool ball_(vec3 o, vec3 d, vec3 r) { vec3 p = o / r, q = d / r; float b = dot(p, q); return b < 0. && b * b > dot(q, q) * (dot(p, p) - 1.); }
 /** What you see through a window: seats, someone at the wheel of a car that drives, and daylight in the windows on the other side. o: a point on the glass, d: which way you look. */
@@ -43,11 +51,11 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
   const own = { uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 } };
   return patch(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 }), 'car', [
-    'attribute float part; attribute vec2 hub; attribute vec3 go; varying float vPart; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
-    vPart = part; vAt = position; vPic = uv; vGo = go;
+    'attribute float part; attribute vec2 hub; attribute vec3 go; varying float vPart, vWhich; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
+    vPart = part; vAt = position; vPic = uv; vGo = go; vWhich = fract(float(gl_InstanceID) * .381);
     if (part > 1.5 && part < 3.5) { float a = -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c); }
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz;`,
-  ], [`varying float vPart; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
+  ], [`varying float vPart, vWhich; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
     if (part < 1.5) {
       lack = smoothstep(.53, .72, t.a); pane = part > .5 ? 1. : 1. - smoothstep(.12, .4, t.a);
@@ -65,9 +73,10 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       sRough = mix(sRough, .05, pane); sMetal *= 1. - pane; lack = max(lack, .25) * shine * (1. - pane);
     } else if (part < 2.5) { c = vec3(.017) * (.8 + .4 * vnoise(vec2(atan(vAt.y, vAt.z) * 9., vAt.x * 60.))); sRough = .88; }
     else if (part < 3.5) { sRough = .32; sMetal = .75; c = c * 1.15; }
-    else { // a number plate, too far away to be read
-      vec2 q = vPic; float edge = step(.03, q.x) * step(q.x, .97) * step(.09, q.y) * step(q.y, .91), i = floor(q.x * 8.6 - .3), sign_ = step(0., i) * step(i, 7.) * step(.5, abs(i - 3.)); vec2 g = vec2(fract(q.x * 8.6 - .3), (q.y - .24) / .5);
-      float ink = step(.14, g.x) * step(g.x, .8) * step(0., g.y) * step(g.y, 1.) * step(.42, h21(floor(vec2(g.x * 3., g.y * 5.)) + i * 7. + floor(vColor.rg * 90.))) * sign_; c = mix(vec3(.05), mix(vec3(.66, .67, .66), vec3(.05, .07, .16), ink), edge); sRough = .45; }
+    else if (part > 4.5) { c = vec3(.012); sRough = .95; }
+    else { // a number plate
+      vec2 q = vPic; float edge = step(.03, q.x) * step(q.x, .97) * step(.09, q.y) * step(q.y, .91), i = floor(q.x * 8.6 - .3), sign_ = step(0., i) * step(i, 7.) * step(.5, abs(i - 3.)); vec2 g = vec2((fract(q.x * 8.6 - .3) - .14) / .66, (q.y - .24) / .5);
+      float soft_ = clamp(fwidth(vPic.y) * 2., .02, .5), ink = figure_(g, int(h21(vec2(i * 7., floor(vColor.r * 90.) + floor(vWhich * 977.))) * 9.99), soft_) * sign_ * step(-.1, g.x) * step(g.x, 1.1); c = mix(vec3(.05), mix(vec3(.66, .67, .66), vec3(.05, .07, .16), ink), edge); sRough = .45; }
     diffuseColor.rgb = c;`,
   // Varnish and glass mirror the street, more so at a low angle.
   /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = mirrored(rw, 3.); float to = 1. - max(dot(vw, normal), 0.);

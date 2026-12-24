@@ -55,7 +55,7 @@ export class Props {
     this.middle = new Many(crown(0, true), leaves(0, 0), 900, true, true);
     this.group.add(this.middle.mesh);
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
-    this.cars = new Fleet(this.group, 260, 30, () => { this.seen = -1; });
+    this.cars = new Fleet(this.group, 420, 36, () => { this.seen = -1; });
     this.lamps = new Many(lamp(), iron, 500, true);
     this.signals = new Many(signal(), iron, 160, true);
     const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });

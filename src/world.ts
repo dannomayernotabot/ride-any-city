@@ -4,6 +4,7 @@ import { originAt, tileAt, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
 import { RISE, WET, type Answer, type Ask, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData } from './shared/types';
+import { lay, lift } from './scene/cover';
 import { front, surface, water } from './scene/materials';
 import { gridHeight } from './worker/geom';
 import { Names } from './worker/streets';
@@ -153,6 +154,7 @@ export class World {
     for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
       if (!m) continue;
       const mesh = new THREE.Mesh(geometry(m), this.mats[name]);
+      if (name === 'land') lay(d, mesh.geometry);
       mesh.castShadow = d.lod === 0 && (name === 'wall' || name === 'roof' || name === 'deck');
       mesh.receiveShadow = true;
       mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
@@ -177,7 +179,7 @@ export class World {
   }
   private drop(t: Loaded) {
     this.group.remove(t.group);
-    t.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    t.group.traverse((o) => { if (o instanceof THREE.Mesh) { lift(o.geometry); o.geometry.dispose(); } });
     t.data.map?.close();
   }
   close() {

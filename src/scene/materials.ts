@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cover, PLOTS } from './cover';
 import { mats } from './textures';
 
 // Every surface is a scanned material (scene/textures.ts) that a shader tints, wears down and varies from place to place.
@@ -35,7 +36,7 @@ float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<4;i++){ s += a*vnoise(p);
 `;
 
 const SKIN = /* glsl */ `
-uniform sampler2DArray uMatC, uMatN; uniform vec3 uMean[15]; uniform vec3 uSun, uSunColour, uTop, uLow; uniform float uOld, uFall;
+uniform sampler2DArray uMatC, uMatN; uniform vec3 uMean[15]; uniform vec3 uSun, uSunColour, uTop, uLow; uniform float uOld, uFall; uniform sampler2DArray uPlots; uniform vec4 uPlot[${PLOTS}];
 /** One material at a point: its colour as it is, its colour compared with its mean, its slope and its roughness. */
 struct Skin { vec3 raw; vec3 rel; vec2 n; float r; };
 Skin skinOf(int l, vec2 m, float size) {
@@ -65,7 +66,7 @@ vec3 mirrored(vec3 r, float where) {
 }
 `;
 
-const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, uFall: world.fall, ...mats });
+const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uOld: world.old, uFall: world.fall, ...mats, ...cover });
 
 export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, string], fragment: [string, string, string], last = (s: string) => s, own: Record<string, THREE.IUniform> = {}) {
   m.onBeforeCompile = (s) => {
@@ -96,12 +97,19 @@ vec4 fallen(vec2 at, float more) {
   }
   return o;
 }`;
+const PLOT = /* glsl */ `
+/** How surely the ground is paved here and how light it is, from the aerial photo. x is -1 where there is none. */
+vec2 photo_(vec2 at, float layer, vec2 dx, vec2 dy) {
+  if (layer < .5) return vec2(-1.);
+  int i = int(layer - .5); vec2 u = (at - uPlot[i].xy) * uPlot[i].z; if (any(lessThan(u, vec2(-1e-3))) || any(greaterThan(u, vec2(1.001)))) return vec2(-1.);
+  return textureGrad(uPlots, vec3(u, float(i)), dx * uPlot[i].z, dy * uPlot[i].z).rg;
+}`;
 const SURFACE = /* glsl */ `
   float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.);
   float kind = floor(vTint.a * 255. / 16. + .5), dist = length(vViewPosition);
   vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(normalize(vNormal * mat3(viewMatrix)).y), .5);
-  vec2 pp = fwidth(vGrid); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
+  vec2 pp = fwidth(vGrid), atX = dFdx(at), atY = dFdy(at); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
   if (kind > 11.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
     vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
     if (uOld > .5) { float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1); vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46); c *= .8 + .34 * h21(vec2(one, row)); c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y))); }
@@ -135,6 +143,19 @@ const SURFACE = /* glsl */ `
       float gum = smoothstep(.86, .9, vnoise(at * 9.) * .8 + .2 * vnoise(at * 31.)); c *= 1. - .16 * gum * fine;
     }
     slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); sRough = mix(sRough, .42, uWet); c *= mix(1., .62, uWet);
+  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).x > -.5) { // open ground as the aerial photo has it: asphalt, concrete, lawn or dry grass
+    vec2 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine), tar = 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06); vec3 grass = c;
+    if (pv < .99) {
+      if (close_) s = skinFree(9, at, 2.3); float a = fbm(at * .55), dry = smoothstep(.45, .95, cv.y);
+      grass = mix(vec3(.15, .235, .06), vec3(.33, .27, .13), dry) * mix(vec3(1.), vec3(grey(s.rel)) * mix(vec3(1.), s.rel / max(grey(s.rel), .05), .45), .95) * (.62 + .55 * a + .22 * big); slope = s.n * 1.1; sRough = 1.;
+    }
+    if (pv > .01) {
+      Skin q = s; if (close_) { if (tar > .5) q = skinFree(0, at, 2.6); else q = skinFree(3, at, 3.); } vec2 g = (.5 - abs(fract(at / 4.5) - .5)) * 4.5; float joint = (1. - smoothstep(.01, .03, min(g.x, g.y))) * fine * (1. - tar);
+      float oil = smoothstep(.735, .8, vnoise(at * .55 + 5.)) * smoothstep(.45, .7, vnoise(at * 2.3)) * tar, seam = smoothstep(.49, .505, vnoise(at * .35 + 60.)) * (1. - smoothstep(.505, .52, vnoise(at * .35 + 60.))) * fine * tar;
+      vec3 hard = mix(vec3(.3, .29, .27) * clamp(cv.y * 1.25, .8, 1.3), vec3(.1, .099, .096) * clamp(cv.y * 2., .7, 1.35), tar) * mix(vec3(1.), pow(q.rel, vec3(1.25)), .85) * (.78 + .36 * fbm(at * .4)) * (1. - .4 * joint) * (1. - .45 * oil) * (1. - .3 * seam);
+      c = mix(grass, hard * mix(1., .62, uWet), pv); slope = mix(slope, q.n * .85, pv); sRough = mix(sRough, mix(.92, .45, uWet) - .3 * oil, pv);
+    } else c = grass;
+    c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5)));
   } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .5 > .5) { // open ground between city blocks: worn concrete
     if (close_) s = skinFree(3, at, 3.); vec2 g = (.5 - abs(fract(at / 3.2) - .5)) * 3.2; float joint = (1. - smoothstep(.01, .03, min(g.x, g.y))) * fine;
     c = vec3(.29, .28, .26) * mix(vec3(1.), s.rel, .7) * (.72 + .5 * fbm(at * .5)) * (1. - .4 * joint); slope = s.n * .7; sRough = mix(.92, .42, uWet); c *= mix(1., .65, uWet);
@@ -178,7 +199,7 @@ export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
   return patch(m, iron ? 'surface+iron' : 'surface', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;',
     'vTint = tint; vGrid = grid; vSpot = (modelMatrix * vec4(position, 1.)).xyz;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;\n' + LEAVES, SURFACE + (iron ? RAILING : ''), TILT]);
+  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;\n' + LEAVES + PLOT, SURFACE + (iron ? RAILING : ''), TILT]);
 }
 
 /** Colours of awnings, shop fronts and doors; what stands in a room; what a pane of glass shows. */

@@ -53,7 +53,7 @@ export class Post {
     this.bright = pass({ tPic: { value: this.full.texture }, uPx: px }, /* glsl */ `
       varying vec2 vUv; uniform sampler2D tPic; uniform vec2 uPx;
       void main(){ vec3 s = vec3(0.); float all = 0.;
-        for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) { vec3 c = min(texture2D(tPic, vUv + vec2(i, j) * uPx).rgb, 24.); float l = max(c.r, max(c.g, c.b)), w = 1. / (1. + l); s += c * smoothstep(.9, 2.2, l) * w; all += w; }
+        for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) { vec3 c = min(texture2D(tPic, vUv + vec2(i, j) * uPx).rgb, 24.); if (!(c.r + c.g + c.b >= 0.)) c = vec3(0.); float l = max(c.r, max(c.g, c.b)), w = 1. / (1. + l); s += c * smoothstep(.9, 2.2, l) * w; all += w; }
         gl_FragColor = vec4(s / all, 1.); }`);
     const spread = (up: boolean) => pass({ tPic: { value: null }, uStep: { value: new THREE.Vector2() } }, /* glsl */ `
       varying vec2 vUv; uniform sampler2D tPic; uniform vec2 uStep;
@@ -64,7 +64,7 @@ export class Post {
     this.last = pass({ tPic: { value: this.full.texture }, tShade: { value: this.shade.texture }, tGlow: { value: this.glow[0].texture }, tDepth: depth, uLens: lens, uPx: px, uGlow: { value: 0.1 } }, /* glsl */ `
       varying vec2 vUv; uniform sampler2D tPic, tShade, tGlow; uniform vec2 uPx; uniform float uGlow; ${WHERE}
       void main(){
-        vec3 c = texture2D(tPic, vUv).rgb; float d = texture2D(tDepth, vUv).x;
+        vec3 c = texture2D(tPic, vUv).rgb; float d = texture2D(tDepth, vUv).x; if (!(c.r + c.g + c.b >= 0.)) c = vec3(.1); // one broken point must not spoil the picture
         if (d < .99999) { // smooth the shading, but not across edges
           float z = away(d), sum = 0., all = 0., metres = 2. * z * z / abs(uLens.w); ivec2 p = ivec2(gl_FragCoord.xy), end = textureSize(tShade, 0) - 1;
           float r = texelFetch(tDepth, p + ivec2(1, 0), 0).x - d, l = d - texelFetch(tDepth, p - ivec2(1, 0), 0).x, t = texelFetch(tDepth, p + ivec2(0, 1), 0).x - d, b = d - texelFetch(tDepth, p - ivec2(0, 1), 0).x;

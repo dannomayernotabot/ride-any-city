@@ -28,6 +28,42 @@ export function crownsIn(a: Uint8ClampedArray, n: number): Uint8Array {
   return out;
 }
 
+/** What roads look like in a photo: how green, how warm, how red against green, and how light. Every photo has a cast of its own, but where the roads are is on the map. */
+export interface Asphalt { green: number; warm: number; red: number; light: number }
+/** Sums over squares of 2r + 1 points a side. */
+function around(from: Float32Array, n: number, r: number): Float32Array {
+  const mid = new Float32Array(n * n), out = new Float32Array(n * n), run = new Float64Array(n);
+  for (let y = 0; y < n; y++) {
+    let s = 0;
+    for (let x = -r; x < n; x++) { if (x + r < n) s += from[y * n + x + r]; if (x - r - 1 >= 0) s -= from[y * n + x - r - 1]; if (x >= 0) mid[y * n + x] = s; }
+  }
+  for (let y = -r; y < n; y++) {
+    if (y + r < n) for (let x = 0; x < n; x++) run[x] += mid[(y + r) * n + x];
+    if (y - r - 1 >= 0) for (let x = 0; x < n; x++) run[x] -= mid[(y - r - 1) * n + x];
+    if (y >= 0) out.set(run, y * n);
+  }
+  return out;
+}
+/** What covers the open ground. Two numbers for each point: how surely it is paved (0 to 255), and how light the paving is (128 is like the roads) or how dry the grass.
+ * hidden says which points don't show the ground. Those, and what lies under trees, take after their neighbours. */
+export function coverIn(a: Uint8ClampedArray, n: number, crowns: Uint8Array, road: Asphalt, hidden?: (k: number) => boolean): Uint8Array<ArrayBuffer> {
+  const pave = new Float32Array(n * n), tone = new Float32Array(n * n), sure = new Float32Array(n * n), clamp = (v: number) => Math.min(1, Math.max(0, v));
+  for (let k = 0; k < n * n; k++) {
+    if (crowns[k] || hidden?.(k)) continue;
+    const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2], light = (0.3 * r + 0.59 * g + 0.11 * b) / road.light, green = 2 * g - r - b - road.green * light, warm = r - b - road.warm * light;
+    // What has the colour of the roads is paved, green and brown is not. In deep shadow everything is grey, so that counts for little.
+    const grey = clamp((21 - green) / 14) * clamp((30 - warm) / 14), w = light < 0.45 ? 0.03 : light < 0.62 ? 0.25 : 1;
+    sure[k] = w; pave[k] = grey * w; tone[k] = clamp(grey > 0.5 ? light / 2 : (r - g - road.red * light + 14) / 34) * w;
+  }
+  const out = new Uint8Array(n * n * 2), near = [pave, tone, sure].map((f) => around(f, n, 1)), wide = [pave, tone, sure].map((f) => around(f, n, 7));
+  for (let k = 0; k < n * n; k++) {
+    // As much as can be seen from close by, the rest from farther around. Where nothing can be seen it is just short of paved.
+    const c = near[2][k], w = wide[2][k], own = Math.min(1, c / 4), far = w > 6;
+    for (const i of [0, 1]) out[k * 2 + i] = 255 * clamp(own * (c > 0.01 ? near[i][k] / c : 0) + (1 - own) * (far ? wide[i][k] / w : i ? 0.45 : 0.43));
+  }
+  return out;
+}
+
 export class Photo {
   private k: number;
   /** a: red, green, blue and one more for each of n by n points. size: metres along one side. */
@@ -48,6 +84,26 @@ export class Photo {
     let s = 0;
     for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const o = ((j + v) * this.n + i + u) * 4; s += 0.3 * this.a[o] + 0.59 * this.a[o + 1] + 0.11 * this.a[o + 2]; }
     return s / 9;
+  }
+  /** What covers the ground: see coverIn. streets: points along the middle of the streets, with how far their edge is seen in the photo. hidden: where a roof is in the way.
+   * town: from 0 among single houses to 1 between shops and offices. Among houses most of the ground is lawn, so there the photo must be surer that it is not. Between shops it is the other way round. */
+  cover(streets: { x: number; z: number; r: number }[], hidden: (x: number, z: number) => boolean, town: (x: number, z: number) => number): Uint8Array<ArrayBuffer> {
+    const { a, n, k } = this, seen: number[][] = [[], [], [], []], near = new Uint8Array(n * n);
+    for (const [q, { x, z, r }] of streets.entries()) {
+      const i = Math.floor(x * k), j = Math.floor(z * k), o = j * n + i, w = Math.ceil(r * k);
+      for (let v = Math.max(0, j - w); v <= Math.min(n - 1, j + w); v++) for (let u = Math.max(0, i - w); u <= Math.min(n - 1, i + w); u++) if ((u - i) ** 2 + (v - j) ** 2 <= (r * k) ** 2) near[v * n + u] = 1;
+      if (q % 5 || i < 0 || j < 0 || i >= n || j >= n || this.crowns[o]) continue;
+      const [red, green, blue] = [a[o * 4], a[o * 4 + 1], a[o * 4 + 2]];
+      for (const [m, v] of [2 * green - red - blue, red - blue, red - green, 0.3 * red + 0.59 * green + 0.11 * blue].entries()) seen[m].push(v);
+    }
+    const mid = (v: number[], or: number) => (v.length < 40 ? or : v.sort((p, q) => p - q)[v.length >> 1]);
+    const out = coverIn(a, n, this.crowns, { green: mid(seen[0], 4), warm: mid(seen[1], 6), red: mid(seen[2], 0), light: Math.max(40, mid(seen[3], 130)) }, (o) => near[o] > 0 || hidden(((o % n) + 0.5) / k, (Math.floor(o / n) + 0.5) / k));
+    const B = 16;
+    for (let y = 0; y < n; y += B) for (let x = 0; x < n; x += B) {
+      const t = town((x + B / 2) / k, (y + B / 2) / k), more = 50 * t - 75 * (1 - t);
+      for (let v = y; v < Math.min(n, y + B); v++) for (let u = x; u < Math.min(n, x + B); u++) out[(v * n + u) * 2] = Math.min(255, Math.max(0, out[(v * n + u) * 2] + more));
+    }
+    return out;
   }
   /** The usual colour of what lies inside a ring and not under a tree, or null when too little of it can be seen. */
   colour(ring: number[], inside: (x: number, z: number) => boolean): number | null {

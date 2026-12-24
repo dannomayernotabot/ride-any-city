@@ -66,7 +66,7 @@ function rounded(tris, n) {
   });
 }
 
-const BODY = 0, GLASS = 1, RUBBER = 2, RIM = 3, PLATE = 4;
+const BODY = 0, GLASS = 1, RUBBER = 2, RIM = 3, PLATE = 4, DARK = 5;
 /** A wheel of its own: a tyre with a round shoulder and a dished rim that carries the picture. */
 function wheel(q, side, segs, dish, rimShare) {
   const { y, z, r, x, wide } = q, out = [], f = 0.655, ring = (rad, off, part, nr, nx) => ({ rad, off, part, nr, nx });
@@ -116,12 +116,19 @@ for (const car of CARS) {
   }
   // Paint reaches a little over its edge, and every window has a dark seal around it: without them there are pale lines around both.
   const is = (k) => { const a = all[k * 4 + 3]; return a > 200 ? 2 : a < 40 ? 0 : 1; }, kinds = new Uint8Array(W * S).map((_, k) => is(k));
+  // The outlines of the windows are drawn in steps. Rounding them off: a point belongs to what most of the points around it belong to.
+  const soft = (from, r) => { const run = (a, step) => { const o = new Float32Array(W * S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0, n = 0; for (let d = -r; d <= r; d++) { const u = step === 1 ? x + d : y + d; if (u < 0 || u >= S) continue; const f = r + 1 - Math.abs(d); v += a[y * W + x + d * step] * f; n += f; } o[y * W + x] = v / n; } return o; }; return run(run(from, 1), W); };
+  const glassy = soft(Float32Array.from(kinds, (v) => +(v === 0)), 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = y * W + x; if (glassy[k] > 0.5) kinds[k] = 0; else if (kinds[k] === 0) { kinds[k] = 1; all.set([13, 13, 14, 128], k * 4); } }
   const beside = (k, what, r) => { const x = k % W, y = (k - x) / W; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (x + i >= 0 && x + i < S && y + j >= 0 && y + j < S && kinds[k + j * W + i] === what) return true; return false; };
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const k = y * W + x, [r, g, b] = all.subarray(k * 4, k * 4 + 3), grey = Math.max(r, g, b) - Math.min(r, g, b) < 30;
     if (kinds[k] === 1 && grey && beside(k, 2, 3)) all[k * 4 + 3] = 255;
     if (kinds[k] === 0) { const rim = beside(k, 2, 4) || beside(k, 1, 2); all.set(rim ? [13, 13, 14, 128] : [20, 22, 24, 0], k * 4); }
   }
+  // And the edge itself goes from one to the other over a few points.
+  const edge = Array.from({ length: 4 }, (_, i) => soft(Float32Array.from({ length: W * S }, (_, k) => all[k * 4 + i]), 2));
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = y * W + x; if (glassy[k] > 0.02 && glassy[k] < 0.999 || (kinds[k] !== 0 && beside(k, 0, 6))) all.set(edge.map((e) => Math.round(e[k])), k * 4); }
   // The rim, without the maker's sign in its middle.
   const [file, qx, qy, share] = car.rim, rims = picture(`${from}/${file}`, 512);
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const d = Math.hypot(x - 127.5, y - 127.5), i = ((y + qy * 256) * 512 + x + qx * 256) * 4, cap = car.rim[0] === big && qx === 0 ? 0 : 15, c = d < cap ? [0, 1, 2].map(() => 122 - d * 1.5 + (127 - y) * 0.9 - (d > cap - 2 ? 60 : 0)) : rims.subarray(i, i + 3); all.set([...c, 128], (y * W + S + x) * 4); cover[y * W + S + x] = 1; }
@@ -138,16 +145,18 @@ for (const car of CARS) {
   if (cab[0] > 1e8) cab.splice(0, 5, 1.4, 2.2, -car.long / 2, -car.long / 2 + 1.6, 0.9);
 
   // Number plates, on whatever is there in the middle at the front and back.
-  const plates = [];
+  const plates = [], round = rounded(shape, car.round);
   const L = car.long / 2, high = car.long > 5 ? 0.62 : 0.5;
   for (const [end, y] of [[1, car.long < 5 ? 0.78 : high + 0.12], [-1, high - 0.06]]) {
-    let deep = 0; for (const { c } of shape) for (const { p } of c) if (Math.abs(p[0]) < 0.35 && Math.abs(p[1] - y) < 0.22) deep = Math.max(deep, p[2] * end);
+    let deep = 0; for (const { c } of round) for (const { p } of c) if (Math.abs(p[0]) < 0.35 && Math.abs(p[1] - y) < 0.22) deep = Math.max(deep, p[2] * end);
     if (deep < L * 0.8) continue;
     const at = (x, v) => ({ p: [x * 0.2 * end, y + v * 0.062, end * (deep + 0.006)], n: [0, 0, end], t: [(x + 1) / 2, (v + 1) / 2], part: PLATE, hub: [0, 0] });
     plates.push({ c: [at(-1, -1), at(1, -1), at(1, 1)] }, { c: [at(-1, -1), at(1, 1), at(-1, 1)] });
   }
-  const mark = (t) => { for (const v of t.c) { v.part = /window/i.test(t.name) ? GLASS : BODY; v.hub = [0, 0]; } return t; };
-  const lods = [[...rounded(shape, car.round).map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 26, true, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, false, share)), ...plates]].map((tris) => {
+  // Whatever looks at a wheel from close by is the lining of its arch, and dark.
+  const arch = (t) => wheels.some((w) => t.c.every(({ p, n }) => { const y = w.y - p[1], z = w.z - p[2], d = Math.hypot(y, z); return Math.sign(p[0]) === w.side && d < w.r * 1.5 && (n[1] * y + n[2] * z) / d > 0.25; }));
+  const mark = (t) => { const dark = arch(t); for (const v of t.c) { v.part = /window/i.test(t.name) ? GLASS : dark ? DARK : BODY; v.hub = [0, 0]; } return t; };
+  const lods = [[...round.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 26, true, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, false, share)), ...plates]].map((tris) => {
     const seen = new Map(), P = [], N = [], U = [], K = [], Hub = [], I = [];
     for (const { c } of tris) for (const v of c) {
       const id = [...v.p.map((x) => Math.round(x * 2000)), ...v.n.map((x) => Math.round(x * 40)), Math.round(v.t[0] * 5000), Math.round(v.t[1] * 5000), v.part].join();

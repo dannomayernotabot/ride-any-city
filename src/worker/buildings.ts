@@ -24,7 +24,7 @@ export interface House {
   /** A roof on posts. */ cover: boolean; /** The upper floor is a steep roof. */ attic: boolean; /** Its roof as the map has it, or nothing. */ shape: string;
   /** What closes the top of a part that nothing else stands on. */ cap?: Cap;
 }
-export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[] }
+export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[]; /** Height of the board over a shop window that a sign fits on, or 0. */ board: number; /** Awnings: from, to and how high. */ cloths: [number, number, number][] }
 
 export function readHouses(raw: Raw[], size: number, region: Region, seed: number, keepOut: (x: number, z: number) => boolean, near: boolean, sights: Sight[] = [], tops: (x: number, z: number) => number = () => 0): House[] {
   const out: House[] = [], edge = (62 / EXT) * size, { likely, usual } = neighbours(raw, tops);
@@ -65,6 +65,15 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       });
   }
   return out;
+}
+/** A small building that is no home after all, but a shop, a surgery or a diner. */
+export function trade(b: House, region: Region, shop: boolean) {
+  b.style = b.skin = (b.seed * 7.13) % 1 < Math.max(0.25, region.brick) ? BRICK : PLASTER;
+  b.rgb = colourOf(b.style, (b.seed * 31.7) % 1, region); b.shop = shop;
+  // In America those have flat roofs. Elsewhere it is a house like all the others, with a shop on the ground floor.
+  const flat = ['us', 'ca', 'au'].includes(region.cc);
+  if (!flat && !b.shape && b.seed < region.gable) b.shape = 'gabled';
+  b.h = Math.max(b.h, flat ? 4.2 : 5.4);
 }
 export interface Sight { x: number; z: number; cls: string; sub: string; /** Everything low this close belongs to it. */ all?: number }
 const holds = (o: Raw, x: number, z: number) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inRing(o.rings[0], x, z);
@@ -223,6 +232,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     for (const p of parts) {
       const { ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays } = p, y0 = b.min ? base : ga - 0.7, y1 = b.min ? base : gb - 0.7;
       const rgb = b.rgb, shop = b.shop && street && style !== BLANK ? 1 : 0;
+      let front: Wall | null = null;
       const v = [
         wall.vert(bx, y1, bz, nx, 0, nz, bays, (y1 - ref) / fh, rgb, style),
         wall.vert(ax, y0, az, nx, 0, nz, 0, (y0 - ref) / fh, rgb, style),
@@ -234,7 +244,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       wall.quad(v[0], v[1], v[2], v[3]);
       if (near && b.min < 2.4 && !b.ghost) {
         solid.push(ax, az, bx, bz);
-        if (len > 2.4) walls.push({ ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, used: [] });
+        const board = shop && style !== HOME && (style < SHED || (style > DECKS && style < SHINGLED)) && ref + fh * 0.835 - Math.max(ga, gb) > 2.2 ? ref + fh * 0.835 : 0;
+        if (len > 2.4) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, used: [], board, cloths: [] }));
       }
       if (near && b.grand && p.outer && !b.min && len > 2.6) {
         const q: Spot = { x: ax, z: az, tx: (bx - ax) / len, tz: (bz - az) / len, nx, nz }, ground = Math.min(ga, gb), free = !(mask.at((ax + bx) / 2 + nx * 1.7, (az + bz) / 2 + nz * 1.7) & HOUSE);
@@ -242,9 +253,9 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         else if (b.grand === 'civic' && style === HALL && b.h > 6) columns(trim, roof, q, len, bays, ground, ref, top, b.rgb, p === main);
         else if (p === main && len > 3) portal(trim, { ...q, x: (ax + bx) / 2, z: (az + bz) / 2 }, ref, (ga + gb) / 2 + (onRoad((ax + bx) / 2 + nx * 5, (az + bz) / 2 + nz * 5) ? RISE.walk : 0), Math.min(2.4, len * 0.4), lighter(b.rgb));
       }
-      if (near && street && p.outer && style !== BLANK) dress(trim, b, p, parts, region, ref, top, fh, floors, !!shop, !!pitched, door?.part === p ? door.bay : -1);
+      if (near && street && p.outer && style !== BLANK) dress(trim, b, p, parts, region, ref, top, fh, floors, !!shop && b.style !== HOME, !!pitched, door?.part === p ? door.bay : -1, front);
     }
-    const car = homely && !b.shop && !b.ghost && b.use !== 'small' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, trim, walls, mask, drives) : false;
+    const car = homely && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, trim, walls, mask, drives) : false;
     if (door) {
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
       const home = b.style === HOME, wide = home ? Math.min(0.72, 1.1 / w) * w : 0.4 * w, high = fh * (home ? 0.72 : 0.74), stone = home ? 0xa39e94 : [0x7d5a47, 0xa79f92, 0x8c867c][Math.floor(b.seed * 57) % 3];
@@ -390,7 +401,7 @@ function dormers(trim: Trim, p: Pitch, y: number, rise: number, b: House, roof: 
 const LEDGES = [0x8f867a, 0x5d4334, 0x2f3b38, 0xb5ada0, 0x3a3634];
 const CLOTHS = [0x1f4a38, 0x2a3a5e, 0x8a2a22, 0x33363a, 0xa9702a, 0x1f5f66, 0x6d1f33];
 /** Cornices, awnings and fire escapes on a side that faces the street. */
-function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number) {
+function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number, front: Wall | null) {
   const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, q: Spot = { x: p.ax, z: p.az, tx, tz, nx: p.nx, nz: p.nz }, on = (t: number): Spot => ({ ...q, x: q.x + tx * t, z: q.z + tz * t }), pick = (k: number) => (b.seed * k) % 1;
   if ((b.style === BRICK || b.style === PLASTER || b.style === LOFT || b.style === PIERS) && !pitched && b.h > 5.5 && b.h < (b.style === PIERS ? 140 : 60) && p.len > 2.5) {
     // Around a corner the ledge of the next side joins on.
@@ -405,8 +416,8 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
     else for (let f = 1; f < Math.min(floors, 6); f++) for (let c = 0; c < p.bays; c++) if (hash(Math.floor(b.seed * 1e6) + f % 2, c) < 0.4) trim.balcony(on((c + 0.5) * bay), bay * 0.78, ref + f * fh + fh * 0.13, 0.85, stone);
   }
   if (shop && p.len > 3 && pick(59) < 0.75) for (let c = 0; c < p.bays; c += 3) {
-    const n = Math.min(3, p.bays - c), wide = n * bay - 0.35, mid = (c + n / 2) * bay, y = ref + fh * 0.96, ground = Math.max(p.ga, p.gb);
-    if (wide > 1.6 && y - ground > 2.7 && hash(Math.floor(b.seed * 1e6), c) < 0.62) trim.awning(on(mid), wide, y, CLOTHS[Math.floor(hash(Math.floor(b.seed * 1e6), c + 7) * CLOTHS.length)], hash(Math.floor(b.seed * 1e6), c + 3) < 0.5);
+    const n = Math.min(3, p.bays - c), wide = n * bay - 0.35, mid = (c + n / 2) * bay, y = Math.min(ref + fh * 0.96, floors > 1 ? Infinity : top - 0.95), ground = Math.max(p.ga, p.gb);
+    if (wide > 1.6 && y - ground > 2.6 && hash(Math.floor(b.seed * 1e6), c) < 0.62) front?.cloths.push([mid - wide / 2, mid + wide / 2, y]), trim.awning(on(mid), wide, y, CLOTHS[Math.floor(hash(Math.floor(b.seed * 1e6), c + 7) * CLOTHS.length)], hash(Math.floor(b.seed * 1e6), c + 3) < 0.5);
   }
   if (region.tanks && b.style === BRICK && b.h > 12 && b.h < 26 && p.bays >= 3 && pick(71) < 0.42) {
     const c = door === 0 ? p.bays - 1 : Math.floor(p.bays / 2);

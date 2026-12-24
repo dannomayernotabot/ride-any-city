@@ -112,7 +112,7 @@ export function findCrossings(lines: Line[]) {
 }
 
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
-export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number) => boolean;
+export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number, /** Its pavements count as well. */ walks?: boolean) => boolean;
 export function roadways(lines: Line[]): Taken {
   const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
@@ -122,13 +122,13 @@ export function roadways(lines: Line[]): Taken {
       if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
     }
   });
-  return (l, s, off, pad = 0, least = 1) => {
+  return (l, s, off, pad = 0, least = 1, walks = false) => {
     const q = spot(l, s, off), m = spot(l, s), u = Math.floor(q.x / C), v = Math.floor(q.z / C);
     for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
       const c = cells.get(key(i, j));
       if (c) for (let k = 0; k < c.length; k += 5) {
         const o = lines[c[k + 4]], [x, z, dx, dz] = [c[k], c[k + 1], c[k + 2], c[k + 3]];
-        if (o === l || o.rank < least || Math.abs((q.x - x) * dx + (q.z - z) * dz) > 0.8 || Math.abs((q.x - x) * dz - (q.z - z) * dx) > o.half + pad) continue;
+        if (o === l || o.rank < least || Math.abs((q.x - x) * dx + (q.z - z) * dz) > 0.8 || Math.abs((q.x - x) * dz - (q.z - z) * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
         // The same street going on under another number is no other street.
         if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((x - m.x) * m.dz - (z - m.z) * m.dx) < 0.8) continue;
         return true;
@@ -366,6 +366,8 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (!an || !bn || an === bn) continue;
       const e = c.half + 1.1, w = l.half + 1.1, sgn = a.dx * -b.dz + a.dz * b.dx > 0 ? 1 : -1;
       const px = a.x + a.dx * e - a.dz * w * sgn, pz = a.z + a.dz * e + a.dx * w * sgn;
+      // On the map a street often comes in pieces that meet at the crossing. One post is enough.
+      if (out.corners.some((k) => Math.hypot(k.px - px - x0, k.pz - pz - z0) < 8)) continue;
       out.posts.push(px + x0, pz + z0, 0.06, 3);
       out.corners.push({ x: a.x + x0, y: g.height(px, pz) + (l.walk || o.walk ? RISE.walk : 0), z: a.z + z0, px: px + x0, pz: pz + z0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz });
     }
@@ -373,7 +375,6 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   return out;
 }
 
-/** Trees in parks, woods and yards. */
 /** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
 function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo) {
   const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3;

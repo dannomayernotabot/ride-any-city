@@ -25,6 +25,7 @@ export type Layer = 'land' | 'use' | 'green' | 'water' | 'walk' | 'curb' | 'road
 export interface TileData {
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;
+  /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array;
   heights: Float32Array;
   meshes: Partial<Record<Layer, Mesh>>;
   /** x, y, z, size, kind, turn */ trees: Float32Array;
