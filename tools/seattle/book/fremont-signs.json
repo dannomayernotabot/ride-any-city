@@ -1,0 +1,341 @@
+[
+  {
+    "at": [47.649064, -122.344449],
+    "name": "Fremont Brewing Urban Beer Garden",
+    "address": "1050 North 34th Street",
+    "signs": [
+      { "text": "FREMONT BREWING", "shape": "roof", "ink": "#f3f4ee", "light": "neon", "street": "North 34th Street" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/58adb6526b8f5b068766d7ee/1755197907571-J2M19K4H01G1SWKXMSDT/Fremont_UBGSign1.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.652335, -122.353854],
+    "name": "Nectar Lounge",
+    "address": "412 North 36th Street",
+    "signs": [
+      { "text": "NECTAR", "shape": "round", "board": "#141914", "ink": "#d1ed35", "light": "neon", "street": "North 36th Street" }
+    ],
+    "source": "https://nectarlounge.com/wp-content/uploads/2021/03/nectar-lounge-outside-view.jpg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.651219, -122.350496],
+    "name": "Doric Masonic Temple",
+    "address": "619 North 36th Street",
+    "signs": [
+      { "text": "DORIC TEMPLE", "shape": "blade", "board": "#292024", "ink": "#ff4059", "light": "neon", "street": "North 36th Street" }
+    ],
+    "source": "https://kwan-nick.neocities.org/Neon#doric",
+    "sure": 0.97
+  },
+  {
+    "at": [47.650973, -122.349157],
+    "name": "Fremont Baptist Church",
+    "address": "717 North 36th Street",
+    "signs": [
+      { "text": "FREMONT BAPTIST", "shape": "roof", "board": "#902f2b", "ink": "#f2efe9", "light": "none" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Fremont_Baptist_Church_Fremont_WA.jpg",
+    "sure": 0.95
+  },
+  {
+    "at": [47.65056, -122.351528],
+    "name": "Saturn Building",
+    "address": "3417 Evanston Avenue North",
+    "signs": [
+      { "shape": "figure", "thing": "ringed planet Saturn", "ink": "#f39646", "light": "lit", "w": 7.3, "street": "Evanston Avenue North" }
+    ],
+    "source": "https://www.seattlespace.com/buildings/saturn-building/",
+    "sure": 0.97
+  },
+  {
+    "at": [47.650815, -122.350833],
+    "name": "Triangle Spirits",
+    "address": "3507 Fremont Place North",
+    "signs": [
+      { "text": "Triangle SPIRITS", "shape": "band", "board": "#8a2629", "ink": "#4deaac", "light": "neon", "street": "Fremont Place North" },
+      { "shape": "figure", "thing": "curved arrow pointing down", "ink": "#c73634", "light": "bulbs", "street": "Fremont Place North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Fremont,_Seattle_-_Triangle_Bar_01.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.651388, -122.351597],
+    "name": "Red Star Taco Bar",
+    "address": "513 North 36th Street",
+    "signs": [
+      { "shape": "figure", "thing": "five-pointed star", "ink": "#f72b34", "light": "neon", "street": "North 36th Street" },
+      { "text": "RED STAR", "shape": "band", "board": "#232225", "ink": "#e73337", "street": "North 36th Street" },
+      { "text": "TACO BAR", "shape": "band", "board": "#232225", "ink": "#e73337", "street": "North 36th Street" }
+    ],
+    "source": "https://www.redstartacobar.com/about-3",
+    "sure": 0.99
+  },
+  {
+    "at": [47.652401, -122.356313],
+    "name": "West of Lenin",
+    "address": "203 North 36th Street",
+    "signs": [
+      { "text": "THEATRE", "shape": "blade", "board": "#c5c6c3", "ink": "#ff4c31", "light": "neon", "street": "North 36th Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Fremont,_Seattle_-_West_of_Lenin_01.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.65185, -122.355242],
+    "name": "Fremont Foundry",
+    "address": "154 North 35th Street",
+    "signs": [
+      { "text": "FOUNDRY", "shape": "blade", "ink": "#925738", "street": "North 35th Street" }
+    ],
+    "source": "https://www.soundandseaphotography.com/blog/2025/10/12/a-colorful-micro-wedding-at-the-fremont-foundry",
+    "sure": 0.99
+  },
+  {
+    "at": [47.65113, -122.35012],
+    "name": "Hotel Hotel Hostel",
+    "address": "3515 Fremont Avenue North",
+    "signs": [
+      { "text": "HOTEL HOTEL", "shape": "hanging", "board": "#252225", "ink": "#fff0cd", "street": "Fremont Avenue North" }
+    ],
+    "source": "https://www.hostelworld.com/hostels/p/53155/hotelhotel-hostel/",
+    "sure": 0.96
+  },
+  {
+    "at": [47.65053, -122.35091],
+    "name": "El Camino",
+    "address": "607 North 35th Street",
+    "signs": [
+      { "text": "El Camino", "shape": "letters", "ink": "#ff522e", "light": "neon", "street": "North 35th Street" },
+      { "text": "COCKTAILS", "shape": "window", "ink": "#a9e4fb", "light": "neon", "street": "North 35th Street" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/60908de6b522e54652739dd0/1620092613885-ZN6KLLSG72H5XYCX27AZ/p6JuDbNg.jpeg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.651707, -122.353076],
+    "name": "Fremont Coffee Company",
+    "address": "459 North 36th Street",
+    "signs": [
+      { "text": "Fremont COFFEE", "shape": "hanging", "board": "#1e1c1b", "ink": "#ff4734", "light": "neon", "street": "North 36th Street" }
+    ],
+    "source": "https://blondwayfarer.com/wp-content/uploads/2018/09/fremont-coffee-seattle.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.65073, -122.349686],
+    "name": "Ophelia's Books",
+    "address": "3504 Fremont Avenue North",
+    "signs": [
+      { "text": "OPHELIA'S BOOKS", "shape": "window", "ink": "#ff5c42", "light": "neon", "street": "Fremont Avenue North" }
+    ],
+    "source": "https://www.hoboes.com/library/graphics/reviews/bookstores/OpheliasBooks.jpg",
+    "sure": 0.97
+  },
+  {
+    "at": [47.650781, -122.349691],
+    "name": "Jive Time Records",
+    "address": "3506 Fremont Avenue North",
+    "signs": [
+      { "text": "JIVE TIME RECORDS", "shape": "round", "board": "#161519", "ink": "#ff9747", "street": "Fremont Avenue North" },
+      { "text": "PSYCH PROG PUNK INDIE METAL CLASSIC ROCK BLUES JAZZ SOUL HIP HOP REGGAE MORE!", "shape": "awning", "board": "#222326", "ink": "#f5ede2", "street": "Fremont Avenue North" }
+    ],
+    "source": "https://offloadmedia.feverup.com/secretseattle.co/wp-content/uploads/2023/02/03123459/jivetimerecords.jpeg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.649842, -122.349574],
+    "name": "Dusty Strings",
+    "address": "3406 Fremont Avenue North",
+    "signs": [
+      { "text": "Dusty Strings Handcrafted Musical Instruments", "shape": "band", "board": "#f1f0e8", "ink": "#528b8e", "street": "Fremont Avenue North" },
+      { "text": "McKENZIE BUILDING", "shape": "letters", "ink": "#c7bfb3", "street": "Fremont Avenue North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Fremont_Dusty_Strings.jpg",
+    "sure": 0.88
+  },
+  {
+    "at": [47.650184, -122.350165],
+    "name": "Fremont Vintage Mall",
+    "address": "3419 Fremont Place North",
+    "signs": [
+      { "text": "FREMONT Vintage MALL", "shape": "band", "board": "#e9e7e5", "ink": "#eab33f", "street": "Fremont Avenue North" }
+    ],
+    "source": "https://www.beexploring.com/media/img/explore/seattle/things-to-do/fremont/vintage-mall-3200.jpeg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.650318, -122.350089],
+    "name": "Jai Thai",
+    "address": "3423 Fremont Avenue North",
+    "signs": [
+      { "text": "JAI THAI", "shape": "window", "ink": "#38baf1", "light": "neon", "street": "Fremont Place North" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Seattle_-_Fremont_Building_05.jpg",
+    "sure": 0.94
+  },
+  {
+    "at": [47.651241, -122.350132],
+    "name": "Kin Len Thai Night Bites",
+    "address": "3517 Fremont Avenue North",
+    "signs": [
+      { "text": "THAI STREET MARKET FOOD", "shape": "window", "ink": "#f7f5f4", "light": "neon", "street": "North 36th Street" }
+    ],
+    "source": "https://ak-d.tripcdn.com/images/1mi5a324x9597cvcc5F57.jpg?proc=source%2Ftrip",
+    "sure": 0.97
+  },
+  {
+    "at": [47.651557, -122.350184],
+    "name": "Shawn O'Donnell's American Grill and Irish Pub",
+    "address": "3601 Fremont Avenue North",
+    "signs": [
+      { "text": "O'Donnell's", "shape": "hanging", "board": "#744127", "ink": "#f4d078", "street": "Fremont Avenue North" },
+      { "text": "O'Donnell's", "shape": "band", "board": "#744127", "ink": "#f4d078", "light": "spots", "street": "North 36th Street" }
+    ],
+    "source": "https://cdncc.propertyshark.com/images/95CC9952-9112-40F4-A4CB-C53A5F58FDE5/14904375.jpeg?height=675",
+    "sure": 0.96
+  },
+  {
+    "at": [47.651229, -122.350562],
+    "name": "Doric Lodge No. 92 mural",
+    "address": "619 North 36th Street",
+    "signs": [
+      { "text": "DORIC LODGE No. 92", "shape": "painted", "board": "#e3dfd4", "ink": "#495574", "light": "none", "street": "Fremont Place North" }
+    ],
+    "source": "https://lirp.cdn-website.com/eac473b3/dms3rep/multi/opt/The%2BLenin%2BStatue-640w.png",
+    "sure": 0.97
+  },
+  {
+    "at": [47.651331, -122.350737],
+    "name": "Royal Grinders",
+    "address": "3526 Fremont Place North",
+    "signs": [
+      { "text": "ROYAL GRINDERS", "shape": "band", "board": "#252849", "ink": "#da4834", "street": "Fremont Place North" }
+    ],
+    "source": "https://www.smalltownbigworld.com/blog/2018/8/28/communist-vladimir-lenin",
+    "sure": 0.91
+  },
+  {
+    "at": [47.651252, -122.350759],
+    "name": "Sinbad Express",
+    "address": "3526 Fremont Place North",
+    "signs": [
+      { "text": "Sinbad EXPRESS", "shape": "letters", "ink": "#da3739", "street": "Fremont Place North" }
+    ],
+    "source": "https://kuow-prod.imgix.net/store/e5d97541ae714545aaaaa1ab36a82ad8.jpg",
+    "sure": 0.96
+  },
+  {
+    "at": [47.650459, -122.350805],
+    "name": "Pipe and Row",
+    "address": "611 North 35th Street",
+    "signs": [
+      { "text": "PIPE & ROW", "shape": "band", "board": "#26242a", "ink": "#f0eeeb", "light": "neon", "street": "North 35th Street" }
+    ],
+    "source": "https://ecoclubofficial.com/wp-content/uploads/2019/11/Autumn-Sorelle-Seattle-Boutiques-51-1536x1028.jpg",
+    "sure": 0.98
+  },
+  {
+    "at": [47.650502, -122.351113],
+    "name": "les amis",
+    "address": "3420 Evanston Avenue North",
+    "signs": [
+      { "text": "les amis", "shape": "hanging", "board": "#493729", "ink": "#f4ead3", "street": "Evanston Avenue North" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/5e88e2d4fa23ca220c226505/affeec6d-72d0-47cf-aea3-7c60c86bcab8/A08CC32F-5D5B-42F8-9A5C-A599168CAE66.jpeg",
+    "sure": 0.99
+  },
+  {
+    "at": [47.651718, -122.352856],
+    "name": "Charlie's Queer Books",
+    "address": "465 North 36th Street",
+    "signs": [
+      { "text": "Charlie's", "shape": "painted", "board": "#242243", "ink": "#fff4d9", "light": "none", "street": "North 36th Street" },
+      { "text": "QUEER BOOKS", "shape": "window", "ink": "#dc6278", "street": "North 36th Street" }
+    ],
+    "source": "https://www.seattlecityoflit.org/seattle-city-of-literature/2025/3/23/community-spotlight-charlies-queer-books",
+    "sure": 0.99
+  },
+  {
+    "at": [47.651517, -122.352182],
+    "name": "Bar House",
+    "address": "503 North 36th Street",
+    "signs": [
+      { "text": "BAR HOUSE", "shape": "band", "board": "#211615", "ink": "#ff4c43", "light": "neon", "street": "North 36th Street" }
+    ],
+    "source": "https://images.squarespace-cdn.com/content/v1/6295933ebbd09b750b6a34cc/001000ca-0cd4-4090-94ff-452f02aba9bd/NE03072227.jpg?format=500w",
+    "sure": 0.88
+  },
+  {
+    "at": [47.651592, -122.352274],
+    "name": "Nuna Ramen",
+    "address": "501 North 36th Street",
+    "signs": [
+      { "text": "nuna RAMEN", "shape": "band", "board": "#201e21", "ink": "#f2ece4", "street": "North 36th Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:36th_Street_in_Fremont,_Seattle.jpg",
+    "sure": 0.89
+  },
+  {
+    "at": [47.651626, -122.352404],
+    "name": "Rudy's Barbershop",
+    "address": "475 North 36th Street",
+    "signs": [
+      { "text": "RUDY'S BARBERSHOP", "shape": "band", "board": "#edece8", "ink": "#35363a", "street": "North 36th Street" }
+    ],
+    "source": "https://www.malletdesignbuild.com/rudysfremont",
+    "sure": 0.94
+  },
+  {
+    "at": [47.652987, -122.356156],
+    "name": "The George & Dragon Pub",
+    "address": "206 North 36th Street",
+    "signs": [
+      { "text": "THE GEORGE & DRAGON", "shape": "band", "board": "#332e2b", "ink": "#f0e7d6", "light": "spots", "street": "North 36th Street" }
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Fremont,_Seattle_-_The_George_and_Dragon_01.jpg",
+    "sure": 0.92
+  },
+  {
+    "at": [47.651592, -122.354654],
+    "name": "Free Range Cycles",
+    "address": "3501 Phinney Avenue North",
+    "signs": [
+      { "text": "Free Range Cycles", "shape": "hanging", "board": "#97745b", "ink": "#24211c" }
+    ],
+    "source": "https://www.freerangecycles.com/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.650024, -122.351895],
+    "name": "Sundays Coffee",
+    "address": "462 North 34th Street",
+    "signs": [
+      { "text": "Sundays COFFEE", "shape": "letters", "ink": "#1e1c1b", "street": "North 34th Street" }
+    ],
+    "source": "https://sundaysinfremont.com/",
+    "sure": 0.98
+  },
+  {
+    "at": [47.650862, -122.354872],
+    "name": "The Indoor Sun Shoppe",
+    "address": "160 North Canal Street",
+    "signs": [
+      { "text": "The Indoor Sun Shoppe", "shape": "band", "board": "#5a3a2d", "ink": "#f1d4ac", "light": "spots", "street": "North Canal Street" }
+    ],
+    "source": "https://indoorsun.com/",
+    "sure": 0.99
+  },
+  {
+    "at": [47.64889, -122.346469],
+    "name": "Lake Washington Rowing Club",
+    "address": "910 North Northlake Way",
+    "signs": [
+      { "text": "LAKE WASHINGTON ROWING CLUB", "shape": "letters", "ink": "#252329", "street": "North Northlake Way" },
+      { "shape": "figure", "thing": "two crossed oars", "ink": "#1f64aa", "light": "none", "street": "North Northlake Way" }
+    ],
+    "source": "https://www.lakewashingtonrowing.com/about",
+    "sure": 0.99
+  }
+]

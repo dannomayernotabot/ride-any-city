@@ -72,7 +72,7 @@ export class Survey {
   get(kind: 'streets' | 'trees' | 'book', tx: number, ty: number): Promise<Sheet | Entry[] | null> {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
     if (have) return have;
-    const p = this.there.then((all) => (all.has(name) ? pull(FILE(name, tx, ty)) : null)).then((r) => {
+    const p = this.there.then((all) => (all.has(name) ? pull(FILE(name, tx, ty)) : null)).then(async (r): Promise<Sheet | Entry[] | null> => {
       if (r && !r.body) throw new Error(`${name}: ${r.status}`);
       return !r?.body ? null : kind === 'book' ? JSON.parse(new TextDecoder().decode(r.body)) as Entry[] : unpack(r.body);
     });
