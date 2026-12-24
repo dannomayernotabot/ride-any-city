@@ -47,13 +47,21 @@ const href = (f: string) => new URL(f, location.href).href;
 let send: ((r: THREE.WebGLRenderer) => void) | undefined;
 export function sendLayers(r: THREE.WebGLRenderer) { send?.(r); }
 
+// Stopping a worker that used a canvas can wait for the graphics card. Reuse the two sheet workers for the sharp pictures.
+const spare: Worker[] = [];
+function rest(w: Worker) {
+  w.onmessage = w.onerror = null;
+  spare.push(w);
+  // A failed start might never need the second set.
+  setTimeout(() => { const i = spare.indexOf(w); if (i >= 0) { spare.splice(i, 1); w.terminate(); } }, 15000);
+}
 /** Unpacks one set of pictures and hands it to the shaders when it is complete. */
 function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
   const N = m.sheet ?? m.urls.length;
   return new Promise<void>((ok, no) => {
     const { size } = m;
     if (turn !== generation || size < into.c.value.image.width) return ok();
-    const w = new Worker(new URL('../worker/textures.ts', import.meta.url), { type: 'module' });
+    const w = spare.pop() ?? new Worker(new URL('../worker/textures.ts', import.meta.url), { type: 'module' });
     const colour = new Uint8Array(size * size * 4 * N), bumps = new Uint8Array(size * size * 4 * N), mean: THREE.Vector3[] = [];
     let left = N;
     const timer = setTimeout(() => fail('worker timed out'), m.sheet ? 5000 : 60000);
@@ -66,7 +74,7 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
       mean[data.layer] = new THREE.Vector3(...data.mean);
       if (--left) return;
       clearTimeout(timer);
-      w.terminate();
+      if (m.sheet && turn === generation && spare.length < 2) rest(w); else w.terminate();
       if (turn !== generation || size < into.c.value.image.width) return ok();
       const c = stack(size, colour, true), n = stack(size, bumps, false);
       const show = () => {
