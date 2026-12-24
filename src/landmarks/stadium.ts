@@ -46,7 +46,7 @@ function sheet(name: string, trim: string, accent: string) {
     g.fillStyle = '#aaaeb7'; g.fillRect(0, y, 36, 13);
     for (let i = 0; i < 28; i++) {
       const x = 36 + 17 * i;
-      g.fillStyle = (j === 8 || j === 23) && !rio ? accent : trim; g.fillRect(x, y, 16, 13);
+      g.fillStyle = (j === 8 || j === 23) && !rio ? accent : rio && j > 18 ? '#f7ce45' : trim; g.fillRect(x, y, 16, 13);
       g.fillStyle = '#ffffff55'; g.fillRect(x, y, 16, 3); g.fillStyle = '#0004'; g.fillRect(x + 1, y + 9, 14, 5);
     }
   }
@@ -106,6 +106,21 @@ export class Bowl {
     const u = Math.cos(angle), v = Math.sin(angle);
     const p = (a: number, b: number): P3 => [x + a * w * u / 2 - b * h * v / 2, .085, z + b * h * u / 2 + a * w * v / 2];
     this.face(0xffffff, p(-1, -1), p(1, -1), p(1, 1), p(-1, 1), 0, [1, 1, 2046, 1022]);
+  }
+  soccer() {
+    this.field(126, 86);
+    for (const s of sides) {
+      const x = 52.5 * s, back = 54.6 * s;
+      for (const z of [-3.66, 3.66]) {
+        this.beam(0xffffff, [x, .1, z], [x, 2.54, z], .064);
+        this.beam(0xffffff, [x, 2.54, z], [back, 2.26, z], .035);
+        this.beam(0xffffff, [back, .1, z], [back, 2.26, z], .035);
+        this.beam(0xfac833, [x, .1, z * 34 / 3.66], [x, 1.65, z * 34 / 3.66], .033);
+      }
+      this.beam(0xffffff, [x, 2.54, -3.66], [x, 2.54, 3.66], .064);
+      for (let i = -16; i <= 16; i++) this.beam(0xcad3d7, [back, .1, i * .228], [back, 2.26, i * .228], .009);
+      for (let i = 0; i < 10; i++) this.beam(0xcad3d7, [back, .2 + i * .228, -3.66], [back, .2 + i * .228, 3.66], .009);
+    }
   }
   football(pro = false) {
     this.field(132, 70, pro ? -Math.PI / 2 : 0);
