@@ -13,7 +13,7 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
     if (l.rank !== 1 || l.dirt || l.len < 12) return;
     for (const side of [-1, 1]) {
       const at = (s: number, d: number) => spot(l, s, side * (l.half + 0.2 + d));
-      const free = (s: number) => [0.4, DEEP / 2, DEEP - 0.3].every((d) => [0.3, WIDE - 0.3].every((e) => { const q = at(s + e, d); return open(q.x, q.z) && !full.has(cell(q)) && !taken(l, s + e, side * (l.half + 0.2 + d), 0.3, 1, true); }));
+      const free = (s: number) => [0.4, 1.5, DEEP / 2, 3.7, DEEP - 0.3].every((d) => [0.3, WIDE / 2, WIDE - 0.3].every((e) => { const q = at(s + e, d); return open(q.x, q.z) && !full.has(cell(q)) && !taken(l, s + e, side * (l.half + 0.2 + d), 0.3, 1, true); }));
       const row: number[] = [], busy = 0.25 + 0.6 * hash(seed + n, side + 5);
       const end = () => {
         // Two or three free spots are a driveway or a corner, not a row to park in.

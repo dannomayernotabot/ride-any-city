@@ -11,7 +11,7 @@ import { type Line, type Props, spot, yawOf } from './streets';
 export interface Door { w: Wall; at: number; wide: number; table: boolean }
 
 /** Points in the plane, to ask quickly what is near. */
-class Near {
+export class Near {
   private cells = new Map<number, number[]>();
   private id(x: number, z: number) { return Math.floor(x / 8) * 4096 + Math.floor(z / 8); }
   add(x: number, z: number, r: number) { const k = this.id(x, z), c = this.cells.get(k); if (c) c.push(x, z, r); else this.cells.set(k, [x, z, r]); }
