@@ -26,6 +26,7 @@ There is nothing to install, no account and no key. Your browser downloads open 
 | `Shift` | Sprint |
 | `Space` | Hop, onto a curb for example |
 | `P` | Places to see |
+| `N` | Name tags on or off |
 | `B` | Ring the bell |
 | `T` | Change the light: morning, golden hour, drizzle, night |
 | `R` | Back to the street, if you got stuck |
@@ -37,17 +38,19 @@ On a phone or tablet, use the buttons on the screen.
 
 Houses, trees, lamps and parked cars are solid. You can ride into them, but not through them.
 
-**Places** lists what is worth a visit in the city you are in, and takes you there. For the eleven cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia: the best-known sights around you.
+**Places** lists what is worth a visit in the city you are in, and takes you there. For the eleven cities on the menu the list is picked by hand. Everywhere else it comes from Wikipedia and the map. In a big city those are the best-known sights around you. In a small town its own main street, park, theater and library come first.
 
-The button with the city's name takes you to any other city, neighborhood, address or pair of coordinates. **Copy link** gives you a link to the exact spot where you are.
+The button with the city's name takes you to any other city, neighborhood, address or pair of coordinates. If you pick a whole town, you start in the middle of it, on the street with the most shops. **Copy link** gives you a link to the exact spot where you are.
 
-You can write such a link by hand too. It holds the latitude, the longitude, the compass direction to look in, the country code and a name. You start on the nearest street; put a `!` after the direction to stand on that very spot instead:
+You can write such a link by hand too. It holds the latitude, the longitude, the compass direction to look in, the country code and a name. You start on the nearest street; put a `!` after the direction to stand on that very spot instead. Write `town` in place of the direction to start in the middle of town:
 
 ```
 https://dannomayernotabot.github.io/ride-any-city/#48.8722,2.3003,296,fr,Paris
 ```
 
 ## What is real and what is made up
+
+From an aerial photo, in the United States: where trees stand, and the color of each roof.
 
 From the map: where streets run and what they are called, the outlines of buildings, the names of shops, parks, water, hills and mountains. How high a building is, what it is used for and what it is made of are real where somebody has recorded it. In downtown Detroit that is nine heights out of ten, in central Paris seven out of ten, in Copacabana one in four.
 
@@ -57,7 +60,8 @@ Made up, because open maps do not have it:
 - **Many building heights.** Where there is none, a building becomes about as high as those around it.
 - **The ground in some countries.** Where the land was measured by laser, as in the United States, France, the Netherlands or Japan, hills are true to a metre or so. Elsewhere the only open data was measured from space and shows the tops of the houses. The ground below is worked out from the open spots between them, and can be a few metres off.
 - **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's floating bridges and a few high ones, such as the Brooklyn Bridge, are set by hand.
-- **Trees, lamps, signals and parked cars.** They stand where they plausibly would.
+- **Trees outside the United States.** They stand where they plausibly would. In the United States they stand where the aerial photo shows them, but what kind of tree it is and how tall is a guess from its color and from how close the trees stand.
+- **Lamps, signals and parked cars.** They stand where they plausibly would.
 - **Traffic and people.**
 
 Some landmarks are modelled by hand, among them the Space Needle, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
@@ -88,6 +92,7 @@ npm run dev
 | --- | --- |
 | `src/worker/build.ts` | Builds one tile |
 | `src/worker/sources.ts` | Loads the map and the heights, and takes roofs out of the heights |
+| `src/worker/aerial.ts` | Finds trees and roof colors in aerial photos |
 | `src/worker/terrain.ts` | The ground: level streets, shores, quays and piers |
 | `src/worker/streets.ts` | Roads, markings, crossings, and what stands beside them |
 | `src/worker/kerbs.ts` | Sidewalks and curbs |
@@ -96,6 +101,8 @@ npm run dev
 | `src/worker/grand.ts` | Churches, mosques, temples and halls |
 | `src/worker/ways.ts` | Bridges and their heights |
 | `src/scene/materials.ts` | Shaders: building fronts, ground, water |
+| `src/shared/locals.ts` | Finds the middle of a town and the places its people know it by |
+| `src/labels.ts` | Name tags over the places around you |
 | `src/guide.ts` | Finds places to see in cities without a list of their own |
 | `src/shared/region.ts` | What differs between countries: side of the road, units, colors, trees |
 | `src/cities.ts` | Cities that the search knows before it asks anybody |
@@ -125,7 +132,7 @@ Without `look`, the ride starts on a street from which you see the place. With `
 
 ## Privacy
 
-This site sets no cookies and does no tracking, and its author sees nothing about you. The only thing kept in your browser is whether you switched the sound off. The pages are hosted by GitHub Pages, and your browser talks directly to the services below. All of them see your IP address. The map services also see which tiles you load, and the search service sees what you type or the coordinates you enter. When you start in a city that is not on the menu, your browser also asks Wikipedia for the sights around that spot, so Wikipedia sees which area you are in.
+This site sets no cookies and does no tracking, and its author sees nothing about you. The only thing kept in your browser is whether you switched the sound or the name tags off. The pages are hosted by GitHub Pages, and your browser talks directly to the services below. All of them see your IP address. The map services also see which tiles you load, and the search service sees what you type or the coordinates you enter. When you start in a city that is not on the menu, your browser also asks Wikipedia for the sights around that spot, so Wikipedia sees which area you are in.
 
 ## Data and thanks
 
@@ -133,6 +140,7 @@ This site sets no cookies and does no tracking, and its author sees nothing abou
 - Heights from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS, with [these sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - Heights, uses and materials of buildings from [Overture Maps](https://overturemaps.org/), under the ODbL, with [these sources](https://docs.overturemaps.org/attribution/). If it cannot be reached, the street map has to do.
 - Finer heights of the land, where there are any, from [Mapterhorn](https://mapterhorn.com/), with [these sources](https://mapterhorn.com/attribution).
+- Aerial photos of the United States from [The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the U.S. Geological Survey, in the public domain. You never see the photos themselves. Without them, trees are scattered by chance.
 - Search by [Photon](https://photon.komoot.io/).
 - Suggestions for places to see from [Wikipedia](https://www.wikipedia.org/), whose text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Brick, stone, asphalt, bark and the other surfaces are scans from [Poly Haven](https://polyhaven.com/textures), free for any use under CC0. The copies in `src/assets/mat/` are made smaller.

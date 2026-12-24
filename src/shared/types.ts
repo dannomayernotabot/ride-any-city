@@ -1,3 +1,5 @@
+import type { Local } from './locals';
+
 export interface Mesh { pos: Float32Array; nor: Int8Array; uv: Float32Array; col: Uint8Array; idx: Uint32Array; info?: Float32Array }
 
 export interface Road {
@@ -36,6 +38,7 @@ export interface TileData {
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
   roads: Road[]; shops: Shop[]; corners: Corner[]; streets: Named[];
   areas: { name: string; x: number; z: number }[];
+  locals: Local[];
   map?: ImageBitmap;
 }
 export const BIT = 9, BITS_ACROSS = 10;

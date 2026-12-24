@@ -1,0 +1,92 @@
+import type { Region } from '../shared/region';
+
+// What the aerial photo of a square shows: where trees stand and what colour the roofs have. So far there is an open one for the United States.
+// The pictures come from the USGS National Map. Everything here is optional: without a photo the trees are scattered by chance.
+
+const URL = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/16';
+/** Pictures along one side of a square of the map, and points along one side of all of them together. */
+const Q = 4, N = 256 * Q;
+
+/** Finds crowns: green, darker than lawn, and rough, because light and shadow change from one step to the next. */
+export function crownsIn(a: Uint8ClampedArray, n: number): Uint8Array {
+  const light = new Float32Array(n * n), first = new Uint8Array(n * n), out = new Uint8Array(n * n);
+  for (let k = 0; k < n * n; k++) light[k] = 0.3 * a[k * 4] + 0.59 * a[k * 4 + 1] + 0.11 * a[k * 4 + 2];
+  for (let y = 2; y < n - 2; y++) for (let x = 2; x < n - 2; x++) {
+    const k = y * n + x, r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2];
+    if (light[k] >= 125 || g < b - 4 || g < r - 6) continue;
+    let s = 0, s2 = 0, green = 0;
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const o = k + v * n + u, l = light[o]; s += l; s2 += l * l; green += 2 * a[o * 4 + 1] - a[o * 4] - a[o * 4 + 2]; }
+    s /= 25;
+    if (green > 100 && s < 105 && s2 / 25 - s * s > 25) first[k] = 1;
+  }
+  // The dark gaps between crowns belong to the wood, single points on a lawn do not.
+  for (let y = 2; y < n - 2; y++) for (let x = 2; x < n - 2; x++) {
+    const k = y * n + x; let c = 0;
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) c += first[k + v * n + u];
+    out[k] = +(c >= (first[k] ? 5 : 11));
+  }
+  return out;
+}
+
+export class Photo {
+  private k: number;
+  /** a: red, green, blue and one more for each of n by n points. size: metres along one side. */
+  constructor(private a: Uint8ClampedArray, private n: number, size: number, private crowns = crownsIn(a, n)) { this.k = n / size; }
+  /** How much of the ground around a point lies under trees, from 0 to 1. */
+  wooded(x: number, z: number, reach: number): number {
+    const r = Math.max(1, Math.round(reach * this.k)), i = Math.floor(x * this.k), j = Math.floor(z * this.k);
+    let c = 0, all = 0;
+    for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) {
+      if (u * u + v * v > r * r || i + u < 0 || j + v < 0 || i + u >= this.n || j + v >= this.n) continue;
+      all++; c += this.crowns[(j + v) * this.n + i + u];
+    }
+    return all ? c / all : 0;
+  }
+  /** How dark the crowns are there, from 0 (black) to 255. Conifers are the darkest. */
+  shade(x: number, z: number): number {
+    const i = Math.min(this.n - 2, Math.max(1, Math.floor(x * this.k))), j = Math.min(this.n - 2, Math.max(1, Math.floor(z * this.k)));
+    let s = 0;
+    for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const o = ((j + v) * this.n + i + u) * 4; s += 0.3 * this.a[o] + 0.59 * this.a[o + 1] + 0.11 * this.a[o + 2]; }
+    return s / 9;
+  }
+  /** The usual colour of what lies inside a ring and not under a tree, or null when too little of it can be seen. */
+  colour(ring: number[], inside: (x: number, z: number) => boolean): number | null {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
+    const seen: [number, number][] = [];
+    for (let v = 1; v < 7; v++) for (let u = 1; u < 7; u++) {
+      const x = x0 + ((x1 - x0) * u) / 7, z = z0 + ((z1 - z0) * v) / 7, i = Math.floor(x * this.k), j = Math.floor(z * this.k);
+      if (i < 0 || j < 0 || i >= this.n || j >= this.n || this.crowns[j * this.n + i] || !inside(x, z)) continue;
+      const o = (j * this.n + i) * 4;
+      seen.push([this.a[o] * 0.3 + this.a[o + 1] * 0.59 + this.a[o + 2] * 0.11, o]);
+    }
+    if (seen.length < 4) return null;
+    seen.sort((p, q) => p[0] - q[0]);
+    const o = seen[Math.floor(seen.length * 0.6)][1];
+    return (this.a[o] << 16) | (this.a[o + 1] << 8) | this.a[o + 2];
+  }
+}
+
+export class Aerial {
+  private on: boolean; private failed = 0;
+  constructor(region: Region) { this.on = region.cc === 'us' || region.cc === 'pr'; }
+  /** The photo of one square of the map at zoom 14, or null where there is none. It never holds up a ride for long. */
+  async get(tx: number, ty: number, size: number): Promise<Photo | null> {
+    if (!this.on || this.failed > 2 || typeof OffscreenCanvas === 'undefined') return null;
+    try {
+      const c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true })!, late = AbortSignal.timeout(7000);
+      await Promise.all(Array.from({ length: Q * Q }, async (_, i) => {
+        const x = i % Q, y = Math.floor(i / Q), r = await fetch(`${URL}/${ty * Q + y}/${tx * Q + x}`, { signal: late });
+        if (!r.ok) throw new Error(`${r.status} for an aerial photo`);
+        const b = await createImageBitmap(await r.blob());
+        g.drawImage(b, x * 256, y * 256, 256, 256);
+        b.close();
+      }));
+      this.failed = 0;
+      return new Photo(g.getImageData(0, 0, N, N).data, N, size);
+    } catch (e) {
+      if (++this.failed === 1) console.warn('No aerial photo, trees are scattered by chance.', e);
+      return null;
+    }
+  }
+}

@@ -1,6 +1,7 @@
+import { distance } from './shared/geo';
 import type { Sight } from './guide';
 
-export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. */ exact?: boolean }
+export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. */ exact?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean }
 
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
@@ -178,6 +179,8 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
   },
 ];
 export const stopsNear = (lat: number, lon: number): Stop[] => STOPS.find((s) => Math.hypot(s.lat - lat, s.lon - lon) < 0.15)?.list ?? [];
+/** The same for a place that somebody asked for. A town next to a big city has its own name and its own places. */
+export const stopsOf = (p: Place): Stop[] => { const list = stopsNear(p.lat, p.lon); return !p.town || CITIES.some((c) => c.name === p.name) || list.some((s) => distance(s, p) < 1500) ? list : []; };
 
 interface Photon { features: { geometry: { coordinates: [number, number] }; properties: Record<string, string> }[] }
 
@@ -209,7 +212,7 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
     const detail = [p.name && p.street, p.city !== name && p.city, p.state !== name && p.state, p.country !== name && p.country].filter(Boolean).join(', ');
     if (seen.has(name + detail)) continue;
     seen.add(name + detail);
-    out.push({ name, detail, lat, lon, cc: (p.countrycode ?? '').toLowerCase() });
+    out.push({ name, detail, lat, lon, cc: (p.countrycode ?? '').toLowerCase(), ...(town(f) ? { town: true } : {}) });
   }
   return out;
 }
@@ -221,6 +224,6 @@ export function readHash(hash: string): Place | null {
   const [lat, lon, look, cc, ...name] = text.split(',');
   const a = parseFloat(lat), b = parseFloat(lon), c = parseFloat(look);
   if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 85 || Math.abs(b) > 180) return null;
-  return { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : /^-?[\d.]+!$/.test(look ?? '') ? { exact: true } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
+  return { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : look === 'town' ? { town: true } : /^-?[\d.]+!$/.test(look ?? '') ? { exact: true } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
 }
-export const writeHash = (p: Place) => `#${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.look === undefined ? (p.see ? 'to' : '') : `${Math.round(p.look)}${p.exact ? '!' : ''}`},${p.cc},${encodeURIComponent(p.name)}`;
+export const writeHash = (p: Place) => `#${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.look === undefined ? (p.see ? 'to' : p.town ? 'town' : '') : `${Math.round(p.look)}${p.exact ? '!' : ''}`},${p.cc},${encodeURIComponent(p.name)}`;

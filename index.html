@@ -24,6 +24,7 @@
   <symbol id="i-left" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></symbol>
   <symbol id="i-right" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></symbol>
   <symbol id="i-close" viewBox="0 0 20 20"><path d="m5.5 5.5 9 9m0-9-9 9"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 20 20"><path d="M3.5 9.6V4.5a1 1 0 0 1 1-1h5.1a1.5 1.5 0 0 1 1.06.44l5.4 5.4a1.5 1.5 0 0 1 0 2.12l-4.6 4.6a1.5 1.5 0 0 1-2.12 0l-5.4-5.4A1.5 1.5 0 0 1 3.5 9.6Z"/><circle cx="7" cy="7" r="1"/></symbol>
   <symbol id="i-pin" viewBox="0 0 20 20"><path d="M10 17.25s5.25-4.6 5.25-8.75a5.25 5.25 0 0 0-10.5 0c0 4.15 5.25 8.75 5.25 8.75Z"/><circle cx="10" cy="8.5" r="1.9"/></symbol>
   <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.1"/><path d="M10 2.75v1.5m0 11.5v1.5M2.75 10h1.5m11.5 0h1.5M4.9 4.9l1.05 1.05m8.1 8.1 1.05 1.05m0-10.2-1.05 1.05m-8.1 8.1L4.9 15.1"/></symbol>
   <symbol id="i-sunset" viewBox="0 0 20 20"><path d="M6.5 13.25a3.5 3.5 0 0 1 7 0M2.75 13.25h14.5M5.5 16.25h9M10 5v2M4.35 7.6l1.2 1.2m10.1-1.2-1.2 1.2"/></symbol>
@@ -58,6 +59,7 @@
 
 <canvas id="view" tabindex="0" aria-label="The city from the saddle of a bike"></canvas>
 
+<div id="labels" aria-hidden="true" hidden></div>
 <div id="cover" role="status">
   <p id="brand">Ride Any City</p>
   <h1 id="title">Seattle</h1>
@@ -92,6 +94,7 @@
   </div>
   <div class="group" id="tools">
     <button id="light" data-tip="Time of day" data-key="T"><svg><use href="#i-sun"/></svg><span>Morning</span></button>
+    <button id="names" aria-label="Name tags" aria-pressed="true" data-tip="Name tags" data-key="N"><svg><use href="#i-tag"/></svg></button>
     <button id="sound" aria-label="Sound" data-tip="Sound" data-key="M"><svg><use href="#i-sound"/></svg></button>
     <button id="bell" aria-label="Ring the bell" data-tip="Bell" data-key="B"><svg><use href="#i-bell"/></svg></button>
     <button id="back" aria-label="Back to the street" data-tip="Back to the street" data-key="R"><svg><use href="#i-back"/></svg></button>
@@ -102,7 +105,7 @@
 <aside id="guide" aria-label="Places to see" hidden>
   <header><h2 id="guidename">Places to see</h2><button id="guideclose" class="quiet" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
   <ul id="sights"></ul>
-  <footer id="guidefrom">Suggestions from <a href="https://en.wikipedia.org/" target="_blank" rel="noopener">Wikipedia</a></footer>
+  <footer id="guidefrom">From <a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap</a> and <a href="https://en.wikipedia.org/" target="_blank" rel="noopener">Wikipedia</a></footer>
 </aside>
 
 <div id="panel" hidden>
@@ -122,7 +125,7 @@
 </div>
 
 <p id="note" role="status"></p>
-<p id="credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a><a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture</a><a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a><a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a><a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain</a><a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a></p>
+<p id="credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a><a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture</a><a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a><a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a><a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain</a><a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a><a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener">USGS</a></p>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

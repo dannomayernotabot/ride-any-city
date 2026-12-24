@@ -1,3 +1,5 @@
+import { localOf, type Local } from '../shared/locals';
+import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin } from '../shared/geo';
@@ -14,10 +16,9 @@ import type { Overture } from './overture';
 import { cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
 import { bridgesOf, clipLine, EXT, finer, hangs, RAIL, waysOf, type Way } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** Nothing lies lower than this. */ floor: number }
+export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; aerial: Aerial; /** Nothing lies lower than this. */ floor: number }
 export const CELLS = 128;
 
-const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging cinema theatre library museum music laundry ice_cream hairdresser pharmacy bicycle_rental butcher gift books florist'.split(' '));
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
 const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_station', 'garages', 'dam', 'quarry', 'hospital', 'military']);
 
@@ -25,7 +26,7 @@ const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_sta
 export async function buildTile(site: Site, tx: number, ty: number, lod: number): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
-  const facts = lod < 2 ? site.facts.get(14, tx, ty) : null;
+  const facts = lod < 2 ? site.facts.get(14, tx, ty) : null, above = lod === 0 ? site.aerial.get(tx, ty, size) : null;
   const beside = lod < 2 ? [0, 1, 2, 3, 5, 6, 7, 8].map((q) => site.tiles.get(14, tx + (q % 3) - 1, ty + Math.floor(q / 3) - 1).catch(() => null)) : [];
   const [tile, ...around] = await Promise.all([site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES).then(() => null)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
@@ -36,7 +37,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
     buildHouses(readHouses(fromStreets(layers.building, size), size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, things: none, posts: none, bits: none, bitStarts: new Uint32Array(), solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, things: none, posts: none, bits: none, bitStarts: new Uint32Array(), solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -78,6 +79,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
   if (near) each(layers, 'poi', (q, geo, s) => { for (const r of geo) for (const p of r) sights.push({ x: (p.x * size) / s, z: (p.y * size) / s, cls: String(q.class), sub: String(q.subclass) }); });
   const more = await facts, houses = readHouses(more ? fromOverture(more, size) : fromStreets(layers.building, size), size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
+  const photo = await above;
+  if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
@@ -101,7 +104,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   for (const p of piers) pierSides(ground, p, trim, mask);
 
   // Names and shops.
-  const streets: Named[] = [], areas: TileData['areas'] = [], pois: { x: number; z: number; name: string; kind: string }[] = [];
+  const streets: Named[] = [], areas: TileData['areas'] = [], pois: Poi[] = [], locals: Local[] = [];
   // The name of a highway in a tunnel is on the map as if the tunnel lay in the open. So it only counts where a highway was built.
   const high = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 16) * 8192 + Math.floor(z / 16);
   const built = (x: number, z: number) => { for (const i of [-16, 0, 16]) for (const j of [-16, 0, 16]) high.add(cell(x + i, z + j)); };
@@ -126,17 +129,22 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
     for (const r of geo) for (const p of r) areas.push({ name: String(q.name), x: (p.x * size) / s + x0, z: (p.y * size) / s + z0 });
   });
-  if (near) each(layers, 'poi', (q, geo, s) => {
-    if (!q.name || (!SHOPS.has(String(q.class)) && !SHOPS.has(String(q.subclass)))) return;
-    for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) pois.push({ x: (p.x * size) / s, z: (p.y * size) / s, name: String(q.name), kind: String(q.class) });
+  each(layers, 'poi', (q, geo, s) => {
+    const cls = String(q.class), sub = String(q.subclass), what = q.name ? localOf(cls, sub) : null;
+    if (!what) return;
+    for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) {
+      const x = (p.x * size) / s, z = (p.y * size) / s, name = String(q.name);
+      locals.push({ name, x: x + x0, z: z + z0, ...what });
+      if (what.shop || ['Stage', 'Library', 'Museum', 'Landmark'].includes(what.kind)) pois.push({ x, z, name, kind: what.kind || cls, shop: what.shop });
+    }
   });
   markHouses(houses, lines, pois, size);
 
   const wall = new Surf(true);
   const { solid, walls } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
-  const names = new Names(streets), shops = near ? hangSigns(pois, walls, x0, z0) : [];
-  const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
-  if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
+  const names = new Names(streets), shops = near ? hangSigns(pois, walls, lines, x0, z0, trim) : [];
+  const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed, photo); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
 
   const firm = solid.length;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
@@ -171,7 +179,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, shops, streets, areas, map: map?.done(),
+    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, shops, streets, areas, locals, map: map?.done(),
   };
 }
 
@@ -259,8 +267,11 @@ function span(b: Way, tx: number, ty: number, k: number, below: (x: number, z: n
   }
 }
 
+/** A colour from a photo as it looks close by: photos from the air are hazy and rather dark. */
+const lit = (c: number) => { const v = [c >> 16, (c >> 8) & 255, c & 255], m = (v[0] + v[1] + v[2]) / 3; return v.reduce((a, q) => a * 256 + Math.round(Math.min(232, Math.max(34, (m + (q - m) * 1.25) * 1.06 + 4))), 0); };
+
 /** Finds houses with shops in them, and houses that a street runs through (you can ride through those). */
-function markHouses(houses: House[], lines: Line[], pois: { x: number; z: number }[], size: number) {
+function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
   const C = 64, cells = new Map<number, House[]>(), id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C);
   const box = new Map<House, number[]>();
   for (const b of houses) {
@@ -273,17 +284,20 @@ function markHouses(houses: House[], lines: Line[], pois: { x: number; z: number
     }
   }
   const at = (x: number, z: number, pad: number) => (cells.get(id(x, z)) ?? []).filter((b) => { const q = box.get(b)!; return x > q[0] - pad && z > q[1] - pad && x < q[2] + pad && z < q[3] + pad; });
-  for (const p of pois) for (const b of at(p.x, p.z, 1)) if (!b.grand && b.use !== 'stand') b.shop = true;
+  for (const p of pois) if (p.shop) for (const b of at(p.x, p.z, 1)) if (!b.grand && b.use !== 'stand') b.shop = true;
   for (const l of lines) if (l.rank > 1 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 3) {
     const q = spot(l, s);
     if (q.x < 0 || q.z < 0 || q.x > size || q.z > size) continue;
     for (const b of at(q.x, q.z, 0)) if (!b.ghost && inRing(b.rings[0], q.x, q.z)) b.ghost = true;
   }
-  for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.35 : 0.2)))) b.shop = true;
+  for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'public' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.35 : 0.2)))) b.shop = true;
+  // The library and the town hall are no shops, even if there is a café inside.
+  for (const p of pois) if (!p.shop && p.kind !== 'Stage') for (const b of at(p.x, p.z, 0)) if (inRing(b.rings[0], p.x, p.z)) b.shop = false;
 }
 
+interface Poi { x: number; z: number; name: string; kind: string; shop: boolean }
 /** Real shops, on the nearest wall that faces a street. */
-function hangSigns(pois: { x: number; z: number; name: string; kind: string }[], walls: Wall[], x0: number, z0: number): Shop[] {
+function hangSigns(pois: Poi[], walls: Wall[], lines: Line[], x0: number, z0: number, trim: Trim): Shop[] {
   const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [];
   for (const w of walls) if (w.street && w.h > 2.6) {
     const x1 = Math.floor(Math.max(w.ax, w.bx) / C), z1 = Math.floor(Math.max(w.az, w.bz) / C);
@@ -292,18 +306,36 @@ function hangSigns(pois: { x: number; z: number; name: string; kind: string }[],
       if (c) c.push(w); else cells.set(key, [w]);
     }
   }
-  for (const p of pois) {
-    let best: Wall | null = null, far = 26, at = 0;
-    const i = Math.floor(p.x / C), j = Math.floor(p.z / C), width = Math.min(5.5, 1.1 + p.name.length * 0.27);
+  // A side wall on an alley or a car park is often nearer than the front, but signs hang where the street is.
+  const E = 8, busy = new Set<number>(), fronts = new Map<Wall, boolean>();
+  for (const l of lines) if (l.rank > 1 && l.rank < RAIL) for (let s = 0; s < l.len; s += 4) { const q = spot(l, s); busy.add(Math.floor(q.x / E) * 4096 + Math.floor(q.z / E)); }
+  const front = (w: Wall): boolean => {
+    let f = fronts.get(w);
+    if (f === undefined) { f = false; for (let d = 3; d < 30 && !f; d += 3) f = busy.has(Math.floor(((w.ax + w.bx) / 2 + w.nx * d) / E) * 4096 + Math.floor(((w.az + w.bz) / 2 + w.nz * d) / E)); fronts.set(w, f); }
+    return f;
+  };
+  // Theaters first: their canopy needs the most room.
+  for (const p of [...pois].sort((a, b) => +(b.kind === 'Stage') - +(a.kind === 'Stage'))) {
+    let best: Wall | null = null, far = p.shop ? 26 : 45, at = 0;
+    const i = Math.floor(p.x / C), j = Math.floor(p.z / C), stage = p.kind === 'Stage', width = stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const w of cells.get((i + a) * 4096 + j + b) ?? []) {
       if (w.len < width + 0.4) continue;
       const t = Math.min(w.len - width / 2 - 0.2, Math.max(width / 2 + 0.2, ((p.x - w.ax) * (w.bx - w.ax) + (p.z - w.az) * (w.bz - w.az)) / w.len));
-      const d = Math.hypot(w.ax + ((w.bx - w.ax) * t) / w.len - p.x, w.az + ((w.bz - w.az) * t) / w.len - p.z);
+      const d = Math.hypot(w.ax + ((w.bx - w.ax) * t) / w.len - p.x, w.az + ((w.bz - w.az) * t) / w.len - p.z) + (front(w) ? 0 : stage ? 24 : 12);
       if (d < far && !w.used.some((u) => Math.abs(u - t) < width / 2 + 3)) { far = d; best = w; at = t; }
     }
     if (!best) continue;
     best.used.push(at);
     const x = best.ax + ((best.bx - best.ax) * at) / best.len, z = best.az + ((best.bz - best.az) * at) / best.len;
+    if (stage && best.h > 5) {
+      // A canopy with rows of bulbs over the doors, the name on its front, and an upright sign above it.
+      const q = { x, z, tx: (best.bx - best.ax) / best.len, tz: (best.bz - best.az) / best.len, nx: best.nx, nz: best.nz }, y = best.y + 3.1, top = Math.min(best.y + best.h + 1.6, y + 8.5), red = 0x9c2a22, gold = 0xe2b24a;
+      trim.box(q, -3.5, 3.5, y, y + 1.15, 0, 2.3, red); trim.box(q, -3.6, 3.6, y - 0.1, y, 0, 2.42, gold); trim.box(q, -3.6, 3.6, y + 1.15, y + 1.25, 0, 2.42, gold);
+      trim.box(q, -0.22, 0.22, y + 1.6, top, 0.25, 1.75, red); trim.box(q, -0.27, 0.27, y + 1.5, y + 1.62, 0.2, 1.82, gold); trim.box(q, -0.27, 0.27, top, top + 0.12, 0.2, 1.82, gold);
+      for (let t = -3.4; t < 3.5; t += 0.4) for (const v of [0.08, 1.02]) trim.box(q, t, t + 0.09, y + v, y + v + 0.09, 2.3, 2.37, 0xfff0c4);
+      out.push({ x: x + best.nx * 2.36 + x0, y: y + 0.58, z: z + best.nz * 2.36 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
+      continue;
+    }
     out.push({ x: x + best.nx * 0.12 + x0, y: best.y + Math.min(3.35, best.h - 0.7), z: z + best.nz * 0.12 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
   }
   return out;

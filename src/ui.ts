@@ -13,12 +13,15 @@ const ICONS: Record<Kind, string> = {
   Museum: 'museum', Park: 'park', Tower: 'tower', Bridge: 'bridge', Market: 'market', Church: 'church', Temple: 'temple', Mosque: 'mosque', Palace: 'castle', Castle: 'castle', Stage: 'stage', Stadium: 'stadium',
   Beach: 'water', Water: 'water', Square: 'square', Street: 'street', Monument: 'monument', Library: 'library', Neighborhood: 'homes', Viewpoint: 'hill', Zoo: 'zoo', Landmark: 'star',
 };
+/** The little picture that goes with a kind of place. */
+export const symbol = (k: Kind | ''): SVGElement | null => (k ? icon(ICONS[k]) : null);
 const SKIES: Record<string, string> = { Morning: 'sun', 'Golden hour': 'sunset', Drizzle: 'rain', Night: 'moon' };
 
 export interface Actions {
   go(p: Place): void; jump(s: Stop): void; light(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
   /** Where the rider is, and whether distances are in miles. */ here(): { lat: number; lon: number; miles: boolean } | null;
   /** Looks for places again after it did not work. */ guide(): void;
+  /** Shows or hides the name tags, and says which it is now. */ names(): boolean;
 }
 
 export class Ui {
@@ -37,6 +40,7 @@ export class Ui {
     $('light').onclick = () => act.light();
     $('sound').onclick = () => this.sound(act.mute());
     $('back').onclick = () => act.reset();
+    $('names').onclick = () => this.names(act.names());
     $('again').onclick = () => act.again();
     $('share').onclick = () => {
       const url = act.share();
@@ -83,7 +87,7 @@ export class Ui {
     this.act.opened(open);
     if (open) { const i = $<HTMLInputElement>('search'); i.value = ''; this.eager = false; this.results([]); this.hint(why); i.focus(); } else { this.seek?.abort(); clearTimeout(this.wait); $('view').focus(); }
   }
-  private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look }); }
+  private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, town: p.town }); }
   private hint(t: string) { $('hint').textContent = t; }
   private look(typed: string, wait = 130) {
     const text = typed.trim();
@@ -159,6 +163,7 @@ export class Ui {
     document.body.classList.toggle('stuck', failed);
   }
   riding(on: boolean) { document.body.classList.toggle('riding', on); }
+  names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); }
   sound(muted: boolean) { swap('sound', muted ? 'mute' : 'sound'); $('sound').setAttribute('aria-pressed', String(!muted)); }
   lightName(t: string) { $('light').querySelector('span')!.textContent = t; swap('light', SKIES[t] ?? 'sun'); }
   say(t: string, long = 3.2) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(this.note); this.note = window.setTimeout(() => $('note').classList.remove('on'), long * 1000); }

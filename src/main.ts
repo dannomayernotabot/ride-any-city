@@ -3,8 +3,9 @@ import './style.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
 import { Landmarks, landmarksNear } from './landmarks';
-import { say, sightsNear, type Kind } from './guide';
-import { CITIES, HOME, readHash, stopsNear, writeHash, type Place, type Stop } from './places';
+import { blend, say, sightsNear, type Kind } from './guide';
+import { Labels, type Pin } from './labels';
+import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { Life } from './scene/life';
@@ -16,7 +17,8 @@ import { Signs } from './scene/signs';
 import { loadMaterials } from './scene/textures';
 import { LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
-import { Ui } from './ui';
+import { bestLocals, heartOf, livelier } from './shared/locals';
+import { symbol, Ui } from './ui';
 import { World } from './world';
 import type { Known } from './shared/types';
 
@@ -53,6 +55,7 @@ const ui = new Ui({
   again: () => void load(readHash(location.hash) ?? HOME),
   here: () => { if (!city) return null; const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); return { lat, lon, miles: city.world.region.mph }; },
   guide: () => { if (city) void findPlaces(city.place); },
+  names: () => { labels.on = !labels.on; try { localStorage.setItem('names', labels.on ? '1' : '0'); } catch { /* not allowed here */ } return labels.on; },
 });
 /** Goes to a place. The address of the page changes with it; when it is the same as before, the browser would say nothing. */
 function go(p: Place) {
@@ -62,21 +65,39 @@ function go(p: Place) {
 }
 ui.sound(sound.muted);
 
-/** The places that go with the city on show. They stay the same when a jump within the city starts it anew. */
-let guide: { name: string; lat: number; lon: number; list: Stop[] } | null = null, asking: AbortController | null = null;
+const labels = new Labels(document.getElementById('labels')!, symbol, (d) => { const mph = city?.world.region.mph, q = mph ? d / 1609.34 : d / 1000; return `${q < 10 ? q.toFixed(1) : Math.round(q)} ${mph ? 'mi' : 'km'}`; });
+try { labels.on = localStorage.getItem('names') !== '0'; } catch { /* not allowed here */ }
+ui.names(labels.on);
+
+/** The places that go with the city on show: what Wikipedia knows, and what is on the street map. They stay the same when a jump within the city starts it anew. */
+let guide: { name: string; lat: number; lon: number; known: Stop[] | null | 'none'; own: Stop[]; /** The town that was asked for, also after a jump to one of its places. */ town: Place | null } | null = null, asking: AbortController | null = null, pins: Pin[] = [];
+function showPlaces(p: Place) {
+  const picked = guide?.town ? stopsOf(guide.town) : stopsOf(p), known = guide?.known ?? null, own = guide?.own ?? [];
+  const list = picked.length ? picked : Array.isArray(known) ? blend(known, own, guide!) : own.length ? own : known;
+  ui.places(list, !!picked.length);
+  pins = city && Array.isArray(list) ? list.filter((s) => s.kind !== 'Street' && s.kind !== 'Neighborhood').map((s) => { const [x, z] = toLocal(city!.world.origin, s.lat, s.lon); return { name: s.name, kind: s.kind, x, z }; }) : [];
+}
 async function findPlaces(p: Place) {
-  const own = stopsNear(p.lat, p.lon);
   asking?.abort();
-  if (own.length) { ui.places(own, true); return; }
-  if (guide && guide.name === p.name && distance(guide, p) < 30000) { ui.places(guide.list); return; }
-  ui.places(null);
-  const a = (asking = new AbortController()), late = setTimeout(() => a.abort('late'), 12000);
-  try {
-    const list = await sightsNear(p.lat, p.lon, p.name, a.signal);
-    guide = { name: p.name, lat: p.lat, lon: p.lon, list };
-    if (asking === a) ui.places(list);
-  } catch (e) { if (asking === a) { console.warn('places', e); ui.places('none'); } }
+  const same = guide && guide.name === p.name && distance(guide, p) < 30000;
+  if (!same) guide = { name: p.name, lat: p.lat, lon: p.lon, known: null, own: [], town: p.town ? p : null };
+  showPlaces(p);
+  if (stopsOf(guide!.town ?? p).length || (same && Array.isArray(guide!.known))) return;
+  const mine = guide!, a = (asking = new AbortController()), late = setTimeout(() => a.abort('late'), 12000);
+  mine.known = null;
+  try { mine.known = await sightsNear(p.lat, p.lon, p.name, a.signal); } catch (e) { if (asking === a) { console.warn('places', e); mine.known = 'none'; } }
   clearTimeout(late);
+  if (asking === a && guide === mine) showPlaces(p);
+}
+/** Where a ride through a town begins: in its busiest street, looking to where most is going on. Also finds the places that its people know it by. */
+function heart(w: World, begin: boolean): { x: number; z: number; yaw: number; look: number } | null {
+  const all = [...w.locals()], h = heartOf(all, 0, 0), first = h && w.start_at(h.x, h.z), s = first && w.start_at(h.x, h.z, livelier(all, first.x, first.z, first.yaw));
+  if (guide && !guide.own.length) {
+    const stop = (name: string, kind: Kind, x: number, z: number, look?: number): Stop => { const [lat, lon] = toLatLon(w.origin, x, z); return { name, kind, lat, lon, ...(look === undefined ? {} : { look }) }; };
+    const street = s ? w.street(s.x, s.z, Math.sin(s.yaw), -Math.cos(s.yaw)) : '';
+    guide.own = [...(s && street ? [stop(street, 'Street', s.x, s.z, ((s.yaw * 180) / Math.PI + 360) % 360)] : []), ...bestLocals(all, h?.x ?? 0, h?.z ?? 0).map((l) => stop(l.name, l.kind as Kind, l.x, l.z))];
+  }
+  return begin && s ? { ...s, look: s.yaw } : null;
 }
 /** Kinds that you ride into. Everything else you want to see from a little way off, and from how far is here. */
 const INSIDE: Kind[] = ['Neighborhood', 'Street', 'Square', 'Beach', 'Viewpoint'];
@@ -114,6 +135,7 @@ async function load(place: Place) {
   const turn = ++turnOfCity, old = city;
   mode = 'loading'; city = null;
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
+  labels.clear(); pins = [];
   void findPlaces(place);
   sound.update(0, 0, true, 0, false);
   if (old) { old.props.close(); old.trim.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
@@ -140,7 +162,7 @@ async function load(place: Place) {
     while (turn === turnOfCity) {
       world.update(0, 0); // asks again for whatever failed
       const ready = !!world.tile(0, 0), around = [...world.tiles.values()].filter((t) => t.data.lod === 0).length, waited = performance.now() - began;
-      if (ready && ((around >= 5 && now.horizon) || waited > 14000)) break;
+      if (ready && ((around >= (place.town ? 9 : 5) && now.horizon) || waited > 14000)) break;
       if (!ready && (world.failed > 2 || waited > 45000)) throw new Error('The map service is not answering.');
       ui.status(ready ? 'Filling in the neighborhood…' : '', 0.15 + 0.7 * Math.min(1, (around + (now.horizon ? 1 : 0)) / 6));
       await new Promise((ok) => setTimeout(ok, 100));
@@ -149,7 +171,12 @@ async function load(place: Place) {
     ui.status('Laying the bricks…', 0.92);
     await Promise.race([dressed, new Promise((ok) => setTimeout(ok, 9000))]);
     if (turn !== turnOfCity) return;
-    const s = stand(world, 0, 0, place.look, place.see, bound?.kind, place.exact);
+    // The middle of town can lie in a part that is only drawn from afar so far.
+    const middle = place.town && place.look === undefined ? heartOf([...world.locals()], 0, 0) : null, since = performance.now();
+    while (middle && turn === turnOfCity && world.tile(middle.x, middle.z)?.data.lod !== 0 && performance.now() - since < 12000) { world.update(middle.x, middle.z); ui.status('Looking for the middle of town…', 0.9); await new Promise((ok) => setTimeout(ok, 100)); }
+    if (turn !== turnOfCity) return;
+    const s = heart(world, !!place.town && place.look === undefined) ?? stand(world, 0, 0, place.look, place.see, bound?.kind, place.exact);
+    showPlaces(place);
     if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     rider.put(s.x, s.z, s.yaw, world, s.look, up());
     rider.ridden = 0;
@@ -176,7 +203,7 @@ function jump(s: Stop) {
   const [x, z] = toLocal(city.world.origin, s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
   bound = s;
   // Far from where the city was started the plane map gets less exact, so begin anew there.
-  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact }); return; }
+  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
   if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up()); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
@@ -205,6 +232,7 @@ addEventListener('keydown', (e) => {
   if (c === 'KeyB') sound.bell();
   if (c === 'KeyR') reset();
   if (c === 'KeyT') setLight((lightNo + 1) % LIGHTS.length);
+  if (c === 'KeyN') $('names').click();
   if (c === 'KeyM') { sound.mute(); ui.sound(sound.muted); }
   if (c === 'KeyC' || c === 'Slash') { e.preventDefault(); ui.toggle(true); }
   if (c === 'KeyP' && mode === 'riding') ui.guide();
@@ -303,6 +331,7 @@ function step(dt: number, real: number) {
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);
+  labels.update(dt, city?.world as World, camera, rider, pins, !!city && mode === 'riding' && !ui.open);
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
   sky.dome.position.copy(farCamera.position);

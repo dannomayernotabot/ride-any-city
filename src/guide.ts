@@ -72,3 +72,15 @@ export async function sightsNear(lat: number, lon: number, city: string, signal?
   if (!r.ok) throw new Error(`guide ${r.status}`);
   return choose(((await r.json()) as { query?: { pages: Page[] } }).query?.pages ?? [], city);
 }
+
+/**
+ * One list from what Wikipedia knows and what is on the street map. A big city has enough famous sights close by.
+ * A small town has hardly any, so there its own park, theater and main street come first, and whatever is known farther out last.
+ */
+export function blend(known: Sight[], own: Sight[], at: { lat: number; lon: number }, most = 12): Sight[] {
+  const close = known.filter((s) => distance(s, at) < 2500);
+  if (close.length >= 7) return known;
+  const out: Sight[] = [], plain = (s: string) => s.toLowerCase().replace(/^the /, '');
+  for (const s of [...own.slice(0, 1), ...close, ...own.slice(1), ...known]) if (!out.some((o) => plain(o.name) === plain(s.name) || (o.kind === s.kind && distance(o, s) < 70))) out.push(s);
+  return out.slice(0, most);
+}

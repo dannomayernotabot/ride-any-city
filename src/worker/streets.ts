@@ -1,3 +1,4 @@
+import type { Photo } from './aerial';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, THING, type Corner, type Named } from '../shared/types';
@@ -222,7 +223,7 @@ export class Names {
 export interface Props { trees: number[]; cars: number[]; lamps: number[]; signals: number[]; things: number[]; posts: number[]; corners: Corner[] }
 
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
@@ -270,8 +271,9 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     for (const side of [-1, 1]) {
       const taken: number[] = [];
       if (l.walk > 1.5) for (let s = 5 + r(7, side) * 6; s < l.len - 3; s += 8.5 + r(8 + side, s) * 4) {
-        if (r(10 + side, s) > (l.rank === 2 ? 0.86 : 0.74) * (1 - region.dry * 0.5) * region.trees || near(l, s, 6)) continue;
-        const q = spot(l, s, side * (l.half + 0.95)), room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = room === 1 ? 0.8 + r(12, s) * 0.3 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
+        const q = spot(l, s, side * (l.half + 0.95)), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
+        if ((photo ? crown < 0.35 : r(10 + side, s) > (l.rank === 2 ? 0.86 : 0.74) * (1 - region.dry * 0.5) * region.trees) || near(l, s, 6)) continue;
+        const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
         if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
         put(out.trees, q, size, r(13, s) < region.palm ? 2 : 0, r(14, s) * 6.28);
         post(q, 0.2, 9);
@@ -315,7 +317,40 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
 }
 
 /** Trees in parks, woods and yards. */
-export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number) {
+/** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
+function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo) {
+  const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3;
+  const road = (x: number, z: number) => { for (const r of [9, 20, 34]) for (let a = 0; a < 6.2; a += 0.785) if (mask.at(x + Math.cos(a) * r, z + Math.sin(a) * r) & ROAD) return true; return false; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let x = (i + 0.1 + hash(seed, i, j) * 0.8) * step, z = (j + 0.1 + hash(seed + 1, i, j) * 0.8) * step;
+    const under = photo.wooded(x, z, 3);
+    if (under < 0.45) continue;
+    // A crown reaches over the pavement or a roof, its trunk stands beside it.
+    const free = (px: number, pz: number) => ![[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => mask.at(px + a, pz + b) & (ROAD | HOUSE | WATER));
+    // Between houses and streets stand street trees. Those are planted along the curb, where the photo shows them too.
+    let town = 0;
+    for (const r of [5, 9, 14]) for (let a = 0; a < 6.2; a += 0.785) if (mask.at(x + Math.cos(a) * r, z + Math.sin(a) * r) & (ROAD | HOUSE)) town++;
+    if (town > 13 && [0, 1, 2, 3, 4, 5, 6, 7].some((q) => mask.at(x + Math.cos(q * 0.785) * 4, z + Math.sin(q * 0.785) * 4) & ROAD)) continue;
+    if (!free(x, z)) {
+      const to = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => [x + Math.cos(q * 0.785) * 3.6, z + Math.sin(q * 0.785) * 3.6]).find(([a, b]) => free(a, b) && photo.wooded(a, b, 2) > 0.5);
+      if (!to) continue;
+      [x, z] = to;
+    }
+    (road(x, z) ? close : rest).push(x, z, town);
+  }
+  const room = Math.max(0, most - close.length / 3), keep = Math.min(1, room / Math.max(1, rest.length / 3)), thin = Math.min(1, most / Math.max(1, close.length / 3));
+  for (const [list, share] of [[close, thin], [rest, keep]] as const) for (let k = 0; k < list.length; k += 3) {
+    const x = list[k], z = list[k + 1], town = list[k + 2], r = (q: number) => hash(seed + q, Math.round(x * 10), Math.round(z * 10));
+    if (r(2) > share) continue;
+    const deep = photo.wooded(x, z, 9), dark = photo.shade(x, z), chance = town > 11 && deep < 0.8 ? 0 : fir ? (dark < 52 ? 0.85 : dark < 70 ? 0.6 : 0.22) : region.conifer * (dark < 45 ? 1.6 : 0.6);
+    const kind = r(3) < region.palm * (deep > 0.6 ? 0.2 : 0.8) ? 2 : r(4) < chance ? 1 : 0;
+    // Where the crowns close there stand grown trees, and few in the open.
+    const size = kind === 1 ? (fir ? 1.3 : 0.9) + deep * (fir ? 0.75 : 0.4) + r(5) * 0.55 : 0.85 + deep * 0.75 + r(5) * 0.6;
+    out.push(x + x0, g.height(x, z), z + z0, size, kind, r(6) * 6.28);
+  }
+}
+export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null) {
+  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo); return; }
   const step = 7.5, most = 7000, n = Math.ceil(g.size / step);
   const chance = (m: number) => (!(m & (WOOD | LAWN | YARD)) || m & (ROAD | HOUSE | WATER) ? 0 : (m & WOOD ? 0.75 : m & YARD ? 0.13 * (1 - region.dry) : 0.085) * region.trees);
   // A tile full of forest has room for more trees than can be drawn. Then they stand thinner, but everywhere.

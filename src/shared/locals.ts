@@ -1,0 +1,68 @@
+import type { Kind } from '../guide';
+
+// The places that people of a town know it by: its park, its theater, the library, the main street with its shops. All of it is on the street map.
+
+export interface Local { name: string; x: number; z: number; /** What it is, or nothing for shops, schools, stations and the like. */ kind: Kind | ''; shop: boolean }
+
+const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging ice_cream hairdresser pharmacy bicycle_rental butcher gift books florist'.split(' '));
+const KINDS: Record<string, Kind> = {
+  park: 'Park', garden: 'Park', nature_reserve: 'Park', cinema: 'Stage', theatre: 'Stage', arts_centre: 'Stage', library: 'Library', museum: 'Museum', aquarium: 'Museum', townhall: 'Landmark', courthouse: 'Landmark', marketplace: 'Market', stadium: 'Stadium', zoo: 'Zoo', castle: 'Castle', viewpoint: 'Viewpoint', attraction: 'Landmark', monument: 'Monument', memorial: 'Monument',
+  christian: 'Church', muslim: 'Mosque', jewish: 'Temple', buddhist: 'Temple', hindu: 'Temple', sikh: 'Temple', shinto: 'Temple', marina: 'Water', beach: 'Beach', lighthouse: 'Tower',
+};
+const PLAIN = new Set('station halt college university school hospital post_office fire_station police ice_rink community_centre'.split(' '));
+/** What a point on the street map is to somebody who rides by, or null when it says nothing about where one is. */
+export function localOf(cls: string, sub: string): { kind: Kind | ''; shop: boolean } | null {
+  if (SHOPS.has(sub)) return { kind: '', shop: true };
+  const kind = KINDS[sub] ?? (cls === sub ? undefined : KINDS[cls]);
+  if (kind) return { kind, shop: false };
+  if (SHOPS.has(cls)) return { kind: '', shop: true };
+  return PLAIN.has(sub) || PLAIN.has(cls) ? { kind: '', shop: false } : null;
+}
+
+/** The middle of the busiest part of town near a point: where the shops stand close together and the park and the theater are not far. Null where there is nothing like it. Some towns have their name in the middle of the map and their shops at one end, so if need be it looks farther out. */
+export function heartOf(all: Local[], x: number, z: number): { x: number; z: number } | null { return busiest(all, x, z, 1200, 3) ?? busiest(all, x, z, 3400, 6); }
+function busiest(all: Local[], x: number, z: number, reach: number, least: number): { x: number; z: number } | null {
+  const near = all.filter((l) => Math.hypot(l.x - x, l.z - z) < reach + 200), from = near.filter((l) => l.shop && Math.hypot(l.x - x, l.z - z) < reach), step = Math.max(1, Math.ceil(from.length / 400));
+  let best = 0, out: { x: number; z: number } | null = null;
+  for (let i = 0; i < from.length; i += step) {
+    const a = from[i];
+    let busy = 0, grand = 0, mx = 0, mz = 0;
+    for (const b of near) {
+      const d2 = (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+      if (d2 > 260 ** 2) continue;
+      if (b.shop) { const w = Math.exp(-d2 / (2 * 85 ** 2)); busy += w; mx += b.x * w; mz += b.z * w; } else if (b.kind && b.kind !== 'Church') grand += Math.exp(-d2 / (2 * 130 ** 2));
+    }
+    if (busy < least) continue;
+    // Beyond some number more shops say nothing, or every mall would win against the old main street.
+    const score = (busy / (busy + 9) + Math.min(0.35, grand * 0.12)) * (1 - 0.6 * (Math.hypot(a.x - x, a.z - z) / reach));
+    if (score > best) { best = score; out = { x: mx / busy, z: mz / busy }; }
+  }
+  return out;
+}
+
+/** Which of the two ways along a street shows more of the town. */
+export function livelier(all: Local[], x: number, z: number, yaw: number): number {
+  let sum = 0;
+  for (const l of all) {
+    const dx = l.x - x, dz = l.z - z, d = Math.hypot(dx, dz);
+    if (d < 15 || d > 260) continue;
+    const ahead = (dx * Math.sin(yaw) - dz * Math.cos(yaw)) / d;
+    if (Math.abs(ahead) > 0.6) sum += (Math.sign(ahead) * (l.shop ? 1 : l.kind ? 3 : 1)) / (1 + d / 120);
+  }
+  return sum < 0 ? yaw + Math.PI : yaw;
+}
+
+const ORDER: Partial<Record<Kind, number>> = { Park: 0, Stage: 0, Museum: 0.05, Market: 0.1, Water: 0.15, Beach: 0.05, Library: 0.25, Landmark: 0.2, Monument: 0.3, Stadium: 0.35, Church: 0.6, Temple: 0.4, Mosque: 0.4 };
+/** The best of them for the list of places: near the middle of town, and no more than two of a kind. */
+export function bestLocals(all: Local[], x: number, z: number, most = 8, reach = 1800): Local[] {
+  const count = new Map<string, number>(), out: Local[] = [];
+  const list = all.filter((l) => l.kind && Math.hypot(l.x - x, l.z - z) < reach).map((l) => ({ l, s: Math.hypot(l.x - x, l.z - z) / 1000 + (ORDER[l.kind as Kind] ?? 0.3) })).sort((a, b) => a.s - b.s);
+  for (const { l } of list) {
+    const n = count.get(l.kind) ?? 0;
+    if (n >= (l.kind === 'Church' ? 1 : 2) || out.some((o) => o.name === l.name || (o.kind === l.kind && Math.hypot(o.x - l.x, o.z - l.z) < 40))) continue;
+    count.set(l.kind, n + 1);
+    out.push(l);
+    if (out.length === most) break;
+  }
+  return out;
+}

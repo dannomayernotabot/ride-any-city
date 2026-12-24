@@ -1,3 +1,4 @@
+import type { Local } from './shared/locals';
 import * as THREE from 'three';
 import { originAt, tileAt, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
@@ -195,6 +196,7 @@ export class World {
   *around(x: number, z: number, pad: number): Generator<Loaded> {
     for (const t of this.tiles.values()) { const d = t.data; if (d.lod === 0 && x > d.x - pad && z > d.z - pad && x < d.x + d.size + pad && z < d.z + d.size + pad) yield t; }
   }
+  *locals(): Generator<Local> { for (const t of this.tiles.values()) yield* t.data.locals; }
   land(x: number, z: number): number {
     const t = this.tile(x, z);
     if (!t) return 0;
@@ -299,7 +301,7 @@ export class World {
     return out;
   }
   /** How many walls of houses stand between two points, apart from those close to the second one. */
-  private between(ax: number, az: number, bx: number, bz: number, free: number): number {
+  between(ax: number, az: number, bx: number, bz: number, free: number): number {
     const d = Math.hypot(bx - ax, bz - az), end = 1 - free / d, ex = ax + (bx - ax) * end, ez = az + (bz - az) * end, seen = new Set<string>();
     const side = (px: number, pz: number, qx: number, qz: number, x: number, z: number) => (qx - px) * (z - pz) - (qz - pz) * (x - px) > 0;
     let n = 0;

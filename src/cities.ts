@@ -375,7 +375,7 @@ let known: Known[] | null = null;
 const all = (): Known[] => (known ??= LIST.split('\n').map((l) => {
   const [name, cc, state, lat, lon, also] = l.split('|'), detail = [state, landOf(cc)].filter(Boolean).join(', ');
   // The cities of the menu have a corner that was picked by hand.
-  const at = CITIES.find((c) => c.name === name && c.cc === cc) ?? { name: name === 'Sao Paulo' ? 'São Paulo' : name, cc, lat: +lat, lon: +lon };
+  const at = CITIES.find((c) => c.name === name && c.cc === cc) ?? { name: name === 'Sao Paulo' ? 'São Paulo' : name, cc, lat: +lat, lon: +lon, town: true };
   return { ...at, detail, also: also ? also.split(',').map(plain) : [] };
 }));
 

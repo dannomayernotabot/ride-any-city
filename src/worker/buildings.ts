@@ -134,6 +134,8 @@ function styleOf(o: Raw, h: number, area: number, r: number, region: Region, age
   // A market hall is a shed on the map too, but not one of boards.
   if (use === 'small') return area < 450 ? HOME : r < region.brick ? LOFT : SHED;
   if (use === 'stand') return mat === 'brick' ? BRICK : BANDS;
+  // Large villas are common in the suburbs of America. They are no blocks of flats.
+  if (region.cc === 'us' && h <= 9.6 && area < 760 && (!use || use === 'house')) return HOME;
   if (h <= 11.5 && area < 340 && use !== 'shop' && use !== 'office') return h > 6.5 && area < 260 && r < region.rows ? BRICK : HOME;
   if (use === 'house' && h < 13 && area < 800) return r < region.rows ? BRICK : HOME;
   if (/glass|metal/.test(mat)) return h > 14 ? GLASS : BANDS;
