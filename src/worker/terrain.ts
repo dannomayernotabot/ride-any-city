@@ -252,10 +252,10 @@ export function clearCliffs(g: Ground, mask: Mask) {
 }
 
 /** The water: flat squares wherever some of it is in sight. What lies above them hides the rest. */
-export function waterOf(t: Terrain, sea: [number, number]): Surf {
+export function waterOf(t: Terrain, sea: [number, number], ice?: Mask): Surf {
   const out = new Surf(), { g, level } = t, { n, cell } = g, w = n + 1, ids = new Map<number, number>();
   if (!level) return out;
-  const corner = (i: number, j: number, near: number) => { const o = j * w + i, have = ids.get(o); if (have !== undefined) return have; const y = level[o] === level[o] ? level[o] : near, id = out.vert(i * cell, y, j * cell, 0, 1, 0, i * cell, j * cell, t.hue(i, j, sea), 0); ids.set(o, id); return id; };
+  const corner = (i: number, j: number, near: number) => { const o = j * w + i, have = ids.get(o); if (have !== undefined) return have; const y = level[o] === level[o] ? level[o] : near, id = out.vert(i * cell, y, j * cell, 0, 1, 0, i * cell, j * cell, t.hue(i, j, sea), ice && !(ice.at(i * cell, j * cell) & WATER) ? 16 : 0); ids.set(o, id); return id; };
   for (const c of t.wet) {
     const i = c % n, j = Math.floor(c / n), all = [j * w + i, j * w + i + 1, (j + 1) * w + i, (j + 1) * w + i + 1].map((o) => level[o]).filter((v) => v === v), near = all.length ? Math.min(...all) : 0;
     const a = corner(i, j, near), b = corner(i + 1, j, near), d = corner(i, j + 1, near), e = corner(i + 1, j + 1, near);

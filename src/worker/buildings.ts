@@ -236,7 +236,7 @@ export function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = []): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = [], flues?: number[]): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
@@ -330,8 +330,16 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         pitch(p, top + 0.01, up, b, roof, wall, p.w < 2.2 ? 0.25 : 0.4);
         if (p.into) loftWindow(trim, p, -p.into, top, up);
       }
+      if (flues && homely && !hip) {
+        const p = pitched, side = b.seed < 0.5 ? 1 : -1, y = top - .4 * rise / p.w;
+        for (let k = 0; k < 9; k++) {
+          const a = p.l * (.6 - b.seed) + (k - 4) * .19, c = side * (p.w + .38);
+          const x = p.x + p.ux * a - p.uz * c, z = p.z + p.uz * a + p.ux * c;
+          trim.bar([x, y, z], [x, y - .09 - hash(k, b.seed * 9999) * .45, z], .021, 0xb9d6e3);
+        }
+      }
       if (homely && !hip && rise > 2 && pitched.l > 4.5 && (b.seed * 37) % 1 < region.chimneys * 0.62) dormers(trim, pitched, top, rise, b, roof, wall, mask);
-      if (!church && b.style === HOME && (b.seed * 29) % 1 < region.chimneys) chimney(pitched, top, rise, b, wall, trim); }
+      if (!church && b.style === HOME && (b.seed * 29) % 1 < region.chimneys) chimney(pitched, top, rise, b, wall, trim, flues); }
     let crown: number[][] | null = null;
     if (loft && near) {
       const free = (x: number, z: number, nx: number, nz: number) => !(mask.at(x + nx * 1.7, z + nz * 1.7) & HOUSE);
@@ -583,7 +591,7 @@ function pitch(p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Su
 }
 
 /** A brick chimney beside the ridge. */
-function chimney(p: Pitch, y: number, rise: number, b: House, wall: Surf, trim: Trim) {
+function chimney(p: Pitch, y: number, rise: number, b: House, wall: Surf, trim: Trim, flues?: number[]) {
   const a = p.l * (b.seed < 0.5 ? 0.55 : -0.5), c = p.w * 0.25, w = 0.38, d = 0.3, h = y + rise + 0.75, at = (i: number, j: number): [number, number] => [p.x + p.ux * (a + i) - p.uz * (c + j), p.z + p.uz * (a + i) + p.ux * (c + j)], q = [at(-w, -d), at(w, -d), at(w, d), at(-w, d)];
   q.forEach(([bx, bz], i) => {
     const [ax, az] = q[(i + 3) % 4], l = Math.hypot(bx - ax, bz - az), nx = (bz - az) / l, nz = -(bx - ax) / l;
@@ -591,6 +599,7 @@ function chimney(p: Pitch, y: number, rise: number, b: House, wall: Surf, trim: 
     for (let m = 0; m < 4; m++) wall.more(l, h - y, b.seed, 1);
     wall.quad(v[0], v[1], v[2], v[3]);
   });
+  if (flues && b.seed < 0.55) flues.push(at(0, 0)[0], h + 0.12, at(0, 0)[1]);
   trim.box({ x: p.x + p.ux * a - p.uz * c, z: p.z + p.uz * a + p.ux * c, tx: p.ux, tz: p.uz, nx: -p.uz, nz: p.ux }, -w - 0.06, w + 0.06, h, h + 0.12, -d - 0.06, d + 0.06, 0xa29d94);
 }
 

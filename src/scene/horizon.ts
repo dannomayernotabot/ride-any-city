@@ -38,12 +38,21 @@ export class Horizon {
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeVertexNormals();
       const m = new THREE.MeshLambertMaterial({ vertexColors: !!colour, map: map ?? null });
+      if (region.snow) m.defines = { ...m.defines, WINTER: 1 };
       m.onBeforeCompile = (q) => {
         q.uniforms.uHole = hole;
         q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
         q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt; uniform vec4 uHole;')
           .replace('#include <map_fragment>', `#include <map_fragment>
             if (vAt.x > uHole.x && vAt.y > uHole.y && vAt.x < uHole.z && vAt.y < uHole.w) discard;
+            #ifdef WINTER
+              float grove = 0.;
+              #ifdef USE_MAP
+                grove = 1. - smoothstep(.073,.165,sampledDiffuseColor.g);
+              #endif
+              vec3 cold = mix(vec3(.68,.77,.9),vec3(.075,.125,.145),grove);
+              diffuseColor.rgb = cold * (.68 + .45 * vnoise(vAt * .004) + .19 * vnoise(vAt * .028));
+            #endif
             // Too steep for soil: rock in layers, darker where the rain runs down.
             float crag = smoothstep(.84, .7, abs(normalize(vNormal * mat3(viewMatrix)).y) + (vnoise(vAt * .004) - .5) * .1);
             if (crag > 0.) { float side_ = vnoise(vAt * .02), layer = vnoise(vec2(vAt.x * .001, vWhere.y * .035)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.19, .17, .145), vec3(.38, .335, .285), layer * .6 + .4 * side_), crag); }`)
@@ -53,7 +62,11 @@ export class Horizon {
             float wet = smoothstep(.02, .045, sampledDiffuseColor.b - sampledDiffuseColor.r), town = 1. - smoothstep(.0, .06, sampledDiffuseColor.g - sampledDiffuseColor.r);
             wet *= 1. - crag;
             vec2 px = fwidth(vAt); float fine = (1. - smoothstep(14., 60., max(px.x, px.y))) * (1. - crag), one = h21(floor(vAt / vec2(19., 23.))), tree = h21(floor(vAt / 13. + 7.));
+            #ifdef WINTER
+              outgoingLight *= 1. + fine * (vnoise(vAt * .108) - .5) * (.25 + .65 * grove);
+            #else
             outgoingLight *= 1. + fine * (one - .5) * mix(.35, .9, town); outgoingLight = mix(outgoingLight, vec3(.05, .075, .035) * (fogColor.r + fogColor.g + fogColor.b) * .5, fine * step(.7, tree) * mix(.75, .55, town));
+            #endif
             outgoingLight = mix(outgoingLight, waterColour(sampledDiffuseColor.rgb, normalize(cameraPosition - vWhere).y, fogColor), wet);
           #endif
           #include <opaque_fragment>`)

@@ -1,3 +1,4 @@
+import { frost, skiRack } from './snow';
 import * as THREE from 'three';
 import type { Taxi } from '../shared/street';
 import { Many, Under } from './many';
@@ -132,25 +133,36 @@ function cabSign(): [THREE.BufferGeometry, THREE.Material] {
 const STANDS = [0, 0, 0, 0];
 /** Many vehicles at once. Those close by are drawn with rounder bodies. */
 export class Fleet {
+  private rack?: Many;
   private far: Many[] = []; private near: Many[] = []; private under: Under[] = []; private cabs: Many[] = []; private roofs: [number, number][] = []; private cancel: () => void;
   get ready() { return this.near.length > 0; }
-  constructor(group: THREE.Group, most: number, close: number, ready?: () => void, taxis = false) {
+  constructor(group: THREE.Group, most: number, close: number, ready?: () => void, taxis = false, private snowy = false) {
+    if (snowy) { this.rack = skiRack(); group.add(this.rack.mesh); }
     this.cancel = cars((all) => {
-      for (const c of all) { this.near.push(new Many(c.shapes[0].clone(), c.look, close, true, true, 'go', true)); this.far.push(new Many(c.shapes[1].clone(), c.look, most, true, true, 'go', true)); }
+      for (const c of all) {
+        const m = this.snowy ? c.look.clone() : c.look;
+        if (this.snowy) { m.onBeforeCompile = c.look.onBeforeCompile; m.customProgramCacheKey = c.look.customProgramCacheKey; frost(m, 'car'); }
+        this.near.push(new Many(c.shapes[0].clone(), m, close, true, true, 'go', true));
+        this.far.push(new Many(c.shapes[1].clone(), m, most, !snowy, true, 'go', true));
+      }
       this.under.push(new Under(Math.min(most, 120))); this.roofs = all.map((c) => c.roof);
       if (taxis) this.cabs.push(new Many(...cabSign(), most, false, false, undefined, true));
       for (const m of [...this.near, ...this.far, ...this.under, ...this.cabs]) { m.done(); group.add(m.mesh); }
       ready?.();
     });
   }
-  clear() { for (const l of [this.near, this.far, this.under, this.cabs]) for (const m of l) m.n = 0; }
+  clear() { if (this.rack) this.rack.n = 0; for (const l of [this.near, this.far, this.under, this.cabs]) for (const m of l) m.n = 0; }
   /** away: how far it is from the rider. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. taxi: which one of the city's, from 1 on. drift: how far it has come since the last frame (x, y, z) and turned. */
   add(kind: number, away: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, lean: number, rolled = 0, brake = 0, driver = 0, taxi = 0, drift: number[] = STANDS) {
-    const m = away < 38 && this.near.length && !this.near[kind].full ? this.near[kind] : this.far[kind];
+    const m = away < (this.snowy ? 21 : 38) && this.near.length && !this.near[kind].full ? this.near[kind] : this.far[kind];
     if (!m || m.full) return;
     const i = m.add(x, y, z, yaw, pitch, 1, lean);
     if (away < 90) this.under[0].put(KINDS[kind].wide * 1.3, KINDS[kind].long * 1.1, 0.72, x, y, z, yaw, pitch, lean);
     m.tint(i, colour); m.own!.setXYZ(i, rolled, brake, driver + 4 * taxi); m.drift!.set(drift, i * 4);
+    if (this.rack && !this.rack.full && kind !== 3 && away < 85 && Math.abs(Math.sin(x * 23 + z * 6)) < .34) {
+      const [up, back] = this.roofs[kind], a = m.mesh.instanceMatrix.array, j = i * 16;
+      this.rack.add(x + a[j + 4] * up + a[j + 8] * back, y + a[j + 5] * up + a[j + 9] * back, z + a[j + 6] * up + a[j + 10] * back, yaw, pitch, 1, lean);
+    }
     const top = this.cabs[0];
     if (!taxi || !top || top.full) return;
     const a = m.mesh.instanceMatrix.array, o = i * 16, [up, back] = this.roofs[kind];
@@ -158,11 +170,14 @@ export class Fleet {
     top.add(x + a[o + 4] * up + a[o + 8] * back, y + a[o + 5] * up + a[o + 9] * back, z + a[o + 6] * up + a[o + 10] * back, yaw, pitch, 1, lean);
   }
   done() {
+    this.rack?.done();
     for (const l of [this.near, this.far, this.under, this.cabs]) for (const m of l) m.done();
     for (const m of this.cabs) (m.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.2 + shared.night.value * 1.6;
   }
   close() {
     this.cancel();
+    if (this.rack) { const m = this.rack.mesh; m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); }
+    if (this.snowy) for (const m of this.near) (m.mesh.material as THREE.Material).dispose();
     for (const m of this.cabs) { const l = m.mesh.material as THREE.MeshStandardMaterial; l.map?.dispose(); l.dispose(); }
     for (const m of [...this.near, ...this.far, ...this.under, ...this.cabs]) { m.mesh.removeFromParent(); m.mesh.geometry.dispose(); m.mesh.dispose(); }
   }

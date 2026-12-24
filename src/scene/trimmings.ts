@@ -1,3 +1,4 @@
+import { frost } from './snow';
 import * as THREE from 'three';
 import { BIT, BITS_ACROSS } from '../shared/types';
 import type { World } from '../world';
@@ -14,7 +15,7 @@ export class Trimmings {
   private cube = new THREE.BoxGeometry(2, 2, 2);
   private stuff = new THREE.MeshStandardMaterial({ roughness: 0.74, metalness: 0.05, envMapIntensity: 0.55 });
   private blocks = new Map<string, THREE.InstancedMesh>();
-  constructor(private world: World) {}
+  constructor(private world: World) { if (world.region.snow) frost(this.stuff); }
 
   update(x: number, z: number, high: boolean) {
     this.group.visible = !high;

@@ -52,7 +52,7 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 #where svg { width: 16px; height: 16px; color: var(--faint); }
 #cityname { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; }
 #see { padding: 0 11px 0 8px; }
-#light { padding: 0 10px 0 8px; }
+#season, #light { padding: 0 10px 0 8px; }
 .group button + button::before { content: ""; position: absolute; left: -1.5px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
 #sound[aria-pressed=false] { color: var(--faint); }
 
@@ -211,7 +211,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 }
 @media (max-width: 720px) {
   :root { --edge: 12px; }
-  #light span { display: none; } #light { padding: 0 7px; }
+  #season span, #light span { display: none; } #season, #light { padding: 0 7px; }
   #map { width: 78px; height: 78px; }
   #spot { gap: 11px; }
   #street { font-size: 16px; }
@@ -222,6 +222,10 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   #body { max-height: calc(100dvh - 90px); }
   #guide { width: auto; right: var(--edge); max-height: 56dvh; }
   #arrive { top: 158px; width: 90vw; }
+}
+@media (max-width: 540px) {
+  #bar:has(#season:not([hidden])) #see span { display: none; }
+  #bar:has(#season:not([hidden])) #cityname { max-width: max(40px, 100vw - 362px); }
 }
 @media (max-width: 440px) { #bar { gap: 8px; } #names, #bell { display: none; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } #pads { inset-inline: 14px !important; } #pads div { gap: 8px; } #pads button { width: 56px; height: 56px; } #pads .big { width: 66px; height: 66px; } }
 @media (max-width: 380px) { #pads div { gap: 7px; } #pads button { width: 50px; height: 50px; font-size: 12px; } #pads .big { width: 60px; height: 60px; } .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }

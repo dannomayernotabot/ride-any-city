@@ -7,6 +7,7 @@ import { forFeet, RISE, WET, type HorizonData, type Frontage, type Known, type L
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
+import { frost } from './scene/snow';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
 import { Tops } from './tops';
@@ -55,7 +56,7 @@ export class World {
   /** Until when to wait before asking again. Infinity while the job runs. */
   private asked = new Map<string, number>();
   private crew: Crew;
-  private mats = (paints ??= mixPaints());
+  private mats: Record<string, THREE.Material>;
   private center: [number, number] = [0, 0];
   private check = 0;
   private dead = false;
@@ -70,17 +71,19 @@ export class World {
   }
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
-  constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = []) {
+  constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = [], summer = false) {
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
+    if (summer) this.region.snow = 0;
+    this.mats = this.region.snow ? (winter ??= mixPaints(true)) : (paints ??= mixPaints());
     this.crew = takeCrew();
     // One corner of nothing for every material, so that the graphics card can get ready for them before there is a street.
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.visible = false; this.group.add(o); }
   }
   start() {
     const { lat, lon } = this.origin;
-    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, snow: this.region.snow });
   }
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {
@@ -114,7 +117,9 @@ export class World {
       const [u, v] = this.crew.net.focus;
       return range(i, j) + Math.hypot(i + 0.5 - u * TILES, j + 0.5 - v * TILES) / 10;
     };
-    const wanted = reach === undefined ? RING.map(([i, j]) => [cx + i, cy + j]) : this.squares(x, z, reach);
+    // Deep snow hides the ground detail in the outer ring. Let the horizon draw it.
+    const ring = this.region.snow ? RING.filter(([x, z]) => Math.abs(x) < 2 && Math.abs(z) < 2) : RING;
+    const wanted = reach === undefined ? ring.map(([i, j]) => [cx + i, cy + j]) : this.squares(x, z, reach);
     wanted.sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]));
     const required = reach === undefined ? 0 : wanted.length;
     if (look !== undefined) {
@@ -148,7 +153,7 @@ export class World {
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > 2) this.raise(mx + i, my + j);
     }
     for (const [key, until] of this.asked) if (until <= now) this.asked.delete(key);
-    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > 3) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
+    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.snow ? 1 : 3)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
   }
   private raise(tx: number, ty: number) {
     const key = `${tx}/${ty}`;
@@ -464,10 +469,15 @@ export const sunk = (far: number) => -6 - (far * far) / (2 * 7.4e6);
 const NOTHING = new Float32Array(), SHIFT = new THREE.Matrix4();
 /** The materials are the same in every city, and it takes a while until the graphics card knows them. So they are made once. */
 let paints: Record<string, THREE.Material> | null = null;
-function mixPaints(): Record<string, THREE.Material> {
+let winter: Record<string, THREE.Material> | null = null;
+function mixPaints(snow = false): Record<string, THREE.Material> {
   const out: Record<string, THREE.Material> = {};
   for (const [k, s] of Object.entries(STEP)) out[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
-  return { ...out, wall: front(), water: water(), woods: treetops(), wood: surface(2.3), farWall: front(), farRoof: surface(0, THREE.DoubleSide) };
+  Object.assign(out, { wall: front(), water: water(), woods: treetops(), wood: surface(2.3), farWall: front(), farRoof: surface(0, THREE.DoubleSide) });
+  if (snow) for (const [name, m] of Object.entries(out)) {
+    if (name !== 'wall' && name !== 'farWall') frost(m, name === 'water' || name === 'woods' ? name : 'ground');
+  }
+  return out;
 }
 const CORNER = geometry({ pos: new Float32Array(9), nor: new Int8Array(12), uv: new Float32Array(6), col: new Uint8Array(12), info: new Float32Array(12), idx: new Uint32Array(3) } as unknown as Mesh);
 function geometry(m: Mesh): THREE.BufferGeometry {

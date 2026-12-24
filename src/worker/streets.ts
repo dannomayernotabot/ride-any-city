@@ -275,7 +275,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   let nth = 0;
   const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK;
   if (plan) {
-    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road);
+    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road, region.snow);
     for (const p of plan.roads.list) {
       // Asphalt goes on over a crossing, setts end there.
       let parts = [p.poly];

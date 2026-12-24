@@ -1,3 +1,4 @@
+import { frost } from './snow';
 import * as THREE from 'three';
 import { FORM, SPECIES, speciesOf as numberOf, type Species } from '../shared/species';
 import { PLOT, THING, TREE, type TileData } from '../shared/types';
@@ -14,7 +15,7 @@ import { LIT, lit } from './light';
 import { FARTHER } from './shade';
 import { shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
-import { CLUMP, clumps, leafPicture, PALMS, speciesOf, SPRAY } from './trees';
+import { BOUGH, CLUMP, clumps, leafPicture, PALMS, speciesOf, SPRAY } from './trees';
 
 const mixed = (l: number[][]) => l.map((k) => k.map((c) => new THREE.Color(c)));
 const FIRS = [0x435d36, 0x4b663b, 0x3d5635, 0x546e3f, 0x465f3f];
@@ -66,6 +67,7 @@ export class Props {
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
       };
       m.customProgramCacheKey = () => `leaves${picture}`;
+      if (region.snow) frost(m, picture === BOUGH ? 'fir' : 'cap');
       return m;
     };
     // Around the Mediterranean and in Arabia grows the stout date palm, elsewhere the slim one of the tropics.
@@ -87,7 +89,8 @@ export class Props {
     this.blossoms = new Many(plots.blossoms, rough, 160, false, true);
     this.group.add(this.middle.mesh, this.blossoms.mesh, ...this.plots.flatMap((p) => (p.far ? [p.near.mesh, p.far.mesh] : [p.near.mesh])));
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
-    this.cars = new Fleet(this.group, 420, 36, () => { world.parked = true; this.seen = -1; });
+    this.cars = new Fleet(this.group, 420, 36, () => { world.parked = true; this.seen = -1; }, false, !!region.snow);
+    if (region.snow) { frost(rough); frost(iron); frost(wood); }
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     // Only the glass of a lamp has so much red.
     shining.onBeforeCompile = (s) => {
@@ -187,6 +190,10 @@ export class Props {
       if (flora.there && flora.covers(a[i + 4], a[i + 6] >= 0)) return;
       const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < CLOSE && !c.near[v].full;
       const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
+      if (region.snow && kind === TREE.leaf) {
+        if (!stem.full && d < FROM_AFAR) stem.add(x, y, z, turn, 0, size);
+        return;
+      }
       if (leaf.full) return;
       const green = !kind && !EVERGREEN.has(a[i + 6]) && (lone ? (turn * 53) % 1 : grove(x, z, 2)) < region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2;
       const id = palm ? leaf.add(x + Math.cos(turn) * palm.lean, y + palm.h * size, z + Math.sin(turn) * palm.lean, turn * 7, 0, 0.85 + size * 0.15) : leaf.add(x, y, z, turn, 0, size, 0, tall);
@@ -195,7 +202,7 @@ export class Props {
     };
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
-    const reach = high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
+    const reach = region.snow ? 555 : high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
     flora.sort(p, high, blocks, high ? [] : this.blocks('yard', 8, p.x, p.z, 190), reach, WOODY, NAMED);
     this.each('trees', WOODY, p.x, p.z, reach, (a, i, d) => { if (lost(a, i, d)) return; if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
@@ -208,11 +215,11 @@ export class Props {
       const tones = kind === PLOT.wall ? this.walls : PLOTS[kind], id = green ? -1 : m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], row ? 1 : a[i + 5], 0, row ? a[i + 5] : 0.8 + ((seed * 31) % 1) * 0.35);
       // Everything around one home has one seed, so a fence has one colour.
       if (!green) m.tint(id, tones[Math.floor(seed * 89) % tones.length], row ? 1 : 0.86 + ((seed * 17) % 1) * 0.28);
-      if (kind === PLOT.bloom && !this.blossoms.full) this.blossoms.tint(this.blossoms.add(a[i], a[i + 1], a[i + 2], a[i + 3], 0, a[i + 5], 0, 0.8 + ((seed * 31) % 1) * 0.35), FLOWERS[Math.floor(seed * 71) % FLOWERS.length]);
+      if (!region.snow && kind === PLOT.bloom && !this.blossoms.full) this.blossoms.tint(this.blossoms.add(a[i], a[i + 1], a[i + 2], a[i + 3], 0, a[i + 5], 0, 0.8 + ((seed * 31) % 1) * 0.35), FLOWERS[Math.floor(seed * 71) % FLOWERS.length]);
     }
     for (const m of all) m.done();
     this.cars.clear();
-    if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
+    if (!high) this.each('cars', 7, p.x, p.z, region.snow ? 97 : 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
     this.cars.done();
     this.lamps[0].n = this.lamps[1].n = this.signals.n = this.lights.n = 0;
     this.lit = [];

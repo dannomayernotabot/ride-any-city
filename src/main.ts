@@ -8,6 +8,8 @@ import { bodiesOf, Landmarks, landmarksNear } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
+import { regionFor } from './shared/region';
+import { Flurries } from './scene/snow';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { Life } from './scene/life';
@@ -47,12 +49,19 @@ const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new
 near.add(rider.rig);
 camera.layers.enable(FARTHER);
 
-interface City { place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
+let summer = false;
+interface City { flakes?: Flurries; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 
 const ui = new Ui({
   go,
   jump,
+  season: () => {
+    if (!city || mode !== 'riding') return;
+    summer = !summer;
+    const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z);
+    void load({ ...city.place, lat, lon, exact: true, look: rider.yaw * 180 / Math.PI });
+  },
   light: () => setLight((lightNo + 1) % LIGHTS.length),
   mute: () => { sound.wake(); sound.mute(); return sound.muted; },
   share: () => { const u = new URL(location.href); if (city) { const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); u.hash = writeHash({ ...city.place, lat, lon, look: ((rider.yaw * 180) / Math.PI + 3600) % 360 }); } return u.href; },
@@ -144,10 +153,11 @@ let bound: Stop | null = null;
 const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
 function arrived() { if (bound) ui.arrive(bound.name, say(bound.kind)); bound = null; }
 
+const lightName = (n: number, winter: boolean) => winter ? ['Winter sun', 'Snowfall', 'Blue hour', 'Snowy night'][n] : LIGHTS[n].name;
 function setLight(n: number) {
   lightNo = n;
   sky.set(LIGHTS[n]);
-  ui.lightName(LIGHTS[n].name);
+  ui.lightName(lightName(n, !!city?.world.region.snow));
   city?.props.night(LIGHTS[n].night > 0.8);
 }
 
@@ -160,7 +170,7 @@ async function load(place: Place) {
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
   labels.clear(); pins = [];
   void findPlaces(place);
-  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
+  if (old) { old.flakes?.close(); old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
@@ -169,15 +179,18 @@ async function load(place: Place) {
     passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
-    const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages);
+    const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages, summer);
     const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
     world.marks = now.marks.top;
     sky.place(place.lat);
+    if (world.region.snow) { now.flakes = new Flurries(); near.add(now.flakes.cloud, now.flakes.smoke); }
+    ui.season(!!regionFor(place.lat, place.lon, place.cc).snow, !!world.region.snow);
+    ui.lightName(lightName(lightNo, !!world.region.snow));
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
-    shared.fall.value = world.region.fall ? 0.45 : 0.08;
+    shared.fall.value = world.region.snow ? 0 : world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
     world.start();
     post.prepare(far, farCamera, near, camera, rider.rig);
@@ -432,7 +445,7 @@ function step(dt: number, real: number) {
     }
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     const m = rider.manner;
-    sound.update(dt, { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
+    sound.update(dt, { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
     tips.update(dt, mode === 'riding' && !ui.busy && !rider.flight.on);
     c.world.update(rider.x, rider.z, { camera });
     c.world.grow(dt);
@@ -452,6 +465,7 @@ function step(dt: number, real: number) {
   labels.update(dt, city?.world as World, camera, rider, pins, !!city && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
+  city?.flakes?.update(farCamera.position, time, lightNo === 1 || lightNo === 3, city.world);
   sky.dome.position.copy(farCamera.position);
   city?.props.flora.frame(renderer, camera, dt);
   camera.getWorldDirection(ahead).setY(0).normalize();

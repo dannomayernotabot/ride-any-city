@@ -11,6 +11,7 @@ export interface Region {
   /** 0 is lush, 1 is desert. */ dry: number;
   /** Share of small houses with a pitched roof. */ gable: number;
   /** 0 where it is too cold for them. */ trees: number;
+  /** Depth in metres on undisturbed ground in the winter scene. */ snow: number;
   conifer: number; palm: number; snowline: number;
   /** The colour of the sea, and what it turns to over sand. */ sea: [number, number];
   /** Share of broadleaf trees that have begun to turn yellow. */ fall: number;
@@ -72,6 +73,8 @@ const LOOK = {
 /** Lakes are blue, and rivers and ponds carry mud. A basin shows its bottom. */
 export const LAKE = 0x2d5470, RIVER = 0x62694f, BASIN = 0x6a9a9c;
 
+export const inSteamboat = (lat: number, lon: number) => lat > 40.38 && lat < 40.55 && lon > -106.92 && lon < -106.71;
+
 export function regionFor(lat: number, lon: number, code = ''): Region {
   const cc = code.toLowerCase() || (lat > 24 && lat < 60 && lon > -140 && lon < -60 ? 'us' : '');
   const a = Math.abs(lat), american = cc === 'us' || cc === 'ca';
@@ -85,7 +88,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
   const warm = 1 - smooth(23, 34, a);
   const york = lat > 40.45 && lat < 41 && lon > -74.35 && lon < -73.6, east = american && lon > -80 && lat > 38 && lat < 46;
   return {
-    cc, ...look, bricks: BRICKS,
+    cc, snow: 0, ...look, bricks: BRICKS,
     glass: look === LOOK.na ? 0.45 : look === LOOK.asia ? 0.45 : 0.35, piers: american ? 0.45 : look === LOOK.asia ? 0.03 : 0.12, modern: look === LOOK.med || look === LOOK.paris ? 0.12 : 0.3,
     homes: american ? [0.5, 0.15, 0.2] : look === LOOK.north ? [0.05, 0, 0.5] : look === LOOK.na ? [0.3, 0, 0.45] : [0, 0, 0.12],
     hip: look === LOOK.med ? 0.7 : american ? 0.35 : look === LOOK.asia ? 0.5 : 0.4, attic: look === LOOK.paris ? 0.8 : look === LOOK.north ? 0.6 : look === LOOK.med ? 0.4 : 0,
@@ -114,6 +117,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     bays: cc === 'gb' || cc === 'ie' ? 0.3 : 0, garages: 0, stoops: american || cc === 'gb' || cc === 'ie' ? 0.72 : 0, chimneys: american ? 0.55 : look === LOOK.north || look === LOOK.paris ? 0.6 : look === LOOK.med ? 0.4 : look === LOOK.na ? 0.35 : 0,
     bold: look === LOOK.warm ? 0.46 : 0.38,
     ...characterOf(lat, lon),
+    ...(inSteamboat(lat, lon) ? { snow: 0.52, conifer: 0.55, fall: 0, snowline: 3650 } : {}),
     street: streetOf(lat, lon, cc),
   };
 }
