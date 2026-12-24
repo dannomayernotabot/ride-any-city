@@ -15,8 +15,9 @@ export class Trim {
   face(a: V, b: V, c: V, d: V, n: V, rgb: number, kind = PLAIN, u = 0) {
     const s = this.out, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const flip = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0, w = Math.hypot(ux, uz), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]);
-    const p = [s.vert(...a, ...n, u, 0, rgb, kind), s.vert(...b, ...n, u + w, 0, rgb, kind), s.vert(...c, ...n, u + w, h, rgb, kind), s.vert(...d, ...n, u, h, rgb, kind)];
-    if (flip) s.quad(p[0], p[3], p[2], p[1]); else s.quad(p[0], p[1], p[2], p[3]);
+    const v = (p: V, x: number, y: number) => s.vert(p[0], p[1], p[2], n[0], n[1], n[2], x, y, rgb, kind);
+    const i = v(a, u, 0), j = v(b, u + w, 0), k = v(c, u + w, h), l = v(d, u, h);
+    if (flip) s.quad(i, l, k, j); else s.quad(i, j, k, l);
   }
   /** A box on a wall: from t0 to t1 along it, y0 to y1 up, o0 to o1 out of it. */
   box(q: Spot, t0: number, t1: number, y0: number, y1: number, o0: number, o1: number, rgb: number) {

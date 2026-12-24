@@ -47,7 +47,8 @@ export class Surf {
   quad(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
   mesh(): Mesh | undefined {
     if (!this.idx.n) return undefined;
-    return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), col: this.col.done(), idx: this.idx.done(), info: this.info?.done() };
+    const idx = this.count < 65536 ? new Uint16Array(this.idx.a.subarray(0, this.idx.n)) : this.idx.done();
+    return { pos: this.pos.done(), nor: this.nor.done(), uv: this.uv.done(), col: this.col.done(), idx, info: this.info?.done() };
   }
 }
 

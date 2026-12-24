@@ -1,6 +1,6 @@
 import type { Local } from './locals';
 
-export interface Mesh { pos: Float32Array; nor: Int8Array; uv: Float32Array; col: Uint8Array; idx: Uint32Array; info?: Float32Array }
+export interface Mesh { pos: Float32Array; nor: Int8Array; uv: Float32Array; col: Uint8Array; idx: Uint16Array | Uint32Array; info?: Float32Array }
 
 export interface Road {
   /** x, y, z of every bend, in metres around the origin. */
