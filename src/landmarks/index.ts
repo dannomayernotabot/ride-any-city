@@ -1,3 +1,4 @@
+import type { Sound } from '../audio';
 import type { World } from '../world';
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
@@ -23,8 +24,8 @@ export interface Landmark {
   /** Centre line of a monorail this model replaces, in local metres. */
   rail?: [number, number][];
   build(): THREE.Object3D;
-  /** Offset from the landmark in world metres, for details that appear on approach. */
-  visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World): boolean;
+  /** Offset from the landmark in world metres, for details that appear on approach. A walkable interior can supply its own floor, and says true while the rider is inside. */
+  visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World, sound?: Sound): boolean;
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
 }
@@ -85,10 +86,11 @@ export function bodiesOf(list: Placed[]): number[] {
 }
 
 export class Landmarks {
+  indoors = false;
   readonly group = new THREE.Group();
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
-  constructor(list: Placed[]) {
+  constructor(list: Placed[], private sound?: Sound) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const until = performance.now() + 60;
     for (const m of this.all) { if (performance.now() > until) break; m.o = this.make(m); }
@@ -103,6 +105,7 @@ export class Landmarks {
   }
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
+    this.indoors = false;
     let built = false;
     for (const m of this.all) {
       if (!m.placed) {
@@ -112,7 +115,7 @@ export class Landmarks {
         m.o.position.y = y; m.o.visible = m.placed = true;
       }
       if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); this.body.update(m.o!); }
-      m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world);
+      if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world, this.sound)) this.indoors = true;
     }
   }
   /** The top of the models at a point, or -Infinity. The first question near a model takes a few milliseconds. */

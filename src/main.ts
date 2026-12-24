@@ -80,7 +80,9 @@ const labels = new Labels(document.getElementById('labels')!, symbol, (d) => { c
 try { labels.on = localStorage.getItem('names') !== '0'; } catch { /* not allowed here */ }
 ui.names(labels.on);
 /** Behind the rider, or in the saddle. The choice stays for the next visit. */
+let restoreView = false;
 function seat(outside: boolean, keep = true) {
+  if (keep) restoreView = false;
   rider.outside = outside;
   if (!outside) rider.equip();
   if (!keep) return;
@@ -179,7 +181,7 @@ async function load(place: Place) {
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages);
-    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
+    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound), horizon: null };
     world.marks = now.marks.top;
     sky.place(place.lat);
     far.add(world.skyline);
@@ -455,10 +457,14 @@ function step(dt: number, real: number) {
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
     c.marks.update(time, shared.night.value, c.world, rider);
+    // An indoor stop can put the chase camera through a wall. Borrow the saddle view
+    // for the visit, and leave the player's saved choice alone.
+    if (c.marks.indoors && bound?.exact && rider.outside) { restoreView = true; seat(false, false); ui.view(false); }
+    if (restoreView && !c.marks.indoors) { restoreView = false; seat(true, false); ui.view(true); }
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);
-  labels.update(dt, city?.world as World, camera, rider, pins, !!city && mode === 'riding' && !ui.open, rider.box());
+  labels.update(dt, city?.world as World, camera, rider, pins, !!city && !city.marks.indoors && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
   sky.dome.position.copy(farCamera.position);

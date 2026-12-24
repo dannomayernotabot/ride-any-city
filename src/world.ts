@@ -326,6 +326,21 @@ export class World {
     }
     return on;
   }
+  readonly walkways: ((x: number, z: number, ground: number, height: number) => number | undefined)[] = [];
+  walkway(x: number, z: number, ground: number, height = ground) {
+    for (const floor of this.walkways) {
+      const h = floor(x, z, ground, height);
+      if (h !== undefined && h >= ground) return h;
+    }
+  }
+  /** A model's walkway replaces the map's parking spaces. Test the same car
+   * when placing the model and when checking its three solid lines. */
+  canPark(cars: Float32Array, i: number) {
+    if (!this.walkways.length) return true;
+    const x = cars[i], z = cars[i + 2], dx = 1.85 * Math.sin(cars[i + 3]), dz = 1.85 * Math.cos(cars[i + 3]);
+    for (const side of [0, -1, 1]) if (this.walkway(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined) return false;
+    return true;
+  }
   /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
   floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number } {
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false;
@@ -338,6 +353,8 @@ export class World {
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
       if (h > best && h < y + 1.3) { best = h; deck = true; rise = 0; }
     }
+    const h = this.walkways.length ? this.walkway(x, z, best, y) : undefined;
+    if (h !== undefined) return { y: h, deck: true, rise: RISE.road };
     return { y: best, deck, rise };
   }
   wet(x: number, z: number): boolean {
@@ -383,7 +400,12 @@ export class World {
           if (above > -1e6) { const q = Math.sqrt(l), sx = (-dz / q) * 1.6, sz = (dx / q) * 1.6, mx = s[i] + dx * k, mz = s[i + 1] + dz * k; if (this.top(mx + sx, mz + sz) < above && this.top(mx - sx, mz - sz) < above) return; }
           deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
-      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) if (this.parked || i < t.data.fixed) touch(t.data.solid, i);
+      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
+        const { solid, fixed, cars } = t.data;
+        // Three lines for each parked car follow after the fences: see build.ts.
+        if (i >= fixed && (!this.parked || !this.canPark(cars, Math.floor((i - fixed) / 12) * 7))) continue;
+        touch(solid, i);
+      }
       for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
       if (deep <= 0) break;
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);
