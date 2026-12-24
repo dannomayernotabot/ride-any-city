@@ -12,6 +12,7 @@ export interface Region {
   /** Share of small houses with a pitched roof. */ gable: number;
   /** 0 where it is too cold for them. */ trees: number;
   /** Depth in metres on undisturbed ground in the winter scene. */ snow: number;
+  /** Steep roofs and long views over mountain roads. */ alpine?: boolean;
   conifer: number; palm: number; snowline: number;
   /** The colour of the sea, and what it turns to over sand. */ sea: [number, number];
   /** Share of broadleaf trees that have begun to turn yellow. */ fall: number;
@@ -117,7 +118,10 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     bays: cc === 'gb' || cc === 'ie' ? 0.3 : 0, garages: 0, stoops: american || cc === 'gb' || cc === 'ie' ? 0.72 : 0, chimneys: american ? 0.55 : look === LOOK.north || look === LOOK.paris ? 0.6 : look === LOOK.med ? 0.4 : look === LOOK.na ? 0.35 : 0,
     bold: look === LOOK.warm ? 0.46 : 0.38,
     ...characterOf(lat, lon),
-    ...(inSteamboat(lat, lon) ? { snow: 0.52, conifer: 0.55, fall: 0, snowline: 3650 } : {}),
+    ...(inSteamboat(lat, lon) ? { alpine: true, snow: 0.52, conifer: 0.64, fall: 0, snowline: 3650,
+      homes: [0.78, 0.1, 0.06] as [number, number, number], brick: 0.73, gable: 0.98, hip: 0.13, porch: 0.92, chimneys: 0.72,
+      walls: [0x935a38, 0x8e3a28, 0x624639, 0x806151, 0x887455, 0xe7d8b7, 0x967153, 0x704838, 0x62493d, 0x737a6b],
+      roofs: [0x454649, 0x56544d, 0x344342, 0x7e3024, 0x475049] } : {}),
     street: streetOf(lat, lon, cc),
   };
 }

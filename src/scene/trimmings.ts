@@ -4,7 +4,7 @@ import { BIT, BITS_ACROSS } from '../shared/types';
 import type { World } from '../world';
 
 /** How far off thin bars and larger pieces are still drawn, in metres. */
-const REACH = [430, 150];
+const REACH = [430, 150], ALPINE = [205, 85];
 
 /**
  * Steps, railings, door frames, fire escapes: hundreds of thousands of plain boxes in a tile. They arrive as short records,
@@ -20,10 +20,11 @@ export class Trimmings {
   update(x: number, z: number, high: boolean) {
     this.group.visible = !high;
     if (high) return;
+    const reach = this.world.region.alpine ? ALPINE : REACH;
     const far = (cx: number, cz: number, side: number) => Math.hypot(Math.max(cx - x, 0, x - cx - side), Math.max(cz - z, 0, z - cz - side));
     for (const [id, m] of this.blocks) {
       const { x: bx, z: bz, side, thin, key } = m.userData;
-      if (this.world.tiles.get(key)?.data.bits === m.userData.bits && far(bx, bz, side) < REACH[thin] + 40) continue;
+      if (this.world.tiles.get(key)?.data.bits === m.userData.bits && far(bx, bz, side) < reach[thin] + 40) continue;
       this.group.remove(m); m.dispose(); this.blocks.delete(id);
     }
     let made = 0;
@@ -32,7 +33,7 @@ export class Trimmings {
       const side = d.size / BITS_ACROSS, n = BITS_ACROSS * BITS_ACROSS;
       for (let thin = 0; thin < 2; thin++) for (let k = 0; k < n; k++) {
         const bx = d.x + Math.floor(k / BITS_ACROSS) * side, bz = d.z + (k % BITS_ACROSS) * side, slot = thin * n + k, from = d.bitStarts[slot], to = d.bitStarts[slot + 1], id = `${key}/${slot}`;
-        if (to === from || this.blocks.has(id) || far(bx, bz, side) > REACH[thin]) continue;
+        if (to === from || this.blocks.has(id) || far(bx, bz, side) > reach[thin]) continue;
         const m = this.build(d.bits, from, to);
         m.userData = { x: bx, z: bz, side, thin, key, bits: d.bits };
         m.position.set(d.x, 0, d.z);

@@ -274,7 +274,8 @@ export class Life {
       const who = i % this.cast.length, size = 0.94 + f.seed * 0.1;
       const idle = (1 - f.walk) * Math.sin(this.tick * 0.011 + i * 2.4); // nobody stands quite still
       f.step = (f.step + (f.v * dt) / (this.cast[who].stride * size)) % 1;
-      const { mesh, own } = this.crowds[who * 3 + (away < 13 ? 0 : away < 42 ? 1 : 2)], at = mesh.count++;
+      const distance = this.world.region.alpine ? away * 1.7 : away;
+      const { mesh, own } = this.crowds[who * 3 + (distance < 13 ? 0 : distance < 42 ? 1 : 2)], at = mesh.count++;
       place(mesh.instanceMatrix.array as Float32Array, at, f.x, f.y, f.z, f.yaw + idle * 0.09, 0, size, idle * 0.012);
       if (away < 45) this.feet.put(0.8, 0.8, 0.5, f.x, f.y, f.z, f.yaw);
       own[0].setXYZW(at, f.step, f.walk, f.seed, away < 24 && f.step > stepped ? f.step - stepped : 0);

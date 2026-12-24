@@ -8,7 +8,7 @@ import { bodiesOf, Landmarks, landmarksNear } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
-import { inSteamboat, regionFor } from './shared/region';
+import { inSteamboat } from './shared/region';
 import { Flurries, capLandmark } from './scene/snow';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
@@ -153,11 +153,14 @@ let bound: Stop | null = null;
 const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
 function arrived() { if (bound) ui.arrive(bound.name, say(bound.kind)); bound = null; }
 
-const lightName = (n: number, winter: boolean) => winter ? ['Winter sun', 'Snowfall', 'Blue hour', 'Snowy night'][n] : LIGHTS[n].name;
+function lightName(n: number, w?: World) {
+  if (w?.region.snow) return ['Winter sun', 'Snowfall', 'Blue hour', 'Snowy night'][n];
+  return w?.hasWinter && !n ? 'Summer sun' : LIGHTS[n].name;
+}
 function setLight(n: number) {
   lightNo = n;
   sky.set(LIGHTS[n]);
-  ui.lightName(lightName(n, !!city?.world.region.snow));
+  ui.lightName(lightName(n, city?.world));
   city?.props.night(LIGHTS[n].night > 0.8);
 }
 
@@ -180,12 +183,16 @@ async function load(place: Place) {
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages, summer);
-    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks, world.region.snow ? capLandmark : undefined), horizon: null };
+    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: world.region.alpine ? new Life(world, props, 22, 68) : new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks, world.region.snow ? capLandmark : undefined), horizon: null };
     world.marks = now.marks.top;
     sky.place(place.lat);
-    if (world.region.snow) { now.flakes = new Flurries(); near.add(now.flakes.cloud, now.flakes.smoke); }
-    ui.season(!!regionFor(place.lat, place.lon, place.cc).snow, !!world.region.snow);
-    ui.lightName(lightName(lightNo, !!world.region.snow));
+    if (world.region.snow) {
+      now.flakes = new Flurries();
+      near.add(now.flakes.cloud, now.flakes.smoke);
+      rider.rig.add(now.flakes.breath);
+    }
+    ui.season(world.hasWinter, !!world.region.snow);
+    ui.lightName(lightName(lightNo, world));
     far.add(world.skyline);
     near.add(world.group, props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
@@ -259,7 +266,7 @@ function land() { mode = 'riding'; if (city) city.world.rising = false; rider.sh
 function strap() { const turn = turnOfCity; void rider.strap().then((fresh) => { if (fresh && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig); }, (e) => console.warn('jetpack', e)); }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
 function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
-  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
+  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z, to); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
   return s && { look: s.yaw, ...s };
@@ -468,7 +475,12 @@ function step(dt: number, real: number) {
   labels.update(dt, city?.world as World, camera, rider, pins, !!city && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
-  city?.flakes?.update(farCamera.position, time, lightNo === 1 || lightNo === 3, city.world);
+  if (city?.world.region.alpine && mode === 'riding') city.world.alpineView(camera, rider.x, rider.z);
+  if (city?.flakes) {
+    city.flakes.update(farCamera.position, time, lightNo === 1 || lightNo === 3, city.world);
+    city.flakes.breath.visible = mode === 'riding';
+    city.flakes.breath.material.uniforms.speed.value = Math.abs(rider.v);
+  }
   sky.dome.position.copy(farCamera.position);
   city?.props.flora.frame(renderer, camera, dt);
   camera.getWorldDirection(ahead).setY(0).normalize();

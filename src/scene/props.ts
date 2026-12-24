@@ -188,7 +188,7 @@ export class Props {
     const { flora } = this;
     const tree = (a: Float32Array, i: number, d: number) => {
       if (flora.there && flora.covers(a[i + 4], a[i + 6] >= 0)) return;
-      const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < CLOSE && !c.near[v].full;
+      const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < (region.alpine ? 47 : CLOSE) && !c.near[v].full;
       const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
       if (region.snow && kind === TREE.leaf) {
         if (!stem.full && d < FROM_AFAR) stem.add(x, y, z, turn, 0, size);
@@ -202,12 +202,12 @@ export class Props {
     };
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
-    const reach = region.snow ? 555 : high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
+    const reach = region.alpine ? 405 : high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
     flora.sort(p, high, blocks, high ? [] : this.blocks('yard', 8, p.x, p.z, 190), reach, WOODY, NAMED);
     this.each('trees', WOODY, p.x, p.z, reach, (a, i, d) => { if (lost(a, i, d)) return; if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
     first.length = 0;
-    if (!high) this.each('yard', 8, p.x, p.z, 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
+    if (!high) this.each('yard', 8, p.x, p.z, region.alpine ? 88 : 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) {
       const kind = a[i + 6], { plant, near, far } = this.plots[kind], seed = a[i + 7], m = far && (d > (plant.leaves === undefined ? 60 : 30) || near.full) ? far : near, row = kind >= PLOT.hedge;
       const green = kind < PLOT.agave && flora.there;
@@ -219,17 +219,17 @@ export class Props {
     }
     for (const m of all) m.done();
     this.cars.clear();
-    if (!high) this.each('cars', 7, p.x, p.z, region.snow ? 97 : 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
+    if (!high) this.each('cars', 7, p.x, p.z, region.alpine ? 84 : 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
     this.cars.done();
     this.lamps[0].n = this.lamps[1].n = this.signals.n = this.lights.n = 0;
     this.lit = [];
     if (!high) {
-      this.each('lamps', 5, p.x, p.z, 420, (a, i, d) => {
+      this.each('lamps', 5, p.x, p.z, region.alpine ? 170 : 420, (a, i, d) => {
         const wall = a[i + 4] > 0, m = this.lamps[wall ? 1 : 0], out = wall ? 0.95 : 2.1;
         if (!m.full && (!wall || d < 200)) m.add(a[i], a[i + 1], a[i + 2], a[i + 3]);
         if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : 26, d });
       });
-      this.each('signals', 5, p.x, p.z, 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (this.signals.n === 1) this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); } });
+      this.each('signals', 5, p.x, p.z, region.alpine ? 190 : 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (this.signals.n === 1) this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); } });
     }
     for (const m of [...this.things, this.shrubs, ...this.poles]) m.n = 0;
     this.wires.n = 0;
@@ -238,7 +238,7 @@ export class Props {
       this.each('wires', 7, p.x, p.z, 260, (a, i) => this.wires.add(a, i));
     }
     this.wires.done();
-    if (!high) this.each('things', 6, p.x, p.z, 170, (a, i, d) => {
+    if (!high) this.each('things', 6, p.x, p.z, region.alpine ? 82 : 170, (a, i, d) => {
       const k = a[i + 4], m = this.things[k], seed = a[i + 5];
       if (m.full || (k === THING.bikes.id && d > 80)) return;
       m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3]), COATS[k][Math.floor(seed * 89) % COATS[k].length]);

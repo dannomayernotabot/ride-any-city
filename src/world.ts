@@ -46,6 +46,7 @@ const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 
 
 export class World {
   origin: Origin; region: Region;
+  readonly hasWinter: boolean;
   readonly tiles = new Map<string, Loaded>();
   readonly group = new THREE.Group();
   /** Counts up whenever a tile comes or goes. */
@@ -75,6 +76,7 @@ export class World {
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
+    this.hasWinter = this.region.snow > 0;
     if (summer) this.region.snow = 0;
     this.mats = this.region.snow ? (winter ??= mixPaints(true)) : (paints ??= mixPaints());
     this.crew = takeCrew();
@@ -117,8 +119,8 @@ export class World {
       const [u, v] = this.crew.net.focus;
       return range(i, j) + Math.hypot(i + 0.5 - u * TILES, j + 0.5 - v * TILES) / 10;
     };
-    // Deep snow hides the ground detail in the outer ring. Let the horizon draw it.
-    const ring = this.region.snow ? RING.filter(([x, z]) => Math.abs(x) < 2 && Math.abs(z) < 2) : RING;
+    // Let the horizon draw the mountain slopes beyond the neighbouring tiles.
+    const ring = this.region.alpine ? RING.filter(([x, z]) => Math.abs(x) < 2 && Math.abs(z) < 2) : RING;
     const wanted = reach === undefined ? ring.map(([i, j]) => [cx + i, cy + j]) : this.squares(x, z, reach);
     wanted.sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]));
     const required = reach === undefined ? 0 : wanted.length;
@@ -152,16 +154,26 @@ export class World {
       const [mx, my] = tileAt(this.origin, a, b);
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > 2) this.raise(mx + i, my + j);
     }
-    // Beyond a few blocks the ploughed road is enough to read its course.
-    if (this.region.snow && !this.rising) for (const { data: d, group } of this.tiles.values()) {
-      const away = Math.hypot(Math.max(0, d.x-x, x-d.x-d.size), Math.max(0, d.z-z, z-d.z-d.size));
+    for (const [key, until] of this.asked) if (until <= now) this.asked.delete(key);
+    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.alpine ? 1 : 3)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
+  }
+  // A sphere around a steep tile includes a lot of empty sky. Cull against
+  // the tile edges too, keeping nearby shadow casters behind the rider.
+  alpineView(camera: THREE.Camera, x: number, z: number) {
+    const view = SIGHT.setFromProjectionMatrix(SHIFT.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { data: d, group } of this.tiles.values()) {
+      const away = Math.hypot(Math.max(0, d.x - x, x - d.x - d.size), Math.max(0, d.z - z, z - d.z - d.size));
+      const box = group.userData.extent ??= new THREE.Box3(
+        new THREE.Vector3(d.x - 65, -500, d.z - 65), new THREE.Vector3(d.x + d.size + 65, 9000, d.z + d.size + 65));
+      const seen = away < 250 || view.intersectsBox(box);
       for (const mesh of group.children as THREE.Mesh[]) {
         const m = mesh.material;
-        if (m === this.mats.walk || m === this.mats.curb || m === this.mats.mark || m === this.mats.use) mesh.visible = away < 380;
+        mesh.visible = seen;
+        if (m === this.mats.walk || m === this.mats.curb || m === this.mats.mark || m === this.mats.use) mesh.visible = away < 230;
+        if (m === this.mats.roof || m === this.mats.wall || m === this.mats.deck) mesh.castShadow = away < 250 && !d.lod;
+        if (m === this.mats.road) mesh.visible = seen && away < 1250;
       }
     }
-    for (const [key, until] of this.asked) if (until <= now) this.asked.delete(key);
-    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.snow ? 1 : 3)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
   }
   private raise(tx: number, ty: number) {
     const key = `${tx}/${ty}`;
@@ -321,6 +333,9 @@ export class World {
       if (Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z) > road.half + 0.2) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
       if (h > best && h < y + 1.3) { best = h; deck = true; rise = 0; }
+      // At the join the bank can be a little higher than the span between
+      // two samples. A coarse water cell here must not cut off the trail.
+      else if (this.region.alpine && !road.rank && h <= best && h > best - 1.2) deck = true;
     }
     return { y: best, deck, rise };
   }
@@ -330,10 +345,32 @@ export class World {
     const d = t.data, i = Math.floor(((x - d.x) / d.size) * WET), j = Math.floor(((z - d.z) / d.size) * WET);
     return d.wet[j * WET + i] === 1;
   }
-  /** The closest point that is not in the water. */
-  dry(x: number, z: number): { x: number; z: number } | null {
+  /** Closed outlines, concatenated by bodiesOf. Test each on its own so overlapping
+   * parts of a building don't make a courtyard. The collision solver only sees edges. */
+  private indoors(x: number, z: number) {
+    const s = this.bodies;
+    let start = 0, inside = false;
+    for (let i = 0; i < s.length; i += 4) {
+      const a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3];
+      if (b > z !== d > z && x < a + (c - a) * (z - b) / (d - b)) inside = !inside;
+      if (c === s[start] && d === s[start + 1]) {
+        if (inside) return true;
+        start = i + 4;
+      }
+    }
+    return false;
+  }
+  /** The closest point that is neither in the water nor inside a landmark. */
+  dry(x: number, z: number, look?: number): { x: number; z: number } | null {
+    // A pin can be inside a building or facing a wall in its service yard.
+    // Move to the street in that case, preserving the requested view.
+    if (this.region.alpine && look !== undefined && (this.indoors(x, z) || this.indoors(x + 7 * Math.sin(look), z - 7 * Math.cos(look)))) {
+      const q = this.start_at(x, z, look);
+      if (q && !this.indoors(q.x, q.z) && !this.wet(q.x, q.z)) return { x: q.x, z: q.z };
+    }
     for (let r = 0; r < 170; r += 6) for (let k = 0, n = r ? 16 : 1; k < n; k++) {
       const a = (k / 16) * Math.PI * 2, p = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
+      if (this.region.alpine && this.indoors(p.x, p.z)) continue;
       // Not on the very edge either.
       if (![[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].some(([i, j]) => this.tile(p.x + i, p.z + j)?.data.lod !== 0 || this.wet(p.x + i, p.z + j))) return p;
     }
@@ -474,7 +511,7 @@ export class World {
 /** The distant land lies a little low, so that it never pokes through the streets, and curves away with the earth. */
 export const sunk = (far: number) => -6 - (far * far) / (2 * 7.4e6);
 
-const NOTHING = new Float32Array(), SHIFT = new THREE.Matrix4();
+const NOTHING = new Float32Array(), SHIFT = new THREE.Matrix4(), SIGHT = new THREE.Frustum();
 /** The materials are the same in every city, and it takes a while until the graphics card knows them. So they are made once. */
 let paints: Record<string, THREE.Material> | null = null;
 let winter: Record<string, THREE.Material> | null = null;

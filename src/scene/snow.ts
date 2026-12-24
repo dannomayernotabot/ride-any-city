@@ -73,6 +73,7 @@ export function capLandmark(group: THREE.Object3D) {
 export class Flurries {
   private time = { value: 0 };
   readonly smoke = vapour(32, this.time);
+  readonly breath = vapour(1, this.time, 'breath');
   private last = new THREE.Vector3(Infinity, 0, 0);
   private seen = -1;
   readonly cloud = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
@@ -104,16 +105,23 @@ export class Flurries {
     for (const [x, y, z] of sources.sort((a, b) => a[3] - b[3]).slice(0, 32)) for (let k = 0; k < 12; k++) a.setXYZ(n++, x, y, z);
     a.needsUpdate = true; this.smoke.geometry.setDrawRange(0, n);
   }
-  close() { for (const p of [this.cloud, this.smoke]) { p.removeFromParent(); p.geometry.dispose(); p.material.dispose(); } }
+  close() { for (const p of [this.cloud, this.smoke, this.breath]) { p.removeFromParent(); p.geometry.dispose(); p.material.dispose(); } }
 }
 
 /** Twelve overlapping puffs per source. Also used over warm water. */
-export function vapour(count: number, time: THREE.IUniform<number>, steam = false) {
+export function vapour(count: number, time: THREE.IUniform<number>, source: 'chimney' | 'pool' | 'breath' = 'chimney') {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 36), 3));
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { seconds: time, high: { value: steam ? 2.8 : 7 } },
-    vertexShader: `uniform float seconds, high; varying float fade;
+    transparent: true, depthWrite: false, uniforms: { seconds: time, high: { value: source === 'pool' ? 2.8 : 7 }, speed: { value: 0 } },
+    vertexShader: source === 'breath' ? `uniform float seconds, speed; varying float fade;
+      void main(){
+        float i = float(gl_VertexID), f = min(1., fract(seconds * .4 - i * .014) * 2.9);
+        vec3 p = vec3(f * (.17 + .08 * sin(i)), -.14 + f * (.11 + .04 * cos(i)), -.19 - f * .67);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+        gl_PointSize = clamp((.05 + f * .39) * 530. / max(.1,gl_Position.w), 1., 138.);
+        fade = .048 * (1. - f) * smoothstep(0.,.14,f) / (1. + speed * .35);
+      }` : `uniform float seconds, high; varying float fade;
       void main(){
         float i = float(gl_VertexID), f = fract(i / 12. + seconds * .16 + position.x * .34);
         vec3 p = position + vec3(f * f * 3. + sin(i + seconds) * f * .5, high * f, f * sin(i * 5.));

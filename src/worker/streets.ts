@@ -294,6 +294,8 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (l.rank === 0) {
       if (!near) continue;
       const rgb = l.dirt ? 0x9c8767 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
+      // Cleared paths still stand out when the surrounding paving is snowed in.
+      if (region.snow && !l.dirt && !l.steps) { ribbon(l, l.half, walk, 0x99938a, SLABS); continue; }
       if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, walk, rgb, kind); continue; }
       // Over ground that is paved already a path cannot be seen.
       for (let s = 0, from = -1; ; s += 2) {
