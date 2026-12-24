@@ -22,14 +22,12 @@ export class Steady {
       // Brightness and two colour differences, squeezed so that a lamp does not outweigh everything around it.
       vec3 pack(vec3 c) { c *= uBase; c /= 1. + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(.25, .5, .25)), .5 * (c.r - c.b), dot(c, vec3(-.25, .5, -.25))); }
       vec3 unpack(vec3 y) { float t = y.x - y.z; vec3 c = max(vec3(t + y.y, y.x + y.z, t - y.y), 0.); return c / (uBase * max(1. - max(c.r, max(c.g, c.b)), 2e-3)); }
-      /** The old picture, sharp although it is read between its pixels. */
-      vec3 before(vec2 uv) {
+      /** The old picture, sharp although it is read between its pixels. near: the same without its grain. */
+      vec3 before(vec2 uv, out vec3 near) {
         vec2 p = uv * uOut, m = floor(p - .5) + .5, f = p - m, a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), w = b + c;
         vec2 p0 = (m - 1.) / uOut, p3 = (m + 2.) / uOut, p1 = (m + c / w) / uOut;
-        vec4 s = vec4(pack(textureLod(tWas, p1, 0.).rgb), 1.) * w.x * w.y;
-        s += vec4(pack(textureLod(tWas, vec2(p1.x, p0.y), 0.).rgb), 1.) * w.x * a.y + vec4(pack(textureLod(tWas, vec2(p1.x, p3.y), 0.).rgb), 1.) * w.x * d.y;
-        s += vec4(pack(textureLod(tWas, vec2(p0.x, p1.y), 0.).rgb), 1.) * a.x * w.y + vec4(pack(textureLod(tWas, vec2(p3.x, p1.y), 0.).rgb), 1.) * d.x * w.y;
-        return s.rgb / s.a;
+        vec4 s = vec4(pack(textureLod(tWas, p1, 0.).rgb), 1.), n0 = vec4(pack(textureLod(tWas, vec2(p1.x, p0.y), 0.).rgb), 1.), n1 = vec4(pack(textureLod(tWas, vec2(p1.x, p3.y), 0.).rgb), 1.), n2 = vec4(pack(textureLod(tWas, vec2(p0.x, p1.y), 0.).rgb), 1.), n3 = vec4(pack(textureLod(tWas, vec2(p3.x, p1.y), 0.).rgb), 1.);
+        near = (s + n0 + n1 + n2 + n3).rgb * .2; s = s * w.x * w.y + (n0 * a.y + n1 * d.y) * w.x + (n2 * a.x + n3 * d.x) * w.y; return s.rgb / s.a;
       }
       void main() {
         vec2 p = vUv * uIn; ivec2 c = ivec2(floor(p + uJit)), top = ivec2(uIn) - 1, at = c; vec4 wire = vec4(0.); float near_ = 2., all = 0., most = 0.;
@@ -44,7 +42,8 @@ export class Steady {
         vec2 way = mark.z > .5 ? mark.xy : uv - (then_.xy / then_.w * .5 + .5), was = vUv - way; float moved = length(way * uOut), move = clamp(moved * 1.5 - .1, 0., 1.);
         vec3 now = sum / all, mean = m1 / 9., wide = sqrt(max(m2 / 9. - mean * mean, 0.));
         if (uFresh > .5 || any(lessThan(was, vec2(0.))) || any(greaterThan(was, vec2(1.)))) { gl_FragColor = vec4(unpack(now), far_); return; }
-        vec3 old = before(was);
+        // Where the light has changed, as on the road in front of a car, the old picture gets the new light and keeps its grain. Else the limits below would turn every bright grain into a square.
+        vec3 near, old = before(was, near), more = mean - near; old += more * smoothstep(.6, 1.4, abs(more.x) / (wide.x + .003));
         // Standing still, an old picture may differ more: wires and far windows are there in one frame and gone in the next.
         vec3 room = min(wide * mix(2.4, 1.05, move), max(hi - mean, mean - lo)) + 2e-4, o = old - mean, k3 = abs(o / room); float k = max(k3.x, max(k3.y, k3.z)); if (k > 1.) old = mean + o / k;
         // What was hidden behind something nearer has no past worth keeping.
