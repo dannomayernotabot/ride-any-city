@@ -12,6 +12,13 @@
 - Wild Yampa, https://guides.wildyampa.com/wp-content/uploads/2024/05/Steamboat%20Reach%2005-13-2024.pdf (location reference only). Warm riverbank by Dr. Rich Weiss Park.
 - Old Town Hot Springs, https://oldtownhotsprings.org/soaking-pools/ and https://oldtownhotsprings.org/renovations/ (pool types and eight lap lanes, facts only). Checked the footprint against the USGS aerial.
 - Jason Cipriani, https://commons.wikimedia.org/wiki/File:GlenwoodSprings_HotSpringsPool_Mar2014.jpg (CC BY 2.0). Colorado winter reference for water colour and swimmers at a different mineral pool.
+- Jeffrey Beall, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_Downtown_Historic_District.JPG and https://commons.wikimedia.org/wiki/File:Mount_Werner.JPG (CC BY 4.0). Street proportions, storefronts and the skyline.
+- Matthew Trump, https://commons.wikimedia.org/wiki/File:DSCN7433_rabbitearsmotel_e_600.jpg (CC BY-SA 3.0). Pink motel sign, reference only.
+- Main Street Steamboat, https://steamboat.mainstreetsteamboat.com/ and Steamboat Springs Chamber, https://www.steamboatchamber.com/ (business names and addresses only). The book cites individual directories, businesses and map features. No artwork or logos.
+
+## How to read the book
+
+Each point picks a building or one tenant on a shared wall. NRHP numbers refer to section 7 of the National Register inventory above, by street address. The confidence score concerns the match to the place. A map or approximate address alone gets a lower score than multiple references. Colours, floor counts, lettering, sign shapes and lighting are reconstructions. The directory and historic survey cover different dates. The lettering can outlive the tenant.
 
 ## What to check
 

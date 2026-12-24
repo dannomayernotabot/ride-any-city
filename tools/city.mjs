@@ -8,7 +8,7 @@ import { build, createServer, preview } from 'vite';
 
 const [command, arg, option] = process.argv.slice(2);
 const usage = 'Run npm run city -- new "City name" [slug], look <slug> [night] or check <slug>.';
-const sizes = { 'city.ts': 8, 'landmarks.ts': 128, 'NOTES.md': 16 };
+const sizes = { 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
 const folder = (slug) => `cities/${slug}`;
 const read = (path) => readFileSync(path, 'utf8');
 function need(ok, message) { if (!ok) throw new Error(message); }
@@ -62,10 +62,19 @@ function inspect(slug, final) {
   const files = readdirSync(dir, { withFileTypes: true }).filter((f) => f.name !== '.DS_Store');
   for (const f of files) {
     const path = `${dir}/${f.name}`;
-    need(f.isFile() && Object.hasOwn(sizes, f.name), `Leave ${path} out. Use only city.ts, landmarks.ts and NOTES.md.`);
+    need(f.isFile() && Object.hasOwn(sizes, f.name), `Leave ${path} out. Use only city.ts, landmarks.ts, book.json and NOTES.md.`);
     need(statSync(path).size <= sizes[f.name] * 1024, `${path} exceeds ${sizes[f.name]} KiB.`);
     const text = read(path);
     need(!/google\s*(maps|earth)|maps\.google|street\s*view|maps\.app\.goo|\b(api[_-]?key|access[_-]?token|google-analytics|gtag)\b/i.test(text), `${path} mentions a forbidden source, key or tracker. Check the guide.`);
+    if (f.name === 'book.json') {
+      const book = JSON.parse(text);
+      need(Array.isArray(book), `${path} should list fronts and signs like tools/seattle/book.mjs.`);
+      for (const [i, e] of book.entries()) {
+        need(Array.isArray(e?.at) && e.at.length === 2 && e.at.every(Number.isFinite) && typeof e.source === 'string' && e.source.trim() &&
+          Number.isFinite(e.sure) && e.sure >= 0.6 && e.sure <= 1, `${path} #${i+1} needs a position, source and confidence from 0.6 to 1.`);
+      }
+      continue;
+    }
     if (f.name === 'NOTES.md') {
       if (final) need(/^## Sources\s*\n[^#\s]/m.test(text) && !/\bTODO\b/i.test(text), `Complete the Sources section and TODOs in ${path}.`);
       continue;

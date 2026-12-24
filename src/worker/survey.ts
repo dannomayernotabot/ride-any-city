@@ -1,7 +1,8 @@
 import type { Entry } from './book';
 import type { Net } from './net';
 import { again, type Answered, pull, type Wanted } from './pull';
-import { TILES } from '../shared/geo';
+import { FOLDERS } from '../places';
+import { distance, mercX, mercY, originAt, tileSize, TILES } from '../shared/geo';
 
 // Seattle has surveyed its streets and trees and gives the survey to everybody. tools/seattle makes one small file of it for each square of the map.
 // Where there is no file, or it does not come in time, the square is built as anywhere else in the world.
@@ -56,16 +57,37 @@ export async function askEarly(net: Net, lat: number, lon: number, tx: number, t
   if (listed(await net.get(INDEX())).has(name)) await net.get(FILE(name, tx, ty));
 }
 
+// Small cities keep a single, lazy book alongside city.ts. The same 40 m
+// margin as tools/seattle/book.mjs catches houses crossing a tile boundary.
+type Local = Entry & { source: string; sure: number; address?: string };
+const books = import.meta.glob<Local[]>('../../cities/*/book.json', { import: 'default' });
+function localBook(lat: number, lon: number) {
+  const nearby = Object.entries(books).filter(([path]) => {
+    const city = FOLDERS.get(path.split('/').at(-2)!);
+    return city && distance(city.start, { lat, lon }) < 50000;
+  });
+  if (!nearby.length) return;
+  const pages = Promise.all(nearby.map(([, load]) => load().catch(() => []))).then((lists) => lists.flat().map(({ source, sure, address, ...entry }) => entry));
+  const pad = 40 / tileSize(originAt(lat, lon));
+  return (tx: number, ty: number) => pages.then((list) => list.filter(({ at: [a, b] }) =>
+    Math.abs(mercX(b) * TILES - tx - .5) <= .5 + pad && Math.abs(mercY(a) * TILES - ty - .5) <= .5 + pad));
+}
+
 export class Survey {
+  private local: ReturnType<typeof localBook>;
   private kept = new Map<string, Promise<Sheet | Entry[] | null>>();
   private there: Promise<Set<string>>;
   readonly near: boolean;
   constructor(lat: number, lon: number) {
-    this.near = inTown(lat, lon);
-    this.there = this.near ? again(() => pull(INDEX()), 3).then(listed, () => new Set<string>()) : Promise.resolve(new Set());
+    this.local = localBook(lat, lon);
+    this.near = !!this.local || inTown(lat, lon);
+    this.there = inTown(lat, lon) ? again(() => pull(INDEX()), 3).then(listed, () => new Set<string>()) : Promise.resolve(new Set());
   }
   /** Whether there is a file, even if it can't be had right now. */
-  has(kind: 'streets' | 'trees' | 'book', tx: number, ty: number) { return this.there.then((all) => all.has(`${kind}-${tx}-${ty}`)); }
+  has(kind: 'streets' | 'trees' | 'book', tx: number, ty: number) {
+    if (kind === 'book' && this.local) return this.get('book', tx, ty).then(Boolean);
+    return this.there.then((all) => all.has(`${kind}-${tx}-${ty}`));
+  }
   /** The survey or the fronts of a square, or null if there is no file. */
   get(kind: 'book', tx: number, ty: number): Promise<Entry[] | null>;
   get(kind: 'streets' | 'trees', tx: number, ty: number): Promise<Sheet | null>;
@@ -74,6 +96,10 @@ export class Survey {
     if (have) return have;
     const p = this.there.then((all) => (all.has(name) ? pull(FILE(name, tx, ty)) : null)).then(async (r): Promise<Sheet | Entry[] | null> => {
       if (r && !r.body) throw new Error(`${name}: ${r.status}`);
+      if (!r?.body && kind === 'book' && this.local) {
+        const entries = await this.local(tx, ty);
+        return entries.length ? entries : null;
+      }
       return !r?.body ? null : kind === 'book' ? JSON.parse(new TextDecoder().decode(r.body)) as Entry[] : unpack(r.body);
     });
     p.catch(() => this.kept.delete(name));
