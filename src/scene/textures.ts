@@ -32,35 +32,42 @@ export const mats = {
 
 const href = (f: string) => new URL(f, location.href).href;
 /** Unpacks one set of pictures and hands it to the shaders when it is complete. */
-function unpack(m: Unpack): Promise<void> {
+function unpack(m: Unpack, turn: number): Promise<void> {
   return new Promise<void>((ok, no) => {
-    const { size } = m, w = new Worker(new URL('../worker/textures.ts', import.meta.url), { type: 'module' });
+    const { size } = m;
+    if (turn !== generation || size < mats.uMatC.value.image.width) return ok();
+    const w = new Worker(new URL('../worker/textures.ts', import.meta.url), { type: 'module' });
     const colour = new Uint8Array(size * size * 4 * N), bumps = new Uint8Array(size * size * 4 * N), mean: THREE.Vector3[] = [];
     let left = N;
-    w.onerror = (e) => { w.terminate(); no(new Error(e.message || 'worker')); };
+    const timer = setTimeout(() => fail('worker timed out'), m.sheet ? 5000 : 60000);
+    function fail(message: string) { clearTimeout(timer); w.terminate(); no(new Error(message)); }
+    w.onerror = (e) => fail(e.message || 'worker');
     w.onmessage = ({ data }: MessageEvent<Unpacked | { error: string }>) => {
-      if ('error' in data) { w.terminate(); no(new Error(data.error)); return; }
+      if ('error' in data) return fail(data.error);
       colour.set(data.colour, data.layer * size * size * 4);
       bumps.set(data.bumps, data.layer * size * size * 4);
       mean[data.layer] = new THREE.Vector3(...data.mean);
       if (--left) return;
+      clearTimeout(timer);
+      w.terminate();
+      if (turn !== generation || size < mats.uMatC.value.image.width) return ok();
       const old = [mats.uMatC.value, mats.uMatN.value];
       mats.uMatC.value = stack(size, colour, true);
       mats.uMatN.value = stack(size, bumps, false);
       mats.uMean.value = mean;
       for (const t of old) t.dispose();
-      w.terminate();
       ok();
     };
     w.postMessage(m);
   });
 }
-let small: Promise<void> | null = null, sharp: Promise<void> | null = null;
+let generation = 0, small: Promise<void> | null = null, sharp: Promise<void> | null = null;
 /** Loads the pictures once for all cities: first all of them small on one sheet, and once the ride has begun the sharp ones. Without them the ride still works, only plainer. Done when the small ones are there. */
 export function loadMaterials(again = false): Promise<void> {
   const weak = matchMedia('(pointer: coarse)').matches || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4;
-  if (again) small = sharp = null;
-  small ??= unpack({ size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }).catch((e) => { console.warn('materials', e); small = null; });
-  sharp ??= Promise.all([small, settled]).then(() => unpack({ size: weak ? 512 : 1024, urls: LAYERS.map((n) => [`${n}-c`, `${n}-n`].map((f) => href(FILES[`../assets/mat/${f}.webp`])) as [string, string]) })).catch((e) => { console.warn('sharp materials', e); sharp = null; });
+  if (again) { generation++; small = sharp = null; }
+  const turn = generation;
+  small ??= unpack({ size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }, turn).catch((e) => { console.warn('materials', e); if (turn === generation) small = null; });
+  sharp ??= settled.then(() => unpack({ size: weak ? 512 : 1024, urls: LAYERS.map((n) => [`${n}-c`, `${n}-n`].map((f) => href(FILES[`../assets/mat/${f}.webp`])) as [string, string]) }, turn)).catch((e) => { console.warn('sharp materials', e); if (turn === generation) sharp = null; });
   return small;
 }
