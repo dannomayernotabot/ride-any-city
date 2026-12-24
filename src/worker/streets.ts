@@ -318,16 +318,20 @@ function lawns(l: Line, put: Put, rgb: number, taken: Taken) {
   }
 }
 
+/** Whether there is a zebra on this side of a crossing. The stop line lies behind it. */
+function striped(l: Line, i: number, side: number, taken: Taken): boolean {
+  const c = l.cross[i], from = c.s + side * (c.half + 0.6), next = l.cross[i + side], room = side < 0 ? from - (next ? next.s + next.half : 0) : (next ? next.s - next.half : l.len) - from;
+  return Math.max(l.rank, c.rank) >= 3 && l.walk > 0 && c.rank >= 2 && room >= 13 && ![-0.7, 0, 0.7].some((k) => taken(l, from + side * 2.3, k * l.half, 0, 2));
+}
 function paint(l: Line, put: Put, region: Region, taken: Taken) {
   // Where the paint stops: at every crossing, and before the zebra if there is one.
   const stops: [number, number][] = [[-1, 0]];
   l.cross.forEach((c, i) => {
-    const major = Math.max(l.rank, c.rank) >= 3 && l.walk > 0 && c.rank >= 2, r = c.half + 0.6;
+    const r = c.half + 0.6;
     let a = c.s - r, b = c.s + r;
     for (const side of [-1, 1]) {
-      const from = c.s + side * r, to = from + side * 4.6, next = l.cross[i + side];
-      const room = side < 0 ? from - (next ? next.s + next.half : 0) : (next ? next.s - next.half : l.len) - from;
-      if (!major || room < 13 || [-0.7, 0, 0.7].some((k) => taken(l, from + side * 2.3, k * l.half, 0, 2))) continue;
+      const from = c.s + side * r, to = from + side * 4.6;
+      if (!striped(l, i, side, taken)) continue;
       zebra(l, Math.min(from + side * 0.9, from + side * 3.7), put);
       const enters = side < 0 || !l.oneway;
       if (enters && l.half > 2.6) {
@@ -470,13 +474,17 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       }
       furniture(l, side, taken, r);
     }
-    for (const c of l.cross) {
+    for (const [i, c] of l.cross.entries()) {
       const o = lines[c.other];
       if (Math.min(l.rank, o.rank) >= 3 || (Math.max(l.rank, o.rank) >= 4 && hash(seed, Math.min(n, c.other), Math.max(n, c.other)) < 0.5)) for (const dir of l.oneway ? [1] : [1, -1]) {
-        const s = c.s + dir * (c.half + 1.6);
-        if (s < 0 || s > l.len) continue;
-        const q = spot(l, s, dir * (l.half + 0.7));
-        if (inside(q) && !held(l, s, dir * (l.half + 0.7), 0.2)) { put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), l.half); post(q, 0.13, 9); }
+        // Beyond the crossing, or beside the stop line. Where people drive on the left and it stands beside the line, there is a second one beyond.
+        const wait = c.half + (striped(l, i, -dir, held) ? 5.65 : 1), side = dir * drive * (l.half + 0.7), { light } = region.street;
+        for (const far of light !== 'post' ? [true] : region.left ? [false, true] : [false]) {
+          const s = c.s + dir * (far ? c.half + 1.6 : -wait - 0.2);
+          if (s < 0 || s > l.len) continue;
+          const q = spot(l, s, side);
+          if (inside(q) && !held(l, s, side, 0.2)) { put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), Math.abs(s - c.s) * (far ? 1 : -1) + wait); post(q, 0.13, 9); }
+        }
       }
       if (n > c.other) continue;
       const a = spot(l, c.s), t = o.cross.find((k) => k.other === n), b = spot(o, t ? t.s : 0);
@@ -487,8 +495,8 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       const px = a.x + a.dx * e - a.dz * w * sgn, pz = a.z + a.dz * e + a.dx * w * sgn;
       // On the map a street often comes in pieces that meet at the crossing. One post is enough.
       if (out.corners.some((k) => Math.hypot(k.px - px - x0, k.pz - pz - z0) < 8)) continue;
-      out.posts.push(px + x0, pz + z0, 0.06, 3);
-      out.corners.push({ x: a.x + x0, y: g.height(px, pz) + (l.walk || o.walk ? RISE.walk : 0), z: a.z + z0, px: px + x0, pz: pz + z0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz });
+      if (region.street.plate.on !== 'wall') out.posts.push(px + x0, pz + z0, 0.06, 3);
+      out.corners.push({ x: a.x + x0, y: g.height(px, pz) + (l.walk || o.walk ? RISE.walk : 0), z: a.z + z0, px: px + x0, pz: pz + z0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
     }
   });
   return out;

@@ -1,9 +1,11 @@
 import { characterOf } from './character';
+import { type Street, streetOf } from './street';
 import { clamp, smooth, tint } from './geo';
 
 // What the map does not say: which side people drive on, what colour the walls tend to be, what grows there.
 
 export interface Region {
+  /** Signs, lights, taxis and wires. */ street: Street;
   /** Where most museums and theatres are old and have columns. */ europe: boolean;
   cc: string; left: boolean; mph: boolean; yellow: boolean; /** Slabs and roof tiles rather than poured concrete and shingles. */ old: boolean;
   /** 0 is lush, 1 is desert. */ dry: number;
@@ -110,5 +112,6 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     bays: cc === 'gb' || cc === 'ie' ? 0.3 : 0, garages: 0, stoops: american || cc === 'gb' || cc === 'ie' ? 0.72 : 0, chimneys: american ? 0.55 : look === LOOK.north || look === LOOK.paris ? 0.6 : look === LOOK.med ? 0.4 : look === LOOK.na ? 0.35 : 0,
     bold: look === LOOK.warm ? 0.46 : 0.38,
     ...characterOf(lat, lon),
+    street: streetOf(lat, lon, cc),
   };
 }

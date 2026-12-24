@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Street } from '../shared/street';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Small things made of simple shapes. Every part carries its colour in the points, so a whole object is one draw.
@@ -26,16 +27,40 @@ export function lamp(): THREE.BufferGeometry {
   const g = 0x4a5450;
   return join([dye(rod(0.1, 0.06, 7.2), g), dye(rod(0.17, 0.13, 0.7), g), dye(bar([0, 7.1, 0], [0, 7.6, -1.9], 0.045), g), dye(box(0.24, 0.09, 0.62, 0, 7.58, -2.1), 0x3c4442), dye(box(0.17, 0.03, 0.46, 0, 7.52, -2.1), 0xfff0cf)]);
 }
-export function signal(): THREE.BufferGeometry {
-  const g = 0x3d4a45, parts = [dye(rod(0.11, 0.08, 5.9), g), dye(bar([0, 5.6, 0], [2.6, 5.95, 0], 0.06), g)];
-  for (const [x, y] of HEADS) parts.push(dye(box(0.34, 0.98, 0.24, x, y, 0), 0x1c1d1c));
+/** One case with three lights: where its middle is, how large, and whether they lie side by side. */
+interface Head { x: number; y: number; z: number; size: number; flat: boolean }
+/** The traffic lights of a country. They look to the front, and the arm reaches over the road: to the left of whoever comes, or to the right where people drive on the left. */
+const heads = ({ light, box: rgb }: Street, left: boolean): Head[] => {
+  const m = left ? -1 : 1, head = (x: number, y: number, size: number, z = 0, flat = false): Head => ({ x: x * m, y, z, size, flat });
+  if (light === 'arm') return [head(4.3, 5.45, 1), head(rgb === 0xc08a14 ? 2.1 : -0.32, rgb === 0xc08a14 ? 5.3 : 3.15, 1), ...(rgb === 0xc08a14 ? [head(-0.32, 3.15, 1)] : [])];
+  if (light === 'bar') return [head(3.7, 5.35, 1.05, 0, true)];
+  return [head(0, 2.95, 0.92, -0.2), ...(rgb === 0x161817 && !left ? [head(0, 1.5, 0.42, -0.12)] : [])];
+};
+export function signal(s: Street, left: boolean): THREE.BufferGeometry {
+  const m = left ? -1 : 1, g = s.post, { light } = s, parts = [dye(rod(light === 'post' ? 0.065 : 0.11, light === 'post' ? 0.055 : 0.08, light === 'post' ? 3.55 : 5.9, 0, 0, 0, 10), g), dye(rod(light === 'post' ? 0.1 : 0.19, light === 'post' ? 0.09 : 0.15, light === 'post' ? 0.5 : 0.32, 0, 0, 0, 10), g)];
+  if (light === 'arm') parts.push(dye(bar([0, 5.5, 0], [4.55 * m, 5.95, 0], 0.075, 0.05), g), dye(bar([0, 5.05, 0], [1.1 * m, 5.6, 0], 0.03), g));
+  if (light === 'bar') { parts.push(dye(bar([0, 5.72, 0], [4.2 * m, 5.78, 0], 0.05), g), dye(bar([0, 5.05, 0], [1.6 * m, 5.72, 0], 0.028), g)); parts.push(dye(box(0.3, 0.62, 0.2, -0.24 * m, 2.7, 0), s.box)); }
+  if (light !== 'bar') parts.push(dye(box(0.27, 0.5, 0.2, light === 'post' ? 0 : -0.3 * m, 2.35 - (light === 'post' ? 0.12 : 0), light === 'post' ? -0.17 : 0), s.box));
+  if (light === 'post') parts.push(dye(box(0.13, 0.17, 0.1, 0, 1.08, -0.09), s.post === 0x202325 ? 0xc79a1a : 0xb9a13a));
+  for (const h of heads(s, left)) {
+    const k = h.size, across = h.flat ? 1.06 : 0.34, up = h.flat ? 0.36 : 1.02, a = (w: number, hh: number, d: number, x: number, y: number, z: number, c: number) => parts.push(dye(box(w * k, hh * k, d * k, h.x + x * k, h.y + y * k, h.z + z * k), c));
+    a(across, up, 0.2, 0, 0, 0, s.box);
+    a(across - 0.04, up - 0.04, 0.012, 0, 0, -0.103, 0x0c0d0d);
+    // The plate behind it that keeps the sun from dazzling, and what it hangs on.
+    if (light === 'post' && k > 0.6) for (const e of [-0.3, 0.3]) a(0.05, 0.05, 0.16, 0, e, 0.14, g);
+    if (light === 'arm' && Math.abs(h.x) > 1) a(0.05, 0.5, 0.05, 0, 0.36, 0.09, g);
+    for (const i of [-1, 0, 1]) {
+      const x = h.flat ? i * 0.335 : 0, y = h.flat ? 0 : i * 0.32;
+      // A hood over each light.
+      const hood = new THREE.CylinderGeometry(0.145 * k, 0.145 * k, 0.2 * k, 9, 1, true, -Math.PI * 0.62, Math.PI * 1.24).rotateX(Math.PI / 2).rotateZ(Math.PI).translate(h.x + x * k, h.y + y * k, h.z - 0.2 * k);
+      parts.push(dye(hood, 0x101211));
+    }
+  }
   return join(parts);
 }
-/** The three lights of a signal; the second number says which. */
-export function signalLights(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  for (const [x, y] of HEADS) for (const i of [0, 1, 2]) parts.push(dye(new THREE.CircleGeometry(0.115, 14).rotateY(Math.PI).translate(x, y + 0.3 - i * 0.3, -0.13), [0xff3020, 0xffb020, 0x30ff80][i], { name: 'which', value: i }));
+/** The lights themselves; the second number says which: 0 red, 1 amber, 2 green. Where they lie, red is the one farthest over the road. */
+export function signalLights(s: Street, left: boolean): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [], m = left ? -1 : 1;
+  for (const h of heads(s, left)) for (const i of [0, 1, 2]) parts.push(dye(new THREE.CircleGeometry(0.118 * h.size, 14).rotateY(Math.PI).translate(h.x + (h.flat ? (1 - i) * 0.335 * m * h.size : 0), h.y + (h.flat ? 0 : (1 - i) * 0.32 * h.size), h.z - 0.112 * h.size), [0xff3020, 0xffb020, 0x30ff80][i], { name: 'which', value: i }));
   return join(parts);
 }
-/** Where the two heads of a signal hang: over the street and on the post. */
-const HEADS = [[2.4, 5.6], [-0.3, 3.1]];

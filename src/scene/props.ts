@@ -7,6 +7,7 @@ import { Many } from './many';
 import { bark } from './materials';
 import { lamp, signal, signalLights } from './models';
 import { shrub, thingShapes } from './things';
+import { pole, Wires } from './wires';
 import { crown, grow, GROWN, leafPicture, sprayPicture, trunk } from './trees';
 
 const GREENS = [[0x5f7d41, 0x6c8947, 0x55753c, 0x7a9450, 0x648148, 0x869b57], [0x2f4a33, 0x365439, 0x3c5a3a, 0x2b4232], [0x64803c, 0x708a44]].map((l) => l.map((c) => new THREE.Color(c)));
@@ -22,7 +23,7 @@ const BIN = 128;
 export class Props {
   readonly group = new THREE.Group();
   private crowns: Trees[] = []; private middle: Many;
-  private cars: Fleet; private lamps: Many; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many;
+  private cars: Fleet; private lamps: Many; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
   private glow: THREE.PointLight[] = [];
   private bins = new Map<string, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
@@ -57,7 +58,8 @@ export class Props {
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.cars = new Fleet(this.group, 420, 36, () => { this.seen = -1; });
     this.lamps = new Many(lamp(), iron, 500, true);
-    this.signals = new Many(signal(), iron, 160, true);
+    const { street, left } = world.region;
+    this.signals = new Many(signal(street, left), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }), 160, true);
     const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     bulbs.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uTime: shared.time, uAxis: this.axis });
@@ -66,11 +68,12 @@ export class Props {
           float now = t < ${GREEN}. ? 2. : t < ${GREEN + 2}. ? 1. : 0.; vOn = step(abs(now - which), .1); }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOn;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(.09, 1.6, vOn);');
     };
-    this.lights = new Many(signalLights(), bulbs, 160, false);
+    this.lights = new Many(signalLights(street, left), bulbs, 160, false);
     this.things = (THINGS.length ? THINGS : THINGS = thingShapes()).map((g) => new Many(g, iron, 160, true, true));
     this.shrubs = new Many(shrub(), leaves(0, SPRAY), 160, true, true);
     for (const m of [...this.things, this.shrubs]) this.group.add(m.mesh);
-    this.group.add(this.lamps.mesh, this.signals.mesh, this.lights.mesh);
+    this.poles = [false, true].map((heavy) => new Many(pole(street, heavy), iron, 200, true));
+    this.group.add(this.lamps.mesh, this.signals.mesh, this.lights.mesh, ...this.poles.map((m) => m.mesh), this.wires.mesh);
     for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffc98a, 0, 34, 1.4); l.visible = false; this.glow.push(l); this.group.add(l); }
   }
 
@@ -132,24 +135,31 @@ export class Props {
       this.each('lamps', 4, p.x, p.z, 420, (a, i, d) => { if (!this.lamps.full) this.lamps.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (d < 70) close.push([d, a, i]); });
       this.each('signals', 5, p.x, p.z, 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (this.signals.n === 1) this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); } });
     }
-    for (const m of [...this.things, this.shrubs]) m.n = 0;
+    for (const m of [...this.things, this.shrubs, ...this.poles]) m.n = 0;
+    this.wires.n = 0;
+    if (!high) {
+      this.each('poles', 5, p.x, p.z, 260, (a, i) => { const m = this.poles[a[i + 4] < 0.34 ? 1 : 0]; if (!m.full) m.add(a[i], a[i + 1] - 0.05, a[i + 2], a[i + 3]); });
+      this.each('wires', 7, p.x, p.z, 260, (a, i) => this.wires.add(a, i));
+    }
+    this.wires.done();
     if (!high) this.each('things', 6, p.x, p.z, 170, (a, i) => {
       const k = a[i + 4], m = this.things[k], seed = a[i + 5];
       if (m.full) return;
       m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3]), COATS[k][Math.floor(seed * 89) % COATS[k].length]);
       if (k === THING.planter.id) this.shrubs.tint(this.shrubs.add(a[i], a[i + 1], a[i + 2], seed * 6.28, 0, 0.85 + seed * 0.4), GREENS[0][Math.floor(seed * 53) % GREENS[0].length], 1.05);
     });
-    for (const m of [...this.things, this.shrubs]) m.done();
+    for (const m of [...this.things, this.shrubs, ...this.poles]) m.done();
     this.lamps.done(); this.signals.done(); this.lights.done();
     close.sort((a, b) => a[0] - b[0]);
     this.glow.forEach((l, k) => { const c = close[k]; l.intensity = c ? 26 : 0; if (c) l.position.set(c[1][c[2]] + Math.sin(c[1][c[2] + 3]) * 2.1, c[1][c[2] + 1] + 7.2, c[1][c[2] + 2] - Math.cos(c[1][c[2] + 3]) * 2.1); });
   }
-  signalsNear(x: number, z: number, reach: number, fn: (x: number, z: number, yaw: number) => void) { this.each('signals', 5, x, z, reach, (a, i) => fn(a[i], a[i + 2], a[i + 3])); }
-  close() { this.cars.close(); this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
+  /** back: how many metres before it the cars wait. */
+  signalsNear(x: number, z: number, reach: number, fn: (x: number, z: number, yaw: number, back: number) => void) { this.each('signals', 5, x, z, reach, (a, i) => fn(a[i], a[i + 2], a[i + 3], a[i + 4])); }
+  close() { this.cars.close(); this.wires.close(); this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
 }
 interface Trees { near: Many[]; far: Many; nearTrunk: Many[]; farTrunk: Many }
 const PICTURES: THREE.Texture[] = [], SPRAY = 3;
 let THINGS: THREE.BufferGeometry[] = [];
-type Kind = 'trees' | 'cars' | 'lamps' | 'signals' | 'things';
+type Kind = 'trees' | 'cars' | 'lamps' | 'signals' | 'things' | 'poles' | 'wires';
 const CYCLE = 30, GREEN = 12;
 

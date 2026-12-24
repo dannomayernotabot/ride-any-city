@@ -2,9 +2,12 @@ import { localOf, type Local, waresOf } from '../shared/locals';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
-import { hash, mix, tileCorner, tileSize, TILES, type Origin, tint } from '../shared/geo';
+import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { RISE, WET, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { sizeOf } from '../shared/street';
+import { BUSY, RISE, WET, type Hang, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { Bustle, hangMore, hangPlates, screens } from './boards';
+import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { ARCS, BLOCK, GRASS, HOUSE, LAND, LAWN, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, WATER, WOOD, Ground, Mask, Surf } from './geom';
@@ -50,7 +53,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
     buildHouses(readHouses(fromStreets(layers.building, size), size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, things: none, posts: none, bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, cars: none, lamps: none, signals: none, things: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -175,6 +178,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   const cover = photo ? photo.cover(middle, (x, z) => (mask.at(x, z) & HOUSE) !== 0, town) : near ? soilOf(mask, soil, region.europe, old) : undefined, across = cover ? Math.sqrt(cover.length / 2) : 0;
   const coverAt = (x: number, z: number) => (cover && x > 0 && z > 0 && x < size && z < size ? cover[(Math.floor((z / size) * across) * across + Math.floor((x / size) * across)) * 2] : 0);
   const paved = photo ? (x: number, z: number) => coverAt(x, z) > 150 : null;
+  const bustle = new Bustle(size, pois), under = (x: number, z: number) => spans.over(x, z, 2) < Infinity;
   markHouses(houses, lines, pois, size);
   if (near) for (const b of tradesIn(houses, pois, locals.map((l) => ({ ...l, x: l.x - x0, z: l.z - z0 })), paved, mask, region)) mask.fill(b.rings, BLOCK);
 
@@ -187,8 +191,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const wall = new Surf(true);
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
-  const names = new Names(streets), shops = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim) : [];
+  const names = new Names(streets), { shops, hangs } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
+  const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
+  for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed, photo); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
   if (bridges.length) clearBelow(spans.over, props, x0, z0);
   for (let i = 0; i < spans.posts.length; i += 4) props.posts.push(spans.posts[i] + x0, spans.posts[i + 1] + z0, spans.posts[i + 2], spans.posts[i + 3]);
@@ -245,7 +252,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, streets, areas, locals, map: map?.done(), poor,
+    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), poor,
   };
 }
 
@@ -333,7 +340,21 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
     if (q.x < 0 || q.z < 0 || q.x > size || q.z > size) continue;
     for (const b of at(q.x, q.z, 0)) if (!b.ghost && inRing(b.rings[0], q.x, q.z)) b.ghost = true;
   }
-  for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'public' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.35 : 0.2)))) b.shop = true;
+  // The map does not know every shop. Where it knows some along a street there are more of them, but none in a quiet street around the corner.
+  const known = new Map<number, number>(), E = 24, many = new Map<House, number>(), all = pois.filter((p) => p.shop), few = all.length < 60;
+  const beside = new Map<number, [Line, number, number, number][]>();
+  for (const l of lines) if (l.rank > 1 && l.rank < 7) for (let s = 0; s <= l.len; s += 6) { const q = spot(l, s), key = Math.floor(q.x / E) * 4096 + Math.floor(q.z / E), c = beside.get(key); if (c) c.push([l, s, q.x, q.z]); else beside.set(key, [[l, s, q.x, q.z]]); }
+  const no = new Map(lines.map((l, i) => [l, i * 4096])), part = (l: Line, s: number) => no.get(l)! + Math.floor(s / 30);
+  for (const p of all) {
+    let best = 34, on = -1;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [l, s, x, z] of beside.get((Math.floor(p.x / E) + i) * 4096 + Math.floor(p.z / E) + j) ?? []) { const d = Math.hypot(x - p.x, z - p.z) - l.half; if (d < best) { best = d; on = part(l, s); } }
+    if (on >= 0) known.set(on, (known.get(on) ?? 0) + 1);
+  }
+  for (const l of lines) if (l.rank > 1 && l.rank < 7) for (let s = 3; s < l.len; s += 6) {
+    const k = part(l, s), n = few ? (l.rank > 3 ? 3 : l.rank === 3 ? 2 : 0.5) : [-1, 0, 1].reduce((a, i) => a + (known.get(k + i) ?? 0), 0);
+    if (n) for (const side of [-1, 1]) for (const e of [1.5, 5]) { const q = spot(l, s, side * (l.half + l.walk + e)); for (const b of at(q.x, q.z, 0)) if (n > (many.get(b) ?? 0)) many.set(b, n); }
+  }
+  for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'public' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.42 : 0.25) * smooth(0.6, 4.5, many.get(b) ?? 0)))) b.shop = true;
   // The library and the town hall are no shops, even if there is a café inside.
   for (const p of pois) if (!p.shop && p.kind !== 'Stage') for (const b of at(p.x, p.z, 0)) if (inRing(b.rings[0], p.x, p.z)) b.shop = false;
 }
@@ -366,8 +387,8 @@ export function furnishShop(w: Wall, wall: Surf, at: number, wares: number) {
   for (let k = 0; k < 4; k++) a[w.at + k * 4 + 2] += wares * 5 ** unit;
 }
 /** Real shops, on the nearest wall that faces a street. */
-function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: number, z0: number, trim: Trim): Shop[] {
-  const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [];
+function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean): { shops: Shop[]; hangs: Hang[] } {
+  const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [], inside = new Map<Wall, Poi[]>();
   for (const w of walls) if (w.street && w.h > 2.6) {
     const x1 = Math.floor(Math.max(w.ax, w.bx) / C), z1 = Math.floor(Math.max(w.az, w.bz) / C);
     for (let i = Math.floor(Math.min(w.ax, w.bx) / C); i <= x1; i++) for (let j = Math.floor(Math.min(w.az, w.bz) / C); j <= z1; j++) {
@@ -385,7 +406,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
   };
   // Theaters first: their canopy needs the most room.
   for (const p of [...pois].sort((a, b) => +(b.kind === 'Stage') - +(a.kind === 'Stage'))) {
-    let best: Wall | null = null, far = p.shop ? 26 : 45, at = 0;
+    let best: Wall | null = null, far = p.shop ? 26 : 45, at = 0, home: Wall | null = null, least = 26;
     const i = Math.floor(p.x / C), j = Math.floor(p.z / C), stage = p.kind === 'Stage', width = stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const w of cells.get((i + a) * 4096 + j + b) ?? []) {
       if (w.len < width + 0.4) continue;
@@ -394,8 +415,11 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
       const bay = w.len / w.bays, unit = Math.floor(t / bay / 3), wide = Math.min(w.bays - unit * 3, 3) * bay;
       if (w.board && !stage && wide > width) t = unit * 3 * bay + wide / 2;
       const d = Math.hypot(w.ax + ((w.bx - w.ax) * t) / w.len - p.x, w.az + ((w.bz - w.az) * t) / w.len - p.z) + (front(w) ? 0 : stage ? 24 : 12);
+      if (d < least) { least = d; home = w; }
       if (d < far && !w.used.some((u) => Math.abs(u - t) < width / 2 + 3)) { far = d; best = w; at = t; }
     }
+    // Those that find no room on the front are on an upper floor. Their signs stand out from the wall, where that is usual.
+    if (home && front(home)) { const l = inside.get(home); if (l) l.push(p); else inside.set(home, [p]); }
     if (!best) continue;
     best.used.push(at);
     furnishShop(best, wall, at, p.wares);
@@ -413,7 +437,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
     const cloth = best.cloths.find(([a, b]) => at + width / 2 > a && at - width / 2 < b), y = cloth && cloth[2] + 0.8 < best.y + best.h ? cloth[2] + 0.42 : best.board || best.y + Math.min(3.35, best.h - 0.7);
     out.push({ x: x + best.nx * 0.12 + x0, y, z: z + best.nz * 0.12 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
   }
-  return out;
+  return { shops: out, hangs: [...hangMore(inside, walls, wall, region, mask, bustle, under, front, pois, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, pois, x0, z0)] };
 }
 
 /** The little map in the corner of the screen. */

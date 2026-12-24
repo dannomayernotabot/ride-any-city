@@ -9,7 +9,9 @@ export interface Road {
 }
 export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; name: string; kind: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
-export interface Corner { x: number; y: number; z: number; px: number; pz: number; a: string; b: string; ax: number; az: number; bx: number; bz: number }
+export interface Corner { x: number; y: number; z: number; px: number; pz: number; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
+/** A sign that stands out from a wall or hangs high on it, or a screen. n: which way it looks. */
+export interface Hang { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; deep: number; name: string; seed: number; /** Painted, with no lamp inside. */ dull?: boolean; screen?: boolean }
 export interface Named { name: string; pts: Float32Array }
 
 /** How far streets lie above the bare ground. Pavements are a step higher than the roadway. */
@@ -31,19 +33,21 @@ export interface TileData {
   /** x, y, z, size, kind, turn */ trees: Float32Array;
   /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
   /** x, y, z, turn */ lamps: Float32Array;
-  /** x, y, z, turn, reach */ signals: Float32Array;
+  /** x, y, z, turn, how far behind the stop line it stands */ signals: Float32Array;
   /** x, y, z, turn, kind, seed */ things: Float32Array;
   /** Boxes on the houses, BIT numbers each and measured from the corner of the tile, sorted by block; and where each block starts. */ bits: Float32Array; bitStarts: Uint32Array;
   /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers of it belong to houses. The rest are cars. */ firm: number;
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
-  roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; corners: Corner[]; streets: Named[];
+  /** x, y, z, turn, seed */ poles: Float32Array; /** Both ends of a wire, and whether it is a single one to a house. */ wires: Float32Array;
+  roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; corners: Corner[]; streets: Named[];
+  /** How many shops are close by, twice the number, on a grid of BUSY by BUSY squares. */ busy: Uint8Array;
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
   map?: ImageBitmap;
   /** Something that would have made it better came too late. */ poor?: boolean;
 }
-export const BIT = 9, BITS_ACROSS = 10;
+export const BIT = 9, BITS_ACROSS = 10, BUSY = 48;
 /** Side of the coarse "is this water" grid of a tile. */
 export const WET = 512;
 
