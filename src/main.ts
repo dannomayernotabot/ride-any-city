@@ -77,7 +77,9 @@ const labels = new Labels(document.getElementById('labels')!, symbol, (d) => { c
 try { labels.on = localStorage.getItem('names') !== '0'; } catch { /* not allowed here */ }
 ui.names(labels.on);
 /** Behind the rider, or in the saddle. The choice stays for the next visit. */
+let restoreView = false;
 function seat(outside: boolean, keep = true) {
+  if (keep) restoreView = false;
   rider.outside = outside;
   if (!outside) rider.equip();
   if (!keep) return;
@@ -445,6 +447,10 @@ function step(dt: number, real: number) {
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
     c.marks.update(time, shared.night.value, c.world, rider);
+    // An indoor stop can put the chase camera through a wall. Borrow the saddle view
+    // for the visit, and leave the player's saved choice alone.
+    if (c.marks.indoors && bound?.exact && rider.outside) { restoreView = true; seat(false, false); ui.view(false); }
+    if (restoreView && !c.marks.indoors) { restoreView = false; seat(true, false); ui.view(true); }
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);

@@ -38,7 +38,7 @@ export const tables = Array.from({length: 21}, (_,i) => (i+0.5)*promenade.length
 
 // The open end turns out towards Virginia Street. Leave room to swing a bike around the last counter.
 export const bay = (i: number) => -3 - i * 7.42;
-export const width = (i: number) => i % 3 === 2 ? 4.7 : 7.35;
+export const width = (i: number) => i % 3 === 2 ? 3.82 : 7.35;
 export const grade = (x: number) => 0.25 + 0.072 * Math.min(10, Math.max(0, -x - 5)) - 0.012 * Math.max(0, -x - 34) - 0.018 * Math.max(0, -x - 73);
 const stands: P2[][] = [];
 const stall = (x: number, z: number, w: number, d: number) => stands.push(rect(w, d, x, z).map(([u, v]) => arcade.at(u, v)));

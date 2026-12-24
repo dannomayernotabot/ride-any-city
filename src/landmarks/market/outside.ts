@@ -338,6 +338,19 @@ function* sidewalk(m: Market, land: Land) {
     glass.box(arcade,0x536462,x,y+1.47,-1.74,w-0.31,1.64,0.12);
     for(const a of [-1,0,1])paint.box(arcade,fir,x+a*(w/2-0.16),y+1.45,-1.82,0.1,1.74,0.15);
     paint.box(arcade,buff,x,y+0.648,-1.88,w,0.093,0.36);
+    // The awnings shelter a second, shallow display towards the street.
+    for (const h of [0.69,1.18]) {
+      const point = (dx:number,dy:number) => arcade.pt(x+dx,y+h+dy,-1.815);
+      const n = Math.floor(w/0.31);
+      for (let j=1;j<n-1;j++) {
+        const u=(j/n-0.5)*w, tall=0.16+m.rand()*0.22;
+        const tone=[0x9b4c29,0x956431,0xd6b578,0x5e7263,0x764738][(j+i)%5];
+        paint.quad(tone,point(u,0),point(u,tall),point(u+0.24,tall),point(u+0.24,0));
+        paint.quad(0xe3c796,point(u+0.02,tall),point(u+0.02,tall+0.032),point(u+0.22,tall+0.032),point(u+0.22,tall));
+      }
+      paint.quad(fir,point(-w/2,-0.044),point(-w/2,0),point(w/2,0),point(w/2,-0.044));
+    }
+    if(i%3===0) yield;
   }
   yield;
   const f = promenade;
@@ -432,6 +445,7 @@ function marketFront(m: Market) {
 
 export function* outside(root: THREE.Object3D, land: Land) {
   const m = new Market();
+  yield;
   mainArcade(m); yield;
   yield* sidewalk(m,land);
   south(m); yield;

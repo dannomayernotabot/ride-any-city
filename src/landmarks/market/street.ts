@@ -55,7 +55,7 @@ function* gum(parent: THREE.Object3D) {
   // sky on the top edge. Twist and stretch the same shape into old drips and fresh gum.
   const lump=new Shape();
   lump.sweep(2,5,0xffffff,(t,a)=> {
-    const r=[1,0.85,0.12][t*2]*(0.98+0.091*Math.sin(a*3));
+    const r=[1,0.79,0.001][t*2]*(0.98+0.091*Math.sin(a*3));
     return [r*Math.cos(a)+0.26*t,r*Math.sin(a)-0.26*t*t,-t];
   });
   const m=new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:0.285,envMapIntensity:0.68});
@@ -66,9 +66,9 @@ function* gum(parent: THREE.Object3D) {
     const y=ground+1.52+(hash(i,2)+hash(i,3)-1)*2.17;
     const window=Math.abs(x-20)<1.12 || Math.abs(x-34)<1.13;
     if(window && y<ground+3.08)continue;
-    const r=0.021+0.048*hash(i,5),strand=i%31===0;
+    const r=0.023+0.047*hash(i,5),strand=i%31===0;
     const k=tint(palette[i%palette.length],0x754734,hash(i,6)*0.43);
-    wall.put(k,x,y,0.196-hash(i,8)*0.023,r*(strand?0.44:1),r*(strand?5.6:0.65+hash(i,7)),r*0.66,0,0,(hash(i,10)-0.5)*(strand?0.34:5));
+    wall.put(k,x,y,0.196-hash(i,8)*0.023,r*(strand?0.44:1),r*(strand?5.6:0.65+hash(i,7)),r*0.54,0,0,(hash(i,10)-0.5)*(strand?0.34:5));
     if (i%500===0) yield;
   }
   const show=wall.hang(parent,'Gum Wall',0);
@@ -76,7 +76,7 @@ function* gum(parent: THREE.Object3D) {
   return (x: number,z: number)=>{
     const u=x*0.96126+z*0.27564,w=z*0.96126-x*0.27564;
     const at=Math.abs(w)<10 && u>10 && u<43 ? Math.round(u*2)/2 : -50;
-    if(at!==last){show(at,4.5);last=at;}
+    if(at!==last){show(at,3.25);last=at;}
   };
 }
 
@@ -86,7 +86,7 @@ function deliveries(hall: THREE.Object3D, land: Land) {
   const shadow=new Under(vans.length);
   group.add(shadow.mesh);
   const cancel=cars(all=>{
-    const truck=all[5], fleet=new Many(truck.shapes[1].clone(),truck.look,vans.length,false,true,'go');
+    const truck=all[5], fleet=new Many(truck.shapes[1].clone(),truck.look,vans.length,false,true,'go',true);
     for (const [i,[x,z]] of vans.entries()) {
       const h=land(x,z)+0.228;
       const pitch=Math.atan2(land(x-2,z)-land(x+2,z),4);

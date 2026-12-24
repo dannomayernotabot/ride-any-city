@@ -135,7 +135,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
     lat: 47.61, lon: -122.33, list: [
       { name: 'Pike Place Market', kind: 'Market', lat: 47.60932, lon: -122.33942, look: 239 },
       { name: 'Inside Pike Place Market', kind: 'Market', lat: 47.60866434, lon: -122.34075475, look: 311, exact: true, up: 4 },
-      { name: 'Rachel the Pig', kind: 'Market', lat: 47.60863979, lon: -122.34067171, look: 177, exact: true, up: -22 },
+      { name: 'Rachel the Pig', kind: 'Market', lat: 47.60865146, lon: -122.34066384, look: 180, exact: true, up: -8 },
       { name: 'Space Needle', kind: 'Tower', lat: 47.61865, lon: -122.34795, look: 345 },
       { name: 'Kerry Park', kind: 'Viewpoint', lat: 47.6291, lon: -122.3605, look: 140, exact: true, up: 2 },
       { name: 'Pioneer Square', kind: 'Square', lat: 47.60205, lon: -122.33395, look: 350 },
