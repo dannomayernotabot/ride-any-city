@@ -4,18 +4,20 @@
 // Afterwards shots/robot/<name>/ holds report.json, a picture of each finding and, with FRONTS, of both sides of the street.
 // Settings: METRES=6000 to ride, WANDER=40 trips off the streets, FRONTS=0 stops to photograph the houses, FINDINGS=12 findings to photograph,
 //           PLACE=us,Seattle as in the address of the page, QUEUE=a module that waits for a turn at the graphics card.
+// SELF=1 plants faults on a short street in the page instead of surveying the neighbourhood.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { selfTest } from './robot-self.mjs';
 import { prepare, eyes } from './robot-eyes.mjs';
 import { chromium } from 'playwright-core';
 
 const [base, ...places] = process.argv.slice(2);
-const { METRES = 6000, WANDER = 40, FRONTS = 0, FINDINGS = 12, PLACE = 'us,Seattle', QUEUE } = process.env;
+const { METRES = 6000, WANDER = 40, FRONTS = 0, FINDINGS = 12, PLACE = 'us,Seattle', SELF, QUEUE } = process.env;
 if (!base || !places.length) { console.log('node test/robot.mjs <base url> <name=lat,lon>...'); process.exit(2); }
 if (QUEUE) await import(QUEUE);
 
 /** Runs inside the page. */
-async function ride({ metres, wander }) {
-  const { rider: r, city } = window.ride, w = city().world, DT = 1 / 30;
+async function ride({ metres, wander, self }) {
+  const { rider: r, city } = window.ride, w = city().world, DT = 1 / 30, side = w.region.left ? -1 : 1;
   const nap = (ms) => new Promise((done) => setTimeout(done, ms));
   // No limbs to move. The camera still follows every turn.
   const own = ['pose', 'move'], { eyes, pack } = window.robot;
@@ -39,7 +41,7 @@ async function ride({ metres, wander }) {
   };
   /** Waits until the city is there. */
   const ready = async (x, z, yaw) => {
-    const until = performance.now() + 15000;
+    const until = performance.now() + (self ? 50 : 15000);
     do {
       if ([[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]].every(([i, j]) => w.tile(x + i, z + j)?.data.lod === 0)) return true;
       w.update(x, z, {}); w.grow(0.1); await nap(50);
@@ -247,6 +249,7 @@ async function ride({ metres, wander }) {
     if (why) note('jetpack', r.x, r.z, r.yaw, why, { from: where(x, z), height, surface });
     if (f.on) r.fly(false, w);
   };
+  if (self) return window.robot.prove({ home, passage, survey, follow, explore, land, look, ready, found });
   await follow(false, metres);
   await follow(true, Math.min(600, metres / 4));
   const near = streets().filter((s) => !s.bridge && Math.hypot(s.pts[0] - home.x, s.pts[2] - home.z) < 900);
@@ -269,7 +272,7 @@ const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--u
 const bad = ['trap', 'stuck', 'jetpack', 'no city', 'hole', 'street under water', 'rode through', 'camera', 'step', 'floating', 'sinking', 'bump', 'in the roadway', 'steep'];
 let worst = 0;
 for (const place of places) {
-  const [name, at] = place.split('='), dir = `shots/robot/${name}`;
+  const [name, at] = place.split('='), dir = `shots/robot/${name}${SELF === '1' ? '-self' : ''}`;
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   const page = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage(), errors = [];
   const began = Date.now(), timer = setTimeout(() => page.context().close().catch(() => {}), 59000);
@@ -284,7 +287,14 @@ for (const place of places) {
     // The game stands still while the robot rides, and goes on for the pictures.
     await page.evaluate(() => { window.resting = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.resting }); });
     await page.evaluate(eyes);
-    const got = await page.evaluate(ride, { metres: Number(METRES), wander: Number(WANDER) });
+    if (SELF === '1') await page.evaluate(selfTest);
+    const got = await page.evaluate(ride, { metres: Number(METRES), wander: Number(WANDER), self: SELF === '1' });
+    if (got.results) {
+      for (const { label, ok } of got.results) console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`);
+      if (errors.length || got.results.some((q) => !q.ok)) worst = 99;
+      writeFileSync(`${dir}/report.json`, JSON.stringify({ ...got, errors }, null, 1));
+      continue;
+    }
     got.found.sort((a, c) => bad.indexOf(a.kind) - bad.indexOf(c.kind) || c.count - a.count || Math.abs(c.into ?? 0) - Math.abs(a.into ?? 0));
     await page.addStyleTag({ content: '#hud, #bar, #keys, #credit, #tip, #note, #tools, #spot { display: none !important }' });
     await page.keyboard.press('KeyN');
