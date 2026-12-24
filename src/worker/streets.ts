@@ -203,23 +203,27 @@ export function findCrossings(lines: Line[]) {
 
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
 export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number, /** Its pavements count as well. */ walks?: boolean) => boolean;
-export function roadways(lines: Line[]): Taken {
+export function roadways(lines: Line[], fixtures = false): Taken {
   const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
     if (l.rank < 1 || l.rank === RAIL) return;
-    for (let s = 0; s <= l.len; s += 1.5) {
-      const q = spot(l, s), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
+    const last = fixtures ? Math.ceil(l.len / 1.5) : Math.floor(l.len / 1.5);
+    for (let i = 0; i <= last; i++) {
+      const q = spot(l, Math.min(l.len, i * 1.5)), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
       if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
     }
   });
   return (l, s, off, pad = 0, least = 1, walks = false) => {
+    const outside = fixtures && Math.abs(off) > l.half;
     const q = spot(l, s, off), m = spot(l, s), u = Math.floor(q.x / C), v = Math.floor(q.z / C);
     for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
       const c = cells.get(key(i, j));
       if (c) for (let k = 0; k < c.length; k += 5) {
         const ex = q.x - c[k], ez = q.z - c[k + 1], dx = c[k + 2], dz = c[k + 3];
-        if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         const o = lines[c[k + 4]];
+        // A post can stand in the rounded end of a street, or on the next bend of its own.
+        if (outside && o.rank >= 2 && ex * ex + ez * ez < (o.half + 0.18) ** 2) return true;
+        if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
         // The same street going on under another number is no other street.
         if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
@@ -439,7 +443,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
-  const held = roadways(lines);
+  const held = roadways(lines, true);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
   const drive = region.left ? -1 : 1;
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
