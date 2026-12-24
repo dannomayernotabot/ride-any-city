@@ -210,7 +210,7 @@ async function load(place: Place) {
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     const reach = place.see ? 340 : 110, search = place.exact ? 175 : 900;
     world.update(to.x, to.z, { reach });
-    const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/steamboat').then(m => m.forest(origin)).catch(() => undefined) : undefined;
+    const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
     Promise.all([world.horizon(), forest]).then(([d, cover]) => {
       if (turn !== turnOfCity) { cover?.map.dispose(); return; }
       now.horizon = new Horizon(d, world.region, cover); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });

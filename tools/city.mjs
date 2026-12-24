@@ -129,26 +129,31 @@ async function measure(url) {
         m.body?.some((ring) => ring.length < 3 || ring.some((p) => p.length !== 2 || !p.every(Number.isFinite))))
       throw new Error(`Check the clearing, bearing and footprint of ${m.name}.`);
     const times = [];
-    let draws = 0, triangles = 0;
+    let draws = 0, triangles = 0, points = 0;
     for (let i = 0; i < 3; i++) {
       await new Promise(requestAnimationFrame);
       const start = performance.now(), o = m.build();
+      // Jumps, tree lines and paths take shape only once there is ground to fit them to.
+      m.fit?.(o, () => 0);
       times.push(performance.now() - start);
       m.move?.(o, 1, 1);
       o.updateMatrixWorld(true);
       o.traverse((mesh) => {
-        if (!mesh.isMesh) return;
+        if (!mesh.isMesh && !mesh.isPoints) return;
         const g = mesh.geometry, p = g.attributes.position;
         if (!i) {
           if (!mesh.matrixWorld.elements.every(Number.isFinite) || !p.array.every(Number.isFinite)) throw new Error(`${m.name} has invalid geometry.`);
           draws += Array.isArray(mesh.material) ? g.groups.length : 1;
-          triangles += (g.index?.count ?? p.count) / 3 * (mesh.isInstancedMesh ? mesh.count : 1);
+          if (mesh.isMesh) triangles += (g.index?.count ?? p.count) / 3 * (mesh.isInstancedMesh ? mesh.count : 1);
+          else points += p.count;
         }
         g.dispose();
+        if (mesh.userData.ownMap) mesh.material.map.dispose();
+        if (mesh.isInstancedMesh) mesh.dispose();
         for (const mat of [mesh.material].flat()) mat.dispose();
       });
     }
-    results.push({ name: m.name, triangles, draws, ms: times.sort((a, b) => a - b)[1] });
+    results.push({ name: m.name, triangles, points, draws, ms: times.sort((a, b) => a - b)[1] });
   }
   return results;
 }
@@ -221,7 +226,7 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
   await page.addStyleTag({ content: '#hud,#bar,#labels,#tip { display:none!important }' });
   const points = [city.start, ...city.stops];
   for (const [i, point] of points.entries()) {
-    const title = `${i || 'Start'} · ${point.name} · ${point.look}°`;
+    const title = `${i || 'Start'} · ${point.name} · ${point.look === undefined ? 'nearest street' : point.look + '°'}`;
     console.log(title);
     if (i) {
       // A nearby jump starts a flight immediately. A distant one changes the hash and loads a new world.
@@ -265,15 +270,15 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
   if (issues.length) throw new Error(issues[0]);
   if (chunk && !looking) {
     const results = await page.evaluate(measure, '/' + chunk.fileName);
-    let draws = 0, triangles = 0, slowest = 0, bad = false;
+    let draws = 0, triangles = 0, particles = 0, slowest = 0, bad = false;
     for (const m of results) {
-      draws += m.draws; triangles += m.triangles; slowest = Math.max(slowest, m.ms);
-      const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.draws || !m.triangles ? 'empty model'
-        : m.draws > 24 || m.triangles > 60000 || m.ms > 16 ? 'over budget' : '';
-      console.log(`${m.name} — ${m.triangles} triangles, ${m.draws} draw${m.draws === 1 ? '' : 's'}, ${m.ms.toFixed(1)} ms ${problem}`);
+      draws += m.draws; triangles += m.triangles; particles += m.points; slowest = Math.max(slowest, m.ms);
+      const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.draws || !(m.triangles + m.points) ? 'empty model'
+        : m.draws > 24 || m.triangles + m.points > 60000 || m.ms > 16 ? 'over budget' : '';
+      console.log(`${m.name} — ${m.triangles} triangles${m.points ? ', '+m.points+' points' : ''}, ${m.draws} draw${m.draws === 1 ? '' : 's'}, ${m.ms.toFixed(1)} ms ${problem}`);
       if (problem) bad = true;
     }
-    row('Landmarks', `${results.length} model${results.length === 1 ? '' : 's'}, ${triangles} triangles, ${draws} draws, slowest build ${slowest.toFixed(1)} ms`, !bad && triangles <= 300000 && draws <= 100);
+    row('Landmarks', `${results.length} model${results.length === 1 ? '' : 's'}, ${triangles} triangles${particles ? ', '+particles+' points' : ''}, ${draws} draws, slowest build ${slowest.toFixed(1)} ms`, !bad && triangles + particles <= 300000 && draws <= 100);
   } else if (!chunk) row('Landmarks', 'No custom models');
 }
 
@@ -321,7 +326,8 @@ async function main() {
     for (const id of slugs) {
       city = places.FOLDERS.get(id);
       need(city, `No city found in ${folder(id)}.`);
-      if (command !== 'look') need(city.stops.length >= 10 && city.stops.length <= 15, `${id} needs 10–15 sights. Found ${city.stops.length}.`);
+      const sights = city.stops.filter((s) => !s.everyday).length;
+      if (command !== 'look') need(sights >= 10 && sights <= 15, `${id} needs 10–15 sights. Found ${sights}.`);
     }
     if (command === 'lint') return console.log(`Checked ${slugs.length} city folders.`);
     writeHash = places.writeHash;

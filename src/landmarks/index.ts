@@ -31,7 +31,7 @@ export interface Landmark {
 
 /** Each file is fetched only by those who ride near one of its places. */
 export const FILES: { at: [number, number][]; load(): Promise<Record<string, unknown>> }[] = [
-  { at: [[40.48, -106.83]], load: () => import('./steamboat').then(m => m.steamboat()) },
+  { at: [[40.48, -106.83]], load: () => import('./lifts').then(m => m.lifts()) },
   { at: [[47.61, -122.34]], load: () => import('./seattle') },
   { at: [[40.75, -73.98]], load: () => import('./newyork') },
   { at: [[41.88, -87.63]], load: () => import('./chicago') },

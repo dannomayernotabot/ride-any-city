@@ -36,6 +36,8 @@ Work only in `cities/<slug>/`. [Detroit](detroit/city.ts) is a complete example.
    ```
 
    Latitude comes first. South and west are negative. `look` goes clockwise from north (0), through east (90), south (180) and west (270). `up` tilts the view in degrees. Use `exact: true` on open ground. Omit it to find a nearby street. Pick a [kind](../src/guide.ts) that fits.
+   After the sights you can add useful addresses such as a grocery store or a trailhead. Give each an `everyday` description, for example `everyday: 'Groceries'`. These appear under Everyday in Landmarks and are checked separately from the 10–15 sight count. Omit `look` for a shop address if you want the game to find a street facing it.
+
 3. **Build the 5–10 landmarks people know best.** Start with the outline against the sky. Match the roof, bays, entrances and street-level details. Compare with freely licensed real views from the same direction.
 4. **Make the street belong here.** Check houses, trees, street furniture, colours and light. Use local details in your models. Note wider gaps in NOTES.md. Send engine improvements in a separate pull request.
 
