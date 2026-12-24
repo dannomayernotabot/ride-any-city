@@ -229,7 +229,12 @@ export class Cyclist {
   strap(ready: (o: THREE.Object3D) => Promise<void>): Promise<void> {
     return (this.strapping ??= import('./jetpack').then(async (m) => {
       const p = await m.jetpack(rest);
-      p.group.matrixAutoUpdate = false; p.group.visible = false; this.group.add(p.group); await ready(p.group); await ready(p.dust); this.pack = p;
+      p.group.matrixAutoUpdate = false; p.group.visible = false; this.group.add(p.group); await ready(p.group); await ready(p.dust);
+      // Shrunk to nothing it is in two pictures, first the large part, then the rest. That brings its shapes to the graphics card, or the take-off would have to wait for them.
+      const [body, ...rest_] = p.group.children, picture = () => new Promise((ok) => requestAnimationFrame(ok));
+      p.group.matrix.makeScale(0, 0, 0); for (const o of rest_) o.visible = false;
+      p.group.visible = body.visible = true; await picture(); await picture(); for (const o of rest_) o.visible = true; await picture(); await picture();
+      p.group.visible = false; this.pack = p;
     }).catch((e) => { this.strapping = null; throw e; }));
   }
   /** Off the bicycle and into the straps, or back. The pack unfolds from the rucksack, and the bicycle fades away. at once: for a rider who appears somewhere else. */
