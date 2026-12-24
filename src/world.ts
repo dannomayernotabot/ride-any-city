@@ -8,7 +8,8 @@ import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
 import { lay, lift } from './scene/cover';
-import { front, surface, treetops, water } from './scene/materials';
+import { front, surface, treetops } from './scene/materials';
+import { waterMaterial } from './scene/water';
 import { Tops } from './tops';
 import { FLOOR } from './scene/turf';
 import { gridHeight } from './worker/geom';
@@ -455,10 +456,10 @@ let paints: Record<string, THREE.Material> | null = null;
 function mixPaints(): Record<string, THREE.Material> {
   const out: Record<string, THREE.Material> = {};
   for (const [k, s] of Object.entries(STEP)) out[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
-  return { ...out, wall: front(), water: water(), woods: treetops(), wood: surface(2.3), farWall: front(), farRoof: surface(0, THREE.DoubleSide) };
+  return { ...out, wall: front(), water: waterMaterial(), woods: treetops(), wood: surface(2.3), farWall: front(), farRoof: surface(0, THREE.DoubleSide) };
 }
 const CORNER = geometry({ pos: new Float32Array(9), nor: new Int8Array(12), uv: new Float32Array(6), col: new Uint8Array(12), info: new Float32Array(12), idx: new Uint32Array(3) } as unknown as Mesh);
-function geometry(m: Mesh): THREE.BufferGeometry {
+export function geometry(m: Mesh): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true));
