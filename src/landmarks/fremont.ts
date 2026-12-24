@@ -681,6 +681,42 @@ function houseboats() {
   return group(walls.mesh(), made(p, 'wood'), made(glass, 'glass'), made(roof, 'slate'), made(metal, 'paint'), lights(lamps, 0xffd793));
 }
 
+const seats = [-16, -10, -5, 10, 15, 20], viewers = [2.1, 14];
+const terrace = [ngon(2.52, 32), rect(44, .38, 2, 10), ...seats.map(x => rect(1.9, .65, x, 4.7)), ...viewers.map(x => ngon(.35, 12, 0, x, 9))];
+function overlook() {
+  const stone: Parts = [], rail: Parts = [], wood: Parts = [], metal: Parts = [], grey = 0x70797b;
+  stone.push(block(44, 1.6, .38, 2, -.54, 10, 0xa7a294), block(44, .07, .42, 2, .285, 10, 0xccc5b4),
+    block(44, .2, .44, 2, -.1, 9.58, 0x847f78), block(44, .21, .32, 2, -.1, 4.76, 0xb6ab98));
+  for (const y of [.45, 1.22]) rail.push(beam([-20, y, 10], [24, y, 10], y > 1 ? .032 : .019, grey, undefined, 10));
+  for (const [i, x] of row(353, 44).entries()) {
+    const post = !(i % 16), r = post ? .044 : .023;
+    rail.push(block(r, post ? .9 : .77, r, x + 2, post ? .77 : .835, 10, grey));
+    if (i % 16 === 1) for (const y of [.59, 1.08]) rail.push(block(.25, .025, .025, x + 2, y, 10, grey));
+  }
+  for (const x of seats) {
+    stone.push(block(2.1, .2, 1.04, x, -.1, 4.38, 0xb6ab98));
+    for (let i = 0; i < 5; i++) wood.push(block(1.88, .045, .091, x, .43, 4.52 + i * .1, 0xb6a27c),
+      block(1.88, .084, .044, x, .51 + i * .094, 4.49 - i * .022, 0xab936d));
+    for (const s of sides) {
+      const a = x + s * .8;
+      for (const z of [4.54, 4.94]) rail.push(block(.052, .42, .06, a, .2, z, iron));
+      rail.push(beam([a, .39, 4.5], [a, .96, 4.37], .034, iron), block(.058, .048, .56, a, .39, 4.72, iron),
+        beam([a, .67, 4.44], [a, .65, 4.95], .024, iron), beam([a, .65, 4.95], [a, .41, 4.94], .024, iron));
+    }
+  }
+  for (const x of viewers) {
+    rail.push(dye(rod(.34, .28, .1, x, 0, 9, 24), iron), dye(rod(.11, .078, 1.13, x, .09, 9, 16), iron));
+    metal.push(oval(x, 1.39, 9, .21, .27, .15, 0xa8aeab, 20), block(.14, .23, .08, x, 1.19, 8.88, grey));
+    rail.push(block(.06, .014, .01, x, 1.23, 8.835, iron));
+    for (const s of sides) {
+      const a = x + s * .23;
+      metal.push(beam([a, 1.38, 9], [x + s * .1, 1.1, 9], .035, grey), beam([a, 1.38, 9], [x, 1.38, 9], .05, grey));
+      rail.push(beam([x + s * .055, 1.48, 8.82], [x + s * .055, 1.48, 9.16], .039, iron, .05, 12));
+    }
+  }
+  return group(made([block(44, .3, 4.45, 2, -.15, 7.14, 0x976754)], 'brick'), made(stone, 'concrete'), made(rail, 'paint'), made(wood, 'wood'), made(metal, 'steel'));
+}
+
 // Changing Form. The four throats meet inside along the bisectors of the openings.
 function kerry() {
   const steel: Parts = [], plinth: Parts = [], c = 0x492e24;
@@ -716,7 +752,7 @@ function kerry() {
     steel.push(dye(g, c));
   }
   steel.push(block(.46, .12, .162, 0, .597, -.578, 0x97764a));
-  return group(made(plinth, 'brick'), made(steel, 'copper'));
+  return group(overlook(), made(plinth, 'brick'), made(steel, 'copper'));
 }
 
 // West to east, KIRO, KOMO and KING. The stations stand several blocks apart.
@@ -776,7 +812,14 @@ export const FREMONT: Landmark[] = [
     move: (o, t, n) => { o.getObjectByName('fleet')!.position.y = .054 * Math.sin(t * 1.38); shine(o, n); } },
   { name: 'Houseboats of Lake Union', lat: 47.640401, lon: -122.33003, look: 359, clear: 13, build: houseboats,
     body: floats.map(([x, w, d]) => rect(w, d, x, 5.9 - d / 2)), move: (o, _, n) => shine(o, n) },
-  { name: 'Changing Form, Kerry Park', lat: 47.629515, lon: -122.35997, look: 0, body: [ngon(2.52, 32)], build: kerry },
+  { name: 'Changing Form, Kerry Park', lat: 47.629515, lon: -122.35997, look: 0, body: terrace, build: kerry,
+    fit(o, land) {
+      // The path slopes gently east and drops steeply just beyond the wall.
+      const { x, y, z } = o.position, path = o.children[0], at = (a: number, b: number) => (land(x + a, z + b) ?? y) - y;
+      path.rotation.z = (at(18, 6) - at(-18, 6)) / 36;
+      path.rotation.x = (at(0, 4) - at(0, 9)) / 5;
+      path.position.y = at(0, 6) + 6 * path.rotation.x + .075;
+    } },
   { name: 'Queen Anne Radio Towers', lat: 47.631944, lon: -122.353889, look: 0, build: broadcasts,
     body: towers.flatMap(([x, z], i) => rect(18.28 + .76 * i, 18.28 + .76 * i, x, z).map(([u, v]) => rect(2.3, 2.3, u, v))),
     move: (o, t, n) => shine(o, n, 1.1 + 3.8 * Math.max(0, Math.cos(3.2 * t)) ** 4) },
