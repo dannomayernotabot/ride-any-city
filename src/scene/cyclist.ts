@@ -32,7 +32,7 @@ export interface Aloft {
   /** Running out a landing: where in the step, and how much of a run it is. */ run: number; pace: number; /** How the ground lies. */ ground: THREE.Quaternion;
 }
 /** Without a bicycle: where the hips are, how far the back bends forward and to the side, how far the shoulders are pulled up. leg: how far thigh and shin point back, the leg outwards and the toes down. */
-interface Free { hips: THREE.Vector3; bow: number; side: number; shrug: number; stand: number; leg: (side: 1 | -1) => { thigh: number; shin: number; out: number; toes: number; to: THREE.Vector3; flat: number } }
+interface Free { curl?: (side: 1 | -1, finger: number) => number; hips: THREE.Vector3; bow: number; side: number; shrug: number; stand: number; leg: (side: 1 | -1) => { thigh: number; shin: number; out: number; toes: number; to: THREE.Vector3; flat: number } }
 /** A thing on a spring. */
 interface Swing { x: number; v: number }
 const swing = (): Swing => ({ x: 0, v: 0 });
@@ -83,6 +83,7 @@ class Figure {
   /** A point that was at p while the person stood at rest, now that the upper back has moved. */
   point(p: THREE.Vector3) { return p.sub(this.rest[3]).applyQuaternion(this.turn[3]).add(this.at[3]); }
   way(d: THREE.Vector3) { return d.applyQuaternion(this.turn[3]); }
+  get head() { return this.joints[5].matrixWorld; }
   get back() { return this.joints[3].matrixWorld; }
   get hips() { return this.rest[0]; }
   foot(side: 1 | -1) { return this.legs[side > 0 ? 0 : 1].ball.clone(); }
@@ -145,7 +146,8 @@ class Figure {
       const l = h.arm, g = grip(h.side), shrug = about(Y, h.side * (0.16 + tuck * 0.1 + (1 - foot) * 0.04)).multiply(about(Z, h.side * (0.05 + tuck * 0.05 + (free ? free.shrug : 0))));
       this.place(l.from, this.turn[3].clone().multiply(shrug));
       // The hand lies over the grip, its palm down and a little back, the fingers across.
-      const over = g.along.clone().multiplyScalar(-1), fore = new THREE.Vector3(0, -Math.sin(0.42 + tuck * 0.1), -Math.cos(0.42 + tuck * 0.1)); fore.addScaledVector(over, -fore.dot(over)).normalize();
+      const pitch = free?.curl ? 0.17 : 0.42 + tuck * 0.1;
+      const over = g.along.clone().multiplyScalar(-1), fore = new THREE.Vector3(0, -Math.sin(pitch), -Math.cos(pitch)); fore.addScaledVector(over, -fore.dot(over)).normalize();
       const palm = fore.clone().cross(over).multiplyScalar(-h.side).normalize(), hand = basis(fore, palm).multiply(h.rest), wrist = g.at.clone().addScaledVector(fore, -0.078).addScaledVector(palm, -0.0335);
       const pole = new THREE.Vector3(h.side * mix(0.62, 0.42, tuck), -0.72, 0.4), r = this.reach(l, wrist, pole);
       const upper = basis(r.u, r.n).multiply(l.rest0), lower = basis(r.f, r.n).multiply(l.rest1);
@@ -155,6 +157,11 @@ class Figure {
       this.place(h.twist, lower.clone().multiply(about(l.axis, round * 0.85))); this.place(l.c, hand);
       const pull = s.brake * (1 - foot * 0.4);
       h.fingers.forEach((f, n) => {
+        if (free?.curl) {
+          const q = hand.clone(), angle = free.curl(h.side, n);
+          for (const b of f) this.place(b, q.multiply(about(h.curl, angle)));
+          return;
+        }
         if (!n) { // the thumb goes around the other way
           const q = hand.clone().multiply(about(h.way, h.side * 0.75)).multiply(about(h.curl, 0.1)); this.place(f[0], q); q.multiply(about(h.curl, 0.35)).multiply(about(h.palm, h.side * 0.35)); this.place(f[1], q); q.multiply(about(h.palm, h.side * 0.45)); this.place(f[2], q); return;
         }
@@ -279,12 +286,22 @@ export class Cyclist {
 }
 
 const rest = () => new Promise<void>((ok) => setTimeout(ok, 0));
+// The same scan can sit at an instrument. Share the picture and rest pose,
+// but give each person their own joints and skin.
+let scan: ReturnType<typeof loadScan> | null = null;
+async function loadScan() {
+  const [bones, map] = await Promise.all([unpack<Sheet>(FILES['../assets/folk/rider.bin']), sheet(FILES['../assets/folk/m006.webp'])]);
+  return { ...bones, map };
+}
+export async function pedestrian() {
+  const { head, view, map } = await (scan ??= loadScan().catch((e) => { scan = null; throw e; }));
+  return { figure: new Figure(head, view, map), map };
+}
 let made: Promise<Cyclist> | null = null;
 /** Fetches the person and builds the bicycle, bit by bit. The same pair rides through every city. */
 export function cyclist(): Promise<Cyclist> {
   return (made ??= (async () => {
-    const file = unpack<Sheet>(FILES['../assets/folk/rider.bin']), picture = sheet(FILES['../assets/folk/m006.webp']), bike = await bicycle(rest), { head, view } = await file;
-    await rest();
-    return new Cyclist(bike, new Figure(head, view, await picture));
+    const [bike, person] = await Promise.all([bicycle(rest), pedestrian()]);
+    return new Cyclist(bike, person.figure);
   })().catch((e) => { made = null; throw e; }));
 }

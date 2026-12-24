@@ -54,5 +54,6 @@ function scene(name: string, lat: number, lon: number, look: number, load: () =>
 export const CORNERS = [
   // Project the OSM shop point (47.610008, -122.342581) onto the Pike Place wall.
   { ...scene('The First Starbucks', 47.609983, -122.3426134, 42, () => import('./coffee').then((m) => m.coffee)), frontage: { width: 8.36, noParking: 9 } },
+  scene('Piano Player at Pike Place', 47.6094375, -122.341677, 8, () => import('./pianist').then((m) => m.pianist)),
   scene('Gum Wall', 47.60863, -122.34065, 58, () => import('./gum').then((m) => m.gum), 27, -2),
 ];
