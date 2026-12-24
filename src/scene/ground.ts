@@ -182,7 +182,7 @@ Look lawn(vec2 at, vec3 c, float dry, float sub, bool close_) {
   if (worn.x > 0. && close_) { Soil e = soil(EARTH, at); float bare = smoothstep(.35, .65, worn.x + (e.h - s.h) * .5); g = mix(g, vec3(.1, .074, .048) * calm(e.rel), bare * .85); o.n = mix(o.n, e.n * .8, bare); o.hold += .25 * bare; }
   // Blades stand upright and catch a low sun that the ground hardly gets.
   // Between the blades it is dark. Farther off, where there are none, the ground itself has to look like them.
-  o.c = g * mix(1., .58 + .42 * smoothstep(9., 27., gFar), uBlades * (1. - worn.x)); gLean += .24 * (1. - worn.x); return o;
+  o.c = g * mix(1., .58 + .42 * smoothstep(8., 23., gFar), uBlades * (1. - worn.x)); gLean += .24 * (1. - worn.x); return o;
 }
 /** The floor of a wood: old leaves and needles, moss, here and there earth. */
 Look woodland(vec2 at, bool close_) {

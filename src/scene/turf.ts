@@ -6,7 +6,7 @@ import { NOISE, patch } from './materials';
 import { soils } from './textures';
 
 /** How far from the rider blades still stand, in metres, and up to where they stand close together. */
-const REACH = 26, CLOSE = 8;
+const REACH = 22, CLOSE = 7;
 /** The map of what grows here: how wide in metres and in points, and after how many metres it is drawn anew. */
 const WIDE = 64, POINTS = 640, STEP = 4;
 /** The layer of the camera that sees nothing but the ground. */
@@ -49,7 +49,7 @@ export class Turf {
         if (how.r > .25 + .6 * r2 && d > .35 && thin_ * uMuch * (.35 + .65 * fades) > root.w) {
           float a = r * 6.283, edge = 1. - smoothstep(.2, .7, textureLod(uHow, uv + vec2(cos(a), sin(a)) * .28 / uFrom.z, 0.).r), len = how.g * (.45 + 1.1 * r2 * r2 + .35 * r) * (1. + 1.1 * edge) * (.25 + .75 * fades), t = blade.y;
           vec2 wind = vec2(.8, .6), side = normalize(vec2(to.z, -to.x)); float gust = vnoise(at * .16 - wind * uTime * .55), sway = (gust - .35) * .9 + .16 * sin(uTime * (3.1 + r) + a * 5. + at.x * 1.7);
-          vec2 lean = vec2(cos(a), sin(a)) * (.22 + .62 * r2) + wind * sway * min(1., len * 7.); float wide = max((.0021 + .008 * len) * (.7 + .6 * r), d * uDot);
+          vec2 lean = vec2(cos(a), sin(a)) * (.22 + .62 * r2) + wind * sway * min(1., len * 7.); float wide = max((.0024 + .0088 * len) * (.7 + .6 * r) * (one > .75 ? 1.35 : 1.), d * uDot);
           transformed = vec3(at.x, how.a + uFrom.w - .006, at.y) + vec3(lean.x, 0., lean.y) * len * t * t + vec3(0., len * t * (1. - .3 * dot(lean, lean) * t), 0.); side = normalize(mix(side, vec2(-sin(a), cos(a)), .35)); transformed.xz += side * blade.x * wide * (1. - t * t * .85);
           // Blades stand in all directions, and light shines through them: whichever way the sun is, half of them glow.
           vec2 n = vec2(-side.y, side.x) * .75 + side * blade.x * .4; n *= sign(dot(n, uSun.xz) + 1e-4); vNormal = normalize((viewMatrix * vec4(normalize(vec3(n.x, .75, n.y)), 0.)).xyz);
@@ -58,7 +58,7 @@ export class Turf {
       ['varying vec3 vBlade; varying float vShade;', 'float sRough = mix(.62, .4, uWet), sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = vBlade;', 'normal = normalize(vNormal);'], undefined, this.own);
     m.defines = { ...m.defines, LEAF: '' }; // the sun shines through them: see light.ts
     // Two carpets: short pieces with many blades near the wheel, larger ones with fewer and wider blades behind them.
-    for (const [side, blades, parts] of [[0.5, 330, 2], [1, 250, 1]] as const) {
+    for (const [side, blades, parts] of [[0.5, 270, 2], [1, 170, 1]] as const) {
       const g = new THREE.InstancedBufferGeometry(), root: number[] = [], blade: number[] = [], idx: number[] = []; let seed = 7;
       const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < blades; i++) {
