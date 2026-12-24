@@ -10,6 +10,7 @@ import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
+import { extrasFor, type Extra } from './scene/extras';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
 import { Post, type Shot } from './scene/post';
@@ -47,7 +48,7 @@ const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new
 near.add(rider.rig);
 camera.layers.enable(FARTHER);
 
-interface City { place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
+interface City { extras: Extra[]; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 
 const ui = new Ui({
@@ -160,7 +161,7 @@ async function load(place: Place) {
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
   labels.clear(); pins = [];
   void findPlaces(place);
-  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
+  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); for (const e of old.extras) e.close(); old.horizon?.close(); old.world.close(); }
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
@@ -169,7 +170,7 @@ async function load(place: Place) {
     passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks));
-    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
+    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null, extras: [] };
     world.marks = now.marks.top;
     sky.place(place.lat);
     far.add(world.skyline);
@@ -220,6 +221,8 @@ async function load(place: Place) {
     settle();
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.
     void board(turn);
+    // Ships, birds and the like come once one is riding.
+    setTimeout(() => { if (turn === turnOfCity) extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); }, 2500);
     if (!town) void lookUp().then(async (all) => {
       const h = heartOf(all, 0, 0) ?? to, since = performance.now();
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
@@ -444,6 +447,7 @@ function step(dt: number, real: number) {
     if (c.life.honk && !wasHonk) sound.honk();
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
+    for (const e of c.extras) e.update(dt, rider);
     c.marks.update(time, shared.night.value, (x, z) => (c.world.tile(x, z) ? c.world.bed(x, z) : null));
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
