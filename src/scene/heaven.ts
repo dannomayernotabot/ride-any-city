@@ -123,7 +123,7 @@ export class Heaven {
   private bearing = 0;
 
   /** A new time of day, at once. top and low: about how it looks high up and near the horizon, for as long as nothing better is there. Returns how it really looks there. */
-  set(towards: THREE.Vector3, light: THREE.Color, w: Weather, top: THREE.Color, low: THREE.Color): { top: THREE.Color; low: THREE.Color } {
+  set(towards: THREE.Vector3, light: THREE.Color, w: Weather, top: THREE.Color, low: THREE.Color, later: boolean) {
     const u = this.u, r = this.renderer, flat = Math.hypot(towards.x, towards.z) || 1, h = (w.rise * Math.PI) / 180;
     u.uSun.value.set((towards.x / flat) * Math.cos(h), Math.sin(h), (towards.z / flat) * Math.cos(h)); u.uLight.value.copy(light); u.uAir.value.set(w.sky, w.haze, w.pale, w.town); u.uCloud.value.set(w.cover, w.thick, w.dense, w.cirrus); u.uMore.value.set(w.glow, 1100, w.soft, 0);
     u.uTurn.value.x = (this.bearing - 90) / 360 - Math.atan2(towards.z, towards.x) / (Math.PI * 2);
@@ -131,16 +131,23 @@ export class Heaven {
     const p = (this.plain.material as THREE.ShaderMaterial).uniforms; p.uTop.value.copy(top); p.uLow.value.copy(low);
     draw(r, this.ready ? this.quad : this.plain, this.rough); draw(r, this.copy, this.skies[this.shown]); this.first = !this.ready;
     this.piece = 0; this.mix.value = 0; this.rest = 0; this.fade = 0.5; draw(r, this.both, this.mirror);
-    return this.look();
+    return this.look(later);
   }
   /** The colours of the rough picture: a row high up, one just above the horizon. */
-  private look() {
-    const r = this.renderer, row = (y: number) => { const a = new Uint16Array(512 * 4), c = new THREE.Color(0); r.readRenderTargetPixels(this.rough, 0, y, 512, 1, a); for (let i = 0; i < a.length; i += 4) { c.r += THREE.DataUtils.fromHalfFloat(a[i]) / 512; c.g += THREE.DataUtils.fromHalfFloat(a[i + 1]) / 512; c.b += THREE.DataUtils.fromHalfFloat(a[i + 2]) / 512; } return c; };
+  private look(later = true) {
+    const r = this.renderer, row = async (y: number) => {
+      const a = new Uint16Array(512 * 4), c = new THREE.Color(0);
+      // At startup read the colours before the city fills the queue. On a change of light let the ride go on meanwhile.
+      if (later) await r.readRenderTargetPixelsAsync(this.rough, 0, y, 512, 1, a);
+      else r.readRenderTargetPixels(this.rough, 0, y, 512, 1, a);
+      for (let i = 0; i < a.length; i += 4) { c.r += THREE.DataUtils.fromHalfFloat(a[i]) / 512; c.g += THREE.DataUtils.fromHalfFloat(a[i + 1]) / 512; c.b += THREE.DataUtils.fromHalfFloat(a[i + 2]) / 512; }
+      return c;
+    };
     r.setRenderTarget(null);
-    return { top: row(165), low: row(34) };
+    return Promise.all([row(165), row(34)]);
   }
   /** A little more of the next sky with each frame. Returns its colours when the first real one has taken the place of the plain blend. */
-  update(dt: number): { top: THREE.Color; low: THREE.Color } | null {
+  update(dt: number) {
     this.clock += dt;
     if (!this.ready) return null;
     if (this.piece >= 0) {

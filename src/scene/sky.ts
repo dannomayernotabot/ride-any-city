@@ -78,7 +78,7 @@ export class Sky {
     const rad = Math.PI / 180, h = l.sun[0], turned = 270 + (l.sun[1] - 270) * Math.min(1, Math.abs(this.lat) / 38), b = this.lat < 0 ? 180 - turned : turned;
     this.towards.set(Math.sin(b * rad) * Math.cos(h * rad), Math.sin(h * rad), -Math.cos(b * rad) * Math.cos(h * rad));
     const u = this.uniforms, top = new THREE.Color(l.top), low = new THREE.Color(l.low), power = new THREE.Color(l.sunColour).multiplyScalar(l.sunPower);
-    const seen = this.heaven.set(this.towards, power, l.sky, top, low);
+    const seen = this.heaven.set(this.towards, power, l.sky, top, low, !!this.near.environment);
     top.multiplyScalar(l.give); low.multiplyScalar(l.give);
     u.uSun.value.copy(this.towards); u.uSunColour.value.set(l.sunColour).multiplyScalar(Math.min(1, l.sunPower / 3));
     // At night it is the moon.
@@ -104,14 +104,18 @@ export class Sky {
   private floor = this.ground.material.color;
   private pm: THREE.PMREMGenerator;
   /** Haze takes on the colour of the sky, and shiny things mirror the sky as it is now, over plain ground. */
-  private mirror(seen: { top: THREE.Color; low: THREE.Color }) {
-    if (!(seen.low.g > 0)) { seen.top.set(this.light.top); seen.low.set(this.light.low); } // this browser does not let us read the picture
-    world.top.value.copy(seen.top); world.low.value.copy(seen.low); this.near.fog!.color.copy(seen.low); this.far.fog!.color.copy(seen.low);
+  private mirror(seen: Promise<[THREE.Color, THREE.Color]>) {
+    // Use the colours of this time of day until the card has finished measuring the clouds.
+    const tint = (top: THREE.Color, low: THREE.Color) => {
+      world.top.value.copy(top); world.low.value.copy(low); this.near.fog!.color.copy(low); this.far.fog!.color.copy(low);
+    };
+    tint(new THREE.Color(this.light.top), new THREE.Color(this.light.low));
     const u = this.uniforms, disc = u.uDisc.value;
     const old = this.near.environment, keep = this.renderer.toneMapping;
     this.renderer.toneMapping = THREE.NoToneMapping; u.uDisc.value = 0; // its mirror image comes from the light itself
     this.near.environment = this.pm.fromScene(this.reflection, 0.015, 0.1, 2000).texture;
-    this.far.environment = this.near.environment;
+    const sky = this.far.environment = this.near.environment;
+    void seen.then(([top, low]) => { if (this.near.environment === sky && low.g > 0) tint(top, low); }, () => {});
     this.renderer.toneMapping = keep; u.uDisc.value = disc;
     old?.renderTarget?.dispose();
   }
