@@ -42,7 +42,7 @@ export class Horizon {
             float wet = smoothstep(.02, .045, sampledDiffuseColor.b - sampledDiffuseColor.r), town = 1. - smoothstep(.0, .06, sampledDiffuseColor.g - sampledDiffuseColor.r);
             vec2 px = fwidth(vAt); float fine = 1. - smoothstep(14., 60., max(px.x, px.y)), one = h21(floor(vAt / vec2(19., 23.))), tree = h21(floor(vAt / 13. + 7.));
             outgoingLight *= 1. + fine * (one - .5) * mix(.35, .9, town); outgoingLight = mix(outgoingLight, vec3(.05, .075, .035) * (fogColor.r + fogColor.g + fogColor.b) * .5, fine * step(.7, tree) * mix(.75, .55, town));
-            outgoingLight = mix(outgoingLight, waterColour(normalize(cameraPosition - vWhere).y, fogColor), wet);
+            outgoingLight = mix(outgoingLight, waterColour(sampledDiffuseColor.rgb, normalize(cameraPosition - vWhere).y, fogColor), wet);
           #endif
           #include <opaque_fragment>`)
           .replace('varying vec2 vAt;', `varying vec2 vAt; varying vec3 vWhere;\n${NOISE}\n${WATER_COLOUR}`);
@@ -61,7 +61,7 @@ export class Horizon {
     this.curtain.frustumCulled = false;
     const e = d.mid.size * 0.012;
     make(d.mid, null, 6, this.hole, paint);
-    const c = (hex: number) => new THREE.Color(hex), sea = c(0x3d5e69), low = c(region.dry > 0.5 ? 0x9c8a66 : 0x5d6b4c), wood = c(region.dry > 0.5 ? 0x8d7d5c : 0x3f5238), rock = c(0x6d675f), snow = c(0xf1f4f8);
+    const c = (hex: number) => new THREE.Color(hex), sea = c(region.sea[0]), low = c(region.dry > 0.5 ? 0x9c8a66 : 0x5d6b4c), wood = c(region.dry > 0.5 ? 0x8d7d5c : 0x3f5238), rock = c(0x6d675f), snow = c(0xf1f4f8);
     make(d.far, (h, slope) => {
       if (h <= 0) return sea.toArray();
       const line = region.snowline, q = low.clone().lerp(wood, smooth(80, 500, h)).lerp(rock, smooth(line * 0.62, line * 0.9, h) * 0.9);

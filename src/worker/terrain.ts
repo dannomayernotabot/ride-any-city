@@ -1,5 +1,6 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { clamp, mix, smooth, TILES } from '../shared/geo';
+import { BASIN, LAKE, RIVER } from '../shared/region';
 import { areaOf, polygons } from './rings';
 import { Ground, Mask, PLAIN, ROAD, STONE, Surf, WATER } from './geom';
 import type { Elevation, Patch } from './sources';
@@ -9,9 +10,9 @@ import { EXT, RAIL, waysOf } from './ways';
 // The shape of the ground. Measured heights are too coarse for a street: they tilt the pavements and let the quays slide into the water.
 // So a street is laid the way it is built, level from one side to the other and even along its length, and water lies flat below its walls.
 
-export interface Lake { rings: number[][]; sea: boolean; /** A basin or a fountain. */ small: boolean }
+export interface Lake { rings: number[][]; sea: boolean; /** Rivers, canals and ponds: not clear. */ muddy: boolean; /** A basin or a fountain. */ small: boolean }
 /** g: the land, which goes on level above the water beside a quay. level: how high the water stands at each corner, or not a number. */
-export interface Terrain { g: Ground; level: Float32Array | null; /** 1 where the shore is built, 0 where it slopes. */ built: Uint8Array; /** Squares with water in them. */ wet: Set<number> }
+export interface Terrain { g: Ground; level: Float32Array | null; /** 1 where the shore is built, 0 where it slopes. */ built: Uint8Array; /** Squares with water in them. */ wet: Set<number>; /** The colour of the water at a corner, from that of the sea and that of the sea over sand. */ hue: (i: number, j: number, sea: [number, number]) => number }
 
 /**
  * Coarse maps of the tile and a strip around it, with the distance to what was drawn. Every tile has to work out the same heights along its edges as
@@ -90,7 +91,7 @@ function partsOf(tile: VectorTile, metre: number): Parts {
 }
 export const isWater = (q: Record<string, unknown>) => q.brunnel !== 'tunnel' && q.class !== 'swimming_pool';
 /** metre: how long one unit of the rings is. */
-export const lakeOf = (q: Record<string, unknown>, rings: number[][], metre: number): Lake => ({ rings, sea: q.class === 'ocean', small: q.class !== 'ocean' && q.class !== 'river' && Math.abs(areaOf(rings[0])) * metre * metre < 700 });
+export const lakeOf = (q: Record<string, unknown>, rings: number[][], metre: number): Lake => ({ rings, sea: q.class === 'ocean', muddy: q.class === 'river' || q.class === 'pond' || q.class === 'canal', small: q.class !== 'ocean' && q.class !== 'river' && Math.abs(areaOf(rings[0])) * metre * metre < 700 });
 
 const HALF = [0, 2.3, 4.1, 5.2, 6.3, 7, 9, 11, 1.5];
 
@@ -200,7 +201,15 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
     }
     h[c] = v;
   }
-  return { g: new Ground(n, size, h), level, built, wet: new Set() };
+  // Where a river runs into the sea or a lake, one colour turns into the other over some fifty metres.
+  const kinds = [water.some((o) => o.sea), water.some((o) => o.muddy), water.some((o) => !o.sea && !o.muddy)], several = kinds.filter(Boolean).length > 1;
+  const [toMud, toLake] = [1, 2].map((q) => { if (!several || !kinds[q]) return null; const f = new Far(n, cell, Math.max(2, Math.round(cell / 3.4)), RIM); for (const o of water) if (q === 1 ? o.muddy : !o.sea && !o.muddy) f.fill(o.rings); f.spread(); return f; });
+  const hue: Terrain['hue'] = (i, j, [deep, sand]) => {
+    const part = (q: number, f: Far | null) => (several ? (f ? 1 / (12 + f.at(i, j)) ** 2 : 0) : kinds[q] ? 1 : 0), s = part(0, toSea), m = part(1, toMud), l = part(2, toLake), all = s + m + l || 1;
+    const pale = built[j * (n + 1) + i] && toBasin!.at(i, j) < 6 ? 1 : 0, shallow = 0.85 * (1 - smooth(8, 75, toSand!.at(i, j))) + 0.15 * (1 - smooth(8, 75, toLand!.at(i, j))), of = (c: number) => Math.round(pale ? (BASIN >> c) & 255 : (s * mix((deep >> c) & 255, (sand >> c) & 255, shallow) + m * ((RIVER >> c) & 255) + l * ((LAKE >> c) & 255)) / all) << c;
+    return of(16) | of(8) | of(0);
+  };
+  return { g: new Ground(n, size, h), level, built, wet: new Set(), hue };
 }
 
 /** Cuts the water out of the squares of land that it runs through, and leaves out those that are nothing but water. */
@@ -234,7 +243,7 @@ export function cutShore(t: Terrain, mask: Mask) {
 }
 
 /** The water: flat squares wherever some of it is in sight. What lies above them hides the rest. */
-export function waterOf(t: Terrain, sea: (x: number, z: number) => boolean): Surf {
+export function waterOf(t: Terrain, sea: [number, number]): Surf {
   const out = new Surf(), { g, level } = t, { n, cell } = g, w = n + 1, ids = new Map<number, number>();
   if (!level) return out;
   const corner = (i: number, j: number, near: number) => { const o = j * w + i, have = ids.get(o); if (have !== undefined) return have; const y = level[o] === level[o] ? level[o] : near, id = out.vert(i * cell, y, j * cell, 0, 1, 0, i * cell, j * cell, sea(i * cell, j * cell) ? 0x2f5660 : 0x3b6266, 0); ids.set(o, id); return id; };

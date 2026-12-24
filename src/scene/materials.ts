@@ -487,10 +487,10 @@ const RIPPLES = /* glsl */ `
 
 /** The colour of open water: deep from above, the sky at a low angle. Near and far water share it, so no edge shows between them. */
 export const WATER_COLOUR = /* glsl */ `
-vec3 waterColour(float down, vec3 air) { return mix(vec3(.05, .13, .155) * (air.r + air.g + air.b) * .42, air * .74, pow(1. - clamp(down, 0., 1.), 3.2)); }`;
+vec3 waterColour(vec3 body, float down, vec3 air) { return mix(body * (air.r + air.g + air.b) * .42, air * .74, pow(1. - clamp(down, 0., 1.), 3.2)); }`;
 export function water() {
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -14 });
-  const shaded = (s: string) => s.replace('#include <opaque_fragment>', `outgoingLight = waterColour(dot(normalize(vViewPosition), normal), fogColor) + reflectedLight.directSpecular * .8;\n#include <opaque_fragment>`);
+  const shaded = (s: string) => s.replace('#include <opaque_fragment>', `outgoingLight = waterColour(pow(vTint.rgb, vec3(2.2)), dot(normalize(vViewPosition), normal), fogColor) + reflectedLight.directSpecular * .8;\n#include <opaque_fragment>`);
   return patch(m, 'water', [
     'attribute vec4 tint; varying vec4 vTint; varying vec2 vSpot;', 'vTint = tint; vSpot = (modelMatrix * vec4(position, 1.)).xz;',
   ], [`varying vec4 vTint; varying vec2 vSpot;\n${WATER_COLOUR}`, 'float sRough = .2, sMetal = 0.; vec3 sGlow = vec3(0.);', RIPPLES], shaded);

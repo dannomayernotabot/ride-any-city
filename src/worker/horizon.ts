@@ -1,6 +1,7 @@
 import { mercX, mercY, tileCorner, tileSize } from '../shared/geo';
 import type { HorizonData } from '../shared/types';
 import type { Site } from './build';
+import { LAKE } from '../shared/region';
 import { Elevation } from './sources';
 
 /** The height data has a few false readings: single needles hundreds of metres high on level land. A real peak has slopes around it. */
@@ -40,7 +41,7 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
   const sheet = (lush: string, bare: string) => (dry > 0.5 ? bare : lush);
   g.fillStyle = sheet('#6f7a58', '#a8946c');
   g.fillRect(0, 0, N, N);
-  const cell = N / 3, jobs: Promise<void>[] = [];
+  const css = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`, cell = N / 3, jobs: Promise<void>[] = [];
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) jobs.push(site.tiles.get(10, m.tx + i, m.ty + j).then((t) => {
     if (!t) return;
     g.save();
@@ -60,7 +61,8 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
     paint('landuse', (q) => (q.class === 'residential' || q.class === 'suburb' || q.class === 'neighbourhood' ? sheet('#8f9087', '#b1a184') : q.class === 'industrial' || q.class === 'commercial' ? '#9b9a93' : null));
     paint('landcover', (q) => (q.class === 'wood' ? sheet('#46583a', '#7a7850') : q.class === 'grass' ? sheet('#73834f', '#9a9466') : q.class === 'ice' ? '#e9eef2' : q.class === 'sand' ? '#cbb78a' : null));
     paint('transportation', (q) => (q.class === 'motorway' || q.class === 'trunk' || q.class === 'primary' ? '#a19f98' : null));
-    paint('water', () => '#44656f');
+    // The horizon knows water by its being more blue than red, so here a river may not be as brown as it is.
+    paint('water', (q) => css(q.class === 'ocean' ? site.region.sea[0] : q.class === 'lake' ? LAKE : 0x4a6664));
     g.restore();
   }).catch(() => undefined));
   await Promise.all(jobs);

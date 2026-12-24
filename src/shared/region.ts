@@ -1,5 +1,5 @@
 import { characterOf } from './character';
-import { clamp } from './geo';
+import { clamp, smooth, tint } from './geo';
 
 // What the map does not say: which side people drive on, what colour the walls tend to be, what grows there.
 
@@ -10,6 +10,7 @@ export interface Region {
   /** Share of small houses with a pitched roof. */ gable: number;
   /** 0 where it is too cold for them. */ trees: number;
   conifer: number; palm: number; snowline: number;
+  /** The colour of the sea, and what it turns to over sand. */ sea: [number, number];
   /** Share of broadleaf trees that have begun to turn yellow. */ fall: number;
   walls: number[]; brick: number; bricks: number[]; roofs: number[];
   /** Share of the towers with a skin of glass; of those built of stone, how many have piers that run up the whole front, as in the 1920s. */ glass: number; piers: number;
@@ -51,6 +52,9 @@ const LOOK = {
   warm: { walls: [0xf0e2c4, 0xe7b98a, 0xd98f6a, 0x9fc0b8, 0xe9d27f, 0xf4efe4, 0xc98a86, 0x8fb0c9], brick: 0.18, roofs: [0xa8603f, 0x8f8a82, 0xb27350, 0x7a7670] },
 };
 
+/** Lakes are blue, and rivers and ponds carry mud. A basin shows its bottom. */
+export const LAKE = 0x2d5470, RIVER = 0x62694f, BASIN = 0x6a9a9c;
+
 export function regionFor(lat: number, lon: number, code = ''): Region {
   const cc = code.toLowerCase() || (lat > 24 && lat < 60 && lon > -140 && lon < -60 ? 'us' : '');
   const a = Math.abs(lat), american = cc === 'us' || cc === 'ca';
@@ -60,6 +64,8 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
   const look = cc === 'fr' && lat > 45 ? LOOK.paris : american || cc === 'au' || cc === 'nz' ? LOOK.na
     : MED.includes(cc) ? LOOK.med : NORTH.includes(cc) ? LOOK.north : ASIA.includes(cc) ? LOOK.asia
     : a > 42 ? LOOK.north : LOOK.warm;
+  // Around the tropics the sea is turquoise, and the Mediterranean is a deep blue.
+  const warm = 1 - smooth(23, 34, a);
   const york = lat > 40.45 && lat < 41 && lon > -74.35 && lon < -73.6, east = american && lon > -80 && lat > 38 && lat < 46;
   return {
     cc, ...look, bricks: BRICKS,
@@ -77,6 +83,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     fall: a > 31 && !desert ? (a > 38 ? 0.26 : 0.14) : 0,
     conifer: a > 58 ? 0.75 : a > 44 ? (lon < -115 ? 0.42 : 0.2) : 0.06,
     palm: a < 24 || (a < 35 && (desert || lon < -115)) ? 0.4 : 0,
+    sea: [tint(MED.includes(cc) ? 0x23597c : 0x345860, 0x177a8c, warm), tint(0x62928c, 0x5cc4b8, warm)],
     porch: american ? 0.65 : cc === 'au' || cc === 'nz' ? 0.5 : 0,
     balconies: cc === 'fr' ? 0.85 : look === LOOK.med ? 0.6 : look === LOOK.warm ? 0.4 : look === LOOK.asia ? 0.3 : look === LOOK.north ? 0.12 : 0,
     tanks: york, rows: york ? 0.82 : east ? 0.5 : look === LOOK.north ? 0.25 : 0.04,

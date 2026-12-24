@@ -94,7 +94,7 @@ describe('the ground', () => {
     expect(wild.g.dry.size).toBeGreaterThan(0);
     expect(town.g.dry.size).toBeGreaterThan(0);
     // The water itself is flat.
-    const s: Surf = waterOf(town, () => false), ys = [...Array(s.count)].map((_, i) => s.pos.a[i * 3 + 1]);
+    const s: Surf = waterOf(town, [0, 0]), ys = [...Array(s.count)].map((_, i) => s.pos.a[i * 3 + 1]);
     expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.6);
   });
 });

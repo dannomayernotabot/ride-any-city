@@ -2,7 +2,7 @@ import { localOf, type Local, waresOf } from '../shared/locals';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
-import { hash, mix, tileCorner, tileSize, TILES, type Origin } from '../shared/geo';
+import { hash, mix, tileCorner, tileSize, TILES, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, WET, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { sortBits, Trim } from './trim';
@@ -56,7 +56,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   // Water first: the ground is flattened under it.
   const water: Lake[] = [];
   each(layers, 'water', (q, geo, s) => {
-    if (isWater(q)) for (const rings of polygons(geo, size / s)) { water.push(lakeOf(q, rings, 1)); mask.fill(rings, WATER | (q.class === 'ocean' ? 128 : 0)); }
+    if (isWater(q)) for (const rings of polygons(geo, size / s)) { water.push(lakeOf(q, rings, 1)); mask.fill(rings, WATER); }
   });
   const ground = terrainOf([...around.slice(0, 4), tile, ...around.slice(4, 8)], tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
   plan!.raise(g);
@@ -64,7 +64,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
 
   // What covers the ground.
   const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
-  const use = new Surf(), green = new Surf(), wet = waterOf(ground, (x, z) => (mask.at(Math.min(size - 1, x), Math.min(size - 1, z)) & 128) !== 0);
+  const use = new Surf(), green = new Surf(), wet = waterOf(ground, region.sea);
   const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number, ashore = true) => {
     const flat = rings.flat(), holes: number[] = [];
     for (let i = 1, at = rings[0].length / 2; i < rings.length; i++) { holes.push(at); at += rings[i].length / 2; }
@@ -279,10 +279,6 @@ export async function localsAround(site: Site, tx: number, ty: number, reach: nu
 function each(layers: VectorTile['layers'], name: string, fn: (q: Record<string, unknown>, geo: Geo, extent: number, type: number) => void) {
   const l = layers[name];
   if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(f.properties, f.loadGeometry(), l.extent, f.type); }
-}
-export function tint(a: number, b: number, t: number): number {
-  const c = (s: number) => Math.round(mix((a >> s) & 255, (b >> s) & 255, t)) << s;
-  return c(16) | c(8) | c(0);
 }
 function lifted(p: number[], g: Ground, x0: number, z0: number): Float32Array {
   const out: number[] = [];
