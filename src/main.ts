@@ -413,8 +413,18 @@ function size() {
   for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = fov(); c.updateProjectionMatrix(); }
 }
 addEventListener('resize', size);
-view.addEventListener('webglcontextlost', () => ui.say('The graphics card took a break. One moment…', 8));
-view.addEventListener('webglcontextrestored', () => setTimeout(() => { setLight(lightNo); void loadMaterials(true); ui.say('Back again.'); }));
+let lost = false, rebuilding = false;
+view.addEventListener('webglcontextlost', () => {
+  lost = true;
+  ui.say('The graphics card took a break. One moment…', 8);
+});
+view.addEventListener('webglcontextrestored', () => {
+  lost = false;
+  city?.world.clearMeshes();
+  rebuilding = !!city;
+  setLight(lightNo);
+  void loadMaterials(true);
+});
 
 /** Where the picture begins. From high up nothing is close, and the far things stay apart from each other better. */
 function clip(n: number) { if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } }
@@ -459,10 +469,19 @@ let last = performance.now(), hud = 0, wasBump = 0, wasHonk = 0;
 const v3 = new THREE.Vector3(), ahead = new THREE.Vector3();
 function frame(now: number) {
   requestAnimationFrame(frame);
-  if (sky.measuring || (mode === 'flying' && post.busy())) return;
+  if (lost || sky.measuring || (mode === 'flying' && post.busy())) return;
   const real = (now - last) / 1000, dt = Math.min(0.05, real);
   last = now;
   if (document.hidden || mode === 'loading') return;
+  if (rebuilding && city) {
+    // Keep the wheels still until the street under them is back.
+    if (!city.world.tile(rider.x, rider.z)) {
+      city.world.update(rider.x, rider.z, { reach: 100 });
+      return;
+    }
+    rebuilding = false;
+    ui.say('Back again.');
+  }
   sendLayers(renderer);
   step(dt, real);
 }

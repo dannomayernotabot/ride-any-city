@@ -34,6 +34,7 @@ export class Post {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.step = small() ? 3 : 1;
+    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; });
     this.clock = new Clock(renderer);
     const half = { type: THREE.HalfFloatType, depthBuffer: false };
     this.full = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });

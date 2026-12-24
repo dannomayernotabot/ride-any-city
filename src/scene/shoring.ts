@@ -60,7 +60,7 @@ export class Shoring {
     if (!face.count) return null;
     const g = new THREE.Group();
     g.position.set(x0, 0, z0);
-    for (const [s, m] of [[face, this.stone], [grass, this.lawn], [rails, this.stone]] as const) if (s.count) { const o = new THREE.Mesh(geometry(s.mesh()!), m); o.receiveShadow = true; o.castShadow = s === face; g.add(o); }
+    for (const [s, m] of [[face, this.stone], [grass, this.lawn], [rails, this.stone]] as const) if (s.count) { const o = new THREE.Mesh(geometry(s.mesh()!, true), m); o.receiveShadow = true; o.castShadow = s === face; g.add(o); }
     return g;
   }
   close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.stone.dispose(); this.lawn.dispose(); }

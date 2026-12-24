@@ -297,12 +297,19 @@ export class World {
     t.group.traverse((o) => { if (o instanceof THREE.Mesh) { lift(o.geometry); o.geometry.dispose(); } });
     t.data.map?.close();
   }
-  close() {
-    this.dead = true;
-    this.crew.stop();
+  /** The card held the only copy of the meshes. Let update ask for the squares again. */
+  clearMeshes() {
     for (const t of this.tiles.values()) this.drop(t);
     this.tiles.clear();
     for (const g of this.towers.values()) g?.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    this.skyline.clear();
+    this.towers.clear();
+    this.version++;
+  }
+  close() {
+    this.dead = true;
+    this.crew.stop();
+    this.clearMeshes();
     this.skyline.removeFromParent();
     this.group.removeFromParent();
   }
