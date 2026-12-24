@@ -265,7 +265,9 @@ export class Life {
       if ((f.dir < 0 ? f.s < 0.5 : f.s > f.on.len - 0.5) && !this.onward(f, true)) f.dir *= -1;
       const q = this.at(f.on, clamp(f.s, 0, f.on.len), f.off);
       f.x = q.x; f.z = q.z;
-      if (away < 60 && this.world.push(f, 0.3)) f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt); // around trees, and out of the walls
+      // A line can stretch past the usual range for avoiding trees and walls.
+      const avoid = away < 60 || this.world.bystanders.some((g) => g.bodies.length && Math.abs(g.x - q.x) < 40 && Math.abs(g.z - q.z) < 40);
+      if (avoid && this.world.push(f, 0.3)) f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt);
       const y = this.world.land(q.x, q.z) + this.world.rise(q.x, q.z);
       f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 14);
       f.yaw += turnTo(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + f.pitch) * Math.min(1, dt * 6);

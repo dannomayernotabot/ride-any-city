@@ -73,7 +73,9 @@ export interface HorizonData {
 }
 /** x, z, what the map would call it, and how far its yard reaches. */
 export type Known = [number, number, string, string, number];
-export interface Setup { lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[] }
+/** A modelled shop supplies its own signs. Leave space at the kerb for its queue. */
+export interface Frontage { x: number; z: number; width: number; noParking: number }
+export interface Setup { frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[] }
 
 export type Ask =
   | { do: 'net'; port: MessagePort }

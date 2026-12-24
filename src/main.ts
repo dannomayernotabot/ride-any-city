@@ -168,7 +168,8 @@ async function load(place: Place) {
     if (turn !== turnOfCity) return;
     passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
-    const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks));
+    const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
+    const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages);
     const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
     world.marks = now.marks.top;
     sky.place(place.lat);

@@ -5,7 +5,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
-import { BUSY, forFeet, RISE, WET, type Hang, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
+import { BUSY, forFeet, RISE, WET, type Hang, type Frontage, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, outside } from './outside';
 import { wire } from './wires';
@@ -32,7 +32,7 @@ import { planBridges } from './levels';
 import { buildSpans, clearBelow } from './spans';
 import { clipLine, EXT, finer, RAIL, waysOf } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
+export interface Site { frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
 
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
@@ -262,6 +262,14 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   solid.push(...spans.solid);
   const firm = solid.length;
   for (const v of fences) solid.push(v);
+  // Keep entrances clear before adding the collision lines for the parked cars.
+  for (const { x, z, width, noParking: radius } of site.frontages ?? []) {
+    if (x + radius < x0 || x - radius > x0 + size || z + radius < z0 || z - radius > z0 + size) continue;
+    for (const signs of [shops, hangs]) for (let i = signs.length - 1; i >= 0; i--) {
+      if (Math.hypot(signs[i].x - x, signs[i].z - z) < width / 2) signs.splice(i, 1);
+    }
+    for (let i = props.cars.length - 7; i >= 0; i -= 7) if (Math.hypot(props.cars[i] - x, props.cars[i + 2] - z) < radius) props.cars.splice(i, 7);
+  }
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
   for (let i = 0; i < props.cars.length; i += 7) {
     const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);

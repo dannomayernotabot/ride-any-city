@@ -14,6 +14,8 @@ export interface Landmark {
   name: string; lat: number; lon: number;
   /** Buildings from the map whose middle is this close (metres) are left out, because the model stands there. */
   clear?: number;
+  /** Keep the kerb by a busy entrance free of parked cars. */
+  frontage?: { width: number; noParking: number };
   /** Compass bearing the front looks to. */
   look?: number;
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { forFeet, RISE, WET, type HorizonData, type Known, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
+import { forFeet, RISE, WET, type HorizonData, type Frontage, type Known, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -70,7 +70,7 @@ export class World {
   }
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
-  constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = []) {
+  constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = []) {
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc);
@@ -80,7 +80,7 @@ export class World {
   }
   start() {
     const { lat, lon } = this.origin;
-    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages });
   }
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {
