@@ -4,6 +4,7 @@ import { pedestrian, type Ride } from '../../scene/cyclist';
 import type { Model, Site } from '.';
 import { canvas, Detail, painted } from './detail';
 import { Visitors } from './visitors';
+import { prelude } from './prelude';
 import { Under } from '../../scene/many';
 
 const brass = 0xbe9451, ink = 0x1d1511, wood = 0x503126, teal = 0x305046, edge = 0x537163;
@@ -273,6 +274,8 @@ export function* pianist(site: Site): Model {
   yield;
   const hair = yield* whiskers();
   yield;
+  const music = prelude(site.sound);
+  keyboard.geometry.addEventListener('dispose',music.stop);
   // They stand where nobody looks over their shoulders at him.
   const visitors = new Visitors(site,[
     [-1.28,.68,1.09,['folded','standL','clasp']],[-.73,1.37,.74,['hip','standR']],[-1.72,1.55,.92,['snap','standL','snap']],
@@ -282,6 +285,7 @@ export function* pianist(site: Site): Model {
   musician(instrument,fingers,hair,layers()).then((tick)=>{ play=tick; }).catch((e)=>console.warn('Pianist',e));
   const move = (t: number, _: number, x: number, z: number) => {
     const d = Math.hypot(x,z), near = d<38;
+    music.play(t,d);
     keyboard.visible = shine.visible = near;
     for (const m of jar) m.visible = near;
     play?.(t,near);
