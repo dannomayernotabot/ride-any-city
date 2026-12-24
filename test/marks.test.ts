@@ -11,7 +11,7 @@ describe('landmarks', () => {
     expect(s.slice(0, 4).map((v) => +v.toFixed(6))).toEqual([110, 48, 110, 52]);
   });
   it('are only those of the city one rides in', async () => {
-    const names = async (lat: number, lon: number) => (await landmarksNear(lat, lon)).map((m) => m.mark.name);
+    const names = async (lat: number, lon: number) => (await landmarksNear(lat, lon, 20000)).map((m) => m.mark.name);
     expect(await names(47.6093, -122.3394)).toContain('Space Needle');
     const paris = await names(48.8567, 2.3508);
     expect(paris).toContain('Eiffel Tower');
