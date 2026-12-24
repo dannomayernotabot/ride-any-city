@@ -141,6 +141,23 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
   };
   if (toWater) {
     for (let j = 0; j < v; j++) for (let i = 0; i < v; i++) { const o = j * v + i, d = toWater.at(i - L, j - L); if (d > 48) continue; first[o] = open_(i - L, j - L, d) ? 0 : patch.low(X(i - 6), Y(j - 6)); deep[o] = Math.min(40, toLand!.at(i - L, j - L)); }
+    // A lake lies level. Where the data shows a hill in open water, it had a hole there that somebody filled up from the mountains around. Then the whole lake gets the height of its lowest parts.
+    const hill = (o: number) => deep[o] >= 40 && Math.max(Math.abs(first[o + 1] - first[o - 1]), Math.abs(first[o + v] - first[o - v])) > cell * 0.12;
+    let odd = 0;
+    for (let j = 1; j < v - 1; j++) for (let i = 1; i < v - 1; i++) if (hill(j * v + i)) odd++;
+    if (odd > 8) {
+      const lakes = new Far(n, cell, Math.max(2, Math.round(cell / 3.4)), RIM), todo = new Uint8Array(v * v);
+      for (const o of water) if (!o.sea && !o.muddy && !o.small) lakes.fill(o.rings);
+      for (let j = 1; j < v - 1; j++) for (let i = 1; i < v - 1; i++) { const o = j * v + i; if (first[o] === first[o] && lakes.at(i - L, j - L) === 0) todo[o] = 1; }
+      for (let o = 0; o < todo.length; o++) if (todo[o]) {
+        const all = [o]; todo[o] = 0;
+        for (let k = 0; k < all.length; k++) for (const q of [all[k] - 1, all[k] + 1, all[k] - v, all[k] + v]) if (todo[q]) { todo[q] = 0; all.push(q); }
+        const bad = all.filter(hill).length;
+        if (bad < 9 || bad < all.length * 0.1) continue;
+        const low = all.map((q) => first[q]).sort((a, b) => a - b)[Math.floor(all.length * 0.05)];
+        for (const q of all) first[q] = low;
+      }
+    }
     spread(first, second, 4, (o) => deep[o] ** 3 + 1e-6);
     for (let j = 4; j < v - 4; j++) for (let i = 4; i < v - 4; i++) {
       const o = j * v + i, d = toWater.at(i - L, j - L);
