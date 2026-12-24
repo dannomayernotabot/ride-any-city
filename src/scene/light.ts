@@ -125,16 +125,23 @@ vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
 `;
 
 /** The sun behind three shadow maps. Heights along the light are measured towards the sun. */
+// Turn the whole spiral once per pixel. Its first n points fill a disc of radius sqrt(n).
+const disc = Array.from({ length: 9 }, (_, i) => {
+  const a = i * 2.399963, r = Math.sqrt(i + 0.5);
+  return `vec2(${glsl(Math.cos(a) * r)}, ${glsl(Math.sin(a) * r)})`;
+});
 const SHADOWS = /* glsl */ `
 /** How far below the top of whatever shades it the last point asked for lies, in metres along the light. */
 float lxDeep = 0.;
-vec2 lxDisc(int i, float n, float turn) { float r = sqrt((float(i) + .5) / n), a = float(i) * 2.399963 + turn * 6.283185; return vec2(cos(a), sin(a)) * r; }
+const vec2 lxDisc[${disc.length}] = vec2[](${disc.join(', ')});
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2
 uniform sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
 /** Part of the sun that reaches q through one map. slope: how the surface itself rises towards the sun, so that it does not shade itself. r: width of the soft edge in metres. */
 float lxThrough(sampler2DShadow m, vec3 q, vec4 c, vec2 slope, float r, float texel, int n, float turn) {
   float k = .5 / c.w, s = 0., lift = .012 + texel * (.35 + .8 * (abs(slope.x) + abs(slope.y))); vec2 u = (q.xy - c.xy) * k + .5;
-  for (int i = 0; i < 16; i++) { if (i >= n) break; vec2 o = lxDisc(i, float(n), turn) * r; s += texture(m, vec3(u + o * k, (c.z - q.z - dot(o, slope) - lift) * ${glsl(1 / DEEP)})); }
+  float a = turn * 6.283185; vec2 v = vec2(cos(a), sin(a)) * (r * inversesqrt(float(n)));
+  mat2 spin = mat2(v, -v.y, v.x);
+  for (int i = 0; i < ${disc.length}; i++) { if (i >= n) break; vec2 o = spin * lxDisc[i]; s += texture(m, vec3(u + o * k, (c.z - q.z - dot(o, slope) - lift) * ${glsl(1 / DEEP)})); }
   return s / float(n);
 }
 /** A wide soft edge. u: the place in the map from 0 to 1, side: which of the two maps, t: height of the surface along the light, r: width of the edge as a part of the map. */
