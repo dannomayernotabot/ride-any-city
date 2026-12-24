@@ -242,8 +242,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const { bays, marks } = baysOf(lines, open, taken!, seed);
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
     for (const b of bays) if (b.car >= 0) {
-      const s = Math.sin(b.yaw), c = -Math.cos(b.yaw);
-      props.cars.push(b.x + x0, g.height(b.x, b.z) + 0.01, b.z + z0, b.yaw, Math.atan2(g.height(b.x + s * 1.4, b.z + c * 1.4) - g.height(b.x - s * 1.4, b.z - c * 1.4), 2.8), b.car, Math.atan2(g.height(b.x - c * 0.8, b.z + s * 0.8) - g.height(b.x + c * 0.8, b.z - s * 0.8), 1.6));
+      const [y, pitch, lean] = g.stand(b.x, b.z, Math.sin(b.yaw), -Math.cos(b.yaw));
+      props.cars.push(b.x + x0, y + 0.01, b.z + z0, b.yaw, pitch, b.car, lean);
     }
   }
 

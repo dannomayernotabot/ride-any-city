@@ -219,10 +219,10 @@ export class Life {
       if (d > 0.5) c.yaw += clamp(turn, -1.6 * dt, 1.6 * dt) * Math.min(1, c.v / 3);
       const go = c.v * dt * (d > reach * 1.4 ? 1.12 : d < reach * 0.6 ? 0.8 : 1);
       c.x += Math.sin(c.yaw) * go; c.z -= Math.cos(c.yaw) * go;
-      const y0 = this.world.floor(c.x, c.z, c.y + 0.6).y, y1 = this.world.floor(c.x + fx * 1.5, c.z + fz * 1.5, c.y + 0.9).y;
-      c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
+      const y0 = this.world.floor(c.x - fx * 1.35, c.z - fz * 1.35, c.y + 0.9).y, y1 = this.world.floor(c.x + fx * 1.35, c.z + fz * 1.35, c.y + 0.9).y;
+      c.y += clamp((y0 + y1) / 2 - c.y, -6 * dt, 6 * dt);
       const rx = Math.cos(c.yaw) * 0.8, rz = Math.sin(c.yaw) * 0.8, l = this.world, lean = Math.abs(c.y - l.land(c.x, c.z)) < 0.5 ? Math.atan2(l.land(c.x + rx, c.z + rz) - l.land(c.x - rx, c.z - rz), 1.6) : 0;
-      this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), lean, c.step, c.brake, this.world.region.left ? 1 : -1, c.taxi, [c.x - bx, c.y - by, c.z - bz, c.yaw - turned]);
+      this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -1.1, 1.1), 2.7), lean, c.step, c.brake, this.world.region.left ? 1 : -1, c.taxi, [c.x - bx, c.y - by, c.z - bz, c.yaw - turned]);
     });
     this.fleet.done();
 
