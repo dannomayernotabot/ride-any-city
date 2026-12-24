@@ -4,6 +4,7 @@ import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE } from '../shared/types';
 import { GRAVEL, Ground, HOUSE, Mask, ROAD, SHINGLE, Surf, YARD } from './geom';
+import { areaOf, inRing, polygons } from './rings';
 import { bulb, columns, dome, door as portal, type Grand, grandOf, nave, pagoda, type Plan, point, type Site, steeple, stoneOf, sweep, timber } from './grand';
 import { type Spot, Trim } from './trim';
 import { EXT } from './ways';
@@ -19,34 +20,6 @@ export interface House {
   /** What closes the top of a part that nothing else stands on. */ cap?: Cap;
 }
 export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[] }
-
-export function areaOf(r: number[]): number {
-  let a = 0;
-  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
-  return a / 2;
-}
-export function inRing(r: number[], x: number, z: number): boolean {
-  let hit = false;
-  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
-    if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) hit = !hit;
-  return hit;
-}
-
-/** Outer rings with their holes, in metres from the corner of the tile. */
-export function polygons(geo: { x: number; y: number }[][], k: number): number[][][] {
-  const out: number[][][] = [];
-  let sign = 0;
-  for (const g of geo) {
-    const r: number[] = [];
-    for (const p of g) if (!r.length || r[r.length - 2] !== p.x * k || r[r.length - 1] !== p.y * k) r.push(p.x * k, p.y * k);
-    if (r.length > 4 && r[0] === r[r.length - 2] && r[1] === r[r.length - 1]) r.length -= 2;
-    const a = areaOf(r);
-    if (r.length < 6 || Math.abs(a) < 0.5) continue;
-    sign ||= Math.sign(a);
-    if (Math.sign(a) === sign || !out.length) out.push([r]); else out[out.length - 1].push(r);
-  }
-  return out;
-}
 
 export function readHouses(layer: VectorTileLayer | undefined, size: number, region: Region, seed: number, keepOut: (x: number, z: number) => boolean, near: boolean, sights: Sight[] = []): House[] {
   const out: House[] = [];
@@ -185,8 +158,8 @@ function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3];
 
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false): { solid: number[]; walls: Wall[]; bits: number[] } {
-  const solid: number[] = [], walls: Wall[] = [], bits: number[] = [], size = g.size, trim = new Trim(roof, bits);
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = []): { solid: number[]; walls: Wall[]; bits: number[] } {
+  const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
     let sum = 0, n = 0, low = Infinity, high = -Infinity;
     for (let i = 0; i < b.rings[0].length; i += 2) { const y = g.height(b.rings[0][i], b.rings[0][i + 1]); sum += y; n++; low = Math.min(low, y); high = Math.max(high, y); }

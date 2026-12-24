@@ -13,7 +13,7 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
 }
 
 /** What a surface is made of. The number travels in the fourth colour byte and the shader draws from it. */
-export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11;
+export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11, STONE = 12;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));
@@ -76,12 +76,23 @@ export function cut(p: number[], a: number, b: number, c: number): number[] {
   return out;
 }
 
+/** The part of one flat shape that lies in another. Both are convex, and the second runs from x to z. */
+export function within(shape: number[], part: number[]): number[] {
+  let out = shape;
+  for (let i = 0, j = part.length - 2; i < part.length && out.length > 4; j = i, i += 2) {
+    const dx = part[i] - part[j], dz = part[i + 1] - part[j + 1];
+    if (Math.abs(dx) + Math.abs(dz) > 1e-6) out = cut(out, -dz, dx, dz * part[j] - dx * part[j + 1]);
+  }
+  return out;
+}
+
 /** Where a pattern starts and which way it runs, so slabs and wheel tracks follow the street. */
 export interface Frame { x: number; z: number; dx: number; dz: number }
 const FLAT: Frame = { x: 0, z: 0, dx: 1, dz: 0 };
 
 export class Ground {
   readonly cell: number;
+  /** Squares with water in them: what is left of each as flat shapes, none if it is all water. */ readonly dry = new Map<number, number[][]>();
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
   height(x: number, z: number) { return gridHeight(this.h, this.n, x / this.cell, z / this.cell); }
@@ -104,10 +115,10 @@ export class Ground {
 
   /**
    * Lays a flat convex shape on the hills. It is cut along the ground's own triangles, so it lies exactly on them
-   * however steep the street is, and nothing pokes through.
+   * however steep the street is, and nothing pokes through. ashore: not where there is water.
    */
-  drape(out: Surf, poly: number[], rgb: number, kind: number, lift: number, f: Frame = FLAT) {
-    const { cell, n, h } = this;
+  drape(out: Surf, poly: number[], rgb: number, kind: number, lift: number, f: Frame = FLAT, ashore = false) {
+    const { cell, n, h, dry } = this;
     let area = 0, x0 = Infinity, x1 = -Infinity;
     for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
       area += poly[j + 1] * poly[i] - poly[j] * poly[i + 1];
@@ -129,21 +140,24 @@ export class Ground {
         if (box.length < 6) continue;
         const c = (i + j + 1) * cell, w = n + 1, o = j * w + i;
         for (const s of [1, -1]) {
-          const half = cut(box, -s, -s, s * c);
-          if (half.length < 6) continue;
-          let first = -1, last = -1;
-          for (let k = 0; k < half.length; k += 2) {
-            const x = half[k], z = half[k + 1], a = x / cell - i, b = z / cell - j;
-            const y = s > 0
-              ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o])
-              : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
-            const [nx, ny, nz] = this.normal(x, z), ex = x - f.x, ez = z - f.z;
-            const id = out.vert(x, y + lift, z, nx, ny, nz, ex * f.dx + ez * f.dz, ez * f.dx - ex * f.dz, rgb, kind);
-            if (first < 0) first = id;
-            else if (last < 0) last = id;
-            else {
-              if (area > 0) out.tri(first, last, id); else out.tri(first, id, last);
-              last = id;
+          const whole = cut(box, -s, -s, s * c), parts = ashore ? dry.get(j * n + i) : undefined;
+          if (whole.length < 6) continue;
+          for (const half of parts ? parts.map((p) => within(whole, p)) : [whole]) {
+            if (half.length < 6) continue;
+            let first = -1, last = -1;
+            for (let k = 0; k < half.length; k += 2) {
+              const x = half[k], z = half[k + 1], a = x / cell - i, b = z / cell - j;
+              const y = s > 0
+                ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o])
+                : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
+              const [nx, ny, nz] = this.normal(x, z), ex = x - f.x, ez = z - f.z;
+              const id = out.vert(x, y + lift, z, nx, ny, nz, ex * f.dx + ez * f.dz, ez * f.dx - ex * f.dz, rgb, kind);
+              if (first < 0) first = id;
+              else if (last < 0) last = id;
+              else {
+                if (area > 0) out.tri(first, last, id); else out.tri(first, id, last);
+                last = id;
+              }
             }
           }
         }

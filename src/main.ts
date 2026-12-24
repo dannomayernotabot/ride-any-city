@@ -234,12 +234,15 @@ function input(): Input {
   return { hop, go: on('KeyW', 'ArrowUp') || touch.go ? 1 : 0, brake: on('KeyS', 'ArrowDown') ? 1 : touch.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + touch.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') };
 }
 
-let ratio = Math.min(devicePixelRatio || 1, 1.75);
+let ratio = Math.min(devicePixelRatio || 1, 1.75), rush = 0;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** The faster the ride, the wider the view. */
+const fov = () => (innerWidth < innerHeight ? 82 : 70) + rush * 11;
 function size() {
   renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
   post.size();
-  for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = innerWidth < innerHeight ? 82 : 70; c.updateProjectionMatrix(); }
+  for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = fov(); c.updateProjectionMatrix(); }
 }
 addEventListener('resize', size);
 view.addEventListener('webglcontextlost', () => ui.say('The graphics card took a break. One moment…', 8));
@@ -278,7 +281,9 @@ function step(dt: number, real: number) {
       if (fly >= 1) land();
     } else {
       rider.update(dt, i, c.world, c.life);
-      if (rider.ridden > 60) ui.keys(false);
+      const wide = calm.matches ? 0 : clamp((rider.v - 12) / 10, 0, 1);
+      if (Math.abs(wide - rush) > 0.004) { rush += (wide - rush) * Math.min(1, dt * 2.2); for (const c of [camera, farCamera]) { c.fov = fov(); c.updateProjectionMatrix(); } }
+      if (rider.ridden > 90) ui.keys(false);
       if (!drag && !rider.gazing && (looked -= dt) < 0) { const q = Math.min(1, dt * 3); rider.look.yaw -= rider.look.yaw * q; rider.look.pitch -= rider.look.pitch * q; }
       if (rider.bump > 1.5 && wasBump <= 1.5) sound.thud(rider.bump);
       wasBump = rider.bump;
@@ -294,7 +299,7 @@ function step(dt: number, real: number) {
     if (c.life.honk && !wasHonk) sound.honk();
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
-    c.marks.update(time, shared.night.value, (x, z) => (c.world.tile(x, z) ? c.world.land(x, z) : null));
+    c.marks.update(time, shared.night.value, (x, z) => (c.world.tile(x, z) ? c.world.bed(x, z) : null));
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);

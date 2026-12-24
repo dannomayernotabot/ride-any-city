@@ -153,6 +153,14 @@ export class BridgeNet {
     return id;
   }
 
+  /** How far it is along the bridge to where it ends on land, in metres. */
+  toLand(way: number, s: number): number {
+    const list = this.byWay[way];
+    let q = list[0];
+    for (const o of list) if (o.s <= s) q = o;
+    const d = Math.min(q.len, Math.max(0, (s - q.s) * this.unit));
+    return Math.min(this.away[q.a] + d, this.away[q.b] + q.len - d);
+  }
   /** Height of a way at distance s (map units) along it, over ground of height g. */
   height(way: number, s: number, g: number, most = 6): number {
     const list = this.byWay[way];
@@ -228,7 +236,7 @@ export function finer(p: number[], step: number): number[] {
 }
 
 /** The bridges of one tile with their heights. Long bridges are followed into the tiles around until they reach land. */
-export async function bridgesOf(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, ground: (x: number, y: number) => number): Promise<Way[]> {
+export async function bridgesOf(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, ground: (x: number, y: number) => number, land = ground): Promise<Way[]> {
   const own = await tiles.get(14, tx, ty), mine = own ? waysOf(own, tx, ty, true) : [];
   if (!mine.length) return [];
   const seen = new Set<string>([`${tx}/${ty}`]);
@@ -252,14 +260,16 @@ export async function bridgesOf(tx: number, ty: number, unit: number, tiles: Map
   ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
   const size = EXT * TILES;
   await Promise.all(ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size))));
-  const net = new BridgeNet(ways, unit, (x, y) => elev.at(x / size, y / size), (x, y) => touching(x, y).some((o) => !seen.has(o)), (x, y) => deckOver(x, y, unit));
+  const net = new BridgeNet(ways, unit, (x, y) => elev.at(x / size, y / size, 1.6), (x, y) => touching(x, y).some((o) => !seen.has(o)), (x, y) => deckOver(x, y, unit));
   const places = mine.map((w) => ways.indexOf(w));
   mine.forEach((w, n) => {
     const i = places[n];
     w.p = finer(w.p, 10 / unit);
     w.y = lengths(w.p).map((s, k) => {
       const x = w.p[k * 2], y = w.p[k * 2 + 1], g = ground(x, y);
-      return mix(net.height(i, s, g, deckOver(x, y, unit)), g + 6, afloat(x, y, unit));
+      // Where it ends, it ends exactly on the street as it was built, not on the height that was measured there.
+      const y0 = net.height(i, s, g, deckOver(x, y, unit)), end = 1 - smooth(0, 32, net.toLand(i, s));
+      return mix(end ? mix(y0, Math.max(land(x, y), y0 - 4), end) : y0, g + 6, afloat(x, y, unit));
     });
   });
   return mine;

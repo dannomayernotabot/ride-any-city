@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { fits, join, suggest } from '../src/cities';
+import { TILES } from '../src/shared/geo';
+import { Ground, Mask, Surf, WATER } from '../src/worker/geom';
+import { type Elevation, Patch, withoutRoofs } from '../src/worker/sources';
+import { cutShore, levelAt, terrainOf, waterOf } from '../src/worker/terrain';
+
+describe('suggestions while typing', () => {
+  it('has cities ready for a single letter', () => {
+    const d = suggest('D').map((c) => c.name);
+    expect(d.length).toBeGreaterThan(4);
+    expect(d).toContain('Detroit');
+    expect(d.every((n) => /^d/i.test(n))).toBe(true);
+  });
+  it('finds a city by other spellings and without accents', () => {
+    expect(suggest('sao pau')[0].name).toBe('São Paulo');
+    expect(suggest('detr')[0].name).toBe('Detroit');
+    expect(suggest('qqqq')).toEqual([]);
+  });
+  it('likes a beginning better than a middle', () => {
+    expect(fits('new', 'New York')).toBeGreaterThan(fits('york', 'New York'));
+    expect(fits('york', 'New York')).toBeGreaterThan(fits('zz', 'New York'));
+  });
+  it('does not list a place twice', () => {
+    const a = suggest('par');
+    expect(join(a, a).length).toBe(a.length);
+  });
+});
+
+describe('heights without roofs', () => {
+  // Points 18 m apart: a flat town 4 m above the sea with blocks of 30 m, and gaps between them.
+  const step = 18, reach = 8, broad = 6, pad = reach + broad * 3 + 6, n = 40, w = n + pad * 2;
+  const run = (f: (i: number, j: number) => number) => { const a = new Float32Array(w * w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) a[j * w + i] = f(i, j); return withoutRoofs(a, w, pad, step, reach, broad); };
+  it('lays a flat town flat', () => {
+    const out = run((i, j) => (i % 5 && j % 5 ? 34 : 4));
+    expect(Math.max(...out)).toBeLessThan(8);
+    expect(Math.min(...out)).toBeGreaterThan(3);
+  });
+  it('leaves bare land and a mountain as they are', () => {
+    expect(run(() => 12).every((v) => Math.abs(v - 12) < 0.01)).toBe(true);
+    const hill = (i: number, j: number) => Math.max(5, 400 - Math.hypot(i - w / 2, j - w / 2) * step * 0.9), out = run(hill);
+    expect(out[(n / 2) * n + n / 2]).toBeGreaterThan(330);
+  });
+});
+
+/** Heights from a formula instead of a download. X and Y run from 0 to 1 around the world. */
+const heights = (f: (X: number, Y: number) => number) => ({
+  patch: (x0: number, y0: number, x1: number, y1: number, pad = 13) => {
+    const s = 2 ** 21, ix = Math.floor(x0 * s) - pad, iy = Math.floor(y0 * s) - pad, w = Math.ceil(x1 * s) + pad - ix, h = Math.ceil(y1 * s) + pad - iy, a = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[j * w + i] = f((ix + i + 0.5) / s, (iy + j + 0.5) / s);
+    return new Patch(a, w, h, ix, iy, s);
+  },
+}) as unknown as Elevation;
+/** A map tile with one street and one piece of water, in the way the vector tile reader hands them out. */
+const mapTile = (street: number[][] | null, water: number[][] | null, kind = 'river') => {
+  const layer = (type: number, properties: object, p: number[][]) => ({ extent: 4096, length: 1, feature: () => ({ type, properties, loadGeometry: () => [p.map(([x, y]) => ({ x, y }))] }) });
+  return { layers: { ...(street && { transportation: layer(2, { class: 'secondary' }, street) }), ...(water && { water: layer(3, { class: kind }, water) }) } } as never;
+};
+const N = 128, SIZE = 1650, TX = 2600, TY = 5700, NONE = null;
+const alone = (t: never) => [NONE, NONE, NONE, NONE, t, NONE, NONE, NONE, NONE];
+
+describe('the ground', () => {
+  it('lays a street on a hillside level from side to side', () => {
+    // The land climbs by 12 in 100 to the east, and the street runs north.
+    const slope = heights((X) => 50 + (X * TILES - TX) * SIZE * 0.12), at = 2048 * (SIZE / 4096);
+    const bare = terrainOf(alone(mapTile(null, null)), TX, TY, SIZE, N, slope, 0).g, laid = terrainOf(alone(mapTile([[2048, -64], [2048, 4160]], null)), TX, TY, SIZE, N, slope, 0).g;
+    const tilt = (g: Ground) => Math.abs(g.height(at + 7, 800) - g.height(at - 7, 800)) / 14;
+    expect(tilt(bare)).toBeGreaterThan(0.11);
+    expect(tilt(laid)).toBeLessThan(0.02);
+    expect(laid.height(at + 300, 800)).toBeCloseTo(bare.height(at + 300, 800), 1);
+  });
+  it('gives two neighbours the same heights along their edge', () => {
+    const rough = heights((X, Y) => 20 + 9 * Math.sin(X * 9e5) + 7 * Math.cos(Y * 7e5));
+    // The water of the right tile comes close to the edge; its street runs on into the left one.
+    const left = mapTile([[0, 1000], [4160, 1400]], null), right = mapTile([[-64, 1394], [4096, 1900]], [[60, 2000], [900, 2000], [900, 3000], [60, 3000]]);
+    const a = terrainOf([NONE, NONE, NONE, NONE, left, right, NONE, NONE, NONE], TX, TY, SIZE, N, rough, 0).g, b = terrainOf([NONE, NONE, NONE, left, right, NONE, NONE, NONE, NONE], TX + 1, TY, SIZE, N, rough, 0).g;
+    for (let j = 0; j <= N; j++) expect(Math.abs(a.h[j * (N + 1) + N] - b.h[j * (N + 1)])).toBeLessThan(1e-3);
+  });
+  it('keeps a quay above its water and lets a natural shore slip under it', () => {
+    const river = [[1500, -64], [2500, -64], [2500, 4160], [1500, 4160]], k = SIZE / 4096, land = heights((X) => { const x = (X * TILES - TX) * 4096; return x > 1500 && x < 2500 ? 10 : 13; });
+    const make = (street: number[][] | null) => { const t = terrainOf(alone(mapTile(street, river)), TX, TY, SIZE, N, land, 0), m = new Mask(SIZE); m.fill([river.flatMap(([x, y]) => [x * k, y * k])], WATER); cutShore(t, m); return t; };
+    const town = make([[1440, -64], [1440, 4160]]), wild = make(null);
+    expect(town.g.height(1490 * k, 800) - levelAt(town, 1510 * k, 800)).toBeGreaterThan(1);
+    expect(wild.g.height(1600 * k, 800)).toBeLessThan(levelAt(wild, 1600 * k, 800));
+    expect(town.g.dry.size).toBeGreaterThan(0);
+    // The water itself is flat.
+    const s: Surf = waterOf(town, () => false), ys = [...Array(s.count)].map((_, i) => s.pos.a[i * 3 + 1]);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.6);
+  });
+});

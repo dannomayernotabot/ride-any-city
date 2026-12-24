@@ -1,4 +1,5 @@
 import { say, type Kind } from './guide';
+import { fits, join, suggest, type Found } from './cities';
 import { CITIES, search, type Place, type Stop } from './places';
 import { distance, tileAt, toLocal } from './shared/geo';
 import type { World } from './world';
@@ -25,6 +26,7 @@ export class Ui {
   private map = $<HTMLCanvasElement>('map'); private note = 0; private wait = 0; private hello = 0; private seek: AbortController | null = null; private picks: Place[] = []; private at = -1;
   /** What the results on show belong to, and whether Enter was pressed before they came. */
   private found = ''; private eager = false;
+  /** Everything the search has answered so far. */ private heard: Found[] = [];
   private sights: Stop[] | null | 'none' = null;
 
   constructor(private act: Actions) {
@@ -44,7 +46,10 @@ export class Ui {
     $('panel').onclick = (e) => { if (e.target === $('panel')) this.toggle(false); };
     const input = $<HTMLInputElement>('search');
     input.oninput = () => { this.eager = false; this.look(input.value); };
-    $<HTMLFormElement>('form').onsubmit = (e) => { e.preventDefault(); if (this.found !== input.value.trim()) { this.eager = true; this.look(input.value, 0); return; } const p = this.picks[Math.max(0, this.at)]; if (p) this.choose(p); };
+    $<HTMLFormElement>('form').onsubmit = (e) => { e.preventDefault(); const text = input.value.trim(), p = this.picks[Math.max(0, this.at)] as Found | undefined;
+      // What was picked with the arrows, or a name that is plainly the one: no need to wait for the search.
+      if (p && (this.at >= 0 || this.found === text || fits(text, p.name) > 2)) { this.choose(p); return; }
+      if (this.found !== text) { this.eager = true; this.look(input.value, 0); } };
     input.onkeydown = (e) => {
       if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || !this.picks.length) return;
       e.preventDefault();
@@ -80,20 +85,36 @@ export class Ui {
   }
   private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look }); }
   private hint(t: string) { $('hint').textContent = t; }
-  private look(text: string, wait = 280) {
+  private look(typed: string, wait = 130) {
+    const text = typed.trim();
     clearTimeout(this.wait);
     this.seek?.abort();
-    if (text.trim().length < 2) { this.results([]); this.hint(''); return; }
+    if (!text) { this.results([]); this.hint(''); return; }
+    // First what is known here: well-known cities and whatever was found before. The rest of the world follows a moment later.
+    const have = join(suggest(text), this.heard.filter((p) => fits(text, p.name, p.detail)));
+    this.results(have);
+    this.hint('');
+    // One letter says too little to ask the whole world about, unless the script needs no more.
+    if (text.length < 2 && /^[\u0000-\u024f]$/.test(text)) { this.found = text; if (this.eager && have.length) this.choose(have[0]); return; }
     this.wait = window.setTimeout(async () => {
       const s = (this.seek = new AbortController());
-      if (!this.picks.length) this.hint('Searching…');
+      if (!have.length) this.hint('Searching…');
       try {
-        const r = await search(text.trim(), s.signal);
-        this.results(r);
-        this.found = text.trim();
-        if (this.eager && r.length) { this.choose(r[0]); return; }
-        this.hint(r.length ? '' : 'Nothing found. Try the city together with its country.');
-      } catch (e) { if ((e as Error).name !== 'AbortError') { this.results([]); this.hint('The search is not answering. Pick a city below, or enter coordinates like 47.61, -122.33.'); } }
+        const r = await search(text, s.signal);
+        for (const p of r) if (!this.heard.some((o) => o.name === p.name && o.detail === p.detail)) this.heard.unshift(p);
+        this.heard.length = Math.min(this.heard.length, 200);
+        const fit = (p: Found) => +(fits(text, p.name, p.detail) > 0), list = join(suggest(text), [...r].sort((a, b) => fit(b) - fit(a))), at = this.at < 0 ? null : this.picks[this.at];
+        this.results(list);
+        if (at) { this.at = list.findIndex((p) => p.name === at.name && p.lat === at.lat); this.mark(); }
+        this.found = text;
+        if (this.eager && list.length) { this.choose(list[0]); return; }
+        this.hint(list.length ? '' : 'Nothing found. Try the city together with its country.');
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return;
+        this.found = text;
+        if (this.eager && have.length) { this.choose(have[0]); return; }
+        this.hint(have.length ? '' : 'The search is not answering. Pick a city below, or enter coordinates like 47.61, -122.33.');
+      }
     }, wait);
   }
   private results(list: (Place & { detail?: string })[]) {

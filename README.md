@@ -55,6 +55,7 @@ Made up, because open maps do not have it:
 
 - **Building fronts.** Windows, doors, shop fronts and roofs are drawn to suit the size, kind and country of the building. Churches, mosques and temples look the part, but not like the real one. Your house will have the right outline in the right place, but not its own face.
 - **Many building heights.** Where the map has none, a likely one is chosen.
+- **The ground in some countries.** Where the land was measured by laser, as in the United States, France, the Netherlands or Japan, hills are true to a metre or so. Elsewhere the only open data was measured from space and shows the tops of the houses. The ground below is worked out from the open spots between them, and can be a few metres off.
 - **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's floating bridges and a few high ones, such as the Brooklyn Bridge, are set by hand.
 - **Trees, lamps, signals and parked cars.** They stand where they plausibly would.
 - **Traffic and people.**
@@ -79,13 +80,15 @@ npm run dev
 ## How it works
 
 1. The world is cut into map tiles a mile or so wide. The nine around you are built in full detail and the sixteen around those in less.
-2. Web workers fetch the map and height data for each tile and turn it into meshes (`src/worker/`). Roads and sidewalks are cut along the triangles of the ground, so they lie flat on any hill.
+2. Web workers fetch the map and height data for each tile and turn it into meshes (`src/worker/`). Roads and sidewalks are cut along the triangles of the ground, so they lie flat on any hill. The ground itself is laid the way a city is built: a street is level from side to side, and water lies flat below its quays (`src/worker/terrain.ts`).
 3. Farther out, a painted relief of the land carries on to the horizon, so that you can see mountains. Tall buildings around a city's center stay in sight for about 14 km.
 4. The main thread draws it all with [three.js](https://threejs.org/), adds traffic and people, and lowers the resolution a little if your computer cannot keep up.
 
 | Where | What |
 | --- | --- |
 | `src/worker/build.ts` | Builds one tile |
+| `src/worker/sources.ts` | Loads the map and the heights, and takes roofs out of the heights |
+| `src/worker/terrain.ts` | The ground: level streets, shores, quays and piers |
 | `src/worker/streets.ts` | Roads, markings, crossings, and what stands beside them |
 | `src/worker/kerbs.ts` | Sidewalks and curbs |
 | `src/worker/buildings.ts` | Walls and roofs |
@@ -94,6 +97,8 @@ npm run dev
 | `src/scene/materials.ts` | Shaders: building fronts, ground, water |
 | `src/guide.ts` | Finds places to see in cities without a list of their own |
 | `src/shared/region.ts` | What differs between countries: side of the road, units, colors, trees |
+| `src/cities.ts` | Cities that the search knows before it asks anybody |
+| `src/shared/character.ts` | What single cities look like: the colors of their walls, bricks and roofs, their trees |
 | `src/places.ts` | The start, the cities on the menu, and the places to see in them |
 | `src/landmarks/` | Models made by hand |
 
@@ -125,6 +130,7 @@ This site sets no cookies and does no tracking, and its author sees nothing abou
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, in [OpenMapTiles](https://openmaptiles.org/) form, served by [OpenFreeMap](https://openfreemap.org/).
 - Heights from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS, with [these sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+- Finer heights, where there are any, from [Mapterhorn](https://mapterhorn.com/), with [these sources](https://mapterhorn.com/attribution).
 - Search by [Photon](https://photon.komoot.io/).
 - Suggestions for places to see from [Wikipedia](https://www.wikipedia.org/), whose text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Brick, stone, asphalt, bark and the other surfaces are scans from [Poly Haven](https://polyhaven.com/textures), free for any use under CC0. The copies in `src/assets/mat/` are made smaller.

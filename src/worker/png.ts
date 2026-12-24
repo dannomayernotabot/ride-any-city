@@ -42,3 +42,37 @@ export function unfilter(raw: Uint8Array, w: number, h: number, ch: number): Uin
   }
   return px;
 }
+
+let honest: boolean | null = null;
+/** Some browsers change the pixels that a page reads from a canvas a little, so that nobody can be recognised by them. */
+function canvasIsHonest(): boolean {
+  if (honest !== null) return honest;
+  const n = 32, g = new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true })!, d = new ImageData(n, n);
+  for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (i * 73 + (i >> 5) * 31) & 255;
+  g.putImageData(d, 0, 0);
+  const back = g.getImageData(0, 0, n, n).data;
+  return (honest = d.data.every((v, i) => v === back[i]));
+}
+interface Frame { format: string | null; codedWidth: number; codedHeight: number; allocationSize(): number; copyTo(to: Uint8Array): Promise<unknown>; close(): void }
+type Decoder = new (o: object) => { decode(): Promise<{ image: Frame }>; close(): void };
+
+/** Reads a WebP picture that was packed without loss, value by value. */
+export async function decodeWebp(buf: ArrayBuffer): Promise<Png> {
+  if (String.fromCharCode(...new Uint8Array(buf, 12, 4)) !== 'VP8L') throw new Error('unsupported WebP');
+  const Reader = (globalThis as unknown as { ImageDecoder?: Decoder }).ImageDecoder;
+  if (Reader) try {
+    const d = new Reader({ data: buf.slice(0), type: 'image/webp', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), { image: f } = await d.decode();
+    const w = f.codedWidth, h = f.codedHeight, kind = f.format ?? '', px = new Uint8Array(f.allocationSize());
+    await f.copyTo(px);
+    f.close();
+    d.close();
+    if (px.length === w * h * 4 && /^(RGB|BGR)[AX]$/.test(kind)) {
+      if (kind[0] === 'B') for (let i = 0; i < px.length; i += 4) { const b = px[i]; px[i] = px[i + 2]; px[i + 2] = b; }
+      return { w, h, ch: 4, px };
+    }
+  } catch { /* the canvas below can do it as well */ }
+  if (!canvasIsHonest()) throw new Error('this browser does not tell pixels as they are');
+  const b = await createImageBitmap(new Blob([buf], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), g = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(b, 0, 0);
+  return { w: b.width, h: b.height, ch: 4, px: new Uint8Array(g.getImageData(0, 0, b.width, b.height).data.buffer) };
+}

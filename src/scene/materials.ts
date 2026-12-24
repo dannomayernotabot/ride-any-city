@@ -103,7 +103,12 @@ const SURFACE = /* glsl */ `
   vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(normalize(vNormal * mat3(viewMatrix)).y), .5);
   vec2 pp = fwidth(vGrid); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
-  if (kind > 9.5) { // kerbstones of granite, one after the other
+  if (kind > 11.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
+    vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
+    if (uOld > .5) { float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1); vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46); c *= .8 + .34 * h21(vec2(one, row)); c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y))); }
+    else c *= 1. - .3 * fine * (1. - smoothstep(.01, .03, (.5 - abs(fract(b.x / 6.) - .5)) * 6.));
+    c *= mix(vec3(1.), s.rel, .8) * (.72 + .4 * vnoise(b * vec2(1.7, .3)) + .1 * vnoise(b * 6.)); sRough = mix(.9, .5, uWet); c *= mix(1., .7, uWet);
+  } else if (kind > 9.5) { // kerbstones of granite, one after the other
     float one = floor(vGrid.x / 1.15), j = (.5 - abs(fract(vGrid.x / 1.15) - .5)) * 1.15; if (close_) s = skinFree(3, upright > .5 ? vec2(vGrid.x, vSpot.y) : at, 1.7);
     c *= mix(vec3(1.), s.rel, .85) * (.78 + .3 * h21(vec2(one, 4.))) * (1. - .6 * fine * (1. - smoothstep(.004, .012, j))); if (upright > .5) c *= .6 + .4 * smoothstep(.0, .14, vGrid.y); c *= 1. - .3 * fine * smoothstep(.6, .9, vnoise(at * 7.));
     slope = s.n * .8; sRough = mix(.85, .4, uWet); c *= mix(1., .62, uWet);
@@ -126,9 +131,9 @@ const SURFACE = /* glsl */ `
     else {
       if (close_) s = skinFree(3, at, 2.2);
       vec2 g = (.5 - abs(fract(vGrid / 1.5) - .5)) * 1.5; float d = min(g.x, g.y), one = h21(floor(vGrid / 1.5)), seen = 1. - smoothstep(12., 45., dist);
-      c *= mix(vec3(1.), s.rel, .55) * (.82 + .16 * one + .14 * big); c *= 1. - .55 * seen * (1. - smoothstep(.006, .014 + pp.x, d)) - .1 * seen * (1. - smoothstep(.01, .1, d));
-      s.n *= .7; s.n += (g.x < g.y ? vec2(sign(fract(vGrid.x / 1.5) - .5), 0.) : vec2(0., sign(fract(vGrid.y / 1.5) - .5))) * .35 * seen * (1. - smoothstep(.01, .03, d));
-      float gum = smoothstep(.86, .9, vnoise(at * 9.) * .8 + .2 * vnoise(at * 31.)); c *= 1. - .35 * gum * fine;
+      c *= mix(vec3(1.), s.rel, .3) * (.9 + .07 * one + .1 * big); c *= 1. - .55 * seen * (1. - smoothstep(.006, .014 + pp.x, d)) - .1 * seen * (1. - smoothstep(.01, .1, d));
+      s.n *= .28; s.n += (g.x < g.y ? vec2(sign(fract(vGrid.x / 1.5) - .5), 0.) : vec2(0., sign(fract(vGrid.y / 1.5) - .5))) * .35 * seen * (1. - smoothstep(.01, .03, d));
+      float gum = smoothstep(.86, .9, vnoise(at * 9.) * .8 + .2 * vnoise(at * 31.)); c *= 1. - .16 * gum * fine;
     }
     slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); sRough = mix(sRough, .42, uWet); c *= mix(1., .62, uWet);
   } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .5 > .5) { // open ground between city blocks: worn concrete
@@ -158,7 +163,7 @@ const SURFACE = /* glsl */ `
 `;
 /** Wrought iron: upright bars between two rails, with a ring in every third gap. What lies between is cut away. */
 const RAILING = /* glsl */ `
-  if (kind > 10.5) {
+  if (kind > 10.5 && kind < 11.5) {
     vec2 g = vGrid, e = fwidth(g) * .7 + 1e-4; float bar_ = abs(fract(g.x / .12) - .5) * .12, rail = min(min(abs(g.y - .95), abs(g.y - .06)), abs(g.y - .78)), ring = abs(length(vec2((fract(g.x / .36) - .5) * .36, g.y - .42)) - .12);
     float far_ = smoothstep(.03, .09, e.x), cover = max(max(1. - smoothstep(.007 - e.x, .007 + e.x, bar_), 1. - smoothstep(.013 - e.y, .013 + e.y, rail)), 1. - smoothstep(.007 - e.x, .007 + e.x, ring));
     diffuseColor = vec4(vec3(.012, .013, .014), mix(cover, .3, far_)); sRough = .5; slope = vec2(0.);

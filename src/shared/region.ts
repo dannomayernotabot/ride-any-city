@@ -1,3 +1,4 @@
+import { characterOf } from './character';
 import { clamp } from './geo';
 
 // What the map does not say: which side people drive on, what colour the walls tend to be, what grows there.
@@ -10,7 +11,12 @@ export interface Region {
   /** 0 where it is too cold for them. */ trees: number;
   conifer: number; palm: number; snowline: number;
   /** Share of broadleaf trees that have begun to turn yellow. */ fall: number;
-  walls: number[]; brick: number; roofs: number[];
+  walls: number[]; brick: number; bricks: number[]; roofs: number[];
+  /** Share of the towers with a skin of glass; of those built of stone, how many have piers that run up the whole front, as in the 1920s. */ glass: number; piers: number;
+  /** Share of blocks of flats that are from this century. */ modern: number;
+  /** Small houses: the share with boards, with shingles, with brick. The others are plastered. */ homes: [number, number, number];
+  /** Share of pitched roofs that slope to all four sides. */ hip: number;
+  /** Share of town houses with a steep roof above the top floor. */ attic: number;
   /** Share of narrow town houses of brick, with steps up to the door. */ rows: number;
   /** Share of fronts with balconies. */ balconies: number;
   /** Share of small houses with a porch. */ porch: number;
@@ -25,6 +31,7 @@ const ASIA = list('jp kr cn tw hk mo sg my th vn id ph mm kh la');
 const YELLOW = list('us ca mx br ar cl co pe ec ve uy py bo cr pa gt hn sv ni do pr vi gu');
 const MILES = list('us gb lr mm pr vi gu as mp bs bz ag dm gd kn ky lc vc vg ms tc ai fk sh im je gg');
 
+const BRICKS = [0x8d4a38, 0x9c5843, 0x7d4636, 0xa46a50, 0x85503f, 0xb08a6c, 0x6e4438];
 const LOOK = {
   na: { walls: [0xd9d2c3, 0xb9b4a8, 0x8e979c, 0xc8bda6, 0xe6e1d6, 0x9aa79c, 0x7d8a99, 0xcfc4b8, 0xa8543f, 0x6f7f74], brick: 0.5, roofs: [0x4a4a4d, 0x5b524b, 0x3f4549, 0x6a5a4e] },
   med: { walls: [0xead9b5, 0xe3c48f, 0xf1e6cf, 0xd9a878, 0xe8cdb0, 0xf3ecdd, 0xd8b48a, 0xe0a58a], brick: 0.06, roofs: [0xb5653f, 0xa95a3a, 0xc07a50, 0x9c5a40] },
@@ -33,8 +40,6 @@ const LOOK = {
   asia: { walls: [0xe6e4de, 0xcfcac0, 0xb8b9b8, 0xd9cfc0, 0xefece6, 0xa9a49a, 0xc4bbb0], brick: 0.12, roofs: [0x4d5358, 0x5c5f63, 0x6b5c52, 0x3f4a55] },
   warm: { walls: [0xf0e2c4, 0xe7b98a, 0xd98f6a, 0x9fc0b8, 0xe9d27f, 0xf4efe4, 0xc98a86, 0x8fb0c9], brick: 0.18, roofs: [0xa8603f, 0x8f8a82, 0xb27350, 0x7a7670] },
 };
-
-const BROWNSTONE = [0x6e4a3a, 0x7b5644, 0x8d6e58, 0xb9a88f, 0xd3cab8, 0x5f4034, 0x9a8f80, 0xc4b59c, 0x84604c];
 
 export function regionFor(lat: number, lon: number, code = ''): Region {
   const cc = code.toLowerCase() || (lat > 24 && lat < 60 && lon > -140 && lon < -60 ? 'us' : '');
@@ -47,7 +52,10 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     : a > 42 ? LOOK.north : LOOK.warm;
   const york = lat > 40.45 && lat < 41 && lon > -74.35 && lon < -73.6, east = american && lon > -80 && lat > 38 && lat < 46;
   return {
-    cc, ...look, ...(york ? { walls: BROWNSTONE } : {}),
+    cc, ...look, bricks: BRICKS,
+    glass: look === LOOK.na ? 0.45 : look === LOOK.asia ? 0.45 : 0.35, piers: american ? 0.45 : 0.12, modern: look === LOOK.med || look === LOOK.paris ? 0.12 : 0.3,
+    homes: american ? [0.5, 0.15, 0.2] : look === LOOK.north ? [0.05, 0, 0.5] : look === LOOK.na ? [0.3, 0, 0.45] : [0, 0, 0.12],
+    hip: look === LOOK.med ? 0.7 : american ? 0.35 : look === LOOK.asia ? 0.5 : 0.4, attic: look === LOOK.paris ? 0.8 : look === LOOK.north ? 0.6 : look === LOOK.med ? 0.4 : 0,
     europe: look === LOOK.paris || look === LOOK.med || look === LOOK.north,
     left: LEFT.includes(cc),
     mph: MILES.includes(cc),
@@ -63,5 +71,6 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     balconies: cc === 'fr' ? 0.85 : look === LOOK.med ? 0.6 : look === LOOK.warm ? 0.4 : look === LOOK.asia ? 0.3 : look === LOOK.north ? 0.12 : 0,
     tanks: york, rows: york ? 0.82 : east ? 0.5 : look === LOOK.north ? 0.25 : 0.04,
     snowline: a < 25 ? 5000 : a < 48 ? 5000 - (a - 25) * 144 : Math.max(400, 1690 - (a - 48) * 80),
+    ...characterOf(lat, lon),
   };
 }

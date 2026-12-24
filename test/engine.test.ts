@@ -4,7 +4,7 @@ import { regionFor } from '../src/shared/region';
 import { pickStart } from '../src/shared/start';
 import type { Road } from '../src/shared/types';
 import { CITIES, readHash, writeHash } from '../src/places';
-import { inRing, polygons } from '../src/worker/buildings';
+import { inRing, polygons } from '../src/worker/rings';
 import { cut, Ground, gridHeight, HOUSE, Mask, ROAD, Surf, WOOD } from '../src/worker/geom';
 import { despike } from '../src/worker/horizon';
 import { decodePng } from '../src/worker/png';

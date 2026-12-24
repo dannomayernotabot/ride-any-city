@@ -76,6 +76,13 @@ export class Trim {
     this.face(p(-w, y, o), p(w, y, o), p(w, y + h, o), p(-w, y + h, o), [q.nx, 0, q.nz], black, IRON);
     for (const s of [-1, 1]) this.face(p(s * w, y, 0), p(s * w, y, o), p(s * w, y + h, o), p(s * w, y + h, 0), [q.tx * s, 0, q.tz * s], black, IRON);
   }
+  /** A railing along a quay or a terrace, between two points at its foot. */
+  railing(a: V, b: V, rgb: number) {
+    const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, h = 1.02;
+    this.face(a, b, [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]], [dz / l, 0, -dx / l], rgb, IRON);
+    this.bar(a, [a[0], a[1] + h + 0.04, a[2]], 0.035, rgb);
+    this.bar([a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.03, rgb);
+  }
   /** Iron balconies with ladders between them, as on old New York tenements. */
   escape(q: Spot, wide: number, base: number, fh: number, floors: number) {
     const iron = 0x1c1f21, w = wide / 2, out = 0.95, p = (t: number, y: number, o: number): V => [q.x + q.tx * t + q.nx * o, y, q.z + q.tz * t + q.nz * o];

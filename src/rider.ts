@@ -65,17 +65,20 @@ export class Rider {
     this.slope += (slope - this.slope) * Math.min(1, dt * 6);
 
     // An electric bike: it helps up hills, so that every street can be climbed.
-    const power = i.go * (i.sprint ? 800 : 480), mass = 92, slow = Math.max(this.v, 1.6);
-    let push = Math.min(3, power / (mass * slow)) - 0.0042 * this.v * Math.abs(this.v) - 0.05 * Math.sign(this.v) - G * Math.sin(this.slope) * (this.slope > 0 ? 0.42 : 0.72);
+    // Faster than any that is sold: 30 mph at ease, 47 in a sprint. A city is large, and nobody else is in a hurry here.
+    const power = i.go * (i.sprint ? 4850 : 1360), mass = 92, slow = Math.max(this.v, 1.6);
+    let push = Math.min(i.sprint ? 4.2 : 3, power / (mass * slow)) - 0.0056 * this.v * Math.abs(this.v) - 0.05 * Math.sign(this.v) - G * Math.sin(this.slope) * (this.slope > 0 ? 0.42 : 0.72);
     if (i.go && this.v < 2.4) push = Math.max(push, 0.9);
-    if (i.brake) push = this.v > 0.15 ? push - 6.4 * i.brake : this.v > -1.3 ? -1.4 : 0;
+    if (i.brake) push = this.v > 0.15 ? push - 8 * i.brake : this.v > -1.3 ? -1.4 : 0;
     else if (!i.go && Math.abs(this.v) < 0.4 && Math.abs(this.slope) < 0.12) { this.v *= Math.max(0, 1 - dt * 5); push = 0; }
     if (!i.brake && this.v < 0) push = Math.max(push, 2);
+    // Nobody takes a corner at full speed: the bike slows down by itself while it is held in a tight bend.
+    if (i.turn && this.v > 9 && !this.air) push -= Math.abs(this.steer) * (this.v - 9) * 0.42;
     if (i.go || i.brake) this.waiting = false;
-    this.v = this.waiting ? 0 : clamp(this.v + (this.air ? 0 : push) * dt, -1.4, 19);
+    this.v = this.waiting ? 0 : clamp(this.v + (this.air ? 0 : push) * dt, -1.4, 27);
 
     this.steer += (i.turn - this.steer) * Math.min(1, dt * (i.turn ? 5.5 : 8));
-    const speed = Math.abs(this.v), rate = this.steer * (speed < 0.6 ? 0.95 : 2.1 / (1 + speed * 0.15)) * (this.air ? 0.35 : 1);
+    const speed = Math.abs(this.v), rate = this.steer * (speed < 0.6 ? 0.95 : 2.1 / (1 + speed * 0.13)) * (this.air ? 0.35 : 1);
     this.yaw += rate * dt * (this.v < -0.1 ? -1 : 1);
     this.lean += (clamp((rate * this.v) / G, -0.5, 0.5) - this.lean) * Math.min(1, dt * 7);
 
@@ -114,7 +117,7 @@ export class Rider {
     this.dip = clamp(this.dip + this.dipV * dt, -0.16, 0.12);
     this.tilt += ((this.air ? clamp(this.vy * 0.035, -0.1, 0.13) : 0) - this.tilt) * Math.min(1, dt * 9);
     if (i.go || i.turn) this.gazing = false;
-    if (i.go && this.v > 0) this.phase += dt * clamp(this.v * 1.05, 3, i.sprint ? 12 : 9.5);
+    if (i.go && this.v > 0) this.phase += dt * clamp(this.v * 0.9, 3, i.sprint ? 13 : 9.5);
     this.pose(i.go ? 1 : 0);
   }
 

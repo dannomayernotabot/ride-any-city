@@ -27,7 +27,7 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
         const probe = new Elevation(10, -500), x = mercX(lon), y = mercY(lat);
         await probe.need(x, y, x, y).catch(() => undefined);
         const floor = probe.at(x, y) < -8 ? -500 : 0;
-        return { floor, site: { origin: originAt(lat, lon), region: regionFor(lat, lon, cc), tiles: new MapTiles(url), elev: new Elevation(13, floor), clear, known } };
+        return { floor, site: { origin: originAt(lat, lon), region: regionFor(lat, lon, cc), tiles: new MapTiles(url), elev: new Elevation(13, floor, originAt(lat, lon).scale, cc.toLowerCase() || regionFor(lat, lon).cc, true), clear, known, floor } };
       })();
       await site;
       post({ id: data.id, ok: true });

@@ -3,14 +3,16 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { WET, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
-import { sortBits } from './trim';
-import { buildHouses, HOME, inRing, polygons, readHouses, type Sight, yards, type House, type Wall } from './buildings';
+import { sortBits, Trim } from './trim';
+import { buildHouses, HOME, readHouses, type Sight, yards, type House, type Wall } from './buildings';
 import { ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAND, LAWN, Mask, PLAIN, ROAD, SAND, SLABS, Surf, WATER, WOOD } from './geom';
+import { inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { fitWidth, findCrossings, furnish, lineOf, Names, paveStreets, plant, spot, TAR, type Line } from './streets';
+import { cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
 import { bridgesOf, clipLine, EXT, finer, hangs, RAIL, waysOf, type Way } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[] }
+export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; /** Nothing lies lower than this. */ floor: number }
 export const CELLS = 128;
 
 const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging cinema theatre library museum music laundry ice_cream hairdresser pharmacy bicycle_rental butcher gift books florist'.split(' '));
@@ -21,7 +23,8 @@ const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_sta
 export async function buildTile(site: Site, tx: number, ty: number, lod: number): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
-  const [tile] = await Promise.all([site.tiles.get(14, tx, ty), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES)]);
+  const beside = lod < 2 ? [0, 1, 2, 3, 5, 6, 7, 8].map((q) => site.tiles.get(14, tx + (q % 3) - 1, ty + Math.floor(q / 3) - 1).catch(() => null)) : [];
+  const [tile, ...around] = await Promise.all([site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES).then(() => null)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   // Ground kept free for landmarks.
   const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);
@@ -34,27 +37,21 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   }
 
   // Water first: the ground is flattened under it.
-  const water: { rings: number[][]; sea: boolean }[] = [];
+  const water: Lake[] = [];
   each(layers, 'water', (q, geo, s) => {
-    if (q.brunnel === 'tunnel' || q.class === 'swimming_pool') return;
-    for (const rings of polygons(geo, size / s)) { water.push({ rings, sea: q.class === 'ocean' }); mask.fill(rings, WATER | (q.class === 'ocean' ? 128 : 0)); }
+    if (isWater(q)) for (const rings of polygons(geo, size / s)) { water.push(lakeOf(q, rings, 1)); mask.fill(rings, WATER | (q.class === 'ocean' ? 128 : 0)); }
   });
-  const h = new Float32Array((n + 1) ** 2);
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-    const X = (tx + i / n) / TILES, Y = (ty + j / n) / TILES, e = 0.4;
-    const m = mask.at(Math.min(size - e, Math.max(e, (i / n) * size)), Math.min(size - e, Math.max(e, (j / n) * size)));
-    h[j * (n + 1) + i] = m & 128 ? Math.min(0, site.elev.low(X, Y)) : m & WATER ? site.elev.low(X, Y) : site.elev.at(X, Y);
-  }
-  const g = new Ground(n, size, h);
+  const ground = terrainOf([...around.slice(0, 4), tile, ...around.slice(4, 8)], tx, ty, size, n, site.elev, site.floor), g = ground.g, h = g.h;
+  cutShore(ground, mask);
 
   // What covers the ground.
   const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
-  const use = new Surf(), green = new Surf(), wet = new Surf();
-  const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number) => {
+  const use = new Surf(), green = new Surf(), wet = waterOf(ground, (x, z) => (mask.at(Math.min(size - 1, x), Math.min(size - 1, z)) & 128) !== 0);
+  const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number, ashore = true) => {
     const flat = rings.flat(), holes: number[] = [];
     for (let i = 1, at = rings[0].length / 2; i < rings.length; i++) { holes.push(at); at += rings[i].length / 2; }
     const t = earcut(flat, holes);
-    for (let i = 0; i < t.length; i += 3) g.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift);
+    for (let i = 0; i < t.length; i += 3) g.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift, undefined, ashore);
   };
   const map = near ? new Map2(size) : null;
   each(layers, 'landuse', (q, geo, s) => {
@@ -70,7 +67,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, DIRT, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];
     for (const rings of polygons(geo, size / s)) { spread(green, rings, rgb, kind, 0.02); if (bit) mask.fill(rings, bit); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4'); }
   });
-  for (const w of water) { spread(wet, w.rings, w.sea ? 0x2f5660 : 0x3b6266, 0, 0.034); map?.area(w.rings, '#8fb6c6'); }
+  for (const w of water) map?.area(w.rings, '#8fb6c6');
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
@@ -79,7 +76,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
-  const plaza = (poly: number[][], pier: boolean) => { spread(pier ? walk : use, poly, pier ? 0x8b7a66 : 0xb3ada2, pier ? PLAIN : SLABS, pier ? 0.05 : 0.016); mask.fill(poly, ROAD); };
+  const roof = new Surf(), bits: number[] = [], trim = new Trim(roof, bits), piers: number[][][] = [];
+  const plaza = (poly: number[][], pier: boolean) => { spread(pier ? walk : use, poly, pier ? 0x8b7a66 : 0xb3ada2, pier ? PLAIN : SLABS, pier ? 0.05 : 0.016, !pier); mask.fill(poly, ROAD); if (pier) piers.push(poly); };
   each(layers, 'transportation', (q, geo, s, type) => {
     if (type !== 3 || q.brunnel === 'tunnel' || (q.class !== 'pier' && q.class !== 'path')) return;
     for (const rings of polygons(geo, size / s)) { plaza(rings, q.class === 'pier'); map?.area(rings, '#e3ded2'); }
@@ -89,9 +87,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   findCrossings(lines);
   for (const l of lines) if (l.rank !== RAIL || !l.tram) for (let s = 0; s <= l.len; s += 1.2) { const q = spot(l, s); mask.disc(q.x, q.z, l.half + l.walk * 0.8, ROAD); }
   const onRoad = paveStreets(lines, g, { walk, curb, road, mark }, region, near);
-  const bridges = await bridgesOf(tx, ty, k, site.tiles, site.elev, (x, y) => g.height((x - tx * EXT) * k, (y - ty * EXT) * k));
+  // Below a bridge is the water, not the land that the quays stand on.
+  const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
+  const bridges = await bridgesOf(tx, ty, k, site.tiles, site.elev, (x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)));
   const deck = new Surf();
-  for (const b of bridges) span(b, tx, ty, k, g, deck, near);
+  for (const b of bridges) span(b, tx, ty, k, below, deck, near);
+  quays(ground, water, mask, deck, trim, near, region.old, (x, z) => { let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
+  for (const p of piers) pierSides(ground, p, trim, mask);
 
   // Names and shops.
   const streets: Named[] = [], areas: TileData['areas'] = [], pois: { x: number; z: number; name: string; kind: string }[] = [];
@@ -125,8 +127,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   });
   markHouses(houses, lines, pois, size);
 
-  const wall = new Surf(true), roof = new Surf();
-  const { solid, walls, bits } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad);
+  const wall = new Surf(true);
+  const { solid, walls } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
   const names = new Names(streets), shops = near ? hangSigns(pois, walls, x0, z0) : [];
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near) { yards(houses, mask); const from = props.trees.length; plant(g, mask, region, props.trees, x0, z0, seed); for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], 0.2, 9); }
@@ -164,7 +166,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), cars: f32(props.cars), lamps: f32(props.lamps), signals: f32(props.signals), things: f32(props.things), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, roads, shops, streets, areas, map: map?.done(),
+    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, shops, streets, areas, map: map?.done(),
   };
 }
 
@@ -202,12 +204,19 @@ function land(g: Ground, rgb: number, mask: Mask): Surf {
     }
     s.vert(x, g.h[j * w + i], z, nx, ny, nz, smooth(0.07, 0.24, blocks / Math.max(1, all)), 0, rgb, LAND);
   }
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * w + i; s.tri(o, o + w, o + 1); s.tri(o + 1, o + w, o + w + 1); }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const o = j * w + i, parts = g.dry.get(j * n + i);
+    if (!parts) { s.tri(o, o + w, o + 1); s.tri(o + 1, o + w, o + w + 1); continue; }
+    // Beside water only what is dry, with the same pattern as the square would have had.
+    const from = s.count, paved = s.uv.a[o * 2];
+    for (const p of parts) g.drape(s, p, rgb, LAND, 0);
+    for (let v = from; v < s.count; v++) { s.uv.a[v * 2] = paved; s.uv.a[v * 2 + 1] = 0; }
+  }
   return s;
 }
 
 /** A bridge: the deck, its sides, a railing and piers down to whatever is below. */
-function span(b: Way, tx: number, ty: number, k: number, g: Ground, out: Surf, near: boolean) {
+function span(b: Way, tx: number, ty: number, k: number, below: (x: number, z: number) => number, out: Surf, near: boolean) {
   const n = b.p.length / 2, x = (i: number) => (b.p[i * 2] - tx * EXT) * k, z = (i: number) => (b.p[i * 2 + 1] - ty * EXT) * k, y = b.y!;
   const side: [number, number][] = [], half = b.half + (b.rank === RAIL ? 0.8 : 0.5), thick = b.rank > 1 ? 1.1 : 0.4;
   const top = b.rank === RAIL ? 0x8a8780 : b.rank ? TAR : 0xb3aea3;
@@ -231,7 +240,7 @@ function span(b: Way, tx: number, ty: number, k: number, g: Ground, out: Surf, n
       if (near && b.rank !== RAIL) for (const r of [0.72, 1.08]) { face(e, r, e, r + 0.06, px * s, 0, pz * s, 0x5b6a68, PLAIN); face(e, r + 0.06, e, r, -px * s, 0, -pz * s, 0x5b6a68, PLAIN); }
     }
     run += len; since += len;
-    const low = g.height(ax, az);
+    const low = below(ax, az);
     if (since > Math.max(32, (y[i] - low) * 1.7) && y[i] - thick - low > 3.2 && !hangs(b.p[i * 2], b.p[i * 2 + 1], k)) {
       since = 0;
       const w = b.rank === RAIL ? 0.7 : Math.min(half * 0.7, 5), t = 0.6, dx = pz, dz = -px;

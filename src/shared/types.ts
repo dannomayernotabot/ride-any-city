@@ -33,7 +33,7 @@ export interface TileData {
   /** Boxes on the houses, BIT numbers each and measured from the corner of the tile, sorted by block; and where each block starts. */ bits: Float32Array; bitStarts: Uint32Array;
   /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers of it belong to houses. The rest are cars. */ firm: number;
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
-  wet: Uint8Array;
+  wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
   roads: Road[]; shops: Shop[]; corners: Corner[]; streets: Named[];
   areas: { name: string; x: number; z: number }[];
   map?: ImageBitmap;
