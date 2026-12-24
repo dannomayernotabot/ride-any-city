@@ -2,44 +2,12 @@ import * as THREE from 'three';
 import { THING } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
-import { fineCar, paintOf, SHAPES, shapeOf } from './cars';
-import { bark, carPaint } from './materials';
+import { Fleet, kindOf, paintOf } from './cars';
+import { Many } from './many';
+import { bark } from './materials';
 import { lamp, signal, signalLights } from './models';
 import { shrub, thingShapes } from './things';
 import { crown, grow, GROWN, leafPicture, sprayPicture, trunk } from './trees';
-
-/** Writes a turn about y, a pitch, a size and a place straight into an instance matrix. */
-export function place(a: Float32Array, i: number, x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0) {
-  const c = Math.cos(-yaw), s = Math.sin(-yaw), p = Math.cos(pitch), q = Math.sin(pitch), o = i * 16, l = Math.cos(bank), m = Math.sin(bank);
-  a[o] = (c * l + s * q * m) * size; a[o + 1] = p * m * size; a[o + 2] = (c * q * m - s * l) * size; a[o + 3] = 0;
-  a[o + 4] = (s * q * l - c * m) * size; a[o + 5] = p * l * size; a[o + 6] = (c * q * l + s * m) * size; a[o + 7] = 0;
-  a[o + 8] = s * p * size; a[o + 9] = -q * size; a[o + 10] = c * p * size; a[o + 11] = 0;
-  a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
-}
-
-export class Many {
-  readonly mesh: THREE.InstancedMesh;
-  n = 0;
-  constructor(g: THREE.BufferGeometry, m: THREE.Material, readonly max: number, shadow: boolean, coloured = false) {
-    this.mesh = new THREE.InstancedMesh(g, m, max);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = shadow;
-    this.mesh.receiveShadow = shadow;
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (coloured) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
-  }
-  get full() { return this.n >= this.max; }
-  add(x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0): number { place(this.mesh.instanceMatrix.array as Float32Array, this.n, x, y, z, yaw, pitch, size, bank); return this.n++; }
-  tint(i: number, c: THREE.Color, k = 1) { const a = this.mesh.instanceColor!.array as Float32Array; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; }
-  done() {
-    this.mesh.count = this.n;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, this.n * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    this.mesh.visible = this.n > 0;
-  }
-}
 
 const GREENS = [[0x5f7d41, 0x6c8947, 0x55753c, 0x7a9450, 0x648148, 0x869b57], [0x2f4a33, 0x365439, 0x3c5a3a, 0x2b4232], [0x64803c, 0x708a44]].map((l) => l.map((c) => new THREE.Color(c)));
 /** Leaves that have begun to turn. */
@@ -50,15 +18,11 @@ const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.flo
 const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c]].map((l) => l.map((c) => new THREE.Color(c)));
 const BIN = 128;
 
-/** The cars for the far end of the street, and those for close by. */
-export const farCars = (max: number) => SHAPES.map((_, k) => new Many(FAR[k] ??= fineCar(k, true), carPaint(k), max, true, true));
-export const nearCars = (max: number) => SHAPES.map((_, k) => new Many(FINE[k] ??= fineCar(k), carPaint(k), max, true, true));
-
 /** Trees, parked cars, lamps and signals around the rider, picked anew every few metres. */
 export class Props {
   readonly group = new THREE.Group();
   private crowns: Trees[] = []; private middle: Many;
-  private cars: Many[]; private closeCars: Many[]; private lamps: Many; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many;
+  private cars: Fleet; private lamps: Many; private signals: Many; private lights: Many; private things: Many[]; private shrubs: Many;
   private glow: THREE.PointLight[] = [];
   private bins = new Map<string, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
@@ -91,8 +55,7 @@ export class Props {
     this.middle = new Many(crown(0, true), leaves(0, 0), 900, true, true);
     this.group.add(this.middle.mesh);
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
-    this.cars = farCars(260);
-    this.closeCars = nearCars(30);
+    this.cars = new Fleet(this.group, 260, 30, () => { this.seen = -1; });
     this.lamps = new Many(lamp(), iron, 500, true);
     this.signals = new Many(signal(), iron, 160, true);
     const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -107,7 +70,6 @@ export class Props {
     this.things = (THINGS.length ? THINGS : THINGS = thingShapes()).map((g) => new Many(g, iron, 160, true, true));
     this.shrubs = new Many(shrub(), leaves(0, SPRAY), 160, true, true);
     for (const m of [...this.things, this.shrubs]) this.group.add(m.mesh);
-    for (const c of [...this.cars, ...this.closeCars]) this.group.add(c.mesh);
     this.group.add(this.lamps.mesh, this.signals.mesh, this.lights.mesh);
     for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffc98a, 0, 34, 1.4); l.visible = false; this.glow.push(l); this.group.add(l); }
   }
@@ -161,12 +123,9 @@ export class Props {
     });
     for (const c of this.crowns) for (const m of [...c.near, c.far, ...c.nearTrunk, c.farTrunk]) m.done();
     this.middle.done();
-    for (const c of [...this.cars, ...this.closeCars]) c.n = 0;
-    if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => {
-      const s = a[i + 5], k = shapeOf(this.world.region.cc, s), m = d < 42 && !this.closeCars[k].full ? this.closeCars[k] : this.cars[k];
-      if (!m.full) m.tint(m.add(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], 1, a[i + 6]), paintOf(k, s));
-    });
-    for (const c of [...this.cars, ...this.closeCars]) c.done();
+    this.cars.clear();
+    if (!high) this.each('cars', 7, p.x, p.z, 230, (a, i, d) => { const k = kindOf(this.world.region.cc, a[i + 5], true); this.cars.add(k, d, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]); });
+    this.cars.done();
     this.lamps.n = this.signals.n = this.lights.n = 0;
     const close: [number, Float32Array, number][] = [];
     if (!high) {
@@ -186,12 +145,10 @@ export class Props {
     this.glow.forEach((l, k) => { const c = close[k]; l.intensity = c ? 26 : 0; if (c) l.position.set(c[1][c[2]] + Math.sin(c[1][c[2] + 3]) * 2.1, c[1][c[2] + 1] + 7.2, c[1][c[2] + 2] - Math.cos(c[1][c[2] + 3]) * 2.1); });
   }
   signalsNear(x: number, z: number, reach: number, fn: (x: number, z: number, yaw: number) => void) { this.each('signals', 5, x, z, reach, (a, i) => fn(a[i], a[i + 2], a[i + 3])); }
-  close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
+  close() { this.cars.close(); this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
 }
 interface Trees { near: Many[]; far: Many; nearTrunk: Many[]; farTrunk: Many }
 const PICTURES: THREE.Texture[] = [], SPRAY = 3;
-/** Cars are costly to shape, so each is made once and kept. */
-const FINE: THREE.BufferGeometry[] = [], FAR: THREE.BufferGeometry[] = [];
 let THINGS: THREE.BufferGeometry[] = [];
 type Kind = 'trees' | 'cars' | 'lamps' | 'signals' | 'things';
 const CYCLE = 30, GREEN = 12;

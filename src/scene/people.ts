@@ -1,67 +1,95 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bit, sculpt, type Bit } from './clay';
-import { world } from './materials';
+import { hash } from '../shared/geo';
+import { once, type Piece, sheet, small, unpack } from './pack';
 
-/** What each point of a person is; the shader gives every person their own colours for these. */
-const SKIN = 0, TOP = 1, LEGS = 2, HAIR = 3, SHOES = 4, BAG = 5;
-type V = [number, number, number];
+// The people are scans from the Microsoft Rocketbox library, made small by tools/people.mjs. Each has a skeleton, and a walk
+// that was recorded from a real person. The graphics card bends them: a texture holds every bone in every pose.
 
-/** Two figures, 1.78 m tall, that look to -z: one in a jacket with a rucksack, one with long hair and a coat. */
-export function figure(kind: number, coarse = 1): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  // swing: how far a point goes with the steps (1 and -1 for left and right), and the height it turns around. knee: 1 below the knee.
-  const add = (bits: Bit[], cell: number, fuse: number, part: number, swing = 0, from = 0, crinkle?: (x: number, y: number, z: number) => number, skirt = false) => {
-    const g = sculpt(bits, cell * coarse, fuse, coarse > 1 ? undefined : crinkle), n = g.attributes.position.count, p = g.attributes.position, a = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { const y = p.getY(i); a[i * 4] = part; a[i * 4 + 1] = skirt ? THREE.MathUtils.clamp(p.getX(i) / 0.048, -1, 1) * 0.98 * (1 - THREE.MathUtils.smoothstep(y, 0.84, 0.97)) : swing; a[i * 4 + 2] = skirt ? 0.92 : from; a[i * 4 + 3] = !skirt && from > 0.5 && from < 1.2 ? 1 - THREE.MathUtils.smoothstep(y, 0.45, 0.56) : 0; }
-    g.setAttribute('limb', new THREE.BufferAttribute(a, 4));
-    parts.push(g);
+const FILES = import.meta.glob<string>('../assets/folk/*.{bin,webp}', { eager: true, query: '?url', import: 'default' });
+interface Sheet { id: string; sex: string; count: number; bones: number; stride: number; light: number[]; dye: number[]; pos: Piece; nor: Piece; uv: Piece; joint: Piece; weight: Piece; wear: Piece; lods: Piece[]; move: Piece }
+
+/** Someone who can be drawn: from close by, across the street and far away. */
+export interface Person { shapes: THREE.BufferGeometry[]; look: THREE.Material; shade: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[] }
+
+/** What each copy of a person has of its own. gait: where in the walk (0 to 1), how much of it (0 stands still), chance. top, legs: the colour of the cloth and how much of it shows. */
+export const OWN = ['gait', 'top', 'legs'] as const;
+
+const BEND = /* glsl */ `
+attribute vec4 joint, weight, gait; uniform sampler2D uMove; uniform vec2 uSize; uniform float uFrames;
+void poseAt(float u, float k, inout vec4 a, inout vec4 b, inout vec4 c) {
+  for (int i = 0; i < 4; i++) { float w = weight[i] * k; if (w <= 0.) continue; float y = joint[i] * 3.;
+    a += w * textureLod(uMove, vec2(u, (y + .5) / uSize.y), 0.); b += w * textureLod(uMove, vec2(u, (y + 1.5) / uSize.y), 0.); c += w * textureLod(uMove, vec2(u, (y + 2.5) / uSize.y), 0.); }
+}
+mat4 bend_() { vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
+  if (gait.y > .001) poseAt((.5 + fract(gait.x) * uFrames) / uSize.x, gait.y, a, b, c); if (gait.y < .999) poseAt((uFrames + 1.5) / uSize.x, 1. - gait.y, a, b, c);
+  return transpose(mat4(a, b, c, vec4(0., 0., 0., 1.))); }
+`;
+
+function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.55, alphaToCoverage: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} attribute float wear; attribute vec4 top, legs; varying float vWear; varying vec4 vDye;`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 pose = bend_(); objectNormal = mat3(pose) * objectNormal;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz; vWear = wear; float cloth_ = mod(wear, 4.); vDye = cloth_ < .5 ? vec4(0.) : cloth_ < 1.5 ? top : legs;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWear; varying vec4 vDye; uniform vec2 uLight;\nfloat lum_(vec3 c) { return dot(c, vec3(.3, .59, .11)); }')
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec4 texel = texture2D(map, vMapUv); float part = floor(vWear / 4. + .1), cloth_ = mod(floor(vWear + .5), 4.), away = length(vViewPosition);
+        diffuseColor.rgb = texel.rgb; diffuseColor.a = 1.;
+        if (part > 1.5) { float a = texel.a * (1. + min(away * .03, .6)); diffuseColor.a = clamp((a - .45) / max(fwidth(a), .08) + .5, 0., 1.); if (diffuseColor.a < .02) discard; }
+        else if (part < .5 && cloth_ > .5) diffuseColor.rgb = mix(texel.rgb, vDye.rgb * min(lum_(texel.rgb) / (cloth_ < 1.5 ? uLight.x : uLight.y), 3.2), texel.a * vDye.a);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = part > 1.5 ? .55 : part > .5 ? .56 : cloth_ > .5 ? .88 : .6;')
+      // Folds, seams and pores: where the picture is darker, the cloth lies a little deeper.
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (away < 16.) { vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv); float h = sqrt(lum_(texel.rgb)), k = (part > .5 ? .0025 : .006) * (1. - away / 16.);
+          vec2 d = vec2(sqrt(lum_(texture2D(map, vMapUv + dx).rgb)) - h, sqrt(lum_(texture2D(map, vMapUv + dy).rgb)) - h) * k; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+          normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }`)
+      // Light gets a little way into skin and comes out red.
+      .replace('#include <opaque_fragment>', `if (part > .5 && part < 1.5) outgoingLight += diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
   };
-  const both = (s: number, ...p: V[]): V[] => p.map(([x, y, z]) => [x * s, y, z]);
-  const folds = (k: number) => (x: number, y: number, z: number) => Math.sin(y * 46 + Math.sin(x * 23 + z * 17) * 2) * k;
-  for (const s of [-1, 1]) {
-    const [hip, knee, ankle, heel, ball, toe] = both(s, [0.088, 0.9, 0.005], [0.095, 0.5, -0.012], [0.098, 0.1, 0.03], [0.1, 0.045, 0.055], [0.108, 0.036, -0.09], [0.106, 0.03, -0.15]);
-    const wide = kind ? 0.046 : 0.056;
-    add([bit(hip, knee, 0.096, 0.066), bit(knee, ankle, 0.064, wide)], 0.03, 0.05, LEGS, s, 0.92, folds(0.0025));
-    add([bit(heel, ball, 0.042, 0.043), bit(ball, toe, 0.041, 0.029), bit(ankle, heel, 0.045, 0.042)], 0.019, 0.03, SHOES, s, 0.92);
-    const [shoulder, elbow, wrist, palm, tips] = both(s, [0.178, 1.405, 0.008], [0.238, 1.14, 0.045], [0.236, 0.915, -0.045], [0.236, 0.862, -0.066], [0.226, 0.79, -0.088]);
-    add([bit(shoulder, elbow, 0.064, 0.05), bit(elbow, wrist, 0.05, 0.041)], 0.026, 0.045, TOP, -s * 0.75, 1.4, folds(0.003));
-    add([bit(wrist, palm, 0.026, 0.034), bit(palm, tips, 0.03, 0.017), bit([palm[0] - s * 0.012, palm[1], palm[2] - 0.028], [tips[0] - s * 0.012, tips[1] + 0.03, tips[2] - 0.03], 0.012, 0.009)], 0.014, 0.012, SKIN, -s * 0.75, 1.4);
-  }
-  const hem = kind ? 0.68 : 0.86, body = [bit([-0.055, 1.02, 0], [0.055, 1.02, 0], 0.118, 0.118), bit([-0.075, 1.24, -0.005], [0.075, 1.24, -0.005], 0.118, 0.118), bit([-0.13, 1.395, 0.01], [0.13, 1.395, 0.01], 0.072, 0.072), bit([0, 1.42, 0.012], [0, 1.475, 0.008], 0.075, 0.06)];
-  body.push(bit([-0.06, hem + 0.06, 0.005], [0.06, hem + 0.06, 0.005], kind ? 0.135 : 0.122, kind ? 0.135 : 0.122), bit([-0.05, hem - 0.1, 0], [0.05, hem - 0.1, 0], 0.13, 0.13, -1));
-  if (kind) body.push(bit([-0.066, 0.885, 0.004], [0.066, 0.885, 0.004], 0.134, 0.134)); // a coat goes over the hips
-  add(body, 0.028, 0.09, TOP, 0, 0, folds(0.0025), true); // the hem goes along with the legs
-  add([bit([0, 1.45, 0.012], [0, 1.57, 0], 0.05, 0.05), bit([0, 1.655, 0.008], [0, 1.695, 0.006], 0.083, 0.082), bit([0, 1.612, -0.034], [0, 1.6, -0.044], 0.05, 0.036), bit([0, 1.652, -0.083], [0, 1.634, -0.099], 0.009, 0.013), bit([-0.082, 1.65, 0.008], [-0.082, 1.63, 0.004], 0.015, 0.01), bit([0.082, 1.65, 0.008], [0.082, 1.63, 0.004], 0.015, 0.01)], 0.015, 0.022, SKIN);
-  if (kind) add([bit([0, 1.7, 0.02], [0, 1.72, 0.012], 0.096, 0.09), bit([0, 1.62, 0.05], [0, 1.5, 0.07], 0.085, 0.07), bit([-0.075, 1.62, 0.02], [-0.085, 1.45, 0.03], 0.028, 0.02), bit([0.075, 1.62, 0.02], [0.085, 1.45, 0.03], 0.028, 0.02)], 0.018, 0.04, HAIR, 0, 0, (x, y, z) => Math.sin(Math.atan2(x, z) * 26 + y * 5) * 0.0025);
-  else add([bit([0, 1.708, 0.017], [0, 1.722, 0.008], 0.09, 0.086), bit([0, 1.655, 0.045], [0, 1.6, 0.045], 0.07, 0.05)], 0.018, 0.03, HAIR, 0, 0, (x, y, z) => Math.sin(x * 130) * Math.sin(z * 110 + y * 40) * 0.003);
-  if (!kind) {
-    add([bit([-0.07, 1.33, 0.165], [0.07, 1.33, 0.165], 0.068, 0.068), bit([-0.075, 1.1, 0.17], [0.075, 1.1, 0.17], 0.075, 0.075)], 0.026, 0.09, BAG);
-    for (const s of [-1, 1]) add([bit([0.1 * s, 1.46, 0.08], [0.105 * s, 1.462, -0.045], 0.016), bit([0.105 * s, 1.462, -0.045], [0.12 * s, 1.24, -0.118], 0.016), bit([0.12 * s, 1.24, -0.118], [0.15 * s, 1.1, 0.0], 0.014)], 0.0175, 0.02, BAG);
-  } else add([bit([0.17, 0.98, 0.1], [0.17, 0.98, -0.06], 0.05), bit([0.17, 1.03, 0.09], [-0.1, 1.46, 0.02], 0.011)], 0.02, 0.05, BAG);
-  return mergeGeometries(parts)!;
+  m.customProgramCacheKey = () => 'folk';
+  return m;
+}
+/** For shadows, which must walk along. */
+function shade(uniforms: Record<string, THREE.IUniform>): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial();
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', 'vec3 transformed = (bend_() * vec4(position, 1.)).xyz;'); };
+  m.customProgramCacheKey = () => 'folk-shade';
+  return m;
 }
 
-/** The names of the colours that every person has of their own. */
-export const LOOKS = ['skin', 'top', 'legs', 'hair', 'gait'];
-export function cloth(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.88, envMapIntensity: 0.4 });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = world.time;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 limb; attribute vec3 skin, top, legs, hair, gait; varying vec3 vLook; varying vec4 vWeave; uniform float uTime;
-      vec3 lean_(vec3 p, float y, float a) { float s = sin(a), c = cos(a), q = p.y - y; return vec3(p.x, y + q * c - p.z * s, q * s + p.z * c); }`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        float phase = uTime * gait.x + gait.y, hipA = sin(phase) * .52 * limb.y * gait.z, kneeA = -max(0., cos(phase) * sign(limb.y)) * .95 * gait.z * limb.w - .1 * limb.w * gait.z;
-        objectNormal = lean_(lean_(objectNormal, 0., kneeA), 0., hipA);`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLook = limb.x < .5 ? skin : limb.x < 1.5 ? top : limb.x < 2.5 ? legs : limb.x < 3.5 ? hair : limb.x < 4.5 ? vec3(.035, .03, .028) : hair.bgr * .5 + .03; vWeave = vec4(position, limb.x);
-        transformed = lean_(transformed, .5, kneeA); transformed = lean_(transformed, limb.z, hipA); transformed.y += abs(cos(phase)) * .032 * gait.z;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook; varying vec4 vWeave;').replace('#include <color_fragment>', `diffuseColor.rgb = vLook;
-      if (vWeave.w > .5 && vWeave.w < 2.5) { diffuseColor.rgb *= .9 + .1 * sin(vWeave.y * 900.) * sin((vWeave.x + vWeave.z) * 900.) * (1. - smoothstep(2., 6., length(vViewPosition))); if (vWeave.w < 1.5 && abs(vWeave.x) < .006 && vWeave.z < 0.) diffuseColor.rgb *= .45; }
-      // Eyes, brows and lips are only a few points of colour, but without them a face is a mask.
-      if (vWeave.w < .5 && vWeave.z < -.04 && vWeave.y > 1.56) { vec2 e = vec2(abs(vWeave.x) - .031, vWeave.y - 1.668); float eye = 1. - smoothstep(.75, 1., length(e / vec2(.0125, .0065))), iris = 1. - smoothstep(.004, .0055, length(e)), brow = 1. - smoothstep(.6, 1., length((e - vec2(.002, .019 - abs(e.x) * .15)) / vec2(.019, .005))), lip = 1. - smoothstep(.7, 1., length(vec2(vWeave.x, vWeave.y - 1.602) / vec2(.022, .0065)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62), eye); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .015), max(iris, brow * .7)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.75, .42, .4), lip); }`);
-  };
-  m.customProgramCacheKey = () => 'cloth';
-  return m;
+async function load(): Promise<Person[]> {
+  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']);
+  return Promise.all(people.map(async (p): Promise<Person> => {
+    const map = await sheet(FILES[`../assets/folk/${p.id}.webp`], half ? [768, 512] : undefined);
+
+    // The bones: three rows for each, one column for each moment of the walk, then its first moment again, then standing.
+    const wide = frames + 2, high = p.bones * 3, data = new Uint16Array(wide * high * 4), move = view(Int16Array, p.move), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), m = new THREE.Matrix4();
+    for (let c = 0; c < wide; c++) for (let b = 0; b < p.bones; b++) {
+      const i = ((c < frames ? c : c === frames ? 0 : frames) * p.bones + b) * 7, e = m.compose(v.set(move[i + 4], move[i + 5], move[i + 6]).divideScalar(8192), q.set(move[i], move[i + 1], move[i + 2], move[i + 3]).normalize(), one).elements;
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) data[((b * 3 + r) * wide + c) * 4 + k] = THREE.DataUtils.toHalfFloat(e[k * 4 + r]);
+    }
+    const bones = new THREE.DataTexture(data, wide, high, THREE.RGBAFormat, THREE.HalfFloatType); bones.magFilter = bones.minFilter = THREE.LinearFilter; bones.needsUpdate = true;
+
+    const pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), whole = new THREE.BufferGeometry();
+    whole.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    whole.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(view(Int8Array, p.nor), (x) => x / 127), 3));
+    whole.setAttribute('uv', new THREE.BufferAttribute(view(Uint16Array, p.uv), 2, true));
+    whole.setAttribute('joint', new THREE.BufferAttribute(view(Uint8Array, p.joint), 4));
+    whole.setAttribute('weight', new THREE.BufferAttribute(view(Uint8Array, p.weight), 4, true));
+    whole.setAttribute('wear', new THREE.BufferAttribute(Float32Array.from(view(Uint8Array, p.wear)), 1));
+    const shapes = p.lods.map((l) => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(whole.attributes)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(view(Uint16Array, l), 1)); return g; });
+    const uniforms = { uMove: { value: bones }, uSize: { value: new THREE.Vector2(wide, high) }, uFrames: { value: frames }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) } };
+    return { shapes, look: material(map, uniforms), shade: shade(uniforms), stride: p.stride, dye: p.dye };
+  }));
+}
+/** Fetched once, then kept for every city. */
+export const folk = once(load);
+
+/** Jackets, coats and jumpers; trousers and skirts. Mostly what people do wear: dark, grey, blue, with some colour here and there. */
+const TOPS = [0x23262b, 0x2b3445, 0x3d434a, 0x5b4a3a, 0x8a7a62, 0x4a5240, 0x6b2f33, 0xb8b2a4, 0x46627c, 0x1b1c1f, 0x7d8288, 0xa9713d, 0x2f4f4a, 0xcfcabd], LEGS = [0x1c1e22, 0x2c3a52, 0x3f5270, 0x55503f, 0x8b8069, 0x2a2b2d, 0x4a4d52, 0x36302a];
+/** What someone wears: two colours, each with how much of it shows. Every third garment stays as it was. */
+export function outfit(i: number, p: Person): number[] {
+  const c = new THREE.Color(), pick = (l: number[], k: number, dye: number) => [...c.set(l[Math.floor(hash(i, k) * l.length)]).toArray(), hash(i, k + 10) < 0.34 || dye < 0.6 ? 0 : 1];
+  return [...pick(TOPS, 2, p.dye[0]), ...pick(LEGS, 3, p.dye[1])];
 }

@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { clamp, hash } from '../shared/geo';
 import type { Road } from '../shared/types';
+import { RISE } from '../shared/types';
 import type { World } from '../world';
-import { cloth, figure, LOOKS } from './people';
-import { paintOf, shapeOf } from './cars';
-import { farCars, Many, nearCars, place, type Props } from './props';
+import { folk as folkOf, outfit, OWN, type Person } from './people';
+import { Fleet, KINDS, kindOf, paintOf } from './cars';
+import { place, Under } from './many';
+import type { Props } from './props';
 
 interface Path { road: Road; len: number; s: number[] }
-interface Mover { on: Path | null; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; pitch: number; /** How far a person still steps to the side, out of your way. */ aside: number }
+interface Mover { on: Path | null; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; pitch: number; /** How far a person still steps to the side, out of your way. */ aside: number; /** Where in the walk a person is, and how much they walk: 0 stands. For a car, how far its wheels have turned. */ step: number; walk: number; /** Which kind of car. */ kind: number; /** Whether it slows down. */ brake: number }
 
 const yawTo = (dx: number, dz: number) => Math.atan2(dx, -dz);
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -16,33 +18,33 @@ const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b 
 export class Life {
   readonly group = new THREE.Group();
   private cars: Mover[] = []; private folk: Mover[] = [];
-  private shapes: Many[]; private fine: Many[]; private dress = new Float32Array(0); private crowds: { mesh: THREE.InstancedMesh; looks: THREE.InstancedBufferAttribute[] }[] = [];
-  private paths: Path[] = []; private close: Path[] = []; private ends = new Map<number, [Path, number][]>();
-  private seen = -1; private wait = 0; private tick = 0; private room = 0;
+  private fleet: Fleet; private feet: Under; private dress = new Float32Array(0); private crowds: { mesh: THREE.InstancedMesh; own: THREE.InstancedBufferAttribute[] }[] = []; private cast: Person[] = []; private gone = false;
+  private paths: Path[] = []; private close: Path[] = []; private walks: Path[] = []; private ends = new Map<number, [Path, number][]>();
+  private seen = -1; private wait = 0; private tick = 0; private room = 0; private crowd = 0; private here = 0;
   honk = 0;
 
-  constructor(private world: World, private props: Props, cars = 60, folk = 110) {
-    this.shapes = farCars(cars);
-    this.fine = nearCars(24);
-    for (const s of [...this.shapes, ...this.fine]) this.group.add(s.mesh);
-    const blank = (i: number): Mover => ({ on: null, s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed: hash(i, 77), pitch: 0, aside: 0 });
+  constructor(private world: World, private props: Props, cars = 60, folk = 180) {
+    this.fleet = new Fleet(this.group, cars, 24);
+    this.feet = new Under(folk); this.group.add(this.feet.mesh);
+    const blank = (i: number): Mover => ({ on: null, s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed: hash(i, 77), pitch: 0, aside: 0, step: hash(i, 78), walk: 1, kind: kindOf(world.region.cc, hash(i, 77)), brake: 0 });
     for (let i = 0; i < cars; i++) this.cars.push(blank(i));
     for (let i = 0; i < folk; i++) this.folk.push(blank(i + 500));
 
-    // Two figures share the crowd: every second person is one or the other. Those who are far off get a simpler body.
-    const m = cloth();
-    for (const k of [0, 1, 2, 3]) {
-      const max = Math.ceil(folk / 2), g = (FIGURES[k] ??= figure(k % 2, k < 2 ? 1 : 2.1)).clone(), looks = LOOKS.map((n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); g.setAttribute(n, a); return a; }), mesh = new THREE.InstancedMesh(g, m, max);
-      mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
-      this.crowds.push({ mesh, looks });
-      this.group.add(mesh);
-    }
-    const c = new THREE.Color(), list = (l: number[], i: number, k: number) => c.set(l[Math.floor(hash(i, k) * l.length)]);
-    const SKIN = [0xf0cba8, 0xd9a47c, 0xb57f58, 0x8a5a3c, 0x5f3d2a, 0xe8bd98], TOP = [0xf2b21b, 0x2f4858, 0x7a2e2e, 0x3c5f46, 0x1f2226, 0xd8d4c8, 0x5b6f8f, 0x8f5f7a, 0x9a9384, 0x35524e], LEGS = [0x23262d, 0x36445c, 0x5a5246, 0x1b1c1f, 0x7b7466], HAIR = [0x1a1412, 0x3a2618, 0x6d4a2a, 0x9a9288, 0xb58a52, 0x2a4a5a];
-    this.dress = new Float32Array(folk * 12);
-    for (let i = 0; i < folk; i++) [SKIN, TOP, LEGS, HAIR].forEach((l, k) => list(l, i, k + 1).toArray(this.dress, (i * 4 + k) * 3));
+    folkOf().then((all) => { if (!this.gone) this.invite(all, folk); }, (e) => console.warn('No people today.', e));
   }
 
+  /** Everyone is one of a few people, in clothes of other colours. From farther off they are drawn with fewer triangles. */
+  private invite(all: Person[], n: number) {
+    this.cast = all;
+    const max = Math.ceil(n / all.length);
+    for (const p of all) for (const [far, shape] of p.shapes.entries()) {
+      const g = shape.clone(), own = OWN.map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }), mesh = new THREE.InstancedMesh(g, p.look, max);
+      mesh.frustumCulled = false; mesh.castShadow = far < 2; mesh.receiveShadow = true; mesh.customDepthMaterial = p.shade; mesh.count = 0; mesh.visible = false;
+      this.crowds.push({ mesh, own });
+      this.group.add(mesh);
+    }
+    this.dress = new Float32Array(this.folk.flatMap((_, i) => outfit(i, all[i % all.length])));
+  }
   private learn() {
     this.seen = this.world.version;
     this.paths = []; this.ends.clear();
@@ -66,17 +68,29 @@ export class Life {
     return { x: a[o] + dx * t * l - dz * off, y: a[o + 1] + (a[o + 4] - a[o + 1]) * t, z: a[o + 2] + dz * t * l + dx * off, dx, dz };
   }
   private spawn(m: Mover, x: number, z: number, near: number, far: number, walks: boolean) {
-    for (let go = 0; go < 6 && this.close.length; go++) {
-      const p = this.close[Math.floor(Math.random() * this.close.length)], r = p.road;
-      if (walks ? r.walk < 0.9 || r.bridge : r.half < 2.4 || (r.rank < 3 && Math.random() < 0.55)) continue;
+    const all = walks ? this.walks : this.close;
+    for (let go = 0; go < 6 && all.length; go++) {
+      const p = all[Math.floor(Math.random() * all.length)], r = p.road;
+      if (!walks && (r.half < 2.4 || (r.rank < 3 && Math.random() < 0.55) || (KINDS[m.kind].long > 6 && (r.rank < 3 || r.half < 4)))) continue;
       const s = Math.random() * p.len, dir = !walks && r.oneway ? 1 : Math.random() < 0.5 ? 1 : -1;
       const off = walks ? (Math.random() < 0.5 ? 1 : -1) * (r.half + 0.5 + r.walk * (0.28 + Math.random() * 0.4)) : this.lane(r, dir);
       const q = this.at(p, s, off), d = Math.hypot(q.x - x, q.z - z);
-      if (d < near || d > far) continue;
+      if (d < near || d > far || (walks ? this.world.rise(q.x, q.z) !== RISE.walk : this.cars.some((o) => o !== m && o.on && Math.abs(o.y - q.y) < 4 && Math.hypot(o.x - q.x, o.z - q.z) < 2 + (KINDS[o.kind].long + KINDS[m.kind].long) / 2))) continue;
       Object.assign(m, { on: p, s, dir, off, x: q.x, y: q.y, z: q.z, yaw: yawTo(q.dx * dir, q.dz * dir), v: 0, want: walks ? 1.05 + Math.random() * 0.55 : 7 + r.rank * 1.6 + Math.random() * 2.5 });
       if (r.rank > 5 && !walks) m.want = 24;
+      // Some just stand there and look at the street.
+      if (walks) { m.pitch = 0; if (Math.random() < 0.1) { m.want = 0; m.pitch = -Math.sign(off) * dir * (1.2 + Math.random() * 0.6); m.walk = 0; } }
       return;
     }
+  }
+  /** Goes along with somebody, side by side, or stands and talks. */
+  private join(m: Mover, o: Mover) {
+    const r = o.on!.road, s = Math.sign(o.off) || 1, a = r.half + 0.4, b = r.half + r.walk - 0.4, way = s * o.off + 0.72 < b ? 1 : -1;
+    if (s * o.off + way * 0.72 < a) return false;
+    const talk = Math.random() < 0.3, off = o.off + s * way * 0.72, q = this.at(o.on!, o.s, off), side = s * way * o.dir * 1.45;
+    Object.assign(m, { on: o.on, s: o.s, dir: o.dir, off, x: q.x, y: q.y, z: q.z, yaw: o.yaw, v: o.v, want: o.want, aside: 0, pitch: 0, walk: o.walk });
+    if (talk || !o.want) { o.want = m.want = 0; o.walk = m.walk = 0; o.pitch = side; m.pitch = -side; }
+    return true;
   }
   private lane(r: Road, dir: number): number {
     const side = this.world.region.left ? -1 : 1;
@@ -84,18 +98,20 @@ export class Life {
     return dir * side * (r.half > 5.8 && Math.random() < 0.5 ? r.half * 0.72 : r.half > 5.8 || r.rank > 4 ? Math.min(r.half * 0.45, 2) : Math.min(r.half * 0.45, Math.max(0.95, r.half - 3.15)));
   }
   /** At the end of a street: go on along whichever street leads most nearly straight ahead. */
-  private onward(m: Mover): boolean {
+  private onward(m: Mover, walks = false): boolean {
     const p = m.on!, e = m.dir > 0 ? p.road.pts.length - 3 : 0, x = p.road.pts[e], z = p.road.pts[e + 2], here = this.at(p, m.dir > 0 ? p.len : 0, 0);
-    let best = 1.9, next: [Path, number] | null = null;
+    let best = walks ? 0.6 : 1.9, next: [Path, number] | null = null;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [q, end] of this.ends.get(this.cell(x + i * 6, z + j * 6)) ?? []) {
-      if (q === p || (q.road.oneway && end === 1)) continue;
+      if (q === p || (walks ? q.road.walk < 0.9 || q.road.bridge : q.road.oneway && end === 1)) continue;
       const o = end ? q.road.pts.length - 3 : 0;
       if (Math.hypot(q.road.pts[o] - x, q.road.pts[o + 2] - z) > 5) continue;
-      const a = this.at(q, end ? q.len : 0, 0), k = end ? -1 : 1, turn = Math.abs(turnTo(yawTo(here.dx * m.dir, here.dz * m.dir), yawTo(a.dx * k, a.dz * k))) + Math.random() * 0.7;
+      const a = this.at(q, end ? q.len : 0, 0), k = end ? -1 : 1, turn = Math.abs(turnTo(yawTo(here.dx * m.dir, here.dz * m.dir), yawTo(a.dx * k, a.dz * k))) + (walks ? 0 : Math.random() * 0.7);
       if (turn < best) { best = turn; next = [q, k]; }
     }
     if (!next) return false;
-    m.on = next[0]; m.dir = next[1]; m.s = m.dir > 0 ? 0 : m.on.len; m.off = this.lane(m.on.road, m.dir);
+    const r = next[0].road, same = next[1] === m.dir ? 1 : -1;
+    m.on = next[0]; m.dir = next[1]; m.s = m.dir > 0 ? 0 : m.on.len;
+    m.off = walks ? Math.sign(m.off) * same * (r.half + clamp(Math.abs(m.off) - p.road.half, 0.4, Math.max(0.4, r.walk - 0.3))) : this.lane(r, m.dir);
     return true;
   }
 
@@ -104,8 +120,8 @@ export class Life {
     let hit = 0;
     for (const c of this.cars) {
       const dx = p.x - c.x, dz = p.z - c.z;
-      if (!c.on || dx * dx + dz * dz > 12 || Math.abs(c.y - y) > 2) continue;
-      const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw), a = dx * fx + dz * fz, b = -dx * fz + dz * fx, A = 2.3 + r * 0.6 - Math.abs(a), B = 0.92 + r * 0.6 - Math.abs(b);
+      if (!c.on || dx * dx + dz * dz > 60 || Math.abs(c.y - y) > 2) continue;
+      const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw), a = dx * fx + dz * fz, b = -dx * fz + dz * fx, A = KINDS[c.kind].long / 2 + r * 0.6 - Math.abs(a), B = KINDS[c.kind].wide / 2 + r * 0.6 - Math.abs(b);
       if (A <= 0 || B <= 0) continue;
       if (B < A) { const k = b < 0 ? -B : B; p.x -= fz * k; p.z += fx * k; } else { const k = a < 0 ? -A : A; p.x += fx * k; p.z += fz * k; }
       hit = Math.max(hit, Math.min(A, B));
@@ -126,22 +142,29 @@ export class Life {
       this.close = this.paths.filter((p) => { const a = p.road.pts; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - me.x, a[i + 2] - me.z) < 260) return true; return false; });
       // A lone road through the desert is no place for a traffic jam.
       this.room = this.close.reduce((a, p) => a + (p.road.rank > 2 ? p.len / 38 : p.len / 110), 0);
+      this.walks = this.close.filter((p) => { const a = p.road.pts; if (p.road.walk < 0.9 || p.road.bridge) return false; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - me.x, a[i + 2] - me.z) < 130) return true; return false; });
+      this.crowd = this.walks.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.walk > 2.4 ? 5 : 9), 0);
     }
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
-    for (const s of [...this.shapes, ...this.fine]) s.n = 0;
+    this.fleet.clear();
     this.cars.forEach((c, i) => {
       if (!c.on || Math.hypot(c.x - me.x, c.z - me.z) > 250) { c.on = null; if (i < this.room && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, false); if (!c.on) return; }
       // Keep a gap to whatever is ahead: other cars, the rider, a red light.
       const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw);
       let free = 60;
       const ahead = (x: number, z: number, wide: number, long: number) => { const dx = x - c.x, dz = z - c.z, a = dx * fx + dz * fz, b = Math.abs(dx * fz - dz * fx); if (a > 0 && a < free + long && b < wide) free = Math.max(0, a - long); };
-      for (const o of this.cars) if (o !== c && o.on && Math.abs(o.y - c.y) < 3) ahead(o.x, o.z, 1.7, 5.6);
-      if (Math.abs(me.y - c.y) < 3) { const was = free; ahead(me.x, me.z, 1.5, 4.2); if (free < was && free < 3 && c.v > 2 && !this.honk) this.honk = 6; }
-      if ((this.tick + i) % 4 === 0) { c.pitch = 0; this.props.signalsNear(c.x, c.z, 34, (x, z, yaw) => { const dx = x - c.x, dz = z - c.z, a = dx * fx + dz * fz; if (Math.cos(yaw - c.yaw) < -0.8 && Math.abs(dx * fz - dz * fx) < 11 && a > 15 && a < 32 && !this.props.go(c.yaw)) c.pitch = Math.max(0.01, a - 18); }); }
+      for (const o of this.cars) if (o !== c && o.on && Math.abs(o.y - c.y) < 3) ahead(o.x, o.z, Math.cos(o.yaw - c.yaw) > 0.3 ? 0.2 + (KINDS[o.kind].wide + KINDS[c.kind].wide) / 2 : 1.7, 1 + (KINDS[o.kind].long + KINDS[c.kind].long) / 2);
+      if (Math.abs(me.y - c.y) < 3) { const was = free; ahead(me.x, me.z, 1.5, 1.9 + KINDS[c.kind].long / 2); if (free < was && free < 3 && c.v > 2 && !this.honk) this.honk = 6; }
+      if ((this.tick + i) % 4 === 0) { c.pitch = 0; const stop = 19.5 + KINDS[c.kind].long / 2; this.props.signalsNear(c.x, c.z, 46, (x, z, yaw) => { const dx = x - c.x, dz = z - c.z, a = dx * fx + dz * fz; if (Math.cos(yaw - c.yaw) < -0.8 && Math.abs(dx * fz - dz * fx) < 11 && a > stop - 4 && a < stop + 15 && !this.props.go(c.yaw)) c.pitch = Math.max(0.01, a - stop); }); }
       if (c.pitch) free = Math.min(free, c.pitch);
       const goal = Math.min(c.want, Math.max(0, free - 1) * 0.9);
+      const was = c.v;
       c.v += clamp(goal - c.v, -9 * dt, 2.4 * dt);
+      c.brake = clamp(c.brake + (was - c.v > 0.6 * dt || c.v < 0.15 ? 8 : -5) * dt, 0, 1); c.step = (c.step + c.v * dt) % 1e3;
+      // Two that block each other's way for good: one of them leaves while you look elsewhere.
+      c.aside = c.v < 0.2 && !c.pitch ? c.aside + dt : 0;
+      if (c.aside > 12 + (i % 7) && ((c.x - me.x) * Math.sin(me.yaw) - (c.z - me.z) * Math.cos(me.yaw) < -6 || Math.hypot(c.x - me.x, c.z - me.z) > 80)) { c.on = null; c.aside = 0; return; }
       c.s += c.v * dt * c.dir;
       if ((c.s > c.on.len || c.s < 0) && !this.onward(c)) { c.on = null; return; }
       const reach = 4 + c.v * 0.35, q = this.at(c.on, clamp(c.s + reach * c.dir, 0, c.on.len), c.off);
@@ -153,17 +176,34 @@ export class Life {
       c.x += Math.sin(c.yaw) * go; c.z -= Math.cos(c.yaw) * go;
       const y0 = this.world.floor(c.x, c.z, c.y + 0.6).y, y1 = this.world.floor(c.x + fx * 1.5, c.z + fz * 1.5, c.y + 0.9).y;
       c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
-      const k = shapeOf(this.world.region.cc, c.seed), m = Math.hypot(c.x - me.x, c.z - me.z) < 45 && !this.fine[k].full ? this.fine[k] : this.shapes[k];
       const rx = Math.cos(c.yaw) * 0.8, rz = Math.sin(c.yaw) * 0.8, l = this.world, lean = Math.abs(c.y - l.land(c.x, c.z)) < 0.5 ? Math.atan2(l.land(c.x + rx, c.z + rz) - l.land(c.x - rx, c.z - rz), 1.6) : 0;
-      m.tint(m.add(c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), 1, lean), paintOf(k, c.seed));
+      this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), lean, c.step, c.brake, this.world.region.left ? 1 : -1);
     });
-    for (const s of [...this.shapes, ...this.fine]) s.done();
+    this.fleet.done();
 
     for (const c of this.crowds) c.mesh.count = 0;
-    this.folk.forEach((f, i) => {
-      if (!f.on || Math.hypot(f.x - me.x, f.z - me.z) > 135) { f.on = null; if ((this.tick + i) % 7 === 0) this.spawn(f, me.x, me.z, this.tick < 200 ? 8 : 45, 125, true); }
+    this.feet.n = 0;
+    if (this.cast.length && this.walks.length) this.here++;
+    if (this.cast.length) this.folk.forEach((f, i) => {
+      // Whoever you have left behind turns up again farther ahead.
+      const bx = f.x - me.x, bz = f.z - me.z;
+      if (!f.on || Math.hypot(bx, bz) > (bx * Math.sin(me.yaw) - bz * Math.cos(me.yaw) < 0 ? 85 : 135)) {
+        f.on = null;
+        const o = this.folk[i - 1], least = this.here < 60 ? 6 : 62;
+        if (i < this.crowd && (this.tick + i) % 7 === 0 && !(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, me.x, me.z, least, 125, true);
+      }
       if (!f.on) return;
-      const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), near = away < 1.6 && Math.abs(me.v) < 1.5;
+      const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), near = (away < 1.6 && Math.abs(me.v) < 1.5) || f.brake > 0;
+      // At the kerb: cross if the pavement goes on over there and the light is green, or else turn back.
+      if ((this.tick + i) % 8 === 0) {
+        f.brake = 0;
+        const paved = (s: number) => { const a = this.at(f.on!, clamp(f.s + f.dir * s, 0, f.on!.len), f.off); return this.world.rise(a.x, a.z) === RISE.walk; };
+        if (f.want && paved(0) && !paved(0.9)) {
+          let over = false;
+          for (let s = 3; s < 24 && !over; s += 1.5) over = this.world.rise(f.x + Math.sin(f.yaw) * s, f.z - Math.cos(f.yaw) * s) === RISE.walk;
+          if (over) this.props.signalsNear(f.x, f.z, 24, () => { if (!this.props.go(f.yaw)) f.brake = 1; }); else if (f.s > 3 && f.s < f.on.len - 3) f.dir *= -1;
+        }
+      }
       // People see you coming and make room.
       if (away < 4.5 && Math.abs(me.v) > 1.5 && Math.abs(f.aside) < 0.05) {
         const a = Math.sin(me.yaw), b = -Math.cos(me.yaw), over = -px * b + pz * a;
@@ -171,23 +211,30 @@ export class Life {
       }
       const move = clamp(f.aside, -2.6 * dt, 2.6 * dt);
       f.aside -= move; f.off += move;
-      f.v = near ? 0 : f.want;
+      f.v += clamp((near ? 0 : f.want) - f.v, -4 * dt, 3 * dt); f.walk += clamp((near || !f.want ? 0 : 1) - f.walk, -3.5 * dt, 3 * dt);
       f.s += f.v * dt * f.dir;
-      if (f.s < 1 || f.s > f.on.len - 1) f.dir *= -1;
+      if ((f.dir < 0 ? f.s < 0.5 : f.s > f.on.len - 0.5) && !this.onward(f, true)) f.dir *= -1;
       const q = this.at(f.on, clamp(f.s, 0, f.on.len), f.off);
       f.x = q.x; f.z = q.z;
       if (away < 60 && this.world.push(f, 0.3)) f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt); // around trees, and out of the walls
       const y = this.world.land(q.x, q.z) + this.world.rise(q.x, q.z);
       f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 14);
-      f.yaw += turnTo(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir)) * Math.min(1, dt * 6);
-      const { mesh, looks } = this.crowds[(i % 2) + (away < 22 ? 0 : 2)], at = mesh.count++;
-      place(mesh.instanceMatrix.array as Float32Array, at, f.x, f.y, f.z, f.yaw, 0, 0.93 + f.seed * 0.12);
-      for (let k = 0; k < 4; k++) (looks[k].array as Float32Array).set(this.dress.subarray((i * 4 + k) * 3, (i * 4 + k + 1) * 3), at * 3);
-      looks[4].setXYZ(at, f.want * 4.3, f.seed * 40, near ? 0 : 1);
+      f.yaw += turnTo(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + f.pitch) * Math.min(1, dt * 6);
+      const who = i % this.cast.length, size = 0.94 + f.seed * 0.1;
+      const idle = (1 - f.walk) * Math.sin(this.tick * 0.011 + i * 2.4); // nobody stands quite still
+      f.step = (f.step + (f.v * dt) / (this.cast[who].stride * size)) % 1;
+      const { mesh, own } = this.crowds[who * 3 + (away < 13 ? 0 : away < 42 ? 1 : 2)], at = mesh.count++;
+      place(mesh.instanceMatrix.array as Float32Array, at, f.x, f.y, f.z, f.yaw + idle * 0.09, 0, size, idle * 0.012);
+      if (away < 45) this.feet.put(0.8, 0.8, 0.5, f.x, f.y, f.z, f.yaw);
+      own[0].setXYZW(at, f.step, f.walk, f.seed, 0);
+      for (const k of [0, 1]) (own[k + 1].array as Float32Array).set(this.dress.subarray(i * 8 + k * 4, i * 8 + k * 4 + 4), at * 4);
     });
-    for (const { mesh, looks } of this.crowds) { mesh.instanceMatrix.needsUpdate = true; mesh.visible = mesh.count > 0; for (const l of looks) l.needsUpdate = true; }
+    this.feet.done();
+    for (const { mesh, own } of this.crowds) { mesh.visible = mesh.count > 0; if (mesh.visible) { mesh.instanceMatrix.needsUpdate = true; for (const o of own) o.needsUpdate = true; } }
   }
-  close_() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }
+  close_() {
+    this.gone = true; this.fleet.close(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.group.removeFromParent();
+    // Shapes and materials stay: the next city has the same people.
+    for (const { mesh } of this.crowds) { mesh.geometry.dispose(); mesh.dispose(); }
+  }
 }
-/** Shaped once, then kept for every city. */
-const FIGURES: THREE.BufferGeometry[] = [];

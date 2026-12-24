@@ -7,7 +7,7 @@ import { HOUSE, Mask } from '../src/worker/geom';
 import { wings } from '../src/worker/roofs';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
-import { paintOf, SHAPES, shapeOf } from '../src/scene/cars';
+import { KINDS, kindOf, paintOf } from '../src/scene/cars';
 
 const shop = (x: number, z: number): Local => ({ name: `Shop ${x} ${z}`, x, z, kind: '', shop: true });
 const place = (name: string, kind: Local['kind'], x: number, z: number): Local => ({ name, x, z, kind, shop: false });
@@ -122,12 +122,15 @@ describe('sidewalks in the suburbs', () => {
 
 describe('cars', () => {
   it('are pickups in America and hardly ever in France', () => {
-    const share = (cc: string) => Array.from({ length: 1000 }, (_, i) => shapeOf(cc, i / 1000)).filter((k) => k === 3).length / 1000;
-    expect(share('us')).toBeCloseTo(0.16, 1);
+    const share = (cc: string) => Array.from({ length: 1000 }, (_, i) => kindOf(cc, i / 1000)).filter((k) => KINDS[k].body === 'pickup').length / 1000;
+    expect(share('us')).toBeCloseTo(0.17, 1);
     expect(share('fr')).toBeLessThan(0.02);
     expect(share('jp')).toBe(0);
   });
-  it('always have a shape and a colour', () => {
-    for (let i = 0; i <= 200; i++) { const s = i / 200, k = shapeOf('us', s); expect(SHAPES[k]).toBeDefined(); expect(paintOf(k, s)).toBeDefined(); }
+  it('always have a kind and a colour', () => {
+    for (let i = 0; i <= 200; i++) { const s = i / 200, k = kindOf('us', s); expect(KINDS[k]).toBeDefined(); expect(paintOf(k, s)).toBeDefined(); }
+  });
+  it('are no buses or fire engines where they are parked', () => {
+    for (const cc of ['us', 'jp', 'fr']) for (let i = 0; i <= 200; i++) expect(['bus', 'fire', 'ambulance', 'truck']).not.toContain(KINDS[kindOf(cc, i / 200, true)].body);
   });
 });

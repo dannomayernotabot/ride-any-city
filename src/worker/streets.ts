@@ -111,6 +111,33 @@ export function findCrossings(lines: Line[]) {
   for (const l of lines) l.cross.sort((a, b) => a.s - b.s);
 }
 
+/** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
+export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number) => boolean;
+export function roadways(lines: Line[]): Taken {
+  const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
+  lines.forEach((l, n) => {
+    if (l.rank < 1 || l.rank === RAIL) return;
+    for (let s = 0; s <= l.len; s += 1.5) {
+      const q = spot(l, s), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
+      if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
+    }
+  });
+  return (l, s, off, pad = 0, least = 1) => {
+    const q = spot(l, s, off), m = spot(l, s), u = Math.floor(q.x / C), v = Math.floor(q.z / C);
+    for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
+      const c = cells.get(key(i, j));
+      if (c) for (let k = 0; k < c.length; k += 5) {
+        const o = lines[c[k + 4]], [x, z, dx, dz] = [c[k], c[k + 1], c[k + 2], c[k + 3]];
+        if (o === l || o.rank < least || Math.abs((q.x - x) * dx + (q.z - z) * dz) > 0.8 || Math.abs((q.x - x) * dz - (q.z - z) * dx) > o.half + pad) continue;
+        // The same street going on under another number is no other street.
+        if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((x - m.x) * m.dz - (z - m.z) * m.dx) < 0.8) continue;
+        return true;
+      }
+    }
+    return false;
+  };
+}
+
 type Put = (poly: number[], rgb: number, kind: number, f: Spot) => void;
 
 /** Calls put for each straight bit of the strip between s0 and s1, off metres to the right, w wide. */
@@ -151,7 +178,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
   const walk = into(s.walk, 0.03), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015);
   let nth = 0;
-  const plan = near ? planStreets(lines) : null;
+  const plan = near ? planStreets(lines) : null, taken = near ? roadways(lines) : null;
   if (plan) {
     layPavements(plan, g, s.walk, s.curb, PAVE, KERB);
     for (const p of plan.roads.list) g.drape(s.road, p.poly, p.dirt ? 0x8f7b5e : TAR, p.dirt ? DIRT : ASPHALT, RISE.road + p.own, p.f);
@@ -168,12 +195,12 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (!near && l.rank < 3) continue;
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, road, l.dirt ? 0x8f7b5e : l.rank === 1 ? 0x626265 : TAR, l.dirt ? DIRT : ASPHALT);
-    if (near && l.rank > 1) paint(l, mark, region);
+    if (taken && l.rank > 1) paint(l, mark, region, taken);
   }
   return (x, z) => !!plan && plan.roads.holds(x, z);
 }
 
-function paint(l: Line, put: Put, region: Region) {
+function paint(l: Line, put: Put, region: Region, taken: Taken) {
   // Where the paint stops: at every crossing, and before the zebra if there is one.
   const stops: [number, number][] = [[-1, 0]];
   l.cross.forEach((c, i) => {
@@ -182,7 +209,7 @@ function paint(l: Line, put: Put, region: Region) {
     for (const side of [-1, 1]) {
       const from = c.s + side * r, to = from + side * 4.6, next = l.cross[i + side];
       const room = side < 0 ? from - (next ? next.s + next.half : 0) : (next ? next.s - next.half : l.len) - from;
-      if (!major || room < 13) continue;
+      if (!major || room < 13 || [-0.7, 0, 0.7].some((k) => taken(l, from + side * 2.3, k * l.half, 0, 2))) continue;
       zebra(l, Math.min(from + side * 0.9, from + side * 3.7), put);
       const enters = side < 0 || !l.oneway;
       if (enters && l.half > 2.6) {
@@ -199,19 +226,24 @@ function paint(l: Line, put: Put, region: Region) {
   const lanes = Math.max(1, Math.round((l.half * 2) / 3.4));
   let end = 0;
   for (const [a, b] of stops) {
-    if (a - end > 3) lane(l, end + 0.3, a - 0.3, lanes, put, region);
+    if (a - end > 3) lane(l, end + 0.3, a - 0.3, lanes, put, region, taken);
     end = Math.max(end, b);
   }
 }
-function lane(l: Line, a: number, b: number, lanes: number, put: Put, region: Region) {
-  const dashes = (off: number, w: number) => { for (let s = a + 1; s + 3 < b; s += 9) strip(l, s, s + 3, off, w, put, WHITE, PAINT); };
-  if (l.rank === 7) for (const e of [-1, 1]) strip(l, a, b, e * (l.half - 0.5), 0.15, put, e < 0 && l.oneway && region.yellow ? YELLOW : WHITE, PAINT);
+function lane(l: Line, a: number, b: number, lanes: number, put: Put, region: Region, taken: Taken) {
+  // Only the stretches that no other street covers.
+  const line = (off: number, w: number, rgb: number) => {
+    let from = a;
+    for (let s = a; s < b + 2; s += 2) { const e = Math.min(s + 2, b); if (s >= b || taken(l, (s + e) / 2, off, 0, 2)) { if (s > from) strip(l, from, Math.min(s, b), off, w, put, rgb, PAINT); from = e; } }
+  };
+  const dashes = (off: number, w: number) => { for (let s = a + 1; s + 3 < b; s += 9) if (!taken(l, s + 1.5, off, 0, 2)) strip(l, s, s + 3, off, w, put, WHITE, PAINT); };
+  if (l.rank === 7) for (const e of [-1, 1]) line(e * (l.half - 0.5), 0.15, e < 0 && l.oneway && region.yellow ? YELLOW : WHITE);
   if (l.oneway) {
     if (l.rank > 2) for (let i = 1; i < lanes; i++) dashes(-l.half + (l.half * 2 * i) / lanes, 0.12);
     return;
   }
   if (l.rank < 3) return;
-  if (region.yellow) for (const e of [-0.13, 0.13]) strip(l, a, b, e, 0.11, put, YELLOW, PAINT);
+  if (region.yellow) for (const e of [-0.13, 0.13]) line(e, 0.11, YELLOW);
   else dashes(0, 0.13);
   if (l.half > 6) for (const e of [-0.5, 0.5]) dashes(e * l.half, 0.12);
 }
@@ -252,6 +284,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
+  const held = roadways(lines);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
   const drive = region.left ? -1 : 1;
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
@@ -259,7 +292,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     if (l.walk < 1.6) return;
     for (let s = 4 + r(20 + side, 1) * 4; s < l.len - 4; s += 5.2) {
       const p = r(22 + side, s), at = (off: number) => spot(l, s, side * off), q = at(l.half + 0.62);
-      if (near(l, s, 5.5) || !inside(q) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
+      if (near(l, s, 5.5) || !inside(q) || [-1, 0, 1].some((e) => held(l, s + e, side * (l.half + 0.75), 0.5)) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
       const reach = l.half + l.walk + 2, w = at(reach), town = (mask.at(w.x, w.z) & BLOCK) !== 0, k = town ? 1 : 0.22, street = yawOf(q.dz * side, -q.dx * side);
       const add = (t: { id: number; r: number; h: number }, o: Spot, turn: number, long = 0) => {
         put(out.things, o, turn, t.id, r(24 + side, s));
@@ -285,7 +318,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       for (let s = 8; s < l.len - 6; s += 6.3) {
         if (r(3 + side, s) > 0.6 || near(l, s, 9)) continue;
         const q = spot(l, s, side * (l.half - 1.05));
-        if (!inside(q)) continue;
+        if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
         const pitch = Math.atan2(g.height(q.x + q.dx * ahead * 1.4, q.z + q.dz * ahead * 1.4) - g.height(q.x - q.dx * ahead * 1.4, q.z - q.dz * ahead * 1.4), 2.8);
         put(out.cars, q, yaw + (r(5, s) - 0.5) * 0.05, pitch, r(6, s), Math.atan2(g.height(q.x - q.dz * ahead * 0.8, q.z + q.dx * ahead * 0.8) - g.height(q.x + q.dz * ahead * 0.8, q.z - q.dx * ahead * 0.8), 1.6));
@@ -296,7 +329,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       const taken: number[] = [];
       if (l.walk > 1.5) for (let s = 5 + r(7, side) * 6; s < l.len - 3; s += 8.5 + r(8 + side, s) * 4) {
         const q = spot(l, s, side * (l.half + 0.95)), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
-        if ((photo ? crown < 0.35 : r(10 + side, s) > (l.rank === 2 ? 0.86 : 0.74) * (1 - region.dry * 0.5) * region.trees) || near(l, s, 6)) continue;
+        if ((photo ? crown < 0.35 : r(10 + side, s) > (l.rank === 2 ? 0.86 : 0.74) * (1 - region.dry * 0.5) * region.trees) || near(l, s, 6) || held(l, s, side * (l.half + 0.95), 0.6)) continue;
         const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
         if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
         put(out.trees, q, size, r(13, s) < region.palm ? 2 : 0, r(14, s) * 6.28);
@@ -311,7 +344,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       }
       for (let s = 12 + (side > 0 ? 17 : 0); s < l.len; s += 34) {
         const q = spot(l, s, side * (l.half + 0.45));
-        if (near(l, s, 2) || !inside(q)) continue;
+        if (near(l, s, 2) || !inside(q) || held(l, s, side * (l.half + 0.45), 0.3)) continue;
         put(out.lamps, q, yawOf(q.dz * side, -q.dx * side));
         post(q, 0.17, 9);
         taken.push(s);
@@ -324,7 +357,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const s = c.s + dir * (c.half + 1.6);
         if (s < 0 || s > l.len) continue;
         const q = spot(l, s, dir * (l.half + 0.7));
-        if (inside(q)) { put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), l.half); post(q, 0.13, 9); }
+        if (inside(q) && !held(l, s, dir * (l.half + 0.7), 0.2)) { put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), l.half); post(q, 0.13, 9); }
       }
       if (n > c.other) continue;
       const a = spot(l, c.s), t = o.cross.find((k) => k.other === n), b = spot(o, t ? t.s : 0);

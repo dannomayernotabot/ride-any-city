@@ -8,7 +8,7 @@ import { inRing, polygons } from '../src/worker/rings';
 import { cut, Ground, gridHeight, HOUSE, Mask, ROAD, Surf, WOOD } from '../src/worker/geom';
 import { despike } from '../src/worker/horizon';
 import { decodePng } from '../src/worker/png';
-import { findCrossings, lineOf, plant } from '../src/worker/streets';
+import { findCrossings, lineOf, plant, roadways } from '../src/worker/streets';
 import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, hangs, lengths, touching, type Way } from '../src/worker/ways';
 
 const way = (p: number[], more: Partial<Way> = {}): Way => ({ p, rank: 3, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false, ...more });
@@ -161,6 +161,23 @@ describe('streets', () => {
     const a = lineOf(way([0, 0, 50, 0]), 1), b = lineOf(way([50, 0, 100, 12]), 1);
     findCrossings([a, b]);
     expect(a.cross).toHaveLength(0);
+  });
+  it('knows when the edge of one street lies in the roadway of another', () => {
+    // Two carriageways side by side, 9 m from middle to middle, each 8 m wide.
+    const a = lineOf(way([0, 50, 100, 50]), 1), b = lineOf(way([0, 59, 100, 59]), 1), taken = roadways([a, b]);
+    const south = taken(a, 50, 6) ? 6 : -6;
+    expect(taken(a, 50, south)).toBe(true);
+    expect(taken(a, 50, -south)).toBe(false);
+    expect(taken(a, 50, 0)).toBe(false);
+  });
+  it('takes a street that goes on under another number for the same street', () => {
+    const a = lineOf(way([0, 50, 50, 50]), 1), b = lineOf(way([50, 50, 100, 50]), 1), taken = roadways([a, b]);
+    for (const s of [40, 49, 50]) expect(taken(a, s, 0)).toBe(false);
+  });
+  it('counts driveways only when asked to', () => {
+    const a = lineOf(way([0, 50, 100, 50]), 1), b = lineOf(way([50, 50, 50, 100], { rank: 1, half: 2 }), 1), taken = roadways([a, b]);
+    expect(taken(a, 50, 5) || taken(a, 50, -5)).toBe(true);
+    expect(taken(a, 50, 5, 0, 2) || taken(a, 50, -5, 0, 2)).toBe(false);
   });
 });
 

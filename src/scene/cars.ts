@@ -1,146 +1,133 @@
 import * as THREE from 'three';
-import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Many, Under } from './many';
+import { patch } from './materials';
+import { once, type Piece, sheet, small, unpack } from './pack';
 
-/** What a point of a car belongs to; the shader in materials.ts treats each kind of part in its own way. */
-const RUBBER = 0, PAINT = 1, CHROME = 3, CABIN = 4;
+// The vehicles are models by Open Robotics, rounded off and prepared by tools/cars.mjs. The paint, the glass and the lights are ours.
 
-/** All lengths in metres, all places along the car from 0 at the front to 1 at the back. */
-export interface Shape {
-  long: number; wide: number; /** Heights of the bonnet at its front and back, of the window line, the roof and the tail. */ nose: number; cowl: number; belt: number; roof: number; tail: number;
-  /** Where the windscreen starts and ends, and where the rear window starts and ends. */ w0: number; w1: number; r0: number; r1: number;
-  /** The posts between the side windows, and where the last of these windows ends. */ posts: number[]; last: number;
-  wheel: number; axles: [number, number]; /** How much narrower the roof is than the doors. */ lean: number;
-  /** Height of the grille, and how far the tail lamps reach up and down the sides. */ grille: number; lamps: number; /** Dark plastic along the bottom. */ sill: number; bed?: boolean;
-}
-export const SHAPES: Shape[] = [
-  // A saloon, a tall family car, a small hatchback, a pickup and a van.
-  { long: 4.84, wide: 1.85, nose: 0.76, cowl: 0.98, belt: 1.0, roof: 1.455, tail: 1.06, w0: 0.255, w1: 0.425, r0: 0.665, r1: 0.875, posts: [0.475, 0.665], last: 0.785, wheel: 0.342, axles: [0.19, 0.785], lean: 0.2, grille: 0.2, lamps: 0, sill: 0.25 },
-  { long: 4.62, wide: 1.89, nose: 0.92, cowl: 1.1, belt: 1.13, roof: 1.7, tail: 1.14, w0: 0.235, w1: 0.385, r0: 0.875, r1: 0.965, posts: [0.47, 0.69], last: 0.885, wheel: 0.372, axles: [0.19, 0.795], lean: 0.17, grille: 0.27, lamps: 0.1, sill: 0.36 },
-  { long: 4.22, wide: 1.79, nose: 0.78, cowl: 1.0, belt: 1.03, roof: 1.48, tail: 1.06, w0: 0.235, w1: 0.405, r0: 0.845, r1: 0.965, posts: [0.49, 0.72], last: 0.86, wheel: 0.325, axles: [0.195, 0.815], lean: 0.18, grille: 0.13, lamps: 0.05, sill: 0.26 },
-  { long: 5.6, wide: 1.98, nose: 1.13, cowl: 1.25, belt: 1.27, roof: 1.9, tail: 1.3, w0: 0.265, w1: 0.365, r0: 0.625, r1: 0.655, posts: [0.44, 0.55], last: 0.622, wheel: 0.41, axles: [0.175, 0.79], lean: 0.15, grille: 0.36, lamps: 0.22, sill: 0.36, bed: true },
-  { long: 5.35, wide: 2.0, nose: 1.02, cowl: 1.24, belt: 1.28, roof: 2.32, tail: 1.28, w0: 0.115, w1: 0.265, r0: 0.982, r1: 0.996, posts: [], last: 0.355, wheel: 0.36, axles: [0.17, 0.79], lean: 0.1, grille: 0.24, lamps: 0.3, sill: 0.34 },
+const FILES = import.meta.glob<string>('../assets/cars/*.{bin,webp}', { eager: true, query: '?url', import: 'default' });
+interface Shape { pos: Piece; nor: Piece; uv: Piece; part: Piece; hub: Piece; index: Piece; tris: number }
+interface Sheet { id: string; long: number; wide: number; high: number; cabin: [y0: number, y1: number, z0: number, z1: number, x: number]; lods: [Shape, Shape] }
+
+/** What drives around. size: across, and along with up; the same body makes a small car and a tall one. */
+export const KINDS: { body: string; size: [number, number]; long: number; wide: number }[] = [
+  { body: 'saloon', size: [0.97, 1], long: 4.6, wide: 1.85 },
+  { body: 'hatchback', size: [0.99, 1.13], long: 4.55, wide: 1.85 },
+  { body: 'hatchback', size: [0.92, 1], long: 4.05, wide: 1.75 },
+  { body: 'pickup', size: [0.95, 1], long: 5.75, wide: 2.05 },
+  { body: 'offroad', size: [0.92, 0.97], long: 4.75, wide: 2.05 },
+  { body: 'truck', size: [0.94, 1], long: 6.3, wide: 2.3 },
+  { body: 'bus', size: [1, 0.97], long: 11.8, wide: 2.6 },
+  { body: 'ambulance', size: [0.92, 0.97], long: 6.8, wide: 2.3 },
+  { body: 'fire', size: [0.9, 0.95], long: 9.9, wide: 2.5 },
 ];
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-type P = [number, number, number];
 
-/** The line through some points, with its corners rounded off. */
-function bent(q: [number, number][], soft: number) {
-  const on = (x: number) => { let i = 1; while (i < q.length - 1 && q[i][0] < x) i++; const [a, b] = [q[i - 1], q[i]]; return mix(a[1], b[1], Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0] || 1)))); };
-  return (x: number) => {
-    for (let i = 1; i < q.length - 1; i++) {
-      const r = Math.min(soft, (q[i][0] - q[i - 1][0]) * 0.48, (q[i + 1][0] - q[i][0]) * 0.48), d = x - q[i][0];
-      if (Math.abs(d) < r) { const t = (d + r) / (2 * r), a = on(q[i][0] - r), b = on(q[i][0] + r); return (1 - t) ** 2 * a + 2 * t * (1 - t) * q[i][1] + t * t * b; }
-    }
-    return on(x);
-  };
+const PAINT = /* glsl */ `
+bool hits_(vec3 o, vec3 d, vec3 r) { vec3 a = (-r - o) / d, b = (r - o) / d, lo = min(a, b), hi = max(a, b); return max(max(lo.x, lo.y), lo.z) < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.; }
+bool ball_(vec3 o, vec3 d, vec3 r) { vec3 p = o / r, q = d / r; float b = dot(p, q); return b < 0. && b * b > dot(q, q) * (dot(p, p) - 1.); }
+/** What you see through a window: seats, someone at the wheel of a car that drives, and daylight in the windows on the other side. o: a point on the glass, d: which way you look. */
+vec3 cabin_(vec3 o, vec3 d) {
+  vec3 hi = vec3(uCabX, uCab.y, uCab.w), lo = vec3(-uCabX, uCab.x - .55, uCab.z), out_ = (mix(lo, hi, step(0., d)) - o) / d; float t = min(min(out_.x, out_.y), out_.z); vec3 e = o + d * t, c = vec3(.012, .012, .013);
+  if (t < out_.y && e.y > uCab.x + .04) c = mix(uLow, uTop, clamp(d.y * 2. + .2, 0., 1.)) * .2;
+  float deep = uCab.w - uCab.z;
+  for (int i = 0; i < 4; i++) {
+    vec2 at = vec2(i < 2 ? -.5 : .5, i == 0 || i == 2 ? .5 : .84); vec3 m = vec3(at.x * uCabX, uCab.x - .06, uCab.z + min(at.y * deep, at.y * 2.7));
+    if (hits_(o - m, d, vec3(.23, .27, .07)) || hits_(o - m - vec3(0., .33, .02), d, vec3(.12, .065, .045))) c = vec3(.026, .025, .025) * (1.2 - .5 * float(i & 1));
+    if (abs(vGo.z) > .5 && i == (vGo.z < 0. ? 0 : 2)) { if (ball_(o - m - vec3(0., .36, -.16), d, vec3(.095, .13, .11))) c = vec3(.085, .058, .045) * (1. - .85 * uNight); else if (ball_(o - m - vec3(0., .02, -.14), d, vec3(.24, .24, .13))) c = vec3(.03, .038, .05) * (1. - .8 * uNight); }
+  }
+  return c;
+}`;
+
+/** Varnish over any colour, glass that you can look through, lamps, and wheels that turn. */
+function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.MeshStandardMaterial {
+  const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
+  const own = { uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 } };
+  return patch(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 }), 'car', [
+    'attribute float part; attribute vec2 hub; attribute vec3 go; varying float vPart; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
+    vPart = part; vAt = position; vPic = uv; vGo = go;
+    if (part > 1.5 && part < 3.5) { float a = -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c); }
+    vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz;`,
+  ], [`varying float vPart; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
+    float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
+    if (part < 1.5) {
+      lack = smoothstep(.53, .72, t.a); pane = part > .5 ? 1. : 1. - smoothstep(.12, .4, t.a);
+      c = mix(c, c * vColor.rgb * 1.04, lack); sRough = mix(.42, .19, lack); sMetal = .3 * lack;
+      c = mix(c, vec3(.018), uTrim * (1. - lack) * smoothstep(uCab.x - .09, uCab.x - .05, vAt.y));
+      // Dust from the road, low down.
+      float mud = smoothstep(.5, .16, vAt.y) * (.35 + .65 * vnoise(vAt.zy * 7. + vAt.x)) * (1. - pane); c = mix(c, vec3(.13, .12, .105), mud * .32); sRough += mud * .35; float shine = 1. - mud * .7;
+      float most = max(c.r, max(c.g, c.b)), end = uHalf - abs(vAt.z);
+      if (lack < .3 && pane < .3 && end < 1.1) {
+        float red = smoothstep(.22, .4, t.r) * smoothstep(2.2, 3.4, t.r / (max(t.g, t.b) + .02)), white = smoothstep(.35, .6, min(t.r, min(t.g, t.b)));
+        if (vAt.z > 0.) sGlow += c * red * (.12 + uNight * 1.6 + vGo.y * 3.2); else if (vAt.y > .42 && vAt.y < 1.25 && abs(vAt.x) > uCabX * .45) sGlow += vec3(1., .94, .82) * white * uNight * 4.5;
+        shine = max(shine, .8 * max(red, white)); sRough = mix(sRough, .14, max(red, white));
+      }
+      if (pane > .01) c = mix(c, away < 26. ? mix(cabin_(vAt, normalize(vRay)) * vec3(.62, .68, .66), vec3(.016, .018, .02), smoothstep(18., 26., away)) : vec3(.016, .018, .02), pane);
+      sRough = mix(sRough, .05, pane); sMetal *= 1. - pane; lack = max(lack, .25) * shine * (1. - pane);
+    } else if (part < 2.5) { c = vec3(.017) * (.8 + .4 * vnoise(vec2(atan(vAt.y, vAt.z) * 9., vAt.x * 60.))); sRough = .88; }
+    else if (part < 3.5) { sRough = .32; sMetal = .75; c = c * 1.15; }
+    else { // a number plate, too far away to be read
+      vec2 q = vPic; float edge = step(.03, q.x) * step(q.x, .97) * step(.09, q.y) * step(q.y, .91), i = floor(q.x * 8.6 - .3), sign_ = step(0., i) * step(i, 7.) * step(.5, abs(i - 3.)); vec2 g = vec2(fract(q.x * 8.6 - .3), (q.y - .24) / .5);
+      float ink = step(.14, g.x) * step(g.x, .8) * step(0., g.y) * step(g.y, 1.) * step(.42, h21(floor(vec2(g.x * 3., g.y * 5.)) + i * 7. + floor(vColor.rg * 90.))) * sign_; c = mix(vec3(.05), mix(vec3(.66, .67, .66), vec3(.05, .07, .16), ink), edge); sRough = .45; }
+    diffuseColor.rgb = c;`,
+  // Varnish and glass mirror the street, more so at a low angle.
+  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = mirrored(rw, 3.); float to = 1. - max(dot(vw, normal), 0.);
+    sGlow += mix(mi, vec3(grey(mi)), .3 * pane) * mix(lack * mix(.07, .8, pow(to, 4.)), mix(.06, .8, pow(to, 4.)), pane); }`], undefined, own);
 }
 
-/** A car that points to -z. The fine one stands up to being looked at from the saddle, the other is for the far end of the street. */
-export function fineCar(kind: number, coarse = false): THREE.BufferGeometry {
-  const S = SHAPES[kind], L = S.long, W = S.wide / 2, z = (t: number) => (t - 0.5) * L;
-  const parts: THREE.BufferGeometry[] = [];
-  /** cab: where on the cabin each point lies, see cabin below. */
-  const add = (g: THREE.BufferGeometry, part: number, colour: number, crease = 0.6, cab?: number[]) => {
-    if (cab) g.setAttribute('cab', new THREE.Float32BufferAttribute(cab, 2));
-    let o = g.index ? g.toNonIndexed() : g;
-    o.deleteAttribute('uv');
-    if (crease) { o.deleteAttribute('normal'); o = toCreasedNormals(o, crease); }
-    const n = o.attributes.position.count, c = new THREE.Color(colour), col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.toArray(col, i * 3);
-    o.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.setAttribute('part', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
-    if (!cab) o.setAttribute('cab', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-    parts.push(o);
-  };
-  /** A skin over a grid of points. */
-  const sheet = (rows: P[][], flip = false, marks?: number[][][]): [THREE.BufferGeometry, number[] | undefined] => {
-    const pos: number[] = [], cab: number[] = [];
-    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) {
-      const at = flip ? [[i, j], [i, j + 1], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i + 1, j]] : [[i, j], [i + 1, j + 1], [i, j + 1], [i, j], [i + 1, j], [i + 1, j + 1]];
-      for (const [a, b] of at) { pos.push(...rows[a][b]); if (marks) cab.push(...marks[a][b]); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    return [g, marks ? cab : undefined];
-  };
+interface Car { shapes: [THREE.BufferGeometry, THREE.BufferGeometry]; look: THREE.Material }
+/** Fetched once, then kept for every city. */
+export const cars = once(async (): Promise<Car[]> => {
+  const { head, view } = await unpack<{ cars: Sheet[] }>(FILES['../assets/cars/cars.bin']), half = small();
+  const sheets = new Map(await Promise.all(head.cars.map(async (p) => [p.id, { p, pic: await sheet(FILES[`../assets/cars/${p.id}.webp`], half ? [640, 512] : undefined) }] as const)));
+  return KINDS.map(({ body, size: [across, along] }) => {
+    const { p, pic } = sheets.get(body)!;
+    const shapes = p.lods.map((l) => {
+      const g = new THREE.BufferGeometry(), n = Float32Array.from(view(Int8Array, l.nor), (v, i) => v / (i % 3 ? along : across));
+      g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(view(Int16Array, l.pos), (v, i) => (v / 4000) * (i % 3 ? along : across)), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.normalizeNormals();
+      g.setAttribute('uv', new THREE.BufferAttribute(view(Uint16Array, l.uv), 2, true));
+      g.setAttribute('part', new THREE.BufferAttribute(Float32Array.from(view(Uint8Array, l.part)), 1));
+      g.setAttribute('hub', new THREE.BufferAttribute(Float32Array.from(view(Int16Array, l.hub), (v) => (v / 4000) * along), 2));
+      return g.setIndex(new THREE.BufferAttribute(view(Uint16Array, l.index), 1));
+    }) as Car['shapes'];
+    return { shapes, look: paint(p, [across, along], pic) };
+  });
+});
 
-  // The body below the windows: cross sections from the front bumper to the back one.
-  const deckAt = (t: number) => (t < S.w0 ? mix(S.nose, S.cowl, ease(-0.03, S.w0 * 1.1, t) ** 0.75) : t < S.r1 ? mix(S.cowl, S.belt, ease(S.w0, S.w0 + 0.2, t)) : mix(S.belt, S.tail, ease(S.r1 - 0.02, S.r1 + 0.05, t)));
-  const corner = kind === 3 || kind === 4 ? 0.26 : 0.4, round = (t: number) => { const e = Math.min(t, 1 - t) * L; return e < corner ? Math.sqrt(Math.max(0, 1 - (1 - e / corner) ** 2.5)) : 1; }; // seen from above the corners are round
-  const body: P[][] = [], N = coarse ? 20 : 64;
-  const side: [number, number][] = coarse ? [[0.93, 0], [0.97, 0.25], [1, 0.72], [0.93, 0.93], [0.6, 1], [0, 1.01]]
-    : [[0.88, 0], [0.955, 0.035], [0.975, 0.16], [0.966, 0.38], [0.974, 0.58], [0.996, 0.7], [1, 0.755], [0.99, 0.82], [0.968, 0.885], [0.925, 0.945], [0.86, 0.977], [0.72, 0.994], [0.4, 1.008], [0, 1.013]];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, s = mix(t, 0.5 - 0.5 * Math.cos(Math.PI * t), 0.6), e = 1 - round(s), top = deckAt(s) - e * (s < 0.5 ? 0.1 : 0.07), w = W * mix(0.8, 1, 1 - e), low = 0.2 + (S.sill - 0.25) * 0.4 + e * 0.12, h = top - low, row: P[] = [];
-    // The wings stand out a little over the wheels.
-    const flare = (b: number) => { let f = 0; for (const a of S.axles) f = Math.max(f, Math.exp(-((((s - a) * L) / 0.42) ** 2))); return f * 0.024 * ease(0, 0.15, b) * (1 - ease(0.62, 0.85, b)); };
-    for (const [a, b] of side) row.push([-w * a - flare(b), low + h * b, z(s)]);
-    for (const [a, b] of side.slice(0, -1).reverse()) row.push([w * a + flare(b), low + h * b, z(s)]);
-    body.push(row);
+/** Many vehicles at once. Those close by are drawn with rounder bodies. */
+export class Fleet {
+  private far: Many[] = []; private near: Many[] = []; private under: Under[] = []; private gone = false;
+  constructor(group: THREE.Group, most: number, close: number, ready?: () => void) {
+    cars().then((all) => {
+      if (this.gone) return;
+      for (const c of all) { this.near.push(new Many(c.shapes[0].clone(), c.look, close, true, true, 'go')); this.far.push(new Many(c.shapes[1].clone(), c.look, most, true, true, 'go')); }
+      this.under.push(new Under(Math.min(most, 120)));
+      for (const m of [...this.near, ...this.far, ...this.under]) { m.done(); group.add(m.mesh); }
+      ready?.();
+    }, (e) => console.warn('No cars today.', e));
   }
-  add(sheet(body)[0], PAINT, 0xffffff, 0.75);
-  for (const e of [0, N]) { const r = body[e], m: P[] = r.map(([x]) => [x, r[0][1], r[0][2]]); add(sheet([r, m], e === 0)[0], PAINT, 0xffffff, 0.3); }
-  add(new THREE.BoxGeometry(W * 2 - 0.42, 0.5, L * 0.9).translate(0, 0.46, 0), RUBBER, 0x08090a, 0); // dark inside the wheel arches
-
-  // The cabin: one smooth shell over the doors. The shader cuts the windows into it. It needs to know how far up and over a point is
-  // (0 at the doors, 1 in the middle of the roof) and how far along the car.
-  const top = bent([[S.w0, S.cowl - 0.02], [S.w1, S.roof - 0.045], [mix(S.w1, S.r0, 0.4), S.roof], [S.r0, S.roof - (kind === 0 ? 0.07 : 0.05)], [S.r1, deckAt(S.r1) - 0.02]], 0.055);
-  const M = coarse ? 5 : 14, cuts: number[] = [], shell: P[][] = [], marks: number[][][] = [];
-  for (const [a, b, n] of [[S.w0, S.w1, coarse ? 3 : 12], [S.w1, S.r0, coarse ? 3 : 12], [S.r0, S.r1, coarse ? 3 : 12]]) for (let i = 0; i < n; i++) cuts.push(mix(a, b, i / n));
-  cuts.push(S.r1);
-  const e = kind === 4 ? 0.3 : 0.4, wide = W * 0.935;
-  const point = (t: number, v: number): P => {
-    const a = (v * Math.PI) / 2, px = Math.cos(a) ** e, py = Math.sin(a) ** e, foot = deckAt(t) - 0.03, x = wide * px * (1 - S.lean * py);
-    const bow = (1 - (x / wide) ** 2) * (0.12 * (1 - ease(S.w0, S.w1 + 0.08, t)) - (kind === 4 ? 0.02 : 0.07) * ease(S.r0 - 0.05, S.r1, t));
-    return [x, foot + Math.max(0, top(t) - foot) * py, z(t) - bow];
-  };
-  for (const t of cuts) {
-    const row: P[] = [], mark: number[][] = [];
-    for (let j = 0; j <= M * 2; j++) { const v = 1 - Math.abs(j / M - 1), [x, y, zz] = point(t, v); row.push([j < M ? -x : x, y, zz]); mark.push([v, t]); }
-    shell.push(row); marks.push(mark);
+  clear() { for (const l of [this.near, this.far, this.under]) for (const m of l) m.n = 0; }
+  /** away: how far it is from the rider. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. */
+  add(kind: number, away: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, lean: number, rolled = 0, brake = 0, driver = 0) {
+    const m = away < 38 && this.near.length && !this.near[kind].full ? this.near[kind] : this.far[kind];
+    if (!m || m.full) return;
+    const i = m.add(x, y, z, yaw, pitch, 1, lean);
+    if (away < 90) this.under[0].put(KINDS[kind].wide * 1.3, KINDS[kind].long * 1.1, 0.72, x, y, z, yaw, pitch, lean);
+    m.tint(i, colour); m.own!.setXYZ(i, rolled, brake, driver);
   }
-  const [skin, cab] = sheet(shell, false, marks);
-  add(skin, CABIN, 0xffffff, 0.8, cab);
-  if (S.bed) { const a = S.r1 + 0.012, b = 0.975, y = S.tail + 0.02; add(new THREE.BoxGeometry(W * 1.62, 0.03, (b - a) * L).translate(0, y, z((a + b) / 2)), RUBBER, 0x121314, 0); }
-
-  // Mirrors, handles, plates and wipers.
-  const R = S.wheel;
-  if (!coarse) {
-    const blob = (x: number, y: number, zz: number, a: number, b: number, c: number, part: number, colour: number) => add(new THREE.SphereGeometry(1, 14, 10).scale(a, b, c).translate(x, y, zz), part, colour, 0), high = kind > 2 ? 1.5 : 1;
-    for (const s of [-1, 1]) {
-      const my = S.belt + 0.075 * high, mz = z(S.w0 + 0.075), mx = W + 0.075;
-      blob(s * mx, my, mz, 0.1, 0.068 * high, 0.06, PAINT, 0xffffff); blob(s * mx, my, mz + 0.034, 0.086, 0.054 * high, 0.034, CHROME, 0x9aa2a8);
-      add(new THREE.BoxGeometry(0.16, 0.03, 0.06).translate(s * (mx - 0.1), my - 0.05 * high, mz), RUBBER, 0x101112, 0);
-      for (const p of S.posts.length ? S.posts : [S.last]) add(new THREE.CapsuleGeometry(0.012, 0.14, 3, 8).rotateX(Math.PI / 2).translate(s * (W * 0.992 + 0.006), S.belt - 0.15, z(p) - 0.14), PAINT, 0xd8d8d8, 0);
-    }
-    add(new THREE.BoxGeometry(0.4, 0.115, 0.012).translate(0, S.lamps > 0.15 ? 0.62 : S.tail - 0.36, z(1) + 0.012), RUBBER, 0xcfd0ca, 0); add(new THREE.BoxGeometry(0.4, 0.115, 0.012).translate(0, 0.44 + (S.sill - 0.25) * 0.6, z(0) - 0.012), RUBBER, 0xcfd0ca, 0);
-    for (const x of [-0.42, 0.2]) { const p = point(S.w0 + 0.012, 0.85); add(new THREE.BoxGeometry(0.6, 0.012, 0.02).rotateZ(0.06).translate(x, p[1] + 0.03, p[2] - 0.05), RUBBER, 0x101112, 0); }
-    if (kind === 1) for (const s of [-1, 1]) { const a = point(S.w1 + 0.03, 0.62), b = point(S.r0 - 0.02, 0.62); add(new THREE.CapsuleGeometry(0.014, b[2] - a[2], 3, 8).rotateX(Math.PI / 2).translate(s * (a[0] - 0.02), Math.min(a[1], b[1]) + 0.022, (a[2] + b[2]) / 2), RUBBER, 0x191a1c, 0); } // rails on the roof
-  }
-
-  // Wheels: a tyre with a round shoulder and a rim with five double spokes.
-  const tyre = new THREE.LatheGeometry((coarse ? [[0.62, -0.1], [1, -0.08], [1, 0.08], [0.62, 0.1]] : [[0.66, -0.085], [0.82, -0.108], [0.94, -0.104], [0.99, -0.082], [1, -0.04], [1, 0.04], [0.99, 0.082], [0.94, 0.104], [0.82, 0.108], [0.66, 0.085]]).map(([r, y]) => new THREE.Vector2(r * R, y)), coarse ? 12 : 28);
-  for (const s of [-1, 1]) for (const a of S.axles) {
-    const put = (g: THREE.BufferGeometry, part: number, colour: number) => add(g.rotateZ(-s * Math.PI / 2).translate(s * (W - 0.105), R, z(a)), part, colour, 0);
-    put(tyre.clone(), RUBBER, 0x131414);
-    if (coarse) { put(new THREE.CylinderGeometry(R * 0.64, R * 0.64, 0.16, 10), CHROME, 0x808488); continue; }
-    put(new THREE.CylinderGeometry(R * 0.64, R * 0.64, 0.03, 20), RUBBER, 0x17191b);
-    put(new THREE.TorusGeometry(R * 0.655, 0.012, 6, 28).rotateX(Math.PI / 2).translate(0, 0.088, 0), CHROME, 0xa9aeb2);
-    put(new THREE.CylinderGeometry(R * 0.12, R * 0.15, 0.05, 12).translate(0, 0.075, 0), CHROME, 0x9da2a6);
-    for (let i = 0; i < 5; i++) for (const o of [-0.13, 0.13]) { const w = (i / 5) * Math.PI * 2 + o; put(new THREE.BoxGeometry(0.03, 0.03, R * 0.56).translate(0, 0.07, R * 0.37).rotateY(w), CHROME, 0xa4a9ad); }
-  }
-  return mergeGeometries(parts)!;
+  done() { for (const l of [this.near, this.far, this.under]) for (const m of l) m.done(); }
+  close() { this.gone = true; for (const m of [...this.near, ...this.far, ...this.under]) { m.mesh.removeFromParent(); m.mesh.geometry.dispose(); m.mesh.dispose(); } }
 }
 
-/** How many of a hundred cars are of each shape. Americans drive tall cars and pickups, Europeans and Japanese small ones. */
-const STREETS: Record<string, number[]> = { us: [27, 43, 7, 16, 7], ca: [26, 43, 10, 15, 6], au: [22, 40, 18, 14, 6], mx: [36, 27, 22, 9, 6], br: [32, 24, 33, 6, 5], cn: [45, 38, 9, 1, 7], in: [30, 26, 36, 1, 7], jp: [26, 24, 36, 0, 14], '': [23, 31, 34, 1, 11] };
-/** Which shape a car has, from a number between 0 and 1 that belongs to it. */
-export function shapeOf(cc: string, seed: number): number {
-  const s = STREETS[cc] ?? STREETS[''];
-  let v = seed * 100, k = 0;
-  while (k < s.length - 1 && (v -= s[k]) >= 0) k++;
+/** How many of a thousand cars are of each kind. Americans drive tall cars and pickups, Europeans and Japanese small ones. */
+const STREETS: Record<string, number[]> = { us: [270, 370, 100, 170, 35, 35, 14, 4, 2], ca: [260, 370, 140, 150, 25, 35, 14, 4, 2], au: [240, 330, 210, 130, 30, 40, 14, 4, 2], mx: [340, 240, 260, 80, 15, 40, 20, 4, 1], br: [300, 220, 370, 50, 5, 30, 20, 4, 1], cn: [440, 330, 150, 8, 7, 40, 20, 4, 1], in: [280, 220, 420, 8, 12, 35, 20, 4, 1], jp: [300, 210, 410, 0, 0, 60, 15, 4, 1], '': [270, 260, 380, 6, 9, 50, 20, 4, 1] };
+/** Which kind a car is, from a number between 0 and 1 that belongs to it. Buses, ambulances and fire engines don't stand parked along the street, and seldom does a lorry. */
+export function kindOf(cc: string, seed: number, parked = false): number {
+  const s = STREETS[cc] ?? STREETS[''], n = parked ? 5 : s.length;
+  let v = seed * s.slice(0, n).reduce((a, b) => a + b, 0), k = 0;
+  while (k < n - 1 && (v -= s[k]) >= 0) k++;
   return k;
 }
-/** Most cars are white, black or grey, everywhere. Vans are nearly always white. */
+/** Most cars are white, black or grey, everywhere. Lorries and buses are mostly white. */
 const PAINTS = [0xe4e5e3, 0xe4e5e3, 0xe4e5e3, 0xdcdedd, 0xdedbd2, 0x101113, 0x101113, 0x15171a, 0x121416, 0x4b4f53, 0x4b4f53, 0x5d6165, 0x393c40, 0xa3a7aa, 0xa3a7aa, 0x8b9093, 0x1b2a40, 0x24374f, 0x3f566d, 0x5c1518, 0x7b1a1c, 0x2c3a33, 0x6f6759].map((c) => new THREE.Color(c));
-export const paintOf = (kind: number, seed: number) => PAINTS[kind === 4 && (seed * 613) % 1 < 0.7 ? 0 : Math.floor((seed * 997) % PAINTS.length)];
+export const paintOf = (kind: number, seed: number) => PAINTS[kind > 6 || (kind > 4 && (seed * 613) % 1 < 0.7) ? 0 : Math.floor((seed * 997) % PAINTS.length)];

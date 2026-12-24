@@ -62,7 +62,7 @@ Made up, because open maps do not have it:
 - **Bridge heights.** The map says that something is a bridge, not how high it is. The height is worked out from the land at both ends. Most bridges come out well, but decks that run side by side can end up at different heights. Seattle's floating bridges and a few high ones, such as the Brooklyn Bridge, are set by hand.
 - **Trees outside the United States.** They stand where they plausibly would. In the United States they stand where the aerial photo shows them, but what kind of tree it is and how tall is a guess from its color and from how close the trees stand.
 - **Lamps, signals and parked cars.** They stand where they plausibly would. Which cars you meet depends on the country: pickups in the United States, small cars in Europe and Japan.
-- **Traffic and people.**
+- **Traffic and people.** Nobody you meet lives there. The crowd is made of fourteen people in clothes of different colors.
 
 Some landmarks are modelled by hand, among them the Space Needle, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
 
@@ -101,6 +101,8 @@ npm run dev
 | `src/worker/grand.ts` | Churches, mosques, temples and halls |
 | `src/worker/ways.ts` | Bridges and their heights |
 | `src/scene/materials.ts` | Shaders: building fronts, ground, water |
+| `src/scene/people.ts`, `src/scene/cars.ts` | People and vehicles. `tools/people.mjs` and `tools/cars.mjs` make their files |
+| `src/scene/life.ts` | Where they go |
 | `src/shared/locals.ts` | Finds the middle of a town and the places its people know it by |
 | `src/labels.ts` | Name tags over the places around you |
 | `src/guide.ts` | Finds places to see in cities without a list of their own |
@@ -144,6 +146,8 @@ This site sets no cookies and does no tracking, and its author sees nothing abou
 - Search by [Photon](https://photon.komoot.io/).
 - Suggestions for places to see from [Wikipedia](https://www.wikipedia.org/), whose text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Brick, stone, asphalt, bark and the other surfaces are scans from [Poly Haven](https://polyhaven.com/textures), free for any use under CC0. The copies in `src/assets/mat/` are made smaller.
+- People from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library, under the MIT License. The copies in `src/assets/folk/` are made smaller.
+- Vehicles by Open Robotics from [Gazebo Fuel](https://app.gazebosim.org/fuel), in the public domain except for the box truck, which is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The copies in `src/assets/cars/` are rounded off, repainted and without badges.
 - The street signs are set in [Overpass](https://overpassfont.org/), under the SIL Open Font License.
 
 These services are free and shared by everybody. If you expect a lot of visitors on your own copy, please host the tiles yourself or support the people who do.
@@ -152,4 +156,4 @@ The idea comes from [bikearoundnyc.com](https://bikearoundnyc.com) and [ridearou
 
 ## License
 
-[MIT](LICENSE) for the code. The map data keeps its own licenses, listed above.
+[MIT](LICENSE) for the code. The map data keeps its own licenses, listed above. The terms for the people, vehicles and surfaces are in [licenses.txt](public/licenses.txt).

@@ -3,7 +3,7 @@ import { hash } from '../shared/geo';
 import type { World } from '../world';
 import { world as shared } from './materials';
 import { dye, rod } from './models';
-import { Many } from './props';
+import { Many } from './many';
 
 const W = 1024, H = 512, ROW = 64, COL = 512, SLOTS = (W / COL) * (H / ROW), FACES = 2;
 interface Item { id: string; text: string; street: boolean; x: number; y: number; z: number; w: number; h: number; faces: { x: number; z: number; yaw: number }[]; seed: number; d: number }
