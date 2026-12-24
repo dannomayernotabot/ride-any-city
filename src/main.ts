@@ -15,6 +15,8 @@ import { world as shared } from './scene/materials';
 import { Post } from './scene/post';
 import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
+import { Turf } from './scene/turf';
+import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
 import { loadMaterials } from './scene/textures';
 import { settle } from './shared/ask';
@@ -44,7 +46,7 @@ const rider = new Rider(camera), sky = new Sky(renderer, near, far), sound = new
 near.add(rider.rig);
 camera.layers.enable(FARTHER);
 
-interface City { place: Place; world: World; props: Props; trim: Trimmings; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
+interface City { place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 
 const ui = new Ui({
@@ -142,7 +144,7 @@ async function load(place: Place) {
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
   labels.clear(); pins = [];
   void findPlaces(place);
-  if (old) { old.props.close(); old.trim.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
+  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
@@ -151,11 +153,11 @@ async function load(place: Place) {
     passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks));
-    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
+    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
     world.marks = now.marks.top;
     sky.place(place.lat);
     far.add(world.skyline);
-    near.add(world.group, props.group, now.trim.group, now.life.group, now.signs.group, now.marks.group);
+    near.add(world.group, props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
     shared.fall.value = world.region.fall ? 0.45 : 0.08;
@@ -419,6 +421,7 @@ function step(dt: number, real: number) {
     const high = mode === 'flying' ? fly < 0.7 : rider.flight.on && rider.flight.over > 190;
     c.props.update(v3.set(rider.x, rider.y, rider.z), high);
     c.trim.update(rider.x, rider.z, high);
+    c.strewn.update(v3, high);
     c.life.update(dt, rider.flight.on && rider.flight.high > 3 ? { x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: 0 } : rider);
     if (c.life.honk && !wasHonk) sound.honk();
     wasHonk = c.life.honk;
@@ -434,13 +437,14 @@ function step(dt: number, real: number) {
   camera.getWorldDirection(ahead).setY(0).normalize();
   // Shadows are worked out where they fall: down on the ground when the flyer is far above it.
   sky.follow(v3.set(rider.x, rider.y - (rider.flight.on && rider.flight.over > 45 ? rider.flight.over : 0), rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
+  if (city && mode !== 'loading') city.turf.update(dt, camera, mode === 'flying' ? fly < 0.8 : rider.flight.on && rider.flight.over > 25);
   if (city) post.draw(far, farCamera, near, camera, shared.night.value); else { renderer.setRenderTarget(null); renderer.clear(); }
 
   // Sharper on fast machines, smoother on slow ones.
   if (mode === 'riding' && real < 0.2) {
     slowFor = real > 1 / 38 ? slowFor + real : Math.max(0, slowFor - real * 2); fastFor = real < 1 / 56 ? fastFor + real : 0;
-    if (slowFor > 1.6 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.82); slowFor = 0; size(); }
-    if (fastFor > 14 && ratio < Math.min(devicePixelRatio || 1, 1.75)) { ratio = Math.min(devicePixelRatio || 1, 1.75, ratio * 1.12); fastFor = 0; size(); }
+    if (slowFor > 1.6 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.82); Turf.much = Math.max(0, Turf.much - 0.35); slowFor = 0; size(); }
+    if (fastFor > 14 && ratio < Math.min(devicePixelRatio || 1, 1.75)) { ratio = Math.min(devicePixelRatio || 1, 1.75, ratio * 1.12); Turf.much = Math.min(1, Turf.much + 0.15); fastFor = 0; size(); }
   }
 }
 let area = '', areaWait = 0;

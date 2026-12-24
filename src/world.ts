@@ -10,6 +10,7 @@ import { stand, vanish } from './scene/around';
 import { lay, lift } from './scene/cover';
 import { front, surface, treetops, water } from './scene/materials';
 import { Tops } from './tops';
+import { FLOOR } from './scene/turf';
 import { gridHeight } from './worker/geom';
 import { Names } from './worker/streets';
 
@@ -197,12 +198,13 @@ export class World {
     group.position.set(d.x, 0, d.z);
     for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
       if (!m) continue;
-      const mesh = new THREE.Mesh(geometry(m), this.mats[name]);
+      const mesh = new THREE.Mesh(geometry(m), this.mats[name === 'woods' && !d.lod ? 'wood' : name]);
       if (name === 'land') lay(d, mesh.geometry);
       mesh.castShadow = d.lod === 0 && (name === 'wall' || name === 'roof' || name === 'deck');
       mesh.receiveShadow = true;
       mesh.renderOrder = STEP[name] ?? (name === 'water' ? 3 : 0);
       mesh.matrixAutoUpdate = false;
+      if (name === 'land' || name === 'water' || STEP[name]) mesh.layers.enable(FLOOR);
       if (this.rising && !old) {
         group.visible = mesh.visible = false;
         if (name === 'land' || name === 'water') base.push(mesh);
@@ -453,7 +455,7 @@ let paints: Record<string, THREE.Material> | null = null;
 function mixPaints(): Record<string, THREE.Material> {
   const out: Record<string, THREE.Material> = {};
   for (const [k, s] of Object.entries(STEP)) out[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
-  return { ...out, wall: front(), water: water(), woods: treetops(), farWall: front(), farRoof: surface(0, THREE.DoubleSide) };
+  return { ...out, wall: front(), water: water(), woods: treetops(), wood: surface(2.3), farWall: front(), farRoof: surface(0, THREE.DoubleSide) };
 }
 const CORNER = geometry({ pos: new Float32Array(9), nor: new Int8Array(12), uv: new Float32Array(6), col: new Uint8Array(12), info: new Float32Array(12), idx: new Uint32Array(3) } as unknown as Mesh);
 function geometry(m: Mesh): THREE.BufferGeometry {
