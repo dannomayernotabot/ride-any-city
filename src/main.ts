@@ -175,7 +175,9 @@ async function load(place: Place) {
           if (world.stands(to.x, to.z, search)) break;
         }
       }
-      if (!world.alive || waited > 45000) throw new Error('The map service is not answering.');
+      // A short failure heals by itself. After nine seconds without a single street, or at once without any connection, say so instead of making people wait.
+      const lost = !here && world.failed > 3 && (waited > 9000 || !navigator.onLine);
+      if (!world.alive || lost || waited > 45000) throw new Error('The map service is not answering.');
       world.update(to.x, to.z, { reach: radius, look: waited > 650 && !calm.matches ? place.look : undefined });
       ui.status(here ? 'Filling in the neighborhood…' : '', 0.2 + 0.75 * Math.min(1, waited / 3500));
       await new Promise((ok) => setTimeout(ok, 40));

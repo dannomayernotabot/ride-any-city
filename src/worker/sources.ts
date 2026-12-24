@@ -142,7 +142,7 @@ export class Elevation {
           if (!BARE.has(this.cc) && this.z > 11) this.rough.add(key);
         }
       }
-      if (this.map && bumps(out, 256, this.step) > 0.66) this.rough.add(key);
+      if (out && this.map && bumps(out, 256, this.step) > 0.66) this.rough.add(key);
       this.kept.set(key, out);
       // A long ride must not fill the memory. What a tile needs right now was asked for last, so it stays.
       if (this.kept.size > 150) this.kept.delete(this.kept.keys().next().value!);
