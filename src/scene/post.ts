@@ -218,8 +218,10 @@ export class Post {
   /** A lot arrives while the camera comes down. Let the card build it all at once, but draw only one new shader in any one picture. */
   private introduce(scene: THREE.Scene, camera: THREE.Camera) {
     const fresh: THREE.Mesh[] = [], wait: THREE.Material[] = [], all = new Set<THREE.Material>();
+    const moving = new Map<THREE.Material, THREE.Material>();
     scene.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh)) return;
+      if (o.castShadow && o.customDepthMaterial && !Array.isArray(o.material) && o.material.visible) moving.set(o.material, o.customDepthMaterial);
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.visible && !all.has(m)) {
         all.add(m);
         if (!this.program(m)) fresh.push(o);
@@ -229,6 +231,13 @@ export class Post {
       const part = only(fresh);
       this.renderer.compile(part, camera, scene);
       this.shadows(scene, camera, part);
+    }
+    // People and birds have a second program for their moving shadow. It draws before the street.
+    for (const [look, shade] of moving) {
+      const p = this.program(shade);
+      if (!p || this.shown.has(p)) continue;
+      if (!p.isReady()) wait.push(look);
+      else { p.getUniforms(); this.shown.add(p); }
     }
     let added: Program | undefined, more = false;
     const until = performance.now() + 24;
