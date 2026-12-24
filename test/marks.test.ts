@@ -17,5 +17,5 @@ describe('landmarks', () => {
     expect(paris).toContain('Eiffel Tower');
     expect(paris).not.toContain('Big Ben');
     expect(await names(42.3712, -83.4675)).toEqual([]);
-  }, 30000);
+  });
 });
