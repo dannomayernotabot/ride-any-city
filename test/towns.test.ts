@@ -129,7 +129,7 @@ describe('sidewalks in the suburbs', () => {
     onlyGrass(lines, town);
     expect([lines[0].walk, lines[0].verge]).toEqual([4, 0]);
     const wide = lineOf({ ...way([10, 100, 390, 100], 4), half: 9 }, 1), path = lineOf(way([10, 112, 390, 112], 0), 1), avenue = new Mask(400);
-    avenue.fill([[0, 114, 400, 114, 400, 135, 0, 135]], HOUSE | BLOCK);
+    avenue.fill([[0, 119, 400, 119, 400, 135, 0, 135]], HOUSE | BLOCK);
     wide.walk = 4;
     onlyGrass([wide, path], avenue);
     expect([wide.walk, wide.verge]).toEqual([4, 0]);

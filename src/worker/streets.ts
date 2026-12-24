@@ -58,8 +58,8 @@ export function onlyGrass(lines: Line[], mask: Mask) {
     for (let s = 3; s < l.len; s += 5) {
       const q = spot(l, s), side = [Infinity, Infinity];
       n++;
-      // Wide avenues have their shops farther from the middle.
-      for (const d of [l.half + 4, l.half + 8]) if ((mask.at(q.x - q.dz * d, q.z + q.dx * d) | mask.at(q.x + q.dz * d, q.z - q.dx * d)) & BLOCK) { town++; break; }
+      // Wide avenues have their fronts farther from the kerb.
+      for (let d = l.half + 3; d < l.half + 16; d += 3) if ((mask.at(q.x - q.dz * d, q.z + q.dx * d) | mask.at(q.x + q.dz * d, q.z - q.dx * d)) & BLOCK) { town++; break; }
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         const c = cells.get(id(q.x + i * C, q.z + j * C)) ?? [];
         for (let k = 0; k < c.length; k += 4) {
