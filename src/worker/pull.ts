@@ -1,13 +1,13 @@
 // How the workers get map data: through their crew (net.ts), or by themselves where there is none, as in the tests.
 
-export interface Wanted { url: string; extra?: boolean; /** A piece of a file: its first byte and its length. */ from?: number; long?: number; /** How many milliseconds to wait. */ ms: number; /** Which place it belongs to, in Mercator units (0..1). What lies close to the rider is fetched first. */ at?: [number, number] }
+export interface Wanted { url: string; extra?: boolean; /** A piece of a file: its first byte and its length. */ from?: number; long?: number; /** How many milliseconds to wait. */ ms: number; /** Past the browser's own store. */ fresh?: boolean; /** Which place it belongs to, in Mercator units (0..1). What lies close to the rider is fetched first. */ at?: [number, number] }
 /** The middle of a square of the map. */
 export const middle = (z: number, x: number, y: number): [number, number] => [(x + 0.5) / 2 ** z, (y + 0.5) / 2 ** z];
 export interface Answered { status: number; body: ArrayBuffer | null }
 export type Pull = (w: Wanted) => Promise<Answered>;
 
-export async function fetched({ url, from, long, ms, extra }: Wanted, stop?: AbortSignal): Promise<Answered> {
-  const timeout = AbortSignal.timeout(ms), piece = from !== undefined && long !== undefined, r = await fetch(url, { signal: stop ? AbortSignal.any([stop, timeout]) : timeout, priority: extra ? 'low' : 'high', ...(piece ? { headers: { range: `bytes=${from}-${from + long - 1}` } } : {}) });
+export async function fetched({ url, from, long, ms, extra, fresh }: Wanted, stop?: AbortSignal): Promise<Answered> {
+  const timeout = AbortSignal.timeout(ms), piece = from !== undefined && long !== undefined, r = await fetch(url, { signal: stop ? AbortSignal.any([stop, timeout]) : timeout, priority: extra ? 'low' : 'high', ...(fresh ? { cache: 'reload' as const } : {}), ...(piece ? { headers: { range: `bytes=${from}-${from + long - 1}` } } : {}) });
   // To a piece the answer is 206. 200 would be the whole file, and some of them have 180 gigabytes.
   if (r.status === 204 || !r.ok || (piece && r.status !== 206)) { await r.body?.cancel(); return { status: piece && r.ok ? 416 : r.status, body: null }; }
   return { status: r.status, body: await r.arrayBuffer() };

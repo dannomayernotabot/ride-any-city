@@ -27,6 +27,7 @@ export class Net {
   private hosts = new Map<string, Line>();
   private stop = new AbortController();
   private active = 0;
+  /** Addresses whose last answer was damaged. The browser may have kept that one too. */ private spoiled = new Set<string>();
   focus: [number, number] = [0.5, 0.5];
 
   async get(w: Wanted): Promise<Answered> {
@@ -68,7 +69,7 @@ export class Net {
   private async run(line: Line, { w, key, ok, no }: Request) {
     this.active++; line.active++;
     try {
-      const a = await fetched(w, this.stop.signal);
+      const a = await fetched({ ...w, fresh: this.spoiled.delete(key) }, this.stop.signal);
       save(key, a);
       ok(a);
     } catch (e) { no(e); }
@@ -76,7 +77,7 @@ export class Net {
   }
   connect(port: MessagePort) {
     port.onmessage = ({ data: w }: MessageEvent<Wanted & { id: number; forget?: string }>) => {
-      if (w.forget) return forget(w.forget);
+      if (w.forget) { forget(w.forget); this.spoiled.add(w.forget); return; }
       this.get(w).then((a) => port.postMessage({ id: w.id, ...a }), (e) => port.postMessage({ id: w.id, error: String(e) }));
     };
   }
