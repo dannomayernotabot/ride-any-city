@@ -67,23 +67,25 @@ export function bodiesOf(list: Placed[]): number[] {
 
 export class Landmarks {
   readonly group = new THREE.Group();
-  private all: { mark: Landmark; o: THREE.Object3D; placed: boolean }[] = [];
+  private all: (Placed & { o?: THREE.Object3D })[];
   constructor(list: Placed[]) {
-    for (const { mark, x, z } of list) {
-      const o = mark.build();
-      o.position.set(x, 0, z);
-      o.rotation.y = -((mark.look ?? 0) * Math.PI) / 180;
-      o.visible = false;
-      this.group.add(o);
-      this.all.push({ mark, o, placed: false });
-    }
+    this.all = list.map((p) => ({ ...p })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
   }
-  /** Puts each model on the ground as soon as the ground there is known. */
+  /** Build at most one model per frame. Once placed it stays in the skyline. */
   update(time: number, night: number, land: (x: number, z: number) => number | null) {
+    let built = false;
     for (const m of this.all) {
-      const y = m.placed ? null : land(m.o.position.x, m.o.position.z);
-      if (y !== null) { m.o.position.y = y; m.o.visible = m.placed = true; }
-      if (m.placed) m.mark.move?.(m.o, time, night);
+      if (!m.o) {
+        if (built) continue;
+        const y = land(m.x, m.z);
+        if (y === null) continue;
+        m.o = m.mark.build();
+        m.o.position.set(m.x, y, m.z);
+        m.o.rotation.y = -((m.mark.look ?? 0) * Math.PI) / 180;
+        this.group.add(m.o);
+        built = true;
+      }
+      m.mark.move?.(m.o, time, night);
     }
   }
   close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
