@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import type { Taxi } from '../shared/street';
 import { Many, Under } from './many';
-import { patch } from './materials';
+import { patch, world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 
 // The vehicles are models by Open Robotics, rounded off and prepared by tools/cars.mjs. The paint, the glass and the lights are ours.
@@ -47,20 +48,30 @@ vec3 cabin_(vec3 o, vec3 d) {
   return c;
 }`;
 
+/** The taxis of the city: the second colour of each and where it goes, 1 on the doors, 2 on the roof, 3 in a stripe. */
+const TWO = { value: Array.from({ length: 6 }, () => new THREE.Vector4()) };
+export function taxisOf(all: Taxi[]) { all.slice(0, 6).forEach((t, i) => { const c = new THREE.Color(t.two ?? 0); TWO.value[i].set(c.r, c.g, c.b, t.where ? ['doors', 'roof', 'stripe'].indexOf(t.where) + 1 : 0); }); }
+
 /** Varnish over any colour, glass that you can look through, lamps, and wheels that turn. */
 function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.MeshStandardMaterial {
   const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
-  const own = { uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 } };
+  const own = { uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO };
   return patch(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 }), 'car', [
-    'attribute float part; attribute vec2 hub; attribute vec3 go; varying float vPart, vWhich; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
-    vPart = part; vAt = position; vPic = uv; vGo = go; vWhich = fract(float(gl_InstanceID) * .381);
+    'attribute float part; attribute vec2 hub; attribute vec3 go; varying float vPart, vWhich, vCab; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
+    vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.); vGo = vec3(go.xy, go.z - 4. * vCab); vWhich = fract(float(gl_InstanceID) * .381);
     if (part > 1.5 && part < 3.5) { float a = -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c); }
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz;`,
-  ], [`varying float vPart, vWhich; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
+  ], [`varying float vPart, vWhich, vCab; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
     if (part < 1.5) {
       lack = smoothstep(.53, .72, t.a); pane = part > .5 ? 1. : 1. - smoothstep(.12, .4, t.a);
-      c = mix(c, c * vColor.rgb * 1.04, lack); sRough = mix(.42, .19, lack); sMetal = .3 * lack;
+      vec3 coat = vColor.rgb;
+      if (vCab > .5) { // a taxi in two colours
+        vec4 two = uTwo[int(vCab + .5) - 1]; float side = step(uCabX * .8, abs(vAt.x)), belt = uCab.x - .05, deep = uCab.w - uCab.z;
+        float there = two.w < .5 ? 0. : two.w < 1.5 ? side * step(vAt.y, belt) * step(.3, vAt.y) * step(uCab.z + .2 * deep, vAt.z) * step(vAt.z, uCab.w - .16 * deep) : two.w < 2.5 ? smoothstep(-.01, .01, vAt.y - mix(uCab.x, uCab.y, .72)) : side * step(abs(vAt.y - belt + .22), .075);
+        coat = mix(coat, two.rgb, there);
+      }
+      c = mix(c, c * coat * 1.04, lack); sRough = mix(.42, .19, lack); sMetal = .3 * lack;
       c = mix(c, vec3(.018), uTrim * (1. - lack) * smoothstep(uCab.x - .09, uCab.x - .05, vAt.y));
       // Dust from the road, low down.
       float mud = smoothstep(.5, .16, vAt.y) * (.35 + .65 * vnoise(vAt.zy * 7. + vAt.x)) * (1. - pane); c = mix(c, vec3(.13, .12, .105), mud * .32); sRough += mud * .35; float shine = 1. - mud * .7;
@@ -84,7 +95,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     sGlow += mix(mi, vec3(grey(mi)), .3 * pane) * mix(lack * mix(.07, .8, pow(to, 4.)), mix(.06, .8, pow(to, 4.)), pane); }`], undefined, own);
 }
 
-interface Car { shapes: [THREE.BufferGeometry, THREE.BufferGeometry]; look: THREE.Material }
+interface Car { shapes: [THREE.BufferGeometry, THREE.BufferGeometry]; look: THREE.Material; /** The middle of its roof. */ roof: [y: number, z: number] }
 /** Fetched once, then kept for every city. */
 export const cars = once(async (): Promise<Car[]> => {
   const { head, view } = await unpack<{ cars: Sheet[] }>(FILES['../assets/cars/cars.bin']), half = small();
@@ -100,33 +111,56 @@ export const cars = once(async (): Promise<Car[]> => {
       g.setAttribute('hub', new THREE.BufferAttribute(Float32Array.from(view(Int16Array, l.hub), (v) => (v / 4000) * along), 2));
       return g.setIndex(new THREE.BufferAttribute(view(Uint16Array, l.index), 1));
     }) as Car['shapes'];
-    return { shapes, look: paint(p, [across, along], pic) };
+    return { shapes, look: paint(p, [across, along], pic), roof: [p.cabin[1] * along, ((p.cabin[2] + p.cabin[3]) / 2 - 0.15) * along] };
   });
 });
 
+/** The box with a lamp in it on the roof of a taxi. */
+function cabSign(): [THREE.BufferGeometry, THREE.Material] {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!; c.width = 128; c.height = 48;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 48); g.fillStyle = '#15171a'; g.font = '700 38px "Overpass Variable", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', 64, 27, 112);
+  const map = new THREE.CanvasTexture(c), b = new THREE.BoxGeometry(0.46, 0.16, 0.17).translate(0, 0.1, 0), uv = b.attributes.uv;
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  // Only its front and back have letters.
+  for (let i = 0; i < 16; i++) uv.setXY(i, 0.02, 0.02);
+  return [b, new THREE.MeshStandardMaterial({ map, color: 0xffe9b0, emissiveMap: map, emissive: 0xffd98a, roughness: 0.4 })];
+}
+
 /** Many vehicles at once. Those close by are drawn with rounder bodies. */
 export class Fleet {
-  private far: Many[] = []; private near: Many[] = []; private under: Under[] = []; private gone = false;
-  constructor(group: THREE.Group, most: number, close: number, ready?: () => void) {
+  private far: Many[] = []; private near: Many[] = []; private under: Under[] = []; private cabs: Many[] = []; private roofs: [number, number][] = []; private gone = false;
+  constructor(group: THREE.Group, most: number, close: number, ready?: () => void, taxis = false) {
     cars().then((all) => {
       if (this.gone) return;
       for (const c of all) { this.near.push(new Many(c.shapes[0].clone(), c.look, close, true, true, 'go')); this.far.push(new Many(c.shapes[1].clone(), c.look, most, true, true, 'go')); }
-      this.under.push(new Under(Math.min(most, 120)));
-      for (const m of [...this.near, ...this.far, ...this.under]) { m.done(); group.add(m.mesh); }
+      this.under.push(new Under(Math.min(most, 120))); this.roofs = all.map((c) => c.roof);
+      if (taxis) this.cabs.push(new Many(...cabSign(), most, false));
+      for (const m of [...this.near, ...this.far, ...this.under, ...this.cabs]) { m.done(); group.add(m.mesh); }
       ready?.();
     }, (e) => console.warn('No cars today.', e));
   }
-  clear() { for (const l of [this.near, this.far, this.under]) for (const m of l) m.n = 0; }
-  /** away: how far it is from the rider. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. */
-  add(kind: number, away: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, lean: number, rolled = 0, brake = 0, driver = 0) {
+  clear() { for (const l of [this.near, this.far, this.under, this.cabs]) for (const m of l) m.n = 0; }
+  /** away: how far it is from the rider. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. taxi: which one of the city's, from 1 on. */
+  add(kind: number, away: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, lean: number, rolled = 0, brake = 0, driver = 0, taxi = 0) {
     const m = away < 38 && this.near.length && !this.near[kind].full ? this.near[kind] : this.far[kind];
     if (!m || m.full) return;
     const i = m.add(x, y, z, yaw, pitch, 1, lean);
     if (away < 90) this.under[0].put(KINDS[kind].wide * 1.3, KINDS[kind].long * 1.1, 0.72, x, y, z, yaw, pitch, lean);
-    m.tint(i, colour); m.own!.setXYZ(i, rolled, brake, driver);
+    m.tint(i, colour); m.own!.setXYZ(i, rolled, brake, driver + 4 * taxi);
+    const top = this.cabs[0];
+    if (!taxi || !top || top.full) return;
+    const a = m.mesh.instanceMatrix.array, o = i * 16, [up, back] = this.roofs[kind];
+    top.add(x + a[o + 4] * up + a[o + 8] * back, y + a[o + 5] * up + a[o + 9] * back, z + a[o + 6] * up + a[o + 10] * back, yaw, pitch, 1, lean);
   }
-  done() { for (const l of [this.near, this.far, this.under]) for (const m of l) m.done(); }
-  close() { this.gone = true; for (const m of [...this.near, ...this.far, ...this.under]) { m.mesh.removeFromParent(); m.mesh.geometry.dispose(); m.mesh.dispose(); } }
+  done() {
+    for (const l of [this.near, this.far, this.under, this.cabs]) for (const m of l) m.done();
+    for (const m of this.cabs) (m.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.2 + shared.night.value * 1.6;
+  }
+  close() {
+    this.gone = true;
+    for (const m of this.cabs) { const l = m.mesh.material as THREE.MeshStandardMaterial; l.map?.dispose(); l.dispose(); }
+    for (const m of [...this.near, ...this.far, ...this.under, ...this.cabs]) { m.mesh.removeFromParent(); m.mesh.geometry.dispose(); m.mesh.dispose(); }
+  }
 }
 
 /** How many of a thousand cars are of each kind. Americans drive tall cars and pickups, Europeans and Japanese small ones. */

@@ -1,18 +1,22 @@
 import * as THREE from 'three';
-import { clamp, hash } from '../shared/geo';
+import { clamp, hash, smooth } from '../shared/geo';
 import type { Road } from '../shared/types';
-import { RISE } from '../shared/types';
+import { BUSY, RISE } from '../shared/types';
 import type { World } from '../world';
 import { folk as folkOf, outfit, OWN, type Person } from './people';
-import { Fleet, KINDS, kindOf, paintOf } from './cars';
+import { Fleet, KINDS, kindOf, paintOf, taxisOf } from './cars';
 import { place, Under } from './many';
+import { small } from './pack';
 import type { Props } from './props';
 
 interface Path { road: Road; len: number; s: number[] }
-interface Mover { on: Path | null; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; pitch: number; /** How far a person still steps to the side, out of your way. */ aside: number; /** Where in the walk a person is, and how much they walk: 0 stands. For a car, how far its wheels have turned. */ step: number; walk: number; /** Which kind of car. */ kind: number; /** Whether it slows down. */ brake: number }
+interface Mover { on: Path | null; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; pitch: number; /** How far a person still steps to the side, out of your way. */ aside: number; /** Where in the walk a person is, and how much they walk: 0 stands. For a car, how far its wheels have turned. */ step: number; walk: number; /** Which kind of car. */ kind: number; /** Whether it slows down. */ brake: number; /** Which of the city's taxis it is, from 1 on, or 0. */ taxi: number }
 
 const yawTo = (dx: number, dz: number) => Math.atan2(dx, -dz);
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+/** Where people walk, measured from the middle of the street: on the sidewalk, or all over a street that has no cars. */
+const band = (r: Road): [number, number] => (r.rank ? [r.half + r.verge + 0.4, r.half + r.walk - 0.35] : [0.4 - r.half, r.half - 0.4]);
+const sideOf = (r: Road, off: number) => (r.rank ? Math.sign(off) || 1 : 1);
 
 /** Traffic and people. They only exist near the rider and start again somewhere else when left behind. */
 export class Life {
@@ -20,13 +24,14 @@ export class Life {
   private cars: Mover[] = []; private folk: Mover[] = [];
   private fleet: Fleet; private feet: Under; private dress = new Float32Array(0); private crowds: { mesh: THREE.InstancedMesh; own: THREE.InstancedBufferAttribute[] }[] = []; private cast: Person[] = []; private gone = false;
   private paths: Path[] = []; private close: Path[] = []; private walks: Path[] = []; private ends = new Map<number, [Path, number][]>();
-  private seen = -1; private wait = 0; private tick = 0; private room = 0; private crowd = 0; private here = 0;
+  private seen = -1; private wait = 0; private tick = 0; private room = 0; private crowd = 0; private here = 0; /** From 0 to 1: how much is going on around the rider. */ private busy = 0; private coats: THREE.Color[];
   honk = 0;
 
-  constructor(private world: World, private props: Props, cars = 60, folk = 180) {
-    this.fleet = new Fleet(this.group, cars, 24);
+  constructor(private world: World, private props: Props, cars = 60, folk = small() ? 160 : 340) {
+    this.fleet = new Fleet(this.group, cars, 24, undefined, true);
+    taxisOf(world.region.street.taxis); this.coats = world.region.street.taxis.map((t) => new THREE.Color(t.body));
     this.feet = new Under(folk); this.group.add(this.feet.mesh);
-    const blank = (i: number): Mover => ({ on: null, s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed: hash(i, 77), pitch: 0, aside: 0, step: hash(i, 78), walk: 1, kind: kindOf(world.region.cc, hash(i, 77)), brake: 0 });
+    const blank = (i: number): Mover => ({ on: null, s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed: hash(i, 77), pitch: 0, aside: 0, step: hash(i, 78), walk: 1, kind: kindOf(world.region.cc, hash(i, 77)), brake: 0, taxi: 0 });
     for (let i = 0; i < cars; i++) this.cars.push(blank(i));
     for (let i = 0; i < folk; i++) this.folk.push(blank(i + 500));
 
@@ -49,7 +54,7 @@ export class Life {
     this.seen = this.world.version;
     this.paths = []; this.ends.clear();
     for (const t of this.world.tiles.values()) if (!t.data.lod) for (const road of t.data.roads) {
-      if (road.rank < 2) continue;
+      if (road.rank < 2 && (road.rank || road.half < 2)) continue; // paths and driveways, but not the streets that are for people alone
       const s = [0], p = road.pts;
       for (let i = 3; i < p.length; i += 3) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]));
       const path = { road, s, len: s[s.length - 1] };
@@ -71,23 +76,37 @@ export class Life {
     const all = walks ? this.walks : this.close;
     for (let go = 0; go < 6 && all.length; go++) {
       const p = all[Math.floor(Math.random() * all.length)], r = p.road;
-      if (!walks && (r.half < 2.4 || (r.rank < 3 && Math.random() < 0.55) || (KINDS[m.kind].long > 6 && (r.rank < 3 || r.half < 4)))) continue;
+      if (!walks && (r.rank < 2 || r.half < 2.4 || (r.rank < 3 && Math.random() < 0.55) || (KINDS[m.kind].long > 6 && (r.rank < 3 || r.half < 4)))) continue;
       // Where homes stand behind lawns few people are about.
       if (walks && r.verge && Math.random() < 0.8) continue;
       const s = Math.random() * p.len, dir = !walks && r.oneway ? 1 : Math.random() < 0.5 ? 1 : -1;
-      const off = walks ? (Math.random() < 0.5 ? 1 : -1) * (r.half + (r.verge ? r.verge + 0.35 + Math.random() * 0.8 : 0.5 + r.walk * (0.28 + Math.random() * 0.4))) : this.lane(r, dir);
+      const [lo, hi] = band(r), off = !walks ? this.lane(r, dir) : !r.rank ? lo + Math.random() * (hi - lo) : (Math.random() < 0.5 ? 1 : -1) * (r.half + (r.verge ? r.verge + 0.35 + Math.random() * 0.8 : 0.5 + r.walk * (0.28 + Math.random() * (0.4 + 0.12 * this.busy))));
       const q = this.at(p, s, off), d = Math.hypot(q.x - x, q.z - z);
-      if (d < near || d > far || (walks ? this.world.rise(q.x, q.z) !== RISE.walk : this.cars.some((o) => o !== m && o.on && Math.abs(o.y - q.y) < 4 && Math.hypot(o.x - q.x, o.z - q.z) < 2 + (KINDS[o.kind].long + KINDS[m.kind].long) / 2))) continue;
+      if (d < near || d > far || (walks ? !this.paved(r, q.x, q.z) : this.cars.some((o) => o !== m && o.on && Math.abs(o.y - q.y) < 4 && Math.hypot(o.x - q.x, o.z - q.z) < 2 + (KINDS[o.kind].long + KINDS[m.kind].long) / 2))) continue;
       Object.assign(m, { on: p, s, dir, off, x: q.x, y: q.y, z: q.z, yaw: yawTo(q.dx * dir, q.dz * dir), v: 0, want: walks ? 1.05 + Math.random() * 0.55 : 7 + r.rank * 1.6 + Math.random() * 2.5 });
       if (r.rank > 5 && !walks) m.want = 24;
+      if (!walks) this.hire(m, r);
       // Some just stand there and look at the street.
       if (walks) { m.pitch = 0; if (Math.random() < 0.1) { m.want = 0; m.pitch = -Math.sign(off) * dir * (1.2 + Math.random() * 0.6); m.walk = 0; } }
       return;
     }
   }
+  /** Makes some of the cars taxis: many where most is going on, hardly any between quiet homes. */
+  private hire(m: Mover, r: Road) {
+    const { taxis, taxi } = this.world.region.street, was = m.taxi;
+    m.taxi = 0;
+    if (Math.random() < taxi * (r.rank > 2 ? 1 : 0.6) * (0.12 + 1.15 * smooth(1, 26, this.bustle(m.x, m.z)))) { const i = Math.floor(Math.random() * taxis.length); m.taxi = i + 1; m.kind = taxis[i].tall || m.seed < 0.3 ? 1 : 0; }
+    else if (was) m.kind = kindOf(this.world.region.cc, m.seed);
+  }
+  /** How many shops are close by. */
+  private bustle(x: number, z: number): number {
+    const d = this.world.tile(x, z)?.data, at = (v: number) => clamp(Math.floor((v / d!.size) * BUSY), 0, BUSY - 1);
+    return d ? d.busy[at(z - d.z) * BUSY + at(x - d.x)] / 2 : 0;
+  }
+  private paved(r: Road, x: number, z: number) { const up = this.world.rise(x, z); return r.rank ? up === RISE.walk : up > 0; }
   /** Goes along with somebody, side by side, or stands and talks. */
   private join(m: Mover, o: Mover) {
-    const r = o.on!.road, s = Math.sign(o.off) || 1, a = r.half + r.verge + 0.4, b = r.half + r.walk - 0.4, way = s * o.off + 0.72 < b ? 1 : -1;
+    const r = o.on!.road, s = sideOf(r, o.off), [a, b] = band(r), way =s * o.off + 0.72 < b ? 1 : -1;
     if (s * o.off + way * 0.72 < a) return false;
     const talk = Math.random() < 0.3, off = o.off + s * way * 0.72, q = this.at(o.on!, o.s, off), side = s * way * o.dir * 1.45;
     Object.assign(m, { on: o.on, s: o.s, dir: o.dir, off, x: q.x, y: q.y, z: q.z, yaw: o.yaw, v: o.v, want: o.want, aside: 0, pitch: 0, walk: o.walk });
@@ -104,7 +123,7 @@ export class Life {
     const p = m.on!, e = m.dir > 0 ? p.road.pts.length - 3 : 0, x = p.road.pts[e], z = p.road.pts[e + 2], here = this.at(p, m.dir > 0 ? p.len : 0, 0);
     let best = walks ? 0.6 : 1.9, next: [Path, number] | null = null;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [q, end] of this.ends.get(this.cell(x + i * 6, z + j * 6)) ?? []) {
-      if (q === p || (walks ? q.road.walk < 0.9 || q.road.bridge : q.road.oneway && end === 1)) continue;
+      if (q === p || (walks ? q.road.bridge || !q.road.rank !== !p.road.rank || (q.road.rank > 0 && q.road.walk < 0.9) : q.road.rank < 2 || (q.road.oneway && end === 1))) continue;
       const o = end ? q.road.pts.length - 3 : 0;
       if (Math.hypot(q.road.pts[o] - x, q.road.pts[o + 2] - z) > 5) continue;
       const a = this.at(q, end ? q.len : 0, 0), k = end ? -1 : 1, turn = Math.abs(turnTo(yawTo(here.dx * m.dir, here.dz * m.dir), yawTo(a.dx * k, a.dz * k))) + (walks ? 0 : Math.random() * 0.7);
@@ -114,6 +133,7 @@ export class Life {
     const r = next[0].road, same = next[1] === m.dir ? 1 : -1;
     m.on = next[0]; m.dir = next[1]; m.s = m.dir > 0 ? 0 : m.on.len;
     if (!walks) { m.off = this.lane(r, m.dir); return true; }
+    if (!r.rank) { m.off = clamp(m.off * same, ...band(r)); return true; }
     // They change over to the sidewalk of the new street step by step, if it lies farther from the kerb or closer to it.
     const s = Math.sign(m.off) * same, now = r.half + Math.abs(m.off) - p.road.half, least = r.half + r.verge + 0.4;
     m.off = s * now; m.aside = s * (clamp(now, least, Math.max(least, r.half + r.walk - 0.3)) - now);
@@ -146,9 +166,10 @@ export class Life {
       this.wait = 1;
       this.close = this.paths.filter((p) => { const a = p.road.pts; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - me.x, a[i + 2] - me.z) < 260) return true; return false; });
       // A lone road through the desert is no place for a traffic jam.
-      this.room = this.close.reduce((a, p) => a + (p.road.rank > 2 ? p.len / 38 : p.len / 110), 0);
-      this.walks = this.close.filter((p) => { const a = p.road.pts; if (p.road.walk < 0.9 || p.road.bridge) return false; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - me.x, a[i + 2] - me.z) < 130) return true; return false; });
-      this.crowd = this.walks.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.walk > 2.4 ? 5 : 9), 0);
+      this.room = this.close.reduce((a, p) => a + (p.road.rank > 2 ? p.len / 38 : p.road.rank ? p.len / 110 : 0), 0);
+      this.busy = smooth(6, 62, this.bustle(me.x, me.z));
+      this.walks = this.close.filter((p) => { const a = p.road.pts; if ((p.road.rank && p.road.walk < 0.9) || p.road.bridge) return false; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - me.x, a[i + 2] - me.z) < 130) return true; return false; });
+      this.crowd = this.walks.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.walk > 2.4 || !p.road.rank ? 5 : 9), 0) * (0.7 + 2.3 * this.busy);
     }
     this.tick++;
     this.honk = Math.max(0, this.honk - dt);
@@ -161,7 +182,7 @@ export class Life {
       const ahead = (x: number, z: number, wide: number, long: number) => { const dx = x - c.x, dz = z - c.z, a = dx * fx + dz * fz, b = Math.abs(dx * fz - dz * fx); if (a > 0 && a < free + long && b < wide) free = Math.max(0, a - long); };
       for (const o of this.cars) if (o !== c && o.on && Math.abs(o.y - c.y) < 3) ahead(o.x, o.z, Math.cos(o.yaw - c.yaw) > 0.3 ? 0.2 + (KINDS[o.kind].wide + KINDS[c.kind].wide) / 2 : 1.7, 1 + (KINDS[o.kind].long + KINDS[c.kind].long) / 2);
       if (Math.abs(me.y - c.y) < 3) { const was = free; ahead(me.x, me.z, 1.5, 1.9 + KINDS[c.kind].long / 2); if (free < was && free < 3 && c.v > 2 && !this.honk) this.honk = 6; }
-      if ((this.tick + i) % 4 === 0) { c.pitch = 0; const stop = 19.5 + KINDS[c.kind].long / 2; this.props.signalsNear(c.x, c.z, 46, (x, z, yaw) => { const dx = x - c.x, dz = z - c.z, a = dx * fx + dz * fz; if (Math.cos(yaw - c.yaw) < -0.8 && Math.abs(dx * fz - dz * fx) < 11 && a > stop - 4 && a < stop + 15 && !this.props.go(c.yaw)) c.pitch = Math.max(0.01, a - stop); }); }
+      if ((this.tick + i) % 4 === 0) { c.pitch = 0; this.props.signalsNear(c.x, c.z, 52, (x, z, yaw, back) => { const dx = x - c.x, dz = z - c.z, a = dx * fx + dz * fz, stop = back + 0.5 + KINDS[c.kind].long / 2; if (Math.cos(yaw - c.yaw) < -0.8 && Math.abs(dx * fz - dz * fx) < 11 && a > stop - 3 && a < stop + 15 && !this.props.go(c.yaw)) c.pitch = Math.max(0.01, a - stop); }); }
       if (c.pitch) free = Math.min(free, c.pitch);
       const goal = Math.min(c.want, Math.max(0, free - 1) * 0.9);
       const was = c.v;
@@ -182,7 +203,7 @@ export class Life {
       const y0 = this.world.floor(c.x, c.z, c.y + 0.6).y, y1 = this.world.floor(c.x + fx * 1.5, c.z + fz * 1.5, c.y + 0.9).y;
       c.y += clamp(y0 - c.y, -6 * dt, 6 * dt);
       const rx = Math.cos(c.yaw) * 0.8, rz = Math.sin(c.yaw) * 0.8, l = this.world, lean = Math.abs(c.y - l.land(c.x, c.z)) < 0.5 ? Math.atan2(l.land(c.x + rx, c.z + rz) - l.land(c.x - rx, c.z - rz), 1.6) : 0;
-      this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), lean, c.step, c.brake, this.world.region.left ? 1 : -1);
+      this.fleet.add(c.kind, Math.hypot(c.x - me.x, c.z - me.z), c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), c.x, c.y, c.z, c.yaw, Math.atan2(clamp(y1 - y0, -0.6, 0.6), 1.5), lean, c.step, c.brake, this.world.region.left ? 1 : -1, c.taxi);
     });
     this.fleet.done();
 
@@ -195,14 +216,14 @@ export class Life {
       if (!f.on || Math.hypot(bx, bz) > (bx * Math.sin(me.yaw) - bz * Math.cos(me.yaw) < 0 ? 85 : 135)) {
         f.on = null;
         const o = this.folk[i - 1], least = this.here < 60 ? 6 : 62;
-        if (i < this.crowd && (this.tick + i) % 7 === 0 && !(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, me.x, me.z, least, 125, true);
+        if (i < Math.min(this.crowd, 170 + 170 * this.busy) && (this.tick + i) % 7 === 0 && !(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, me.x, me.z, least, i % 3 && this.busy > 0.2 && this.here < 60 ? 70 : 125, true);
       }
       if (!f.on) return;
       const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), near = (away < 1.6 && Math.abs(me.v) < 1.5) || f.brake > 0;
       // At the kerb: cross if the pavement goes on over there and the light is green, or else turn back.
       if ((this.tick + i) % 8 === 0) {
         f.brake = 0;
-        const paved = (s: number) => { const a = this.at(f.on!, clamp(f.s + f.dir * s, 0, f.on!.len), f.off); return this.world.rise(a.x, a.z) === RISE.walk; };
+        const paved = (s: number) => { const a = this.at(f.on!, clamp(f.s + f.dir * s, 0, f.on!.len), f.off); return this.paved(f.on!.road, a.x, a.z); };
         if (f.want && paved(0) && !paved(0.9)) {
           let over = false;
           for (let s = 3; s < 24 && !over; s += 1.5) over = this.world.rise(f.x + Math.sin(f.yaw) * s, f.z - Math.cos(f.yaw) * s) === RISE.walk;
@@ -212,7 +233,7 @@ export class Life {
       // People see you coming and make room.
       if (away < 4.5 && Math.abs(me.v) > 1.5 && Math.abs(f.aside) < 0.05) {
         const a = Math.sin(me.yaw), b = -Math.cos(me.yaw), over = -px * b + pz * a;
-        if (px * a + pz * b > 0 && Math.abs(over) < 0.95) { const r = f.on.road, w = r.half + r.verge + 0.35, e = r.half + r.walk - 0.35, h = this.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -b + h.dx * a) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = Math.sign(f.off) || 1; f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
+        if (px * a + pz * b > 0 && Math.abs(over) < 0.95) { const r = f.on.road, [w, e] = band(r), h =this.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -b + h.dx * a) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = sideOf(r, f.off); f.aside =s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
       }
       const move = clamp(f.aside, -2.6 * dt, 2.6 * dt);
       f.aside -= move; f.off += move;
