@@ -106,12 +106,12 @@ export function undergrowth(trees: number[], from: number, g: Ground, mask: Mask
   const ferny = region.conifer > 0.3 ? 0.7 : 0.18;
   for (let i = from; i < trees.length && out.length < MOST * 8; i += 6) {
     const kind = trees[i + 4], x = trees[i] - x0, z = trees[i + 2] - z0;
-    if ((kind !== TREE.leaf && kind !== TREE.fir && kind !== TREE.tall) || mask.at(x, z) & YARD || !deep(x, z)) continue;
+    if ((kind !== TREE.leaf && kind !== TREE.fir && kind !== TREE.tall) || mask.at(x, z) & YARD) continue;
     let near = false, home = false;
     for (let a = 0; a < 6.2 && !home; a += 0.785) home = (mask.at(x + Math.cos(a) * 9, z + Math.sin(a) * 9) & HOUSE) !== 0;
     if (home) continue;
     for (const r of [7, 15, 24]) for (let a = 0; a < 6.2 && !near; a += 0.785) near = (mask.at(x + Math.cos(a) * r, z + Math.sin(a) * r) & ROAD) !== 0;
-    if (!near) continue;
+    if (!near || !deep(x, z)) continue;
     for (let k = 0; k < 3; k++) {
       const r = (q: number) => hash(seed + q, i, k), a = r(1) * 6.283, d = (kind === TREE.fir ? 2.6 : 0.8) + r(2) * 2.6, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
       if (px < 0 || pz < 0 || px > g.size || pz > g.size || (mask.at(px, pz) | mask.at(px + 0.9, pz) | mask.at(px - 0.9, pz) | mask.at(px, pz + 0.9) | mask.at(px, pz - 0.9)) & (ROAD | HOUSE | WATER) || paved?.(px, pz)) continue;

@@ -588,6 +588,7 @@ function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: num
       // On a wide paved square or in a car park it has a pit of its own.
       if (to) [x, z] = to; else if (clear(x, z) && !about(mask, x, z, 7, HOUSE | ROAD) && ROUND.every(([a, b]) => paved?.(x + a * 4, z + b * 4))) pit = true; else continue;
     }
+    if (!spread.free(x, z, 0.5)) continue; // not even the smallest one fits
     const r = (q: number) => hash(seed + q, Math.round(x * 10), Math.round(z * 10)), deep = photo.wooded(x, z, 9), dark = photo.shade(x, z), chance = town > 11 && deep < 0.8 ? 0 : fir ? (dark < 52 ? 0.8 : dark < 70 ? 0.55 : 0.2) : region.conifer * (dark < 45 ? 1.6 : 0.6);
     // Where the crowns close there stand grown trees, and few in the open.
     let kind = r(3) < region.palm * (deep > 0.6 ? 0.08 : 0.3) && region.palm > 0.15 ? palmOf(region, false, r(7)) : !pit && r(4) < chance ? TREE.fir : TREE.leaf, size = kind === TREE.fir ? (fir ? 1.35 : 0.9) + deep * (fir ? 0.8 : 0.4) + r(5) * 0.6 : kind ? palmSize(region, kind, r(5)) : 0.85 + deep * 0.75 + r(5) * 0.6;
