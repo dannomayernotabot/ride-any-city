@@ -394,7 +394,6 @@ function inscription(lines: string[], w: number, h: number, y: number, z: number
   lines.forEach((line, i) => c.fillText(line, 512, (i + 0.55) * step, 1000));
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshBasicMaterial({ map, alphaTest: 0.35 });
-  m.addEventListener('dispose', () => map.dispose());
   const face = new THREE.PlaneGeometry(w, h, radius ? 36 : 1);
   if (radius) {
     const pos = face.attributes.position;

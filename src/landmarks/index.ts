@@ -88,5 +88,18 @@ export class Landmarks {
       m.mark.move?.(m.o, time, night);
     }
   }
-  close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
+  close() {
+    this.group.removeFromParent();
+    const maps = new Set<THREE.Texture>();
+    this.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      o.geometry.dispose();
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m.map) maps.add(m.map);
+        m.dispose();
+      }
+    });
+    for (const map of maps) map.dispose();
+  }
 }

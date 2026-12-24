@@ -48,7 +48,6 @@ function letters(text: string, w: number, h: number, x: number, y: number, z: nu
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, alphaTest: 0.42 }));
   sign.position.set(x, y, z); sign.rotation.y = Math.PI;
-  sign.material.addEventListener('dispose', () => map.dispose());
   return sign;
 }
 
