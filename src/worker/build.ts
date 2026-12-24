@@ -119,10 +119,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   // What covers the ground.
   const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), meadow = tint(0x86894f, 0xa89a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
-  const use = new Surf(), wet = waterOf(ground, region.sea, region.snow ? mask : undefined);
+  const uncut: number[] = [], use = new Surf(), wet = waterOf(ground, region.sea, region.snow ? mask : undefined);
   const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number, ashore = true) => {
     const flat = rings.flat(), holes: number[] = [];
     for (let i = 1, at = rings[0].length / 2; i < rings.length; i++) { holes.push(at); at += rings[i].length / 2; }
+    if (near && kind === MEADOW) { const xs = rings[0].filter((_, i) => i % 2 === 0), zs = rings[0].filter((_, i) => i % 2); uncut.push(Math.min(...xs) + x0, Math.min(...zs) + z0, Math.max(...xs) + x0, Math.max(...zs) + z0); }
     const t = earcut(flat, holes);
     for (let i = 0; i < t.length; i += 3) g.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift, undefined, ashore);
   };
@@ -455,7 +456,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       fields: paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    fits: f32(fits), flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    fits: f32(fits), tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

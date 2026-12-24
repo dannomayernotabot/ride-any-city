@@ -78,6 +78,7 @@ export interface TileData {
   areas: { name: string; x: number; z: number }[];
   locals: Local[];
   map?: ImageBitmap;
+  /** Where grass grows that nobody mows: x and z of one corner, x and z of the other. */ tall?: Float32Array;
   /** One bit for each input still missing. */ missing?: number; /** When its trees came, if they came later: performance.now(). */ late?: number;
 }
 export const BIT = 9, FIT = 13, BITS_ACROSS = 10, BUSY = 48;

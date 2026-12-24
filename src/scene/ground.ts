@@ -196,7 +196,7 @@ Look lawn(vec2 at, vec3 c, float dry, float sub, bool close_) {
   if (sub > .5 && sub < 1.5) g *= mix(vec3(1.), vec3(.93, .95, .6), smoothstep(8., 23., gFar)); // light that comes through dry blades is golden
   // Blades stand upright and catch a low sun that the ground hardly gets.
   // Between the blades it is dark. Farther off, where there are none, the ground itself has to look like them.
-  float low = sub > .5 && sub < 1.5 ? .34 : .58; o.c = g * mix(1., low + (1. - low) * smoothstep(8., 23., gFar), uBlades * (1. - worn.x)); gLean += .24 * (1. - worn.x); return o;
+  float gap = sub > .5 && sub < 1.5 ? .34 + .66 * smoothstep(8., 30., gFar) : .58 + .42 * smoothstep(8., 23., gFar); o.c = g * mix(1., gap, uBlades * (1. - worn.x)); gLean += .24 * (1. - worn.x); return o;
 }
 /** The floor of a wood: old leaves and needles, moss, here and there earth. */
 Look woodland(vec2 at, bool close_) {
