@@ -15,7 +15,6 @@ function need(ok, message) { if (!ok) throw new Error(message); }
 
 function scaffold(name, slug) {
   const dir = folder(slug);
-  need(!existsSync(dir), `${dir} already exists. Keep working there or choose another slug.`);
   mkdirSync(dir);
   writeFileSync(`${dir}/city.ts`, `import type { City } from '../../src/city';
 
@@ -60,7 +59,7 @@ TODO
 function inspect(slug, final) {
   const dir = folder(slug);
   need(existsSync(`${dir}/city.ts`), `Missing ${dir}/city.ts. Check the slug or start with new.`);
-  const files = readdirSync(dir, { withFileTypes: true });
+  const files = readdirSync(dir, { withFileTypes: true }).filter((f) => f.name !== '.DS_Store');
   for (const f of files) {
     const path = `${dir}/${f.name}`;
     need(f.isFile() && Object.hasOwn(sizes, f.name), `Leave ${path} out. Use only city.ts, landmarks.ts and NOTES.md.`);
@@ -93,6 +92,10 @@ function standing({ point, at: [px, pz] }) {
   if (wall(px, pz) || wall(r.x, r.z)) errors.push('touching a wall or parked car');
   if (!r.deck && w.top(r.x, r.z) > r.y + 2.5) errors.push('under a roof or inside a building');
   const forward = camera.getWorldDirection(camera.position.clone());
+  // A wall may fill the whole picture even when there is room for the bike.
+  const ahead = Math.atan2(forward.x, -forward.z);
+  if ([-0.4, 0, 0.4].every((a) => w.between(r.x, r.z, r.x + 15 * Math.sin(ahead + a), r.z - 15 * Math.cos(ahead + a), 0)))
+    warnings.push('a nearby wall fills the view, try moving back or turning');
   const target = marks.all.find((m) => m.mark.name === point.name);
   if (target) {
     const dx = target.x - r.x, dz = target.z - r.z, length = Math.hypot(dx, dz);
@@ -198,7 +201,8 @@ async function sheet(page, dir, rows) {
 const table = [];
 function row(what, result, ok = true) {
   table.push(`| ${what} | ${ok ? 'Pass' : 'FAIL'} · ${result} |`);
-  if (!ok) process.exitCode = 1;
+  if (command === 'look') console.log(`${what} — ${result}`);
+  if (!ok && (command !== 'look' || what === 'Stopped')) process.exitCode = 1;
 }
 
 async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
@@ -248,7 +252,7 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
     for (const error of result.errors) console.error('  Fix — ' + error);
     for (const warning of result.warnings) console.warn('  Look — ' + warning);
     if (result.errors.length) failed++;
-    warnings += result.warnings.length;
+    if (result.warnings.length) warnings++;
     if (looking) rows.push({ title, problem: result.errors.length + result.warnings.length, images: await photograph(page, dir, i) });
   }
   row('Start and sights', `${points.length - failed}/${points.length} reached, ${warnings} views to review`, !failed);
@@ -301,6 +305,7 @@ async function main() {
     const { slugOf } = await vite.ssrLoadModule('/src/city.ts');
     slug = command === 'new' ? option ?? slugOf(arg) : arg;
     if (command !== 'lint') need(slug && slug === slugOf(slug) && !/^(con|prn|aux|nul|com\d|lpt\d)$/.test(slug), 'Use a slug like sao-paulo. For a name in another script add a Latin slug after the name.');
+    if (command === 'new') need(!existsSync(folder(slug)), `${folder(slug)} already exists. Keep working there or choose another slug.`);
     const slugs = command === 'lint' ? readdirSync('cities', { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name) : command === 'new' ? [] : [slug];
     for (const id of slugs) row('Files and source scan', inspect(id, command !== 'look'));
     const places = await vite.ssrLoadModule('/src/places.ts');
