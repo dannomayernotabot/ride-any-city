@@ -12,9 +12,14 @@ const RED = 8, WHITE = 9, HOT = 10, COWL = 11, THROAT = 12, FIBRE = 13;
 
 /** Middle of each grip and the way along it towards the little finger. */
 export const GRIP = {
+  /** Where a grip is when its arm rest is turned up by so much. */
+  held: (side: Side, up: number) => GRIP.at(side).sub(BOLT(side)).applyAxisAngle(AXLE, up).add(BOLT(side)),
   at: (side: Side) => new THREE.Vector3(side * 0.264, 1.074, -0.308),
   along: (side: Side) => new THREE.Vector3(side * 0.06, -1, 0.12).normalize(),
 };
+const AXLE = new THREE.Vector3(1, 0, 0);
+/** The bolt that each arm rest turns on, and with it the grip. */
+const BOLT = (side: Side) => new THREE.Vector3(side * 0.306, 1.023, 0.034);
 
 // Millimetres on the bench, metres on the rider.
 class Bench {
@@ -262,16 +267,21 @@ function harness(b: Bench, s: Side) {
   b.add(box(47, 21, 13).rotateY(-s * .33).translate(s * 123, 1161, -154), 0x404447, WEAVE);
 }
 
+/** The part of the outrigger that does not move. */
+function bracket(b: Bench, s: Side) {
+  b.hose([[s * 125, 1055, 169], [s * 210, 1041, 109], [s * 306, 1022, 35]], 16, carbon, FIBRE);
+  b.hose([[s * 137, 1048, 170], [s * 200, 1010, 115], [s * 295, 990, 40]], 4);
+}
 function controls(b: Bench, s: Side) {
   // A hinged outrigger and the padded rest, higher at the elbow.
   const x = 270 * s;
-  b.hose([[s * 125, 1055, 169], [s * 210, 1041, 109], [s * 306, 1022, 35], [s * 317, 1012, -88], [s * 289, 984, -225], [x, 974, -286], [x, 1009, -301]], 16, carbon, FIBRE);
+  b.hose([[s * 306, 1023, 34], [s * 317, 1012, -88], [s * 289, 984, -225], [x, 974, -286], [x, 1009, -301]], 16, carbon, FIBRE);
   b.add(bar([s * 281, 1023, 34], [s * 332, 1023, 34], 27, 27, 16), steel);
   b.add(bar([s * 331, 1023, 34], [s * 336, 1023, 34], 14, 14, 8), black);
   const rest = (g: THREE.BufferGeometry) => g.rotateX(-1.36).rotateY(s * .21).translate(s * 330, 1042, -109);
   b.add(rest(panel(74, 194, 20, 24, 6, 0, 0, -10)), steel);
   b.add(rest(panel(84, 198, 27, 29, 10, 0, 0, 9)), black, RUBBER);
-  b.hose([[s * 137, 1048, 170], [s * 200, 1010, 115], [s * 295, 990, 40], [s * 312, 989, -87], [s * 282, 962, -218], [x, 954, -291], [x, 995, -303]], 4);
+  b.hose([[s * 295, 990, 40], [s * 312, 989, -87], [s * 282, 962, -218], [x, 954, -291], [x, 995, -303]], 4);
   b.add(bar([s * 313, 1011, -90], [s * 313, 1009, -101], 20), steel);
   b.add(box(10, 21, 10, s * 312, 997, -94), black, RUBBER);
   b.add(bar([s * 284, 981, -243], [s * 288, 985, -227], 21), silver);
@@ -463,9 +473,9 @@ function dust(time: THREE.IUniform) {
         float ring = abs(fract(r * (.77 + wet * .28) - t + cloud * .39) - .5);
         float billow = exp(-ring * ring * (21. + wet * 40.)) * cloud;
         vec3 light = sky + sun * 2.3 + vec3(.052,.062,.084);
-        vec3 c = mix(vec3(.74,.51,.29), vec3(.82,.93,1.), wet) * light;
+        vec3 c = mix(vec3(.5,.45,.39), vec3(.82,.93,1.), wet) * light;
         float fade = smoothstep(.08,.54,r) * (1. - smoothstep(.6,2.95,r));
-        gl_FragColor = vec4(c, amount * fade * (.12 * cloud + billow * .83));
+        gl_FragColor = vec4(c, amount * fade * (.1 * cloud + billow * mix(.4, .83, wet)));
       }`,
   });
   const o = new THREE.Mesh(new THREE.CircleGeometry(3, 36).rotateX(-Math.PI / 2).translate(0, 0.026, 0), m);
@@ -480,13 +490,15 @@ export class Jetpack {
   readonly dust: THREE.Object3D = this.wash;
   private outlets: THREE.Mesh[] = [];
   private fans: THREE.Mesh[] = [];
+  /** The arm rests with the grips, right one last, as in sides. */ private arms: THREE.Mesh[] = [];
 
-  constructor(body: THREE.BufferGeometry, fan: THREE.BufferGeometry, outlet: THREE.BufferGeometry) {
+  constructor(body: THREE.BufferGeometry, fan: THREE.BufferGeometry, outlet: THREE.BufferGeometry, arms: THREE.BufferGeometry[]) {
     this.group.frustumCulled = false;
     const look = skin(this.power), mesh = (g: THREE.BufferGeometry) => {
       const m = new THREE.Mesh(g, look); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); return m;
     };
     mesh(body);
+    sides.forEach((s, i) => { const a = mesh(arms[i]); a.position.copy(BOLT(s)); this.arms.push(a); });
     for (const s of sides) {
       const a = mesh(fan), b = mesh(outlet);
       a.scale.x = s;
@@ -495,6 +507,8 @@ export class Jetpack {
     }
   }
 
+  /** Turns an arm rest on its bolt: above zero the grip goes up. */
+  hold(side: Side, up: number) { this.arms[sides.indexOf(side)].rotation.x = up; }
   update(dt: number, s: { thrust: number; tilt: number; side: number; height: number; wet: boolean }) {
     this.power.value = s.thrust; this.time.value += dt;
     for (let i = 0; i < 2; i++) {
@@ -510,9 +524,11 @@ export class Jetpack {
 export async function jetpack(rest: () => Promise<void>): Promise<Jetpack> {
   const b = new Bench(); frame(b); await rest();
   fittings(b); plumbing(b); await rest();
-  for (const s of sides) { turbine(b, s); await rest(); harness(b, s); controls(b, s); await rest(); }
+  for (const s of sides) { turbine(b, s); await rest(); harness(b, s); bracket(b, s); await rest(); }
   belt(b); await rest();
-  const body = b.done(); await rest();
+  const body = b.done(), arms: THREE.BufferGeometry[] = []; await rest();
+  for (const s of sides) { const a = new Bench(), o = BOLT(s); controls(a, s); arms.push(a.done().translate(-o.x, -o.y, -o.z)); }
+  await rest();
   const fan = rotor(), outlet = nozzle(); await rest();
-  return new Jetpack(body, fan, outlet);
+  return new Jetpack(body, fan, outlet, arms);
 }

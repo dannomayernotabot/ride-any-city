@@ -38,6 +38,9 @@ export class Rider {
   readonly manner: Manner; private chase = new Chase();
   /** The jetpack, for as long as it is on. */ readonly flight = new Flight();
   /** The camera glides from where it was when bicycle and jetpack change places. */ private cut = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), t: 1 };
+  /** The body goes from one posture to the other: how far it is, how long it takes, and how it was held before, measured from the rider. */ private swap = { t: 1, long: 0.6, was: new THREE.Matrix4() }; private body = new THREE.Matrix4();
+  /** The bicycle that rolls on alone after the take-off. */ private alone = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lean: 0, v: 0 };
+  /** How the ground lies under the feet. */ private ground = new THREE.Quaternion();
   /** The person and the bicycle, as soon as they are loaded, and how far the camera has moved out to look at them, from 0 to 1. */
   private man: Cyclist | null = null; out = 0; private shown_ = true; private seen: boolean | null = null;
   private stands = { y: 0, pitch: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null;
@@ -80,13 +83,21 @@ export class Rider {
   fly(on: boolean, world: World) {
     if (on === this.flight.on) return;
     this.camera.getWorldPosition(this.cut.at); this.camera.getWorldQuaternion(this.cut.turn); this.cut.t = 0;
-    if (on) { this.flight.begin(this, Math.max(0, this.v), 9); Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
+    this.swap.was.copy(this.frame(there)).invert().multiply(this.body); this.swap.t = 0; this.swap.long = on ? (this.v < 1.5 ? 0.5 : 0.7) : 0.55; this.man?.change(on);
+    if (on) { Object.assign(this.alone, { x: this.x, y: this.stands.y, z: this.z, yaw: this.yaw, pitch: this.stands.pitch, lean: this.manner.ride.lean, v: Math.max(0, this.v) }); this.flight.begin(this, Math.max(0, this.v), 9); Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
     else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world); Object.assign(this.look, { yaw, pitch }); }
-    this.change();
+    this.seen = null; this.pose(0);
   }
-  private change() { this.man?.change(this.flight.on); this.seen = null; this.pose(0); }
+  /** Where the rider is and which way they face, without any leaning. */
+  private frame(out: THREE.Matrix4) { return out.compose(p.set(this.x, this.y, this.z), q.setFromEuler(e.set(0, -this.yaw, 0)), one); }
+  /** Tells the body how far it is on the way from its posture before the change. */
+  private easing() {
+    const s = this.swap, m = this.man!;
+    m.eased = smooth(0, 1, s.t); if (s.t < 1) m.way.copy(this.body).invert().multiply(this.frame(there)).multiply(s.was);
+  }
+  private turning(dt: number) { this.cut.t = Math.min(1, this.cut.t + dt / 0.9); this.swap.t = Math.min(1, this.swap.t + dt / this.swap.long); this.man?.turn(dt); }
   /** Fetches the jetpack before it is needed. True when there is something new for the graphics card. */
-  async strap(): Promise<boolean> { if (!this.man || this.man.pack) return false; await this.man.strap(); this.rig.add(this.man.pack!.dust); this.man.pack!.dust.matrixAutoUpdate = false; this.change(); return true; }
+  async strap(): Promise<boolean> { if (!this.man || this.man.pack) return false; await this.man.strap(); this.rig.add(this.man.pack!.dust); this.man.pack!.dust.matrixAutoUpdate = false; this.man.turn(0); this.seen = null; this.dress(); return true; }
 
   put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0) {
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
@@ -99,23 +110,29 @@ export class Rider {
     this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.surface = this.deck ? 'deck' : world.surface(x, z);
     this.manner.still(this.stands.y); this.chase.put(this, world);
     // Whoever comes with the jetpack on hangs in the air there.
-    if (this.flight.on) { this.y += 14; this.flight.begin(this, 0, 0); this.flight.landed = false; this.flight.stand = 0; this.flight.film(1, this, world, true); }
+    if (this.flight.on) { this.y += 14; this.flight.begin(this, 0, 0); this.flight.landed = false; this.flight.stand = 0; this.flight.film(1, this, world, true); this.man?.change(true, true); this.swap.t = 1; }
     this.pose(0);
   }
 
   /** Sets both wheels on the ground. Each one rolls over an edge as a wheel does: it goes up before its axle is there. */
-  private touch(world: World) {
-    const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), R = WHEELS.wheel;
-    const wheel = (at: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, world.floor(this.x + fx * (at + s), this.z + fz * (at + s), this.y + 0.5).y + Math.sqrt(R * R - s * s) - R); return y; };
+  private touch(world: World, at: { x: number; y: number; z: number; yaw: number } = this, to: { y: number; pitch: number } = this.stands) {
+    const fx = Math.sin(at.yaw), fz = -Math.cos(at.yaw), R = WHEELS.wheel;
+    const wheel = (far: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, world.floor(at.x + fx * (far + s), at.z + fz * (far + s), at.y + 0.5).y + Math.sqrt(R * R - s * s) - R); return y; };
     const back = wheel(-WHEELS.rear), front = wheel(-WHEELS.front), long = WHEELS.rear - WHEELS.front, up = clamp(front - back, -0.75, 0.75);
-    this.stands.pitch = Math.asin(up / long); this.stands.y = back + (up * WHEELS.rear) / long;
+    to.pitch = Math.asin(up / long); to.y = back + (up * WHEELS.rear) / long;
   }
 
   /** In the air. True when it has come down by itself and the bicycle goes on. */
   private soar(dt: number, i: Input, world: World): boolean {
     const f = this.flight, home = f.home, done = f.update(dt, i, this, world, this.calm);
     this.v = f.speed; this.rate = f.rate; this.bump = 0; this.knock = f.knock; this.deck = false; this.base = this.stands.y = this.y;
-    this.move(dt); this.cut.t = Math.min(1, this.cut.t + dt / 0.9);
+    this.move(dt); this.turning(dt);
+    const a = this.alone;
+    if (this.man?.left) { a.x += Math.sin(a.yaw) * a.v * dt; a.z -= Math.cos(a.yaw) * a.v * dt; a.v *= Math.exp(-dt * 0.8); a.lean *= Math.exp(-dt * 6); this.touch(world, a, a); }
+    if (f.high < 6) {
+      const l = 0.32 + smooth(0.2, 1.2, f.high), fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), y = (x: number, z: number) => f.level(this.x + x, this.z + z, this.y, world), slope = (d: number) => clamp(Math.atan(d / (2 * l)), -0.4, 0.4);
+      this.ground.slerp(q.setFromEuler(e.set(slope(y(fx * l, fz * l) - y(-fx * l, -fz * l)), 0, slope(y(-fz * l, fx * l) - y(fz * l, -fx * l)))), 1 - Math.exp(-dt * 14));
+    }
     if (done && home) { const at = Math.hypot(home.x - this.x, home.z - this.z) > 4 ? home : this; this.x = at.x; this.z = at.z; return true; }
     this.pose(0, dt);
     return false;
@@ -123,7 +140,7 @@ export class Rider {
 
   update(dt: number, i: Input, world: World, movers?: Movers) {
     if (this.flight.on) { if (this.soar(dt, i, world)) this.fly(false, world); return; }
-    this.cut.t = Math.min(1, this.cut.t + dt / 0.9);
+    this.turning(dt);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const a = world.floor(this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5).y, b = world.floor(this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5).y;
     const slope = clamp(Math.atan2(a - b, 1.6), -0.45, 0.45);
@@ -203,18 +220,21 @@ export class Rider {
 
   /** The body under the jetpack, and the camera behind it. */
   private hang(dt: number) {
-    const f = this.flight, bob = Math.sin(this.manner.ride.time += dt) * 0.05 * (1 - f.stand);
+    const f = this.flight, bob = (Math.sin(this.manner.ride.time += dt) * 0.05 + Math.sin(this.manner.ride.time * 2.3) * 0.015) * (1 - f.stand) * smooth(0.3, 2, f.high);
     this.rig.position.set(this.x, this.y + EYE + bob, this.z); this.rig.rotation.set(-f.pitch * 0.3, -this.yaw, -f.bank * 0.4);
     this.camera.position.set(0, 0, 0); this.camera.rotation.set(this.look.pitch - 0.05 - smooth(15, 170, f.over) * 0.16, -this.look.yaw, 0);
     this.rig.updateMatrix(); back.copy(this.rig.matrix).invert();
     if (this.man) {
       // The body turns about the chest, where the pack holds it.
       e.set(-f.pitch, -this.yaw, -f.bank, 'YXZ'); q.setFromEuler(e); there.compose(p.set(0, -1.15, 0).applyQuaternion(q).add(up.set(this.x, this.y + 1.15 + bob, this.z)), q, one);
-      this.man.group.matrix.multiplyMatrices(back, there);
+      this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there);
+      // Weight, wind, and the push of the pack: what an arm or a leg feels.
+      const speed = Math.hypot(f.vx, f.vy, f.vz); pull.set(-f.gx, -G - f.gy, -f.gz).addScaledVector(p.set(f.vx, f.vy, f.vz), -0.0085 * speed).clampLength(0, 26).applyQuaternion(q.invert()); this.easing();
       const drag = clamp(Math.atan2(Math.sin(this.look.yaw), Math.cos(this.look.yaw)), -0.9, 0.9) * 0.6;
-      this.man.aloft(dt, { v: f.speed, thrust: f.thrust, tilt: clamp(f.pitch * 0.5, -0.2, 0.5), turn: clamp(f.rate * 0.6, -1, 1), high: f.high, wet: f.wet, stand: f.stand, lookYaw: drag + clamp(f.rate * 0.35, -0.5, 0.5), lookPitch: clamp(f.pitch * 0.75 + this.look.pitch * 0.5 - f.over * 0.0008, -0.6, 0.7), time: this.manner.ride.time });
+      this.man.aloft(dt, { v: f.speed, thrust: f.thrust, tilt: clamp(f.pitch * 0.5, -0.2, 0.5), turn: clamp(f.rate * 0.6, -1, 1), high: f.high, wet: f.wet, stand: f.stand, ready: f.ready, crouch: f.crouch, run: f.run, pace: smooth(0.4, 1.8, f.speed), ground: this.ground, pull, lookYaw: drag + clamp(f.rate * 0.35, -0.5, 0.5), lookPitch: clamp(f.pitch * 0.75 + this.look.pitch * 0.5 - f.over * 0.0008 - f.ready * (1 - f.stand) * 0.45, -0.75, 0.7), time: this.manner.ride.time });
+      if (this.man.left) { const a = this.alone; e.set(a.pitch, -a.yaw, -a.lean, 'YXZ'); there.compose(p.set(a.x, a.y, a.z), q.setFromEuler(e), one); const g = this.man.bike.group; g.matrixAutoUpdate = false; g.matrix.copy(this.body).invert().multiply(there); for (const w of this.man.bike.wheels) w.rotation.x -= (a.v * dt) / WHEELS.wheel; }
       e.set(0, -this.yaw, 0); there.compose(p.set(this.x, this.y - f.high, this.z), q.setFromEuler(e), one); this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 0.6 / (1 + f.high * 5);
-      if (this.man.pack) { there.makeTranslation(this.x, this.y - f.high, this.z); this.man.pack.dust.matrix.multiplyMatrices(back, there); }
+      if (this.man.pack) { there.compose(p.set(this.x, this.y - f.high, this.z), q.setFromEuler(e.set(0, -this.yaw, 0)).multiply(this.ground), one); this.man.pack.dust.matrix.multiplyMatrices(back, there); }
     }
     this.front.visible = false;
     const k = smooth(0, 1, this.out);
@@ -241,7 +261,7 @@ export class Rider {
     if (this.man) {
       const r = this.manner.ride, high = this.height, pitch = this.stands.pitch * (1 - clamp(high * 3, 0, 1)) + this.tilt * 1.3, shiver = r.shake * 0.35;
       e.set(pitch, -this.yaw, -r.lean, 'YXZ'); there.compose(p.set(this.x, this.stands.y + high + shiver, this.z), q.setFromEuler(e), one);
-      this.man.group.matrix.multiplyMatrices(back, there);
+      this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
       this.man.pose(r, -r.lean, this.ridden);
       // The dark patch stays on the ground when the bicycle leans or jumps.
       e.set(this.stands.pitch, -this.yaw, 0); there.compose(p.set(this.x, this.stands.y, this.z), q.setFromEuler(e), one); this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 1 / (1 + high * 7);
@@ -290,7 +310,7 @@ export class Rider {
   }
 }
 
-const back = new THREE.Matrix4(), there = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), turned = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3();
+const back = new THREE.Matrix4(), there = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), turned = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(), pull = new THREE.Vector3();
 /** The street gets no light from the sky right under the tyres, and less under the whole bicycle. */
 function shade(): THREE.Mesh {
   const n = [18, 40], g = new THREE.PlaneGeometry(1.1, 2.3, n[0], n[1]).rotateX(-Math.PI / 2), a = g.attributes.position, c = new Float32Array(a.count * 4);

@@ -237,7 +237,9 @@ async function load(place: Place) {
     ui.status('The map could not be loaded. Check your connection.', 0, true);
   }
 }
-function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => rider.equip()), 5000); }
+function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); const turn = turnOfCity, later = window.requestIdleCallback ?? setTimeout; setTimeout(() => later(() => rider.equip()), 5000); setTimeout(() => later(() => { if (turn === turnOfCity) strap(); }), 9000); }
+/** Fetches the jetpack: a while after the start, so that it is there at once when somebody wants it, or right now. */
+function strap() { const turn = turnOfCity; void rider.strap().then((fresh) => { if (fresh && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig); }, (e) => console.warn('jetpack', e)); }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
 function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
   if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
@@ -258,13 +260,12 @@ function jump(s: Stop) {
 /** On with the jetpack and up, or down to the nearest street and back on the bicycle. */
 function pack() {
   if (!city || mode !== 'riding') return;
-  const w = city.world, f = rider.flight, turn = turnOfCity;
+  const w = city.world, f = rider.flight;
   sound.wake();
   if (!f.on) {
     ui.flying(true); ui.keys(true); aloft = 0;
     if (!drag) looked = 0;
-    rider.fly(true, w); sound.thud(1.2);
-    void rider.strap().then((fresh) => { if (fresh && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig); }, (e) => console.warn('jetpack', e));
+    rider.fly(true, w); sound.ignite(); strap();
     return;
   }
   if (f.home) { f.home = null; return; }
@@ -276,7 +277,7 @@ function pack() {
   ui.say('Coming down to the nearest street…', 2.4);
 }
 /** Back on two wheels. */
-function landed() { ui.flying(false); ui.keys(rider.ridden < 60); sound.thud(1); }
+function landed() { ui.flying(false); ui.keys(rider.ridden < 60); sound.clack(); }
 let aloft = 0;
 const tips = new Tips($('tip'));
 
@@ -430,7 +431,7 @@ function step(dt: number, real: number) {
     }
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     const m = rider.manner;
-    sound.update(dt, { v: rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
+    sound.update(dt, { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
     tips.update(dt, mode === 'riding' && !ui.busy && !rider.flight.on);
     c.world.update(rider.x, rider.z, { camera });
     c.world.grow(dt);

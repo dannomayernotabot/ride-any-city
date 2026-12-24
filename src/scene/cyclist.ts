@@ -25,9 +25,19 @@ export interface Ride {
 }
 
 /** Hanging in the air under a jetpack, or standing with it on. */
-export interface Aloft { v: number; thrust: number; tilt: number; turn: number; high: number; wet: boolean; /** Feet on the ground, from 0 to 1. */ stand: number; lookYaw: number; lookPitch: number; time: number }
-/** Where the hips are, how far the back bends and how far the toes point down when there is no bicycle. */
-interface Free { hips: THREE.Vector3; bow: number; toes: (side: 1 | -1) => number }
+export interface Aloft {
+  v: number; thrust: number; tilt: number; turn: number; high: number; wet: boolean; lookYaw: number; lookPitch: number; time: number;
+  /** What pulls at arms and legs, seen from the body, in metres a second squared: weight, wind, and the push of the pack the other way round. */ pull: THREE.Vector3;
+  /** Feet on the ground, from 0 to 1. */ stand: number; /** Feet reaching for the ground. */ ready: number; /** How far the knees give, in metres. */ crouch: number;
+  /** Running out a landing: where in the step, and how much of a run it is. */ run: number; pace: number; /** How the ground lies. */ ground: THREE.Quaternion;
+}
+/** Without a bicycle: where the hips are, how far the back bends forward and to the side, how far the shoulders are pulled up. leg: how far thigh and shin point back, the leg outwards and the toes down. */
+interface Free { hips: THREE.Vector3; bow: number; side: number; shrug: number; stand: number; leg: (side: 1 | -1) => { thigh: number; shin: number; out: number; toes: number; to: THREE.Vector3; flat: number } }
+/** A thing on a spring. */
+interface Swing { x: number; v: number }
+const swing = (): Swing => ({ x: 0, v: 0 });
+/** fast: how quickly it swings, in radians a second. calm: 1 comes to rest at once, less swings past. */
+const pulled = (s: Swing, to: number, dt: number, fast: number, calm: number) => { for (let left = Math.min(dt, 0.1); left > 1e-7; left -= 0.012) { const h = Math.min(left, 0.012); s.v += ((to - s.x) * fast * fast - 2 * calm * fast * s.v) * h; s.x += s.v * h; } return s.x; };
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const about = (a: THREE.Vector3, r: number, out = new THREE.Quaternion()) => out.setFromAxisAngle(a, r);
@@ -90,6 +100,20 @@ class Figure {
     if (g.index !== want) g.setIndex(want);
   }
 
+  private held: { turn: THREE.Quaternion[]; hips: THREE.Vector3 } | null = null;
+  /** Remembers how the body is held right now, to go on from there. */
+  hold() { this.held = { turn: this.turn.map((q) => q.clone()), hips: this.at[0].clone() }; }
+  /** Mixes the posture from before into the one now. k: from 0, all of it, to 1. way: how the body was turned and moved then, seen from now. */
+  ease(k: number, way: THREE.Matrix4) {
+    if (!this.held) return;
+    if (k >= 1) { this.held = null; return; }
+    const q = new THREE.Quaternion().setFromRotationMatrix(way), t = new THREE.Quaternion();
+    this.at[0].lerpVectors(n2.copy(this.held.hips).applyMatrix4(way), this.at[0], k);
+    this.held.turn.forEach((was, i) => { t.copy(q).multiply(was).slerp(this.turn[i], k); if (i) this.place(i, t); else this.turn[0].copy(t); });
+  }
+  /** Moves the skin after the bones. */
+  settle() { for (let i = 0; i < this.joints.length; i++) { const m = this.joints[i].matrixWorld; m.makeRotationFromQuaternion(this.turn[i]); n1.copy(this.rest[i]).applyQuaternion(this.turn[i]); m.setPosition(this.at[i].x - n1.x, this.at[i].y - n1.y, this.at[i].z - n1.z); } }
+
   private set(name: string, q: THREE.Quaternion) { this.place(this.id.get(name)!, q); }
   /** Turns a bone and puts it at the end of its parent. */
   private place(i: number, q: THREE.Quaternion) { this.turn[i].copy(q); const p = this.parent[i]; if (p >= 0) this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.turn[p]).add(this.at[p]); }
@@ -111,14 +135,14 @@ class Figure {
     hips.x += 0.006 * beat * s.push; hips.y += Math.min(0, s.give) * 0.1; hips.applyQuaternion(sway).lerp(up, stand).lerp(down, foot * (1 - stand));
     if (free) hips.copy(free.hips);
     const rock = (0.035 * s.push * (1 - stand) + 0.06 * stand) * beat, into = s.bend * 0.1 * (1 - foot);
-    const spine = (share: number, turn: number, roll: number) => about(Y, -turn).multiply(about(Z, roll)).multiply(about(X, -bow * share));
+    const aside = free ? free.side : 0, spine = (share: number, turn: number, roll: number) => about(Y, -turn).multiply(about(Z, roll + aside * share)).multiply(about(X, -bow * share));
     this.at[0].copy(hips); this.turn[0].copy(spine(0.66, into * 0.3 - 0.03 * beat * s.push, -rock));
     this.set('Spine', spine(0.86, into * 0.6, -rock * 0.4)); this.set('Spine1', spine(1.06, into * 0.9 + 0.02 * beat * s.push, rock * 0.25)); this.set('Spine2', spine(1.2, into * 1.2 + 0.03 * beat * s.push, rock * 0.5 + s.lean * 0.06));
     // The head stays nearly upright in a bend and looks to where it leads.
     const head = about(Y, -s.lookYaw).multiply(about(Z, s.lean * 0.5)).multiply(about(X, s.lookPitch - 0.1 - tuck * 0.1)); this.set('Neck', this.turn[3].clone().slerp(head, 0.52)); this.set('Head', head);
 
     for (const h of this.hands) {
-      const l = h.arm, g = grip(h.side), shrug = about(Y, h.side * (0.16 + tuck * 0.1 + (1 - foot) * 0.04)).multiply(about(Z, h.side * (0.05 + tuck * 0.05)));
+      const l = h.arm, g = grip(h.side), shrug = about(Y, h.side * (0.16 + tuck * 0.1 + (1 - foot) * 0.04)).multiply(about(Z, h.side * (0.05 + tuck * 0.05 + (free ? free.shrug : 0))));
       this.place(l.from, this.turn[3].clone().multiply(shrug));
       // The hand lies over the grip, its palm down and a little back, the fingers across.
       const over = g.along.clone().multiplyScalar(-1), fore = new THREE.Vector3(0, -Math.sin(0.42 + tuck * 0.1), -Math.cos(0.42 + tuck * 0.1)); fore.addScaledVector(over, -fore.dot(over)).normalize();
@@ -142,17 +166,23 @@ class Figure {
     for (const g of this.legs) {
       const l = g.limb, a = s.phase + (g.side > 0 ? 0 : Math.PI), mine = g.side === s.side ? foot : 0;
       // The heel is lowest when the leg pushes, highest on the way up.
-      const tip = free ? free.toes(g.side) : (0.2 - 0.17 * Math.sin(a - 0.25) * (0.4 + 0.6 * s.push) + stand * 0.12) * (1 - foot) + 0.05 * foot, turned = about(Y, g.out - g.side * 0.07);
-      let sit = sway.clone().multiply(about(X, -tip)).multiply(turned), to = sole(g.side);
+      const f = free?.leg(g.side), tip = (0.2 - 0.17 * Math.sin(a - 0.25) * (0.4 + 0.6 * s.push) + stand * 0.12) * (1 - foot) + 0.05 * foot, turned = about(Y, g.out - g.side * 0.07);
+      let sit = sway.clone().multiply(about(X, f ? -f.toes : -tip)).multiply(turned), to = f ? f.to : sole(g.side);
       if (mine > 0) {
         const flat = ground.clone().multiply(about(Y, -g.side * 0.16)).multiply(turned), lift = Math.sin(Math.min(1, mine) * Math.PI) * 0.09 + s.lift, spot = new THREE.Vector3(g.side * 0.25, lift, -0.09 + s.slip).applyQuaternion(ground);
         sit = sit.slerp(flat, smooth(0.15, 0.85, mine)); to = to.clone().lerp(spot, smooth(0, 1, mine));
       }
-      const ankle = this.rest[l.c].clone().sub(g.ball).applyQuaternion(sit).add(to), pole = new THREE.Vector3(g.side * (0.1 + 0.1 * mine) + s.bend * 0.12 * (g.side * s.bend > 0 ? 1 : 0) * (1 - s.push), 0.25, -1), r = this.reach(l, ankle, pole);
+      const ankle = this.rest[l.c].clone().sub(g.ball);
+      if (f) {
+        // In the air thigh and shin hang as they are pulled; on the ground the foot stays where it stands and the knee follows.
+        const hang = (a: number) => new THREE.Vector3(Math.sin(f.out * g.side) * Math.cos(a), -Math.cos(a) * Math.cos(f.out), Math.sin(a)), hip = this.rest[l.a].clone().sub(this.rest[0]).applyQuaternion(this.turn[0]).add(this.at[0]);
+        const free_ = hip.addScaledVector(hang(f.thigh), l.la).addScaledVector(hang(f.shin), l.lb), flat = ground.clone().multiply(about(X, -f.flat)).multiply(about(Y, -g.side * 0.1)).multiply(turned);
+        sit = sit.slerp(flat, free!.stand); ankle.applyQuaternion(flat).add(to).lerp(free_, 1 - free!.stand);
+      } else ankle.applyQuaternion(sit).add(to);
+      const pole = new THREE.Vector3(g.side * (0.1 + 0.1 * mine) + s.bend * 0.12 * (g.side * s.bend > 0 ? 1 : 0) * (1 - s.push), 0.25, -1), r = this.reach(l, ankle, pole);
       const n = r.n.clone().negate(), upper = basis(r.u, n).multiply(l.rest0), lower = basis(r.f, n).multiply(l.rest1);
       this.place(l.half0, this.turn[l.from].clone().slerp(upper, 0.5)); this.place(l.a, upper); this.place(l.half1, upper.clone().slerp(lower, 0.5)); this.place(l.b, lower); this.place(l.c, sit); this.place(g.toe, sit.clone().multiply(about(X, 0.05)));
     }
-    for (let i = 0; i < this.joints.length; i++) { const m = this.joints[i].matrixWorld; m.makeRotationFromQuaternion(this.turn[i]); n1.copy(this.rest[i]).applyQuaternion(this.turn[i]); m.setPosition(this.at[i].x - n1.x, this.at[i].y - n1.y, this.at[i].z - n1.z); }
   }
 }
 
@@ -166,7 +196,8 @@ export class Cyclist {
 
   /** roll: how the group leans, so that the foot finds the ground. rolled: metres since the start. */
   pose(s: Ride, roll: number, rolled: number) {
-    const b = this.bike, beat = Math.sin(s.phase), tilt = beat * 0.115 * s.stand * s.push; this.roll = roll;
+    const b = this.bike; b.group.matrixAutoUpdate = true;
+    const beat = Math.sin(s.phase), tilt = beat * 0.115 * s.stand * s.push; this.roll = roll;
     about(Z, tilt, this.sway); about(Z, -this.roll, this.ground); about(BIKE.axis, -s.bars, this.steer);
     b.group.quaternion.copy(this.sway); b.front.quaternion.copy(this.steer);
     this.beam.visible = world.night.value > 0.8; this.beam.intensity = 90;
@@ -181,9 +212,12 @@ export class Cyclist {
       return { at, along: new THREE.Vector3(BIKE.along.x * side, BIKE.along.y, BIKE.along.z).applyQuaternion(this.steer).applyQuaternion(this.sway) };
     }, (side) => { const p = pedal(side), i = side > 0 ? 0 : 1; return p.add(new THREE.Vector3(0, BIKE.sole, 0).applyAxisAngle(X, b.pedals[i].rotation.x)).applyQuaternion(this.sway); }, this.ground);
     this.figure.wind.value = clamp(Math.abs(s.v) / 16, 0, 1.3);
+    this.figure.ease(this.eased, this.way); this.figure.settle(); this.wear();
   }
+  /** On the way from one posture to the next: how far, from 0 to 1, and where the old one stood as seen from the new. */ eased = 1; readonly way = new THREE.Matrix4();
 
-  pack: Jetpack | null = null; private strapping: Promise<void> | null = null; private swing = 0; private swingV = 0; private was = 0;
+  pack: Jetpack | null = null; private strapping: Promise<void> | null = null; private on = false; private open = 0; private shown = 1;
+  private legs = ([1, -1] as const).map((side) => ({ side, thigh: swing(), shin: swing(), out: swing() })); private arms = [swing(), swing()]; private lift = swing(); private spine = swing(); private lean = swing();
   /** Fetches the jetpack. */
   strap(): Promise<void> {
     return (this.strapping ??= import('./jetpack').then(async (m) => {
@@ -191,25 +225,56 @@ export class Cyclist {
       p.group.matrixAutoUpdate = false; p.group.visible = false; this.group.add(p.group); this.pack = p;
     }).catch((e) => { this.strapping = null; throw e; }));
   }
-  /** Off the bicycle and into the straps, or back. */
-  change(aloft: boolean) {
-    this.bike.group.visible = !aloft; this.figure.bag(!aloft);
-    if (this.pack) { this.pack.group.visible = aloft; this.pack.dust.visible = aloft; }
+  /** Off the bicycle and into the straps, or back. The pack unfolds from the rucksack, and the bicycle fades away. at once: for a rider who appears somewhere else. */
+  change(aloft: boolean, now = false) {
+    this.on = aloft; this.figure.hold();
+    for (const l of [...this.legs.flatMap((l) => [l.thigh, l.shin, l.out]), ...this.arms, this.lift, this.spine, this.lean]) l.x = l.v = 0;
+    if (now) { this.open = aloft ? 1 : 0; this.shown = aloft ? 0 : 1; }
+    this.dress();
+  }
+  /** Goes on with the change. */
+  turn(dt: number) { this.open = clamp(this.open + (this.on ? dt / 0.5 : -dt / 0.38), 0, 1); this.shown = clamp(this.shown + (this.on ? -dt / 0.75 : dt / 0.4), 0, 1); this.dress(); }
+  /** Whether the bicycle that was left behind can still be seen. */ get left() { return this.on && this.shown > 0; }
+  private dress() {
+    const b = this.bike, p = this.pack; b.show.value = smooth(0, 0.85, this.shown); b.group.visible = this.shown > 0;
+    if (!p) this.open = 0;
+    this.figure.bag(this.open < 0.3); if (p) { p.group.visible = this.open > 0.02; p.dust.visible = this.on; }
+  }
+  /** Puts the pack on the back, as far as it is unfolded: first it grows out to the sides, then down. */
+  private wear() {
+    if (!this.pack || !this.open) return;
+    const k = this.open, out = mix(0.42, 1, smooth(0.1, 0.8, k) + Math.sin(smooth(0.5, 1, k) * Math.PI) * 0.05), down = mix(0.62, 1, smooth(0.35, 1, k)), deep = mix(0.45, 1, smooth(0, 0.6, k)), y = 1.32, z = 0.12;
+    this.pack.group.matrix.makeTranslation(0, y + this.lift.x, z).multiply(m1.makeScale(out, down, deep)).multiply(m1.makeTranslation(0, -y, -z)).premultiply(this.figure.back);
   }
   aloft(dt: number, s: Aloft) {
     this.beam.visible = world.night.value > 0.8; this.beam.intensity = 0; // the lamp stays with the bicycle
-    // The legs hang and swing after whatever the body does.
-    const want = clamp(s.v * 0.012, -0.15, 0.55), k = 1 - s.stand;
-    this.swingV += ((want - this.swing) * 26 - this.swingV * 5.5) * dt + (s.v - this.was) * -0.035; this.was = s.v; this.swing = clamp(this.swing + this.swingV * dt, -0.35, 0.75);
-    const f = this.figure, idle = Math.sin(s.time * 1.7) * 0.025, back = this.swing, r: Ride = { side: 1, v: s.v, bars: 0, phase: 0, stand: 0, tuck: 0, foot: 0, brake: 0, push: 0, lean: 0, bend: 0, lookYaw: s.lookYaw, lookPitch: s.lookPitch, give: 0, slip: 0, lift: 0, shake: 0, time: s.time };
-    const free: Free = { hips: f.hips.clone().add(new THREE.Vector3(0, -0.012 * s.stand, 0)), bow: 0.05 * s.stand - k * (0.02 + back * 0.12), toes: (side) => k * (0.72 + back * 0.3 + side * 0.06) };
-    this.figure.pose(r, this.sway.identity(), (side) => ({ at: f.point(GRIP.at(side)), along: f.way(GRIP.along(side)) }), (side) => {
-      const p = f.foot(side), own = side > 0 ? 0.05 : 0.15;
-      p.x += side * 0.012 * s.stand - side * 0.02 * k + s.turn * 0.05 * k; p.y += k * (own + back * 0.16 + idle * side); p.z += k * (0.1 + own * 0.9 + back * 0.5 + idle * 0.6) + s.stand * side * 0.045;
-      return p;
-    }, this.ground.identity(), free);
+    const f = this.figure, k = 1 - s.stand, p = s.pull;
+    // The legs hang where they are pulled to. The thighs have muscles and don't go all the way, the shins swing after them, and a leg that weighs more is straighter.
+    const heavy = clamp(p.length() / 9.81, 0, 2.4), fore = Math.atan2(p.z, Math.max(3.5, 5 - p.y)), aside = Math.atan2(p.x, Math.max(3.5, 5 - p.y)), bend = mix(1.2, 0.16, smooth(0.1, 1.95, heavy)) + Math.max(0, -fore) * 0.75, t = s.time;
+    this.legs.forEach((l, i) => {
+      const idle = Math.sin(t * 1.23 + i * 2.2) * 0.035 + Math.sin(t * 0.71 + i) * 0.03, most = i ? 1 : 0;
+      const thigh = mix(clamp(fore * (fore < 0 ? 0.42 : 0.55), -0.6, 0.36) - bend * mix(0.56, 0.24, most) + idle, i ? -0.1 : -0.36, s.ready), shin = mix(clamp(fore * (fore < 0 ? 0.42 : 0.8), -0.5, 0.75) + bend * mix(0.24, 0.66, most) + idle * 1.7, i ? 0.34 : 0.05, s.ready);
+      pulled(l.thigh, thigh, dt, 7.2 - most * 0.5, 0.42); pulled(l.shin, shin, dt, 5.6 + most * 0.4, 0.33); pulled(l.out, mix(aside * l.side * 0.7 + mix(0.12, 0.05, most) + idle * 0.5, 0.07, s.ready), dt, 5.8, 0.4);
+      // A knee does not bend forward.
+      if (l.shin.x < l.thigh.x + 0.05) { l.shin.x = l.thigh.x + 0.05; l.shin.v = Math.max(l.shin.v, l.thigh.v); }
+    });
+    // The pack pulls the shoulders up and the body follows. The hands push the grips down to climb and draw them back to brake; in a bend one goes down and one up.
+    pulled(this.lift, clamp((heavy - 1) * 0.012, -0.008, 0.014) * k, dt, 11, 0.5); pulled(this.spine, clamp(-fore, -0.5, 0.7) * 0.3 * k, dt, 6, 0.5); pulled(this.lean, aside * 0.3 * k, dt, 6, 0.5);
+    this.arms.forEach((a, i) => { const side = i ? -1 : 1; pulled(a, clamp((1 - heavy) * 0.12 + clamp(-fore, -0.4, 0.8) * 0.17 - side * s.turn * 0.11, -0.24, 0.24) * k + Math.sin(t * 1.9 + i) * 0.008, dt, 9, 0.6); this.pack?.hold(side, a.x); });
+    const r: Ride = { side: 1, v: s.v, bars: 0, phase: 0, stand: 0, tuck: 0, foot: 0, brake: 0, push: 0, lean: 0, bend: 0, lookYaw: s.lookYaw, lookPitch: s.lookPitch, give: 0, slip: 0, lift: 0, shake: 0, time: s.time };
+    const free: Free = {
+      hips: f.hips.clone().add(new THREE.Vector3(0, -0.012 * s.stand - s.crouch - Math.abs(Math.sin(s.run)) * 0.03 * s.pace * s.stand, s.crouch * 0.45)), bow: 0.05 * s.stand + s.crouch * 1.9 + this.spine.x + s.pace * s.stand * 0.12, side: this.lean.x, shrug: clamp(this.lift.x * 5, -0.03, 0.08), stand: s.stand,
+      leg: (side) => {
+        // Standing, one foot a little ahead. Running out a landing, each foot stays on its spot and is then carried forward.
+        const l = this.legs[side > 0 ? 0 : 1], a = (s.run + (side > 0 ? 0 : Math.PI)) % (Math.PI * 2), down = a < Math.PI, step = down ? -0.32 + (0.64 * a) / Math.PI : 0.32 * Math.cos(a - Math.PI);
+        const to = new THREE.Vector3(side * (0.115 - 0.03 * s.pace), down ? 0 : Math.sin(a - Math.PI) * 0.17 * s.pace, mix(side > 0 ? -0.1 : 0.11, step, s.pace)).applyQuaternion(s.ground);
+        return { thigh: l.thigh.x, shin: l.shin.x, out: l.out.x, toes: l.shin.x + mix(0.52, -0.12, s.ready), to, flat: down ? 0 : Math.sin(a - Math.PI) * 0.5 * s.pace };
+      },
+    };
+    this.figure.pose(r, this.sway.identity(), (side) => ({ at: f.point(GRIP.held(side, this.arms[side > 0 ? 0 : 1].x).add(n2.set(0, this.lift.x, 0))), along: f.way(GRIP.along(side).applyAxisAngle(X, this.arms[side > 0 ? 0 : 1].x)) }), (side) => f.foot(side), s.ground, free);
     f.wind.value = clamp(Math.abs(s.v) / 16 + s.thrust * 0.25, 0, 1.4);
-    if (this.pack) { this.pack.group.matrix.copy(f.back); this.pack.update(dt, { thrust: s.thrust, tilt: s.tilt, side: s.turn, height: s.high, wet: s.wet }); }
+    f.ease(this.eased, this.way); f.settle(); this.wear();
+    this.pack?.update(dt, { thrust: s.thrust, tilt: s.tilt, side: s.turn, height: s.high, wet: s.wet });
   }
 }
 

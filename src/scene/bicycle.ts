@@ -188,12 +188,13 @@ function pedal(): THREE.BufferGeometry {
 
 export interface Bike {
   group: THREE.Group; front: THREE.Group; wheels: THREE.Object3D[]; cranks: THREE.Object3D; pedals: THREE.Object3D[]; haze: THREE.Material;
-  /** How far the chain has run in metres, and how fast the wheels turn, from 0 to 1. */ chain: { value: number }; blur: { value: number }; /** 1 while the brakes are pulled. */ brake: { value: number };
+  /** How far the chain has run in metres, and how fast the wheels turn, from 0 to 1. */ chain: { value: number }; blur: { value: number }; /** 1 while the brakes are pulled. */ brake: { value: number }; /** How much of it can be seen, from 0 to 1. */ show: { value: number };
 }
 
 /** What the bicycle is made of. Lacquer, steel and rubber as on the handlebars that you see from the saddle. */
 function skin(own: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
-  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.1, alphaToCoverage: true }), 'bicycle', ['attribute float part, run; varying float vPart, vRun; varying vec3 vAt, vOut;', 'vPart = part; vRun = run; vAt = position; vOut = normal;'], ['varying float vPart, vRun; varying vec3 vAt, vOut; uniform float uChain, uBlur, uBrake;', /* glsl */ `
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.1, alphaToCoverage: true }), 'bicycle', ['attribute float part, run; varying float vPart, vRun; varying vec3 vAt, vOut;', 'vPart = part; vRun = run; vAt = position; vOut = normal;'], ['varying float vPart, vRun; varying vec3 vAt, vOut; uniform float uChain, uBlur, uBrake, uShow;', /* glsl */ `
+    if (uShow < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > uShow) discard;
     float sRough = .5, sMetal = 0., part = floor(vPart + .5), away = length(vViewPosition), lack = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb, w = abs(vOut); vec2 flat_ = w.y > max(w.x, w.z) ? vAt.xz : w.x > w.z ? vAt.zy : vAt.xy, lump = vec2(0.);
     if (part == 6.) { vec2 p = flat_ * 900.; float a = vnoise(p), b = vnoise(p * .31); lump = vec2(vnoise(p + vec2(.4, 0.)) - a, vnoise(p + vec2(0., .4)) - a) * .8 * (1. - smoothstep(1., 3., away)); c *= .72 + .4 * a * b + .28 * vnoise(p * .03); sRough = .46 + .25 * b; }
     else if (part == 3.) { sRough = .22 + .14 * vnoise(vAt.xz * 60. + vAt.y * 31.); sMetal = .95; }
@@ -216,7 +217,7 @@ function skin(own: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
 
 /** Puts the whole bicycle together. give: called between the parts, so that the picture does not stand still while they are made. */
 export async function bicycle(give: () => Promise<void>): Promise<Bike> {
-  const chain = { value: 0 }, blur = { value: 0 }, brake = { value: 0 }, look = skin({ uChain: chain, uBlur: blur, uBrake: brake });
+  const chain = { value: 0 }, blur = { value: 0 }, brake = { value: 0 }, show = { value: 1 }, look = skin({ uChain: chain, uBlur: blur, uBrake: brake, uShow: show });
   const mesh = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, look); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; };
   const group = new THREE.Group(), body = mesh(frame()); await give();
   const front = new THREE.Group(), turn = new THREE.Group(), bars = mesh(steering()); front.position.copy(S); turn.position.copy(S).negate(); turn.add(bars); front.add(turn); await give();
@@ -225,7 +226,7 @@ export async function bicycle(give: () => Promise<void>): Promise<Bike> {
   const arms = mesh(cranks()); arms.position.set(0, CY, CZ);
   const plate = pedal(), pedals = [1, -1].map(() => mesh(plate));
   turn.add(wheels[1]); group.add(body, front, wheels[0], arms, ...pedals);
-  return { group, front, wheels, cranks: arms, pedals, haze, chain, blur, brake };
+  return { group, front, wheels, cranks: arms, pedals, haze, chain, blur, brake, show };
 }
 /** Spokes that go round too fast to be seen one by one: a silver haze, denser towards the hub. */
 function hazy(): THREE.BufferGeometry {

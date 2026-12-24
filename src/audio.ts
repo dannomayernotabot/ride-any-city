@@ -17,7 +17,8 @@ export class Sound {
   private ac: AudioContext | null = null;
   private out!: GainNode; private echo!: GainNode; private white!: AudioBuffer; private click!: AudioBuffer;
   private layers: Record<string, Layer> = {};
-  private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private drop = 0; private gust = 0; private time = 0; private wasAir = false; private fan = 0;
+  private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private drop = 0; private gust = 0; private time = 0; private wasAir = false; private fan = 0; private wasFan = false;
+  private whine!: GainNode; private tear!: GainNode; private pipes: { o: OscillatorNode; times: number }[] = [];
   muted = remember() === '1';
 
   /** Browsers only allow sound after a key or a touch. */
@@ -52,7 +53,17 @@ export class Sound {
     layer('roll', brown, 'lowpass', 260, 0.5); layer('hum', white, 'bandpass', 620, 0.9); layer('grit', white, 'bandpass', 2100, 0.5); layer('spray', white, 'highpass', 3400, 0.4);
     layer('chain', white, 'bandpass', 3100, 3.2, 0.12); layer('brake', white, 'bandpass', 1900, 2.2); layer('lungs', white, 'bandpass', 1300, 1.3);
     layer('city', brown, 'lowpass', 210, 0.2); layer('far', brown, 'bandpass', 480, 0.4); layer('rain', white, 'highpass', 2600, 0.3); layer('surf', brown, 'lowpass', 700, 0.2);
-    layer('jet', brown, 'lowpass', 300, 0.6); layer('hiss', white, 'bandpass', 1500, 0.4); layer('fan', white, 'bandpass', 2400, 14, 0.1); layer('fan2', white, 'bandpass', 3700, 18, -0.1);
+    layer('jet', brown, 'lowpass', 300, 0.4); layer('blast', white, 'bandpass', 600, 0.55); layer('hiss', white, 'bandpass', 3400, 0.5);
+    // The blast tears at the air: its loudness flutters.
+    { const n = ac.createBufferSource(), low = ac.createBiquadFilter(), deep = ac.createGain(); n.buffer = brown; n.loop = true; low.frequency.value = 24; deep.gain.value = 0; this.tear = deep; n.connect(low).connect(deep).connect(this.layers.blast.gain.gain); n.start(); }
+    // Two turbines, each with a whine of its own that is never quite in tune with the other, and that wavers.
+    const drift = ac.createBufferSource(), much = ac.createGain(); drift.buffer = brown; drift.loop = true; drift.playbackRate.value = 0.06; much.gain.value = 16; drift.connect(much); drift.start();
+    this.whine = ac.createGain(); this.whine.gain.value = 0; const dull = ac.createBiquadFilter(); dull.frequency.value = 5200; dull.Q.value = -3; this.whine.connect(dull).connect(this.out);
+    const wave = (parts: number[]) => ac.createPeriodicWave(new Float32Array(parts.length + 1), new Float32Array([0, ...parts]), { disableNormalization: true });
+    for (const [side, off] of [[-1, 1], [1, 1.0071]]) for (const [times, loud, parts] of [[1, 1, [1, 0.42, 0.2, 0.1]], [2.76, 0.5, [1, 0.25]]] as const) {
+      const o = ac.createOscillator(), g = ac.createGain(), pan = ac.createStereoPanner(); o.setPeriodicWave(wave([...parts])); o.frequency.value = 200; much.connect(o.detune); g.gain.value = loud; pan.pan.value = side * 0.35;
+      o.connect(g).connect(pan).connect(this.whine); o.start(); this.pipes.push({ o, times: times * off });
+    }
   }
   mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ac.currentTime, 0.05); }
 
@@ -87,9 +98,15 @@ export class Sound {
     const b = this.breath, air = b < 0.38 ? Math.sin((b / 0.38) * Math.PI) * 0.7 : b < 0.92 ? Math.sin(((b - 0.38) / 0.54) * Math.PI) ** 0.7 : 0;
     this.set('lungs', h.flying || jet ? 0 : smooth(0.22, 0.9, h.effort) * air * 0.05 * (h.outside ? 0.7 : 1), b < 0.38 ? 1750 : 950, 0.05);
 
-    // The turbines: a roar that follows the thrust, and fans that sing higher the faster they turn.
-    this.fan += ((jet ? 0.35 + h.jet * 0.65 : 0) - this.fan) * Math.min(1, dt * 1.6);
-    const p = this.fan, near = h.outside ? 1 : 1.25; this.set('jet', (0.1 * p + 0.62 * Math.max(0, h.jet) ** 1.4) * p * near, 130 + p * 420, 0.08); this.set('hiss', (0.012 + 0.075 * Math.max(0, h.jet)) * p * near, 900 + p * 1500, 0.08); this.set('fan', 0.075 * p * p, 700 + p * 2100, 0.1); this.set('fan2', 0.04 * p * p, 1150 + p * 3300, 0.1);
+    // The turbines: they take a moment to spin up and much longer to run down. The roar and the blast follow the thrust, the whine follows how fast they turn.
+    const to = jet ? 0.35 + h.jet * 0.65 : 0; this.fan += (to - this.fan) * Math.min(1, dt * (to > this.fan ? 2.4 : jet ? 1.5 : 0.95)); if (this.fan < 0.004) this.fan = 0;
+    const p = this.fan, push = Math.max(0, h.jet), near = h.outside ? 1 : 1.2, blast = (0.012 + 0.24 * push ** 1.2) * p * near;
+    this.set('jet', (0.05 + 0.42 * push ** 1.3) * p * near, 120 + p * 300, 0.07); this.set('blast', blast, 330 + p * 520, 0.07); this.set('hiss', (0.006 + 0.05 * push) * p * near, 2600 + p * 1700, 0.07);
+    if (p || this.wasFan) {
+      const now = this.ac.currentTime, hz = 420 + 1050 * p ** 1.5; this.tear.gain.setTargetAtTime(blast * 1.5, now, 0.07); this.whine.gain.setTargetAtTime(p ? (0.0085 + 0.0065 * push) * Math.min(1, p * 1.7) * near : 0, now, 0.09);
+      for (const q of this.pipes) q.o.frequency.setTargetAtTime(hz * q.times, now, 0.05);
+    }
+    this.wasFan = p > 0;
 
     // The town: a low rumble all around, now and then a car a few streets away. High up little of it is left.
     const quiet = (1 - 0.45 * h.night) / (1 + h.high / 110);
@@ -154,6 +171,11 @@ export class Sound {
   }
   /** Mudguards, chain and bell after a hard knock. */
   private rattle(k: number) { if (this.ac) for (let i = 0; i < 5; i++) this.play(this.click, k * 0.09 * (1 - i * 0.15), 0.012 + i * (0.024 + Math.random() * 0.02), 0.3 + Math.random() * 0.4, Math.random() * 0.6 - 0.3); }
+
+  /** The turbines catch: sparks, then a soft thump as the flame spreads. */
+  ignite() { if (!this.ac) return; for (let i = 0; i < 4; i++) this.play(this.click, 0.05, 0.02 + i * 0.045, 1.5 + Math.random() * 0.2, i % 2 ? 0.25 : -0.25); this.knock(0.2, 62, 0.34, 0.2); this.knock(0.12, 95, 0.22, 0.25); }
+  /** The bicycle is back under you. */
+  clack() { if (!this.ac) return; this.knock(0.06, 210, 0.05); this.rattle(0.45); }
 
   bell() { for (const at of [0, 0.17]) for (const [hz, long, loud] of [[2093, 1.7, 0.13], [2101, 1.5, 0.07], [4180, 1.0, 0.05], [5630, 0.6, 0.04], [8120, 0.3, 0.025]]) this.blip(hz, long, loud, 'sine', at); }
   honk() { for (const hz of [392, 494]) this.blip(hz, 0.45, 0.05, 'sawtooth'); }
