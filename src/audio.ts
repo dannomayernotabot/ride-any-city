@@ -65,6 +65,7 @@ export class Sound {
       o.connect(g).connect(pan).connect(this.whine); o.start(); this.pipes.push({ o, times: times * off });
     }
   }
+  effects() { return this.ac && !this.muted ? { ac: this.ac, out: this.out } : null; }
   mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ac.currentTime, 0.05); }
 
   private set(name: string, loud: number, hz = 0, soft = 0.12) {

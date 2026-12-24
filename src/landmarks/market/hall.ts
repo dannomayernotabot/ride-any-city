@@ -4,6 +4,9 @@ import { Batch, canvas, cream, finish, iron, type Land, mid, pitch, surface, tea
 import { rachel } from './rachel';
 import { seafood } from './fish';
 import { stalls } from './stalls';
+import { people } from './life';
+import { shops } from './shops';
+import type { Sound } from '../../audio';
 import { Stock } from './stock';
 import { outside } from './outside';
 import type { P3 } from '../kit';
@@ -135,7 +138,7 @@ function* arcade(group: THREE.Group, land: Land, night: THREE.IUniform) {
     const y = grade(x);
     if (i < 13) {
       b.box(0x32231e,x,y + 0.4,5.5,7.42,0.8,2.42);
-      if (i) b.box(0x402c24,x,y + 1.5,-0.53,width(i),3.22,2.19);
+      if (i) b.box(0x402c24,x,y + 1.5,-1.45,width(i),3.22,0.23);
     }
     span(-1.9,3.25,0.5,3.25,0x665c4c); span(4.4,3.25,6.8,3.25,0x665c4c); span(1.33,3.72,3.57,3.72,cream);
     for (const side of [-1,1]) {
@@ -177,10 +180,11 @@ function* arcade(group: THREE.Group, land: Land, night: THREE.IUniform) {
   group.add(bulbs.mesh(new THREE.MeshBasicMaterial({ color: new THREE.Color(8,6,3.9), vertexColors:true, side: THREE.DoubleSide }), false));
 }
 
-export function build(root: THREE.Object3D, land: Land): Tick {
+export function build(root: THREE.Object3D, land: Land, sound?: Sound): Tick {
   const hall = new THREE.Group(), shell = new THREE.Group(), night = { value: 0 };
   hall.rotation.y = 16 * Math.PI / 180;
   root.add(hall, shell);
+  let stores: Tick | undefined, visit: Tick | undefined;
   let produce: Tick | undefined;
   let fish: THREE.Group | undefined;
   let pig: ((x: number,z: number) => void) | undefined;
@@ -191,6 +195,8 @@ export function build(root: THREE.Object3D, land: Land): Tick {
     pig = yield* rachel(hall);
     fish = yield* seafood(hall, night);
     produce = yield* stalls(hall, night);
+    stores = yield* shops(hall, night);
+    visit = people(hall,night,sound);
   }
   const jobs = prepare();
   let done = false;
@@ -198,6 +204,8 @@ export function build(root: THREE.Object3D, land: Land): Tick {
     const near = Math.hypot(Math.max(0,x,-x-100),z-mid) < 52;
     hall.visible = near;
     pig?.(x,z);
+    stores?.(x,z,_time,n);
+    visit?.(x,z,_time,n);
     produce?.(x,z,_time,n);
     if (fish) fish.visible = Math.hypot(x+3,z-4.28) < 19 && z > -2.8;
     if (!done) {

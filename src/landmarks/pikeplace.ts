@@ -44,7 +44,7 @@ export function level(x: number, z: number, street: number) {
   const f = Math.min(1, (z + 5.35) / 4, (6 - x) / 2, (x + 110) / 7);
   return street + Math.max(0, grade(x) - street) * Math.max(0, f);
 }
-const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, world) => {
+const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, world, sound) => {
   const x = east * c + south * s, z = south * c - east * s;
   const d = Math.hypot(Math.max(0, x - 12, -x - 219), Math.max(0, -z - 15, z - 45));
   if (d > 200) { o.visible = false; return false; }
@@ -58,7 +58,7 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
       if (l > -110 && l < 6 && w > -5.35 && w < 6.7) return p.y + level(l, w, ground - p.y);
     });
     const land = (l: number, w: number) => world.land(p.x + c * l - s * w, p.z + s * l + c * w) - p.y;
-    import('./market/hall').then(({ build }) => { if (o.parent?.parent) state.tick = build(o, land); })
+    import('./market/hall').then(({ build }) => { if (o.parent?.parent) state.tick = build(o, land, sound); })
       .catch((e) => { state.loading = false; console.warn('Market', e); });
   }
   state.tick?.(x, z, time, night);

@@ -1,3 +1,4 @@
+import type { Sound } from '../audio';
 import type { World } from '../world';
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
@@ -19,7 +20,7 @@ export interface Landmark {
   body?: [number, number][][];
   build(): THREE.Object3D;
   /** A walkable interior can supply its own floor and hide outdoor labels while inside. */
-  visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World): boolean;
+  visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World, sound?: Sound): boolean;
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
 }
@@ -70,7 +71,7 @@ export class Landmarks {
   readonly group = new THREE.Group();
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
-  constructor(list: Placed[]) {
+  constructor(list: Placed[], private sound?: Sound) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const until = performance.now() + 60;
     for (const m of this.all) { if (performance.now() > until) break; m.o = this.make(m); }
@@ -95,7 +96,7 @@ export class Landmarks {
         m.o.position.y = y; m.o.visible = m.placed = true;
       }
       if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); this.body.update(m.o!); }
-      if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world)) this.indoors = true;
+      if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world, this.sound)) this.indoors = true;
     }
   }
   /** The top of the models at a point, or -Infinity. The first question near a model takes a few milliseconds. */
