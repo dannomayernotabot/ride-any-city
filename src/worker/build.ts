@@ -17,6 +17,7 @@ import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
 import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
+import { sink, Terraces } from './terraces';
 import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
@@ -104,6 +105,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   });
   const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
   plan?.raise(g);
+  for (const t of region.terraces ?? []) { const [x, z] = toLocal(origin, t.lat, t.lon); if (x > x0 && z > z0 && x < x0 + size && z < z0 + size) sink(t, g, x - x0, z - z0); }
   if (water.length) cutShore(ground, mask);
   const floods: number[] = [], green = new Surf();
   for (const m of stadiums) {
@@ -184,6 +186,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
+  const risen = near ? (region.terraces ?? []).flatMap((t) => { const [x, z] = toLocal(origin, t.lat, t.lon); return x > x0 && z > z0 && x < x0 + size && z < z0 + size ? [new Terraces(t, x - x0, z - z0)] : []; }) : [];
+  // Seen from the air, land that was built looks like a house.
+  if (risen.length) for (let i = houses.length - 1; i >= 0; i--) { const r = houses[i].rings[0], n = r.length / 2; let on = 0; for (let k = 0; k < n; k++) if (risen.some((t) => t.top(r[k * 2], r[k * 2 + 1]) > -Infinity)) on++; if (on > n * 0.5) houses.splice(i, 1); }
   for (const b of houses) if (b.min < 2.4) mask.fill(b.rings, b.style === HOME ? HOUSE : HOUSE | BLOCK);
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
@@ -198,7 +203,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
   const playing = reserved(fields);
   if (near) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
-  const lines: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)) : [];
+  const lines: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s)))) : [];
   const occupied = roadbed(lines, size);
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
@@ -228,10 +233,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   if (near && site.rails.length) underRail(lines, site.rails, x0, z0, size);
   findCrossings(lines);
-  for (const l of lines) if (l.rank !== RAIL || !l.tram) for (let s = 0; s <= l.len; s += 1.2) { const q = spot(l, s); mask.disc(q.x, q.z, l.half + l.walk * 0.8, ROAD); }
+  // One circle after the other, the wider the farther apart: on a street the edge between two of them is off by 7 cm at most.
+  for (const l of lines) if (l.rank !== RAIL || !l.tram) { const r = l.half + l.walk * 0.8, n = Math.ceil(l.len / Math.max(1.2, Math.sqrt(r * 0.56))); for (let i = 0; i <= n; i++) { const q = spot(l, (l.len * i) / Math.max(1, n)); mask.disc(q.x, q.z, r, ROAD); } }
+  for (const t of risen) t.mark(mask);
   // Below a bridge is the water, not the land that the quays stand on.
   const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
-  const bridges = plan?.finish((x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)), (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k)) ?? [];
+  const bridges = plan?.finish((x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)), (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k))?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
   if (region.alpine) for (const b of bridges) if (!b.rank && !b.bank && b.y) {
     const last = b.y.length - 1, x = (i: number) => (b.p[2 * i] - tx * EXT) * k, z = (i: number) => (b.p[2 * i + 1] - ty * EXT) * k;
     // A short footbridge runs from bank to bank. The riverbed is not
@@ -326,6 +333,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     flights = stairs(lines, steps, g, under, curb, bits);
     fences.push(...held.solid, ...flights.solid);
     for (const [a, b, r, turn] of region.blocks ?? []) { const [x, z] = toLocal(origin, a, b); if (x > x0 - r && z > z0 - r && x < x0 + size + r && z < z0 + size + r) fences.push(...blocks([x - x0, z - z0, r, turn], g, mask, seed, curb, green, bits, strew)); }
+    for (const t of risen) { t.build(g, seed, lawn, meadow, { green, walk, use, stone: deck }, bits); fences.push(...t.solid); for (const [a, b, c, d] of t.tall) uncut.push(a + x0, b + z0, c + x0, d + z0); }
     yards(houses, mask);
     planted = plots.length;
     // For hand-built landmarks the aerial also shows the roof. Do not
@@ -336,7 +344,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (!listed) for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], trunkOf(props.trees[i + 4], props.trees[i + 3]), 9);
     undergrowth(props.trees, from, g, mask, region, x0, z0, seed, photo && !listed ? (x, z) => photo.wooded(x, z, 9) > 0.55 : inWood(mask), paved, plots);
   }
-  if (bridges.length) clearBelow(spans.over, { ...props, forms }, x0, z0);
+  const over: typeof spans.over = risen.length ? (x, z, pad) => Math.min(spans.over(x, z, pad), ...risen.map((t) => t.over(x, z, pad))) : spans.over;
+  if (bridges.length || risen.length) clearBelow(over, { ...props, forms }, x0, z0);
   for (let i = 0; i < spans.wires.length; i += 7) wires.push(...spans.wires.slice(i, i + 7).map((v, j) => v + [x0, 0, z0, x0, 0, z0, 0][j]));
   for (let i = 0; i < spans.lamps.length; i += 4) props.lamps.push(spans.lamps[i] + x0, spans.lamps[i + 1], spans.lamps[i + 2] + z0, spans.lamps[i + 3]);
   for (let i = 0; i < spans.posts.length; i += 4) props.posts.push(spans.posts[i] + x0, spans.posts[i + 1] + z0, spans.posts[i + 2], spans.posts[i + 3]);
@@ -392,6 +401,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   for (const v of hung) plots.push(v);
   if (near) kerryView(tx, ty, g, x0, z0, props.trees, forms, props.posts, plots);
+  for (const t of risen) { t.lift(props.trees, 6, x0, z0); t.lift(plots, 8, x0, z0); t.lift(props.lamps, 5, x0, z0); }
   // Street furniture can be set down from either side of a street. Check its final place.
   if (fields.length) {
     const clear = (list: number[], n: number, z = 2) => {
@@ -442,13 +452,14 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (const b of houses) if (b.min < 2.4) map.area(b.rings, '#d5cfc3');
     for (const pass of [0, 1]) for (const r of roads) map.street(r, x0, z0, pass);
   }
+  for (const { pts, half, raised } of risen.flatMap((t) => t.ways)) roads.push({ raised, pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
 
   const wetGrid = new Uint8Array(WET * WET);
   for (let j = 0; j < WET; j++) for (let i = 0; i < WET; i++) { const m = mask.a[(j * 4 + 2) * Mask.N + i * 4 + 2]; wetGrid[j * WET + i] = m & WATER && !(m & ROAD) ? 1 : 0; }
   const f32 = (a: number[]) => new Float32Array(a);
   const world = (a: number[]) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = a[i] + x0; o[i + 1] = a[i + 1] + z0; } return o; };
   for (const s of streets) s.pts = world([...s.pts]);
-  if (missing & LATE) late?.(later(site.survey, { tx, ty, lod, x0, z0, size, seed, region, mask, g, fields, houses, planted, onRoad, over: bridges.length ? spans.over : null, cover: photo ? cover : undefined }));
+  if (missing & LATE) late?.(later(site.survey, { tx, ty, lod, x0, z0, size, seed, region, mask, g, fields, houses, planted, onRoad, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined, cover: photo ? cover : undefined }));
   return {
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {

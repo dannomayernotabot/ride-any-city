@@ -49,6 +49,7 @@ export const FILES: { at: [number, number][]; load(): Promise<Record<string, unk
   { at: [[47.61, -122.34]], load: () => import('./pikeplace') },
   { at: [[47.61, -122.34]], load: () => import('./center') },
   { at: [[47.61, -122.34]], load: () => import('./waterfront') },
+  { at: [[47.61, -122.34]], load: () => import('./terrace') },
   { at: [[47.61, -122.34]], load: () => import('./downtown') },
   { at: [[47.61, -122.34]], load: () => import('./pioneer') },
   { at: [[47.61, -122.34]], load: () => import('./fremont') },

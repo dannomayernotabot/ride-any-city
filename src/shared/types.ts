@@ -5,7 +5,7 @@ export interface Mesh { pos: Float32Array; nor: Int8Array; uv: Float32Array; col
 export interface Road {
   /** x, y, z of every bend, in metres around the origin. */
   pts: Float32Array;
-  rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean;
+  rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean; /** Not a bridge but land that was built: nobody can be below it. */ raised?: boolean;
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean;
 }

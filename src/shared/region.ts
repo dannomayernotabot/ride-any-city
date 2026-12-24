@@ -4,6 +4,14 @@ import { clamp, smooth, tint } from './geo';
 
 // What the map does not say: which side people drive on, what colour the walls tend to be, what grows there.
 
+/** Everything is measured in metres to the east and to the south of one point, heights from the sea. See worker/terraces.ts. */
+export interface Terraced {
+  lat: number; lon: number;
+  /** x, z and height of both ends, half the width, and what it is: 0 lawn, 1 meadow, 2 lawn that spans a street or a railway. */ strips: number[][];
+  /** Streets below it, where the survey of the heights took the park for the ground: half the width, then x, z and true height of each bend. */ streets: number[][];
+  /** Half the width, then x and z of each bend. */ paths: number[][];
+  /** Empty bases and low walls to sit on: x, z, width, depth, height, turn in degrees. */ plinths: number[][];
+}
 export interface Region {
   /** Signs, lights, taxis and wires. */ street: Street;
   /** Where most museums and theatres are old and have columns. */ europe: boolean;
@@ -40,6 +48,7 @@ export interface Region {
   /** How strong the colours of walls may be: a saturation. */ bold: number;
   /** Where streets and squares are of brick although the rest of the town is not: lat, lon, metres around it, and the largest rank of street that still is. */ bricked?: [number, number, number, number][];
   /** Parks built of concrete blocks: lat, lon, metres around it, and which way they are turned. */ blocks?: [number, number, number, number][];
+  /** Parks on land that was built. */ terraces?: Terraced[];
   /** Share of the streets that are of concrete slabs. */ slabs: number; /** Beaches of stones rather than sand. */ pebbles: boolean;
 }
 

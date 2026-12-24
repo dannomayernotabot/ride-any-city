@@ -17,11 +17,11 @@ import { canopy, woodFloor } from './woods';
 
 interface Bare {
   tx: number; ty: number; lod: number; x0: number; z0: number; size: number; seed: number; region: Region; mask: Mask; g: Ground; /** Where people play. */ fields: number[][][]; houses: House[]; /** How many numbers the plants of the gardens have: see TileData.yard. */ planted: number;
-  onRoad: (x: number, z: number) => boolean; /** The bridges, where there are any. */ over: Spans['over'] | null; /** How much of the ground is paved: see TileData.cover. */ cover?: Uint8Array;
+  onRoad: (x: number, z: number) => boolean; /** The bridges, where there are any. */ over: Spans['over'] | null; /** Sets things on land that was built above the ground: a list, and how many numbers each thing has. */ lift?: (list: number[], n: number) => void; /** How much of the ground is paved: see TileData.cover. */ cover?: Uint8Array;
 }
 
 /** Call it before the square is handed over, because its heights go with it. What it gives back waits for the trees and plants them. */
-export function later(survey: Survey, { tx, ty, lod, x0, z0, size, seed, region, mask, g: old, fields, houses, planted, onRoad, over, cover: seen }: Bare): () => Promise<Late> {
+export function later(survey: Survey, { tx, ty, lod, x0, z0, size, seed, region, mask, g: old, fields, houses, planted, onRoad, over, lift, cover: seen }: Bare): () => Promise<Late> {
   const key = `${tx}/${ty}`, g = new Ground(old.n, size, old.h.slice()), cover = seen?.slice(), side = cover ? Math.sqrt(cover.length / 2) : 0;
   for (const [i, parts] of old.dry) g.dry.set(i, parts);
   const paved = cover ? (x: number, z: number) => x > 0 && z > 0 && x < size && z < size && cover[(Math.floor((z / size) * side) * side + Math.floor((x / size) * side)) * 2] > 150 : null;
@@ -39,6 +39,7 @@ export function later(survey: Survey, { tx, ty, lod, x0, z0, size, seed, region,
       undergrowth(trees, 0, g, mask, region, x0, z0, seed, inWood(mask), paved, yard, planted);
       if (over) clearBelow(over, { trees, forms, lamps: [], signals: [], posts }, x0, z0);
       kerryView(tx, ty, g, x0, z0, trees, forms, posts, yard);
+      lift?.(trees, 6); lift?.(yard, 8);
       meshes.walk = walk.mesh();
     }
     return { key, lod, meshes, grown: { trees: f32(trees), forms: f32(forms), posts: f32(posts), yard: f32(yard), relief: reliefOf(houses, mask, trees, x0, z0, size, forms) } };

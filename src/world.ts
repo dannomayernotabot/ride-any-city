@@ -419,7 +419,7 @@ export class World {
       const q = Math.min(1, Math.max(0, k));
       if (Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z) > road.half + 0.2) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
-      if (h > best && h < y + 1.3) { best = h; deck = true; rise = 0; }
+      if (h > best && (h < y + 1.3 || road.raised)) { best = h; deck = true; rise = 0; }
       // At the join the bank can be a little higher than the span between
       // two samples. A coarse water cell here must not cut off the trail.
       else if (this.region.alpine && !road.rank && h <= best && h > best - 1.2) deck = true;
