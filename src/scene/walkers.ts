@@ -171,6 +171,7 @@ export class Walkers {
         if (f.v > 0.25 || (!stop && was <= f.v)) doing = f.way; else if (f.halt && !look) look = 0.7 * Math.sin(this.time * 0.6 + f.seed * 40);
         f.act.step(0, Math.min(0.2, Math.hypot(f.x - x0, f.z - z0)) / (f.way === 'run' ? 2.03 : cast[f.dress.who].stride) / f.dress.size);
       }
+      if (streets.world.onField(f.x, f.z)) { f.on = null; return; }
       const y = streets.ground(f.x, f.z); f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 12);
       if (away < 40 && (this.tick + i) % 6 === 0) { const l = streets.world, a = Math.sin(f.yaw), b = -Math.cos(f.yaw), h = l.land(f.x, f.z); f.slope = [(l.land(f.x + a * 0.4, f.z + b * 0.4) - h) / 0.4, (l.land(f.x - b * 0.3, f.z + a * 0.3) - h) / 0.3]; }
       f.act.to(doing, doing === 'talk' ? f.seed : undefined); f.act.step(dt, 0);

@@ -44,6 +44,8 @@ export interface TileData {
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;
   /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array; /** The cover is only a guess (see soilOf), and what is paved is of concrete (1) or of slabs (2). */ paving: number;
+  /** Outlines where nobody walks, and light cast by the stands. */
+  fields?: number[][][]; floods?: Float32Array;
   heights: Float32Array;
   /** Heights and colours of what stands here, for light: see reliefOf. */ relief?: Uint8Array;
   meshes: Partial<Record<Layer, Mesh>>;
@@ -82,7 +84,8 @@ export interface HorizonData {
 export type Known = [number, number, string, string, number];
 /** A modelled shop supplies its own signs. Leave space at the kerb for its queue. */
 export interface Frontage { x: number; z: number; width: number; noParking: number }
-export interface Setup { frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
+export interface Stadium { x: number; z: number; look: number; outline: number[]; floor: [number, number]; purple?: boolean }
+export interface Setup { stadiums?: Stadium[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
 
 export type Ask =
   | { do: 'net'; port: MessagePort }

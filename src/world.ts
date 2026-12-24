@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, type Start } from './shared/start';
-import { forFeet, LATE, RISE, WET, type HorizonData, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
+import { forFeet, LATE, RISE, WET, type HorizonData, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -13,6 +13,7 @@ import { front, surface, treetops } from './scene/materials';
 import { waterMaterial } from './scene/water';
 import { Tops } from './tops';
 import { FLOOR } from './scene/turf';
+import { reserved } from './worker/grounds';
 import { gridHeight } from './worker/geom';
 import { Names } from './worker/streets';
 
@@ -81,9 +82,9 @@ export class World {
     // One corner of nothing for every material, so that the graphics card can get ready for them before there is a street.
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.visible = false; this.group.add(o); }
   }
-  start(rails: number[][]) {
+  start(rails: number[][], stadiums?: Stadium[]) {
     const { lat, lon } = this.origin;
-    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, rails });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, stadiums, rails });
   }
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {
@@ -290,6 +291,14 @@ export class World {
     const seen = new Set<string>(), key = (l: Local) => `${l.x}/${l.z}/${l.name}`;
     for (const l of this.early ?? []) { seen.add(key(l)); yield l; }
     for (const t of this.tiles.values()) for (const l of t.data.locals) if (!seen.has(key(l))) yield l;
+  }
+  private fields = new WeakMap<TileData, ReturnType<typeof reserved>>();
+  onField(x: number, z: number) {
+    const d = this.tile(x, z)?.data;
+    if (!d?.fields?.length) return false;
+    let test = this.fields.get(d);
+    if (!test) this.fields.set(d, test = reserved(d.fields));
+    return test(x - d.x, z - d.z);
   }
   land(x: number, z: number): number {
     const t = this.tile(x, z);
