@@ -97,7 +97,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     gable: a > 35 || american || ['jp', 'au', 'nz'].includes(cc) ? 0.88 : 0.35,
     trees: lat > 71.5 || lat < -56 ? 0 : 1,
     fall: a > 31 && !desert ? (a > 38 ? 0.26 : 0.14) : 0,
-    conifer: a > 58 ? 0.75 : a > 44 ? (lon < -115 ? 0.42 : 0.2) : 0.06,
+    conifer: a > 58 ? 0.75 : a > 44 ? (lon < -115 ? 0.42 : lat > 47.5 && lat < 56 && lon > -11 && lon < 12 ? 0.06 : 0.2) : 0.06,
     palm: a < 24 || (a < 35 && (desert || lon < -115)) ? 0.4 : 0,
     sea: [tint(MED.includes(cc) ? 0x23597c : 0x345860, 0x177a8c, warm), tint(0x62928c, 0x5cc4b8, warm)],
     porch: american ? 0.65 : cc === 'au' || cc === 'nz' ? 0.5 : 0,
