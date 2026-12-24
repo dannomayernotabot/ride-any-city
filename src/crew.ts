@@ -7,7 +7,7 @@ import { within } from './worker/pull';
 import { PLANET } from './worker/sources';
 
 interface Job { ask: Record<string, unknown>; far: () => number; ok: (v: unknown) => void; no: (e: Error) => void }
-interface Hand { w: Worker; port: MessagePort; jobs: Map<number, { job: Job; timer: ReturnType<typeof setTimeout> }> }
+interface Hand { ready: boolean; w: Worker; port: MessagePort; jobs: Map<number, { job: Job; timer: ReturnType<typeof setTimeout> }> }
 
 /** A worker can be fetching one square while it builds another. Only its own answers free its places. */
 export class Crew {
@@ -19,10 +19,15 @@ export class Crew {
     for (let i = 0; i < n; i++) {
       try {
         const w = new Worker(new URL('./worker/index.ts', import.meta.url), { type: 'module' });
-        const door = new MessageChannel(), me: Hand = { w, port: door.port1, jobs: new Map() };
+        const door = new MessageChannel(), me: Hand = { ready: false, w, port: door.port1, jobs: new Map() };
         this.net.connect(me.port);
         w.postMessage({ do: 'net', port: door.port2 }, [door.port2]);
         w.onmessage = ({ data }: MessageEvent<Answer>) => {
+          if (data.id === 0) {
+            me.ready = true;
+            for (const t of me.jobs.values()) if (t.job.ask.do === 'setup') { clearTimeout(t.timer); t.timer = this.watch(me, 5000); }
+            return;
+          }
           const task = me.jobs.get(data?.id);
           if (!task) return;
           const { job, timer } = task;
@@ -55,8 +60,9 @@ export class Crew {
   do<T>(ask: Record<string, unknown>, far: () => number): Promise<T> {
     return new Promise<T>((ok, no) => { this.queue.push({ ask, far, ok: ok as (v: unknown) => void, no }); this.next(); });
   }
+  private watch(m: Hand, ms: number) { return setTimeout(() => this.remove(m, new Error('Worker timed out.')), ms); }
   private send(m: Hand, job: Job) {
-    const id = ++this.id, timer = setTimeout(() => this.remove(m, new Error('Worker timed out.')), job.ask.do === 'setup' ? 5000 : 30000);
+    const id = ++this.id, timer = this.watch(m, job.ask.do === 'setup' ? (m.ready ? 5000 : 25000) : 30000);
     m.jobs.set(id, { job, timer });
     try { m.w.postMessage({ ...job.ask, id } as Ask); } catch (e) { this.remove(m, e as Error); }
   }

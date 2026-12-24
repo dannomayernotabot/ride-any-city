@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
-import { letters, type Plate, sizeOf } from '../shared/street';
+import { letters, type Plate, sizeOf, standing } from '../shared/street';
 import type { World } from '../world';
 import { patch } from './materials';
 import { dye, rod } from './models';
@@ -32,6 +32,7 @@ class Names {
     Object.assign(this.map, { format: THREE.RedFormat, type: THREE.UnsignedByteType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
   }
   /** The layer that holds this text, or -1. */
+  layer(key: string) { return this.at.get(key) ?? -1; }
   find(key: string) { const i = this.at.get(key); if (i === undefined) return -1; this.used[i] = this.turn; return i; }
   next() { this.turn++; }
   /** Writes a text into the layer that has not been wanted for the longest time. */
@@ -162,11 +163,12 @@ export class Signs {
   /** Finds everything around. */
   private look(x: number, z: number) {
     const all: Board[] = [], { plate } = this.world.region.street, posts: [number, number, number, number][] = [];
+    const style = 'p' + [plate.cut, plate.point, plate.framed, plate.on === 'blade', plate.ink === '#16181a'].map((v) => +!!v).join('');
     const add = (b: Omit<Board, 'key' | 'tone' | 'ink' | 'deep' | 'shape'> & { deep?: number }, [back, ink]: [string, string]) => {
       const shape: [number, number] = b.kind === SCREEN ? [Math.min(8, Math.max(2.2, letters(b.text) * 0.6)), 1] : [b.w, b.h];
-      all.push({ deep: 0.05, ...b, shape, tone: tone(back), ink: tone(ink), key: b.text && `${b.text}|${typeof b.face === 'number' ? b.face : 'p'}${b.seed > 0.72 && b.kind !== SCREEN ? 'r' : ''}|${across(...shape).toFixed(2)}${shape[1] > shape[0] ? 'u' : ''}` });
+      all.push({ deep: 0.05, ...b, shape, tone: tone(back), ink: tone(ink), key: b.text && `${b.text}|${typeof b.face === 'number' ? b.face : style}${b.seed > 0.72 && b.kind !== SCREEN ? 'r' : ''}|${across(...shape).toFixed(2)}${shape[1] > shape[0] ? 'u' : ''}` });
     };
-    const name: [string, string] = [plate.back, plate.ink], sort = plate.point ? POINTED : plate.framed ? FRAMED : PAINTED, low = plate.on === 'legs' || (plate.on === 'wall' && plate.back === '#f3f2ec');
+    const name: [string, string] = [plate.back, plate.ink], sort = plate.point ? POINTED : plate.framed ? FRAMED : PAINTED;
     for (const t of this.world.around(x, z, 460)) {
       for (const s of t.data.shops) {
         const d = Math.hypot(s.x - x, s.z - z), seed = hash(Math.round(s.x * 10), Math.round(s.z * 10));
@@ -184,13 +186,9 @@ export class Signs {
         if (d > 110) continue;
         for (const p of c.plates) add({ ...p, ...sizeOf(p.name), deep: 0.03, kind: sort, text: p.name, face: plate, seed: 0, d: d * 0.75 }, name);
         // The others hang on a post, along the street that they name, or stand low on two legs.
-        const rest = ([[c.a, c.ax, c.az], [c.b, c.bx, c.bz]] as [string, number, number][]).filter(([n]) => !c.plates.some((p) => p.name === n));
-        rest.forEach(([text, vx, vz], i) => {
-          const size = plate.on === 'blade' ? { w: Math.min(2.6, 0.6 + letters(text) * 0.105), h: 0.32 } : sizeOf(text), away = low && i ? 1.6 : 0, px = c.px + vx * away, pz = c.pz + vz * away;
-          add({ x: px, y: c.y + (low ? 0.72 : plate.on === 'blade' ? (i ? 2.85 : 3.2) : i ? 1.95 : 2.5), z: pz, nx: -vz, nz: vx, ...size, deep: 0.035, kind: sort, text, face: plate, seed: 0, d: d * 0.75 }, name);
-          if (low) for (const s of [-0.4, 0.4]) posts.push([px + vx * size.w * s, c.y, pz + vz * size.w * s, 0.9]);
+        standing(c, plate, (px, pz, h) => posts.push([px, c.y, pz, h]), (text, x, y, z, nx, nz, size) => {
+          add({ x, y, z, nx, nz, ...size, deep: 0.035, kind: sort, text, face: plate, seed: 0, d: d * 0.75 }, name);
         });
-        if (!low && rest.length) posts.push([c.px, c.y, c.pz, plate.on === 'blade' ? 3.4 : 2.8]);
       }
     }
     all.sort((a, b) => a.d - b.d);
@@ -209,7 +207,7 @@ export class Signs {
     const m = this.mesh.instanceMatrix.array as Float32Array, how = this.how.array as Float32Array;
     let n = 0;
     for (const b of this.all) {
-      const layer = b.key && b.d < 125 ? this.names.find(b.key) : -1, o = n * 16;
+      const layer = b.key && b.d < 125 ? this.names.layer(b.key) : -1, o = n * 16;
       // A board over a shop says nothing without its name.
       if (layer < 0 && b.kind !== LIT && b.kind !== SCREEN) continue;
       m[o] = b.nz * b.w; m[o + 1] = 0; m[o + 2] = -b.nx * b.w; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = b.h; m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = b.nx * b.deep; m[o + 9] = 0; m[o + 10] = b.nz * b.deep; m[o + 11] = 0; m[o + 12] = b.x; m[o + 13] = b.y; m[o + 14] = b.z; m[o + 15] = 1;

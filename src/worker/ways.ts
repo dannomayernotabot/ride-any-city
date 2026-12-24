@@ -9,7 +9,7 @@ export interface Way {
   p: number[]; y?: number[];
   rank: number; half: number; oneway: number; bridge: boolean; dirt: boolean; tram: boolean; steps: boolean;
   /** Which of several levels it is on, as the map has it. */ layer?: number;
-  /** An underground line that runs above the street here. */ metro?: boolean;
+  /** The kind of transit line running above the street here. */ metro?: string;
   /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
 }
 
@@ -43,7 +43,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         [p[a], p[b]] = [p[b], p[a]];
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
-      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' };
+      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined };
       if (!bridges) { out.push(way); continue; }
       for (const part of clipLine(p, 0, 0, EXT, EXT)) {
         for (let a = 0; a < part.length; a += 2) { part[a] += tx * EXT; part[a + 1] += ty * EXT; }

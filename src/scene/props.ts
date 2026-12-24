@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FORM, SPECIES, speciesOf as numberOf, type Species } from '../shared/species';
-import { PLOT, THING, TREE, type TileData } from '../shared/types';
+import { PALMS, PLOT, THING, TREE, type TileData } from '../shared/types';
 import type { World } from '../world';
 import { world as shared } from './materials';
 import { Fleet, kindOf, paintOf, standing } from './cars';
@@ -14,7 +14,7 @@ import { LIT, lit } from './light';
 import { FARTHER } from './shade';
 import { farShapes, shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
-import { CLUMP, clumps, leafPicture, PALMS, speciesOf, SPRAY } from './trees';
+import { CLUMP, clumps, leafPicture, speciesOf, SPRAY } from './trees';
 
 const mixed = (l: number[][]) => l.map((k) => k.map((c) => new THREE.Color(c)));
 const FIRS = [0x435d36, 0x4b663b, 0x3d5635, 0x546e3f, 0x465f3f];
@@ -47,6 +47,7 @@ export class Props {
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
   private bins = new WeakMap<Float32Array, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
+  private aligned = false;
   private axis = { value: 0 };
 
   constructor(private world: World, eye: Eye) {
@@ -72,7 +73,7 @@ export class Props {
     const date = region.europe || (region.dry > 0.6 && region.cc !== 'us');
     for (const kind of Object.values(TREE)) {
       const k = speciesOf(kind, date), many = kind === TREE.leaf ? 110 : kind === TREE.tall ? 170 : 150;
-      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, true, true), farTrunk: new Many(k.far.wood, wood, 9000, false) };
+      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, true, true), farTrunk: new Many(k.far.wood, wood, kind === TREE.leaf ? 9900 : 9000, false) };
       set.far.mesh.layers.set(FARTHER);
       this.crowns.push(set);
       this.group.add(...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh), set.far.mesh, set.farTrunk.mesh);
@@ -126,7 +127,8 @@ export class Props {
     if (have) return have;
     const lists = new Map<number, number[]>(), step = name === 'trees' ? 6 : width, f = name === 'trees' ? t.forms : undefined;
     for (let i = 0; i < a.length; i += step) {
-      const k = Math.floor((a[i] - t.x) / BIN) * 64 + Math.floor((a[i + 2] - t.z) / BIN), l = lists.get(k) ?? [];
+      // Leave a block before zero for things offset past the north or west edge.
+      const k = (Math.floor((a[i] - t.x) / BIN) + 1) * 64 + Math.floor((a[i + 2] - t.z) / BIN) + 1, l = lists.get(k) ?? [];
       for (let j = 0; j < step; j++) l.push(a[i + j]);
       if (step < width) for (let j = 0, q = (i / 6) * 4; j < 4; j++) l.push(f ? f[q + j] : -1);
       lists.set(k, l);
@@ -142,7 +144,7 @@ export class Props {
       const d = t.data;
       if (d.lod || x < d.x - reach || z < d.z - reach || x > d.x + d.size + reach || z > d.z + d.size + reach) continue;
       for (const [k, a] of this.bin(d, name, width)) {
-        const away = Math.hypot(d.x + Math.floor(k / 64) * BIN + BIN / 2 - x, d.z + (k % 64) * BIN + BIN / 2 - z);
+        const away = Math.hypot(d.x + (Math.floor(k / 64) - 0.5) * BIN - x, d.z + (k % 64 - 0.5) * BIN - z);
         if (away <= reach + BIN * 0.71) out.push([away, a]);
       }
     }
@@ -192,14 +194,17 @@ export class Props {
       const green = !kind && !EVERGREEN.has(a[i + 6]) && (lone ? (turn * 53) % 1 : grove(x, z, 2)) < region.fall ? TURNED : GREENS[kind], hue = kind ? turn * 100 : sort * 41 + (turn * 100) % 2;
       const id = palm ? leaf.add(x + Math.cos(turn) * palm.lean, y + palm.h * size, z + Math.sin(turn) * palm.lean, turn * 7, 0, 0.85 + size * 0.15) : leaf.add(x, y, z, turn, 0, size, 0, tall);
       leaf.tint(id, green[Math.floor(hue) % green.length], 0.84 + ((turn * 37) % 1) * 0.28);
+      if (stem.full) return;
       if (palm) stem.add(x, y, z, turn, 0, 1, 0, size); else if (d < FROM_AFAR && !low) stem.add(x, y, z, turn, 0, size, 0, tall);
     };
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
     const reach = high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
     flora.sort(p, high, blocks, high ? [] : this.blocks('yard', 8, p.x, p.z, 190), reach, WOODY, NAMED);
-    this.each('trees', WOODY, p.x, p.z, reach, (a, i, d) => { if (lost(a, i, d)) return; if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
+    const close = blocks.filter(([d]) => d <= CLOSE + BIN * 0.71);
+    if (!high) this.each('trees', WOODY, p.x, p.z, CLOSE, (a, i, d) => { if (!lost(a, i, d)) first.push([d, a, i]); }, close);
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
+    this.each('trees', WOODY, p.x, p.z, reach, (a, i, d) => { if (!lost(a, i, d) && (high || d >= CLOSE) && (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]])) tree(a, i, d); }, blocks);
     first.length = 0;
     if (!high) this.each('yard', 8, p.x, p.z, 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) {
@@ -222,7 +227,7 @@ export class Props {
         if (!m.full && (!wall || d < 200)) m.add(a[i], a[i + 1], a[i + 2], a[i + 3]);
         if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : 26, d });
       });
-      this.each('signals', 5, p.x, p.z, 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (this.signals.n === 1) this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); } });
+      this.each('signals', 5, p.x, p.z, 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (!this.aligned) { this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); this.aligned = true; } } });
     }
     for (const m of [...this.things, ...this.rows, this.shrubs, ...this.poles]) m.n = 0;
     this.wires.n = 0;

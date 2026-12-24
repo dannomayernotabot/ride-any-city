@@ -4,16 +4,16 @@ import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { sizeOf } from '../shared/street';
+import { sizeOf, standing } from '../shared/street';
 import { BUSY, forFeet, RISE, WET, type Hang, type Frontage, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
-import { type Door, outside } from './outside';
+import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
-import { ARCS, BLOCK, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
+import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
@@ -32,7 +32,7 @@ import { planBridges } from './levels';
 import { buildSpans, clearBelow } from './spans';
 import { clipLine, EXT, finer, RAIL, waysOf } from './ways';
 
-export interface Site { frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
+export interface Site { frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
 
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
@@ -56,20 +56,27 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const woods = () => soon(4, Promise.all([TREES, FIELDS].map((kinds) => woodsOf(site.land, tx, ty, size, kinds))));
   const coverMap = near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
   const center = site.tiles.get(14, tx, ty);
-  const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(16 << q, site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
-  const bridgesReady = lod < 2 ? soon(8, planBridges(tx, ty, k, site.tiles, site.elev)) : null;
+  const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   // Where every tree has been surveyed none is made up, not even while the list of them is still on its way.
   const listing = lod < 2 ? soon(8192, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(8192, site.survey.get('trees', tx, ty)) : null;
-  const [tile, area, plan] = await Promise.all([center, Promise.all(around), bridgesReady, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2)]);
+  const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
+  const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
+  const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }) : null;
+  if (!heights) missing |= 16384;
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   // Ground kept free for landmarks.
   const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);
-  const kept = (x: number, z: number) => away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r);
+  const kept = (x: number, z: number, rings: number[][]) => {
+    if (!away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r)) return false;
+    // Trees and gardens must still respect the footprint of the house the model replaces.
+    if (near) mask.fill(rings, HOUSE | BLOCK);
+    return true;
+  };
 
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
     buildHouses(readHouses(fromStreets(layers.building, size), size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
-    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
+    return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], corners: [], streets: [], areas: [], locals: [] };
   }
 
   // Water first: the ground is flattened under it.
@@ -120,7 +127,6 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // No trees where people play, even if the lawn or the park around goes on under the field.
   for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
   clearCliffs(g, mask);
-  if (near) blanket = woodFloor(g, mask);
   for (const w of water) map?.area(w.rings, '#8fb6c6');
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
@@ -133,11 +139,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
   const roof = new Surf(), bits: number[] = [], trim = new Trim(roof, bits), piers: number[][][] = [];
-  const plaza = (poly: number[][], pier: boolean) => { if (pier) { spread(walk, poly, 0x8b7a66, PLAIN, 0.05, false); piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); } mask.fill(poly, ROAD); };
+  const plaza = (poly: number[][], pier: boolean) => { if (pier) { spread(walk, poly, 0x8b7a66, PLAIN, 0.05, false); piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); mask.fill(poly, WOOD, true); } mask.fill(poly, ROAD); };
   each(layers, 'transportation', (q, geo, s, type) => {
     if (type !== 3 || q.brunnel === 'tunnel' || (q.class !== 'pier' && q.class !== 'path') || (q.subclass === 'platform' && Number(q.layer ?? 0) > 0)) return;
     for (const rings of polygons(geo, size / s)) { plaza(rings, q.class === 'pier'); map?.area(rings, '#e3ded2'); }
   });
+  if (near) blanket = woodFloor(g, mask);
   const lines: Line[] = tile ? waysOf(tile, tx, ty, false).map((w) => lineOf(w, k)) : [];
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
@@ -216,9 +223,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const wall = new Surf(true);
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
+  if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
+  for (const c of props.corners) standing(c, region.street.plate, (x, z, h) => props.posts.push(x, z, 0.06, h));
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
@@ -229,7 +238,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, use, walk, paved));
     yards(houses, mask);
     const from = props.trees.length;
-    if (trees) plantTrue(trees, g, mask, props, forms, x0, z0, walk, onRoad); else if (!listed) plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use);
+    if (trees) plantTrue(trees, g, mask, props, forms, x0, z0, walk, onRoad); else if (!listed) plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use, fences);
     if (!listed) for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], trunkOf(props.trees[i + 4], props.trees[i + 3]), 9);
     undergrowth(props.trees, from, g, mask, region, x0, z0, seed, photo && !listed ? (x, z) => photo.wooded(x, z, 9) > 0.55 : inWood(mask), paved, plots);
   }
@@ -238,7 +247,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   // Car parks.
   if (paved) {
-    const open = (x: number, z: number) => paved(x, z) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN));
+    const posts = new Near();
+    for (let i = 0; i < props.posts.length; i += 4) posts.add(props.posts[i] - x0, props.posts[i + 1] - z0, props.posts[i + 2]);
+    const open = (x: number, z: number) => paved(x, z) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8);
     const { bays, marks } = baysOf(lines, open, taken!, seed);
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
     for (const b of bays) if (b.car >= 0) {
@@ -262,6 +273,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   solid.push(...spans.solid);
   const firm = solid.length;
   for (const v of fences) solid.push(v);
+  const fixed = solid.length;
   // Keep entrances clear before adding the collision lines for the parked cars.
   for (const { x, z, width, noParking: radius } of site.frontages ?? []) {
     if (x + radius < x0 || x - radius > x0 + size || z + radius < z0 || z - radius > z0 + size) continue;
@@ -305,7 +317,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       road: road.mesh(), mark: mark.mesh(), deck: deck.mesh(), roof: roof.mesh(), wall: wall.mesh(),
     },
     trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    ...sortBits(bits, size), solid: world(solid), firm, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

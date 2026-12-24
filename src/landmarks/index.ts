@@ -20,6 +20,8 @@ export interface Landmark {
   look?: number;
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
   body?: [number, number][][];
+  /** Centre line of a monorail this model replaces, in local metres. */
+  rail?: [number, number][];
   build(): THREE.Object3D;
   /** Offset from the landmark in world metres, for details that appear on approach. */
   visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World): boolean;
@@ -64,6 +66,13 @@ export async function landmarksNear(lat: number, lon: number, ms: number): Promi
   const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => (await within(f.load().catch((e) => { console.warn('landmarks', e); return null; }), ms)) ?? {}));
   const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
   return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
+}
+export function railsOf(list: Placed[]): number[][] {
+  return list.flatMap(({ mark, x, z }) => {
+    if (!mark.rail) return [];
+    const a = ((mark.look ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return [mark.rail.flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c])];
+  });
 }
 /** The sides of all bodies as x0, z0, x1, z1, turned the way the models are. */
 export function bodiesOf(list: Placed[]): number[] {
@@ -121,11 +130,17 @@ export class Landmarks {
   };
   close() {
     this.group.removeFromParent();
+    const maps = new Set<THREE.Texture>();
     this.group.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       if (o instanceof THREE.InstancedMesh) o.dispose();
       o.geometry.dispose();
-      if (!o.userData.shared) (o.material as THREE.Material).dispose();
+      if (o.userData.shared) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m.map) maps.add(m.map);
+        m.dispose();
+      }
     });
+    for (const map of maps) map.dispose();
   }
 }

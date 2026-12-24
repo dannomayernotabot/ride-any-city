@@ -28,7 +28,7 @@ export interface House {
 }
 export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[]; /** Height of the board over a shop window that a sign fits on, or 0. */ board: number; /** Where the four corners of the wall stand in the list of its measures, and its window bays. */ at: number; bays: number; /** Shops, each three bays wide, whose kind is known. */ known: Set<number>; /** Awnings: from, to and how high. */ cloths: [number, number, number][] }
 
-export function readHouses(raw: Raw[], size: number, region: Region, seed: number, keepOut: (x: number, z: number) => boolean, near: boolean, sights: Sight[] = [], tops: (x: number, z: number) => number = () => 0): House[] {
+export function readHouses(raw: Raw[], size: number, region: Region, seed: number, keepOut: (x: number, z: number, rings: number[][]) => boolean, near: boolean, sights: Sight[] = [], tops: (x: number, z: number) => number = () => 0): House[] {
   const out: House[] = [], edge = (62 / EXT) * size, { likely, usual, small } = neighbours(raw, tops);
   // Houses of prayer that the building data knows and the street map does not.
   const known = [...sights, ...raw.filter((o) => o.faith && !o.lo).map((o) => ({ x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2, cls: 'place_of_worship', sub: o.faith }))];
@@ -39,8 +39,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       if (o.hidden) continue;
       // A house on the edge is in both tiles; the one that holds its middle draws it. Large ones are cut off instead, and both draw their part.
       const torn = x0 <= -edge || z0 <= -edge || x1 >= size + edge || z1 >= size + edge, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      if (keepOut(mx, mz, rings)) continue;
       if (!torn && (mx < 0 || mz < 0 || mx >= size || mz >= size)) continue;
-      if (keepOut(mx, mz)) continue;
       const use = torn ? rings.map((o) => trim(o, size)).filter((o) => o.length > 5) : rings;
       if (!use.length) continue;
       const area = Math.abs(areaOf(use[0])), s = hash(seed, Math.round(mx * 8), Math.round(mz * 8)), r2 = hash(seed + 9, Math.round(mx * 8), Math.round(mz * 8));

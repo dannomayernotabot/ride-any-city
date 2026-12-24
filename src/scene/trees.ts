@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
-import { TREE } from '../shared/types';
+import { PALMS, TREE } from '../shared/types';
 import { dye, join, rod } from './models';
 
 /** What is painted on the leaf cards: a clump of leaves, a bough of needles, the frond of a palm, a fan, or twigs with leaves. Whatever grows does so from left to right. */
@@ -235,8 +235,6 @@ function skinned(g: THREE.BufferGeometry, around = 1.1, up = 1, mid: (y: number)
   g.setAttribute('skin', new THREE.BufferAttribute(s, 2));
   return g;
 }
-/** Palms are taller or shorter, but hardly thicker or wider: how high the trunk is at size 1, and how far its top leans over. */
-export const PALMS: Record<number, { h: number; lean: number }> = { [TREE.palm]: { h: 10.5, lean: 0 }, [TREE.fan]: { h: 18, lean: 0 }, [TREE.coco]: { h: 8.6, lean: 1.9 } };
 /** Trunks that carry their leaves on top. date: the stout palm of Egypt and the Mediterranean, not the grey column of the tropics. */
 function trunk(kind: number, near: boolean, date = false): THREE.BufferGeometry {
   const n = near ? 10 : 4, h = PALMS[kind]?.h ?? 0;

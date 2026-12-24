@@ -2,6 +2,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { clamp, mix, smooth, TILES } from '../shared/geo';
 import type { Ground } from './geom';
 import { inRing } from './rings';
+import { within } from './pull';
 import type { Elevation, MapTiles } from './sources';
 import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, lengths, Pieces, RAIL, steep, touches, touching, waysOf, type Way } from './ways';
 
@@ -40,12 +41,20 @@ const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
 
 /** The bridges of one tile with their heights. Long bridges are followed into the tiles around until they reach land. */
-export async function planBridges(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation): Promise<Plan> {
-  const all: { t: Sheet; own: boolean }[] = [], seen = new Set<string>(), size = EXT * TILES, reach = 450 / unit;
-  await Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8].map(async (q) => { const x = tx + (q % 3) - 1, y = ty + Math.floor(q / 3) - 1, t = await tiles.get(14, x, y).catch(() => null); seen.add(`${x}/${y}`); if (t) all[q] = { t: sheetOf(t, x, y), own: q === 4 }; }));
+export async function planBridges(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, area: (VectorTile | null)[], rails: number[][], missing: () => void): Promise<Plan> {
+  const all: { t: Sheet; own: boolean }[] = [], seen = new Set<string>(), lost = new Set<string>(), size = EXT * TILES, reach = 450 / unit, until = performance.now() + 1800;
+  // A late neighbour can shorten the run, but must never cost us the decks on our own sheet. Nor do they come down to the ground at its edge.
+  area.forEach((t, q) => { const x = tx + (q % 3) - 1, y = ty + Math.floor(q / 3) - 1; if (t) { seen.add(`${x}/${y}`); all[q] = { t: sheetOf(t, x, y), own: q === 4 }; } });
+  async function optional<T>(p: Promise<T>, end = until) {
+    const got = await within(p.then((value) => ({ value }), () => null), end - performance.now());
+    if (!got) missing();
+    return got?.value;
+  }
   const here = all.filter(Boolean), mine = new Set(here.find((s) => s.own)?.t.bridges ?? []);
   const close = (w: Way, pad: number) => { const b = box(w.p); return b[2] > tx * EXT - pad && b[0] < (tx + 1) * EXT + pad && b[3] > ty * EXT - pad && b[1] < (ty + 1) * EXT + pad; };
-  const bridges = here.flatMap((s) => s.t.bridges), seeds = bridges.filter((w) => close(w, reach));
+  // On the tighter bends the map and the model can differ by a street's width.
+  const keep = (w: Way) => w.metro !== 'monorail' || !rails.some((r) => w.p.every((x, i) => i % 2 || spotAny(r, x, w.p[i + 1]) * unit < 20));
+  const bridges = here.flatMap((s) => s.t.bridges.filter(keep)), seeds = bridges.filter((w) => close(w, reach));
   if (!seeds.length) return NONE;
   // A piece may hang together with the rest only through a tile that comes later, so all of them are kept.
   const found = [...seeds, ...bridges.filter((w) => !seeds.includes(w))];
@@ -55,14 +64,15 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     const next = new Set<string>();
     for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
     if (!next.size || seen.size > 30) break;
-    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await tiles.get(14, x, y).catch(() => null); return t ? sheetOf(t, x, y).bridges : []; }))).flat());
+    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); if (t === undefined) lost.add(o); return t ? sheetOf(t, x, y).bridges.filter(keep) : []; }))).flat());
     ways = connected(found, seeds.length);
   }
   // Always in the same order, so that every tile works out exactly the same heights.
   ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
   const ground = here.flatMap((s) => s.t.ground), stands = here.flatMap((s) => s.t.stands), tell = 520 / unit;
-  await Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size)))]);
-  const raw = (x: number, y: number) => elev.at(x / size, y / size, 1.6), open = (x: number, y: number) => touching(x, y).some((o) => !seen.has(o));
+  const heights = await optional(Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size)))]), performance.now() + 1800);
+  if (heights?.includes(false)) missing();
+  const raw = (x: number, y: number) => elev.at(x / size, y / size, 1.6), open = (x: number, y: number) => touching(x, y).some((o) => !seen.has(o) || lost.has(o));
 
   // Everything with wheels first.
   const paths = ways.filter((w) => !w.rank), walks = ground.filter((w) => !w.rank), streets = ground.filter((w) => w.rank), below = new Pieces(streets), drop = new Set<Way>();

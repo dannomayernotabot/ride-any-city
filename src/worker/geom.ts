@@ -169,7 +169,7 @@ export class Ground {
   }
 }
 
-export const ROAD = 1, HOUSE = 2, WATER = 4, WOOD = 8, LAWN = 16, YARD = 32, BLOCK = 64;
+export const ROAD = 1, HOUSE = 2, WATER = 4, WOOD = 8, LAWN = 16, YARD = 32, BLOCK = 64, DRIVE = 128;
 
 /** What stands where, one byte for each spot of about 0.8 m: keeps trees off the streets and streets off the houses. */
 export class Mask {

@@ -4,7 +4,7 @@ import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
-import { bodiesOf, Landmarks, landmarksNear } from './landmarks';
+import { bodiesOf, Landmarks, landmarksNear, railsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
@@ -61,11 +61,13 @@ const ui = new Ui({
   opened: (open) => { if (open) held.clear(); },
   again: () => void load(readHash(location.hash) ?? HOME),
   here: () => { if (!city) return null; const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); return { lat, lon, miles: city.world.region.mph }; },
-  guide: () => { if (city) void findPlaces(city.place); },
+  guide: () => void findPlaces(asked()),
   view: () => { seat(!rider.outside); return rider.outside; },
   pack,
   names: () => { labels.on = !labels.on; try { localStorage.setItem('names', labels.on ? '1' : '0'); } catch { /* not allowed here */ } return labels.on; },
 });
+/** The city on show, or the one that could not be shown. */
+function asked(): Place { return city?.place ?? readHash(location.hash) ?? HOME; }
 /** Goes to a place. The address of the page changes with it; when it is the same as before, the browser would say nothing. */
 function go(p: Place) {
   if (bound && (bound.lat !== p.lat || bound.lon !== p.lon)) bound = null;
@@ -152,16 +154,22 @@ function setLight(n: number) {
   city?.props.night(LIGHTS[n].night > 0.8);
 }
 
+function closeCity() {
+  const old = city;
+  city = null; turnOfCity++;
+  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
+}
+
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
 async function load(place: Place) {
-  const turn = ++turnOfCity, old = city, began = performance.now();
+  closeCity();
+  const turn = turnOfCity, began = performance.now();
   passed('asked for');
-  mode = 'loading'; city = null;
+  mode = 'loading';
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
   labels.clear(); pins = [];
   void findPlaces(place);
-  if (old) { old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
@@ -180,7 +188,7 @@ async function load(place: Place) {
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
     shared.fall.value = world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
-    world.start();
+    world.start(railsOf(marks));
     post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');
     if (!rider.outside) setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera, rider.rig); }, 40);
@@ -217,7 +225,7 @@ async function load(place: Place) {
       await new Promise((ok) => setTimeout(ok, 40));
     }
     if (turn !== turnOfCity) return;
-    if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
+    if (!s) { closeCity(); bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     showPlaces(place);
     settle();
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.
@@ -235,6 +243,7 @@ async function load(place: Place) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) land();
   } catch (e) {
     if (turn !== turnOfCity) return;
+    closeCity();
     console.error(e);
     ui.status('The map could not be loaded. Check your connection.', 0, true);
   }
@@ -251,11 +260,10 @@ function stand(w: World, x: number, z: number, look?: number, see = false, kind?
 }
 
 function jump(s: Stop) {
-  if (!city) return;
-  const [x, z] = toLocal(city.world.origin, s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
+  const p = asked(), [x, z] = toLocal(city?.world.origin ?? originAt(p.lat, p.lon), s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
   bound = s;
-  // Far from where the city was started the plane map gets less exact, so begin anew there.
-  if (Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...city.place, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
+  // Far from where the city was started the plane map gets less exact, so begin anew there. After a failed start there is no city at all.
+  if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
   if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up()); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }

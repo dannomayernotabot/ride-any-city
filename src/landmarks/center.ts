@@ -48,7 +48,6 @@ function letters(text: string, w: number, h: number, x: number, y: number, z: nu
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, alphaTest: 0.42 }));
   sign.position.set(x, y, z); sign.rotation.y = Math.PI;
-  sign.material.addEventListener('dispose', () => map.dispose());
   return sign;
 }
 
@@ -741,7 +740,7 @@ function ride(o: THREE.Object3D, time: number, night: number) {
   }
 }
 const rail: Landmark = {
-  name: 'Seattle Center Monorail', lat: 47.616007, lon: -122.343057, look: 0, build: monorail, body: piers, move: ride,
+  name: 'Seattle Center Monorail', lat: 47.616007, lon: -122.343057, look: 0, build: monorail, rail: route.points.map((p) => [p.x, p.z]), body: piers, move: ride,
 };
 
 // Facing west into the promenade. In these coordinates Mercer Street runs down the right end.

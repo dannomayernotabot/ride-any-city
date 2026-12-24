@@ -2,7 +2,7 @@ import type { Photo } from './aerial';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
-import { ARCS, ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
+import { ARCS, ASPHALT, BLOCK, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
 import { layPavements, planStreets, without } from './kerbs';
 import { lengths, RAIL, type Way } from './ways';
 
@@ -203,10 +203,10 @@ export function findCrossings(lines: Line[]) {
 
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
 export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number, /** Its pavements count as well. */ walks?: boolean) => boolean;
-export function roadways(lines: Line[]): Taken {
+export function roadways(lines: Line[], paths = false): Taken {
   const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
-    if (l.rank < 1 || l.rank === RAIL) return;
+    if ((!paths && !l.rank) || l.rank === RAIL) return;
     for (let s = 0; s <= l.len; s += 1.5) {
       const q = spot(l, s), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
       if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
@@ -221,6 +221,8 @@ export function roadways(lines: Line[]): Taken {
         if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         const o = lines[c[k + 4]];
         if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
+        // A path along the street is mostly its own sidewalk. There only the middle has to stay free.
+        if (!o.rank && Math.abs(q.dx * dx + q.dz * dz) > 0.9 && Math.abs(ex * dz - ez * dx) > pad + 0.45) continue;
         // The same street going on under another number is no other street.
         if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
         return true;
@@ -434,10 +436,10 @@ const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = 
 /** Everything that stands along the streets. */
 export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
-  const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
+  const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size && !(mask.at(q.x, q.z) & HOUSE);
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
-  const held = roadways(lines);
+  const held = roadways(lines, true);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
   const drive = region.left ? -1 : 1;
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
@@ -448,6 +450,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (near(l, s, 5.5) || !inside(q) || [-1, 0, 1].some((e) => held(l, s + e, side * (l.half + 0.75), 0.5)) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
       const reach = l.half + l.walk + 2, w = at(reach), town = (mask.at(w.x, w.z) & BLOCK) !== 0, k = town ? 1 : 0.22, street = yawOf(q.dz * side, -q.dx * side);
       const add = (t: { id: number; r: number; h: number }, o: Spot, turn: number, long = 0) => {
+        if (mask.at(o.x, o.z) & HOUSE) return;
         put(out.things, o, turn, t.id, r(24 + side, s));
         for (let e = -long; e <= long + 0.01; e += Math.max(0.45, t.r)) post({ ...o, x: o.x + o.dx * e, z: o.z + o.dz * e }, t.r, t.h);
         taken.push(s);
@@ -475,7 +478,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += 6.3) {
         if (r(3 + side, s) > few || near(l, s, 9)) continue;
         const q = spot(l, s, side * (l.half - 1.05));
-        if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9))) continue;
+        if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9, 0))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
         const pitch = Math.atan2(g.height(q.x + q.dx * ahead * 1.4, q.z + q.dz * ahead * 1.4) - g.height(q.x - q.dx * ahead * 1.4, q.z - q.dz * ahead * 1.4), 2.8);
         put(out.cars, q, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), Math.atan2(g.height(q.x - q.dz * ahead * 0.8, q.z + q.dx * ahead * 0.8) - g.height(q.x + q.dz * ahead * 0.8, q.z - q.dx * ahead * 0.8), 1.6));
@@ -492,7 +495,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const off = l.half + (l.verge ? l.verge / 2 + 0.1 : 0.95), q = spot(l, s, side * off), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
         if ((palms ? r(10 + side, s) > (thin && crown > 0.6 ? 0.4 : 0.92) : photo ? crown < 0.35 : r(10 + side, s) > 0.92) || near(l, s, 6) || held(l, s, side * off, 0.6) || tar(q.x, q.z, l.verge > 0)) continue;
         const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = palms ? palmSize(region, kind, dice(46) * 0.6 + r(12, s) * 0.4) : room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
-        if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
+        if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER | DRIVE)) continue;
         put(out.trees, q, size, kind, r(14, s) * 6.28);
         post(q, 0.2, 9);
         taken.push(s);
@@ -506,7 +509,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       }
       for (let s = 12 + (side > 0 ? 17 : 0); s < l.len; s += 34) {
         const q = spot(l, s, side * (l.half + 0.45));
-        if (near(l, s, 2) || !inside(q) || held(l, s, side * (l.half + 0.45), 0.3)) continue;
+        if (near(l, s, 2) || !inside(q) || mask.at(q.x, q.z) & DRIVE || held(l, s, side * (l.half + 0.45), 0.3, 0)) continue;
         put(out.lamps, q, yawOf(q.dz * side, -q.dx * side), 0);
         post(q, 0.17, 9);
         taken.push(s);
@@ -534,7 +537,6 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       const px = a.x + a.dx * e - a.dz * w * sgn, pz = a.z + a.dz * e + a.dx * w * sgn;
       // On the map a street often comes in pieces that meet at the crossing. One post is enough.
       if (out.corners.some((k) => Math.hypot(k.px - px - x0, k.pz - pz - z0) < 8)) continue;
-      if (region.street.plate.on !== 'wall') out.posts.push(px + x0, pz + z0, 0.06, 3);
       out.corners.push({ x: a.x + x0, y: g.height(px, pz) + (l.walk || o.walk ? RISE.walk : 0), z: a.z + z0, px: px + x0, pz: pz + z0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
     }
   });
@@ -563,28 +565,28 @@ function firFor(mask: Mask, region: Region, x: number, z: number, size: number, 
   return [TREE.fir, size];
 }
 /** Palms at the beach stand in the sand, in small groups. */
-function beachPalms(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, paved: Paved) {
+function beachPalms(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, paved: Paved, fence: Spread) {
   if (region.palm < 0.2) return;
   for (let j = 0; j * 13 < g.size; j++) for (let i = 0; i * 13 < g.size; i++) {
     const x = (i + 0.5) * 13, z = (j + 0.5) * 13;
     if (hash(seed + 21, i, j) > 0.42 || mask.at(x, z) & (ROAD | HOUSE | WATER | WOOD) || !about(mask, x, z, 75, WATER) || about(mask, x, z, 13, WATER) || !(about(mask, x, z, 14, ROAD) || about(mask, x, z, 26, ROAD))) continue;
     for (let k = 0, n = 1 + Math.floor(hash(seed + 22, i, j) * 3); k < n; k++) {
       const r = (q: number) => hash(seed + 23 + q, i * 8 + k, j), px = x + (r(1) - 0.5) * 9, pz = z + (r(2) - 0.5) * 9, kind = palmOf(region, true, r(3));
-      if (px < 0 || pz < 0 || px >= g.size || pz >= g.size || mask.at(px, pz) & (ROAD | HOUSE | WATER) || about(mask, px, pz, 1.6, ROAD | HOUSE | WATER) || paved?.(px, pz)) continue;
+      if (px < 0 || pz < 0 || px >= g.size || pz >= g.size || mask.at(px, pz) & (ROAD | HOUSE | WATER) || about(mask, px, pz, 1.6, ROAD | HOUSE | WATER) || paved?.(px, pz) || !fence.free(px, pz, 0.55)) continue;
       out.push(px + x0, g.height(px, pz), pz + z0, palmSize(region, kind, r(4)), kind, r(5) * 6.28);
     }
   }
 }
 
 /** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
-function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo, paved: Paved, soil: Surf | null) {
+function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo, paved: Paved, soil: Surf | null, fence: Spread) {
   const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3, spread = new Spread();
   const road = (x: number, z: number) => [9, 20, 34].some((r) => about(mask, x, z, r, ROAD));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     let x = (i + 0.1 + hash(seed, i, j) * 0.8) * step, z = (j + 0.1 + hash(seed + 1, i, j) * 0.8) * step, pit = false;
     if (photo.wooded(x, z, 3) < 0.45) continue;
     // A crown reaches over the pavement, a drive or a roof, its trunk stands beside it.
-    const clear = (px: number, pz: number) => !(mask.at(px, pz) & (ROAD | HOUSE | WATER)) && ![[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => mask.at(px + a, pz + b) & (ROAD | HOUSE | WATER)), free = (px: number, pz: number) => clear(px, pz) && !paved?.(px, pz);
+    const clear = (px: number, pz: number) => !(mask.at(px, pz) & (ROAD | HOUSE | WATER)) && fence.free(px, pz, 0.55) && ![[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => mask.at(px + a, pz + b) & (ROAD | HOUSE | WATER)), free = (px: number, pz: number) => clear(px, pz) && !paved?.(px, pz);
     // Between houses and streets stand street trees. Those are planted along the curb, where the photo shows them too.
     let town = 0;
     for (const r of [5, 9, 14]) for (const [a, b] of ROUND) if (mask.at(x + a * r, z + b * r) & (ROAD | HOUSE)) town++;
@@ -612,9 +614,12 @@ function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: num
   }
 }
 /** Trees everywhere but in the rows along the streets. paved: where nothing grows without a pit; soil: takes the pits. */
-export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null, paved: Paved = null, soil: Surf | null = null) {
-  beachPalms(g, mask, region, out, x0, z0, seed, paved);
-  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil); return; }
+export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null, paved: Paved = null, soil: Surf | null = null, fences: number[] = []) {
+  // A panel is at most 2.4 m long. Five points keep the trunk half a metre away.
+  const fence = new Spread();
+  for (let i = 0; i < fences.length; i += 4) for (let t = 0; t <= 1; t += 0.25) fence.add(fences[i] * (1 - t) + fences[i + 2] * t, fences[i + 1] * (1 - t) + fences[i + 3] * t, 0);
+  beachPalms(g, mask, region, out, x0, z0, seed, paved, fence);
+  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil, fence); return; }
   const step = 7.5, most = 9000, n = Math.ceil(g.size / step);
   const chance = (m: number) => (!(m & (WOOD | LAWN | YARD)) || m & (ROAD | HOUSE | WATER) ? 0 : (m & WOOD ? 0.75 : m & YARD ? 0.13 * (1 - region.dry) : 0.085) * region.trees);
   // A tile full of forest has room for more trees than can be drawn. Then they stand thinner, but everywhere.
@@ -623,7 +628,7 @@ export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: 
   const keep = Math.min(1, most / Math.max(1, all)), wide = Math.min(1.7, keep ** -0.42); // fewer trees need wider crowns to close the wood
   for (let j = 0; j * step < g.size; j++) for (let i = 0; i * step < g.size; i++) {
     const x = (i + hash(seed, i, j)) * step, z = (j + hash(seed + 1, i, j)) * step, m = mask.at(x, z);
-    if (hash(seed + 2, i, j) >= chance(m) * keep) continue;
+    if (hash(seed + 2, i, j) >= chance(m) * keep || !fence.free(x, z, 0.55)) continue;
     if ((mask.at(x + 2, z) | mask.at(x - 2, z) | mask.at(x, z + 2) | mask.at(x, z - 2)) & (HOUSE | ROAD)) continue;
     const r = hash(seed + 3, i, j), q = hash(seed + 6, i, j), wood = (m & WOOD) !== 0;
     let size = ((wood ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65) * (wood ? wide : 1), kind = r < region.palm * (wood ? 0.1 : 0.45) ? palmOf(region, about(mask, x, z, 60, WATER), q) : r > 1 - (southern(region) ? 0.25 : region.conifer) ? TREE.fir : TREE.leaf;

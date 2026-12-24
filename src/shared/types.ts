@@ -28,6 +28,13 @@ export const THING = {
 
 /** Kinds of tree. tall: a fir among others or beside a street, which has lost its lower boughs. coco: the palm that leans over the beach. pine: the umbrella pine. */
 export const TREE = { leaf: 0, fir: 1, palm: 2, tall: 3, fan: 4, coco: 5, pine: 6, cypress: 7 };
+/** Height of the trunk at size 1 and how far its top leans over. */
+export const PALMS: Record<number, { h: number; lean: number }> = { [TREE.palm]: { h: 10.5, lean: 0 }, [TREE.fan]: { h: 18, lean: 0 }, [TREE.coco]: { h: 8.6, lean: 1.9 } };
+export function treeHeight(kind: number, size: number) {
+  if (PALMS[kind]) return PALMS[kind].h * size + 2.5;
+  if (kind === TREE.leaf) return 5 + 3.5 * size;
+  return (kind === TREE.pine ? 8.5 : kind === TREE.cypress ? 11 : 12) * size;
+}
 /** What stands in the gardens. The last four are pieces of a row and point along it. */
 export const PLOT = { bush: 0, bloom: 1, fern: 2, agave: 3, hedge: 4, fence: 5, picket: 6, wall: 7 };
 
@@ -48,7 +55,7 @@ export interface TileData {
   /** x, y, z, turn, how far behind the stop line it stands */ signals: Float32Array;
   /** x, y, z, turn, kind, seed */ things: Float32Array;
   /** Boxes on the houses, BIT numbers each and measured from the corner of the tile, sorted by block; and where each block starts. */ bits: Float32Array; bitStarts: Uint32Array;
-  /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers of it belong to houses. The rest are cars. */ firm: number;
+  /** x1, z1, x2, z2 */ solid: Float32Array; /** How many numbers belong to walls, then walls and fences. The rest are cars. */ firm: number; fixed: number;
   /** Rocks and logs: x, y, z, turn, size, kind and a number of its own, see src/worker/shore.ts */ strewn: Float32Array;
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
@@ -75,7 +82,7 @@ export interface HorizonData {
 export type Known = [number, number, string, string, number];
 /** A modelled shop supplies its own signs. Leave space at the kerb for its queue. */
 export interface Frontage { x: number; z: number; width: number; noParking: number }
-export interface Setup { frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[] }
+export interface Setup { frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
 
 export type Ask =
   | { do: 'net'; port: MessagePort }

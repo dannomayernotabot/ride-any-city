@@ -78,9 +78,9 @@ export class World {
     // One corner of nothing for every material, so that the graphics card can get ready for them before there is a street.
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.visible = false; this.group.add(o); }
   }
-  start() {
+  start(rails: number[][]) {
     const { lat, lon } = this.origin;
-    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, rails });
   }
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {
@@ -138,7 +138,7 @@ export class World {
       }).catch((e) => {
         if (this.dead) return;
         console.warn('tile', key, e);
-        this.failed++;
+        if (first && tx === cx && ty === cy) this.failed++;
         this.asked.set(key, performance.now() + (reach === undefined ? 8000 : 500));
       });
     }
@@ -259,7 +259,12 @@ export class World {
   *around(x: number, z: number, pad: number): Generator<Loaded> {
     for (const t of this.tiles.values()) { const d = t.data; if (d.lod === 0 && x > d.x - pad && z > d.z - pad && x < d.x + d.size + pad && z < d.z + d.size + pad) yield t; }
   }
-  *locals(): Generator<Local> { if (this.early) yield* this.early; else for (const t of this.tiles.values()) yield* t.data.locals; }
+  *locals(): Generator<Local> {
+    // The first search may have heard only from the outskirts.
+    const seen = new Set<string>(), key = (l: Local) => `${l.x}/${l.z}/${l.name}`;
+    for (const l of this.early ?? []) { seen.add(key(l)); yield l; }
+    for (const t of this.tiles.values()) for (const l of t.data.locals) if (!seen.has(key(l))) yield l;
+  }
   land(x: number, z: number): number {
     const t = this.tile(x, z);
     if (!t) return 0;
@@ -354,7 +359,7 @@ export class World {
           if (above > -1e6) { const q = Math.sqrt(l), sx = (-dz / q) * 1.6, sz = (dx / q) * 1.6, mx = s[i] + dx * k, mz = s[i + 1] + dz * k; if (this.top(mx + sx, mz + sz) < above && this.top(mx - sx, mz - sz) < above) return; }
           deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
-      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) if (this.parked || i < t.data.firm) touch(t.data.solid, i);
+      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) if (this.parked || i < t.data.fixed) touch(t.data.solid, i);
       for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
       if (deep <= 0) break;
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);

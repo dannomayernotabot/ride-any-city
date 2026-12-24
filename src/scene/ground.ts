@@ -283,13 +283,21 @@ const SURFACE = /* glsl */ `
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
   float flat_ = abs(normalize(vNormal * mat3(viewMatrix)).y), soil = float(kind > 8.5 && kind < 9.5 || kind > 1.5 && kind < 3.5), wild = kind > 15.5 ? 1. : soil * smoothstep(.83, .7, flat_ + (vnoise(at * .06) - .5) * .12), town_ = kind > 8.5 && kind < 9.5 ? smoothstep(.35, .6, vGrid.x) * smoothstep(.95, .92, flat_) : 0.;
   if (wild + town_ > .01) {
-    vec3 n = normalize(vNormal * mat3(viewMatrix)); vec2 b = vec2(abs(n.x) > abs(n.z) ? at.y : at.x, vSpot.y), out_ = normalize(n.xz + 1e-4); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skinOf(3, b, 5.);
+    vec3 n = normalize(vNormal * mat3(viewMatrix)); vec2 out_ = normalize(n.xz + 1e-4);
     if (wild > .01) {
-      gLean *= 1. - wild; float layer = vnoise(vec2(b.x * .012, b.y * .16 + vnoise(b * .02) * 2.)), thin = vnoise(vec2(b.x * .05, b.y * .9)), wetted = smoothstep(.5, .85, vnoise(vec2(b.x * .4, b.y * .02)) * .65 + vnoise(vec2(b.x * 1.3, b.y * .05 + 7.)) * .35), moss = smoothstep(.55, .75, vnoise(at * .11 + 50.)) * smoothstep(.6, .8, flat_);
-      vec3 r = mix(vec3(.2, .175, .15), vec3(.4, .355, .3), layer * .7 + .3 * fbm(b * .13)) * (.8 + .35 * thin) * mix(vec3(1.), q.rel, .7) * (1. - .5 * wetted * smoothstep(.95, .7, flat_));
-      c = mix(c, mix(r, vec3(.1, .13, .045), moss * .8), wild); slope = mix(slope, out_ * (thin - .45) * 1.1 + q.n * .8, wild); sRough = mix(sRough, .9, wild);
+      // Fade between projections of the rock itself. Blending the coordinates would stretch it around bends.
+      gLean *= 1. - wild; float top = smoothstep(.65, .94, flat_), side = smoothstep(-.45, .45, abs(n.x) - abs(n.z)); vec3 rock = vec3(0.); vec2 tilt = vec2(0.);
+      for (int j = 0; j < 3; j++) {
+        float weight = j == 0 ? top : (1. - top) * (j == 1 ? side : 1. - side); if (weight < .001) continue;
+        vec2 b = j == 0 ? at : vec2(j == 1 ? at.y : at.x, vSpot.y); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skinOf(3, b, 5.);
+        float layer = vnoise(vec2(b.x * .012, b.y * .16 + vnoise(b * .02) * 2.)), thin = vnoise(vec2(b.x * .05, b.y * .9)), wetted = smoothstep(.5, .85, vnoise(vec2(b.x * .4, b.y * .02)) * .65 + vnoise(vec2(b.x * 1.3, b.y * .05 + 7.)) * .35), moss = smoothstep(.55, .75, vnoise(at * .11 + 50.)) * smoothstep(.6, .8, flat_);
+        vec3 r = mix(vec3(.2, .175, .15), vec3(.4, .355, .3), layer * .7 + .3 * fbm(b * .13)) * (.8 + .35 * thin) * mix(vec3(1.), q.rel, .7) * (1. - .5 * wetted * smoothstep(.95, .7, flat_));
+        rock += weight * mix(r, vec3(.1, .13, .045), moss * .8); tilt += weight * (q.n * .8 + (j == 0 ? vec2(0.) : out_ * (thin - .45) * 1.1));
+      }
+      c = mix(c, rock, wild); slope = mix(slope, tilt, wild); sRough = mix(sRough, .9, wild);
     }
     if (town_ > .01) {
+      vec2 b = vec2(abs(n.x) > abs(n.z) ? at.y : at.x, vSpot.y); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skinOf(3, b, 5.);
       float up = (b.y + vnoise(at * .02) * 5.) / 3.4, i = floor(up), f = fract(up), high = mix(.5, .88, smoothstep(.92, .6, flat_)), e = fwidth(up), wall_ = smoothstep(0., .02 + e, f) * (1. - smoothstep(high - e, high + .01, f)), seen = 1. - smoothstep(.25, .7, e);
       float row = floor(f * 9.), x = b.x / .8 + .5 * mod(row, 2.) + h21(vec2(row, i)) * .4; vec2 j = vec2(.5 - abs(fract(x) - .5), .5 - abs(fract(f * 9.) - .5)) * vec2(.8, .38);
       vec3 stone = mix(vec3(.23, .215, .19), vec3(.36, .335, .3), h21(vec2(floor(x), row + i * 9.))) * mix(vec3(1.), q.rel, .7) * (1. - .5 * fine * (1. - smoothstep(.008, .03, min(j.x, j.y)))) * (.72 + .28 * smoothstep(0., .5, f)) * (1. - .3 * smoothstep(.55, .8, vnoise(vec2(b.x * .7, b.y * .1))));
