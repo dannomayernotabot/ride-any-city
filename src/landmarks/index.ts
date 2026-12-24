@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
+import { FOLDERS } from '../places';
 import { originAt, toLocal } from '../shared/geo';
 import { type Tops, topsOf } from '../tops';
 import { within } from '../worker/pull';
 
 /**
  * Something the map cannot describe well enough, modelled by hand.
- * To add one for your own city, write a file like newyork.ts and list it below. The tools for it are in kit.ts.
+ * See cities/README.md for how to make one with kit.ts.
  */
 export interface Landmark {
   name: string; lat: number; lon: number;
@@ -24,7 +25,6 @@ export interface Landmark {
 /** Each file is fetched only by those who ride near one of its places. */
 export const FILES: { at: [number, number][]; load(): Promise<Record<string, unknown>> }[] = [
   { at: [[47.61, -122.34]], load: () => import('./seattle') },
-  { at: [[42.33, -83.06]], load: () => import('./detroit') },
   { at: [[40.75, -73.98]], load: () => import('./newyork') },
   { at: [[41.88, -87.63]], load: () => import('./chicago') },
   { at: [[38.89, -77.03]], load: () => import('./capital') },
@@ -42,6 +42,14 @@ export const FILES: { at: [number, number][]; load(): Promise<Record<string, unk
   { at: [[48.86, 2.3], [51.5, -0.1], [35.66, 139.75], [37.82, -122.48]], load: () => import('./famous') },
   { at: [[51.5, -0.1], [-22.95, -43.21], [40.71, -74.0], [41.89, 12.49], [37.795, -122.4], [48.87, 2.34], [52.37, 4.93], [35.71, 139.81], [38.89, -77.04], [-33.86, 151.22]], load: () => import('./more') },
 ];
+
+// Pair the small city records with lazy imports. A distant stop may be closer than the start.
+const models = import.meta.glob<{ default: Landmark[] }>('../../cities/*/landmarks.ts');
+for (const [path, load] of Object.entries(models)) {
+  const city = FOLDERS.get(path.split('/').at(-2)!);
+  if (!city) throw new Error(`${path} needs a city.ts in the same folder.`);
+  FILES.push({ at: [city.start, ...city.stops].map((p) => [p.lat, p.lon]), load });
+}
 
 const REACH = 12000;
 export interface Placed { mark: Landmark; x: number; z: number }

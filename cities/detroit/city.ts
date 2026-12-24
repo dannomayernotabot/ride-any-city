@@ -1,0 +1,19 @@
+import type { City } from '../../src/city';
+
+export default {
+  state: 'soon',
+  author: 'dannomayernotabot',
+  start: { name: 'Detroit', lat: 42.3309, lon: -83.0459, cc: 'us', look: 330 },
+  stops: [
+    { name: 'Campus Martius', kind: 'Square', lat: 42.3309, lon: -83.0459, look: 330 },
+    { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.3304, lon: -83.0770, look: 197, exact: true, up: 6 },
+    { name: 'Guardian Building', kind: 'Tower', lat: 42.32935, lon: -83.04665, look: 40, exact: true, up: 30 },
+    { name: 'Ambassador Bridge', kind: 'Bridge', lat: 42.3150, lon: -83.0742, look: 200, exact: true, up: 8 },
+    { name: 'Fox Theatre', kind: 'Stage', lat: 42.33835, lon: -83.05150, look: 285, exact: true, up: 14 },
+    { name: 'Comerica Park', kind: 'Stadium', lat: 42.33945, lon: -83.04895, look: 148, exact: true, up: 4 },
+    { name: 'Eastern Market', kind: 'Market', lat: 42.34668, lon: -83.04065, look: 28, exact: true, up: 2 },
+    { name: 'Detroit Institute of Arts', kind: 'Museum', lat: 42.35895, lon: -83.0655, look: 62, exact: true, up: 3 },
+    { name: 'Motown Museum', kind: 'Museum', lat: 42.36432, lon: -83.08857, look: 154, exact: true, up: 4 },
+    { name: 'Belle Isle', kind: 'Park', lat: 42.3317, lon: -83.0018, look: 250 },
+  ],
+} satisfies City;

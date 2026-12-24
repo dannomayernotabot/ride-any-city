@@ -1,3 +1,4 @@
+import { readCities, type City } from './city';
 import { distance } from './shared/geo';
 import type { Sight } from './guide';
 
@@ -6,14 +7,13 @@ export interface Place { name: string; lat: number; lon: number; cc: string; /**
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
 /** Good corners to start from in some well-mapped cities. */
-export const CITIES: Place[] = [
+const existing: Place[] = [
   HOME,
   { name: 'New York', lat: 40.74185, lon: -73.98935, cc: 'us', look: 209 },
   { name: 'San Francisco', lat: 37.79205, lon: -122.41035, cc: 'us', look: 81 },
   { name: 'Los Angeles', lat: 34.05568, lon: -118.24876, cc: 'us', look: 214 },
   { name: 'Chicago', lat: 41.88690, lon: -87.62445, cc: 'us', look: 2 },
   { name: 'Washington', lat: 38.8929, lon: -77.0200, cc: 'us', look: 112 },
-  { name: 'Detroit', lat: 42.3309, lon: -83.0459, cc: 'us', look: 330 },
   { name: 'Paris', lat: 48.8722, lon: 2.3003, cc: 'fr', look: 296 },
   { name: 'Barcelona', lat: 41.39163, lon: 2.16527, cc: 'es', look: 316 },
   { name: 'Madrid', lat: 40.41876, lon: -3.69662, cc: 'es', look: 274 },
@@ -26,10 +26,11 @@ export const CITIES: Place[] = [
   { name: 'Cape Town', lat: -33.9253, lon: 18.4195, cc: 'za', look: 215 },
 ];
 
-/** Cities that are built with care, down to their landmarks. */
-export const READY: Place[] = [HOME];
-/** Cities that are being built. One can ride there already, but much is still only what the map says. */
-export const SOON: Place[] = CITIES.filter((c) => !READY.includes(c));
+export const FOLDERS = readCities(existing, import.meta.glob<{ default: City }>('../cities/*/city.ts', { eager: true }));
+const added = [...FOLDERS.values()];
+export const READY: Place[] = [HOME, ...added.filter((c) => c.state === 'ready').map((c) => c.start)];
+export const SOON: Place[] = [...existing.slice(1), ...added.filter((c) => c.state === 'soon').map((c) => c.start)];
+export const CITIES: Place[] = [...READY, ...SOON];
 
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
 export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
@@ -115,20 +116,6 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'Tidal Basin', kind: 'Water', lat: 38.88640, lon: -77.04040, look: 160 },
       { name: 'Georgetown', kind: 'Neighborhood', lat: 38.90520, lon: -77.06240, look: 270 },
       { name: 'Dupont Circle', kind: 'Square', lat: 38.90960, lon: -77.04340, look: 0 },
-    ],
-  },
-  {
-    lat: 42.34, lon: -83.05, list: [
-      { name: 'Campus Martius', kind: 'Square', lat: 42.3309, lon: -83.0459, look: 330 },
-      { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.3304, lon: -83.0770, look: 197, exact: true, up: 6 },
-      { name: 'Guardian Building', kind: 'Tower', lat: 42.32935, lon: -83.04665, look: 40, exact: true, up: 30 },
-      { name: 'Ambassador Bridge', kind: 'Bridge', lat: 42.3150, lon: -83.0742, look: 200, exact: true, up: 8 },
-      { name: 'Fox Theatre', kind: 'Stage', lat: 42.33835, lon: -83.05150, look: 285, exact: true, up: 14 },
-      { name: 'Comerica Park', kind: 'Stadium', lat: 42.33945, lon: -83.04895, look: 148, exact: true, up: 4 },
-      { name: 'Eastern Market', kind: 'Market', lat: 42.34668, lon: -83.04065, look: 28, exact: true, up: 2 },
-      { name: 'Detroit Institute of Arts', kind: 'Museum', lat: 42.35895, lon: -83.0655, look: 62, exact: true, up: 3 },
-      { name: 'Motown Museum', kind: 'Museum', lat: 42.36432, lon: -83.08857, look: 154, exact: true, up: 4 },
-      { name: 'Belle Isle', kind: 'Park', lat: 42.3317, lon: -83.0018, look: 250 },
     ],
   },
   {
@@ -270,10 +257,25 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'Table Mountain Cableway', kind: 'Viewpoint', lat: -33.9463, lon: 18.4115, look: 212, exact: true, up: 6 },
     ],
   },
+  ...added.map(({ start, stops }) => ({ lat: start.lat, lon: start.lon, list: stops })),
 ];
-export const stopsNear = (lat: number, lon: number): Stop[] => (STOPS.find((s) => Math.hypot(s.lat - lat, s.lon - lon) < 0.15) ?? /* a pier or a beach far from the center */ STOPS.find((s) => s.list.some((t) => Math.hypot(t.lat - lat, t.lon - lon) < 0.012)))?.list ?? [];
+/** Neighbouring towns can both be in range. Prefer the nearer centre, then try outlying sights. */
+export function stopsNear(lat: number, lon: number): Stop[] {
+  let nearest = 0.15, list: Stop[] | undefined;
+  for (const s of STOPS) {
+    const d = Math.hypot(s.lat - lat, s.lon - lon);
+    if (d < nearest) { nearest = d; list = s.list; }
+  }
+  return list ?? STOPS.find((s) => s.list.some((t) => Math.hypot(t.lat - lat, t.lon - lon) < 0.012))?.list ?? [];
+}
 /** The same for a place that somebody asked for. A town next to a big city has its own name and its own places. */
-export const stopsOf = (p: Place): Stop[] => { const list = stopsNear(p.lat, p.lon); return !p.town || CITIES.some((c) => c.name === p.name) || list.some((s) => distance(s, p) < 1500) ? list : []; };
+export function stopsOf(p: Place): Stop[] {
+  // A jump to a sight may cross into the next town. Keep the original Places menu.
+  const own = added.find(({ start }) => start.name === p.name && start.cc === p.cc && distance(start, p) < 30000);
+  if (own) return own.stops;
+  const list = stopsNear(p.lat, p.lon);
+  return !p.town || CITIES.some((c) => c.name === p.name) || list.some((s) => distance(s, p) < 1500) ? list : [];
+}
 
 interface Photon { features: { geometry: { coordinates: [number, number] }; properties: Record<string, string> }[] }
 

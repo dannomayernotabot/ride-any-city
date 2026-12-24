@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { bar, box, dye, join, rod } from '../scene/models';
-import { arched, group, lit } from './famous';
-import type { Landmark } from './index';
-import { solid } from './seattle';
+import { bar, box, dye, join, rod } from '../../src/scene/models';
+import { arched, group, lit } from '../../src/landmarks/famous';
+import type { Landmark } from '../../src/landmarks/index';
+import { solid } from '../../src/landmarks/seattle';
 
 type P3 = [number, number, number];
 type Parts = THREE.BufferGeometry[];
@@ -192,7 +192,7 @@ function hitsville() {
   return group(solid(p, 0.8, 0), solid(glass, 0.2, 0.3), letters('Hitsville U.S.A.', 9.4, 1.45, 0x1f58a6, -6.6, 6.95, front - 0.3, Math.PI));
 }
 
-export const DETROIT: Landmark[] = [
+export default [
   { name: 'Fox Theatre', lat: 42.338329, lon: -83.052679, clear: 20, look: 60, build: fox, move: (o, _, night) => lit(o, night, 0xffc890, 0.12) },
   { name: 'Hitsville U.S.A.', lat: 42.364091, lon: -83.088407, clear: 12, look: 334, build: hitsville },
   { name: 'Comerica Park', lat: 42.339116, lon: -83.048647, build: ballpark },
@@ -201,4 +201,4 @@ export const DETROIT: Landmark[] = [
   { name: 'Ambassador Bridge, north tower', lat: 42.314459, lon: -83.075675, clear: 14, look: 334.4, build: gate },
   { name: 'Ambassador Bridge, south tower', lat: 42.309887, lon: -83.072719, clear: 14, look: 334.4, build: gate },
   { name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, build: ropes },
-];
+] satisfies Landmark[];

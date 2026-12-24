@@ -12,5 +12,5 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": ["src", "test/**/*.ts"]
+  "include": ["src", "cities", "test/**/*.ts"]
 }
