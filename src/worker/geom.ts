@@ -18,6 +18,8 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
 export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11, STONE = 12, /** Setts in rows, on roadways. */ SETTS = 13, /** Smaller ones in arcs, on squares. */ ARCS = 14, /** One rail in the street. */ TRACK = 15, /** Bare rock. */ ROCK = 16;
 /** Kinds within a kind, for the sixteenths between two of them. On a STREET the colour is no colour: green is half its width in eighths of a metre. A GUTTER lies along a kerb, v is how far away that is, and red says whether it is of concrete. */
 export const STREET = 1 / 16, GUTTER = 2 / 16, /** A street of concrete slabs. */ PANELS = 3 / 16, /** Loose stones, and a beach of them. */ PEBBLES = DIRT + 1 / 16, /** Grass that nobody mows, and grass that is mown for games. */ MEADOW = GRASS + 1 / 16, FIELD = GRASS + 2 / 16, STRAND = SAND + 1 / 16, /** Chips of bark. */ MULCH = DIRT + 2 / 16, /** The floor of a wood. */ FOREST = DIRT + 3 / 16, /** Concrete cast between boards. */ FORMED = PLAIN + 1 / 16;
+/** Concrete out of doors. What hangs measures its second pattern number down from its upper edge, what stands measures it up from the ground. And wire mesh. They are finer kinds of stone and of iron: there is room for such between two whole numbers. */
+export const CAST = 12.25, STAND = 12.375, /** The same, overgrown with ivy. */ GROWN = 12.5, MESH = 11.25;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));

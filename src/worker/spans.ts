@@ -1,36 +1,56 @@
-import { clamp, mix } from '../shared/geo';
+import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import { treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, GRAVEL, HOUSE, IRON, type Mask, PAINT, PLAIN, ROAD, type Surf, WATER } from './geom';
+import { ASPHALT, CAST, GRAVEL, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, type Surf, WATER } from './geom';
 import { type Edge, inside, minus, sides, turned, without } from './kerbs';
-import { lane, type Line, lineOf, type Put, type Occupied, spot, TAR } from './streets';
-import { EXT, hangs, RAIL, toCables, type Way } from './ways';
+import { lane, type Line, lineOf, type Put, type Occupied, spot, TAR, yawOf } from './streets';
+import { buildFrames, framed, modelled } from './frames';
+import { EXT, floats, hangs, RAIL, toCables, type Way } from './ways';
 
 // Draws bridges. Carriageways, footways and rails that lie side by side at one height make one deck: it has a railing only
 // at its outer edges, what lies between two of them is closed, and the same piers carry all of it.
 
-/** A straight bit of a way: its shape seen from above, the same shape made wider on both sides, and where it lies. */
-interface Bit { id: number; /** Around the wide shape. */ box: number[]; poly: number[]; wide: number[]; planes: number[]; reach: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; half: number }
+/** A straight bit of a way: its shape seen from above and where it lies. */
+export interface Bit { id: number; /** Around everything that may belong to the same deck. */ box: number[]; poly: number[]; planes: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; half: number; /** Height above the water if it floats, or 0. */ float: number }
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
+/** An open edge of a deck, with its direction to the outside. */
+export interface Rim { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
 export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Line[]; occupied: Occupied; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
   /** Height of the lowest underside over a point, or Infinity. */ over(x: number, z: number, pad: number): number;
   /** What closes the gaps between two decks, to ride on: x, y, z of the middle line. */ joints: { pts: number[]; half: number }[];
   /** Walls below the ends of bridges, and piers as x, z, radius, height. */ solid: number[]; posts: number[];
+  /** x, y, z and turn of the lamps on highways. */ lamps: number[]; /** Both ends of the wires above railways, and what kind they are. */ wires: number[]; /** All open edges. */ rims: Rim[];
 }
 
-/** So far apart, in metres, two decks still belong together, and so much one may lie above the other. */
-const JOIN = 2.4, STEP = 1.4;
-const CONCRETE = 0xa9a69e, LIGHT = 0xb5b2aa, SHADE = 0x8d8a83, STEEL = 0x59615c;
+/** So far apart, in metres, two decks still belong together (rails and a road, or two decks on the same floats, may be farther apart), and so much one may lie above the other. */
+const JOIN = 2.4, WIDE = 6, STEP = 1.4;
+const CONCRETE = 0xa3a399, LIGHT = 0xaeada4, SHADE = 0x96968c, STEEL = 0x59615c, PALE = 0x9c9b93, DARK = 0x2c3134;
+/** Cities whose elevated railways are of steel and a hundred years old. All others have built them of concrete. */
+const STEEL_TOWNS = [[41.88, -87.63], [40.73, -73.95], [39.96, -75.17], [42.36, -71.06], [52.51, 13.4], [53.55, 9.99], [48.86, 2.34]];
+
+/** Four corners in a ring, each with its pattern numbers, turned so that one looks at them from where n points. */
+export function face(s: Surf, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number, u0: number, u1: number, va: number, vb: number, vc: number, vd: number, rgb: number, kind: number) {
+  const l = Math.hypot(nx, ny, nz) || 1, X = nx / l, Y = ny / l, Z = nz / l;
+  const a = s.vert(ax, ay, az, X, Y, Z, u0, va, rgb, kind), b = s.vert(bx, by, bz, X, Y, Z, u1, vb, rgb, kind), c = s.vert(cx, cy, cz, X, Y, Z, u1, vc, rgb, kind), d = s.vert(dx, dy, dz, X, Y, Z, u0, vd, rgb, kind);
+  const ex = cx - ax, ey = cy - ay, ez = cz - az, fx = dx - bx, fy = dy - by, fz = dz - bz;
+  if ((ey * fz - ez * fy) * nx + (ez * fx - ex * fz) * ny + (ex * fy - ey * fx) * nz > 0) s.quad(a, b, c, d); else s.quad(b, a, d, c);
+}
 
 export function buildSpans(ways: Way[], site: Site): Spans {
-  const { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark } = site, bits: Bit[] = [], cells = new Map<number, number[]>(), C = 24;
+  const { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark } = site, bits: Bit[] = [], cells = new Map<number, number[]>(), C = 24, size = (EXT * k) | 0;
   const order = (w: Way) => (w.rank === RAIL ? (w.tram ? 9 : 8) : w.rank ? 7 - w.rank : 10), all = [...ways].sort((a, b) => order(a) - order(b));
-  const local = all.map((w) => ({ w, x: w.p.filter((_, i) => i % 2 === 0).map((v) => (v - tx * EXT) * k), z: w.p.filter((_, i) => i % 2).map((v) => (v - ty * EXT) * k), y: w.y!, half: Math.max(1, Math.min(w.half, w.rank ? w.p.reduce((m, v, i) => (i % 2 ? m : Math.min(m, toCables(v, w.p[i + 1], k) - 0.8)), 99) : 99)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2) }));
-  const out: Spans = { over, joints: [], solid: [], posts: [] };
+  const rusty = STEEL_TOWNS.some(([a, b]) => Math.hypot(mercX(b) * TILES - tx, mercY(a) * TILES - ty) * EXT * k < 25000), poured = !region.old && !region.europe;
+  const local = all.map((w) => {
+    const x: number[] = [], z: number[] = [];
+    let room = 99;
+    for (let i = 0; i < w.p.length; i += 2) { x.push((w.p[i] - tx * EXT) * k); z.push((w.p[i + 1] - ty * EXT) * k); if (w.rank) room = Math.min(room, toCables(w.p[i], w.p[i + 1], k) - 0.8); }
+    return { w, x, z, y: w.y!, half: Math.max(1, Math.min(w.half, room)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2), /** Its first bit, and the one after its last. */ from: 0, to: 0, /** Whether another road lies on the same deck. */ shared: false };
+  });
+  const out: Spans = { over, joints: [], solid: [], posts: [], lamps: [], wires: [], rims: [] };
   const cellsOf = (x0: number, z0: number, x1: number, z1: number, fn: (id: number) => void) => { for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) fn(i * 4096 + j); };
   const seen: number[] = []; let turn = 0;
-  /** All bits whose wide shape may touch a box. */
+  /** All bits that a box touches, or that lie so close to it that they may belong together. */
   const near_ = (x0: number, z0: number, x1: number, z1: number): Bit[] => {
     const o: Bit[] = []; turn++;
     cellsOf(x0, z0, x1, z1, (id) => { const c = cells.get(id); if (c) for (const i of c) if (seen[i] !== turn) { seen[i] = turn; const b = bits[i]; if (b.box[0] <= x1 && b.box[2] >= x0 && b.box[1] <= z1 && b.box[3] >= z0) o.push(b); } });
@@ -38,37 +58,58 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   };
   const holds = (planes: number[], x: number, z: number, pad = 0) => { for (let i = 0; i < planes.length; i += 3) if (planes[i] * x + planes[i + 1] * z + planes[i + 2] < -pad) return false; return true; };
   const yOf = (b: Bit, x: number, z: number) => mix(b.ya, b.yb, clamp(((x - b.ax) * b.dx + (z - b.az) * b.dz) / b.len, 0, 1));
+  const guided = (w: Way) => w.rank === RAIL && !!w.metro && !(w.metro === 'subway' && rusty);
+  const joins = (a: Bit, b: Bit) => { const v = local[a.way].w, w = local[b.way].w; return (steel_[a.id] && steel_[b.id]) || (guided(v) && w.rank > 1) || (guided(w) && v.rank > 1) ? WIDE : JOIN; };
 
-  local.forEach(({ w, x, z, y, half }, way) => {
-    const n = x.length;
-    // Footways and trams on a road bridge lie as high as its roadway does.
-    if (order(w) > 8) for (let i = 0; i < n; i++) {
-      let best = 3, to = y[i];
+  local.forEach((me, way) => {
+    const { w, x, z, y, half } = me, n = x.length;
+    me.from = bits.length;
+    // Footways, trams and trains on a road bridge lie as high as its roadway does.
+    if (order(w) > 8 || guided(w)) for (let i = 0; i < n; i++) {
+      const far = guided(w) ? WIDE : JOIN;
+      let best = far, to = y[i];
       for (const b of near_(x[i], z[i], x[i], z[i])) {
-        const o = Math.abs((x[i] - b.ax) * b.dz - (z[i] - b.az) * b.dx) - b.half - half, t = (x[i] - b.ax) * b.dx + (z[i] - b.az) * b.dz, v = yOf(b, x[i], z[i]);
-        if (local[b.way].w.rank && t > -1 && t < b.len + 1 && o < best && o < JOIN && Math.abs(v - y[i]) < 2.6) { best = o; to = v + (w.rank || o < -half ? 0 : 0.14); }
+        const o = Math.abs((x[i] - b.ax) * b.dz - (z[i] - b.az) * b.dx) - b.half - half, t = (x[i] - b.ax) * b.dx + (z[i] - b.az) * b.dz, v = yOf(b, x[i], z[i]), r = local[b.way].w.rank;
+        if (r && r !== RAIL && t > -1 && t < b.len + 1 && o < best && Math.abs(v - y[i]) < 2.6) { best = o; to = v + (w.rank || o < -half ? 0 : 0.14); }
       }
       y[i] = to;
     }
     const across: [number, number][] = [];
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1), dx = x[c] - x[a], dz = z[c] - z[a], l = Math.hypot(dx, dz) || 1; across.push([-dz / l, dx / l]); }
     for (let i = 0, s = 0; i + 1 < n; i++) {
-      const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], len = Math.hypot(dx, dz);
+      const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], len = Math.hypot(dx, dz), h = half;
       if (len < 0.01) continue;
-      const [px, pz] = across[i], [qx, qz] = across[i + 1], ring = (h: number) => turned([x[i] + px * h, z[i] + pz * h, x[i + 1] + qx * h, z[i + 1] + qz * h, x[i + 1] - qx * h, z[i + 1] - qz * h, x[i] - px * h, z[i] - pz * h]), poly = ring(half), wide = ring(half + JOIN), box = [Math.min(wide[0], wide[2], wide[4], wide[6]), Math.min(wide[1], wide[3], wide[5], wide[7]), Math.max(wide[0], wide[2], wide[4], wide[6]), Math.max(wide[1], wide[3], wide[5], wide[7])];
-      const id = bits.push({ id: bits.length, box, poly, wide, planes: sides(poly), reach: sides(wide), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half }) - 1;
+      const [px, pz] = across[i], [qx, qz] = across[i + 1], p = turned([x[i] + px * h, z[i] + pz * h, x[i + 1] + qx * h, z[i + 1] + qz * h, x[i + 1] - qx * h, z[i + 1] - qz * h, x[i] - px * h, z[i] - pz * h]);
+      const box = [Math.min(p[0], p[2], p[4], p[6]) - WIDE, Math.min(p[1], p[3], p[5], p[7]) - WIDE, Math.max(p[0], p[2], p[4], p[6]) + WIDE, Math.max(p[1], p[3], p[5], p[7]) + WIDE];
+      const [at, high] = floats(((x[i] + x[i + 1]) / 2) / k + tx * EXT, ((z[i] + z[i + 1]) / 2) / k + ty * EXT, k);
+      const id = bits.push({ id: bits.length, box, poly: p, planes: sides(p), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half, float: at > 0.93 && wet((x[i] + x[i + 1]) / 2, (z[i] + z[i + 1]) / 2) ? high : 0 }) - 1;
       cellsOf(box[0], box[1], box[2], box[3], (c) => { const l = cells.get(c); if (l) l.push(id); else cells.set(c, [id]); });
       s += len;
     }
+    me.to = bits.length;
   });
 
-  /** In the mountains paths run under bridges too, and nothing may stand on them. */
-  const lanes = new Set<number>(), G = 1.6, cell = (x: number, z: number) => Math.floor(x / G) * 8192 + Math.floor(z / G);
-  if (bits.length && region.alpine) for (const l of lines) if (l.rank !== RAIL) for (let s = 0; s <= l.len; s += 1.4) { const q = spot(l, s); for (let o = -l.half; o <= l.half; o += 1.4) lanes.add(cell(q.x - q.dz * o, q.z + q.dx * o)); }
+  /** Roads on the ground, so that no pier stands on one. In the mountains paths run under bridges too, and nothing may stand on them. */
+  let lanes: Map<number, number[]> | null = null, roads: Set<number> | null = null;
+  const onLane = (x: number, z: number, r: number): boolean => {
+    if (occupied(x, z, r, 1)) return true;
+    if (!region.alpine) return false;
+    if (!lanes) {
+      lanes = new Map();
+      for (const l of lines) if (!l.rank) for (let i = 2; i < l.p.length; i += 2) {
+        const ax = l.p[i - 2], az = l.p[i - 1], bx = l.p[i], bz = l.p[i + 1], h = l.half + 1.6, seg = [ax, az, bx, bz, l.half];
+        cellsOf(Math.min(ax, bx) - h, Math.min(az, bz) - h, Math.max(ax, bx) + h, Math.max(az, bz) + h, (id) => { const c = lanes!.get(id); if (c) c.push(...seg); else lanes!.set(id, [...seg]); });
+      }
+    }
+    const c = lanes.get(Math.floor(x / C) * 4096 + Math.floor(z / C));
+    if (c) for (let i = 0; i < c.length; i += 5) { const dx = c[i + 2] - c[i], dz = c[i + 3] - c[i + 1], t = clamp(((x - c[i]) * dx + (z - c[i + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(c[i] + dx * t - x, c[i + 1] + dz * t - z) < c[i + 4] + r) return true; }
+    return false;
+  };
 
   function over(x: number, z: number, pad: number): number {
+    const c = cells.get(Math.floor(x / C) * 4096 + Math.floor(z / C));
     let low = Infinity;
-    for (const b of near_(x - pad, z - pad, x + pad, z + pad)) if (holds(b.planes, x, z, pad)) low = Math.min(low, yOf(b, x, z) - 1.1);
+    if (c) for (const i of c) { const b = bits[i]; if (holds(b.planes, x, z, pad)) low = Math.min(low, yOf(b, x, z) - 1.1); }
     return low;
   }
   /** A flat shape on a deck, seen from above (up = 1) or from below. */
@@ -79,50 +120,92 @@ export function buildSpans(ways: Way[], site: Site): Spans {
       if (first < 0) first = id; else if (last < 0) last = id; else { if (up > 0) s.tri(first, id, last); else s.tri(first, last, id); last = id; }
     }
   };
-  /** An upright face between two points, from one height to another at each of them, that looks towards n. */
-  const wall = (s: Surf, ax: number, az: number, a0: number, a1: number, bx: number, bz: number, b0: number, b1: number, nx: number, nz: number, u: number, rgb: number, kind = PLAIN) => {
-    const l = Math.hypot(bx - ax, bz - az), v = [s.vert(ax, a0, az, nx, 0, nz, u, 0, rgb, kind), s.vert(bx, b0, bz, nx, 0, nz, u + l, 0, rgb, kind), s.vert(bx, b1, bz, nx, 0, nz, u + l, kind === IRON ? 0.95 : b1 - b0, rgb, kind), s.vert(ax, a1, az, nx, 0, nz, u, kind === IRON ? 0.95 : a1 - a0, rgb, kind)];
-    if ((bx - ax) * nz - (bz - az) * nx > 0) s.quad(v[0], v[1], v[2], v[3]); else s.quad(v[1], v[0], v[3], v[2]);
+  /** An upright face between two points, from one height to another at each of them, that looks towards n. from: where its second pattern number begins, at the top of what hangs and at the foot of what stands. */
+  const wall = (s: Surf, ax: number, az: number, a0: number, a1: number, bx: number, bz: number, b0: number, b1: number, nx: number, nz: number, u: number, rgb: number, kind = PLAIN, from = 0) => {
+    const hang = kind === CAST, iron = kind === IRON;
+    face(s, ax, a0, az, bx, b0, bz, bx, b1, bz, ax, a1, az, nx, 0, nz, u, u + Math.hypot(bx - ax, bz - az), hang ? from + a1 - a0 : from, hang ? from + b1 - b0 : from, iron ? 0.95 : hang ? from : from + b1 - b0, iron ? 0.95 : hang ? from : from + a1 - a0, rgb, kind);
   };
-  /** A beam: its underside and both flanks, and the top if it can be seen. */
-  const beam = (ax: number, az: number, ay: number, bx: number, bz: number, by: number, half: number, deep: number, rgb: number, top = false, s = deck) => {
-    const l = Math.hypot(bx - ax, bz - az) || 1, nx = (-(bz - az) / l) * half, nz = ((bx - ax) / l) * half;
-    for (const e of [-1, 1]) wall(s, ax + nx * e, az + nz * e, ay - deep, ay, bx + nx * e, bz + nz * e, by - deep, by, (nx / half) * e, (nz / half) * e, 0, rgb);
-    for (const up of top ? [-1, 1] : [-1]) { const o = up < 0 ? -deep : 0, v = [[ax + nx, ay, az + nz], [ax - nx, ay, az - nz], [bx - nx, by, bz - nz], [bx + nx, by, bz + nz]].map(([x, y, z], i) => s.vert(x, y + o, z, 0, up, 0, i > 1 ? l : 0, i % 3 ? 0 : half * 2, rgb, PLAIN)); if (up > 0) s.quad(v[0], v[3], v[2], v[1]); else s.quad(v[0], v[1], v[2], v[3]); }
+  /** A beam: its underside and both flanks, and the top if it can be seen. What hangs below a deck is darker. */
+  const beam = (ax: number, az: number, ay: number, bx: number, bz: number, by: number, half: number, deep: number, rgb: number, top = false, kind = PLAIN, s = deck) => {
+    const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l, X = nx * half, Z = nz * half, v = kind === CAST ? 3 : 0;
+    for (const e of [-1, 1]) wall(s, ax + X * e, az + Z * e, ay - deep, ay, bx + X * e, bz + Z * e, by - deep, by, nx * e, nz * e, 0, rgb, kind, v);
+    face(s, ax + X, ay - deep, az + Z, bx + X, by - deep, bz + Z, bx - X, by - deep, bz - Z, ax - X, ay - deep, az - Z, 0, -1, 0, 0, l, 0, 0, half * 2, half * 2, rgb, kind);
+    if (top) face(s, ax + X, ay, az + Z, bx + X, by, bz + Z, bx - X, by, bz - Z, ax - X, ay, az - Z, 0, 1, 0, 0, l, 0, 0, half * 2, half * 2, rgb, kind);
+  };
+  /** A round or square column, wider at its top by flare. */
+  const column = (x: number, z: number, r: number, foot: number, top: number, n: number, a: number, rgb: number, kind: number, ground: number, flare = 1, sea = false) => {
+    const neck = flare > 1 ? Math.max(foot + 0.5, top - 1.7) : top;
+    for (let i = 0; i < n; i++) {
+      const u = a + (i / n) * Math.PI * 2, v = u + (Math.PI * 2) / n, m = (u + v) / 2, [c, s, d, t] = [Math.cos(u), Math.sin(u), Math.cos(v), Math.sin(v)], w = (r * Math.PI * 2) / n;
+      wall(deck, x + c * r, z + s * r, foot, neck, x + d * r, z + t * r, foot, neck, Math.cos(m), Math.sin(m), i * w - (sea ? 1e3 : 0), rgb, kind, foot - ground);
+      if (flare > 1) { const R = r * flare; face(deck, x + c * r, neck, z + s * r, x + d * r, neck, z + t * r, x + d * R, top, z + t * R, x + c * R, top, z + s * R, Math.cos(m), -0.4, Math.sin(m), i * w, i * w + w, neck - ground, neck - ground, top - ground, top - ground, rgb, kind); }
+    }
   };
 
-  const looks = local.map(({ w, x, y, z }) => {
+  /** Two decks on one steel frame are one. */ const steel_ = bits.map((b) => b.float > 0 || framed(((b.ax + b.bx) / 2) / k + tx * EXT, ((b.az + b.bz) / 2) / k + ty * EXT, k));
+  const looks = local.map(({ w, x, y, z, from, to }) => {
     // A small bridge that lies low, over a canal for instance, is thin, so that there is room below it.
     let tall = 0;
     for (let i = 0; i < x.length; i++) tall = Math.max(tall, y[i] - below(x[i], z[i]));
-    const metro = !!w.metro, thick = metro ? 1.15 : tall < 4.4 ? 0.42 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
-    return { metro, thick, top: w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: metro ? STEEL : CONCRETE };
+    const guide = guided(w), steel = !!w.metro && !guide, slab = poured && (w.rank > 5 || w.rank > 0 && to > from && bits[from].float > 0), thick = steel ? 1.15 : guide ? 0.5 : tall < 4.4 ? 0.42 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
+    return { guide, steel, thick, /** To the underside of the slab itself, between the girders. */ slab: w.rank > 1 && !guide ? Math.min(0.4, thick) : thick, top: guide || slab ? PALE : w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: guide || slab ? CAST : w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: steel ? STEEL : CONCRETE, body: steel ? PLAIN : CAST };
   });
-  const piers: Pier[] = [];
+  const piers = new Map<number, Pier[]>(), rims = out.rims;
   /** What already closes a gap beside a bit, and for each side of a way the middle line of the last such piece. */
   const fills = new Map<number, { planes: number[]; poly: number[]; y: number }[]>(), runs = new Map<number, number[]>();
   const clash = (b: Bit, o: Bit) => o.way !== b.way && Math.abs((o.ya + o.yb - b.ya - b.yb) / 2) < STEP;
 
   bits.forEach((b) => {
-    const { w } = local[b.way], look = looks[b.way], others = near_(b.box[0], b.box[1], b.box[2], b.box[3]).filter((o) => clash(b, o));
+    const { w } = local[b.way], look = looks[b.way], others = near_(b.box[0] + WIDE, b.box[1] + WIDE, b.box[2] - WIDE, b.box[3] - WIDE).filter((o) => clash(b, o));
     let parts = [b.poly];
+    if (w.rank > 1) for (const o of others) if (local[o.way].w.rank > 1 && local[o.way].w.rank !== RAIL) local[b.way].shared = true;
     for (const o of others) if (o.id < b.id) { parts = parts.flatMap((p) => without(p, o.poly, o.planes)); if (!parts.length) break; }
-    const stairs = !w.rank && Math.abs(b.yb - b.ya) / b.len > 0.28, open = look.metro && near;
+    const stairs = !w.rank && Math.abs(b.yb - b.ya) / b.len > 0.28, open = look.steel && near, low = below((b.ax + b.bx) / 2, (b.az + b.bz) / 2);
     for (const p of parts) {
       if (!stairs && !open) sheet(deck, p, b, 0.08, 1, look.top, look.kind);
-      if (!open) sheet(deck, p, b, w.rank > 1 ? -0.4 : -look.thick, -1, SHADE, PLAIN);
+      if (!open && !(b.float && b.float < 5)) sheet(deck, p, b, -look.slab, -1, SHADE, CAST);
+      if (b.float >= 5) sheet(deck, p, b, 1, 1, SHADE, STAND, () => low);
     }
-    const ground = [[b.ax, b.az], [b.bx, b.bz]].map(([x, z]) => below(x, z)), clear = Math.min(b.ya - ground[0], b.yb - ground[1]);
+    const clear = Math.min(b.ya - below(b.ax, b.az), b.yb - below(b.bx, b.bz));
     if (stairs) steps(b);
     if (w.rank === RAIL && near) rails(b, open);
     if (open) for (const o of [-0.75, 0.75]) beam(b.ax - b.dz * o, b.az + b.dx * o, b.ya - 0.12, b.bx - b.dz * o, b.bz + b.dx * o, b.yb - 0.12, 0.16, 0.62, STEEL);
+    else if (look.guide) box(b, clear);
     // Girders below the slab, where somebody can ride beneath it.
-    else if (near && w.rank > 1 && clear > 3.4 && parts.length) { const n = Math.max(2, Math.round((b.half * 2) / 3.1)); for (let i = 0; i < n; i++) { const o = mix(-b.half + 0.55, b.half - 0.55, i / (n - 1)); beam(b.ax - b.dz * o, b.az + b.dx * o, b.ya - 0.4, b.bx - b.dz * o, b.bz + b.dx * o, b.yb - 0.4, 0.26, look.thick - 0.42, 0x9a978f); } }
+    else if (near && w.rank > 1 && clear > 3.4 && parts.length && !b.float && look.thick > 0.5) { const n = Math.max(2, Math.round((b.half * 2) / 3.1)); for (let i = 0; i < n; i++) { const o = mix(-b.half + 0.55, b.half - 0.55, i / (n - 1)); beam(b.ax - b.dz * o, b.az + b.dx * o, b.ya - 0.4, b.bx - b.dz * o, b.bz + b.dx * o, b.yb - 0.4, 0.26, look.thick - 0.42, SHADE, false, CAST); } }
     for (const side of [-1, 1]) flank(b, side, others, look);
   });
-  if (near) paint();
-  for (const i of local.keys()) carry(i);
+  if (near) { paint(); light(); }
+  for (const i of local.keys()) { carry(i); if (near) overhead(i); }
+  out.posts.push(...buildFrames({ tx, ty, k, size, near, deck, below, decks }));
   return out;
+
+  /** How far the decks that lie side by side reach to the left and to the right of a point, and whether this bit is the first of them. */
+  function cluster(b: Bit, x: number, z: number, y: number): [number, number, boolean] {
+    let lo = -b.half, hi = b.half, first = true;
+    const beside: [number, number, number, number][] = [];
+    for (const o of near_(x - 24, z - 24, x + 24, z + 24)) {
+      if (o === b || Math.abs(o.dx * b.dx + o.dz * b.dz) < 0.92 || Math.abs(yOf(o, x, z) - y) > STEP) continue;
+      const t = (x - o.ax) * o.dx + (z - o.az) * o.dz, c = (o.az - z) * b.dx - (o.ax - x) * b.dz;
+      if (t > -0.5 && t < o.len + 0.5) beside.push([c - o.half, c + o.half, joins(b, o), o.id]);
+    }
+    for (let go = 0; go < 6; go++) for (const [a, c, far, id] of beside) if (a < hi + far && c > lo - far) { lo = Math.min(lo, a); hi = Math.max(hi, c); if (id < b.id) first = false; }
+    return [lo, hi, first];
+  }
+  /** The hollow girder below the tracks of a modern elevated railway: one for all tracks that lie side by side. */
+  function box(b: Bit, clear: number) {
+    if (b.float || clear < 3) return;
+    const x = (b.ax + b.bx) / 2, z = (b.az + b.bz) / 2, [lo, hi, first] = cluster(b, x, z, (b.ya + b.yb) / 2);
+    // On a road bridge the road carries the train.
+    if (!first || near_(x, z, x, z).some((o) => local[o.way].w.rank !== RAIL && local[o.way].w.rank > 1 && clash(b, o) && Math.abs(o.dx * b.dx + o.dz * b.dz) > 0.9 && joins(b, o) === WIDE && Math.abs((x - o.ax) * o.dz - (z - o.az) * o.dx) < o.half + b.half + WIDE)) return;
+    const mid = (lo + hi) / 2, up = (hi - lo) * 0.33, dn = (hi - lo) * 0.21, deep = 2.1, at = (o: number, e: number): [number, number] => (e ? [b.bx - b.dz * o, b.bz + b.dx * o] : [b.ax - b.dz * o, b.az + b.dx * o]);
+    for (const e of [-1, 1]) { const [ax, az] = at(mid + up * e, 0), [cx, cz] = at(mid + up * e, 1), [ex, ez] = at(mid + dn * e, 1), [gx, gz] = at(mid + dn * e, 0); face(deck, ax, b.ya - 0.5, az, cx, b.yb - 0.5, cz, ex, b.yb - deep, ez, gx, b.ya - deep, gz, -b.dz * e, -0.35, b.dx * e, b.s, b.s + b.len, 0.6, 0.6, 2.2, 2.2, CONCRETE, CAST); }
+    const [ax, az] = at(mid - dn, 0), [cx, cz] = at(mid - dn, 1), [ex, ez] = at(mid + dn, 1), [gx, gz] = at(mid + dn, 0);
+    face(deck, ax, b.ya - deep, az, cx, b.yb - deep, cz, ex, b.yb - deep, ez, gx, b.ya - deep, gz, 0, -1, 0, b.s, b.s + b.len, 0, 0, dn * 2, dn * 2, SHADE, CAST);
+  }
+
+  /** How far a bit reaches out over an edge of another one. What ends before that lies beside the other edge. */
+  function beyond(e: Edge, o: Bit) { const x = (e.ax + e.bx) / 2, z = (e.az + e.bz) / 2, on = (x - o.ax) * o.dx + (z - o.az) * o.dz; return (o.ax + o.dx * on - x) * e.nx + (o.az + o.dz * on - z) * e.nz + o.half; }
 
   /** One side of a bit: closed toward the deck beside it, or with an edge and a railing where there is none. */
   function flank(b: Bit, side: number, others: Bit[], look: (typeof looks)[number]) {
@@ -138,59 +221,100 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     for (const o of others) {
       const t = inside(e, o.planes, 0.02);
       if (t) { free = minus(free, t); bare = minus(bare, t); }
-      if (Math.abs(o.dx * b.dx + o.dz * b.dz) > 0.8) { const q = inside(e, o.reach, 0.02); if (q) free = minus(free, q); }
+      if (Math.abs(o.dx * b.dx + o.dz * b.dz) > 0.8 && beyond(e, o) > 0.05) { const q = inside(e, o.planes, -joins(b, o)); if (q) free = minus(free, q); }
     }
     const at = (t: number): [number, number, number] => [mix(e.ax, e.bx, t), mix(e.az, e.bz, t), mix(b.ya, b.yb, t)];
     for (const [t0, t1] of free.reduce(minus, bare)) {
       if ((t1 - t0) * len < 0.1) continue;
-      const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), far = JOIN + 0.05, band = turned([ax, az, bx, bz, bx + e.nx * far, bz + e.nz * far, ax + e.nx * far, az + e.nz * far]);
+      const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      // As wide as the gap is here.
+      let far = WIDE + 0.3, dull = look.guide;
+      for (const o of others) { if (Math.abs(o.dx * b.dx + o.dz * b.dz) < 0.8) continue; const d = ((o.ax - mx) * -o.dz + (o.az - mz) * o.dx), g = Math.abs(d) - o.half, on = (mx - o.ax) * o.dx + (mz - o.az) * o.dz; if (on > -3 && on < o.len + 3 && g > -0.3 && g < Math.min(far, joins(b, o) + 0.3) && ((o.ax + o.dx * on - mx) * e.nx + (o.az + o.dz * on - mz) * e.nz) > 0) { far = Math.max(0, g); dull ||= looks[o.way].guide; } }
+      far = (far > WIDE ? JOIN : far) + 0.06;
+      const band = turned([ax, az, bx, bz, bx + e.nx * far, bz + e.nz * far, ax + e.nx * far, az + e.nz * far]);
       let rest = [band];
       for (const o of others) if (rest.length) rest = rest.flatMap((q) => without(q, o.poly, o.planes));
-      const mine = fills.get(b.id) ?? [];
-      for (const f of mine) if (rest.length && Math.abs(f.y - (ay + by) / 2) < STEP) rest = rest.flatMap((q) => without(q, f.poly, f.planes));
+      for (const f of fills.get(b.id) ?? []) if (rest.length && Math.abs(f.y - (ay + by) / 2) < STEP) rest = rest.flatMap((q) => without(q, f.poly, f.planes));
       if (!rest.length) continue;
       // From the height of this deck to that of the other.
-      const y = (x: number, z: number) => { const own = yOf(b, x, z), off = (x - e.ax) * e.nx + (z - e.az) * e.nz; if (off < 0.06) return own; const o = others.find((q) => holds(q.planes, x, z, 0.06)); return o ? yOf(o, x, z) : own; };
-      for (const q of rest) { sheet(deck, q, b, 0.1, 1, w.rank ? LIGHT : 0xb3aea3, PLAIN, y); sheet(deck, q, b, -0.4, -1, SHADE, PLAIN, y); }
+      const y = (x: number, z: number) => { const own = yOf(b, x, z), off = (x - e.ax) * e.nx + (z - e.az) * e.nz; if (off < 0.06) return own; const o = others.find((q) => holds(q.planes, x, z, 0.08)); return o ? yOf(o, x, z) : own; };
+      for (const q of rest) { sheet(deck, q, b, 0.1, 1, dull || poured ? PALE : w.rank ? LIGHT : 0xb3aea3, dull || poured ? CAST : PLAIN, y); if (!(b.float && b.float < 5)) sheet(deck, q, b, -look.slab, -1, SHADE, CAST, y); }
+      // Between the lanes and the rails stands a wall with a fence on it.
+      if (near && w.rank > 5 && w.rank !== RAIL && dull && far > 0.5) divider(t0, t1, 0.2);
       // Whoever lies beside it finds the gap closed already.
-      const fill = { planes: sides(band), poly: band, y: (ay + by) / 2 };
-      for (const o of [b, ...others]) { const l = fills.get(o.id); if (l) l.push(fill); else fills.set(o.id, [fill]); }
-      const p0 = [ax + e.nx * 0.8, ay, az + e.nz * 0.8], p1 = [bx + e.nx * 0.8, by, bz + e.nz * 0.8], run = runs.get(b.way * 2 + (side + 1) / 2), end = run?.length ?? 0;
-      if (run && Math.hypot(run[end - 3] - p0[0], run[end - 1] - p0[2]) < 0.6) run.push(...p1);
-      else { const pts = [...p0, ...p1]; runs.set(b.way * 2 + (side + 1) / 2, pts); out.joints.push({ pts, half: 1.3 }); }
+      const fill = { planes: sides(band), poly: band, y: (ay + by) / 2 }, half = Math.max(1.3, far / 2 + 0.6), o = far / 2;
+      for (const q of [b, ...others]) { const l = fills.get(q.id); if (l) l.push(fill); else fills.set(q.id, [fill]); }
+      const p0 = [ax + e.nx * o, ay, az + e.nz * o], p1 = [bx + e.nx * o, by, bz + e.nz * o], key = b.way * 2 + (side + 1) / 2, run = runs.get(key), end = run?.length ?? 0;
+      if (run && Math.hypot(run[end - 3] - p0[0], run[end - 1] - p0[2]) < 1.5) run.push(...p1);
+      else { const pts = [...p0, ...p1]; runs.set(key, pts); out.joints.push({ pts, half }); }
+    }
+    // It stands on the edge itself where the rails lie right beside it.
+    if (near && w.rank > 5 && w.rank !== RAIL) for (const o of others) {
+      const [mx, mz] = at(0.5), d = Math.abs((mx - o.ax) * o.dz - (mz - o.az) * o.dx);
+      if (!looks[o.way].guide || Math.abs(o.dx * b.dx + o.dz * b.dz) < 0.9 || d < 2 || d - o.half > 0.44) continue;
+      const t = inside(e, o.planes, -0.5);
+      if (t && (t[1] - t[0]) * len > 0.3 && !others.some((q) => local[q.way].w.rank !== RAIL && local[q.way].w.rank > 1 && holds(q.planes, mx, mz, -0.3))) divider(t[0], t[1], -0.2);
+    }
+    function divider(t0: number, t1: number, o: number) {
+      const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), X = e.nx * o, Z = e.nz * o;
+      beam(ax + X, az + Z, ay + 0.95, bx + X, bz + Z, by + 0.95, 0.13, 0.9, CONCRETE, true, CAST);
+      wall(roof, ax + X, az + Z, ay + 0.9, ay + 2.85, bx + X, bz + Z, by + 0.9, by + 2.85, e.nx, e.nz, b.s, 0x8b9088, MESH, 0);
+      if (b.float) out.solid.push(ax + X, az + Z, bx + X, bz + Z);
     }
     // A footway beside a roadway is a step higher.
     if (!w.rank) for (const [t0, t1] of free.reduce(minus, [[0, 1]] as [number, number][])) { const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1); wall(deck, ax, az, ay - 0.1, ay + 0.08, bx, bz, by - 0.1, by + 0.08, e.nx, e.nz, b.s, LIGHT); }
-    for (const [t0, t1] of free) {
-      if ((t1 - t0) * len < 0.12) continue;
-      const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), u = b.s + t0 * len, ga = below(ax + e.nx * 0.4, az + e.nz * 0.4), gb = below(bx + e.nx * 0.4, bz + e.nz * 0.4), wetA = wet(ax, az), wetB = wet(bx, bz);
-      // A river trail can pass directly under an abutment on the steep banks.
-      // Keep the deck and its railing, but leave the space underneath open.
-      let passage = false;
-      if (region.alpine) for (let j = 0, n = Math.ceil(len * (t1 - t0)); j <= n; j++) {
-        const x = mix(ax, bx, j / n), z = mix(az, bz, j / n);
-        if ((mask.at(x, z) & ROAD) || lanes.has(cell(x, z))) { passage = true; break; }
-      }
-      // Near its ends a bridge stands on solid walls, not on air.
-      // A street can pass under the low end too. Leave the side open there.
-      const low = Math.min(ay - ga, by - gb), high = Math.max(ay - ga, by - gb);
-      const overRoad = high > 1.6 && (w.bank || low < look.thick + 2.1) && [0, 0.5, 1].some((t) => occupied(mix(ax, bx, t), mix(az, bz, t), 0.5));
-      const thick = overRoad && w.rank > 1 ? 0.4 : look.thick;
-      const foot = (y: number, g: number, water: boolean) => (!passage && !overRoad && (w.bank || (y - thick - g < 2.1 && !water)) ? Math.min(y - thick, g - 0.5) : y - thick);
-      const fa = foot(ay, ga, wetA), fb = foot(by, gb, wetB), solid = fa < ay - thick - 0.01 || fb < by - thick - 0.01;
-      if (solid && high > 0.55 && low < 3) out.solid.push(ax, az, bx, bz);
-      const street = low < 0.4 && !wetA && !wetB, kerb = street ? 0.08 : look.metro ? 0.1 : w.rank > 5 ? 0.92 : w.rank ? 0.3 : 0.2, wide = street ? 0 : w.rank > 5 ? 0.28 : 0.24;
-      wall(deck, ax, az, fa, ay + kerb, bx, bz, fb, by + kerb, e.nx, e.nz, u, look.side);
-      if (!wide) continue;
-      const [ix, iz, jx, jz] = [ax - e.nx * wide, az - e.nz * wide, bx - e.nx * wide, bz - e.nz * wide];
-      sheet(deck, turned([ax, az, bx, bz, jx, jz, ix, iz]), b, kerb, 1, look.metro ? STEEL : LIGHT, PLAIN);
-      if (kerb > 0.1) wall(deck, ix, iz, ay, ay + kerb, jx, jz, by, by + kerb, -e.nx, -e.nz, u, look.side);
-      if (near && w.rank < 6 && w.rank !== RAIL) { const o = -0.1, h = w.rank ? 0.86 : 0.98; wall(roof, ax + e.nx * o, az + e.nz * o, ay + kerb, ay + kerb + h, bx + e.nx * o, bz + e.nz * o, by + kerb, by + kerb + h, e.nx, e.nz, u, 0x2c3134, IRON); beam(ax + e.nx * o, az + e.nz * o, ay + kerb + h + 0.05, bx + e.nx * o, bz + e.nz * o, by + kerb + h + 0.05, 0.035, 0.06, 0x2c3134, true); }
-      // The narrow gangway beside the tracks of an elevated railway.
-      if (near && look.metro) { const o = 0.75; sheet(deck, turned([ax, az, bx, bz, bx + e.nx * o, bz + e.nz * o, ax + e.nx * o, az + e.nz * o]), b, 0.02, 1, 0x5d5143, PLAIN); sheet(deck, turned([ax, az, bx, bz, bx + e.nx * o, bz + e.nz * o, ax + e.nx * o, az + e.nz * o]), b, -0.06, -1, 0x4b4037, PLAIN); for (const h of [0.55, 1.05]) beam(ax + e.nx * o, az + e.nz * o, ay + h, bx + e.nx * o, bz + e.nz * o, by + h, 0.025, 0.05, STEEL, true); }
-    }
+    for (const [t0, t1] of free) if ((t1 - t0) * len > 0.12) edge(b, side, look, e, at(t0), at(t1), b.s + t0 * len);
   }
-  function wet(x: number, z: number) { return (mask.at(x, z) & (WATER | ROAD)) === WATER; }
+
+  /** An open edge from one point to another: the face of the slab, what keeps one from falling off, and the wall below it where the bridge begins. */
+  function edge(b: Bit, side: number, look: (typeof looks)[number], e: Edge, [ax, az, ay]: [number, number, number], [bx, bz, by]: [number, number, number], u: number) {
+    const { w } = local[b.way], { nx, nz } = e, ga = below(ax + nx * 0.4, az + nz * 0.4), gb = below(bx + nx * 0.4, bz + nz * 0.4), wa = wet(ax, az), wb = wet(bx, bz), low = Math.min(ay - ga, by - gb), high = Math.max(ay - ga, by - gb);
+    // A river trail can pass directly under an abutment on the steep banks. The deck and its railing stay, but the space underneath is open.
+    let passage = false;
+    if (region.alpine) for (let j = 0, n = Math.ceil(Math.hypot(bx - ax, bz - az)); j <= n && !passage; j++) { const x = mix(ax, bx, j / n), z = mix(az, bz, j / n); passage = (mask.at(x, z) & ROAD) !== 0 || onLane(x, z, 0.2); }
+    // Near its ends a bridge stands on solid walls, not on air. A street can pass under the low end too: there the side stays open.
+    const over = high > 1.6 && (w.bank || low < look.thick + 2.1) && [0, 0.5, 1].some((t) => occupied(mix(ax, bx, t), mix(az, bz, t), 0.5)), thick = over && w.rank > 1 ? Math.min(0.4, look.thick) : look.thick;
+    const foot = (y: number, g: number, water: boolean) => (!passage && !over && (w.bank || (y - thick - g < 2.1 && !water)) ? Math.min(y - thick, g - 0.5) : y - thick), fa = foot(ay, ga, wa), fb = foot(by, gb, wb), solid = fa < ay - thick - 0.01 || fb < by - thick - 0.01;
+    // Where a street on the ground passes, the way stays open.
+    if (solid && high > 0.55 && low < 3 && ![0.1, 0.3, 0.5, 0.7, 0.9].some((t) => onLane(mix(ax, bx, t), mix(az, bz, t), -0.8))) out.solid.push(ax, az, bx, bz);
+    // It rises from the street little by little, so that no wall begins in the middle of nowhere.
+    const full = look.steel ? 0.1 : look.guide ? 0.55 : w.rank > 5 ? 0.92 : w.rank ? (poured ? 0.78 : 0.3) : 0.2, rise = (tall: number, water: boolean) => (water ? full : 0.08 + (full - 0.08) * smooth(0.25, 0.9, tall)), ka = rise(ay - ga, wa), kb = rise(by - gb, wb), shut = Math.max(ka, kb) > 0.1;
+    if (look.body === CAST && solid) { const h = 0.5; wall(deck, ax, az, ay - h, ay + ka, bx, bz, by - h, by + kb, nx, nz, u, look.side, CAST); wall(deck, ax, az, fa, ay - h, bx, bz, fb, by - h, nx, nz, u, look.side, STAND, Math.min(fa - ga, fb - gb)); }
+    else wall(deck, ax, az, fa, ay + ka, bx, bz, fb, by + kb, nx, nz, u, look.side, look.body);
+    if (b.float) hull(b, ax, az, bx, bz, nx, nz, u, Math.min(ay, by) - look.thick);
+    rims.push({ ax, az, ay, bx, bz, by, nx, nz, s: u, rank: w.rank, way: b.way, side, tall: low });
+    if (!shut) return;
+    /** A strip along the edge, from so far inside and so high to so far inside and so high. */
+    const ribbon = (o0: number, a0: number, b0: number, o1: number, a1: number, b1: number, up: number, rgb: number, kind: number, v0: number, v1: number) => face(deck, ax - nx * o0, ay + a0, az - nz * o0, bx - nx * o0, by + b0, bz - nz * o0, bx - nx * o1, by + b1, bz - nz * o1, ax - nx * o1, ay + a1, az - nz * o1, -nx * (1 - up), up, -nz * (1 - up), u, u + Math.hypot(bx - ax, bz - az), v0, v0, v1, v1, rgb, kind);
+    if (w.rank > 5 && w.rank !== RAIL) {
+      // The kind with a wide foot, along which a wheel climbs instead of hitting a wall.
+      ribbon(0, ka, kb, 0.18, ka, kb, 1, look.side, CAST, 0, 0.1);
+      if (!near) { ribbon(0.18, ka, kb, 0.4, 0.06, 0.06, 0.1, look.side, CAST, 0, 0.9); return; }
+      ribbon(0.18, ka, kb, 0.25, ka * 0.36, kb * 0.36, 0.08, look.side, CAST, 0, 0.6); ribbon(0.25, ka * 0.36, kb * 0.36, 0.44, 0.07, 0.07, 0.5, look.side, CAST, 0.6, 0.95);
+      return;
+    }
+    const wide = 0.24;
+    ribbon(0, ka, kb, wide, ka, kb, 1, look.steel ? STEEL : look.side, look.body, 0, 0.1);
+    ribbon(wide, ka, kb, wide, 0, 0, 0, look.side, look.body, 0, full);
+    if (!near || w.rank === RAIL && !look.steel || Math.min(ka, kb) < full * 0.5) return;
+    const X = -nx * 0.1, Z = -nz * 0.1;
+    if (w.rank !== RAIL && poured && w.rank < 6 && low > 4 && highway(ax + nx * 2, az + nz * 2)) wall(roof, ax + X, az + Z, ay + ka, ay + ka + 1.97, bx + X, bz + Z, by + kb, by + kb + 1.97, nx, nz, u, 0x8b9088, MESH);
+    else if (w.rank && w.rank !== RAIL && poured) { beam(ax + X, az + Z, ay + ka + 0.3, bx + X, bz + Z, by + kb + 0.3, 0.05, 0.09, 0x8b9088, true); for (let s = Math.ceil(u / 2.4) * 2.4 - u, l = Math.hypot(bx - ax, bz - az); s < l; s += 2.4) { const t = s / l, x = mix(ax, bx, t) + X, z = mix(az, bz, t) + Z, y = mix(ay + ka, by + kb, t); beam(x - b.dx * 0.05, z - b.dz * 0.05, y + 0.22, x + b.dx * 0.05, z + b.dz * 0.05, y + 0.22, 0.04, 0.22, 0x8b9088); } }
+    else if (w.rank !== RAIL) { const h = w.rank ? 0.86 : 0.98; wall(roof, ax + X, az + Z, ay + ka, ay + ka + h, bx + X, bz + Z, by + kb, by + kb + h, nx, nz, u, DARK, IRON); beam(ax + X, az + Z, ay + ka + h + 0.05, bx + X, bz + Z, by + kb + h + 0.05, 0.035, 0.06, DARK, true); }
+    // The narrow gangway beside the tracks of an old elevated railway.
+    if (look.steel) { const o = 0.75, q = turned([ax, az, bx, bz, bx + nx * o, bz + nz * o, ax + nx * o, az + nz * o]); sheet(deck, q, b, 0.02, 1, 0x5d5143, PLAIN); sheet(deck, q, b, -0.06, -1, 0x4b4037, PLAIN); for (const h of [0.55, 1.05]) beam(ax + nx * o, az + nz * o, ay + h, bx + nx * o, bz + nz * o, by + h, 0.025, 0.05, STEEL, true); }
+  }
+  /** Whether a highway runs below a point: nobody should throw anything onto it. */
+  function highway(x: number, z: number) { if (!roads) { roads = new Set(); for (const l of lines) if (l.rank > 5 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 5) for (const o of [-6, 0, 6]) { const q = spot(l, s, o); roads.add(Math.floor(q.x / 8) * 4096 + Math.floor(q.z / 8)); } } return roads.has(Math.floor(x / 8) * 4096 + Math.floor(z / 8)); }
+  function wet(x: number, z: number) { return (mask.at(clamp(x, 0, size - 0.01), clamp(z, 0, size - 0.01)) & (WATER | ROAD)) === WATER; }
+
+  /** The side of the hollow concrete floats: a low one carries the deck itself, on a wide one stand the columns. */
+  function hull(b: Bit, ax: number, az: number, bx: number, bz: number, nx: number, nz: number, u: number, top: number) {
+    const water = below((ax + bx) / 2, (az + bz) / 2), low = b.float < 5, o = low ? 0.9 : 3.2, y = water + 1; u -= 1e4;
+    if (low) wall(deck, ax, az, y, top + 0.02, bx, bz, y, top + 0.02, nx, nz, u, SHADE, STAND, 1);
+    face(deck, ax, y, az, bx, y, bz, bx + nx * o, y, bz + nz * o, ax + nx * o, y, az + nz * o, 0, 1, 0, u, u + b.len, 0, 0, o, o, CONCRETE, STAND);
+    wall(deck, ax + nx * o, az + nz * o, water - 1.2, y, bx + nx * o, bz + nz * o, water - 1.2, y, nx, nz, u, CONCRETE, STAND, -1.2);
+  }
 
   /** Treads and risers up a steep path. */
   function steps(b: Bit) {
@@ -203,9 +327,14 @@ export function buildSpans(ways: Way[], site: Site): Spans {
       wall(deck, rx + px, rz + pz, y - Math.abs(h), y, rx - px, rz - pz, y - Math.abs(h), y, -b.dx * up, -b.dz * up, 0, 0x9b978d);
     }
   }
-  /** Two rails, and on an elevated railway the wooden ties that one looks up through. */
+  /** Two rails, and on an old elevated railway the wooden ties that one looks up through. */
   function rails(b: Bit, open: boolean) {
-    for (const o of [-0.72, 0.72]) { const x = -b.dz * o, z = b.dx * o, w = 0.05; sheet(deck, turned([b.ax + x - b.dz * w, b.az + z + b.dx * w, b.bx + x - b.dz * w, b.bz + z + b.dx * w, b.bx + x + b.dz * w, b.bz + z - b.dx * w, b.ax + x + b.dz * w, b.az + z - b.dx * w]), b, local[b.way].w.tram ? 0.095 : 0.2, 1, 0x8c8c8e, PLAIN); if (!local[b.way].w.tram) for (const e of [-1, 1]) wall(deck, b.ax + x - b.dz * w * e, b.az + z + b.dx * w * e, b.ya + 0.06, b.ya + 0.2, b.bx + x - b.dz * w * e, b.bz + z + b.dx * w * e, b.yb + 0.06, b.yb + 0.2, -b.dz * e, b.dx * e, b.s, 0x5f554c); }
+    const { tram } = local[b.way].w, top = tram ? 0.095 : 0.2;
+    for (const o of [-0.72, 0.72]) {
+      const x = -b.dz * o, z = b.dx * o, X = -b.dz * 0.05, Z = b.dx * 0.05;
+      face(deck, b.ax + x + X, b.ya + top, b.az + z + Z, b.bx + x + X, b.yb + top, b.bz + z + Z, b.bx + x - X, b.yb + top, b.bz + z - Z, b.ax + x - X, b.ya + top, b.az + z - Z, 0, 1, 0, 0, b.len, 0, 0, 0.1, 0.1, 0x8c8c8e, PLAIN);
+      if (!tram) for (const e of [-1, 1]) wall(deck, b.ax + x + X * e, b.az + z + Z * e, b.ya + 0.06, b.ya + 0.2, b.bx + x + X * e, b.bz + z + Z * e, b.yb + 0.06, b.yb + 0.2, -b.dz * e, b.dx * e, b.s, 0x5f554c);
+    }
     if (!open) return;
     for (let s = Math.ceil(b.s / 0.72) * 0.72 - b.s; s < b.len; s += 0.72) {
       const x = b.ax + b.dx * s, z = b.az + b.dz * s, w = 0.14, h = b.half - 0.1, q = turned([x - b.dz * h - b.dx * w, z + b.dx * h - b.dz * w, x - b.dz * h + b.dx * w, z + b.dx * h + b.dz * w, x + b.dz * h + b.dx * w, z - b.dx * h + b.dz * w, x + b.dz * h - b.dx * w, z - b.dx * h - b.dz * w]);
@@ -215,66 +344,113 @@ export function buildSpans(ways: Way[], site: Site): Spans {
 
   /** The same lines as on the ground, on every deck that no other one covers. */
   function paint() {
-    local.forEach(({ w, half }, way) => {
-      if (w.rank < 3 || w.rank === RAIL) return;
-      const mine = bits.filter((b) => b.way === way), l = lineOf({ ...w, half: half - 0.5, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
+    local.forEach(({ w, half, from, to, shared }, way) => {
+      if (w.rank < 3 || w.rank === RAIL || to === from) return;
+      const l = lineOf({ ...w, half: half - 0.5, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
       if (l.len < 6) return;
-      const bitAt = (s: number) => { let lo = 0, hi = mine.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (mine[m].s <= s) lo = m; else hi = m - 1; } return mine[lo]; };
+      const bitAt = (s: number) => { let lo = from, hi = to - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bits[m].s <= s) lo = m; else hi = m - 1; } return bits[lo]; };
       const put: Put = (poly, rgb, _, f) => { const mid = poly.reduce((a, v, i) => a + (v - (i % 2 ? f.z : f.x)) * (i % 2 ? f.dz : f.dx), 0) / (poly.length / 2); sheet(mark, turned(poly), bitAt(mid), 0.095, 1, rgb, PAINT); };
-      const taken = (q: Line, s: number, off: number) => { const { x, z } = spot(q, s, off), b = bitAt(s), y = yOf(b, x, z); return near_(x, z, x, z).some((o) => o.way !== way && local[o.way].w.rank > 1 && local[o.way].w.rank !== RAIL && Math.abs(yOf(o, x, z) - y) < STEP && holds(o.planes, x, z, -0.35)); };
-      lane(l, 0.02, l.len - 0.02, Math.max(1, Math.round((l.half * 2) / 3.4)), put, region, taken);
+      const taken = (q: Line, s: number, off: number) => {
+        const { x, z } = spot(q, s, off), y = yOf(bitAt(s), x, z), c = cells.get(Math.floor(x / C) * 4096 + Math.floor(z / C));
+        if (c) for (const i of c) { const o = bits[i], r = local[o.way].w.rank; if (o.way !== way && r > 1 && r !== RAIL && holds(o.planes, x, z, -0.35) && Math.abs(yOf(o, x, z) - y) < STEP) return true; }
+        return false;
+      };
+      lane(l, 0.02, l.len - 0.02, Math.max(1, Math.round((l.half * 2) / 3.4)), put, region, shared ? taken : () => false);
+    });
+  }
+  /** Heights of the lowest and the highest road deck near a point. */
+  function decks(x: number, z: number, reach: number): [number, number] | null {
+    let lo = Infinity, hi = -Infinity;
+    for (const b of near_(x - reach, z - reach, x + reach, z + reach)) if (local[b.way].w.rank > 3 && local[b.way].w.rank !== RAIL) { const y = yOf(b, x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    return hi > lo - 1 ? [lo, hi] : null;
+  }
+  /** Lamps along the right edge of highways. */
+  function light() {
+    for (const r of rims) if (r.rank > 5 && r.rank !== RAIL && (r.side > 0 || local[r.way].w.oneway === 0)) {
+      const len = Math.hypot(r.bx - r.ax, r.bz - r.az);
+      for (let s = Math.ceil((r.s + r.side * 12) / 52) * 52 - r.side * 12 - r.s; s < len; s += 52) if (s >= 0) { const t = s / len; if (near_(mix(r.ax, r.bx, t), mix(r.az, r.bz, t), mix(r.ax, r.bx, t), mix(r.az, r.bz, t)).some((o) => { const y = yOf(o, mix(r.ax, r.bx, t), mix(r.az, r.bz, t)) - mix(r.ay, r.by, t); return y > 2 && y < 9.5; })) continue; out.lamps.push(mix(r.ax, r.bx, t) - r.nx * 0.09, mix(r.ay, r.by, t) + 0.7, mix(r.az, r.bz, t) - r.nz * 0.09, yawOf(-r.nx, -r.nz)); }
+    }
+  }
+
+  /** Masts and wires above a light railway. Two tracks side by side share the masts between them. */
+  function overhead(way: number) {
+    const { w, from, to } = local[way];
+    if (!guided(w) || w.metro !== 'light_rail' || to === from) return;
+    const end = bits[to - 1].s + bits[to - 1].len, stops = [bits[from].s];
+    for (let s = Math.ceil((stops[0] + 1) / 42) * 42; s < end - 1; s += 42) stops.push(s);
+    stops.push(end);
+    let i = from, past: number[][] = [];
+    stops.forEach((s, n) => {
+      while (i < to - 1 && bits[i].s + bits[i].len < s) i++;
+      const b = bits[i], t = s - b.s, x = b.ax + b.dx * t, z = b.az + b.dz * t, y = mix(b.ya, b.yb, t / b.len) + 0.2;
+      let c = 0, own = true;
+      for (const o of near_(x - 7, z - 7, x + 7, z + 7)) {
+        const off = (o.az - z) * b.dx - (o.ax - x) * b.dz, along = (x - o.ax) * o.dx + (z - o.az) * o.dz;
+        if (o.way === way || !guided(local[o.way].w) || Math.abs(o.dx * b.dx + o.dz * b.dz) < 0.95 || Math.abs(off) < 2.6 || Math.abs(off) > 7 || along < -1 || along > o.len + 1 || Math.abs(yOf(o, x, z) + 0.2 - y) > STEP) continue;
+        c = off; own = way < o.way;
+      }
+      if (!own) { past = []; return; }
+      const now = (c ? [0, c] : [0]).map((o) => [x - b.dz * o, z + b.dx * o]), m = c ? c / 2 : b.half - 0.25, mx = x - b.dz * m, mz = z + b.dx * m;
+      if (n && n < stops.length - 1) {
+        column(mx, mz, 0.12, y - 0.3, y + 6.9, 6, 0, 0x7d837f, PLAIN, y);
+        for (const [px, pz] of now) { beam(mx, mz, y + 6.45, px, pz, y + 6.3, 0.035, 0.07, 0x7d837f, true); beam(mx, mz, y + 5.35, px, pz, y + 5.2, 0.03, 0.06, 0x7d837f, true); }
+      }
+      now.forEach(([px, pz], j) => { const q = past[j]; if (q && Math.hypot(q[0] - px, q[2] - pz) < 60) out.wires.push(q[0], q[1] + 6.2, q[2], px, y + 6.2, pz, 1, q[0], q[1] + 5.1, q[2], px, y + 5.1, pz, 2); });
+      past = now.map(([px, pz]) => [px, y, pz]);
     });
   }
 
   /** Piers below a way and whatever lies beside it. They stand beside the streets below, not in them. */
   function carry(way: number) {
-    const { w } = local[way], look = looks[way], apart = look.metro ? 16 : w.rank ? 32 : 20;
-    if (w.bank || w.tram) return;
-    const mine = bits.filter((b) => b.way === way);
-    if (!mine.length) return;
-    const all = mine.at(-1)!;
-    for (let next = Math.min(apart / 2, (all.s + all.len) / 2), tries = 0; next < all.s + all.len; ) {
-      const b = mine.find((q) => next <= q.s + q.len) ?? all, t = next - b.s, x = b.ax + b.dx * t, z = b.az + b.dz * t, y = mix(b.ya, b.yb, t / b.len), low = below(x, z), tall = y - look.thick - low, gap = Math.max(apart, tall * 1.7);
-      const have = piers.find((p) => Math.abs(p.y - y) < STEP + 0.6 && Math.abs((x - p.x) * p.dx + (z - p.z) * p.dz) < gap * 0.55 && ((o) => o > p.lo - 1 && o < p.hi + 1)((z - p.z) * p.dx - (x - p.x) * p.dz));
-      if (tall < 2.2 || have || hangs(x / k + tx * EXT, z / k + ty * EXT, k)) { next += have ? gap * 0.6 : 6; tries = 0; continue; }
-      if (pier(b, x, z, y, low, look.metro, look.thick) || ++tries > 2) { next += gap; tries = 0; } else next += 5;
+    const { w, from, to } = local[way], look = looks[way], apart = look.steel ? 16 : look.guide ? 36 : w.rank ? 32 : 20;
+    if (w.bank || w.tram || to === from) return;
+    const all = bits[to - 1], end = all.s + all.len;
+    for (let next = Math.min(apart / 2, end / 2), tries = 0, i = from; next < end; ) {
+      while (i < to - 1 && bits[i].s + bits[i].len < next) i++;
+      const b = bits[i], t = next - b.s, x = b.ax + b.dx * t, z = b.az + b.dz * t, y = mix(b.ya, b.yb, t / b.len), low = below(x, z) + (b.float ? 1 : 0), tall = y - look.thick - low;
+      if (tall < 2.2 || b.float && b.float < 5) { next += 6; tries = 0; continue; }
+      const gap = Math.max(apart, tall * 1.7);
+      let have = false;
+      for (let a = -1; a <= 1 && !have; a++) for (let c = -1; c <= 1 && !have; c++) for (const p of piers.get((Math.floor(x / 64) + a) * 4096 + Math.floor(z / 64) + c) ?? []) {
+        const o = (z - p.z) * p.dx - (x - p.x) * p.dz;
+        if (Math.abs(p.y - y) < STEP + 0.6 && Math.abs((x - p.x) * p.dx + (z - p.z) * p.dz) < gap * 0.55 && o > p.lo - 1 && o < p.hi + 1) { have = true; break; }
+      }
+      if (have || hangs(x / k + tx * EXT, z / k + ty * EXT, k) || framed(x / k + tx * EXT, z / k + ty * EXT, k) || modelled(x / k + tx * EXT, z / k + ty * EXT, k)) { next += have ? gap * 0.6 : 6; tries = 0; continue; }
+      if (pier(b, x, z, y, low, look) || ++tries > 2) { next += gap; tries = 0; } else next += 5;
     }
   }
-  function pier(b: Bit, x: number, z: number, y: number, low: number, metro: boolean, thick: number): boolean {
-    // How far the decks that lie side by side here reach to the left and to the right.
-    let lo = -b.half, hi = b.half;
-    const beside = near_(x - 30, z - 30, x + 30, z + 30).filter((o) => Math.abs(o.dx * b.dx + o.dz * b.dz) > 0.92 && Math.abs(yOf(o, x, z) - y) < STEP && ((t) => t > -1 && t < o.len + 1)((x - o.ax) * o.dx + (z - o.az) * o.dz)).map((o) => { const c = (o.az - z) * b.dx - (o.ax - x) * b.dz; return [c - o.half, c + o.half]; });
-    for (let go = 0; go < 6; go++) for (const [a, c] of beside) if (a < hi + JOIN && c > lo - JOIN) { lo = Math.min(lo, a); hi = Math.max(hi, c); }
-    const wide = hi - lo, r = metro ? 0.24 : wide < 4 ? 0.3 : clamp(wide * 0.055, 0.45, 0.95), at = (o: number) => [x - b.dz * o, z + b.dx * o];
+  function pier(b: Bit, x: number, z: number, y: number, low: number, { steel, guide, thick }: (typeof looks)[number]): boolean {
+    const [lo, hi] = cluster(b, x, z, y), wide = hi - lo, /** A tall one is thick. */ r = steel ? 0.24 : guide ? 0.8 : wide < 4 ? 0.3 : Math.max(clamp(wide * 0.055, 0.45, 0.95), Math.min(1.7, (y - low) * 0.036)), at = (o: number) => [x - b.dz * o, z + b.dx * o];
     const free = (o: number) => {
       const [px, pz] = at(o);
-      if (px < 0 || pz < 0 || px >= mask.k ** -1 * 2048 || pz >= mask.k ** -1 * 2048 || mask.at(px, pz) & HOUSE) return false;
-      if (occupied(px, pz, r + 0.4, 1)) return false;
-      if (lanes.size) for (const e of [-r - 0.4, 0, r + 0.4]) for (const f of [-r - 0.4, 0, r + 0.4]) if (lanes.has(cell(px + e, pz + f))) return false;
-      return !near_(px, pz, px, pz).some((q) => holds(q.planes, px, pz, r + 0.3) && yOf(q, px, pz) < y - 2);
+      if (px < 0 || pz < 0 || px >= size || pz >= size || mask.at(px, pz) & HOUSE || onLane(px, pz, r + 0.4)) return false;
+      const c = cells.get(Math.floor(px / C) * 4096 + Math.floor(pz / C));
+      if (c) for (const i of c) if (holds(bits[i].planes, px, pz, r + 0.3) && yOf(bits[i], px, pz) < y - STEP) return false;
+      return true;
     };
     const pick = (want: number, from: number, to: number) => { for (let d = 0; d < 12; d += 0.7) for (const s of [1, -1]) { const o = want + d * s; if (o >= from && o <= to && free(o)) return o; } return null; };
-    const feet: number[] = [], more = metro ? 8 : wide < 4 ? 1 : 7;
-    if (wide < (metro ? 3 : 8.5)) { const c = pick((lo + hi) / 2, (lo + hi) / 2 - wide * 0.25, (lo + hi) / 2 + wide * 0.25); if (c !== null) feet.push(c); }
+    const feet: number[] = [], more = steel ? 8 : wide < 4 ? 1 : 7;
+    if (wide < (steel ? 3 : guide ? 12 : 8.5)) { const c = pick((lo + hi) / 2, (lo + hi) / 2 - wide * 0.25, (lo + hi) / 2 + wide * 0.25); if (c !== null) feet.push(c); }
     if (!feet.length) {
       const a = pick(lo + Math.min(1.4, wide * 0.2), lo - more, (lo + hi) / 2 - 0.5), c = pick(hi - Math.min(1.4, wide * 0.2), (lo + hi) / 2 + 0.5, hi + more);
       if (a === null || c === null) return false;
       feet.push(a, c);
       for (let n = Math.round((c - a) / 11), i = 1; i < n; i++) { const m = pick(mix(a, c, i / n), mix(a, c, (i - 0.4) / n), mix(a, c, (i + 0.4) / n)); if (m !== null) feet.push(m); }
     }
-    piers.push({ x, z, dx: b.dx, dz: b.dz, lo, hi, y });
-    const rgb = metro ? STEEL : 0x9d9a92, top = y - thick + (metro ? 0.45 : 0.02), deep = metro ? 0.75 : wide < 4 ? 0.25 : clamp(wide * 0.08, 0.7, 1.3), from = Math.min(lo + 0.3, ...feet.map((o) => o - r)), to = Math.max(hi - 0.3, ...feet.map((o) => o + r)), [ax, az] = at(from), [cx, cz] = at(to);
-    beam(ax, az, top, cx, cz, top, metro ? 0.2 : r * 1.05, deep, rgb, true);
-    for (const e of [[ax, az, -1], [cx, cz, 1]]) { const w = metro ? 0.2 : r * 1.05; wall(deck, e[0] + b.dx * w, e[1] + b.dz * w, top - deep, top, e[0] - b.dx * w, e[1] - b.dz * w, top - deep, top, -b.dz * e[2], b.dx * e[2], 0, rgb); }
+    const cell = Math.floor(x / 64) * 4096 + Math.floor(z / 64), all = piers.get(cell), me = { x, z, dx: b.dx, dz: b.dz, lo, hi, y };
+    if (all) all.push(me); else piers.set(cell, [me]);
+    const one = guide && feet.length === 1, rgb = steel ? STEEL : 0x9f9f95, top = guide ? y - 2.08 : y - thick + (steel ? 0.45 : 0.02), deep = steel ? 0.75 : one ? 0.02 : wide < 4 ? 0.25 : clamp(wide * 0.08, 0.7, 1.3), kind = steel ? PLAIN : CAST, w = steel ? 0.2 : r * 1.05;
+    if (!one) {
+      const from = Math.min(lo + 0.3, ...feet.map((o) => o - r)), to = Math.max(hi - 0.3, ...feet.map((o) => o + r)), [ax, az] = at(from), [cx, cz] = at(to);
+      beam(ax, az, top, cx, cz, top, w, deep, rgb, true, kind);
+      for (const [ex, ez, e] of [[ax, az, -1], [cx, cz, 1]]) wall(deck, ex + b.dx * w, ez + b.dz * w, top - deep, top, ex - b.dx * w, ez - b.dz * w, top - deep, top, -b.dz * e, b.dx * e, 0, rgb, kind, steel ? 0 : 1);
+    }
+    const a = Math.atan2(b.dz, b.dx);
     for (const o of feet) {
-      const [px, pz] = at(o), g = below(px, pz), n = metro ? 4 : 8, turn = metro ? Math.PI / 4 : Math.PI / 8, R = metro ? r * 1.2 : r;
-      for (let i = 0; i < n; i++) {
-        const u = Math.atan2(b.dz, b.dx) + turn + (i / n) * Math.PI * 2, v = u + (Math.PI * 2) / n, m = (u + v) / 2;
-        wall(deck, px + Math.cos(u) * R, pz + Math.sin(u) * R, Math.min(g, low) - 2, top - deep, px + Math.cos(v) * R, pz + Math.sin(v) * R, Math.min(g, low) - 2, top - deep, Math.cos(m), Math.sin(m), i * 0.4, rgb);
-      }
-      // A pier in the river is only reachable on its deck. Don't let
-      // its collision cylinder stick through a low wooden footbridge.
-      if (!region.alpine || !wet(px, pz)) out.posts.push(px, pz, r, 30);
+      const [px, pz] = at(o), g = b.float ? low : below(px, pz);
+      column(px, pz, steel ? r * 1.2 : r, Math.min(g, low) - 2, top - deep, steel ? 4 : near ? 10 : 6, a + (steel ? Math.PI / 4 : 0), rgb, steel ? PLAIN : STAND, g, one ? 1.75 : 1, b.float > 0 || wet(px, pz));
+      // A pier in a mountain river is only reachable on its deck. It must not stick through a low wooden footbridge.
+      if (!region.alpine || !wet(px, pz)) out.posts.push(px, pz, r, top - g);
     }
     return true;
   }
@@ -282,12 +458,12 @@ export function buildSpans(ways: Way[], site: Site): Spans {
 
 /** Takes away trees and lamps that would stick through a deck, together with the trunks and posts that one bumps into. */
 export function clearBelow(over: Spans['over'], props: { trees: number[]; /** Four more numbers for each tree, or none. */ forms: number[]; lamps: number[]; signals: number[]; posts: number[] }, x0: number, z0: number) {
-  const gone = new Set<string>(), sift = (list: number[], n: number, tall: (i: number) => number, pad: number, more: number[] = []) => {
+  const gone = new Set<number>(), key = (x: number, z: number) => Math.round(x * 100) * 2 ** 24 + Math.round(z * 100), sift = (list: number[], n: number, tall: (i: number) => number, pad: number, more: number[] = []) => {
     let to = 0;
     for (let i = 0; i < list.length; i += n) {
-      if (over(list[i] - x0, list[i + 2] - z0, pad) < list[i + 1] + tall(i)) { gone.add(`${list[i]},${list[i + 2]}`); continue; }
-      for (let k = 0; k < n; k++) list[to + k] = list[i + k];
-      if (more.length) for (let k = 0; k < 4; k++) more[(to / n) * 4 + k] = more[(i / n) * 4 + k];
+      if (over(list[i] - x0, list[i + 2] - z0, pad) < list[i + 1] + tall(i)) { gone.add(key(list[i], list[i + 2])); continue; }
+      if (to < i) for (let k = 0; k < n; k++) list[to + k] = list[i + k];
+      if (to < i && more.length) for (let k = 0; k < 4; k++) more[(to / n) * 4 + k] = more[(i / n) * 4 + k];
       to += n;
     }
     list.length = to;
@@ -298,6 +474,6 @@ export function clearBelow(over: Spans['over'], props: { trees: number[]; /** Fo
   sift(props.signals, 5, () => 6.4, 1.2);
   if (!gone.size) return;
   let to = 0;
-  for (let i = 0; i < props.posts.length; i += 4) if (!gone.has(`${props.posts[i]},${props.posts[i + 1]}`)) { for (let k = 0; k < 4; k++) props.posts[to + k] = props.posts[i + k]; to += 4; }
+  for (let i = 0; i < props.posts.length; i += 4) if (!gone.has(key(props.posts[i], props.posts[i + 1]))) { for (let k = 0; k < 4; k++) props.posts[to + k] = props.posts[i + k]; to += 4; }
   props.posts.length = to;
 }

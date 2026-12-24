@@ -31,7 +31,7 @@ export function pole({ poles: { wood } }: Street, heavy: boolean): THREE.BufferG
 }
 
 const SAG = 9;
-/** All wires at once: each instance is the bundle between two poles, or a single wire: 1 to a house, 2 for trolley buses and trams, 3 what those hang on. Farther off they are drawn as wide as one dot of the screen and so much fainter. */
+/** All wires at once: each instance is the bundle between two poles, or a single wire: 1 to a house, 2 for trolley buses, trams and light rail, 3 what those hang on. Farther off they are drawn as wide as one dot of the screen and so much fainter. */
 export class Wires {
   readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; n = 0;
   private size = { value: new THREE.Vector2() };
