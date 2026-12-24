@@ -10,7 +10,7 @@ export default {
     { name: 'Steamboat Square · Gondolas', kind: 'Square', lat: 40.45757, lon: -106.80395, look: 24, exact: true, up: 3 },
     { name: 'Mount Werner · Thunderhead', kind: 'Viewpoint', lat: 40.45321, lon: -106.77461, look: 291, exact: true, up: -5 },
     { name: 'Routt County Historic Courthouse', kind: 'Landmark', lat: 40.48474, lon: -106.83177, look: 38, exact: true, up: 7 },
-    { name: 'Old Town Hot Springs', kind: 'Landmark', lat: 40.48227, lon: -106.827315, look: 303, up: -6, exact: true },
+    { name: 'Old Town Hot Springs', kind: 'Landmark', lat: 40.48209, lon: -106.82719, look: 305, up: 1, exact: true },
     { name: 'Steamboat Art Museum', kind: 'Museum', lat: 40.486143, lon: -106.834654, look: 246, exact: true, up: 6 },
     { name: 'Tread of Pioneers Museum', kind: 'Museum', lat: 40.487122, lon: -106.834016, look: 40, exact: true, up: 5 },
     { name: 'Depot Art Center', kind: 'Museum', lat: 40.489498, lon: -106.842531, look: 226, exact: true, up: 4 },

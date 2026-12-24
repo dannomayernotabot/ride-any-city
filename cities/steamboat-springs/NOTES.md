@@ -10,6 +10,7 @@
 - Steamboat Springs Winter Sports Club, https://www.sswsc.org/programs/u10-ski-jumping/ and https://www.sswsc.org/event/ski-jumping-and-nordic-combined-winter-start-u-s-cup-opener/ and Ski Jumping Hill Archive, https://www.skisprungschanzen.com/ (published jump sizes only).
 - National Park Service, https://npgallery.nps.gov/NRHP/GetAsset/NRHP/14000387_text (historic district inventory, building facts only). Checked the Lincoln Avenue fronts.
 - Wild Yampa, https://guides.wildyampa.com/wp-content/uploads/2024/05/Steamboat%20Reach%2005-13-2024.pdf (location reference only). Warm riverbank by Dr. Rich Weiss Park.
+- City of Steamboat Springs, https://www.steamboatsprings.net/AgendaCenter/ViewFile/Agenda/_01252018-697 (Planning Commission packet, January 25, 2018, FDP-17-06, public record, building facts only). Tower height, entrance orientation, steel, wood and bronze finishes.
 - Old Town Hot Springs, https://oldtownhotsprings.org/soaking-pools/ and https://oldtownhotsprings.org/renovations/ (pool types and eight lap lanes, facts only). Checked the footprint against the USGS aerial.
 - Jason Cipriani, https://commons.wikimedia.org/wiki/File:GlenwoodSprings_HotSpringsPool_Mar2014.jpg (CC BY 2.0). Colorado winter reference for water colour and swimmers at a different mineral pool.
 - Jeffrey Beall, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_Downtown_Historic_District.JPG and https://commons.wikimedia.org/wiki/File:Mount_Werner.JPG (CC BY 4.0). Street proportions, storefronts and the skyline.
@@ -30,7 +31,7 @@ From Ninth and Lincoln look straight down Ninth for the jumps across the river. 
 
 ## Limits
 
-Lift tower spacing, jump profiles, building heights and colours are estimates. The runs follow gaps in mapped woods. The Old Town outline predates parts of the renovation. Stonework, stair positions and bathers are illustrative. The slides are missing. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
+Lift tower spacing, jump profiles, building heights and colours are estimates. The runs follow gaps in mapped woods. The Old Town outline predates parts of the renovation. The tower follows the city elevations. The two flume routes, colours, low service roof, entrance, deck heights and swimmers are estimates. The lap pool is squared off for eight lanes. The plan places the climbing wall inside. No open photo confirmed one over the water. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
 
 At Howelsen compare the tree line around the jumps with the winter photo. From Thunderhead look down the cuts toward town. The distant woods are groups of silhouettes. Individual trunks, heights and the split between aspens and conifers are estimates. The same strips follow the mapped clearings in both seasons.
 

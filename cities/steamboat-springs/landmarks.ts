@@ -311,12 +311,73 @@ town.push(
 // The fitness building wraps the west and north edges of the pool deck.
 const baths:P2[] = [[-24.6,-15.9],[-23.7,-17.3],[-34.6,-25.4],[-18.2,-46.3],[10.9,-22.7],[6.3,-12.7],
   [10,-10.9],[5.4,1.4],[13.6,4.5],[10,14.5],[.4,10.9],[-6.9,31.3],[-18.7,26.8],[-17.8,24.1],[-25.5,20.9],[-17.8,-.5],[-20.5,-1.4],[-17.3,-10.4]];
+// The tower roof is 42 ft above the main floor in the city's elevations.
+// Keep the turns concentric, on common trestles beyond the soaking pools.
+function flumes(p:Parts) {
+  const ox=9, oz=9, steel=0x415460;
+  p.push(block(0x80533a,7.6,7,7.8,ox,9,oz),block(steel,8.6,.32,8.8,ox,12.59,oz));
+  for(const y of [8.1,11]){
+    p.push(block(0x204354,7.72,1.55,7.92,ox,y,oz));
+    for(let i=-3;i<=3;i++)p.push(block(steel,.12,1.66,8,ox+i,y,oz),block(steel,7.83,1.66,.12,ox,y,oz+i));
+  }
+  for(const x of [-3.8,3.8])for(const z of [-3.9,3.9])p.push(block(iron,.28,13.5,.28,ox+x,5.7,oz+z));
+  for(const k of [0,1]){
+    const r=5.86+2.08*k, points:P3[]=[[11,10.92,16-r],[17,10.53,16-r],[23,10.09,16-r]];
+    for(let i=0;i<=19;i++){
+      const a=(i/16-.25)*Math.PI*2;
+      points.push([28+r*Math.cos(a),9.68-.233*i,16+r*Math.sin(a)]);
+    }
+    const x=26.4+k*2.16;
+    points.push([28+r,4.9,17],[31.5+k*2.45,4.54,22+k],[x+.65,3.97,27],[x,3.33,31],[x,3.03,34.6]);
+    const line=new THREE.CatmullRomCurve3(points.map(v=>new THREE.Vector3(...v)));
+    const colour=k?0x176c93:0xc14b2c;
+    p.push(dye(new THREE.TubeGeometry(line,86,.82,10),colour));
+    // Joints normal to the tube, with an open dark bore at the splashdown.
+    for(let j=1;j<=15;j++){
+      const t=j/15, q=line.getPointAt(t);
+      const hoop=new THREE.TorusGeometry(.84,j===15?.079:.045,3,10);
+      hoop.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),line.getTangentAt(t)));
+      p.push(dye(hoop.translate(q.x,q.y,q.z),j===15?cream:colour));
+    }
+    p.push(dye(new THREE.CircleGeometry(.806,16).translate(x,3.035,34.54),0x122639));
+  }
+  for(const [x,z,y,across] of [[18,9.1,9.71,1],[34.9,16,4.17,0],[28,22.9,7.02,1],[21.1,16,6.05,0],[28.1,28,2.96,0]]){
+    p.push(dye(rod(.19,.16,y+3,x,-3,z),steel),
+      block(steel,across?.32:4.25,.25,across?4.25:.32,x,y,z));
+    for(const s of [-1,1])p.push(dye(bar([x,y-1.6,z],[x+(across?0:s*1.63),y,z+(across?s*1.63:0)],.09,.09,6),steel));
+  }
+}
+
 town.push({
-  name:'Old Town Hot Springs', lat:40.482442, lon:-106.82768, clear:18, body:[baths],
+  name:'Old Town Hot Springs', lat:40.482442, lon:-106.82768, clear:32.8, body:[baths,rect(5.8,19.8,31.95,3.7)],
   build() {
-    const o = new Facade().ring(baths,0,7.4,{style:'loft',colour:0x874834,bay:3.7,floor:3.7}).mesh();
-    return group(o,made([prism(baths,-4,.45,0x8b8074),prism(baths,7.35,7.79,iron)],'stone'));
+    const o=new Facade().ring(baths,0,7.4,{style:'loft',colour:0x80533c,bay:3.7,floor:3.7}).mesh();
+    const p:Parts=[prism(baths,-5,.85,0x998772),prism(baths,7.35,7.79,iron),prism(baths,3.55,3.88,0x42484a)];
+    // The narrow service building under the slides has a low roof. A
+    // generic pitched house here would come up through both flumes.
+    p.push(block(0x7b6048,5.8,4.35,19.8,31.95,2.1,3.7),block(iron,6.25,.25,20.3,31.95,4.3,3.7));
+    for(let j=0;j<9;j++)p.push(block(0x343f49,5.85,.65,1.5,31.95,3.82,-5+j*2.12));
+    flumes(p);
+    // Glazed vestibule and deep drop-off canopy face the car park.
+    const entrance=new THREE.Group(), trim:Parts=[block(0x2d464e,9,10,3,0,3.24,-1.3),
+      block(iron,10,.36,4.2,0,8.29,-1.5),block(0x855534,13.4,.38,5.3,0,2,-2.44),
+      block(iron,13.6,.22,5.5,0,2.28,-2.44),block(0x6a7c83,7,11,1.5,8,3.9,-.46)];
+    for(const side of [-1,1]){
+      for(const x of [2.3,4.45,5.9])trim.push(block(0xb49a7a,1.02,3.75,1,side*x,-.74,x===5.9?-4.32:-2.57),
+        block(timber,.42,3.8,.42,side*x,.13,x===5.9?-4.32:-2.57));
+      for(let i=0;i<6;i++)trim.push(block(iron,.1,8.7,.19,side*(.64+i*1.39),3.72,-2.84));
+      trim.push(block(0x966339,1.34,2.83,.36,.77*side,.27,-2.96),block(0x21363e,1.08,2.28,.4,.77*side,.38,-2.97),
+        block(cream,.065,.8,.1,.22*side,.22,-3.23));
+    }
+    for(let j=0;j<10;j++)trim.push(block(0x414e55,.07,9.66,.14,5+j*.68,4.56,-1.21));
+    for(const y of [2.7,4,6.6,7.92])trim.push(block(iron,9.2,.14,.24,0,y,-2.86));
+    for(let j=0;j<4;j++)trim.push(block(0x93867a,7,.28,3.1-j*.56,0,-1.83+j*.21,-4.14+j*.28));
+    entrance.add(sign('OLD TOWN HOT SPRINGS',10.6,1.09,-5.25,2.59,0x234b53),made(trim,'paint'));
+    entrance.rotation.y=.906;
+    entrance.position.set(-26.4,0,-35.85);
+    return group(o,made(p,'paint'),entrance);
   },
+  move(o,_t,night){flood(o,night,0xffc781,.26,30);},
 });
 
 // The same steam also marks the warm outflow beside the river.
@@ -384,15 +445,15 @@ function round(r:P2[]):P2[] {
 function bathsAt(basins:Bath[]):Landmark {
   const [lat,lon]=basins[0];
   return {
-    name:basins[0][4]?'Lap pool':'Mineral pools',lat,lon,
+    name:basins.some(b=>b[4])?'Lap pool and warm pools':'Mineral pools',lat,lon,
     build(){return new THREE.Group();},
     fit(o,land){
       if(o.children.length)return;
       const stone:Parts=[], detail:Parts=[], sheets:Parts=[], lamps:Parts=[], vents:P3[]=[];
-      const boulder=blocks(new THREE.DodecahedronGeometry()), coping=blocks(new THREE.BoxGeometry());
+      const boulder=blocks(new THREE.SphereGeometry(1,5,3)), coping=blocks(new THREE.BoxGeometry());
       for(const [a,b,outline,people,lap] of basins){
         const dx=(b-lon)*84650, dz=(lat-a)*111320;
-        const ring:P2[]=round(outline.length>15?outline:round(outline)).map(([x,z])=>[x+dx,z+dz]);
+        const ring:P2[]=(lap?outline:round(outline.length>15?outline:round(outline))).map(([x,z])=>[x+dx,z+dz]);
         const height=(x:number,z:number)=>(land(o.position.x+x,o.position.z+z)??o.position.y)-o.position.y;
         const y=Math.max(...ring.map(([x,z])=>height(x,z)))+.12;
         // The same sheltered wave field as the river, with neither surf nor bank ice.
@@ -407,22 +468,23 @@ function bathsAt(basins:Bath[]):Landmark {
         ring.forEach(([x,z],i)=>{
           const [u,v]=ring[(i+1)%ring.length], length=Math.hypot(u-x,v-z);
           if(length>longest){ longest=length; entry=i; }
-          const n=Math.ceil(length/1.05);
+          const n=Math.ceil(length/(lap?1.2:.64));
           for(let j=0;j<n;j++){
             const t=(j+.5)/n, c=[0xc5ae91,0xd2c2aa,0xad947b,0x998570][(i+j)%4];
             const X=x+(u-x)*t, Z=z+(v-z)*t, angle=Math.atan2(z-v,u-x);
-            stone.push(coping(c).scale(length/n+.045,.31,.48).rotateY(angle).translate(X,y+.035,Z));
-            const drop=y-height(X,Z);
-            if(drop>.21 || (!lap && hash(i,j)>.74)){
-              const layers=Math.max(1,Math.ceil(drop/.74));
-              const h=Math.max(.26,drop/layers*.61);
-              for(let l=0;l<layers;l++){
-                const tilt=hash(i+13*l,j), w=.51+tilt*.21;
-                const r=side*(.14+l*.12), offset=l%2?.23:0;
-                stone.push(boulder([0x8d7861,0xb19a7a,0xa69786,0x806e62][(i+j+l)%4])
-                  .rotateZ(tilt*2.8).scale(w,h+.07,.39).rotateY(angle+tilt*.51)
-                  .translate(X-r*Math.sin(angle)+offset*Math.cos(angle),y-h-l*drop/layers,Z-r*Math.cos(angle)-offset*Math.sin(angle)));
-              }
+            const drop=y-height(X,Z), width=length/n;
+            if(lap){
+              stone.push(coping(0xcbbca6).scale(width+.025,.25,.62).rotateY(angle).translate(X,y+.035,Z));
+              continue;
+            }
+            // A wet rounded cap, with smaller staggered courses immediately
+            // beneath it. Keep the deep foundation continuous on the downhill side.
+            const layers=Math.min(3,1+Math.round(drop/.36));
+            for(let l=0;l<layers;l++){
+              const t=hash(i*97+13*l,j), r=side*(.1+l*.047), offset=l%2?width*.36:0;
+              detail.push(boulder(l?[0x8d7861,0xa08c70,0x9b9285,0x756559][(i+j+l)%4]:c)
+                .scale(width*(.6+.2*t),.17+.081*t,.245+.09*hash(j,i+l)).rotateZ((t-.5)*.26).rotateY(angle+.22*(t-.5))
+                .translate(X-r*Math.sin(angle)+offset*Math.cos(angle),y+.035-l*.315,Z-r*Math.cos(angle)-offset*Math.sin(angle)));
             }
           }
           if(!(i%11))lamps.push(dye(rod(.09,.09,.024,x,y+.17,z,8),cream));
@@ -437,7 +499,7 @@ function bathsAt(basins:Bath[]):Landmark {
         // Sample within the concave outline. Interleave sources so that the lighter
         // summer wisp still covers the full pool.
         const bounds=new THREE.Box2().setFromPoints(pts), size=bounds.getSize(new THREE.Vector2());
-        const sources=Math.min(125,Math.max(6,area*(lap?.04:.6)));
+        const sources=Math.min(108,Math.max(6,area*(lap?.04:.53)));
         for(let i=0;i<sources;i++){
           const X=bounds.min.x+hash(i,1)*size.x;
           const Z=bounds.min.y+hash(i,2)*size.y;
@@ -448,12 +510,20 @@ function bathsAt(basins:Bath[]):Landmark {
           }
           if(inside)vents.push([X,y+.03,-Z]);
         }
-        if(lap)for(let lane=-3;lane<=3;lane++){
-          const x=lane*2.52, near=13-Math.max(0,Math.abs(x)-2)*1.36;
-          const buoy=blocks(new THREE.CylinderGeometry(.054,.054,1,6).rotateX(Math.PI/2));
-          for(let j=-13;j<near;j+=1){
-            const col=j< -9 || j>near-4 ? red : j%2 ? cream : 0x1e5590;
-            detail.push(buoy(col).translate(x+dx,y+.026,j+.5+dz));
+        if(lap){
+          const buoy=blocks(new THREE.CylinderGeometry(.077,.077,1,6,1,true).rotateX(Math.PI/2));
+          for(let lane=-3;lane<=3;lane++)for(let j=0;j<25;j++){
+            detail.push(buoy(j<4||j>20?red:j%2?cream:0x1e5590).translate(dx+lane*2.5,y+.038,dz+j-12));
+          }
+          for(let i=0;i<8;i++){
+            const X=dx+(i-3.5)*2.5;
+            detail.push(block(cream,.38,.45,.47,X,y+.36,dz-12.71),block(0x1f6080,.7,.11,.79,X,y+.6,dz-12.64));
+          }
+          for(const s of [-1,1]){
+            const Z=dz+7.5*s;
+            for(const side of [-1,1])detail.push(dye(rod(.054,.054,2.45,dx+10.3*side,y,Z),iron));
+            detail.push(block(iron,20.6,.024,.024,dx,y+2.39,Z));
+            for(let i=0;i<39;i++)detail.push(prism(rect(.02,.02),0,.31,i%2?cream:0x205885,rect(.42,.02)).translate(dx+(i-19)*.51,y+2.07,Z));
           }
         }
         people.forEach(([x,z],i)=>detail.push(swimmer(i+outline.length,x+dx,y-.02+hash(i,4)*.06,z+dz,i%2?1.7:-1.3)));
@@ -475,7 +545,7 @@ function bathsAt(basins:Bath[]):Landmark {
         glow.geometry.setDrawRange(0,Math.floor(n*night*(winter?.115:.025)));
         swimmers.material.emissive.setRGB(.07*night,.048*night,.032*night);
         shine(o,night,2);
-        flood(o,night,0xffdbac,.26,1);
+        flood(o,night,0xffdbac,.23,15);
       };
     },
     visit(o,_time,night,x,z,world){
@@ -505,10 +575,8 @@ town.push(bathsAt([
 town.push(bathsAt([
   [40.482321,-106.827423,[[-2.3,-4.3],[4.6,-1.7],[2.3,4.2],[-4.6,1.6]],[[-1,0.8],[0.8,0.95]]],
   [40.482257,-106.827581,[[11.6,2.1],[11.6,7.1],[-11.6,5.8],[-11.2,2.1],[-8.4,-5.6],[-5.7,-7.0],[9.3,-1.6],[10.2,0.8]],[[-4,1],[-2,1.1],[3,4],[4.5,3.9]]],
-  [40.482093,-106.827354,[[2.4,-7.0],[3.2,-4.8],[3.2,-1.1],[1.9,5.7],[0.5,7.0],[-1.8,7.5],[-3.1,3.3],[-3.1,-5.2],[-2.2,-7.0],[-0.8,-7.5]],[[0,1],[1.6,1.3],[0.1,-2]]],
-]));
-town.push(bathsAt([
-  [40.482064,-106.82759,[[11.9,-13.5],[10.9,5.1],[2.8,14.7],[-4.9,14.2],[-11.8,3.8],[-10.8,-14.8]],[[1.2,6],[3.6,6.3],[-4,1]],true],
+  [40.482093,-106.827354,[[2.4,-7.0],[3.2,-4.8],[3.2,-1.1],[1.9,5.7],[0.5,7.0],[-1.8,7.5],[-3.1,3.3],[-3.1,-5.2],[-2.2,-7.0],[-0.8,-7.5]],[[0,4],[1.3,3.1]]],
+  [40.482064,-106.82759,rect(20,25),[[1.2,6],[3.6,6.3],[-4,1]],true],
 ]));
 
 // At a distance, two intersecting cards stand for a whole knot of trees.
