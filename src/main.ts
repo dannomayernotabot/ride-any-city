@@ -435,7 +435,7 @@ let last = performance.now(), hud = 0, wasBump = 0, wasHonk = 0;
 const v3 = new THREE.Vector3(), ahead = new THREE.Vector3();
 function frame(now: number) {
   requestAnimationFrame(frame);
-  if (mode === 'flying' && post.busy()) return;
+  if (sky.measuring || (mode === 'flying' && post.busy())) return;
   const real = (now - last) / 1000, dt = Math.min(0.05, real);
   last = now;
   if (document.hidden || mode === 'loading') return;

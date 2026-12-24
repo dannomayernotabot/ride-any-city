@@ -103,6 +103,7 @@ export class Sky {
   private ground = new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2).translate(0, -40, 0), new THREE.MeshBasicMaterial());
   private floor = this.ground.material.color;
   private pm: THREE.PMREMGenerator;
+  /** Wait for the two rows of sky before drawing the first picture in a new light. */ measuring = false;
   /** Haze takes on the colour of the sky, and shiny things mirror the sky as it is now, over plain ground. */
   private mirror(seen: Promise<[THREE.Color, THREE.Color]>) {
     // Use the colours of this time of day until the card has finished measuring the clouds.
@@ -115,7 +116,10 @@ export class Sky {
     this.renderer.toneMapping = THREE.NoToneMapping; u.uDisc.value = 0; // its mirror image comes from the light itself
     this.near.environment = this.pm.fromScene(this.reflection, 0.015, 0.1, 2000).texture;
     const sky = this.far.environment = this.near.environment;
-    void seen.then(([top, low]) => { if (this.near.environment === sky && low.g > 0) tint(top, low); }, () => {});
+    this.measuring = true;
+    void seen.then(([top, low]) => { if (this.near.environment === sky && low.g > 0) tint(top, low); }, () => {}).finally(() => {
+      if (this.near.environment === sky) this.measuring = false;
+    });
     this.renderer.toneMapping = keep; u.uDisc.value = disc;
     old?.renderTarget?.dispose();
   }
