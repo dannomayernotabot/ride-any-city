@@ -114,7 +114,6 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // No trees where people play, even if the lawn or the park around goes on under the field.
   for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
   clearCliffs(g, mask);
-  if (near) blanket = woodFloor(g, mask);
   for (const w of water) map?.area(w.rings, '#8fb6c6');
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
@@ -127,11 +126,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
   const roof = new Surf(), bits: number[] = [], trim = new Trim(roof, bits), piers: number[][][] = [];
-  const plaza = (poly: number[][], pier: boolean) => { if (pier) { spread(walk, poly, 0x8b7a66, PLAIN, 0.05, false); piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); } mask.fill(poly, ROAD); };
+  const plaza = (poly: number[][], pier: boolean) => { if (pier) { spread(walk, poly, 0x8b7a66, PLAIN, 0.05, false); piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); mask.fill(poly, WOOD, true); } mask.fill(poly, ROAD); };
   each(layers, 'transportation', (q, geo, s, type) => {
     if (type !== 3 || q.brunnel === 'tunnel' || (q.class !== 'pier' && q.class !== 'path') || (q.subclass === 'platform' && Number(q.layer ?? 0) > 0)) return;
     for (const rings of polygons(geo, size / s)) { plaza(rings, q.class === 'pier'); map?.area(rings, '#e3ded2'); }
   });
+  if (near) blanket = woodFloor(g, mask);
   const lines: Line[] = tile ? waysOf(tile, tx, ty, false).map((w) => lineOf(w, k)) : [];
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
