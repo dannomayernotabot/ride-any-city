@@ -187,7 +187,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #credit { position: fixed; right: 10px; bottom: 5px; z-index: 2; display: flex; gap: 9px; font-size: 10.5px; color: rgb(255 255 255 / .82); text-shadow: 0 1px 2px rgb(10 16 26 / .7); }
 #credit a { color: inherit; text-decoration: none; white-space: nowrap; }
 #credit a:hover { text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 560px) { #credit { left: 0; right: 0; justify-content: center; gap: 6px; font-size: 8.8px; } }
+@media (max-width: 560px) { #credit { left: 0; right: 0; justify-content: center; flex-wrap: wrap; gap: 6px; font-size: 8.8px; } }
 
 #pads { display: none; }
 @media (pointer: coarse) {
@@ -233,13 +233,18 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 }
 @media (max-width: 620px) {
   #bar:has(#season:not([hidden])) #see span { display: none; }
+  #bar:has(#season:not([hidden])) #see svg { display: block; }
 }
-@media (max-width: 380px) {
+#bar:has(#season:not([hidden])) #tools { flex-shrink: 0; }
+@media (max-width: 440px) {
   #bar:has(#season:not([hidden])) .group { gap: 0; }
-  #bar:has(#season:not([hidden])) button { padding-inline: 5px; min-width: 28px; }
+  #bar:has(#season:not([hidden])) button { padding-inline: 5px; min-width: 32px; }
+}
+@media (max-width: 350px) {
+  #bar:has(#season:not([hidden])) button { min-width: 28px; padding-inline: 3px; }
 }
 @media (max-width: 440px) { #bar { gap: 8px; } #names, #bell { display: none; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } #pads { inset-inline: 14px !important; } #pads div { gap: 8px; } #pads button { width: 56px; height: 56px; } #pads .big { width: 66px; height: 66px; } }
-@media (max-width: 380px) { #pads div { gap: 7px; } #pads button { width: 50px; height: 50px; font-size: 12px; } #pads .big { width: 60px; height: 60px; } .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
+@media (max-width: 380px) { #pads { bottom: calc(38px + env(safe-area-inset-bottom)); } #pads div { gap: 7px; } #pads button { width: 50px; height: 50px; font-size: 12px; } #pads .big { width: 60px; height: 60px; } .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
 @media (max-height: 480px) { #spot { top: auto; } #guide { max-height: calc(100dvh - 76px); } #map { width: 70px; height: 70px; } @media (pointer: coarse) { #spot { top: calc(var(--edge) + 52px); } #tip { top: calc(var(--edge) + 54px); } #pace { bottom: 22px; right: 50%; transform: translateX(50%); } } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* Most phones: the word says more than the pin. The narrowest ones have room for the pin only. */
