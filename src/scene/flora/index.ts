@@ -208,7 +208,17 @@ export class Flora {
     for (const h of [this.levels[0][0], this.cards]) some.add(new Herd(h.mesh.geometry, h.mesh.material, 1).mesh);
     for (const m of some.children) { m.visible = true; m.receiveShadow = true; }
     r.setRenderTarget(to);
-    s.warm = r.compileAsync(some, camera, top as THREE.Scene).catch(() => {}).then(() => { to.dispose(); s.ready = true; this.again(); });
+    // A tree throws three kinds of shadow. Leaves and cards have holes, bark has none.
+    const scene = top as THREE.Scene, fog = scene.fog;
+    scene.fog = null;
+    try {
+      for (const [mesh, shade] of [[this.cards.mesh, s.far.shade], [this.levels[0][0].mesh, s.shade]] as const) {
+        const sample = new Herd(mesh.geometry, shade, 1).mesh;
+        shade.alphaTest = .5; r.compile(sample, camera, scene);
+        if (shade === s.shade) { shade.alphaTest = 0; r.compile(sample, camera, scene); }
+      }
+    } finally { scene.fog = fog; }
+    s.warm = r.compileAsync(some, camera, scene).catch(() => {}).then(() => { to.dispose(); s.ready = true; this.again(); });
     r.setRenderTarget(was);
   }
   close() { this.stop(); for (const h of [...this.levels, ...this.casters].flat()) h.close(); if (this.s) { this.cards.close(); this.near.close(); this.dark.close(); } this.group.removeFromParent(); }
