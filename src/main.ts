@@ -119,17 +119,23 @@ function setLight(n: number) {
   city?.props.night(LIGHTS[n].night > 0.8);
 }
 
+function closeCity() {
+  const old = city;
+  city = null; turnOfCity++;
+  if (old) { old.props.close(); old.trim.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
+}
+
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
 async function load(place: Place) {
-  const turn = ++turnOfCity, old = city, began = performance.now();
+  closeCity();
+  const turn = turnOfCity, began = performance.now();
   passed('asked for');
-  mode = 'loading'; city = null;
+  mode = 'loading';
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
   labels.clear(); pins = [];
   void findPlaces(place);
   sound.update(0, 0, true, 0, false);
-  if (old) { old.props.close(); old.trim.close(); old.life.close_(); old.signs.close(); old.marks.close(); old.horizon?.close(); old.world.close(); }
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
@@ -182,7 +188,7 @@ async function load(place: Place) {
       await new Promise((ok) => setTimeout(ok, 40));
     }
     if (turn !== turnOfCity) return;
-    if (!s) { bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
+    if (!s) { closeCity(); bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     showPlaces(place);
     settle();
     if (!town) void lookUp().then(async (all) => {
@@ -198,6 +204,7 @@ async function load(place: Place) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) land();
   } catch (e) {
     if (turn !== turnOfCity) return;
+    closeCity();
     console.error(e);
     ui.status('The map could not be loaded. Check your connection.', 0, true);
   }
