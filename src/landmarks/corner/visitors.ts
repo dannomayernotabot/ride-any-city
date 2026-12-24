@@ -2,7 +2,7 @@ import { clamp } from '../../shared/geo';
 import { world as shared } from '../../scene/materials';
 import { Act, type Dress, type Person, unlike } from '../../scene/people';
 import { type Doing, HAND, KID } from '../../scene/poses';
-import { turnTo, yawTo } from '../../scene/streets';
+import { pivot, turnTo, yawTo } from '../../scene/streets';
 import { HOLDS, type Me, type Walkers } from '../../scene/walkers';
 import { bit, type Item } from '../../scene/wear';
 import type { Site } from '.';
@@ -131,7 +131,7 @@ export class Line extends Visitors {
       const end = line[line.length - 1], d = Math.min(this.way.long, (end ? end.to : this.first) + 11), q = this.way.at(d), { site } = this, w = site.far(q.x, q.z);
       if (Math.hypot(q.x - me.x, q.z - me.z) > 48 || !this.walkers.crowd.sees(w.x, w.y + site.ground(q.x, q.z), w.z)) { this.join(); const p = line[line.length - 1]; p.at = d; p.wait = 0; }
     }
-    for (const p of [...line, ...(this.inside && !this.served ? [this.inside] : []), ...this.out]) this.move(p, dt);
+    for (const p of [...line, ...(this.inside && !this.served ? [this.inside] : []), ...this.out]) this.move(p, dt, me);
     // Outside they are walkers like all others.
     this.out = this.out.filter((p) => {
       if (p.to - p.at > 0.03) return true;
@@ -142,16 +142,18 @@ export class Line extends Visitors {
       p.all = p.all.filter((_, i) => stays[i]); p.off = p.off.filter((_, i) => stays[i]); return p.all.length > 0;
     });
   }
-  private move(p: Party, dt: number) {
-    const left = p.to - p.at, far = Math.abs(left), goes = far > 0.02 && (p.wait -= dt) < 0;
+  private move(p: Party, dt: number, me: Here) {
+    // They wait while the cyclist stands where they want to go.
+    const left = p.to - p.at, far = Math.abs(left), next = p.on.at(p.at + Math.sign(left) * Math.min(far, 0.5)), now = p.on.at(p.at), gap = Math.hypot(next.x - me.x, next.z - me.z), shut = gap < 0.95 && gap < Math.hypot(now.x - me.x, now.z - me.z);
+    const goes = far > 0.02 && !shut && (p.wait -= dt) < 0;
     p.v = goes ? Math.min(p.v + 1.6 * dt, p.pace, Math.sqrt(2.4 * far) + 0.04) : 0; p.at += Math.sign(left) * Math.min(far, p.v * dt);
     const q = p.on.at(p.at), way = p.on === this.leave ? 1 : -1, yaw = yawTo(q.dx * way, q.dz * way); p.yaw += turnTo(p.yaw, yaw) * Math.min(1, dt * 5);
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw), slow = far < 0.02 || !goes;
     p.all.forEach((g, i) => {
       const [a, b] = p.off[i], x = q.x + s * a + c * b, z = q.z - c * a + s * b, gone = Math.hypot(x - g.x, z - g.z), to = p.yaw + (slow ? g.turn : 0);
-      g.yaw += turnTo(g.yaw, to) * Math.min(1, dt * (slow ? 2.6 : 5));
+      const [by, feet] = pivot(g.yaw, to, dt, slow ? 2.6 : 5); g.yaw += by;
       if (gone > 1e-4 || !g.y) { g.x = x; g.z = z; this.stand(g); }
-      if (goes) { g.act.to(WALK[g.rest] ?? 'walk'); g.act.step(dt, Math.min(0.2, gone) / this.cast[g.dress.who].stride / g.dress.size); } else if (GOES.has(g.act.doing)) g.act.to(g.rest);
+      if (goes) { g.act.to(WALK[g.rest] ?? 'walk'); g.act.step(dt, Math.min(0.2, gone) / this.cast[g.dress.who].stride / g.dress.size); } else if (feet) { g.act.to(WALK[g.rest] ?? 'walk'); g.act.step(dt, feet / this.cast[g.dress.who].stride / g.dress.size); } else if (GOES.has(g.act.doing)) g.act.to(g.rest);
     });
   }
 }

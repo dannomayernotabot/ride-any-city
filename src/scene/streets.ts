@@ -6,6 +6,8 @@ import type { World } from '../world';
 export interface Path { road: Road; len: number; /** How far along each bend lies. */ s: number[] }
 export const yawTo = (dx: number, dz: number) => Math.atan2(dx, -dz);
 export const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+/** How far somebody turns in a moment who wants to look from a to b, and how far their feet go for it. */
+export const pivot = (a: number, b: number, dt: number, keen = 5): [number, number] => { const by = clamp(turnTo(a, b) * Math.min(1, dt * keen), -2.6 * dt, 2.6 * dt); return [by, Math.abs(by) > 0.4 * dt ? Math.abs(by) * 0.24 : 0]; };
 /** Where people walk, measured from the middle of the street: on the sidewalk, or all over a street that has no cars. */
 export const band = (r: Road): [number, number] => (r.rank ? [r.half + r.verge + 0.4, r.half + r.walk - 0.35] : [0.4 - r.half, r.half - 0.4]);
 export const sideOf = (r: Road, off: number) => (r.rank ? Math.sign(off) || 1 : 1);

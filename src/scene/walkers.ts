@@ -7,11 +7,11 @@ import { world as shared } from './materials';
 import { Act, Crowd, dress, type Dress } from './people';
 import type { Doing } from './poses';
 import type { Props } from './props';
-import { band, type Path, sideOf, type Streets, turnTo, yawTo } from './streets';
+import { band, type Path, pivot, sideOf, type Streets, turnTo, yawTo } from './streets';
 import { bit } from './wear';
 
 /** job: walks, runs, stands somewhere, or stands in a group and talks. */
-interface Walker { on: Path | null; job: 'walk' | 'run' | 'stand' | 'talk'; /** How they walk, and how they stand when they have to wait. */ way: Doing; rest: Doing; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; /** How far they still step to the side, out of your way. */ aside: number; halt: boolean; act: Act; dress: Dress; more: number; look: number; /** How the ground slopes to the front and to the right. */ slope: [number, number]; /** Whom they stand with, and which one of them they are. */ mates: Walker[] }
+interface Walker { on: Path | null; job: 'walk' | 'run' | 'stand' | 'talk'; /** How they walk, and how they stand when they have to wait. */ way: Doing; rest: Doing; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; /** How far they still step to the side, out of your way. */ aside: number; halt: boolean; act: Act; dress: Dress; more: number; look: number; /** On which side they pass the cyclist, and for how many seconds they have found no way. */ side: number; stuck: number; /** How the ground slopes to the front and to the right. */ slope: [number, number]; /** Whom they stand with, and which one of them they are. */ mates: Walker[] }
 /** Somebody on a bench or a chair. They come with the seat, and go with it. */
 interface Sitter { x: number; y: number; z: number; yaw: number; act: Act; dress: Dress; more: number; look: number; seen: number; /** Who sits across the table. */ to?: Sitter; table: boolean; seed: number }
 /** A place where people wait for something, and what they look at. */
@@ -32,7 +32,7 @@ export class Walkers {
     this.crowd = new Crowd(most + 120, eye, () => { for (let i = 0; i < most; i++) this.all.push(this.blank(i)); });
     this.group.add(this.crowd.group, this.dogs.mesh, this.prams.mesh);
   }
-  private blank(i: number): Walker { const seed = hash(i, 77); return { on: null, job: 'walk', way: 'walk', rest: 'standL', s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed, aside: 0, halt: false, act: new Act(hash(i, 78)), dress: dress(seed, this.crowd.cast[i % this.crowd.cast.length], i % this.crowd.cast.length, this.chill), more: 0, look: 0, slope: [0, 0], mates: [] }; }
+  private blank(i: number): Walker { const seed = hash(i, 77); return { on: null, job: 'walk', way: 'walk', rest: 'standL', s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed, aside: 0, halt: false, side: 0, stuck: 0, act: new Act(hash(i, 78)), dress: dress(seed, this.crowd.cast[i % this.crowd.cast.length], i % this.crowd.cast.length, this.chill), more: 0, look: 0, slope: [0, 0], mates: [] }; }
   forget(alive: (p: Path) => Path | null) { for (const m of this.all) if (m.on) m.on = alive(m.on); }
   /** How many there should be: once a second, when the streets have been counted. */
   count(busy: number) { this.many = this.streets.walks.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.walk > 2.4 || !p.road.rank ? 5 : 9), 0) * (0.7 + 2.3 * busy); }
@@ -72,6 +72,27 @@ export class Walkers {
   private free = (x: number, z: number, m: Walker, r: number) => !this.all.some((o) => o !== m && o.on && Math.hypot(o.x - x, o.z - z) < r);
   /** Puts somebody somewhere to stay. */
   private post(m: Walker, x: number, z: number, yaw: number, rest: Doing, on: Path) { Object.assign(m, { on, job: 'stand', x, z, y: this.streets.ground(x, z), yaw, v: 0, want: 0, rest, aside: 0, halt: false }); m.act.to(rest, Math.random()); }
+  /** How far somebody is from the cyclist, who is as long as the bike, and which way leads away from it. */
+  private off = (me: Me, x: number, z: number) => {
+    const s = Math.sin(me.yaw), c = -Math.cos(me.yaw), k = clamp((x - me.x) * s + (z - me.z) * c, -0.7, 0.8), dx = x - me.x - s * k, dz = z - me.z - c * k, d = Math.hypot(dx, dz);
+    return d > 1e-3 ? { d, x: dx / d, z: dz / d } : { d, x: -c, z: s };
+  };
+  /** Walks on around the cyclist, or waits when there is no room. dx, dz: the way of the street here. Gives back how fast one may go, as a share. */
+  private round(f: Walker, me: Me, dx: number, dz: number, dt: number): number {
+    const r = f.on!.road, s = Math.sin(me.yaw), c = -Math.cos(me.yaw); let near = Infinity, far = -Infinity, low = Infinity, high = -Infinity;
+    // The bike as it lies in their way: how far ahead it begins and ends, and from where to where it reaches across.
+    for (const k of [-0.7, 0.8]) { const x = me.x + s * k - f.x, z = me.z + c * k - f.z, a = (x * dx + z * dz) * f.dir, b = z * dx - x * dz; near = Math.min(near, a); far = Math.max(far, a); low = Math.min(low, b); high = Math.max(high, b); }
+    const room = 0.74, ahead = near - room, lies = low - room < 0 && high + room > 0;
+    if (far < -0.35 || ahead > 3.4 || !lies) { if (far < -0.35 || ahead > 3.4) f.side = 0; f.stuck = 0; return 1; }
+    const [w, e] = band(r), side = sideOf(r, f.off), fits = (by: number) => { const to = side * (f.off + by), q = this.streets.at(f.on!, clamp(f.s + f.dir * Math.max(0, near), 0, f.on!.len), f.off + by); return to > w - 0.25 && to < Math.max(w, e) + 0.3 && this.streets.paved(r, q.x, q.z); };
+    const ways = [low - room, high + room], [a, b] = ways.map(fits);
+    if (!f.side || !(f.side < 0 ? a : b)) f.side = a && (!b || -ways[0] < ways[1]) ? -1 : b ? 1 : 0;
+    // Nowhere to go: they stop in front of the bike, and after a while they turn back.
+    if (!f.side) { if (ahead > 0.25) return 1; if ((f.stuck += dt) > 2.5 + f.seed * 3) { f.stuck = 0; f.dir *= -1; } return 0; }
+    f.aside = ways[f.side < 0 ? 0 : 1]; f.stuck = 0;
+    // Close by they first step to the side and only then go on.
+    return clamp((ahead - 0.1) / Math.max(0.3, Math.abs(f.aside) * 0.8), 0, 1);
+  }
   /** Goes along with somebody, side by side. */
   private join(m: Walker, o: Walker) {
     if (o.job !== 'walk' || !o.on || o.way === 'leash' || o.way === 'push' || o.way === 'shelter') return false;
@@ -151,25 +172,31 @@ export class Walkers {
       const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), over = px * -mz + pz * mx, ahead = px * mx + pz * mz, coming = riding && ahead > 0 && ahead < 5.5 && Math.abs(over) < 1;
       let look = glance(f, away), doing = f.rest;
       if (f.job === 'stand' || f.job === 'talk') {
-        if (away < 1.1 || coming) { const k = (over < 0 ? -1 : 1) * dt * 1.3; if (streets.paved(f.on.road, f.x - mz * k * 8, f.z + mx * k * 8)) { f.x -= mz * k; f.z += mx * k; } }
+        let steps = false; const o = this.off(me, f.x, f.z), level = Math.abs(f.y - me.y) < 1.3;
+        if (level && (o.d < 0.72 || coming)) {
+          // Away from the bike, or else to its other side: wherever there is pavement.
+          const [x, z] = coming ? [over < 0 ? mz : -mz, over < 0 ? -mx : mx] : [o.x, o.z], to = [[x, z], [-z, x], [z, -x], [-x, -z]].find(([a, b]) => streets.paved(f.on!.road, f.x + a * 0.5, f.z + b * 0.5)), k = dt * (coming ? 1.3 : 0.9);
+          if (to) { f.x += to[0] * k; f.z += to[1] * k; steps = true; f.act.step(0, k / cast[f.dress.who].stride / f.dress.size); }
+        }
         if (f.job === 'talk') { const n = f.mates.length, says = Math.floor(this.time / 5.5 + f.mates[0].seed * 9) % n, who = f.mates[says]; if (who === f) doing = 'talk'; else if (!look || f.seed < 0.5) look = clamp(-turnTo(f.yaw, yawTo(who.x - f.x, who.z - f.z)), -0.9, 0.9); if (who.on !== f.on) { f.on = null; return; } }
         else if (!look) look = 0.5 * Math.sin(this.time * 0.21 + f.seed * 40) * (doing === 'read' ? 0.1 : 1);
+        if (steps) doing = 'walk';
       } else {
-        const near = away < 1.6 && !riding;
+        const slow = !riding && away < 5.5 && Math.abs(f.y - me.y) < 1.3;
         if ((this.tick + i) % 8 === 0) this.kerb(f);
         // People see you coming and make room.
         if (away < 5.5 && coming && Math.abs(f.aside) < 0.05) { const r = f.on.road, [w, e] = band(r), h = streets.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -mz + h.dx * mx) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = sideOf(r, f.off); f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
-        const move = clamp(f.aside, -1.5 * dt, 1.5 * dt), was = f.v, stop = near || f.halt;
-        f.aside -= move; f.off += move; f.v = stop ? Math.max(0, f.v - 3.2 * dt) : Math.min(f.want, f.v + 2 * dt); f.s += f.v * dt * f.dir;
+        const h = slow ? streets.at(f.on, clamp(f.s, 0, f.on.len), f.off) : null, go = h ? this.round(f, me, h.dx, h.dz, dt) : 1, most = (h ? 0.95 : 1.5) * dt, move = clamp(f.aside, -most, most), was = f.v, stop = f.halt || go === 0, across = Math.abs(move) > 0.25 * dt;
+        f.aside -= move; f.off += move; f.v = stop ? Math.max(0, f.v - 3.2 * dt) : Math.min(Math.max(f.want * go, f.v - 3.2 * dt), f.v + 2 * dt); f.s += f.v * dt * f.dir;
         if ((f.dir < 0 ? f.s < 0.5 : f.s > f.on.len - 0.5) && !this.onward(f)) f.dir *= -1;
         const q = streets.at(f.on, clamp(f.s, 0, f.on.len), f.off), x0 = f.x, z0 = f.z; f.x = q.x; f.z = q.z;
         // A line of people can stretch past the usual range for keeping clear of trees and walls.
         if ((away < 60 || streets.world.bystanders.some((g) => g.bodies.length && Math.abs(g.x - q.x) < 40 && Math.abs(g.z - q.z) < 40)) && streets.world.push(f, 0.3)) f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt); // around trees, and out of the walls
         // Whoever steps to the side turns there a little, so that the feet go where the body goes.
-        const lean = f.v > 0.3 ? clamp(Math.atan2(move / dt, Math.max(0.8, f.v)), -0.6, 0.6) * f.dir : 0;
-        f.yaw += turnTo(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + lean) * Math.min(1, dt * 5);
-        if (f.v > 0.25 || (!stop && was <= f.v)) doing = f.way; else if (f.halt && !look) look = 0.7 * Math.sin(this.time * 0.6 + f.seed * 40);
-        f.act.step(0, Math.min(0.2, Math.hypot(f.x - x0, f.z - z0)) / (f.way === 'run' ? 2.03 : cast[f.dress.who].stride) / f.dress.size);
+        const lean = f.v > 0.3 || across ? clamp(Math.atan2(move / dt, Math.max(h ? 0.35 : 0.8, f.v)), h ? -1.25 : -0.6, h ? 1.25 : 0.6) * f.dir : 0;
+        const [by, feet] = pivot(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + lean, dt); f.yaw += by;
+        if (f.v > 0.25 || across || feet > 0.12 * dt || (!stop && was <= f.v)) doing = f.way; else if (stop && !look) look = 0.7 * Math.sin(this.time * 0.6 + f.seed * 40);
+        f.act.step(0, Math.min(0.2, Math.max(Math.hypot(f.x - x0, f.z - z0), feet)) / (f.way === 'run' ? 2.03 : cast[f.dress.who].stride) / f.dress.size);
       }
       if (streets.world.onField(f.x, f.z)) { f.on = null; return; }
       const y = streets.ground(f.x, f.z); f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 12);

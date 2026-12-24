@@ -3,8 +3,8 @@ import { clamp, hash, smooth } from '../../shared/geo';
 import { place } from '../../scene/many';
 import { Act, dress, type Dress, unlike } from '../../scene/people';
 import type { Doing } from '../../scene/poses';
-import { turnTo } from '../../scene/streets';
-import { HOLDS, type Walkers } from '../../scene/walkers';
+import { pivot } from '../../scene/streets';
+import { HOLDS } from '../../scene/walkers';
 import { bit } from '../../scene/wear';
 import { bay, grade, level, pavement, vans } from '../pikeplace';
 import { Batch, finish, type Land, type Tick } from './batch';
@@ -13,6 +13,7 @@ import { Shape } from './shape';
 import { skin } from './stock';
 import { marketNoise } from './noise';
 import type { Sound } from '../../audio';
+import type { World } from '../../world';
 
 function busker(hall: THREE.Group, night: THREE.IUniform) {
   const b = new Batch(), box = new Shape(), x=-3.36, z=-1.03, y=grade(x);
@@ -62,8 +63,8 @@ function pigeons(hall: THREE.Group) {
   return tick;
 }
 
-/** Lets somebody add people to those of the city, in each frame. */
-export type Folk = (show: (dt: number, walkers: Walkers) => void) => void;
+/** Where people are added to those of the city, and who of them stands in the way. */
+export type Folk = World['bystanders'][number];
 interface One { dress: Dress; act: Act; yaw: number; z: number; look: number }
 
 const TURN = 42 * Math.PI / 180, C = Math.cos(TURN), S = Math.sin(TURN);
@@ -104,9 +105,17 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
   };
   // Everybody here is drawn together with all other people of the city.
   const all=new Map<number,One>(), lately: Dress[]=[];
-  folk?.((dt,{crowd,chill})=>{
+  if(folk)folk.show=(dt,{crowd,chill},me)=>{
+    folk.bodies.length=0;
     if(!here || !crowd.cast.length)return;
     const {x,z,t,inside}=here; here=null;
+    // How far the bike reaches along the hall and across it, and where people walk who pass it: on their own side if there is room, else on the other.
+    const along=0.62+0.75*Math.abs(Math.sin(me.yaw-TURN)), across=0.62+0.72*Math.abs(Math.cos(me.yaw-TURN));
+    const pass=(a:number,w:number,low:number,high:number)=>{
+      const near=1-smooth(along,along+1.7,Math.abs(a-x)); if(!near || Math.abs(w-z)>=across)return w;
+      const up=w>z ? z+across<=high || z-across<low:z-across<low && z+across<=high;
+      return w+(clamp(up ? z+across:z-across,low,high)-w)*near;
+    };
     /** at: which moment of what they do, for a throw that must meet the fish. */
     const person=(i:number,a:number,y:number,w:number,yaw:number,doing:Doing,o:{speed?:number;at?:number;job?:'fish'|'trade'|'busk';lamp?:number;look?:number}={})=>{
       let g=all.get(i);
@@ -122,9 +131,14 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
         g={dress:d,act:new Act(hash(i,2)),yaw,z:w,look:0}; g.act.to(doing); all.set(i,g);
         lately.unshift(d); lately.length=Math.min(8,lately.length);
       }
-      const k=Math.min(1,dt*5);
-      g.yaw+=turnTo(g.yaw,yaw)*k; g.z=Math.abs(g.z-w)>2 ? w:g.z+(w-g.z)*k;
-      const away=Math.hypot(x-a,z-g.z), walks=(o.speed ?? 0)*dt/crowd.cast[g.dress.who].stride/g.dress.size;
+      // Whoever makes room takes steps to the side, and turns that way if they stood.
+      const k=Math.min(1,dt*5), far=w-g.z, side=Math.abs(far)>2 ? far:clamp(far*k,-1.3*dt,1.3*dt), on=(o.speed ?? 0)*dt;
+      g.z+=side;
+      if(Math.abs(side)>0.2*dt && on<0.3*dt && !o.job && Math.abs(far)<=2){doing='walk'; yaw=side>0 ? Math.PI:0;}
+      const [by,feet]=pivot(g.yaw,yaw,dt); g.yaw+=by; if(feet && on<0.2*dt && o.at===undefined)doing='walk';
+      const away=Math.hypot(x-a,z-g.z), walks=Math.max(feet,Math.hypot(on,Math.abs(far)>2 ? 0:side))/crowd.cast[g.dress.who].stride/g.dress.size;
+      // One cannot ride through those who stand.
+      if(away<5 && on<0.1*dt)folk.bodies.push(origin.x+C*a-S*g.z,origin.z+S*a+C*g.z,0.2);
       g.act.to(doing,o.at); g.act.step(dt,walks); if(o.at!==undefined)g.act.t=o.at;
       g.look+=((o.look ?? 0.55*Math.sin(t*(0.21+0.13*hash(i,8))+i*7))-g.look)*Math.min(1,dt*3);
       crowd.put(g.dress,g.act,origin.x+C*a-S*g.z,origin.y+y,origin.z+S*a+C*g.z,g.yaw+TURN,away,g.look,HOLDS[doing] ?? 0,0,0,undefined,o.lamp ?? 0);
@@ -137,7 +151,8 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
       const w= -3.96 + dir*0.52 - Math.max(0,Math.min(1,(-a-102)/8))*0.25;
       if(vans.some(([u,v])=>Math.abs(a-u)<3.6 && Math.abs(w-v)<1.4))continue;
       const way: Doing=(['walk','stroll','sip','walk','text'] as const)[i%5];
-      person(111+i,a,level(a,w,land(a,w)+pavement(a,w)),w,dir*Math.PI/2,way,{speed});
+      const v=pass(a,w,-5.2,-2.9);
+      person(111+i,a,level(a,v,land(a,v)+pavement(a,v)),v,dir*Math.PI/2,way,{speed});
     }
     // Nobody sees far into the hall from the street.
     const reach=inside ? 40:z>-14 ? 22:0;
@@ -166,11 +181,10 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
       if(a>-4.3 || !at(a)) continue;
       // They stop at the side, so that others and the rider get through in the middle.
       const center=2.48+dir*(1.12+0.2*hash(i,9)-s.off*(0.3+0.45*hash(i)));
-      const aside=Math.max(0,1-Math.hypot(x-a,z-center)/2.35);
-      const w=clamp(center+(center<z ? -1:1)*aside*1.14,1.02,3.84), walks=s.speed>0.12;
+      const w=pass(a,clamp(center,1.02,3.84),1.02,3.84), walks=s.speed>0.12;
       const goods=(dir>0 ? Math.PI:0)+(hash(i,s.n)-0.5)*1.3;
       person(49+i,a,grade(a),w,walks ? dir*Math.PI/2:goods,walks ? (['walk','stroll','walk','sip'] as const)[i%4]:LOOKS[Math.floor(hash(i,s.n,3)*LOOKS.length)],{speed:s.speed,lamp:1});
     }
-  });
+  };
   return tick;
 }
