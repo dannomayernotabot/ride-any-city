@@ -11,7 +11,7 @@ import { type Door, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
-import { ARCS, BLOCK, GRASS, HOUSE, LAND, LAWN, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, WATER, WOOD, Ground, Mask, Surf } from './geom';
+import { ARCS, BLOCK, DRIVE, GRASS, HOUSE, LAND, LAWN, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, WATER, WOOD, Ground, Mask, Surf } from './geom';
 import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
@@ -203,6 +203,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const wall = new Surf(true);
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
+  if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z))) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);

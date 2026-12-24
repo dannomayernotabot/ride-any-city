@@ -2,7 +2,7 @@ import type { Photo } from './aerial';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
-import { ARCS, ASPHALT, BLOCK, DIRT, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD } from './geom';
+import { ARCS, ASPHALT, BLOCK, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD } from './geom';
 import { layPavements, planStreets, without } from './kerbs';
 import { lengths, RAIL, type Way } from './ways';
 
@@ -486,7 +486,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const off = l.half + (l.verge ? l.verge / 2 + 0.1 : 0.95), q = spot(l, s, side * off), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
         if ((palms ? r(10 + side, s) > (thin && crown > 0.6 ? 0.4 : 0.92) : photo ? crown < 0.35 : r(10 + side, s) > 0.92) || near(l, s, 6) || held(l, s, side * off, 0.6) || tar(q.x, q.z, l.verge > 0)) continue;
         const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = palms ? palmSize(region, kind, dice(46) * 0.6 + r(12, s) * 0.4) : room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
-        if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
+        if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER | DRIVE)) continue;
         put(out.trees, q, size, kind, r(14, s) * 6.28);
         post(q, 0.2, 9);
         taken.push(s);
@@ -500,7 +500,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       }
       for (let s = 12 + (side > 0 ? 17 : 0); s < l.len; s += 34) {
         const q = spot(l, s, side * (l.half + 0.45));
-        if (near(l, s, 2) || !inside(q) || held(l, s, side * (l.half + 0.45), 0.3)) continue;
+        if (near(l, s, 2) || !inside(q) || mask.at(q.x, q.z) & DRIVE || held(l, s, side * (l.half + 0.45), 0.3)) continue;
         put(out.lamps, q, yawOf(q.dz * side, -q.dx * side), 0);
         post(q, 0.17, 9);
         taken.push(s);
