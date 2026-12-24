@@ -181,8 +181,9 @@ export class Props {
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
     const reach = high ? 2200 : 1100, blocks = this.blocks('trees', 6, p.x, p.z, reach), share = this.thinned(blocks);
-    this.each('trees', 6, p.x, p.z, reach, (a, i, d) => { if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
+    if (!high) this.each('trees', 6, p.x, p.z, CLOSE, (a, i, d) => first.push([d, a, i]), blocks.filter(([d]) => d <= CLOSE + BIN * 0.71));
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
+    this.each('trees', 6, p.x, p.z, reach, (a, i, d) => { if ((high || d >= CLOSE) && (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]])) tree(a, i, d); }, blocks);
     first.length = 0;
     if (!high) this.each('yard', 8, p.x, p.z, 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) {
