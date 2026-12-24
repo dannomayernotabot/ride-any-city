@@ -426,7 +426,7 @@ export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kin
 const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point. */ tar: (x: number, z: number) => boolean = () => false): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size;
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + (list === out.cars ? RISE.road : RISE.walk), q.z + z0, ...more);
@@ -484,7 +484,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (l.walk > 1.5 && (photo ? gap > 10 : lined || palms) && !(!photo && gap < 18 && side === (dice(45) < 0.5 ? 1 : -1))) for (let s = 5 + r(7, side) * (palms ? 2 : 6); s < l.len - 3; s += step + (photo && !palms ? r(8 + side, s) * 4 : 0)) {
         // The heads of palms are too small for the photo.
         const off = l.half + (l.verge ? l.verge / 2 + 0.1 : 0.95), q = spot(l, s, side * off), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
-        if ((palms ? r(10 + side, s) > (thin && crown > 0.6 ? 0.4 : 0.92) : photo ? crown < 0.35 : r(10 + side, s) > 0.92) || near(l, s, 6) || held(l, s, side * off, 0.6) || tar(q.x, q.z)) continue;
+        if ((palms ? r(10 + side, s) > (thin && crown > 0.6 ? 0.4 : 0.92) : photo ? crown < 0.35 : r(10 + side, s) > 0.92) || near(l, s, 6) || held(l, s, side * off, 0.6) || tar(q.x, q.z, l.verge > 0)) continue;
         const room = [1.4, 2.6, 3.8, 5].findIndex((d) => mask.at(q.x - q.dz * side * d, q.z + q.dx * side * d) & HOUSE), wall = !room, size = palms ? palmSize(region, kind, dice(46) * 0.6 + r(12, s) * 0.4) : room === 1 ? 0.8 + r(12, s) * 0.3 : crown > 0.8 && room !== 2 ? 1.5 + r(12, s) * 0.7 : room === 2 ? 1 + r(12, s) * 0.45 : 1.15 + r(12, s) * 0.7;
         if (!inside(q) || wall || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
         put(out.trees, q, size, kind, r(14, s) * 6.28);

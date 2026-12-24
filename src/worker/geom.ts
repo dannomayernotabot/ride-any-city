@@ -181,21 +181,26 @@ export class Mask {
   }
   /** Sets a mark on everything inside, or with `off` takes it away. */
   fill(rings: number[][], bit: number, off = false) {
-    const N = this.n, k = this.k, xs: number[] = [];
-    let z0 = Infinity, z1 = -Infinity;
-    for (const r of rings) for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }
-    for (let j = Math.max(0, Math.floor(z0 * k)); j <= Math.min(N - 1, Math.floor(z1 * k)); j++) {
-      const z = (j + 0.5) / k;
-      xs.length = 0;
-      for (const r of rings) for (let i = 0, p = r.length - 2; i < r.length; p = i, i += 2)
-        if (r[i + 1] > z !== r[p + 1] > z) xs.push(r[i] + ((z - r[i + 1]) / (r[p + 1] - r[i + 1])) * (r[p] - r[i]));
+    // Where each edge crosses the middle of a row, noted row by row. So an outline with thousands of corners costs no more than its length.
+    const N = this.n, k = this.k, rows = this.rows;
+    let low = N, high = -1;
+    for (const r of rings) for (let i = 0, p = r.length - 2; i < r.length; p = i, i += 2) {
+      const a = r[i + 1] * k - 0.5, b = r[p + 1] * k - 0.5, from = Math.max(0, Math.ceil(Math.min(a, b))), to = Math.min(N - 1, Math.ceil(Math.max(a, b)) - 1), step = (r[p] - r[i]) / (b - a);
+      for (let j = from; j <= to; j++) (rows[j] ??= []).push((r[i] + (j - a) * step) * k);
+      if (from <= to) { low = Math.min(low, from); high = Math.max(high, to); }
+    }
+    for (let j = low; j <= high; j++) {
+      const xs = rows[j];
+      if (!xs?.length) continue;
       xs.sort((a, b) => a - b);
       for (let q = 0; q + 1 < xs.length; q += 2) {
-        const a = Math.max(0, Math.round(xs[q] * k)), b = Math.min(N, Math.round(xs[q + 1] * k));
+        const a = Math.max(0, Math.round(xs[q])), b = Math.min(N, Math.round(xs[q + 1]));
         for (let i = a; i < b; i++) { if (off) this.a[j * N + i] &= ~bit; else this.a[j * N + i] |= bit; }
       }
+      xs.length = 0;
     }
   }
+  private rows: number[][] = [];
   disc(x: number, z: number, r: number, bit: number) {
     const N = this.n, k = this.k, cx = x * k, cz = z * k, q = r * k;
     for (let j = Math.max(0, Math.floor(cz - q)); j <= Math.min(N - 1, cz + q); j++) {
