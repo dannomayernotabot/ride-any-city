@@ -17,6 +17,7 @@
 - Main Street Steamboat, https://steamboat.mainstreetsteamboat.com/ and Steamboat Springs Chamber, https://www.steamboatchamber.com/ (business names and addresses only). The book cites individual directories, businesses and map features. No artwork or logos.
 - Wikimedia Commons, https://commons.wikimedia.org/wiki/File:View_from_Mountain_at_Steamboat_Springs.jpg (CC0). Winter treeline and valley reference. The woodland strips use OSM forest edges and USGS imagery as above.
 - Carol M. Highsmith, Gates Frontiers Fund Colorado Collection, Library of Congress, https://commons.wikimedia.org/wiki/File:Tubing_on_the_Yampa_River_in_Steamboat_Springs,_Colorado_LCCN2015633724.tif (public domain). River width and floating posture.
+- katkimchee, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_C-Hole.jpg (CC BY 2.0). Exposed gravel and bank vegetation, visual reference only.
 - Dicklyon, https://commons.wikimedia.org/wiki/File:Soda_Creek_at_Yampa_River_confluence.jpg and Ranugad, https://commons.wikimedia.org/wiki/File:Richieweiss.jpg (CC BY-SA 4.0). Reference for rocks, railings and vegetation along the river.
 
 ## How to read the book
@@ -33,6 +34,6 @@ Lift tower spacing, jump profiles, building heights and colours are estimates. T
 
 At Howelsen compare the tree line around the jumps with the winter photo. From Thunderhead look down the cuts toward town. The distant woods are groups of silhouettes. Individual trunks, heights and the split between aspens and conifers are estimates. The same strips follow the mapped clearings in both seasons.
 
-The reach by Fifth has scattered boulders and broken ice like the edges of the river, with a dark channel between. The tubers follow a repeating summer drift. The split rails are illustrative, on the mapped trail alignment. The banks are less leafy than in the river photographs.
+From the Depot to the two channels near Weiss Park a sloped gravel bank follows the OSM river outline. It covers the generic quay and leaves the mapped paths and bridge decks in place. The hidden collision edge remains, and short seams can show near bridges. Willow clumps, water levels, broken winter shelves, the summer tubing loop and the split rails beside the Core Trail are estimates.
 
 Everyday stops use OSM points or building centres. For Lincoln, one mapped stop represents each cross street, from Third to Thirteenth. The shelters and benches use the downtown photo as a reference. Their dimensions and fittings are estimates. Use these as landmarks. The ride does not track schedules or direction of service.

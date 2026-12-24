@@ -992,12 +992,145 @@ town.push(grove('Howelsen woods',40.48235,-106.84033,17,'jumps',[
   [609,-908,-732],
 ]));
 
-// The banks and the bend under the Fifth Street bridge, metres east and
-// south of its town end. The water and its winter shore come from the map.
+// Both banks from west of the Depot to the fork at Weiss Park. OSM metres
+// east and south of Fifth Street, with the water on the right of each line.
 const banks:P2[][]=[
-  [[-125,-46],[-110,-36],[-97,-25],[-83,-19],[-63,-11],[-51,-8],[-40,-3],[-32,3],[-16,15],[-8,17],[-1,23],[9,29],[20,39],[33,50],[59,84],[66,90]],
-  [[-115,-9],[-67,16],[-53,22],[-17,40],[7,53],[15,69],[30,90],[69,126]]
+  [
+    [-1050.6,-853.4],[-975.7,-799.8],[-924.3,-766.7],[-862.6,-720.8],[-828,-692.2],[-803.1,-669.9],[-768.5,-627.7],[-749.9,-606.4],
+    [-745.4,-587.3],[-732.7,-574.1],[-713.6,-565.5],[-701.8,-539.1],[-677.3,-506],[-650.9,-475.1],[-626.4,-452.8],[-593.7,-435.1],
+    [-552.8,-402.4],[-527.4,-380.2],[-468.8,-310.7],[-443.8,-289.3],[-431.1,-270.2],[-411.5,-252.1],[-399.3,-244.4],[-392.5,-241.2],
+    [-374.3,-228.9],[-352.5,-211.2],[-340.7,-203.9],[-313.4,-181.7],[-313.4,-173.5],[-303.9,-166.2],[-294.8,-164.4],[-278,-156.7],
+    [-271.7,-152.6],[-264.4,-146.2],[-261.7,-139],[-253.9,-130.4],[-239.9,-117.2],[-232.6,-111.3],[-214,-100.8],[-193.5,-90.8],
+    [-150.8,-61.8],[-137.2,-55.9],[-124.9,-45.9],[-115.4,-40.4],[-110.4,-36.3],[-102.2,-31.8],[-96.8,-25.4],[-82.7,-18.6],
+    [-62.7,-10.9],[-51.4,-8.2],[-40.5,-2.7],[-31.8,2.7],[-15.9,15],[-8.2,17.3],[-1.4,23.2],[8.6,28.6],
+    [17.2,34.5],[20.4,38.6],[26.3,42.2],[32.7,49.5],[59,83.6],[73.1,95.4],[85.8,111.7],[113.1,134],
+    [182.5,172.6],[198,180.3],[214.8,190.8],[253.4,208.5],[268.4,210.8],[290.2,210.8],[297,212.1],[302.5,214.4],
+    [309.7,213.9],[325.6,211.2],[338.8,211.2],[348.3,218],[353.3,223.5],[356.5,231.2],[364.7,242.1],[368.3,245.3],
+    [372.9,251.2],[381.9,272.1],[392.4,286.1],[394.7,291.6],[395.6,298],[395.6,306.1],[390.6,327],[395.1,343.4],
+  ],
+  [
+    [289.7,364.7],[286.6,353.4],[276.6,340.7],[271.1,328.8],[265.2,313.4],[256.6,293.9],[243.4,278],[241.1,268.9],
+    [233.9,252.1],[224.8,240.3],[214.8,223.5],[207.1,215.7],[182.5,196.7],[168.5,186.7],[143.9,175.8],[128,169.9],
+    [111.2,159.4],[92.6,145.3],[69,125.8],[29.5,90.4],[15.4,68.6],[6.8,53.1],[-17.3,40],[-53.2,21.8],
+    [-66.8,15.9],[-115.4,-9.1],[-162.2,-37.2],[-189,-50.4],[-228.5,-74.9],[-255.3,-99],[-272.6,-119],[-300.3,-140.8],
+    [-337.5,-166.2],[-370.7,-193],[-406.1,-217.6],[-433.3,-243],[-467.4,-277.1],[-490.1,-304.3],[-511,-320.7],[-533.3,-347.9],
+    [-550.5,-367.9],[-570.1,-386.1],[-619.1,-414.7],[-638.6,-435.6],[-656.8,-451.5],[-685,-479.6],[-713.1,-513.7],[-751.3,-567.7],
+    [-759,-580.9],[-771.7,-594.5],[-793.1,-626.8],[-806.2,-638.1],[-810.8,-646.3],[-835.3,-664],[-844.4,-672.7],[-873,-689.5],
+    [-890.3,-705.8],[-912.1,-720.4],[-945.7,-749.4],[-983.4,-775.8],[-997,-788.5],[-1021.1,-803],[-1067,-834.4],
+  ],
+  [
+    [251.1,225.7],[245.7,228.5],[245.2,233.9],[256.1,254.4],[261.1,260.7],[264.3,266.6],[264.3,275.7],[274.3,285.2],
+    [289.7,310.2],[291.6,313.9],[292.9,321.6],[292.5,331.6],[293.4,339.7],[303.4,361.1],
+  ],
+  [
+    [376,349.7],[374.7,341.1],[374.7,319.3],[373.8,306.1],[370.6,298.4],[367.4,296.1],[365.6,286.1],[367,281.2],
+    [362,269.3],[356.1,260.3],[343.8,245.3],[340.2,240.3],[335.6,231.6],[327.9,224.4],[318.4,220.7],[311.5,218.9],
+    [294.3,221.7],[280.7,227.6],[270.7,227.6],[262.9,226.2],[251.1,225.7],
+  ],
 ];
+
+// A gravel apron runs from the dry rim to below the water. Share the
+// cross-section at bends so that the outside of a turn never opens up.
+function riverBank(land:(x:number,z:number)=>number, gravel:Parts, shelves:Parts, leaves:Parts){
+  const stones:number[]=[], tint:number[]=[], normals:number[]=[], green:number[]=[];
+  const shades=[0x65594b,0x7a7064,0x443e39,0x938371,0xa39684].map(c=>new THREE.Color(c));
+  // A low, rounded crown with an uneven rim. Bury the open underside.
+  const cobble=([x,y,z]:P3,w:number,h:number,d:number,turn:number,colour?:THREE.Color)=>{
+    const out=colour?stones:green;
+    const sides=colour?5:4;
+    const vertex=(i:number,r:number,up:number)=>{
+      const a=i*Math.PI*2/sides+turn, u=r*Math.cos(a), v=r*Math.sin(a);
+      out.push(x+w*u,y+h*up,z+d*v);
+      if(colour){
+        tint.push(colour.r,colour.g,colour.b);
+        normals.push(u,up<0?.06:up,v);
+      }
+    };
+    for(let i=0;i<sides;i++){
+      const j=i+1;
+      vertex(i,1,-.8); vertex(i,.74,.67); vertex(j,.74,.67);
+      vertex(i,1,-.8); vertex(j,.74,.67); vertex(j,1,-.8);
+      vertex(i,.74,.67); vertex(i,0,1); vertex(j,.74,.67);
+    }
+  };
+  const positions:number[]=[], colours:number[]=[], faces:number[]=[], ice:number[]=[], twigs:number[]=[];
+  const moss=new THREE.Color(0x757340), sand=new THREE.Color(0x927659), wet=new THREE.Color(0x4d443a);
+  for(const bank of banks){
+    let last=-1, lip:P3|undefined, edge:P3|undefined;
+    for(let k=1;k<bank.length;k++){
+      const [x,z]=bank[k-1], [u,v]=bank[k], len=Math.hypot(u-x,v-z);
+      const dx=(u-x)/len, dz=(v-z)/len, count=Math.ceil(len/(Math.abs(x)<145?1.74:5.7));
+      for(let j=0;j<=count;j++){
+        if(!j && k>1)continue;
+        const a=x+(u-x)*j/count, b=z+(v-z)*j/count, seed=Math.round(10*a+31*b);
+        const rand=(i:number)=>hash(seed,i), patch=hash(Math.floor(a/16),Math.floor(b/16));
+        let nx=-dz,nz=dx;
+        if(j===count && k+1<bank.length){
+          const [p,q]=bank[k+1], l=Math.hypot(p-u,q-v);
+          nx-=(q-v)/l; nz+=(p-u)/l;
+          const dot=Math.max(.85,nz*dx-nx*dz);
+          nx/=dot; nz/=dot;
+        }
+        const at=(d:number,y:number):P3=>[a+nx*d,y,b+nz*d];
+        const bankHeight=Math.max(land(a-nx*2.95,b-nz*2.95),land(a-nx*.9,b-nz*.9));
+        const water=Math.min(bankHeight,land(a+nx*3,b+nz*3),land(a+nx*4.6,b+nz*4.6));
+        const crown=bankHeight+.24+.16*rand(2);
+        const foot=Math.min(5,1.27+(crown-water)*.84+1.1*patch+.56*rand(1));
+        const id=positions.length/3;
+        const point=(d:number,y:number,c:THREE.Color)=>{
+          positions.push(...at(d,y));
+          colours.push(c.r,c.g,c.b);
+        };
+        point(-2.9,bankHeight-.17,moss);
+        point(-1.1,crown,moss);
+        point(.34+rand(3)*.26,crown-.04,patch<.52?sand:moss);
+        point(foot*.69,water+(crown-water)*(.21+rand(4)*.32),sand);
+        point(foot,water+.12+rand(5)*.19,wet);
+        point(foot+.42,water-.47,wet);
+        if(last>=0)for(let r=0;r<5;r++)faces.push(last+r,last+r+1,id+r,id+r,last+r+1,id+r+1);
+        last=id;
+
+        const inside=at(foot-.32,water+.07), outside=at(foot+.18+rand(6)*.85+patch,water+.06+rand(7)*.055);
+        if(lip && edge && rand(8)<.8)ice.push(...lip,...edge,...inside,...inside,...edge,...outside);
+        lip=inside; edge=outside;
+        if(Math.abs(.79*a+.615*b)<8)continue;
+        if(rand(9)<(Math.abs(a)<180?.92:.46)){
+          const r=.26+rand(10)**2*.91, mid=rand(16)<.39;
+          cobble(mid?at(foot*.72,water+(crown-water)*.34):at(foot+.36,water+.05),r*1.2,r*.74,r,seed,shades[seed&3]);
+          if(Math.abs(a)<115){
+            const t=.16+rand(11)*.26;
+            cobble(at(foot+.46+rand(14)*.89,water+.04),t,t*.74,t*1.3,seed,shades[4]);
+          }
+        }
+        // Red winter shoots fork into fans, with olive foliage after snowmelt.
+        if(rand(19)<(Math.abs(a)<180?.32:.09)){
+          const [X,Y,Z]=at(.75,crown-.39), h=1.2+rand(20)*2.1;
+          for(let i=0;i<10;i++){
+            const t=i*2.4, w=h*(.19+rand(21+i)*.54), f=w*Math.sin(t), g=w*Math.cos(t);
+            const top=Y+h*(.63+rand(35+i)*.53), mid=Y+(top-Y)*.45;
+            const l:P3=[X+f*.52,mid,Z+g*.52], r:P3=[l[0]+.043*Math.cos(t),mid,l[2]-.043*Math.sin(t)];
+            twigs.push(X-.04,Y,Z,...r,...l,...l,...r,X+f,top,Z+g,...l,...r,X+f*.59,top-.14,Z+g*.74);
+            if(i%5===0)cobble([X+f*.7,top-h*.46,Z+g*.7],h*.48,h*.58,h*.45,t);
+          }
+        }
+      }
+    }
+  }
+  const slope=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
+    .setAttribute('color',new THREE.Float32BufferAttribute(colours,3)).setIndex(faces);
+  slope.computeVertexNormals();
+  const sheet=(p:number[],c:number)=>{
+    const g=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    g.computeVertexNormals();
+    return dye(g,c);
+  };
+  const rocks=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(stones,3))
+    .setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+  rocks.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  gravel.push(slope.toNonIndexed(),rocks,sheet(twigs,0x75452c));
+  leaves.push(sheet(green,0x68783c));
+  shelves.push(sheet(ice,0xa1c2cf));
+}
 
 function tube(i:number) {
   const skin=[0xbf7950,0xefbb8c,0x9b583c][i], colour=[0xe15c23,0x1b8ea4,0xe7b330][i];
@@ -1018,29 +1151,12 @@ town.push({
   build(){return new THREE.Group();},
   fit(o,land){
     if(o.children.length)return;
+    // The fork lies across the tile seam. Wait for its elevations rather
+    // than leaving that half of the river at Fifth Street's elevation.
+    if(land(o.position.x+380,o.position.z+255)===null)return;
     const ground=(x:number,z:number)=>(land(o.position.x+x,o.position.z+z)??o.position.y)-o.position.y;
-    const rock=blocks(new THREE.DodecahedronGeometry()), pieces:Parts=[], ice:Parts=[];
-    for(const [b,bank] of banks.entries())for(let k=1;k<bank.length;k++){
-      const [x,z]=bank[k-1], [u,v]=bank[k], len=Math.hypot(u-x,v-z);
-      const nx=(b?1:-1)*(v-z)/len, nz=(b?-1:1)*(u-x)/len;
-      for(let j=0;j<len;j+=1.4){
-        const t=j/len, a=x+t*(u-x), c=z+t*(v-z), h=hash(a,c);
-        if(Math.abs(.79*a+.615*c)<9)continue;
-        // Low broken shelves just inside the water. Leave the centre open.
-        if(h>.21){
-          const X=a+nx*(.83+h), Z=c+nz*(.83+h);
-          ice.push(rock(0xb4cbd2).rotateY(h*5).scale(.66+h,.08+h*.076,1.74)
-            .translate(X,ground(X,Z)+.025,Z));
-        }
-        if(h<.36)continue;
-        for(let i=0;i<2;i++){
-          const X=a+(hash(j,i)-.5)*3, Z=c+(hash(i,k)-.5)*3;
-          const r=.33+hash(X,i)*.66;
-          pieces.push(rock([0x5b554c,0x927960,0x736e68][(i+k)%3]).rotateX(j).scale(r,r*.83,r*1.3).rotateY(i+j)
-            .translate(X,ground(X,Z)-.09,Z));
-        }
-      }
-    }
+    const pieces:Parts=[], ice:Parts=[], leaves:Parts=[];
+    riverBank(ground,pieces,ice,leaves);
     // Split rails on the river side of the mapped Core Trail. Break at Fifth.
     for(const [x,z,u,v] of [[-147,10,-63,62],[-33,84,43,137]]){
       let last:P3|undefined;
@@ -1056,13 +1172,16 @@ town.push({
     trail.position.set(-61.6,ground(-61.6,60)+1.67,60);
     pieces.push(block(timber,.14,1.65,.14,-61.68,ground(-61.6,60)+.68,59.92));
     const pair=join([tube(1),tube(2).rotateY(-.78).translate(1.83,0,-.65)]);
-    o.add(made(pieces,'stone'),trail,made(ice,'stone'),new THREE.Mesh(pair,bathingSuit()),new THREE.Mesh(tube(0),bathingSuit()));
+    const seasonal=made([...ice,...leaves],'stone');
+    seasonal.userData.frozen=ice[0].attributes.position.count;
+    o.add(made(pieces,'stone'),trail,seasonal,new THREE.Mesh(pair,bathingSuit()),new THREE.Mesh(tube(0),bathingSuit()));
   },
   visit(o,time,_night,x,z,world){
-    o.visible=x*x+z*z<530*530;
+    o.visible=!!o.children.length && x*x+z*z<1820*1820;
     if(!o.visible)return false;
     const snow=!!world.region.snow;
-    o.children[2].visible=snow;
+    const seasonal=o.children[2] as THREE.Mesh, split=seasonal.userData.frozen;
+    seasonal.geometry.setDrawRange(snow?0:split,snow?split:Infinity);
     for(let i=0;i<2;i++){
       const person=o.children[3+i];
       person.visible=!snow;
