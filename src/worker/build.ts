@@ -4,7 +4,7 @@ import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, mix, smooth, tileCorner, tileSize, TILES, type Origin, tint } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { sizeOf } from '../shared/street';
+import { sizeOf, standing } from '../shared/street';
 import { BUSY, forFeet, RISE, WET, type Hang, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
@@ -212,6 +212,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z))) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
+  for (const c of props.corners) standing(c, region.street.plate, (x, z, h) => props.posts.push(x, z, 0.06, h));
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);

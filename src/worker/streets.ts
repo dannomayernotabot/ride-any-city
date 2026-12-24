@@ -531,7 +531,6 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       const px = a.x + a.dx * e - a.dz * w * sgn, pz = a.z + a.dz * e + a.dx * w * sgn;
       // On the map a street often comes in pieces that meet at the crossing. One post is enough.
       if (out.corners.some((k) => Math.hypot(k.px - px - x0, k.pz - pz - z0) < 8)) continue;
-      if (region.street.plate.on !== 'wall') out.posts.push(px + x0, pz + z0, 0.06, 3);
       out.corners.push({ x: a.x + x0, y: g.height(px, pz) + (l.walk || o.walk ? RISE.walk : 0), z: a.z + z0, px: px + x0, pz: pz + z0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
     }
   });

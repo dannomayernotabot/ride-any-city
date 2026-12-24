@@ -1,3 +1,5 @@
+import type { Corner } from './types';
+
 // What stands and drives in the streets of a country and no map says: how street names and traffic lights look,
 // how shops hang their signs, what colour the taxis have, and whether wires run over the road. Written from general knowledge.
 
@@ -90,3 +92,15 @@ export function streetOf(lat: number, lon: number, cc: string): Street {
 export const letters = (s: string) => { let n = 0; for (const c of s) n += c > '\u2e80' ? 1.75 : 1; return n; };
 /** Plates on walls: short names in one line, long ones in two. */
 export const sizeOf = (name: string) => { const n = letters(name); return n > 13 ? { w: Math.min(1.5, 0.35 + n * 0.042), h: 0.5 } : { w: 0.42 + n * 0.062, h: 0.36 }; };
+
+/** The names that found no wall share a tall post or stand on pairs of legs. */
+export function standing(c: Corner, plate: Plate, post: (x: number, z: number, h: number) => void, board?: (text: string, x: number, y: number, z: number, nx: number, nz: number, size: { w: number; h: number }) => void) {
+  const low = plate.on === 'legs' || (plate.on === 'wall' && plate.back === '#f3f2ec');
+  const rest = ([[c.a, c.ax, c.az], [c.b, c.bx, c.bz]] as [string, number, number][]).filter(([n]) => !c.plates.some((p) => p.name === n));
+  rest.forEach(([text, vx, vz], i) => {
+    const size = plate.on === 'blade' ? { w: Math.min(2.6, 0.6 + letters(text) * 0.105), h: 0.32 } : sizeOf(text), away = low && i ? 1.6 : 0, px = c.px + vx * away, pz = c.pz + vz * away;
+    board?.(text, px, c.y + (low ? 0.72 : plate.on === 'blade' ? (i ? 2.85 : 3.2) : i ? 1.95 : 2.5), pz, -vz, vx, size);
+    if (low) for (const s of [-0.4, 0.4]) post(px + vx * size.w * s, pz + vz * size.w * s, 0.9);
+  });
+  if (!low && rest.length) post(c.px, c.pz, plate.on === 'blade' ? 3.4 : 2.8);
+}
