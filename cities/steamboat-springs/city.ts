@@ -13,7 +13,7 @@ export default {
     { name: 'Old Town Hot Springs', kind: 'Landmark', lat: 40.48227, lon: -106.827315, look: 303, up: 2, exact: true },
     { name: 'Steamboat Art Museum', kind: 'Museum', lat: 40.486143, lon: -106.834654, look: 246, exact: true, up: 6 },
     { name: 'Tread of Pioneers Museum', kind: 'Museum', lat: 40.487122, lon: -106.834016, look: 40, exact: true, up: 5 },
-    { name: 'Depot Art Center', kind: 'Museum', lat: 40.489565, lon: -106.842527, look: 210, exact: true, up: 4 },
+    { name: 'Depot Art Center', kind: 'Museum', lat: 40.489565, lon: -106.84244, look: 226, exact: true, up: 4 },
     { name: 'Yampa River · Fifth Street', kind: 'Bridge', lat: 40.483409, lon: -106.832229, look: 216, exact: true },
     { name: 'Brent Romick Rodeo Arena', kind: 'Stadium', lat: 40.483418, lon: -106.8345, look: 168, exact: true },
     { name: 'Howelsen Ice Arena', kind: 'Stadium', lat: 40.48167, lon: -106.83114, look: 216, exact: true },
