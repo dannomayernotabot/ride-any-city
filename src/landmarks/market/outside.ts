@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { within } from '../../worker/geom';
+import type { Land } from './batch';
 import { dye, Facade, flood, group, lights, made, type P2, type P3, type Parts, prism, rect, rod, shine } from '../kit';
-import { arcade, corner, economy, frame, type Frame, grid, main, north, sanitary, terrace, theatre, triangle } from '../pikeplace';
+import { arcade, bay, corner, economy, frame, type Frame, grade, grid, main, north, promenade, sanitary, tables, terrace, theatre, triangle, width, wings } from '../pikeplace';
 
 const green = 0x305744, fir = 0x1d3934, iron = 0x30373a, chalk = 0xeee3c9, clay = 0x944938, buff = 0xc3aa86;
 const roof = 0x686760, soot = 0x332b29, red = 0xa92c24;
@@ -277,16 +277,7 @@ function south(m: Market) {
   }
   paint.box(grid, red, 34, -1.36, -0.21, 5, 0.81, 0.6);
   signs.put(grid, 'MARKET THEATER', 34, -1.36, -0.52, 4.61, 0.76);
-  // Lumps of gum, thickest at shoulder level, with a few long pulled strands.
-  const colours = [0xf08ca1, 0xda314a, 0xe8b6b2, 0xc82d68, 0xde705f, 0x66b5ac, 0xb0bd5c, 0x633667, 0xd79a2a, 0xd0bd9a];
-  for (let j = 0; j < 1350; j++) {
-    const x = 21.18 + m.rand() * 11.63, y = -0.45 - (x - 20) * 0.218 + (m.rand() + m.rand() - 1) * 1.93;
-    const r = 0.019 + 0.068 * m.rand(), k = colours[Math.floor(m.rand() * colours.length)], h = j % 19 ? r : r * 4.5;
-    const tip: P3 = [x, y, 0.18 - r * 0.45], a: P3 = [x - r, y - r * 0.38, 0.202], b: P3 = [x + r, y + r * 0.31, 0.202];
-    for (const v of [[x - 0.43 * r, y + r, 0.202], [x + 0.34 * r, y - h, 0.202]] as P3[]) {
-      paint.tri(k, a, tip, v); paint.tri(k, b, tip, v);
-    }
-  }
+
 }
 
 function mainArcade(m: Market) {
@@ -320,7 +311,6 @@ function mainArcade(m: Market) {
   // Carry the clock's steelwork down to the existing green roof.
   for (let i = -4; i <= 4; i++) paint.box(grid, iron, i * 1.85, 8.25, 0, 0.116, 1.65, 0.116);
   for (const x of [-7.6, -3.8, 3.8, 7.6]) {
-
     paint.box(grid, green, x, 6.75, 3.15, 0.21, 0.56, 8.51);
   }
   for (let i = 0; i < 8; i++) {
@@ -330,14 +320,54 @@ function mainArcade(m: Market) {
   }
   paint.box(grid, fir, 0, 5.76, -0.82, 16.4, 0.87, 0.31);
   signs.put(grid, 'F A R M E R S    M A R K E T', 0, 5.76, -1, 11.6, 0.91);
-  walls.ring(north, -20, 4.41, { style: 'loft', colour: 0xd3ba95, bay: 3.46, floor: 3.7, above: true });
+  for(const wing of wings) walls.ring(wing, -20, 4.41, { style: 'loft', colour: 0xd3ba95, bay: 3.46, floor: 3.7, above: true });
   cement.parts.push(prism(north, 4.41, 4.68, roof));
-  const n = frame(north[0], north[2]);
-  paint.box(n, green, n.length / 2, 4.5, -0.85, n.length, 0.47, 1.94);
-  for (let i = 0; i < 21; i++) {
-    paint.box(n, fir, n.length * i / 21, -1.76, -1.51, 0.17, 12.54, 0.17);
-    if (i % 3 === 0) awning(m, n, n.length * (i + 0.5) / 21, 3.44, -1.83, 5.4, green);
+}
+
+// Recover the ground at the foot of a table, in the same frame as the rider's floor.
+function* sidewalk(m: Market, land: Land) {
+  const { paint, glass, signs, cement } = m;
+  const at = ([x,z]: P2) => land(x*0.96126-z*0.27564,x*0.27564+z*0.96126);
+  const goods = ['MARKET', 'PASTRIES', 'CHEESE', 'SPICES', 'JAM & HONEY', 'TEA', 'DRIED FRUIT', 'CRAFTS'];
+  for (let i = 1; i <= 12; i++) {
+    const x=bay(i), y=grade(x), w=width(i), k=[0x254e47,0x872f22,0x3f5545,0x694838][i%4];
+    awning(m,arcade,x,y+2.73,-3.48,w-0.12,k);
+    paint.box(arcade,fir,x,y+3.58,-1.73,w,0.49,0.35);
+    signs.put(arcade,goods[i%goods.length],x,y+3.57,-1.925,3.1,0.454);
+    paint.box(arcade,k,x,y+1.16,-1.63,w,2.42,0.19);
+    glass.box(arcade,0x536462,x,y+1.47,-1.74,w-0.31,1.64,0.12);
+    for(const a of [-1,0,1])paint.box(arcade,fir,x+a*(w/2-0.16),y+1.45,-1.82,0.1,1.74,0.15);
+    paint.box(arcade,buff,x,y+0.648,-1.88,w,0.093,0.36);
   }
+  yield;
+  const f = promenade;
+  paint.box(f, green, f.length/2,4.5,-0.85,f.length,0.47,1.94);
+  for(const [i,x] of tables.entries()){
+    const y=at(f.at(x,-2.23))+0.09;
+    paint.box(f,fir,x-2.48,-1.76,-1.51,0.17,12.54,0.17);
+    awning(m,f,x,y+2.85,-3.26,5.05,i%3?green:red);
+    paint.box(f,0x514133,x,y+0.41,-2.23,3.84,0.94,1.04);
+    paint.box(f,0x96643e,x,y+0.89,-2.23,4.05,0.12,1.12);
+    paint.box(f,i%2?0x44615b:0xa05e32,x,y+0.54,-2.78,3.95,0.66,0.056);
+    signs.put(f,i%2?'FLOWERS':'HANDMADE',x,y+0.57,-2.82,2.1,0.36);
+    for(let j=0;j<11;j++){
+      const u=x+(j-5)*0.35, h=m.rand()*0.29;
+      if(i%2) {
+        paint.box(f,0x64706a,u,y+1.1,-2.24,0.28,0.36,0.33);
+        for(let a=0;a<8;a++) {
+          const v=u+(m.rand()-0.5)*0.46, top=y+1.5+h+m.rand()*0.18;
+          paint.tri(0x315438,f.pt(u-0.14,y+1.18,-2.26),f.pt(u+0.14,y+1.18,-2.26),f.pt(v,top,-2.24));
+          paint.tri([0xc7645d,0xf5dfaf,0xde9455,0x775387][(a+j+i)%4],f.pt(v,top-0.21,-2.34),f.pt(v-0.13,top,-2.34),f.pt(v+0.084,top+0.04,-2.32));
+        }
+      } else paint.box(f,[0xe6bd7c,0xb66642,0x7e4630,0xc5beb4][j%4],u,y+1.07+h/2,-2.33,0.29,0.26+h,0.42);
+    }
+    if (i%4===0) yield;
+  }
+  // The street pitches across the entrance. Blend the foot of the ramp into both levels.
+  const p=(x:number,z:number):P3=>[x,-1.45+(43-z)/12*(at([x,31])+1.555),z];
+  cement.quad(0x998979,p(-130,31),p(-130,43),p(-124.4,43),p(-124.4,31));
+  signs.put(grid,'MARKETFRONT',-127.2,3.19,33.3,4.57,0.62);
+  paint.box(grid,fir,-127.2,3.18,33.45,5.72,0.85,0.24);
 }
 
 function marketFront(m: Market) {
@@ -376,10 +406,10 @@ function marketFront(m: Market) {
     paint.box(bridge, iron, 8.4, -0.24, z, 17.8, 0.11, 0.13);
   }
   for (let i = 0; i < terrace.length; i++) {
-    const r = frame(terrace[i], terrace[(i + 1) % terrace.length]), n = Math.ceil(r.length / 2.36);
-    glass.box(r, 0x72878c, r.length / 2, -0.84, 0.25, r.length, 1.13, 0.08);
-    paint.box(r, iron, r.length / 2, -0.25, 0.25, r.length, 0.085, 0.13);
-    for (let j = 0; j < n; j++) paint.box(r, iron, j * r.length / n, -0.86, 0.24, 0.09, 1.29, 0.14);
+    const r = frame(terrace[i], terrace[(i + 1) % terrace.length]), span = r.length - (i === 0 ? 6.85 : 0), n = Math.ceil(span / 2.36);
+    glass.box(r, 0x72878c, span / 2, -0.84, 0.25, span, 1.13, 0.08);
+    paint.box(r, iron, span / 2, -0.25, 0.25, span, 0.085, 0.13);
+    for (let j = 0; j < n; j++) paint.box(r, iron, j * span / n, -0.86, 0.24, 0.09, 1.29, 0.14);
   }
   // Broad seat steps face Elliott Bay. Break the long run for the crossing path.
   for (const x of [w - 22, w - 40]) for (let i = 0; i < 5; i++) {
@@ -400,57 +430,18 @@ function marketFront(m: Market) {
   cement.parts.push(prism(wing, 8.64, 9, roof));
 }
 
-// Surveyed heights around Pike Place and Post Alley, in diagonal strips of the city terrain grid.
-// Clip the paving to each triangle of the hill so the existing road never pokes through.
-const heights = [
-  [4.546, 1.11, 0.195, -1.13, -3.01, -5.187], [3.05, 1.556, 0.359, -2.224, -3.87, -6.308],
-  [3.778, 1.423, 0.239, -0.894, -3.777, -8.362], [1.948, 0.277, 0.365, 0.129, -4.737, -9.179],
-  [1.016, 0.395, 0.527, 0.55, -2.622, -10.843], [0.873, 0.57, 0.725, 0.741, -1.043, -10.861],
-  [0.886, 0.75, 0.836, 0.695, -0.56, -10.036], [0.873, 0.685, 0.39, -0.212, -1.239, -7.384],
-  [1.512, 0.771, -0.301, -1.959, -4.883, -5.79], [2.475, 1.234, -2.893, -5.379, -6.245, -6.764],
-  [2.902, -1.743, -5.991, -6.567],
-];
-function paving() {
-  const step = 12.88329, road = new Batch();
-  function strip(f: Frame, a: number, b: number, z0: number, z1: number, w: number, colour: number) {
-    const line = [f.at(a, z0), f.at(b, z1), f.at(b, z1 + w), f.at(a, z0 + w)].flat();
-    for (let col = 0; col < heights.length - 1; col++) for (let j = 1; j < 5; j++) for (const side of [1, -1]) {
-      const i = col - 7, k = i + j - 3, u = side === 1 ? 0 : 1;
-      const east = (i + u) * step - 0.758, south = (k + u) * step + 4.065;
-      const turn = (x: number, z: number): P2 => [0.529919 * x + 0.848048 * z, 0.529919 * z - 0.848048 * x];
-      const poly = within(line, [...turn(east, south), ...turn(east + side * step, south), ...turn(east, south + side * step)]);
-      if (poly.length < 6) continue;
-      const y = heights[col + u][j], dx = heights[col + 1 - u][j - side] - y, dz = heights[col + u][j + side] - y;
-      if (!Number.isFinite(dx + dz)) continue;
-      const pt = (n: number): P3 => {
-        const x = poly[n], z = poly[n + 1];
-        const h = y + side * (dx * (0.529919 * x - 0.848048 * z - east) + dz * (0.848048 * x + 0.529919 * z - south)) / step;
-        return [0.96126 * x - 0.27564 * z, h + 0.104, 0.27564 * x + 0.96126 * z];
-      };
-      for (let n = 2; n + 3 < poly.length; n += 2) road.tri(colour, pt(0), pt(n + 2), pt(n));
-    }
-  }
-  strip(arcade, -106, 4, -12.09, -12.86, 7.12, 0x684037);
-  for (const z of [-12.43, -4.97]) strip(arcade, -106, 4, z, z - 0.77, 0.34, 0x503934);
-  strip(grid, 16.2, 49, -4.91, -4.91, 4.74, 0x674136);
-  const bricks = made(road.finish(), 'brick');
-  // Asphalt and paint in the city have a depth bias, especially noticeable at grazing angles.
-  Object.assign(bricks.material, { polygonOffset: true, polygonOffsetFactor: -2.9, polygonOffsetUnits: -44 });
-  bricks.castShadow = false;
-  bricks.rotation.y = 16 * Math.PI / 180;
-  return bricks;
-}
-
-
-export function* outside(root: THREE.Object3D) {
+export function* outside(root: THREE.Object3D, land: Land) {
   const m = new Market();
   mainArcade(m); yield;
+  yield* sidewalk(m,land);
   south(m); yield;
   eastSide(m); yield;
   marketFront(m); yield;
   const shell = yield* m.mesh();
   yield;
-  shell.add(paving());
+  // The wall outlines carry the shadow of each block. Avoid submitting every
+  // ornamental moulding, mullion and flower to the shadow camera as well.
+  for (const part of shell.children.slice(1)) part.castShadow = false;
   const blocks = made([prism(main, -22, 5.2, buff), prism(north, -20, 4.6, buff), prism(terrace, -31, -1.45, 0x997965),
     prism(sanitary,-1,11,clay), prism(corner,-1,14,clay), prism(triangle,-2,8,clay), prism(theatre,-14,8,clay),
     prism(economy,-2.3,13,buff), prism(rect(26,29,-8,24),5,12,clay)], 'brick');

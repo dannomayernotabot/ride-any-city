@@ -188,7 +188,11 @@ export function* stalls(hall: THREE.Group, night: THREE.IUniform) {
   }
   const board=frames.mesh(mat), lettering=cards.mesh();
   hall.add(board,lettering);
-  const show=[fruit.hang(hall,'Produce'),small.hang(hall,'Berries'),long.hang(hall,'Stems'),dahlia.hang(hall,'Dahlias'),lily.hang(hall,'Lilies')];
+  const show: ReturnType<Stock['hang']>[] = [];
+  for(const [i,stock] of [fruit,small,long,dahlia,lily].entries()){
+    show.push(stock.hang(hall,['Produce','Berries','Stems','Dahlias','Lilies'][i],0));
+    yield;
+  }
   let at = Infinity, open = false;
   const tick: Tick=(x,z)=>{
     const inside = z > -2.8 && z < 7.8 && x > -106 && x < 6;

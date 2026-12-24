@@ -297,10 +297,10 @@ export class World {
     }
     return on;
   }
-  readonly walkways: ((x: number, z: number, ground: number) => number | undefined)[] = [];
-  walkway(x: number, z: number, ground: number) {
+  readonly walkways: ((x: number, z: number, ground: number, height: number) => number | undefined)[] = [];
+  walkway(x: number, z: number, ground: number, height = ground) {
     for (const floor of this.walkways) {
-      const h = floor(x, z, ground);
+      const h = floor(x, z, ground, height);
       if (h !== undefined && h >= ground) return h;
     }
   }
@@ -316,7 +316,7 @@ export class World {
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
       if (h > best && h < y + 1.3) { best = h; deck = true; rise = 0; }
     }
-    const h = this.walkways.length ? this.walkway(x, z, best) : undefined;
+    const h = this.walkways.length ? this.walkway(x, z, best, y) : undefined;
     if (h !== undefined) return { y: h, deck: true, rise: RISE.road };
     return { y: best, deck, rise };
   }

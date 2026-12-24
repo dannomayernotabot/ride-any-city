@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inRing } from '../worker/rings';
 import type { Landmark } from './index';
 import { rect, type P2, type P3 } from './kit';
 
@@ -24,12 +25,29 @@ export const north: P2[] = [[-213.8, 61.9], [-163.3, 46.5], arcade.at(-109, -0.8
   [-158.5, 69.9], [-179.8, 76.6], [-177, 60.7], [-193.6, 66], [-196.1, 64], [-212, 68.2]];
 export const terrace: P2[] = [[-226, 91.3], [-123.6, 58.6], [-124.1, 111.3], [-135.5, 111.3], [-135.5, 107.5], [-152.2, 107.5], [-217.8, 120.7]];
 
+// Two wings leave a passage out to the footbridge over Western.
+export const wings: P2[][] = [
+  [north[0], north[1], [-130, 36.45], [-130, 46.75], ...north.slice(6)],
+  [[-124.4, 34.76], ...north.slice(2, 6), [-124.4, 45.1]],
+];
+const deck = terrace.flat();
+export const vans: P2[] = [[-30, -6.5], [-77.2, -6.5]];
+export const promenade = frame(north[0],north[2]);
+export const tables = Array.from({length: 21}, (_,i) => (i+0.5)*promenade.length/21)
+  .filter(x => Math.abs(promenade.at(x,0)[0]+127.2)>5.35);
+
 // The open end turns out towards Virginia Street. Leave room to swing a bike around the last counter.
 export const bay = (i: number) => -3 - i * 7.42;
 export const width = (i: number) => i % 3 === 2 ? 4.7 : 7.35;
 export const grade = (x: number) => 0.25 + 0.072 * Math.min(10, Math.max(0, -x - 5)) - 0.012 * Math.max(0, -x - 34) - 0.018 * Math.max(0, -x - 73);
 const stands: P2[][] = [];
 const stall = (x: number, z: number, w: number, d: number) => stands.push(rect(w, d, x, z).map(([u, v]) => arcade.at(u, v)));
+for (const [x,z] of vans) stall(x,z,6.3,2.3);
+for (const x of tables) stands.push(rect(4.05,1.12,x,-2.23).map(([u,v]) => promenade.at(u,v)));
+for (let i=0;i<terrace.length;i++) {
+  const f=frame(terrace[i],terrace[(i+1)%terrace.length]), w=f.length-(i===0?6.85:0);
+  stands.push(rect(w,0.13,w/2,0.25).map(([u,v]) => f.at(u,v)));
+}
 stall(-0.52, 1.36, 1.55, 0.62);
 for (const x of [-7.6, -3.8, 3.8, 7.6]) stands.push(rect(0.54, 0.54, x, -0.6), rect(0.42, 0.42, x, 7));
 for (let i = 0; i < 13; i++) {
@@ -40,8 +58,11 @@ for (let i = 0; i < 13; i++) {
 }
 
 const c = Math.cos(42 * Math.PI / 180), s = Math.sin(42 * Math.PI / 180);
+export function pavement(x: number, z: number) {
+  return 0.105 + 0.122 * Math.max(0, Math.min(1, -z - 4.06, (6-x)/2, (x+218)/2));
+}
 export function level(x: number, z: number, street: number) {
-  const f = Math.min(1, (z + 5.35) / 4, (6 - x) / 2, (x + 110) / 7);
+  const f = Math.min(1, (z + 5.06) / 3.71, (6 - x) / 2, (x + 110) / 7);
   return street + Math.max(0, grade(x) - street) * Math.max(0, f);
 }
 const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, world, sound) => {
@@ -53,12 +74,24 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
   if (!state.loading) {
     state.loading = true;
     const p = o.position;
-    world.walkways.push((u, v, ground) => {
-      const a = u - p.x, b = v - p.z, l = a * c + b * s, w = b * c - a * s;
-      if (l > -110 && l < 6 && w > -5.35 && w < 6.7) return p.y + level(l, w, ground - p.y);
-    });
     const land = (l: number, w: number) => world.land(p.x + c * l - s * w, p.z + s * l + c * w) - p.y;
-    import('./market/hall').then(({ build }) => { if (o.parent?.parent) state.tick = build(o, land, sound); })
+    world.walkways.push((u, v, _ground, height) => {
+      const a = u - p.x, b = v - p.z, l = a * c + b * s, w = b * c - a * s;
+      if (l > -218 && l < 6 && w >= -12.96 && w <= -5.06) return world.land(u,v) + pavement(l,w);
+      if (l > -110 && l < 6 && w > -5.06 && w < 6.7) return p.y + level(l, w, world.land(u,v) - p.y + pavement(l,w));
+      if (l < -112 && l > -258 && height >= p.y - 3) {
+        const [x,z] = arcade.at(l,w);
+        if (x > -130 && x < -124.4 && z >= 31 && z < 61.3) {
+          const a = (x*0.96126-31*0.27564), b = x*0.27564+31*0.96126;
+          return p.y - 1.45 + Math.max(0,(43-z)/12)*(land(a,b)+1.555);
+        }
+        if (inRing(deck,x,z)) return p.y-1.45;
+      }
+    });
+    import('./market/hall').then(({ build }) => {
+      const t = world.tile(p.x,p.z)?.data;
+      if (o.parent?.parent && t) state.tick = build(o, land, sound, {x:t.x-p.x, z:t.z-p.z, step:t.size/t.cells});
+    })
       .catch((e) => { state.loading = false; console.warn('Market', e); });
   }
   state.tick?.(x, z, time, night);
@@ -74,6 +107,6 @@ function clearing(x: number, z: number, clear: number): Landmark {
 
 export const PIKEPLACE: Landmark[] = [
   { name: 'Pike Place Market', lat: 47.60863, lon: -122.34065, look: 58, clear: 27,
-    body: [main, economy, corner, sanitary, triangle, theatre, north, terrace, ...stands], build: () => new THREE.Group(), visit },
+    body: [main, economy, corner, sanitary, triangle, theatre, ...wings, ...stands], build: () => new THREE.Group(), visit },
   clearing(26, -12, 25), clearing(-45, -1, 31), clearing(-91, 6, 21), clearing(-179, 87, 52),
 ];

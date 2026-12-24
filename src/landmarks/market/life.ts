@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { clamp, hash, smooth } from '../../shared/geo';
 import { place, Under } from '../../scene/many';
 import { folk, outfit, OWN, type Person } from '../../scene/people';
-import { bay, grade } from '../pikeplace';
-import { Batch, finish, iron, type Tick } from './batch';
+import { bay, grade, level, pavement, vans } from '../pikeplace';
+import { Batch, finish, iron, type Land, type Tick } from './batch';
 import { salmon } from './fish';
 import { Shape } from './shape';
 import { skin } from './stock';
@@ -93,7 +93,7 @@ function pigeons(hall: THREE.Group) {
   const birds=new THREE.InstancedMesh(b.geo(),skin(0.77),4);
   birds.name='Pigeons'; birds.frustumCulled=false; hall.add(birds);
   const tick: Tick=(x,z,t)=>{
-    birds.visible=Math.hypot(x,z)<13;
+    birds.visible=z>-4 && Math.hypot(x,z)<13;
     if(!birds.visible)return;
     for(let i=0;i<4;i++){
       const a=i*2.11+0.37*t,u=1.54+Math.cos(a)*1.37,w=-0.03+Math.sin(a)*0.81;
@@ -105,20 +105,20 @@ function pigeons(hall: THREE.Group) {
   return tick;
 }
 
-export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound) {
+export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound, land?: Land) {
   const birds=pigeons(hall);
   const noise=sound && marketNoise(sound);
   const stand=busker(hall,night), flying=new THREE.Mesh(salmon(),skin(0.23));
   flying.visible=false; flying.name='Catch'; hall.add(flying);
   const under=new Under(64); hall.add(under.mesh);
   const types=[8,2,9,5,7,1,11], groups: ReturnType<typeof crowd>[]=[];
-  let county: Person[]=[];
+  let models: Person[]=[];
   const coats:number[][]=[];
   const cancel = folk(all=>{
     if (!hall.parent?.parent?.parent) return;
-    county=types.map(i=>all[i]);
-    for (let i=0;i<160;i++)coats.push(outfit(i,county[i%types.length]));
-    for(const p of county)for(const level of [1,2]){
+    models=types.map(i=>all[i]);
+    for (let i=0;i<160;i++)coats.push(outfit(i,models[i%types.length]));
+    for(const p of models)for(const level of [1,2]){
       const g=crowd(p,level);groups.push(g);hall.add(g.mesh);
     }
   });
@@ -127,7 +127,7 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound) 
   const tick: Tick=(x,z,t)=>{
     birds(x,z,t,night.value);
     const d=Math.hypot(x+2.5,z-3.8), inside=z>-2.8 && z<7.8 && x<6 && x>-106;
-    stand.visible=Math.hypot(x+3.4,z+1)<15;
+    stand.visible=z>-4 && Math.hypot(x+3.4,z+1)<15;
     if(inside || stand.visible)noise?.(inside?1:0,Math.max(0,1-Math.hypot(x+3.36,z+1)/7));
     if(!groups.length)return;
     for(const g of groups)g.mesh.count=0;
@@ -136,7 +136,7 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound) 
     const person=(i:number,a:number,y:number,w:number,look:number,walk=0,arms=0,sit=0,apron=false)=>{
       const distance=Math.hypot(x-a,z-w);
       if (distance>(inside?32:13) || n>=(inside?51:6))return;
-      const who=i%types.length,p=county[who];
+      const who=i%types.length,p=models[who];
       const near=inside && distance<6.7 && close<8;
       if(near)close++;
       const {mesh,own}=groups[who*2+(near?0:1)], j=mesh.count++;
@@ -148,6 +148,15 @@ export function people(hall: THREE.Group, night: THREE.IUniform, sound?: Sound) 
       else own[2].setXYZW(j,coats[i][4],coats[i][5],coats[i][6],coats[i][7]);
       under.put(0.73,0.52,0.47,a,y,w,look); n++;
     };
+    // The footway is kept clear of tables, loading bays and moving traffic.
+    if(land && z < -1.6 && z > -19)for(let i=0;i<45;i++){
+      const dir=i%2 ? 1:-1,speed=0.46+hash(i,93)*0.39;
+      const a=-208+((i*19.39+t*speed*dir+416)%206+206)%206;
+      if(Math.abs(x-a)>14)continue;
+      const w= -3.96 + dir*0.52 - Math.max(0,Math.min(1,(-a-102)/8))*0.25;
+      if(vans.some(([u,v])=>Math.abs(a-u)<3.6 && Math.abs(w-v)<1.4))continue;
+      person(111+i,a,level(a,w,land(a,w)+pavement(a,w)),w,dir*Math.PI/2,speed);
+    }
     const near=d<14;
     if(!near){next=0;called=false;}
     else {
