@@ -24,13 +24,13 @@ async function ride({ metres, wander }) {
   let went = 0;
   const { lat, lon, scale, x: ox, y: oy } = w.origin;
   const where = (x, z) => { const m = z / scale + oy; return [(Math.atan(Math.sinh(Math.PI * (1 - 2 * m))) * 180) / Math.PI, (x / scale + ox) * 360 - 180]; };
-  const noted = new Set();
+  const noted = new Map();
   const note = (kind, x, z, yaw, why, more = {}) => {
-    const id = `${kind} ${cell(x, z, 14)}`;
-    if (noted.has(id)) return;
-    noted.add(id);
-    const [a, b] = where(x, z);
-    found.push({ kind, why, street: w.street(x, z, Math.sin(yaw), -Math.cos(yaw)), at: `${a.toFixed(6)},${b.toFixed(6)},${Math.round(((yaw * 180) / Math.PI + 360) % 360)}`, x, z, yaw, ...more });
+    const street = w.street(x, z, Math.sin(yaw), -Math.cos(yaw)), [a, b] = where(x, z);
+    const id = JSON.stringify([kind, street || cell(x, z, 80), why.replace(/-?[\d.]+/g, '#')]), old = noted.get(id);
+    const item = { kind, why, street, at: `${a.toFixed(6)},${b.toFixed(6)},${Math.round(((yaw * 180) / Math.PI + 360) % 360)}`, x, z, yaw, ...more };
+    if (!old) { item.count = 1; noted.set(id, item); found.push(item); }
+    else { old.count++; if (Math.abs(item.into) > Math.abs(old.into)) Object.assign(old, item); }
   };
   /** Waits until the city is there. */
   const ready = async (x, z) => {
@@ -43,11 +43,10 @@ async function ride({ metres, wander }) {
   /** What stands in the way at this point. */
   const culprit = (x, z, reach = 0.75) => {
     const names = [];
-    const near = (list, n, name, far) => { for (let i = 0; i < (list?.length ?? 0); i += n) if (Math.hypot(list[i] - x, list[i + 2] - z) < far) names.push(name(i)); };
     const gap = (s, i) => { const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], k = Math.min(1, Math.max(0, ((x - s[i]) * dx + (z - s[i + 1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - s[i] - dx * k, z - s[i + 1] - dz * k); };
     for (const t of w.around(x, z, 60)) {
       const d = t.data;
-      for (const i of t.walls.get(x, z)) if (gap(d.solid, i) < reach) names.push(i < d.firm ? 'wall of a house' : 'parked car');
+      for (const i of t.walls.get(x, z)) if (gap(d.solid, i) < reach && (i < d.fixed || (w.parked && w.canPark(d.cars, Math.floor((i - d.fixed) / 12) * 7)))) names.push(i < d.firm ? 'wall of a house' : i < d.fixed ? 'fence' : 'parked car');
       for (const i of t.posts.get(x, z)) if (Math.hypot(d.posts[i] - x, d.posts[i + 1] - z) < reach + d.posts[i + 2]) {
         const px = d.posts[i], pz = d.posts[i + 1], what = [];
         const is = (list, n, name) => { for (let k = 0; k < (list?.length ?? 0); k += n) if (Math.hypot(list[k] - px, list[k + 2] - pz) < 0.5) { what.push(name(list, k)); return; } };
@@ -65,7 +64,7 @@ async function ride({ metres, wander }) {
     const x = r.x + Math.sin(r.yaw) * 1.2, z = r.z - Math.cos(r.yaw) * 1.2, f = w.floor(x, z, r.y);
     if (!f.deck && w.wet(x, z)) names.add('water');
     if (r.base - f.y > 1.6) names.add(`edge ${(r.base - f.y).toFixed(1)} m deep`);
-    return [...names].join(' and ') || 'nothing visible to me';
+    return [...names].sort().join(' and ') || 'nothing visible to me';
   };
   const turnTo = (x, z) => { const a = Math.atan2(x - r.x, -(z - r.z)) - r.yaw; return Math.atan2(Math.sin(a), Math.cos(a)); };
   const pedal = (turn, go = 1, brake = 0) => { r.update(DT, { go, brake, turn: Math.max(-1, Math.min(1, turn)), sprint: false, hop: false }, w); };
@@ -93,7 +92,9 @@ async function ride({ metres, wander }) {
       const d = t.data;
       for (let i = 0; i < d.posts.length; i += 4) {
         const x = d.posts[i], z = d.posts[i + 1];
-        for (const [road, far] of w.lanesAt(x, z)) if (road.rank > 1 && road.rank < 6 && far < road.half - 0.35) { note('in the roadway', x, z, 0, culprit(x, z, 0.2)[0] ?? 'post', { into: +(road.half - far).toFixed(1) }); break; }
+        for (const [road, far] of w.lanesAt(x, z)) if (road.rank > 1 && road.rank < 6 && far < road.half - 0.35) {
+          const p = road.pts, end = p.length - 3;
+          note('in the roadway', x, z, Math.atan2(p[end] - p[0], p[2] - p[end + 2]), culprit(x, z, 0.2)[0] ?? 'post', { into: +(road.half - far).toFixed(1) }); break;        }
       }
       for (const road of d.roads) if (road.rank > 1 && road.rank < 6 && !road.bridge) for (const q of lane(road)) if (w.tile(q.x, q.z) === t && w.wet(q.x, q.z) && !w.floor(q.x, q.z, q.y + 1).deck) note('street under water', q.x, q.z, q.yaw, 'water');
     }
@@ -137,8 +138,8 @@ async function ride({ metres, wander }) {
     const far = Math.hypot(r.x - was.x, r.z - was.z), close = Math.hypot(q.x - r.x, q.z - r.z) < 9;
     went += far;
     if (r.bump > 1.5 && close) note('bump', r.x, r.z, r.yaw, blame());
-    if (close && !r.air && Math.abs(r.base - lastY) > 0.35 && far < 0.8) note('step', r.x, r.z, r.yaw, `the street jumps by ${(r.base - lastY).toFixed(2)} m`);
-    if (Math.abs(r.slope) > 0.33 && close) note('steep', r.x, r.z, r.yaw, `${Math.round(Math.tan(r.slope) * 100)} %`);
+    if (close && !r.air && Math.abs(r.base - lastY) > 0.35 && far < 0.8) note('step', r.x, r.z, r.yaw, `the street jumps by ${(r.base - lastY).toFixed(2)} m`, { into: r.base - lastY });
+    if (Math.abs(r.slope) > 0.33 && close) note('steep', r.x, r.z, r.yaw, `${Math.round(Math.tan(r.slope) * 100)} %`, { into: Math.tan(r.slope) });
     lastY = r.base;
     if (went - last > 160) { last = went; path.push({ x: r.x, z: r.z, yaw: line[k].yaw, street: w.street(r.x, r.z, Math.sin(line[k].yaw), -Math.cos(line[k].yaw)), at: where(r.x, r.z).map((n) => n.toFixed(6)).join(',') }); }
     if (performance.now() - told > 10000) { told = performance.now(); console.log(`robot ${Math.round(went)} m, ${found.length} findings`); }
@@ -195,7 +196,7 @@ for (const place of places) {
     // The game stands still while the robot rides, and goes on for the pictures.
     await page.evaluate(() => { window.resting = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.resting }); });
     const got = await page.evaluate(ride, { metres: Number(METRES), wander: Number(WANDER) });
-    got.found.sort((a, c) => bad[a.kind] - bad[c.kind]);
+    got.found.sort((a, c) => bad[a.kind] - bad[c.kind] || c.count - a.count || Math.abs(c.into ?? 0) - Math.abs(a.into ?? 0));
     await page.addStyleTag({ content: '#hud, #bar, #keys, #credit, #tip, #note, #tools, #spot { display: none !important }' });
     await page.keyboard.press('KeyN');
     const shoot = async (q, file, look, eyes) => {
@@ -219,7 +220,7 @@ for (const place of places) {
     for (const f of got.found) count[f.kind] = (count[f.kind] ?? 0) + 1;
     writeFileSync(`${dir}/report.json`, JSON.stringify({ name, at, rode: got.rode, seconds: got.seconds, trips: got.trips, count, errors, found: got.found, stops }, null, 1));
     console.log(`${name}: ${(got.rode / 1000).toFixed(1)} km in ${got.seconds} s, ${got.trips} trips off the streets, ${got.tiles} tiles.`, Object.entries(count).map(([k, n]) => `${n} × ${k}`).join(', ') || 'nothing found', errors.length ? `ERRORS ${errors.join(' | ')}` : '');
-    for (const f of got.found.filter((x) => bad[x.kind] < 5).slice(0, 14)) console.log(`  ${f.kind.padEnd(8)} ${f.at.padEnd(26)} ${f.street || '(no name)'}: ${f.why}`);
+    for (const f of got.found.slice(0, 8)) console.log(`  ${f.count} × ${f.kind.padEnd(8)} ${f.at.padEnd(26)} ${f.street || '(no name)'}: ${f.why}`);
     worst = Math.max(worst, got.found.filter((x) => bad[x.kind] < 2).length);
   } catch (e) { console.log(`${name}: the robot failed. ${e.message.slice(0, 300)}`); worst = 99; }
   await page.context().close();
