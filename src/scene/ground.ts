@@ -206,6 +206,7 @@ const SURFACE = /* glsl */ `
   float wet = .55 * .32 * smoothstep(.7, .84, vnoise(at * .21 + 80.)) + vnoise(at * .13 + 40.) * .27 + vnoise(at * .83 + 3.) * .13 + vnoise(at * 4.1) * .05;
   // Only roofs, railings and retaining walls are drawn on both sides. Leave the whole street out of their shader.
   #ifndef DOUBLE_SIDED
+  vec3 cv = kind > 8.5 && kind < 9.5 ? photo_(at, vGrid.y, atX, atY) : vec3(-1.);
   if (kind > 14.5 && kind < 15.5) { // a rail in the street: worn steel with a groove beside it, sealed with tar. Far away the three are one dark line
     float k = abs(vGrid.y) - .72, near_ = 1. - smoothstep(.012, .05, pp.y * 1.6), e = .004 + pp.y * .8, steel = 1. - smoothstep(.026 - e, .026 + e, abs(k)), groove = smoothstep(-.062 - e, -.062 + e, k) * (1. - step(-.024, k));
     c = mix(vec3(.075), mix(mix(vec3(.05, .05, .049), vec3(.008), groove), vec3(.3, .3, .31) * (.8 + .4 * vnoise(vec2(vGrid.x * .7, 2.))), steel), near_); sMetal = .85 * steel * near_; sRough = mix(.85, mix(.36, .24, uWet), steel * near_);
@@ -234,36 +235,38 @@ const SURFACE = /* glsl */ `
   } else if (kind < .5) {
     // On streets the colour carries other things: green the half width in eighths of a metre.
     bool street = sub > .5; float wide = street ? vTint.g * 255. / 8. : 5.;
+    if (sub < 2.5) {
+      bool gutter = sub > 1.5;
+      o = tarmac(at, gutter ? vec2(0.) : vGrid, gutter ? 5. : wide, street && !gutter ? smoothstep(.9, 1.7, wide - abs(vGrid.y)) : 0., pp, close_);
+    }
     if (sub > 2.5) { // concrete panels with tar in the joints
       float lanes = max(1., floor(wide * 2. / 3.6 + .4)), one = wide * 2. / lanes; vec2 g = vec2(vGrid.x, vGrid.y + wide); o = concrete(at, g, vec2(4.6, one), .27, pp, fine, close_); vec2 d = (.5 - abs(fract(g / vec2(4.6, one)) - .5)) * vec2(4.6, one);
       float w = max(ink(d.x - .01 * stray(vGrid.y, 3.), .017 + .012 * vnoise(at * 1.1), pp.x + .002), ink(d.y - .01 * stray(vGrid.x, 5.), .017 + .012 * vnoise(at * 1.3), pp.y + .002)), y = (fract(g.y / one) - .5) * one, live = smoothstep(.6, 1.4, wide - abs(vGrid.y)); o.c = mix(o.c, vec3(.022), .85 * w); o.r = mix(o.r, .5, w); o.c *= 1. - live * (.3 * exp(-pow(y / .42, 2.)) * (.4 + vnoise(vec2(vGrid.x * .13, 7.))) + .2 * (vnoise(vec2(vGrid.x * .05, vGrid.y * 2.7)) - .5)); o.hold -= .1;
     } else if (sub > 1.5) { // the gutter: vGrid.y is how far the kerb is away
-      o = tarmac(at, vec2(0.), 5., 0., pp, close_); float y = vGrid.y + .03 * (vnoise(at * 2.) - .5), in_ = 1. - smoothstep(.0, .9, y);
+      float y = vGrid.y + .03 * (vnoise(at * 2.) - .5), in_ = 1. - smoothstep(.0, .9, y);
       if (vTint.r > .5) { Look p = concrete(at, vec2(vGrid.x, y + 10.), vec2(3., 100.), .27, pp, fine, close_); float k = vTint.r > .9 ? 1. : 1. - smoothstep(-.006, .006, vGrid.y - .4); o.c = mix(o.c, p.c, k); o.n = mix(o.n, p.n, k); o.r = mix(o.r, p.r, k); if (k < 1.) o.c = mix(o.c, vec3(.02), .8 * ink(vGrid.y - .405, .009, pp.y)); }
       // Silt and leaves gather, water runs here and stands longest.
       float silt = smoothstep(.42, .75, vnoise(at * .6 + 7.) * .5 + vnoise(at * 3.7) * .2 + .5 * (1. - smoothstep(0., .34, y))); o.c = mix(o.c, vec3(.07, .057, .042) * (.6 + .8 * vnoise(at * 23.)), .75 * silt); o.r = mix(o.r, .95, silt);
       o.c *= 1. - .45 * (1. - smoothstep(0., .07, vGrid.y)); o.hold = o.hold + .62 * in_ * in_; litter = many * .6 + in_ * in_ * (.2 + 1.2 * smoothstep(.35, .7, vnoise(at * .35 + 3.)));
-    } else o = tarmac(at, vGrid, wide, street ? smoothstep(.9, 1.7, wide - abs(vGrid.y)) : 0., pp, close_);
+    }
     c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
     if (water.y > .3 && uWet > .9) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine; }
   } else if (kind < 1.5) { // pavement: poured concrete, or slabs
     if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
     else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); }
     soak(water, .55, c, slope, sRough); litter = many * .7;
-  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).z > .5) { // open ground as far as it can be guessed: old stones, slabs, worn concrete or lawn
-    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .1 * fine); Look g = o;
-    if (pv < .99) g = lawn(at, c, 0., 0., close_);
+  } else if (kind > 8.5 && (cv.z > .5 || cv.x > -.5)) { // open ground, as seen from above or guessed from the map
+    bool guess = cv.z > .5;
+    float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * (guess ? .1 : .16) * fine);
+    float dry = guess ? 0. : smoothstep(.45, .95, cv.y); Look g = o;
+    if (pv < .99) g = lawn(at, guess ? c : photoGreen(dry), dry, 0., close_);
     if (pv > .01) {
-      if (cv.y > .5) { vec3 t = setts_(at, true, uStone, atX, atY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.6); o = Look(uStone * mix(vec3(1.), pow(q.rel, vec3(1.8)), .8) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)), t.yz * .55 + q.n * .5, .75, .35); }
+      if (guess && cv.y > .5) { vec3 t = setts_(at, true, uStone, atX, atY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.6); o = Look(uStone * mix(vec3(1.), pow(q.rel, vec3(1.8)), .8) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)), t.yz * .55 + q.n * .5, .75, .35); }
       else if (cv.z > 1.5) { if (close_) s = skinOf(2, at, 2.4); o = Look(vec3(.31, .298, .272) * s.rel * (.72 + .3 * big + .26 * fbm(at * .33)), s.n * .8, .86, .35); }
-      else o = concrete(at, at, vec2(3.2), .29, max(fwidth(at) * .6, .0008), fine, close_);
+      else if (!guess && 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06) > .5) { o = tarmac(at, vec2(0.), 5., 0., pp, close_); o.c *= clamp(cv.y * 2., .75, 1.3); }
+      else o = concrete(at, at, vec2(guess ? 3.2 : 4.5), guess ? .29 : .3 * clamp(cv.y * 1.25, .8, 1.3), max(fwidth(at) * .6, .0008), fine, close_);
     }
-    gLean *= 1. - pv; c = mix(g.c, o.c, pv); slope = mix(g.n, o.n, pv); sRough = mix(g.r, o.r, pv); c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5))); water = rain(wet, mix(g.hold, o.hold, pv)); soak(water * vec2(1., pv), mix(.8, .55, pv), c, slope, sRough); sRough = mix(.95, sRough, pv); litter = many;
-  } else if (kind > 8.5 && photo_(at, vGrid.y, atX, atY).x > -.5) { // open ground as the aerial photo has it: asphalt, concrete, lawn or dry grass
-    vec3 cv = photo_(at, vGrid.y, atX, atY); float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * .16 * fine), tar = 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06), dry = smoothstep(.45, .95, cv.y); Look g = o;
-    if (pv < .99) g = lawn(at, photoGreen(dry), dry, 0., close_);
-    if (pv > .01) { if (tar > .5) { o = tarmac(at, vec2(0.), 5., 0., pp, close_); o.c *= clamp(cv.y * 2., .75, 1.3); } else { o = concrete(at, at, vec2(4.5), .3 * clamp(cv.y * 1.25, .8, 1.3), max(fwidth(at) * .6, .0008), fine, close_); } }
-    gLean *= 1. - pv; c = mix(g.c, o.c, pv); slope = mix(g.n, o.n, pv); sRough = mix(g.r, o.r, pv); c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5))); water = rain(wet, mix(g.hold, o.hold, pv)); soak(water * vec2(1., pv), mix(.8, .48, pv), c, slope, sRough); sRough = mix(.95, sRough, pv); litter = many * 1.2;
+    gLean *= 1. - pv; c = mix(g.c, o.c, pv); slope = mix(g.n, o.n, pv); sRough = mix(g.r, o.r, pv); c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5))); water = rain(wet, mix(g.hold, o.hold, pv)); soak(water * vec2(1., pv), mix(.8, guess ? .55 : .48, pv), c, slope, sRough); sRough = mix(.95, sRough, pv); litter = guess ? many : many * 1.2;
   } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .2 > .5) { // the same from far away
     c = mix(vec3(.26, .25, .235), vec3(.35, .337, .305), uOld) * (.72 + .5 * fbm(at * .5)); sRough = .92; soak(rain(wet, .3), .6, c, slope, sRough);
   #endif
