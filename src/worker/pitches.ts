@@ -9,7 +9,7 @@ export interface Plot { ring: number[]; kind: string; tag: string }
 export interface Sport { x: number; z: number; tag: string; kind: string }
 export interface Pitch extends Plan { game: Game; arena?: number[]; site?: Plan | null; height?: number; ring: number[] }
 
-function sport(tag: string, p: Plan, kind: string, us: boolean): Game | undefined {
+function sport(tag: string, p: Plan, kind: string, us: boolean, ring: number[]): Game | undefined {
   const l = 2 * p.l, w = 2 * p.w, ratio = l / w;
   if (kind === 'track') return l > 100 && l < 210 && ratio > 1.55 && ratio < 2.3 && p.fill > .76 && p.fill < .95 ? 'track' : undefined;
   const labels = tag.toLowerCase().replace(/^sport=/, '').split(/[;,]/).map(s => s.trim());
@@ -21,6 +21,8 @@ function sport(tag: string, p: Plan, kind: string, us: boolean): Game | undefine
   if (tag && tag !== kind && tag !== 'multi') return;
   if (kind === 'stadium') {
     if (l >= 145 && w >= 95 && l < 370 && p.fill > .74 && ratio > 1.12 && ratio < 2.2) return us ? 'american_football' : 'soccer';
+  } else if (ring.length >= 12 && w > 33 && l < 180 && ratio < 1.5 && p.fill > .59 && p.fill < .88) {
+    if (home(ring, p, true)) return 'baseball';
   } else if (p.fill > .91) {
     if (us && l >= 108 && l <= 120 && w >= 48 && w <= 57) return 'american_football';
     if (l >= 90 && l <= 122 && w >= 56 && w <= 82 && ratio >= 1.3 && ratio < 1.85) return 'soccer';
@@ -30,20 +32,23 @@ function sport(tag: string, p: Plan, kind: string, us: boolean): Game | undefine
 }
 
 /** The foul lines are the two straight sides of the fan. Their meeting point is home. */
-function diamond(r: number[], p: Plan) {
-  let best = 0;
-  const cx = p.x, cz = p.z;
+function home(r: number[], p: Plan, guess = false) {
+  let best = 0, plate;
   for (let i = 0; i < r.length; i += 2) {
     const x = r[i], z = r[i + 1], a = (i + 2) % r.length, b = (i + r.length - 2) % r.length;
     const dx = r[a] - x, dz = r[a + 1] - z, ex = r[b] - x, ez = r[b + 1] - z, u = Math.hypot(dx, dz), v = Math.hypot(ex, ez);
-    if (!u || !v || Math.abs(dx * ex + dz * ez) > u * v * .45 || Math.min(u, v) <= best) continue;
+    if (Math.min(u, v) <= best || Math.abs(dx * ex + dz * ez) > u * v * (guess ? .16 : .45)) continue;
+    if (guess && (Math.min(u, v) < 1.24 * p.w || Math.abs(u - v) > .44 * p.l)) continue;
     const ax = dx / u + ex / v, az = dz / u + ez / v, n = Math.hypot(ax, az);
-    if (ax * (cx - x) + az * (cz - z) < 0) continue;
-    best = Math.min(u, v);
-    p.ux = -az / n; p.uz = ax / n;
-    p.x = x; p.z = z;
+    if (ax * (p.x - x) + az * (p.z - z) < 0) continue;
+    best = Math.min(u, v); plate = { x, z, ux: -az / n, uz: ax / n };
   }
-  if (!best) {
+  return plate;
+}
+function diamond(r: number[], p: Plan) {
+  const plate = home(r, p);
+  if (plate) Object.assign(p, plate);
+  else {
     let far = 0, a = 0;
     for (let i = 0; i < r.length; i += 2) { const d = Math.hypot(p.x - r[i], p.z - r[i + 1]); if (d > far) { a = i; far = d; } }
     p.ux = (r[a + 1] - p.z) / far; p.uz = (p.x - r[a]) / far; p.x = r[a]; p.z = r[a + 1];
@@ -65,11 +70,12 @@ export function pitches(plots: Plot[], sports: Sport[], us: boolean, inside: (x:
     if (!p || inside(p.x, p.z) || p.w < 3) continue;
     if (kind === 'stadium' && plots.some(o => o.kind === 'pitch' && inRing(ring, o.ring[0], o.ring[1]))) continue;
     const point = sports.filter(q => q.kind === kind && inRing(ring, q.x, q.z)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-    const game = sport(tag || point?.tag || '', p, kind, us);
+    const venue = grounds.find(o => inRing(o.ring, p.x, p.z)), arena = venue?.ring;
+    const hint = venue && p.l > 42 && (venue.tag || sports.find(q => q.kind === 'stadium' && inRing(venue.ring, q.x, q.z))?.tag);
+    const game = sport(tag || point?.tag || (hint && hint !== 'stadium' ? hint : ''), p, kind, us, ring);
     if (!game) continue;
-    const arena = grounds.find(o => inRing(o.ring, p.x, p.z))?.ring;
     if (game === 'baseball') {
-      if (p.w < 10) continue;
+      if (p.w < 10 || ring.length > 1024) continue;
       diamond(ring, p);
     } else if (game !== 'track') {
       if (p.fill < .76 && kind !== 'stadium') continue;
