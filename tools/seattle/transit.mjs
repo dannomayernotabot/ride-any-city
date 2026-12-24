@@ -1,5 +1,6 @@
 // Turns Seattle's open data into what the game needs for buses and trams: src/assets/seattle/transit.json.
-// Take signals.ndjson and signs.ndjson from the city's open data (data-seattlecitygis.opendata.arcgis.com, public domain), then: node tools/seattle/transit.mjs <folder>
+// Take signals.ndjson (Traffic Signal Assemblies (Active)) and signs.ndjson (SDOT Street Signs) from data-seattlecitygis.opendata.arcgis.com, then: node tools/seattle/transit.mjs <folder>
+// City of Seattle open data, published for public access and use, no formal licence stated. Nothing here comes from King County, and it has to stay that way: their stops and wires may not be sold on.
 // The lines are written down here as the corners they pass. Between two corners they follow the street.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const from = process.argv[2], to = 'src/assets/seattle', rows = (f) => readFileSync(`${from}/${f}.ndjson`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));

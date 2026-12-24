@@ -44,7 +44,7 @@ export class Transit {
       if (this.gone) return;
       this.lines = d.lines.map((l) => { const x: number[] = [], z: number[] = []; for (let i = 0; i < l.at.length; i += 2) { const [a, b] = toLocal(origin, l.at[i + 1], l.at[i]); x.push(a); z.push(b); } return { id: l.id, to: l.to, kind: l.kind as Line['kind'], x, z }; });
       for (let i = 0; i < d.stops.length; i += 2) this.all.push(toLocal(origin, d.stops[i + 1], d.stops[i]));
-      this.along = new WeakMap(); this.coaches = new Coaches(NAMES.map((n) => ALL[n]), [...this.lines.map((l) => `${l.id}|${l.to}`), 'METRO|TO TERMINAL', '8|MOUNT BAKER', '40|NORTHGATE', '5|SHORELINE', '62|SAND POINT', '48|MOUNT BAKER'], eye); this.group.add(this.coaches.group);
+      this.along = new WeakMap(); this.coaches = new Coaches(NAMES.map((n) => ALL[n]), [...this.lines.map((l) => `${l.id}|${l.to}`), '|TO TERMINAL', '8|MOUNT BAKER', '40|NORTHGATE', '5|SHORELINE', '62|SAND POINT', '48|MOUNT BAKER'], eye); this.group.add(this.coaches.group);
     }, (e) => console.warn('No lines today.', e));
   }
   /** Which lines run along this street, and in which direction. */

@@ -45,6 +45,12 @@ PLANTS
 Needles, fern and bark from Poly Haven, https://polyhaven.com (fir_tree_01, fern_02, bark_brown_02, bark_platanus, japanese_cedar_bark, sakura_bark, moss_wood): public domain (CC0 1.0).
 Leaves from ambientCG, https://ambientcg.com (LeafSet010, LeafSet022, LeafSet024): public domain (CC0 1.0).
 
+BUS STOPS AND STREET CORNERS OF SEATTLE
+Where buses and streetcars stop, and the corners their lines pass. Two open map layers of the City of Seattle, https://data-seattlecitygis.opendata.arcgis.com, of which this game keeps only the places:
+SDOT Street Signs (the signs at bus stops) and Traffic Signal Assemblies (Active), by the City of Seattle, Seattle Department of Transportation.
+City of Seattle open data, published for public access and use, no formal licence stated.
+The City of Seattle makes no representation or warranty as to the accuracy of the data.
+
 CITY GUIDES
 Street maps © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).
 The site includes the city-specific credits from the Sources sections of cities/*/NOTES.md below.
