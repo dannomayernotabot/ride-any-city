@@ -17,7 +17,7 @@ export class Steady {
   private pass: Pass;
   constructor(common: Record<string, THREE.IUniform>, pic: THREE.Texture, mark: THREE.Texture) {
     this.pass = new Pass({ ...common, tPic: { value: pic }, tMark: { value: mark }, tWas: { value: null }, uOut: { value: new THREE.Vector2() }, uStill: { value: 0 }, uFresh: { value: 1 }, uScale: { value: 1 } }, /* glsl */ `
-      varying vec2 vUv; uniform sampler2D tPic; uniform highp sampler2D tMark, tWas; uniform vec2 uIn, uOut, uJit; uniform mat4 uBack; uniform float uStill, uFresh, uScale, uBase;
+      varying vec2 vUv; uniform sampler2D tPic; uniform highp sampler2D tMark, tWas; uniform vec2 uIn, uOut, uJit; uniform mat4 uPast; uniform float uStill, uFresh, uScale, uBase;
       ${WHERE}
       // Brightness and two colour differences, squeezed so that a lamp does not outweigh everything around it.
       vec3 pack(vec3 c) { c *= uBase; c /= 1. + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(.25, .5, .25)), .5 * (c.r - c.b), dot(c, vec3(-.25, .5, -.25))); }
@@ -40,7 +40,7 @@ export class Steady {
           vec4 k = texelFetch(tMark, q, 0); if (k.z > 2.5) wire = k;
         }
         // The way of the nearest thing around counts, or edges would be torn off what they belong to.
-        vec2 uv = (vec2(at) + .5 - uJit) / uIn; vec4 mark = wire.z > .5 && texelFetch(tMark, at, 0).z < .5 ? wire : texelFetch(tMark, at, 0), then_ = uBack * vec4(place(uv, near_), 1.); float far_ = away(near_);
+        vec2 uv = (vec2(at) + .5 - uJit) / uIn; vec4 mark = wire.z > .5 && texelFetch(tMark, at, 0).z < .5 ? wire : texelFetch(tMark, at, 0), then_ = uPast * vec4(place(uv, near_), 1.); float far_ = away(near_);
         vec2 way = mark.z > .5 ? mark.xy : uv - (then_.xy / then_.w * .5 + .5), was = vUv - way; float moved = length(way * uOut), move = clamp(moved * 1.5 - .1, 0., 1.);
         vec3 now = sum / all, mean = m1 / 9., wide = sqrt(max(m2 / 9. - mean * mean, 0.));
         if (uFresh > .5 || any(lessThan(was, vec2(0.))) || any(greaterThan(was, vec2(1.)))) { gl_FragColor = vec4(unpack(now), far_); return; }

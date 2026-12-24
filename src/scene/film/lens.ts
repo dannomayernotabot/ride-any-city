@@ -51,7 +51,7 @@ export class Eye {
     const step = (p: Pass, from: number, to: number) => { p.on.tPic.value = g[from].texture; p.on.uStep.value.set(1 / g[from].width, 1 / g[from].height); p.run(r, g[to]); };
     for (let i = 1; i < LEVELS; i++) step(this.smaller, i - 1, i);
     this.pair.turn();
-    a.tSmall.value = g[LEVELS - 1].texture; a.tWas.value = this.pair.was.texture; a.tPic.value = pic; a.uSun.value.copy(sun); a.uSpan.value.set(0.6 + 0.25 * night, 1.8 - 0.55 * night); a.uFresh.value = fresh ? 1 : 0;
+    a.tSmall.value = g[LEVELS - 1].texture; a.tWas.value = this.pair.was.texture; a.tPic.value = pic; a.uSun.value.copy(sun); a.uSpan.value.set(0.6 + 0.25 * night, 1.8 - 0.35 * night); a.uFresh.value = fresh ? 1 : 0;
     a.uEase.value.set(1 - Math.exp(-dt * 1.6), 1 - Math.exp(-dt * 14));
     this.adapt.run(r, this.pair.now);
     for (let i = LEVELS - 1; i > 0; i--) step(this.larger, i, i - 1);
@@ -70,7 +70,7 @@ export class Film {
         c = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859) * c;
         vec3 x = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0., 1.), x2 = x * x, x4 = x2 * x2;
         c = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + .4298 * x2 + .1191 * x - .00232;
-        c = pow(max(c, 0.), vec3(1.4)) * 1.075; float g = dot(c, vec3(.2126, .7152, .0722)); c = g + (c - g) * 1.12;
+        c = pow(max(c, 0.), vec3(mix(1.4, 1.2, uNight))) * 1.075; float g = dot(c, vec3(.2126, .7152, .0722)); c = g + (c - g) * 1.12;
         c = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405) * c;
         return clamp(mat3(1.6605, -.1246, -.0182, -.5876, 1.1329, -.1006, -.0728, -.0083, 1.1187) * pow(max(c, 0.), vec3(2.2)), 0., 1.);
       }
@@ -88,7 +88,7 @@ export class Film {
           vec3 sun = uTint * vEye.y; c += sun * (star * smoothstep(0., .012, r) * .9 + exp(-r * 26.) * 1.6 + .05 * exp(-r * r * 9.));
           for (int i = 0; i < 2; i++) { vec2 g = (vUv - mix(uSun.xy, vec2(.5), i == 0 ? 1.55 : 2.2)) / vec2(uSun.w, 1.); float k = i == 0 ? .035 : .09, f = length(g) / k; c += sun * vec3(.5, .8, 1.) * .012 * smoothstep(1., .82, f) * (.35 + .65 * f * f); }
         }
-        vec2 v = (vUv - .5) * vec2(1.08, .92); float dark = 1. / (1. + dot(v, v) * .8); c *= dark * dark;
+        vec2 v = (vUv - .5) * vec2(1.08, .92); float dark = 1. / (1. + dot(v, v) * mix(.8, .5, uNight)); c *= dark * dark;
         // Shade a little cooler, light a little warmer, as film has it.
         float g = dot(c, vec3(.2126, .7152, .0722)); c *= mix(mix(vec3(.935, 1.01, 1.06), vec3(1.035, 1., .945), smoothstep(.015, .55, g)), vec3(1.), uNight * .7);
         c = film(c); g = dot(c, vec3(.2126, .7152, .0722));

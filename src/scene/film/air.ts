@@ -54,7 +54,7 @@ export class Air {
     for (const i of list) Object.assign(on, { [`tShade${i}`]: this.shade[i].map, [`uTo${i}`]: this.shade[i].to, [`uBox${i}`]: this.shade[i].box });
     const inside = (i: number) => `q = (uTo${i} * vec4(p, 1.)).xyz; if (q.x > uBox${i}.x && q.y > uBox${i}.y && q.x < uBox${i}.z && q.y < uBox${i}.w && q.z < 1.) return ${compare ? `texture(tShade${i}, q)` : `step(q.z, texture(tShade${i}, q.xy).x)`};`;
     return new Pass(on, /* glsl */ `
-      varying vec2 vUv; uniform highp sampler2D tOld; uniform mat4 uTurn, uBack; uniform vec3 uEye; uniform vec2 uSize; uniform float uReach, uFrame, uFresh, uOpen, uSteps;
+      varying vec2 vUv; uniform highp sampler2D tOld; uniform mat4 uTurn, uPast; uniform vec3 uEye; uniform vec2 uSize; uniform float uReach, uFrame, uFresh, uOpen, uSteps;
       ${list.map((i) => `uniform highp ${compare ? 'sampler2DShadow' : 'sampler2D'} tShade${i}; uniform mat4 uTo${i}; uniform vec4 uBox${i};`).join('\n')}
       ${WHERE} ${AIR} ${SIFT}
       float lit(vec3 p) { vec3 q; ${list.map(inside).join('\n')} return uOpen; }
@@ -66,7 +66,7 @@ export class Air {
           sum += dot(uAir.xz, exp(-(uUp + dir.y * s) * uAir.yw)) * exp(-haze(s, dir.y)) * lit(uEye + dir * s) * wide;
         }
         // Goes on from the last frame where that saw the same thing.
-        vec4 c = uBack * vec4(v, 1.); vec2 then_ = c.xy / c.w * .5 + .5, old = textureLod(tOld, then_, 0.).xy;
+        vec4 c = uPast * vec4(v, 1.); vec2 then_ = c.xy / c.w * .5 + .5, old = textureLod(tOld, then_, 0.).xy;
         float same = uFresh > .5 || any(lessThan(then_, vec2(0.))) || any(greaterThan(then_, vec2(1.))) ? 0. : 1. - smoothstep(.06, .2, abs(min(old.y, 2000.) / min(t, 2000.) - 1.));
         gl_FragColor = vec4(mix(sum, old.x, same * .9), min(t, 30000.), 0., 1.);
       }`);

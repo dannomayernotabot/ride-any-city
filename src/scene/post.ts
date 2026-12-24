@@ -38,7 +38,7 @@ export class Post {
     const [pic, mark] = this.full.textures;
     this.common = {
       tDepth: { value: this.full.depthTexture }, uLens: { value: new THREE.Vector4() }, uLensFar: { value: new THREE.Vector4() }, uIn: { value: this.in }, uJit: { value: new THREE.Vector2() },
-      uTurn: { value: new THREE.Matrix4() }, uBack: world.back, uFrame: { value: 0 }, uBase: { value: 1 },
+      uTurn: { value: new THREE.Matrix4() }, uPast: world.back, uFrame: { value: 0 }, uBase: { value: 1 },
     };
 
     // For a few directions across the picture: how high does the neighbourhood rise above this spot?

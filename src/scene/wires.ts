@@ -44,7 +44,7 @@ export class Wires {
     this.g.setAttribute('a', this.a); this.g.setAttribute('b', this.b); this.g.instanceCount = 0;
     this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uSize: this.size, ...back }, vertexShader: /* glsl */ `
-      attribute vec4 a; attribute vec3 b; uniform vec2 uSize; uniform mat4 uBack; varying float vInk; varying vec3 vNow, vThen;
+      attribute vec4 a; attribute vec3 b; uniform vec2 uSize; uniform mat4 uPast; varying float vInk; varying vec3 vNow, vThen;
       vec3 on_(float t, float k) {
         vec3 d = b - a.xyz, side = normalize(vec3(-d.z, 0., d.x)); float l = length(d);
         if (a.w > .5) return mix(a.xyz, b, t) - vec3(0., .018 * l * 4. * t * (1. - t), 0.);
@@ -56,7 +56,7 @@ export class Wires {
         float thick = k > 2.5 ? .024 : .013, dot_ = 2. / (projectionMatrix[1][1] * uSize.y) * max(-p.z, .3), wide = max(thick, dot_ * 1.15);
         vInk = min(1., thick / wide) * step(k, a.w > .5 ? .5 : 5.5) * smoothstep(260., 170., -p.z);
         vec2 way = normalize(q.xy / -q.z - p.xy / -p.z + 1e-6); p.xy += vec2(-way.y, way.x) * position.y * wide * .5;
-        vNow = vec3(projectionMatrix[0][0] * p.x, projectionMatrix[1][1] * p.y, -p.z); vThen = (uBack * p).xyw;
+        vNow = vec3(projectionMatrix[0][0] * p.x, projectionMatrix[1][1] * p.y, -p.z); vThen = (uPast * p).xyw;
         gl_Position = vInk > 0. ? projectionMatrix * p : vec4(2., 2., 2., 1.);
       }`.replace(/(\d+\.\d+)\./g, '$1'),
       // They leave no depth, so that they have to say themselves where they were on the screen.

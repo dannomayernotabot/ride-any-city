@@ -12,7 +12,7 @@ chunk.fog_pars_vertex = /* glsl */ `
   varying float vFogDepth;
 #endif
 #ifdef MOVES
-  uniform mat4 uBack; varying vec3 vNow, vThen;
+  uniform mat4 uPast; varying vec3 vNow, vThen;
   #ifdef RIGID
     uniform mat4 uShift;
     #ifdef USE_SKINNING
@@ -39,7 +39,7 @@ chunk.fog_vertex = /* glsl */ `
         moved_ += mat3(uModelWas) * (transformed - (uBindWas * q_).xyz);
       #endif
     #endif
-    vec4 then_ = uBack * vec4(mvPosition.xyz - mat3(viewMatrix) * moved_, 1.);
+    vec4 then_ = uPast * vec4(mvPosition.xyz - mat3(viewMatrix) * moved_, 1.);
     vNow = vec3(projectionMatrix[0][0] * mvPosition.x, projectionMatrix[1][1] * mvPosition.y, gl_Position.w); vThen = then_.xyw;
   }
 #endif`;
@@ -84,9 +84,9 @@ THREE.ShaderMaterial.prototype.onBeforeCompile = function (s) {
 /** For anything that comes in many copies. drift: how far a copy has come since the last frame, and how far it has turned. */
 export const DRIFT = 'attribute vec4 drift;';
 export const DRIFTED = 'vec3 moved_; { vec3 r = mat3(instanceMatrix) * transformed; moved_ = drift.xyz + drift.w * vec3(-r.z, 0., r.x); }';
-/** Lets a material mark its own way. It needs a moved_ in its vertex shader and the uniform uBack. */
+/** Lets a material mark its own way. It needs a moved_ in its vertex shader and the uniform uPast. */
 export function moving<M extends THREE.Material>(m: M): M { m.defines = { ...m.defines, MOVES: '1.' }; return m; }
-export const back = { uBack: world.back };
+export const back = { uPast: world.back };
 
 interface Part { was: THREE.Matrix4; shift: THREE.Matrix4; model: THREE.Matrix4; bind: THREE.Matrix4; bindWas: THREE.Matrix4; bones: { value: THREE.Texture | null } }
 /** Whatever hangs below one group: the rider with bike and limbs (what = 2), or a landmark with parts that turn (1). Knows where each part was one frame ago. */
