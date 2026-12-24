@@ -6,7 +6,7 @@ import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
 import { belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
 import type { Near as Posts } from './outside';
-import { lengths, RAIL, type Way } from './ways';
+import { lengths, Pieces, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
@@ -201,6 +201,31 @@ export function findCrossings(lines: Line[]) {
     add(B, sb, A, m);
   }
   for (const l of lines) l.cross.sort((a, b) => a.s - b.s);
+}
+
+export type Occupied = ReturnType<typeof roadbed>;
+/** Space for a solid object. Count the round ends and every bend, even in the street it belongs to. */
+export function roadbed(lines: Line[], size: number) {
+  const roads = lines.filter((l) => l.rank && l.rank !== RAIL), widths = roads.map((l) => l.half);
+  let parts: Pieces | undefined;
+  return (x: number, z: number, pad = 0, least = 2, parked?: Line) => {
+    const c = (parts ??= new Pieces(roads, 13, 32)).at(x, z);
+    for (let i = 0; i < c.length; i += 2) {
+      const l = roads[c[i]], k = c[i + 1], p = l.p, width = widths[c[i]];
+      if (l.rank < least) continue;
+      const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], u = x - p[k], v = z - p[k + 1];
+      const t = clamp((u * dx + v * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      // The next tile may not have narrowed this street. Leave room for its round end.
+      if (width > l.half && Math.min(x, z, size - x, size - z) < width + pad) {
+        for (const s of [-p[k] / dx, (size - p[k]) / dx, -p[k + 1] / dz, (size - p[k + 1]) / dz])
+          if (s >= 0 && s <= 1 && (u - dx * s) ** 2 + (v - dz * s) ** 2 < (width + pad) ** 2) return true;
+      }
+      // Along its own kerb a car may stand in the outer strip.
+      const r = l.half + (l === parked ? -1.5 : pad);
+      if ((u - dx * t) ** 2 + (v - dz * t) ** 2 < r * r) return true;
+    }
+    return false;
+  };
 }
 
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
@@ -448,7 +473,7 @@ export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kin
 const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size && !(mask.at(q.x, q.z) & HOUSE);
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + RISE.walk, q.z + z0, ...more);
@@ -456,6 +481,17 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   const held = roadways(lines, true);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
   const drive = region.left ? -1 : 1;
+  // Where a bend takes the spot, try a little farther along the same kerb.
+  const foot = (l: Line, s: number, off: number, light = 0) => {
+    for (const d of light ? [0, light, 2 * light, 3 * light] : [0, 2, -2, 4, -4]) {
+      const at = s + d, q = spot(l, at, off);
+      if (at < 0 || at > l.len || !inside(q) || (!light && (near(l, at, 2) || mask.at(q.x, q.z) & DRIVE)) || held(l, at, off, light ? 0.2 : 0.3, light ? 1 : 0)) {
+        if (!d) return;
+        continue;
+      }
+      if (!occupied(q.x, q.z, 0.17) && !tar(q.x, q.z, false)) return { q, at };
+    }
+  };
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
   const furniture = (l: Line, side: number, taken: number[], r: (k: number, s: number) => number) => {
     if (l.walk < 1.6) return;
@@ -464,7 +500,11 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (near(l, s, 5.5) || !inside(q) || [-1, 0, 1].some((e) => held(l, s + e, side * (l.half + 0.75), 0.5)) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
       const reach = l.half + l.walk + 2, w = at(reach), town = (mask.at(w.x, w.z) & BLOCK) !== 0, k = town ? 1 : 0.22, street = yawOf(q.dz * side, -q.dx * side);
       const add = (t: { id: number; r: number; h: number }, o: Spot, turn: number, long = 0) => {
-        if (mask.at(o.x, o.z) & HOUSE) return;
+        // The feet of a rack or bench can reach past the kerb on a bend.
+        for (const e of long ? [-long, 0, long] : [0]) {
+          const x = o.x + o.dx * e, z = o.z + o.dz * e;
+          if (mask.at(x, z) & (HOUSE | WATER) || occupied(x, z, t.r) || tar(x, z, false)) return;
+        }
         put(out.things, o, turn, t.id, r(24 + side, s));
         for (let e = -long; e <= long + 0.01; e += Math.max(0.45, t.r)) post({ ...o, x: o.x + o.dx * e, z: o.z + o.dz * e }, t.r, t.h);
         taken.push(s);
@@ -475,7 +515,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       else if (p < 0.05 + 0.3 * k) { if (town && !l.verge) add(THING.planter, q, street); }
       else if (p < 0.05 + 0.39 * k && l.walk - l.verge > 2.8) add(THING.rack, at(l.half + 1.2), street, 0.9);
       else if (p < 0.05 + 0.41 * k) add(THING.cabinet, q, street + Math.PI, 0.3);
-      else if (p < 0.05 + 0.47 * k && region.old) for (let e = -2; e <= 2; e += 1.3) { const b = spot(l, s + e, side * (l.half + 0.35)); put(out.things, b, street, THING.bollard.id, 0.5); post(b, THING.bollard.r, THING.bollard.h); }
+      else if (p < 0.05 + 0.47 * k && region.old) for (let e = -2; e <= 2; e += 1.3) { const b = spot(l, s + e, side * (l.half + 0.35)); if (!inside(b) || occupied(b.x, b.z, THING.bollard.r) || tar(b.x, b.z, false)) continue; put(out.things, b, street, THING.bollard.id, 0.5); post(b, THING.bollard.r, THING.bollard.h); }
       else if (p < 0.05 + 0.54 * k && town && l.walk - l.verge > 3.4 && !(mask.at(at(reach - 1.7).x, at(reach - 1.7).z) & HOUSE)) add(THING.cafe, at(l.half + l.walk - 0.95), street + 1.57 * Math.round(p * 97), 0.4);
     }
   };
@@ -493,6 +533,8 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         if (r(3 + side, s) > few || near(l, s, 9)) continue;
         const q = spot(l, s, side * (l.half - 1.05));
         if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9, 0))) continue;
+        // The car is straight even where the kerb turns.
+        if ([-2.8, -1.4, 0, 1.4, 2.8].some((e) => occupied(q.x + q.dx * e, q.z + q.dz * e, 1.2, 2, l))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
         const [y, pitch, lean] = g.stand(q.x, q.z, q.dx * ahead, q.dz * ahead);
         out.cars.push(q.x + x0, y + RISE.road, q.z + z0, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), lean);
@@ -522,11 +564,12 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         }
       }
       for (let s = 12 + (side > 0 ? 17 : 0); s < l.len; s += 34) {
-        const q = spot(l, s, side * (l.half + 0.45));
-        if (near(l, s, 2) || !inside(q) || mask.at(q.x, q.z) & DRIVE || held(l, s, side * (l.half + 0.45), 0.3, 0)) continue;
+        const lamp = foot(l, s, side * (l.half + 0.45));
+        if (!lamp) continue;
+        const { q, at } = lamp;
         put(out.lamps, q, yawOf(q.dz * side, -q.dx * side), 0);
         post(q, 0.17, 9);
-        taken.push(s);
+        taken.push(at);
       }
       furniture(l, side, taken, r);
     }
@@ -538,8 +581,11 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         for (const far of light !== 'post' ? [true] : region.left ? [false, true] : [false]) {
           const s = c.s + dir * (far ? c.half + 1.6 : -wait - 0.2);
           if (s < 0 || s > l.len) continue;
-          const q = spot(l, s, side);
-          if (inside(q) && !held(l, s, side, 0.2)) { put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), Math.abs(s - c.s) * (far ? 1 : -1) + wait); post(q, 0.13, 9); }
+          const signal = foot(l, s, side, far ? dir : -dir);
+          if (!signal) continue;
+          const { q, at } = signal;
+          put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), Math.abs(at - c.s) * (far ? 1 : -1) + wait);
+          post(q, 0.13, 9);
         }
       }
       if (n > c.other) continue;

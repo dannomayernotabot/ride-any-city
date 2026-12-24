@@ -25,7 +25,7 @@ import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
-import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, type Line, roadways, WHITE } from './streets';
+import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, type Line, roadbed, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import { gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -197,6 +197,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const playing = reserved(fields);
   if (near) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
   const lines: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)) : [];
+  const occupied = roadbed(lines, size);
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
   // Paths in the parks of North America are of asphalt.
@@ -241,7 +242,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       }
     }
   }
-  const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, below, mask, lines, region, near, deck, roof, mark });
+  const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark });
   if (near) washes(ground, water, mask, region.sea, wet);
   const rims: number[] = [];
   quays(ground, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
@@ -299,16 +300,17 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     mask.fill([[a.x, a.z, b.x, b.z, f.x, f.z, d.x, d.z]], ROAD);
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
-  const { onRoad, plan: streetsPlan } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
+  const { onRoad: pavedRoad, plan: streetsPlan } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
+  const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined;
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
-  const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
-  const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, under, x0, z0, seed) : { poles: [], wires: [] };
+  const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, occupied, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
   let plots: number[] = [], fences: number[] = [], planted = 0, flights: Flights = { ways: [], solid: [] };
@@ -340,7 +342,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   // Car parks.
   if (paved) {
-    const open = (x: number, z: number) => paved(x, z) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8);
+    const open = (x: number, z: number) => paved(x, z) && !occupied(x, z, 0.4) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8);
     const { bays, marks } = baysOf(lines, open, taken!, seed);
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
     for (const b of bays) if (b.car >= 0) {

@@ -3,7 +3,7 @@ import { treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
 import { ASPHALT, GRAVEL, HOUSE, IRON, type Mask, PAINT, PLAIN, ROAD, type Surf, WATER } from './geom';
 import { type Edge, inside, minus, sides, turned, without } from './kerbs';
-import { lane, type Line, lineOf, type Put, spot, TAR } from './streets';
+import { lane, type Line, lineOf, type Put, type Occupied, spot, TAR } from './streets';
 import { EXT, hangs, RAIL, toCables, type Way } from './ways';
 
 // Draws bridges. Carriageways, footways and rails that lie side by side at one height make one deck: it has a railing only
@@ -12,7 +12,7 @@ import { EXT, hangs, RAIL, toCables, type Way } from './ways';
 /** A straight bit of a way: its shape seen from above, the same shape made wider on both sides, and where it lies. */
 interface Bit { id: number; /** Around the wide shape. */ box: number[]; poly: number[]; wide: number[]; planes: number[]; reach: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; half: number }
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
-export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Line[]; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
+export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Line[]; occupied: Occupied; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
   /** Height of the lowest underside over a point, or Infinity. */ over(x: number, z: number, pad: number): number;
   /** What closes the gaps between two decks, to ride on: x, y, z of the middle line. */ joints: { pts: number[]; half: number }[];
@@ -24,7 +24,7 @@ const JOIN = 2.4, STEP = 1.4;
 const CONCRETE = 0xa9a69e, LIGHT = 0xb5b2aa, SHADE = 0x8d8a83, STEEL = 0x59615c;
 
 export function buildSpans(ways: Way[], site: Site): Spans {
-  const { tx, ty, k, below, mask, lines, region, near, deck, roof, mark } = site, bits: Bit[] = [], cells = new Map<number, number[]>(), C = 24;
+  const { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark } = site, bits: Bit[] = [], cells = new Map<number, number[]>(), C = 24;
   const order = (w: Way) => (w.rank === RAIL ? (w.tram ? 9 : 8) : w.rank ? 7 - w.rank : 10), all = [...ways].sort((a, b) => order(a) - order(b));
   const local = all.map((w) => ({ w, x: w.p.filter((_, i) => i % 2 === 0).map((v) => (v - tx * EXT) * k), z: w.p.filter((_, i) => i % 2).map((v) => (v - ty * EXT) * k), y: w.y!, half: Math.max(1, Math.min(w.half, w.rank ? w.p.reduce((m, v, i) => (i % 2 ? m : Math.min(m, toCables(v, w.p[i + 1], k) - 0.8)), 99) : 99)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2) }));
   const out: Spans = { over, joints: [], solid: [], posts: [] };
@@ -62,9 +62,9 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     }
   });
 
-  /** Roads on the ground, so that no pier stands on one. */
+  /** In the mountains paths run under bridges too, and nothing may stand on them. */
   const lanes = new Set<number>(), G = 1.6, cell = (x: number, z: number) => Math.floor(x / G) * 8192 + Math.floor(z / G);
-  if (bits.length) for (const l of lines) if ((l.rank > 0 || region.alpine) && l.rank !== RAIL) for (let s = 0; s <= l.len; s += 1.4) { const q = spot(l, s); for (let o = -l.half; o <= l.half; o += 1.4) lanes.add(cell(q.x - q.dz * o, q.z + q.dx * o)); }
+  if (bits.length && region.alpine) for (const l of lines) if (l.rank !== RAIL) for (let s = 0; s <= l.len; s += 1.4) { const q = spot(l, s); for (let o = -l.half; o <= l.half; o += 1.4) lanes.add(cell(q.x - q.dz * o, q.z + q.dx * o)); }
 
   function over(x: number, z: number, pad: number): number {
     let low = Infinity;
@@ -172,8 +172,10 @@ export function buildSpans(ways: Way[], site: Site): Spans {
         if ((mask.at(x, z) & ROAD) || lanes.has(cell(x, z))) { passage = true; break; }
       }
       // Near its ends a bridge stands on solid walls, not on air.
-      const foot = (y: number, g: number, water: boolean) => (!passage && (w.bank || (y - look.thick - g < 2.1 && !water)) ? Math.min(y - look.thick, g - 0.5) : y - look.thick), fa = foot(ay, ga, wetA), fb = foot(by, gb, wetB), solid = fa < ay - look.thick - 0.01 || fb < by - look.thick - 0.01;
+      // A street can pass under the low end too. Leave the side open there.
       const low = Math.min(ay - ga, by - gb), high = Math.max(ay - ga, by - gb);
+      const overRoad = high > 1.6 && (w.bank || low < look.thick + 2.1) && [0, 0.5, 1].some((t) => occupied(mix(ax, bx, t), mix(az, bz, t), 0.5));
+      const foot = (y: number, g: number, water: boolean) => (!passage && !overRoad && (w.bank || (y - look.thick - g < 2.1 && !water)) ? Math.min(y - look.thick, g - 0.5) : y - look.thick), fa = foot(ay, ga, wetA), fb = foot(by, gb, wetB), solid = fa < ay - look.thick - 0.01 || fb < by - look.thick - 0.01;
       if (solid && high > 0.55 && low < 3) out.solid.push(ax, az, bx, bz);
       const street = low < 0.4 && !wetA && !wetB, kerb = street ? 0.08 : look.metro ? 0.1 : w.rank > 5 ? 0.92 : w.rank ? 0.3 : 0.2, wide = street ? 0 : w.rank > 5 ? 0.28 : 0.24;
       wall(deck, ax, az, fa, ay + kerb, bx, bz, fb, by + kerb, e.nx, e.nz, u, look.side);
@@ -245,7 +247,8 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     const free = (o: number) => {
       const [px, pz] = at(o);
       if (px < 0 || pz < 0 || px >= mask.k ** -1 * 2048 || pz >= mask.k ** -1 * 2048 || mask.at(px, pz) & HOUSE) return false;
-      for (const e of [-r - 0.4, 0, r + 0.4]) for (const f of [-r - 0.4, 0, r + 0.4]) if (lanes.has(cell(px + e, pz + f))) return false;
+      if (occupied(px, pz, r + 0.4, 1)) return false;
+      if (lanes.size) for (const e of [-r - 0.4, 0, r + 0.4]) for (const f of [-r - 0.4, 0, r + 0.4]) if (lanes.has(cell(px + e, pz + f))) return false;
       return !near_(px, pz, px, pz).some((q) => holds(q.planes, px, pz, r + 0.3) && yOf(q, px, pz) < y - 2);
     };
     const pick = (want: number, from: number, to: number) => { for (let d = 0; d < 12; d += 0.7) for (const s of [1, -1]) { const o = want + d * s; if (o >= from && o <= to && free(o)) return o; } return null; };

@@ -89,14 +89,14 @@ const JOIN = 4;
 /** Finds the pieces of lines near a place. Answers with pairs: which line, and where in it the piece begins. */
 export class Pieces {
   private cells = new Map<number, number[]>();
-  constructor(ways: { p: number[] }[], private pad = JOIN) {
+  constructor(ways: { p: number[] }[], private pad = JOIN, private cell = 160) {
     ways.forEach(({ p }, i) => { for (let k = 0; k + 3 < p.length; k += 2) this.over(p[k], p[k + 1], p[k + 2], p[k + 3], (id) => { const c = this.cells.get(id); if (c) c.push(i, k); else this.cells.set(id, [i, k]); }); });
   }
   private over(ax: number, ay: number, bx: number, by: number, fn: (id: number) => void) {
-    const C = 160, { pad } = this;
+    const { cell: C, pad } = this;
     for (let i = Math.floor((Math.min(ax, bx) - pad) / C); i <= Math.floor((Math.max(ax, bx) + pad) / C); i++) for (let j = Math.floor((Math.min(ay, by) - pad) / C); j <= Math.floor((Math.max(ay, by) + pad) / C); j++) fn(i * 2 ** 21 + j);
   }
-  at(x: number, y: number): number[] { return this.cells.get(Math.floor(x / 160) * 2 ** 21 + Math.floor(y / 160)) ?? []; }
+  at(x: number, y: number): number[] { return this.cells.get(Math.floor(x / this.cell) * 2 ** 21 + Math.floor(y / this.cell)) ?? []; }
   /** Everything near a piece, each only once. */
   along(ax: number, ay: number, bx: number, by: number): number[] {
     const out: number[] = [], seen = new Set<number>();

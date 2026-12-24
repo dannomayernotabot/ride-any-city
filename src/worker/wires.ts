@@ -3,13 +3,13 @@ import type { Region } from '../shared/region';
 import { RISE } from '../shared/types';
 import type { Wall } from './buildings';
 import { BLOCK, DRIVE, type Ground, HOUSE, type Mask, WATER } from './geom';
-import { type Line, type Names, roadways, spot, yawOf } from './streets';
+import { type Line, type Names, type Occupied, roadways, spot, yawOf } from './streets';
 
 // Poles with wires over the quiet streets, where they are not under the ground: in Japan, in much of Asia and Latin America, and beside American homes.
 
 interface Pole { x: number; z: number; y: number; dx: number; dz: number; to: number[] }
 /** poles: x, y, z, turn, seed. wires: both ends at the foot of the poles, and 0; or the two ends of a single wire to a house, and 1. */
-export function wire(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, walls: Wall[], posts: number[], under: (x: number, z: number) => boolean, x0: number, z0: number, seed: number): { poles: number[]; wires: number[] } {
+export function wire(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, walls: Wall[], posts: number[], occupied: Occupied, under: (x: number, z: number) => boolean, x0: number, z0: number, seed: number): { poles: number[]; wires: number[] } {
   const poles: number[] = [], wires: number[] = [], { share, town, wood } = region.street.poles;
   if (!share) return { poles, wires };
   const C = 24, id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C), all: Pole[] = [], cells = new Map<number, number[]>(), held = roadways(lines, true), step = wood ? 38 : 31;
@@ -23,7 +23,7 @@ export function wire(lines: Line[], g: Ground, mask: Mask, names: Names, region:
     const side = -m.dz * 0.92 + m.dx * 0.39 > 0 ? 1 : -1, many = Math.max(1, Math.round(l.len / step)), off = side * (l.half + (l.verge > 1.4 ? 0.8 : l.walk > 0.8 ? 0.38 : 0.3));
     for (let i = 0; i < many; i++) for (const d of [0, 2, -2, 4.5, -4.5]) {
       const s = ((i + 0.5) * l.len) / many + d, q = spot(l, s, off);
-      if (s < 1 || s > l.len - 1 || q.x < 0 || q.z < 0 || q.x >= g.size || q.z >= g.size || l.cross.some((c) => Math.abs(c.s - s) < c.half + 2) || held(l, s, off, 0.35) || mask.at(q.x, q.z) & (HOUSE | WATER | DRIVE) || under(q.x, q.z) || !free(q.x, q.z)) continue;
+      if (s < 1 || s > l.len - 1 || q.x < 0 || q.z < 0 || q.x >= g.size || q.z >= g.size || l.cross.some((c) => Math.abs(c.s - s) < c.half + 2) || held(l, s, off, 0.35) || occupied(q.x, q.z, 0.17) || mask.at(q.x, q.z) & (HOUSE | WATER | DRIVE) || under(q.x, q.z) || !free(q.x, q.z)) continue;
       let homes = 0, blocks = 0;
       for (const o of [-1, 1]) for (let e = l.half + 3; e < l.half + 24; e += 3) { const a = mask.at(q.x - q.dz * o * e, q.z + q.dx * o * e); if (a & BLOCK) blocks++; else if (a & HOUSE) homes++; }
       if (!town && (!homes || blocks)) break;
