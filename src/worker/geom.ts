@@ -13,7 +13,7 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
 }
 
 /** What a surface is made of. The number travels in the fourth colour byte and the shader draws from it. */
-export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11, STONE = 12, /** Setts in rows, on roadways. */ SETTS = 13, /** Smaller ones in arcs, on squares. */ ARCS = 14, /** One rail in the street. */ TRACK = 15;
+export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11, STONE = 12, /** Setts in rows, on roadways. */ SETTS = 13, /** Smaller ones in arcs, on squares. */ ARCS = 14, /** One rail in the street. */ TRACK = 15, /** Bare rock. */ ROCK = 16;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));
@@ -31,7 +31,7 @@ export class Surf {
     pos.a[pos.n++] = x; pos.a[pos.n++] = y; pos.a[pos.n++] = z;
     nor.a[nor.n++] = nx * 127; nor.a[nor.n++] = ny * 127; nor.a[nor.n++] = nz * 127; nor.a[nor.n++] = 0;
     uv.a[uv.n++] = u; uv.a[uv.n++] = v;
-    col.a[col.n++] = rgb >> 16; col.a[col.n++] = (rgb >> 8) & 255; col.a[col.n++] = rgb & 255; col.a[col.n++] = kind * 16;
+    col.a[col.n++] = rgb >> 16; col.a[col.n++] = (rgb >> 8) & 255; col.a[col.n++] = rgb & 255; col.a[col.n++] = Math.min(255, kind * 16);
     return this.count++;
   }
   more(a: number, b: number, c: number, d: number) {

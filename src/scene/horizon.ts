@@ -12,8 +12,8 @@ export class Horizon {
 
   constructor(private d: HorizonData, region: Region) {
     const drop = (x: number, z: number) => (x * x + z * z) / (2 * 7.4e6);
-    const make = (s: HorizonData['far'], colour: ((h: number, slope: number) => number[]) | null, low: number, hole: { value: THREE.Vector4 }, map?: THREE.Texture) => {
-      const n = s.n, w = n + 1, step = s.size / n, pos = new Float32Array(w * w * 3), uv = new Float32Array(w * w * 2), col = new Float32Array(w * w * 3), idx = new Uint32Array(n * n * 6);
+    const make = (s: HorizonData['far'] & Partial<HorizonData['mid']>, colour: ((h: number, slope: number) => number[]) | null, low: number, hole: { value: THREE.Vector4 }, map?: THREE.Texture) => {
+      const n = s.n, w = n + 1, step = s.size / n, f = s.near, fine = f ? f.n * f.k : 0, all = w * w + (f ? (fine + 1) ** 2 : 0), pos = new Float32Array(all * 3), uv = new Float32Array(all * 2), col = new Float32Array(colour ? all * 3 : 0), idx = new Uint32Array((n * n + (f ? fine * fine - f.n * f.n : 0)) * 6);
       for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++, k++) {
         const x = s.x + i * step, z = s.z + j * step, h = s.heights[k];
         pos.set([x, h - drop(x, z) - low, z], k * 3);
@@ -23,7 +23,14 @@ export class Horizon {
           col.set(colour(h, Math.hypot(b - a, e - c) / (2 * step)), k * 3);
         }
       }
-      for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 6) { const o = j * w + i; idx.set([o, o + w, o + 1, o + 1, o + w, o + w + 1], k); }
+      let k = 0;
+      const square = (o: number, w: number) => { idx.set([o, o + w, o + 1, o + 1, o + w, o + w + 1], k); k += 6; };
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!f || i < f.i || j < f.j || i >= f.i + f.n || j >= f.j + f.n) square(j * w + i, w);
+      if (f) for (let j = 0, q = 0; j <= fine; j++) for (let i = 0; i <= fine; i++, q++) {
+        const u = f.i + i / f.k, v = f.j + j / f.k, x = s.x + u * step, z = s.z + v * step;
+        pos.set([x, f.heights[q] - drop(x, z) - low, z], (w * w + q) * 3); uv.set([u / n, v / n], (w * w + q) * 2);
+        if (i < fine && j < fine) square(w * w + q, fine + 1);
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -35,12 +42,17 @@ export class Horizon {
         q.uniforms.uHole = hole;
         q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
         q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt; uniform vec4 uHole;')
-          .replace('#include <map_fragment>', '#include <map_fragment>\nif (vAt.x > uHole.x && vAt.y > uHole.y && vAt.x < uHole.z && vAt.y < uHole.w) discard;')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            if (vAt.x > uHole.x && vAt.y > uHole.y && vAt.x < uHole.z && vAt.y < uHole.w) discard;
+            // Too steep for soil: rock in layers, darker where the rain runs down.
+            float crag = smoothstep(.84, .7, abs(normalize(vNormal * mat3(viewMatrix)).y) + (vnoise(vAt * .004) - .5) * .1);
+            if (crag > 0.) { float side_ = vnoise(vAt * .02), layer = vnoise(vec2(vAt.x * .001, vWhere.y * .035)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.19, .17, .145), vec3(.38, .335, .285), layer * .6 + .4 * side_), crag); }`)
           // Far water shines like the near water does: deep colour from above, sky at a low angle.
           // Land gets a grain of roofs and tree tops, so that it does not look bare from above.
           .replace('#include <opaque_fragment>', `#ifdef USE_MAP
             float wet = smoothstep(.02, .045, sampledDiffuseColor.b - sampledDiffuseColor.r), town = 1. - smoothstep(.0, .06, sampledDiffuseColor.g - sampledDiffuseColor.r);
-            vec2 px = fwidth(vAt); float fine = 1. - smoothstep(14., 60., max(px.x, px.y)), one = h21(floor(vAt / vec2(19., 23.))), tree = h21(floor(vAt / 13. + 7.));
+            wet *= 1. - crag;
+            vec2 px = fwidth(vAt); float fine = (1. - smoothstep(14., 60., max(px.x, px.y))) * (1. - crag), one = h21(floor(vAt / vec2(19., 23.))), tree = h21(floor(vAt / 13. + 7.));
             outgoingLight *= 1. + fine * (one - .5) * mix(.35, .9, town); outgoingLight = mix(outgoingLight, vec3(.05, .075, .035) * (fogColor.r + fogColor.g + fogColor.b) * .5, fine * step(.7, tree) * mix(.75, .55, town));
             outgoingLight = mix(outgoingLight, waterColour(sampledDiffuseColor.rgb, normalize(cameraPosition - vWhere).y, fogColor), wet);
           #endif
@@ -64,7 +76,7 @@ export class Horizon {
     const c = (hex: number) => new THREE.Color(hex), sea = c(region.sea[0]), low = c(region.dry > 0.5 ? 0x9c8a66 : 0x5d6b4c), wood = c(region.dry > 0.5 ? 0x8d7d5c : 0x3f5238), rock = c(0x6d675f), snow = c(0xf1f4f8);
     make(d.far, (h, slope) => {
       if (h <= 0) return sea.toArray();
-      const line = region.snowline, q = low.clone().lerp(wood, smooth(80, 500, h)).lerp(rock, smooth(line * 0.62, line * 0.9, h) * 0.9);
+      const line = region.snowline, q = low.clone().lerp(wood, smooth(80, 500, h)).lerp(rock, Math.max(smooth(line * 0.62, line * 0.9, h), smooth(0.45, 0.75, slope)) * 0.9);
       return q.lerp(snow, clamp(smooth(line * 0.82, line * 1.12, h) * (1.25 - slope * 0.7), 0, 1)).toArray();
     }, 40, { value: new THREE.Vector4(d.mid.x + e, d.mid.z + e, d.mid.x + d.mid.size - e, d.mid.z + d.mid.size - e) });
   }
@@ -76,11 +88,16 @@ export class Horizon {
     this.curtain.geometry.dispose();
     this.curtain.removeFromParent();
     if (!r) return;
-    const s = this.d.mid, step = s.size / s.n, w = s.n + 1, pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+    const s = this.d.mid, f = s.near, step = s.size / s.n, pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
     // Along the edge, a point wherever it crosses a line of the grid, so that the strip meets the land exactly.
-    const top = (x: number, z: number) => { const u = clamp((x - s.x) / step, 0, s.n - 1e-6), v = clamp((z - s.z) / step, 0, s.n - 1e-6), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * w + i, h = s.heights; return a + b <= 1 ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o]) : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]); };
+    const top = (x: number, z: number) => {
+      let u = clamp((x - s.x) / step, 0, s.n - 1e-6), v = clamp((z - s.z) / step, 0, s.n - 1e-6), w = s.n + 1, h = s.heights;
+      if (u >= f.i && v >= f.j && u < f.i + f.n && v < f.j + f.n) { u = (u - f.i) * f.k; v = (v - f.j) * f.k; w = f.n * f.k + 1; h = f.heights; }
+      const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * w + i;
+      return a + b <= 1 ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o]) : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
+    };
     for (const [ax, az, bx, bz] of [[r[0], r[1], r[2], r[1]], [r[2], r[1], r[2], r[3]], [r[2], r[3], r[0], r[3]], [r[0], r[3], r[0], r[1]]]) {
-      const l = Math.hypot(bx - ax, bz - az), n = Math.ceil((l / step) * 4), from = pos.length / 3;
+      const l = Math.hypot(bx - ax, bz - az), n = Math.ceil((l / step) * 4 * f.k), from = pos.length / 3;
       for (let i = 0; i <= n; i++) {
         const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n, y = top(x, z) - (x * x + z * z) / (2 * 7.4e6) - 6;
         for (const q of [y + 1, y - 700]) { pos.push(x, q, z); nor.push(0, 1, 0); uv.push((x - s.x) / s.size, (z - s.z) / s.size); }

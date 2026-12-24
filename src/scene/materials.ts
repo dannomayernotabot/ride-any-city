@@ -138,13 +138,13 @@ const SURFACE = /* glsl */ `
   vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(normalize(vNormal * mat3(viewMatrix)).y), .5);
   vec2 pp = fwidth(vGrid), atX = dFdx(at), atY = dFdy(at); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
-  if (kind > 14.5) { // a rail in the street: worn steel with a groove beside it, sealed with tar. Far away the three are one dark line
+  if (kind > 14.5 && kind < 15.5) { // a rail in the street: worn steel with a groove beside it, sealed with tar. Far away the three are one dark line
     float o = abs(vGrid.y) - .72, near_ = 1. - smoothstep(.012, .05, pp.y), e = .004 + pp.y * .5, steel = 1. - smoothstep(.026 - e, .026 + e, abs(o)), groove = smoothstep(-.062 - e, -.062 + e, o) * (1. - step(-.024, o));
     c = mix(vec3(.075), mix(mix(vec3(.05, .05, .049), vec3(.008), groove), vec3(.3, .3, .31) * (.8 + .4 * vnoise(vec2(vGrid.x * .7, 2.))), steel), near_); sMetal = .85 * steel * near_; sRough = mix(.85, mix(.36, .24, uWet), steel * near_);
-  } else if (kind > 12.5) { // setts and bricks
+  } else if (kind > 12.5 && kind < 15.5) { // setts and bricks
     vec3 t = setts_(kind > 13.5 ? at : vGrid, kind > 13.5, c, kind > 13.5 ? atX : dFdx(vGrid), kind > 13.5 ? atY : dFdy(vGrid)); if (close_) s = skinFree(3, at, 1.7);
     c *= mix(vec3(1.), s.rel, .55) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)); slope = t.yz * .55 + s.n * .4; sRough = mix(.8 - .16 * smoothstep(.9, 1.15, t.x), .3, uWet); c *= mix(1., .55, uWet);
-  } else if (kind > 11.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
+  } else if (kind > 11.5 && kind < 12.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
     vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
     if (uOld > .5) { float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1); vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46); c *= .8 + .34 * h21(vec2(one, row)); c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y))); }
     else c *= 1. - .3 * fine * (1. - smoothstep(.01, .03, (.5 - abs(fract(b.x / 6.) - .5)) * 6.));
@@ -225,7 +225,24 @@ const SURFACE = /* glsl */ `
   } else { // plain: kerbs, concrete, bridges
     if (close_) s = skinFree(3, upright > .5 ? vec2(vGrid.x, vSpot.y) : at, 2.4); c *= mix(vec3(1.), s.rel, .75) * (.84 + .28 * vnoise(at * .5)); slope = s.n * .8; sRough = mix(.9, .45, uWet); c *= mix(1., .68, uWet);
   }
-  if (upright < .5 && dist < 45. && (kind < 1.5 || kind > 8.5 || kind > 2.5 && kind < 3.5)) { vec4 l = fallen(at, kind > 2.5 && kind < 3.5 ? .16 : 0.); l.a *= 1. - smoothstep(25., 45., dist); c = mix(c, l.rgb, l.a); sRough = mix(sRough, mix(.75, .35, uWet), l.a); }
+  // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
+  float flat_ = abs(normalize(vNormal * mat3(viewMatrix)).y), soil = float(kind > 8.5 && kind < 9.5 || kind > 1.5 && kind < 3.5), wild = kind > 15.5 ? 1. : soil * smoothstep(.83, .7, flat_ + (vnoise(at * .06) - .5) * .12), town_ = kind > 8.5 && kind < 9.5 ? smoothstep(.35, .6, vGrid.x) * smoothstep(.95, .92, flat_) : 0.;
+  if (wild + town_ > .01) {
+    vec3 n = normalize(vNormal * mat3(viewMatrix)); vec2 b = vec2(abs(n.x) > abs(n.z) ? at.y : at.x, vSpot.y), out_ = normalize(n.xz + 1e-4); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skinOf(3, b, 5.);
+    if (wild > .01) {
+      float layer = vnoise(vec2(b.x * .012, b.y * .16 + vnoise(b * .02) * 2.)), thin = vnoise(vec2(b.x * .05, b.y * .9)), wetted = smoothstep(.5, .85, vnoise(vec2(b.x * .4, b.y * .02)) * .65 + vnoise(vec2(b.x * 1.3, b.y * .05 + 7.)) * .35), moss = smoothstep(.55, .75, vnoise(at * .11 + 50.)) * smoothstep(.6, .8, flat_);
+      vec3 r = mix(vec3(.2, .175, .15), vec3(.4, .355, .3), layer * .7 + .3 * fbm(b * .13)) * (.8 + .35 * thin) * mix(vec3(1.), q.rel, .7) * (1. - .5 * wetted * smoothstep(.95, .7, flat_));
+      c = mix(c, mix(r, vec3(.1, .13, .045), moss * .8), wild); slope = mix(slope, out_ * (thin - .45) * 1.1 + q.n * .8, wild); sRough = mix(sRough, .9, wild);
+    }
+    if (town_ > .01) {
+      float up = (b.y + vnoise(at * .02) * 5.) / 3.4, i = floor(up), f = fract(up), high = mix(.5, .88, smoothstep(.92, .6, flat_)), e = fwidth(up), wall_ = smoothstep(0., .02 + e, f) * (1. - smoothstep(high - e, high + .01, f)), seen = 1. - smoothstep(.25, .7, e);
+      float row = floor(f * 9.), x = b.x / .8 + .5 * mod(row, 2.) + h21(vec2(row, i)) * .4; vec2 j = vec2(.5 - abs(fract(x) - .5), .5 - abs(fract(f * 9.) - .5)) * vec2(.8, .38);
+      vec3 stone = mix(vec3(.23, .215, .19), vec3(.36, .335, .3), h21(vec2(floor(x), row + i * 9.))) * mix(vec3(1.), q.rel, .7) * (1. - .5 * fine * (1. - smoothstep(.008, .03, min(j.x, j.y)))) * (.72 + .28 * smoothstep(0., .5, f)) * (1. - .3 * smoothstep(.55, .8, vnoise(vec2(b.x * .7, b.y * .1))));
+      vec3 bush = mix(vec3(.045, .07, .022), vec3(.13, .19, .06), vnoise(at * 1.4) * .6 + vnoise(at * 5.) * .4); float lip = seen * smoothstep(high - .05, high - .03, f) * wall_;
+      vec3 t = mix(bush, mix(stone, vec3(.4, .38, .34), lip), mix(high, wall_, seen)); c = mix(c, t, town_); slope = mix(slope, mix(-out_ * .5, out_ * .9, wall_) * seen, town_); sRough = mix(sRough, .92, town_);
+    }
+  }
+  if (upright < .5 && wild + town_ < .3 && dist < 45. && (kind < 1.5 || kind > 8.5 || kind > 2.5 && kind < 3.5)) { vec4 l = fallen(at, kind > 2.5 && kind < 3.5 ? .16 : 0.); l.a *= 1. - smoothstep(25., 45., dist); c = mix(c, l.rgb, l.a); sRough = mix(sRough, mix(.75, .35, uWet), l.a); }
   slope *= 1. - smoothstep(60., 170., dist);
   diffuseColor.rgb = c;
 `;
@@ -500,6 +517,7 @@ export function water() {
 export function treetops() {
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -0.7, polygonOffsetUnits: -10 });
   return patch(m, 'treetops', ['attribute vec4 tint; varying vec4 vTint; varying vec2 vSpot;', 'vTint = tint; vSpot = (modelMatrix * vec4(position, 1.)).xz;'], ['varying vec4 vTint; varying vec2 vSpot;', /* glsl */ `
+    if (abs((vNormal * mat3(viewMatrix)).y) < .68 * length(vNormal)) discard; // nothing grows on a cliff
     float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); float close_ = 1. - smoothstep(18., 90., length(vViewPosition)); vec2 p = vSpot / (vTint.a * 16. > 5. ? 3.7 : 7.6), i = floor(p), way = vec2(0.); float near_ = 9., who = 0.;
     for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { vec2 q = i + vec2(a, b), c = q + .5 + (vec2(h21(q), h21(q + 31.)) - .5) * .8 - p; float d = dot(c, c) * (.8 + .5 * h21(q + 7.)); if (d < near_) { near_ = d; way = -c; who = h21(q + 13.); } }
     // Lying flat between real trees it is only bushes: smaller, and with less light and shadow.

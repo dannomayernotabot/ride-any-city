@@ -2,7 +2,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { clamp, mix, smooth, TILES } from '../shared/geo';
 import { BASIN, LAKE, RIVER } from '../shared/region';
 import { areaOf, polygons } from './rings';
-import { Ground, Mask, PLAIN, ROAD, STONE, Surf, WATER } from './geom';
+import { Ground, LAWN, Mask, PLAIN, ROAD, STONE, Surf, WATER, WOOD, YARD } from './geom';
 import type { Elevation, Patch } from './sources';
 import type { Trim } from './trim';
 import { EXT, RAIL, waysOf } from './ways';
@@ -242,11 +242,20 @@ export function cutShore(t: Terrain, mask: Mask) {
   }
 }
 
+/** Nothing grows on a cliff: takes away woods and lawns where the land is steeper than about 48 degrees. */
+export function clearCliffs(g: Ground, mask: Mask) {
+  const { n, cell, h } = g, w = n + 1;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const o = j * w + i;
+    if (Math.hypot(h[o + 1] - h[o] + h[o + w + 1] - h[o + w], h[o + w] - h[o] + h[o + w + 1] - h[o + 1]) > 2.2 * cell) mask.fill([[i * cell, j * cell, (i + 1) * cell, j * cell, (i + 1) * cell, (j + 1) * cell, i * cell, (j + 1) * cell]], WOOD | LAWN | YARD, true);
+  }
+}
+
 /** The water: flat squares wherever some of it is in sight. What lies above them hides the rest. */
 export function waterOf(t: Terrain, sea: [number, number]): Surf {
   const out = new Surf(), { g, level } = t, { n, cell } = g, w = n + 1, ids = new Map<number, number>();
   if (!level) return out;
-  const corner = (i: number, j: number, near: number) => { const o = j * w + i, have = ids.get(o); if (have !== undefined) return have; const y = level[o] === level[o] ? level[o] : near, id = out.vert(i * cell, y, j * cell, 0, 1, 0, i * cell, j * cell, sea(i * cell, j * cell) ? 0x2f5660 : 0x3b6266, 0); ids.set(o, id); return id; };
+  const corner = (i: number, j: number, near: number) => { const o = j * w + i, have = ids.get(o); if (have !== undefined) return have; const y = level[o] === level[o] ? level[o] : near, id = out.vert(i * cell, y, j * cell, 0, 1, 0, i * cell, j * cell, t.hue(i, j, sea), 0); ids.set(o, id); return id; };
   for (const c of t.wet) {
     const i = c % n, j = Math.floor(c / n), all = [j * w + i, j * w + i + 1, (j + 1) * w + i, (j + 1) * w + i + 1].map((o) => level[o]).filter((v) => v === v), near = all.length ? Math.min(...all) : 0;
     const a = corner(i, j, near), b = corner(i + 1, j, near), d = corner(i, j + 1, near), e = corner(i + 1, j + 1, near);

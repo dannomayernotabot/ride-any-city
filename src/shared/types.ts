@@ -48,7 +48,8 @@ export const BIT = 9, BITS_ACROSS = 10;
 export const WET = 512;
 
 export interface HorizonData {
-  mid: { x: number; z: number; size: number; n: number; heights: Float32Array; paint: ImageBitmap };
+  /** near: the squares i to i + n and j to j + n around the city again, each split into k by k. */
+  mid: { x: number; z: number; size: number; n: number; heights: Float32Array; paint: ImageBitmap; near: { i: number; j: number; n: number; k: number; heights: Float32Array } };
   far: { x: number; z: number; size: number; n: number; heights: Float32Array };
 }
 /** x, z, what the map would call it, and how far its yard reaches. */

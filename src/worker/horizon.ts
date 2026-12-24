@@ -1,4 +1,4 @@
-import { mercX, mercY, tileCorner, tileSize } from '../shared/geo';
+import { clamp, mercX, mercY, mix, tileCorner, tileSize } from '../shared/geo';
 import type { HorizonData } from '../shared/types';
 import type { Site } from './build';
 import { LAKE } from '../shared/region';
@@ -13,6 +13,18 @@ export function despike(h: Float32Array, n: number) {
     const up = h[j * w + i] - hi;
     if (up > 200 && hi - lo < up * 0.35) h[j * w + i] = hi;
   }
+}
+
+/** From afar steep rocks lose their tops, but the map knows how high they are. x, y: where the top is, in points of the grid, which are step metres apart. */
+export function raise(h: Float32Array, w: number, x: number, y: number, high: number, step: number) {
+  const i = Math.round(x), j = Math.round(y), at = (a: number, b: number) => h[clamp(b, 0, w - 1) * w + clamp(a, 0, w - 1)];
+  if (!(high > 20) || i < 4 || j < 4 || i > w - 5 || j > w - 5) return;
+  let top = 0, foot = Infinity;
+  for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { if (Math.max(Math.abs(a), Math.abs(b)) < 2) top = Math.max(top, at(i + a, j + b)); else foot = Math.min(foot, at(i + a, j + b)); }
+  // Not where somebody wrote down feet instead of metres.
+  const more = high - top, R = Math.max(1.6, (60 + more * 1.6) / step);
+  if (more < 3 || more > (top - foot) * 1.5) return;
+  for (let b = Math.ceil(y - R); b <= y + R; b++) for (let a = Math.ceil(x - R); a <= x + R; a++) if (a > 0 && b > 0 && a < w - 1 && b < w - 1) { const d = ((a - x) ** 2 + (b - y) ** 2) / (R * R), o = b * w + a; if (d < 1) h[o] = Math.max(h[o], Math.min(high, h[o] + (high - h[o]) * (1 - d) ** 2)); }
 }
 
 /** What lies beyond the streets you can reach: about 40 km of land with its water, and the mountains out to about 150 km. */
@@ -36,6 +48,16 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
     return { x, z, size: tileSize(origin, e.z) * 3, n, heights: h, tx, ty };
   };
   const [m, f] = await Promise.all([grid(mid, 256, false), grid(far, 320, true)]);
+  despike(m.heights, m.n);
+  // Around the city every reading counts: with one point every 400 metres a mountain is a pyramid.
+  const K = 3, part = 72, start = (v: number, t: number) => clamp(Math.round(((v * 1024 - t) * 256) / K - part / 2), 0, m.n - part), near = { i: start(mercX(origin.lon), m.tx), j: start(mercY(origin.lat), m.ty), n: part, k: K, heights: new Float32Array((part * K + 1) ** 2) }, W = part * K + 1;
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = near.i * K + i, y = near.j * K + j, u = Math.min(m.n - 1, Math.floor(x / K)), v = Math.min(m.n - 1, Math.floor(y / K)), a = x / K - u, b = y / K - v, o = v * (m.n + 1) + u, h = m.heights;
+    let sum = 0;
+    for (const q of [-1, 0]) for (const p of [-1, 0]) sum += mid.px(m.tx * 256 + clamp(x + p, 0, 767), m.ty * 256 + clamp(y + q, 0, 767));
+    // At the edge it has to meet the coarse land.
+    near.heights[j * W + i] = mix(mix(mix(h[o], h[o + 1], a), mix(h[o + m.n + 1], h[o + m.n + 2], a), b), sum / 4, Math.min(1, Math.min(i, j, W - 1 - i, W - 1 - j) / 6));
+  }
 
   const N = 2048, c = new OffscreenCanvas(N, N), g = c.getContext('2d')!, dry = site.region.dry;
   const sheet = (lush: string, bare: string) => (dry > 0.5 ? bare : lush);
@@ -44,6 +66,7 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
   const css = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`, cell = N / 3, jobs: Promise<void>[] = [];
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) jobs.push(site.tiles.get(10, m.tx + i, m.ty + j).then((t) => {
     if (!t) return;
+    if (t.layers.mountain_peak) for (let k = 0, l = t.layers.mountain_peak; k < l.length; k++) { const o = l.feature(k), [[p]] = o.loadGeometry(); raise(near.heights, W, ((i + p.x / l.extent) * 256) - near.i * K, ((j + p.y / l.extent) * 256) - near.j * K, Number(o.properties.ele), mid.step); }
     g.save();
     g.beginPath();
     g.rect(i * cell, j * cell, cell + 1, cell + 1);
@@ -59,7 +82,7 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
       }
     };
     paint('landuse', (q) => (q.class === 'residential' || q.class === 'suburb' || q.class === 'neighbourhood' ? sheet('#8f9087', '#b1a184') : q.class === 'industrial' || q.class === 'commercial' ? '#9b9a93' : null));
-    paint('landcover', (q) => (q.class === 'wood' ? sheet('#46583a', '#7a7850') : q.class === 'grass' ? sheet('#73834f', '#9a9466') : q.class === 'ice' ? '#e9eef2' : q.class === 'sand' ? '#cbb78a' : null));
+    paint('landcover', (q) => (q.class === 'wood' ? sheet('#46583a', '#7a7850') : q.class === 'grass' ? sheet('#73834f', '#9a9466') : q.class === 'ice' ? '#e9eef2' : q.class === 'sand' ? '#cbb78a' : q.class === 'rock' ? '#8a8074' : null));
     paint('transportation', (q) => (q.class === 'motorway' || q.class === 'trunk' || q.class === 'primary' ? '#a19f98' : null));
     // The horizon knows water by its being more blue than red, so here a river may not be as brown as it is.
     paint('water', (q) => css(q.class === 'ocean' ? site.region.sea[0] : q.class === 'lake' ? LAKE : 0x4a6664));
@@ -67,5 +90,5 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
   }).catch(() => undefined));
   await Promise.all(jobs);
   const strip = ({ x, z, size, n, heights }: typeof m) => ({ x, z, size, n, heights });
-  return { mid: { ...strip(m), paint: c.transferToImageBitmap() }, far: strip(f) };
+  return { mid: { ...strip(m), paint: c.transferToImageBitmap(), near }, far: strip(f) };
 }

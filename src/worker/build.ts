@@ -7,7 +7,7 @@ import type { Region } from '../shared/region';
 import { RISE, WET, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { sortBits, Trim } from './trim';
 import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
-import { ARCS, BLOCK, DIRT, GRASS, HOUSE, LAND, LAWN, PAINT, PLAIN, ROAD, SAND, SLABS, WATER, WOOD, Ground, Mask, Surf } from './geom';
+import { ARCS, BLOCK, GRASS, HOUSE, LAND, LAWN, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, WATER, WOOD, Ground, Mask, Surf } from './geom';
 import { areaOf, inRing, polygons } from './rings';
 import type { Elevation, MapTiles } from './sources';
 import { baysOf } from './lots';
@@ -17,7 +17,7 @@ import { within } from './pull';
 import type { Overture } from './overture';
 import { aged, C, HARD, OTHER, soilOf, SQUARE, townAt, WILD } from './soil';
 import { canopy, FIELDS, TREES, woodsOf } from './woods';
-import { cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
+import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, waterOf } from './terrain';
 import { planBridges } from './levels';
 import { buildSpans, clearBelow } from './spans';
 import { clipLine, EXT, finer, RAIL, waysOf } from './ways';
@@ -89,11 +89,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   for (const rings of (await seen) ?? []) { if (near) spread((blanket ??= new Surf()), rings, 0x3d4b26, PLAIN, 0.014); mask.fill(rings, WOOD); }
   each(layers, 'landcover', (q, geo, s) => {
     const c = String(q.class);
-    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, DIRT, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];
+    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [0xd9c69a, SAND, 0] : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : [lawn, GRASS, q.subclass === 'flowerbed' ? 0 : LAWN];
     for (const rings of polygons(geo, size / s)) { if (c === 'wood' && near) spread((blanket ??= new Surf()), rings, 0x3d4b26, PLAIN, 0.014); else sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4'); }
   });
   // No trees where people play, even if the lawn or the park around goes on under the field.
   for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
+  clearCliffs(g, mask);
   for (const w of water) map?.area(w.rings, '#8fb6c6');
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
