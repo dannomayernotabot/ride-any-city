@@ -175,7 +175,9 @@ export function buildSpans(ways: Way[], site: Site): Spans {
       // A street can pass under the low end too. Leave the side open there.
       const low = Math.min(ay - ga, by - gb), high = Math.max(ay - ga, by - gb);
       const overRoad = high > 1.6 && (w.bank || low < look.thick + 2.1) && [0, 0.5, 1].some((t) => occupied(mix(ax, bx, t), mix(az, bz, t), 0.5));
-      const foot = (y: number, g: number, water: boolean) => (!passage && !overRoad && (w.bank || (y - look.thick - g < 2.1 && !water)) ? Math.min(y - look.thick, g - 0.5) : y - look.thick), fa = foot(ay, ga, wetA), fb = foot(by, gb, wetB), solid = fa < ay - look.thick - 0.01 || fb < by - look.thick - 0.01;
+      const thick = overRoad && w.rank > 1 ? 0.4 : look.thick;
+      const foot = (y: number, g: number, water: boolean) => (!passage && !overRoad && (w.bank || (y - thick - g < 2.1 && !water)) ? Math.min(y - thick, g - 0.5) : y - thick);
+      const fa = foot(ay, ga, wetA), fb = foot(by, gb, wetB), solid = fa < ay - thick - 0.01 || fb < by - thick - 0.01;
       if (solid && high > 0.55 && low < 3) out.solid.push(ax, az, bx, bz);
       const street = low < 0.4 && !wetA && !wetB, kerb = street ? 0.08 : look.metro ? 0.1 : w.rank > 5 ? 0.92 : w.rank ? 0.3 : 0.2, wide = street ? 0 : w.rank > 5 ? 0.28 : 0.24;
       wall(deck, ax, az, fa, ay + kerb, bx, bz, fb, by + kerb, e.nx, e.nz, u, look.side);
