@@ -548,7 +548,7 @@ function decks(bowl: Bowl, outline: P2[], baseball = false) {
     const p = (j: number, y: number): P3 => [x + (u - x) * j / n, y, z + (v - z) * j / n];
     const top = baseball ? z < -65 ? 21 : 30 : Math.abs(x) > 90 ? 36 : 24;
     for (let j = 0; j < n; j++) {
-      const [a, , b] = p(j + .5, 0), door = baseball ? a > 70 && Math.abs(b) < 13 : b > 89 && Math.abs(a) < 13;
+      const [a, , b] = p(j + .5, 0), door = baseball ? a > 70 && Math.abs(b) < 13 : b < -118 && a > 8 && a < 23;
       bowl.wall(p(j, door ? 6 : -5), p(j + 1, door ? 6 : -5), p(j + 1, 16), p(j, 16));
       bowl.face(0x253544, p(j, 16), p(j + 1, 16), p(j + 1, top), p(j, top));
       bowl.beam(skin, p(j, 16), p(j + 1, top), .3);
@@ -567,7 +567,7 @@ function decks(bowl: Bowl, outline: P2[], baseball = false) {
     };
     const band = (c: number, k: number, y: number, l: number, h: number, lit = 0) =>
       bowl.face(c, at(i, k, y), at(i + 1, k, y), at(i + 1, l, h), at(i, l, h), lit);
-    const door = baseball ? i === 0 : i === 10 || i === 11;
+    const door = baseball ? i === 0 : i >= 37 && i <= 39;
     const levels = baseball && north ? 1 : !baseball && Math.abs(sin(a)) > .77 ? 2 : 3;
     for (let j = 0; j < levels; j++) {
       const lo = [0, .36, .58][j], hi = [.42, .66, 1][j], y = [2.5, 17, 28][j];
@@ -594,13 +594,13 @@ function football() {
     };
     for (let i = 0; i < 32; i++) {
       for (const j of [0, 1]) {
-        bowl.face(i % 4 ? 0xe5e4db : 0xd7d8d5, at(i, j), at(i + 1, j), at(i + 1, 2), at(i, 2), 0x063272);
+        bowl.face(i % 4 ? 0xe5e4db : 0xd7d8d5, at(i, j), at(i + 1, j), at(i + 1, 2), at(i, 2), 0x00287f);
         bowl.face(concrete, at(i, j), at(i, j, -1.4), at(i + 1, j, -1.4), at(i + 1, j), 0x206edf);
         bowl.beam(white, at(i, j), at(i, 2), .26);
       }
       const rise = (k: number) => 2 + 9.1 * (1 - ((k - 16) / 16) ** 2);
-      bowl.beam(white, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), .88, 0x3295ff);
-      bowl.beam(white, at(i, 2), at(i + 1, 2), .66, 0x7ada28);
+      bowl.beam(blue, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), 1.14, 0x0057ff);
+      bowl.beam(rail, at(i, 2), at(i + 1, 2), .83, 0x61d31a);
       bowl.beam(white, at(i, 2, i % 2 ? 0 : rise(i)), at(i + 1, 2, i % 2 ? rise(i + 1) : 0), .37, 0x57aa3d);
       if (i % 2 === 0) for (const j of [0, 1]) bowl.beam(rail, at(i, 2, rise(i)), at(i, j), .13);
       if (i % 3 === 1) bowl.beam(white, at(i, 0, -1.55), at(i + 1, 0, -1.55), .44, lamps);
@@ -618,8 +618,8 @@ function football() {
     bowl.beam(white, [s * 8, 59, -110], [s * 8, 68, -110], .17);
   }
   for (let j = 0; j < 18; j++) bowl.box(blue, 0, 12 + j * .87, -78 - j * 1.47, 53 - j * 1.67, .95, 1.65);
-  bowl.box(iron, 0, 39, -99, 17, 28, 4);
-  bowl.board(0, 40, -96.9, 16, 10, 0);
+  bowl.box(iron, 0, 39, -99, 26, 15, 4);
+  bowl.board(0, 39, -96.9, 25, 13, 0);
   bowl.box(blue, 0, 55.9, -111, 31, 6, 2);
   bowl.board(0, 56, -112.1, 30, 5, pi, true);
   bowl.box(rail, 0, 37, 109, 53, 20, 5);
@@ -627,7 +627,7 @@ function football() {
   return bowl.finish();
 }
 PIONEER.push({ name: 'Lumen Field', lat: 47.595158, lon: -122.33163, look: 0, clear: 131, build: football,
-  stadium: { outline: lumen, floor: [36, 67] }, body: [rect(74, 150, 73, 0), rect(74, 150, -73, 0), rect(114, 55, 0, -94), rect(51, 56, -26, 94), rect(35, 56, 38, 94)] });
+  stadium: { outline: lumen, floor: [36, 67] }, body: [rect(74, 150, 73, 0), rect(74, 150, -73, 0), rect(66, 55, -24, -94), rect(37, 55, 38.5, -94), rect(114, 56, 0, 94)] });
 
 function baseball() {
   const bowl = new Bowl('T-Mobile Park', '#105453', '#8de2df');
