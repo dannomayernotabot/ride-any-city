@@ -27,6 +27,13 @@ export function place(a: Float32Array, i: number, x: number, y: number, z: numbe
   a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
 }
 
+/** Only the first count instances have been written. Send the same range for every attribute. */
+export function send(a: THREE.InstancedBufferAttribute, count: number) {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, count * a.itemSize);
+  a.needsUpdate = true;
+}
+
 export class Many {
   readonly mesh: THREE.InstancedMesh;
   /** Three numbers that each one has of its own. */ readonly own?: THREE.InstancedBufferAttribute;
@@ -50,12 +57,12 @@ export class Many {
   tint(i: number, c: THREE.Color, k = 1) { const a = this.mesh.instanceColor!.array as Float32Array; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; }
   done() {
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, this.n * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    if (this.own) this.own.needsUpdate = true;
-    if (this.drift) this.drift.needsUpdate = true;
+    if (this.n) {
+      send(this.mesh.instanceMatrix, this.n);
+      if (this.mesh.instanceColor) send(this.mesh.instanceColor, this.n);
+      if (this.own) send(this.own, this.n);
+      if (this.drift) send(this.drift, this.n);
+    }
     this.mesh.visible = this.n > 0;
   }
 }

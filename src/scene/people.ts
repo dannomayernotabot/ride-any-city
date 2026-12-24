@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { hash, smooth } from '../shared/geo';
 import { back, DRIFTED, moving } from './film/marks';
-import { Eye, place, since, Under } from './many';
+import { Eye, place, send, since, Under } from './many';
 import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 import { CLIPS, COLUMNS, column, type Doing, poses, ROWS } from './poses';
@@ -267,7 +267,7 @@ export class Crowd {
     this.feet.done(); this.table.needsUpdate = true;
     this.sets.forEach((s, i) => {
       this.cast[i].uniforms.uFolk.value = this.table;
-      for (const { mesh, row, ends, last } of [...s.lods, ...s.dark]) if ((mesh.visible = mesh.count > 0)) { mesh.geometry.setDrawRange(0, ends[last]); mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = row.needsUpdate = true; }
+      for (const { mesh, row, ends, last } of [...s.lods, ...s.dark]) if ((mesh.visible = mesh.count > 0)) { mesh.geometry.setDrawRange(0, ends[last]); send(mesh.instanceMatrix, mesh.count); send(row, mesh.count); }
     });
   }
   /** Shapes and materials stay: the next city has the same people. */
