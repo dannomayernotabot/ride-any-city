@@ -67,7 +67,7 @@ Made up, because open maps do not have it:
 - **Lamps, signals and parked cars.** They stand where they plausibly would. In car parks the lanes are on the map and the asphalt in the photo, but the bays and the cars in them are made up. Which cars you meet depends on the country: pickups in the United States, small cars in Europe and Japan.
 - **Traffic and people.** Nobody you meet lives there. The crowd is made of fourteen people in clothes of different colors.
 
-Some landmarks are modelled by hand, among them the Space Needle and eight more sights of Seattle, the Empire State Building, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House, Cloud Gate and four more sights of Chicago, the Capitol, the White House and the memorials of Washington, the Hollywood Sign and five more sights of Los Angeles, the Sagrada Família and two more sights of Barcelona, the Puerta de Alcalá and the Metropolis building in Madrid, the Belém Tower and the arch of Lisbon, and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-a-landmark-to-your-city).
+Some landmarks are modelled by hand, among them the Space Needle and eight more sights of Seattle, the Empire State Building, the Golden Gate and Brooklyn bridges, the Eiffel Tower, Big Ben, Tokyo Tower, the Colosseum, the Sydney Opera House, Cloud Gate and four more sights of Chicago, the Capitol, the White House and the memorials of Washington, the Hollywood Sign and five more sights of Los Angeles, the Sagrada Família and two more sights of Barcelona, the Puerta de Alcalá and the Metropolis building in Madrid, the Belém Tower and the arch of Lisbon, and six sights of Detroit. All others are only as good as their outlines on the map, until somebody [adds them](#add-your-own-city).
 
 If something in your city is missing or wrong, you can fix it at [OpenStreetMap](https://www.openstreetmap.org/). The change shows up here after the map tiles are next rebuilt.
 
@@ -119,27 +119,13 @@ npm run dev
 | `src/places.ts` | The start, the cities on the menu, and the places to see in them |
 | `src/landmarks/` | Models made by hand |
 
-## Add a landmark to your city
+## Add your own city
 
-Start a new file in `src/landmarks/` and add it, with the position of your city, to `FILES` in [`src/landmarks/index.ts`](src/landmarks/index.ts). It is only downloaded by people who ride there. A landmark is a position and a function that returns a three.js object, in metres, standing on `y = 0`:
+Follow the [city guide](cities/README.md) or give a coding agent this prompt. Replace `<city>` with the city, region and country.
 
-```ts
-export const LISBON: Landmark[] = [
-  { name: 'Belém Tower', lat: 38.69158, lon: -9.21597, clear: 25, look: 140, body: [rect(14, 14)], build: belem },
-];
+```text
+Clone https://github.com/dannomayernotabot/ride-any-city, read cities/README.md and do what it says. The city I want: <city>. Keep going until it passes the checklist there, then open a pull request.
 ```
-
-`clear` removes the map's own building within that many metres, so that yours can take its place. `look` is the compass direction that the front (`-z`) of your model faces. `body` lists the outlines that nobody can ride through.
-
-[`src/landmarks/kit.ts`](src/landmarks/kit.ts) has the tools: walls with real windows, stone, copper and glass, columns, domes and floodlights. The Empire State Building in [`src/landmarks/newyork.ts`](src/landmarks/newyork.ts) shows how they fit together.
-
-To put your city on the menu, or to pick its places to see, add them to [`src/places.ts`](src/places.ts):
-
-```ts
-{ name: 'Kerry Park', kind: 'Viewpoint', lat: 47.6291, lon: -122.3605, look: 140, exact: true, up: 2 },
-```
-
-Without `look`, the ride starts on a street from which you see the place. With `exact` you stand on that very spot, and `up` raises your eyes by that many degrees. Pull requests are welcome.
 
 ## Privacy
 

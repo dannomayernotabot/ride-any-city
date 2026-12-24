@@ -1,0 +1,21 @@
+name: Request a city
+description: Tell us where you want to ride. No code needed.
+title: "City request — "
+body:
+  - type: input
+    id: city
+    attributes:
+      label: City, region and country
+      placeholder: Portland, Oregon, United States
+    validations:
+      required: true
+  - type: textarea
+    id: start
+    attributes:
+      label: Where should the ride begin?
+      description: Name a public spot and what you want to see from there.
+  - type: textarea
+    id: sights
+    attributes:
+      label: What would a local recognise?
+      description: List favourite sights, streets or details. Please leave out private addresses.
