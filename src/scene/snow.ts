@@ -17,7 +17,8 @@ const GROUND = /* glsl */ `
     float slush = smoothstep(.12, .43, rut + .24 * (churn - .5)) * smoothstep(.22, .83, .46 * big + .32 * grain + .22 * churn);
     diffuseColor.rgb *= vec3(.50,.53,.58);
     white *= vec3(.68,.66,.63);
-    powder *= .64 * slush;
+    // Gutters use distance from the kerb, not distance from the centre line.
+    powder *= sub == 2. ? mix(.82, .32, smoothstep(.14, .92, vGrid.y + (grain - .5) * .4)) : .64 * slush;
     sRough = .32 + .24 * grain;
   } else if (kind < 1.5 || kind == 13. || kind == 14.) {
     diffuseColor.rgb *= .69 + .23 * grain - .32 * fine * step(.79, vnoise(at * 53.));
@@ -25,6 +26,7 @@ const GROUND = /* glsl */ `
   } else if (kind == 4. || kind == 15.) powder *= .07;
   else if (kind == 10.) white *= .63 + .28 * grain;
   else if (kind == 11.) powder = 0.;
+  sShade = mix(sShade, 1., powder);
   slope = mix(slope, vec2(grain - .5, big - .5) * .19, powder);
   sRough = mix(sRough, .82, powder);
   diffuseColor.rgb = mix(diffuseColor.rgb, white, powder);

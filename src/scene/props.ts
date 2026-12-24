@@ -190,8 +190,8 @@ export class Props {
       if (flora.there && flora.covers(a[i + 4], a[i + 6] >= 0)) return;
       const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < (region.alpine ? 47 : CLOSE) && !c.near[v].full;
       const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
-      if (region.snow && kind === TREE.leaf) {
-        if (!stem.full && d < FROM_AFAR) stem.add(x, y, z, turn, 0, size);
+      if (region.snow && kind === TREE.leaf && !EVERGREEN.has(a[i + 6])) {
+        if (!stem.full && d < FROM_AFAR) stem.add(x, y, z, turn, 0, size, 0, tall);
         return;
       }
       if (leaf.full) return;
@@ -207,7 +207,7 @@ export class Props {
     this.each('trees', WOODY, p.x, p.z, reach, (a, i, d) => { if (lost(a, i, d)) return; if (d < CLOSE && !high) first.push([d, a, i]); else if (d < FROM_AFAR || (a[i + 5] * 61) % 1 < share[a[i + 4]]) tree(a, i, d); }, blocks);
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) tree(a, i, d);
     first.length = 0;
-    if (!high) this.each('yard', 8, p.x, p.z, region.alpine ? 88 : 190, (a, i, d) => { if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
+    if (!high) this.each('yard', 8, p.x, p.z, region.alpine ? 88 : 190, (a, i, d) => { if (region.snow && a[i + 6] < PLOT.hedge && a[i + 6] !== PLOT.bush) return; if (d < this.plots[a[i + 6]].plant.reach) first.push([d, a, i]); });
     for (const [d, a, i] of first.sort((a, b) => a[0] - b[0])) {
       const kind = a[i + 6], { plant, near, far } = this.plots[kind], seed = a[i + 7], m = far && (d > (plant.leaves === undefined ? 60 : 30) || near.full) ? far : near, row = kind >= PLOT.hedge;
       const green = kind < PLOT.agave && flora.there;

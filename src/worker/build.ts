@@ -152,7 +152,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) for (const l of lines) if (l.rank < 3 && !l.dirt && !l.steps && l.clear < Infinity && !l.stone) { const q = spot(l, l.len / 2); l.stone = old[cellOf(q.z) * C + cellOf(q.x)] > 0; }
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns, fields and sand.
-    if ((park && photo) || (region.snow && (kind === GRASS || kind === SAND))) continue;
+    if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === FIELD || kind === SAND || kind === STRAND))) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
     if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02);
     else if (bricks.length && bricked(r[0], r[1])) spread(green, rings, BRICK, ARCS, 0.026);

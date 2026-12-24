@@ -74,7 +74,7 @@ export class Turf {
     }
   }
   update(dt: number, camera: THREE.PerspectiveCamera, high: boolean) {
-    const on = !high && Turf.much > 0.05; this.group.visible = on && this.version >= 0;
+    const on = !this.world.region.snow && !high && Turf.much > 0.05; this.group.visible = on && this.version >= 0;
     if (!on) { soils.uBlades.value = 0; if (Turf.much < 0.4) soils.uFine.value = 0; return; }
     const e = camera.getWorldPosition(new THREE.Vector3()), look = camera.getWorldDirection(new THREE.Vector3());
     this.wait -= dt;
