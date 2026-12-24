@@ -132,13 +132,13 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #pace { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: 28px; display: flex; align-items: baseline; gap: 5px; text-shadow: 0 1px 2px rgb(10 16 26 / .5), 0 0 18px rgb(10 16 26 / .4); }
 #speed { font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 #unit { font-size: 14px; font-weight: 550; opacity: .9; }
-#keys { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 15px; height: 38px; padding: 0 14px; align-items: center; border-radius: 11px; background: var(--glass); color: var(--soft); box-shadow: var(--raise); font-size: 13px; font-weight: 500; white-space: nowrap; transition: opacity .5s, transform .6s var(--ease); }
-#keys.gone { opacity: 0; transform: translate(-50%, 10px); }
+#keys { position: fixed; left: 50%; top: calc(var(--edge) + 54px); transform: translateX(-50%); display: flex; gap: 15px; height: 38px; padding: 0 14px; align-items: center; border-radius: 11px; background: var(--glass); color: var(--soft); box-shadow: var(--raise); font-size: 13px; font-weight: 500; white-space: nowrap; transition: opacity .5s, transform .6s var(--ease); }
+#keys.gone { opacity: 0; transform: translate(-50%, -8px); }
 #keys li { display: flex; align-items: center; gap: 4px; }
 #keys kbd:last-of-type { margin-right: 3px; }
 #keys .more { padding-left: 15px; border-left: 1px solid var(--line); height: 16px; }
-@media (max-width: 1400px) { #keys .more { display: none; } #spot > div { max-width: calc(50vw - 385px); } }
-@media (max-width: 1120px) { #keys { bottom: auto; top: calc(var(--edge) + 50px); } #spot > div { max-width: 46vw; } }
+#spot > div { max-width: calc(50vw - 270px); }
+@media (max-width: 1120px) { #keys .more { display: none; } #spot > div { max-width: 46vw; } }
 #arrive { position: fixed; left: 50%; top: calc(var(--edge) - 4px); transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .7s, transform .9s var(--ease); text-shadow: 0 1px 3px rgb(10 16 26 / .5), 0 0 30px rgb(10 16 26 / .45); }
 #arrive.on { opacity: 1; transform: translate(-50%, 0); }
 #arrive strong { display: block; font-size: clamp(22px, 2.2vw, 29px); line-height: 1.12; font-weight: 640; letter-spacing: -.028em; text-wrap: balance; }

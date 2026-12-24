@@ -32,6 +32,8 @@ const DEEP = 90;
 /** The squares around the one with the rider in it. */
 const RING: [number, number][] = Array.from({ length: 25 }, (_, q) => [(q % 5) - 2, Math.floor(q / 5) - 2]);
 
+/** What there is under the wheels. */
+export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
 export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names }
 
 
@@ -267,12 +269,27 @@ export class World {
   /** How far the surface lies above the bare ground here: pavements are a step higher than the roadway. */
   rise(x: number, z: number): number {
     let up = 0;
-    for (const t of this.around(x, z, 12)) for (const id of t.lanes.get(x, z)) {
-      const { road, i } = t.laneSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p[i] + dx * k - x, p[i + 2] + dz * k - z);
+    for (const [road, d] of this.lanesAt(x, z)) {
       if (road.rank && d < road.half) return RISE.road;
       if (d < road.half + road.walk) up = Math.max(up, road.rank ? RISE.walk : RISE.foot);
     }
     return up;
+  }
+  /** The streets around a point, and how far their middle is away. */
+  private *lanesAt(x: number, z: number): Generator<[Road, number]> {
+    for (const t of this.around(x, z, 12)) for (const id of t.lanes.get(x, z)) {
+      const { road, i } = t.laneSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1)));
+      yield [road, Math.hypot(p[i] + dx * k - x, p[i + 2] + dz * k - z)];
+    }
+  }
+  /** What the wheels roll on there. */
+  surface(x: number, z: number): Surface {
+    let on: Surface = 'open';
+    for (const [road, d] of this.lanesAt(x, z)) {
+      if (road.rank && d < road.half) return road.stone ? 'setts' : road.dirt ? 'open' : 'road';
+      if (d < road.half + road.walk) on = road.stone ? 'setts' : road.dirt ? 'open' : this.region.old ? 'slabs' : 'walk';
+    }
+    return on;
   }
   /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
   floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number } {
@@ -323,6 +340,20 @@ export class World {
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);
     }
     return hit;
+  }
+
+  /** How far one gets on a straight line from a to b, from 0 to 1, before a wall or a parked car comes closer than r. */
+  reach(ax: number, az: number, bx: number, bz: number, r: number): number {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
+    const free = (k: number) => {
+      const x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+      const far = (s: ArrayLike<number>, i: number) => { const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], q = Math.min(1, Math.max(0, ((x - s[i]) * dx + (z - s[i + 1]) * dz) / (dx * dx + dz * dz || 1))), ex = x - s[i] - dx * q, ez = z - s[i + 1] - dz * q; return ex * ex + ez * ez > r * r; };
+      for (const t of this.around(x, z, 60)) for (const i of t.walls.get(x, z)) if ((this.parked || i < t.data.firm) && !far(t.data.solid, i)) return false;
+      for (const i of this.still.get(x, z)) if (!far(this.bodies, i)) return false;
+      return true;
+    };
+    for (let i = 1; i <= n; i++) if (!free(i / n)) { let a = (i - 1) / n, b = i / n; for (let go = 0; go < 4; go++) { const m = (a + b) / 2; if (free(m)) a = m; else b = m; } return a; }
+    return 1;
   }
 
   street(x: number, z: number, dx: number, dz: number): string { return this.tile(x, z)?.names.at(x, z, dx, dz, 22) ?? ''; }

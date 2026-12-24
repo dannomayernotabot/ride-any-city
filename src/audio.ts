@@ -1,11 +1,23 @@
+import type { Surface } from './world';
+import { clamp, smooth } from './shared/geo';
+
 // Browsers that block storage throw as soon as it is touched. Then the choice just isn't remembered.
 const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
 
-/** All sound is made here from noise and sine waves; there are no recordings. */
+/** What there is to hear. push, brake, effort, stand: shares from 0 to 1. sea: how near open water is. */
+export interface Heard { v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; outside: boolean }
+interface Layer { gain: GainNode; tone: BiquadFilterNode; loud: number }
+
+/** Metres between two joints, and how hard they hit. */
+const JOINTS: Partial<Record<Surface, [number, number]>> = { walk: [1.5, 0.5], slabs: [0.46, 0.7], deck: [9, 0.9] };
+const CLICKS = 30 / 2.17;
+
+/** All sound is made here from noise and simple waves; there are no recordings. */
 export class Sound {
   private ac: AudioContext | null = null;
-  private out!: GainNode; private wind!: GainNode; private windTone!: BiquadFilterNode; private road!: GainNode; private city!: GainNode; private rain!: GainNode;
-  private tick = 0;
+  private out!: GainNode; private echo!: GainNode; private white!: AudioBuffer; private click!: AudioBuffer;
+  private layers: Record<string, Layer> = {};
+  private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private drop = 0; private gust = 0; private time = 0; private wasAir = false;
   muted = remember() === '1';
 
   /** Browsers only allow sound after a key or a touch. */
@@ -16,46 +28,129 @@ export class Sound {
     const ac = (this.ac = new Ctx());
     this.out = ac.createGain();
     this.out.gain.value = this.muted ? 0 : 0.8;
-    this.out.connect(ac.destination);
-    const noise = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const layer = (type: BiquadFilterType, hz: number, q: number): [GainNode, BiquadFilterNode] => {
-      const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-      s.buffer = noise; s.loop = true; s.playbackRate.value = 0.8 + Math.random() * 0.4;
-      f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0;
-      s.connect(f).connect(g).connect(this.out);
-      s.start();
-      return [g, f];
+    const press = ac.createDynamicsCompressor(); press.threshold.value = -16; press.ratio.value = 4; press.attack.value = 0.004; press.release.value = 0.2;
+    this.out.connect(press).connect(ac.destination);
+    // Noise in which every pitch is as loud as the next, and noise that rumbles.
+    const noise = (long: number, low: boolean) => { const b = ac.createBuffer(1, ac.sampleRate * long, ac.sampleRate), d = b.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; s = s * 0.985 + w * 0.06; d[i] = low ? s * 2.4 : w; } for (let i = 0, n = Math.floor(ac.sampleRate * 0.05); i < n; i++) { const k = i / n; d[i] = d[i] * k + d[d.length - n + i] * (1 - k); } return b; };
+    const white = (this.white = noise(4, false)), brown = noise(7, true);
+    this.click = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.009), ac.sampleRate);
+    { const d = this.click.getChannelData(0); for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; d[i] = (Math.sin(t * 6.28 * 4300) * 0.6 + Math.sin(t * 6.28 * 7100) * 0.3 + (Math.random() - 0.5) * 0.7) * Math.exp(-t * 900); } }
+    // What is far away comes back from the houses.
+    const room = ac.createConvolver(), wash = ac.createBuffer(2, ac.sampleRate * 2.2, ac.sampleRate);
+    for (const c of [0, 1]) { const d = wash.getChannelData(c); let s = 0; for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; s += ((Math.random() * 2 - 1) - s) * 0.35; d[i] = s * Math.exp(-t * 2.6) * Math.min(1, t * 24); } }
+    room.buffer = wash; this.echo = ac.createGain(); this.echo.gain.value = 0.9; this.echo.connect(room).connect(this.out);
+
+    const layer = (name: string, from: AudioBuffer, type: BiquadFilterType, hz: number, q: number, side = 0) => {
+      const s = ac.createBufferSource(), tone = ac.createBiquadFilter(), gain = ac.createGain(), pan = ac.createStereoPanner();
+      s.buffer = from; s.loop = true; s.playbackRate.value = 0.9 + Math.random() * 0.2;
+      tone.type = type; tone.frequency.value = hz; tone.Q.value = q; gain.gain.value = 0; pan.pan.value = side;
+      s.connect(tone).connect(gain).connect(pan).connect(this.out);
+      s.start(0, Math.random() * 3);
+      this.layers[name] = { gain, tone, loud: 0 };
     };
-    [this.wind, this.windTone] = layer('bandpass', 420, 0.6);
-    [this.road] = layer('lowpass', 190, 0.4);
-    [this.city] = layer('lowpass', 120, 0.2);
-    [this.rain] = layer('highpass', 2600, 0.3);
+    layer('windL', white, 'bandpass', 420, 0.7, -0.75); layer('windR', white, 'bandpass', 460, 0.7, 0.75); layer('gale', brown, 'lowpass', 160, 0.3);
+    layer('roll', brown, 'lowpass', 260, 0.5); layer('hum', white, 'bandpass', 620, 0.9); layer('grit', white, 'bandpass', 2100, 0.5); layer('spray', white, 'highpass', 3400, 0.4);
+    layer('chain', white, 'bandpass', 3100, 3.2, 0.12); layer('brake', white, 'bandpass', 1900, 2.2); layer('lungs', white, 'bandpass', 1300, 1.3);
+    layer('city', brown, 'lowpass', 210, 0.2); layer('far', brown, 'bandpass', 480, 0.4); layer('rain', white, 'highpass', 2600, 0.3); layer('surf', brown, 'lowpass', 700, 0.2);
   }
   mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ac.currentTime, 0.05); }
 
-  update(dt: number, v: number, pedalling: boolean, wet: number, flying: boolean) {
-    if (!this.ac) return;
-    const t = this.ac.currentTime, s = flying ? 14 : Math.abs(v), k = Math.min(1, s / 14);
-    this.wind.gain.setTargetAtTime(0.02 + k * k * 0.42, t, 0.15);
-    this.windTone.frequency.setTargetAtTime(300 + k * 620, t, 0.2);
-    this.road.gain.setTargetAtTime(flying ? 0 : Math.min(1, s / 8) * 0.34, t, 0.1);
-    this.city.gain.setTargetAtTime(0.24, t, 0.5);
-    this.rain.gain.setTargetAtTime(wet > 0.6 ? 0.05 : 0, t, 0.6);
-    // The hub clicks while you roll without pedalling.
-    if (!pedalling && s > 0.8 && !flying) { this.tick -= dt * s * 4.6; if (this.tick <= 0) { this.tick = 1; this.blip(3900, 0.012, 0.05, 'square'); } }
+  private set(name: string, loud: number, hz = 0, soft = 0.12) {
+    const l = this.layers[name], t = this.ac!.currentTime;
+    if (Math.abs(l.loud - loud) > 0.0008) { l.loud = loud; l.gain.gain.setTargetAtTime(loud, t, soft); }
+    if (hz) l.tone.frequency.setTargetAtTime(hz, t, soft);
+  }
+
+  update(dt: number, h: Heard) {
+    if (!this.ac || this.ac.state !== 'running') return;
+    this.time += dt;
+    const s = h.flying ? 13 : Math.abs(h.v), k = Math.min(1.25, s / 14), t = this.time, down = !h.air && !h.flying;
+    // Wind in the ears: it comes in gusts, and each ear hears its own.
+    this.gust += ((Math.sin(t * 0.7) + Math.sin(t * 1.9 + 1) * 0.6 + Math.sin(t * 4.3 + 2) * 0.25) * 0.5 - this.gust) * Math.min(1, dt * 3);
+    const wind = (0.012 + k * k * 0.3) * (h.outside ? 0.72 : 1);
+    this.set('windL', wind * (1 + this.gust * 0.35), 320 + k * 560 + this.gust * 90, 0.15); this.set('windR', wind * (1 - this.gust * 0.3), 350 + k * 600 - this.gust * 80, 0.15); this.set('gale', k * k * k * 0.5, 0, 0.2);
+    // Tyres: a hum that rises with the speed, coarser off the asphalt, and spray in the wet.
+    const rough = { road: 0.12, deck: 0.3, walk: 0.3, slabs: 0.6, setts: 1, open: 0.8 }[h.surface], roll = down ? Math.min(1, s / 9) : 0;
+    this.set('roll', roll * (0.3 + rough * 0.34) * (h.surface === 'setts' ? 0.75 + Math.random() * 0.6 : 1), 170 + s * 16, h.surface === 'setts' ? 0.015 : 0.06); this.set('hum', roll * roll * 0.05 * (1 - rough * 0.5) * (1 - h.wet * 0.3), 380 + s * 34, 0.08); this.set('grit', roll * (h.surface === 'open' ? 0.075 : 0.012 + rough * 0.02), 1500 + s * 50, 0.06);
+    this.set('spray', down ? h.wet * Math.min(1, s / 9) ** 1.4 * 0.13 : 0, 2600 + s * 60, 0.1);
+    const j = JOINTS[h.surface];
+    if (j && down && s > 0.7) { this.joint += (s * dt) / j[0]; if (this.joint >= 1) { this.joint %= 1; const loud = j[1] * Math.min(1, 0.25 + s / 11) * 0.15; this.knock(loud, 150 + Math.random() * 50, 0.05); this.knock(loud * 0.7, 160 + Math.random() * 50, 0.05, Math.min(0.3, 1.115 / s)); } }
+    // The chain runs over the teeth, louder when the leg pushes down. Whoever rolls along hears the hub tick.
+    const beat = Math.abs(Math.sin(h.phase));
+    this.set('chain', h.push > 0.05 && h.pace > 0.1 && !h.flying ? h.push * (0.006 + 0.013 * beat) * Math.min(1, h.pace) : 0, 2500 + h.pace * 700, 0.03);
+    const rolls = h.push < 0.3 && s > 0.6 && !h.flying ? s * CLICKS - Math.max(0, h.pace) * 30 : 0;
+    if (rolls > 1) { let n = 0; for (this.hub += rolls * dt; this.hub >= 1 && n < 6; this.hub--, n++) this.play(this.click, (0.05 + Math.random() * 0.012) * smooth(0, 6, rolls), ((this.hub - 1) / rolls) * -1 + dt + 0.01, 0.94 + Math.random() * 0.1); if (this.hub > 1) this.hub %= 1; }
+    this.set('brake', down ? h.brake * smooth(0.4, 4, s) * (0.045 + h.wet * 0.05) : 0, 1500 + s * 45 + Math.sin(t * 90) * 60, 0.03);
+    // Breath: in quickly and high, out slowly and low.
+    this.breath = (this.breath + dt * (0.32 + h.effort * 0.42)) % 1;
+    const b = this.breath, air = b < 0.38 ? Math.sin((b / 0.38) * Math.PI) * 0.7 : b < 0.92 ? Math.sin(((b - 0.38) / 0.54) * Math.PI) ** 0.7 : 0;
+    this.set('lungs', h.flying ? 0 : smooth(0.22, 0.9, h.effort) * air * 0.05 * (h.outside ? 0.7 : 1), b < 0.38 ? 1750 : 950, 0.05);
+
+    // The town: a low rumble all around, now and then a car a few streets away.
+    const quiet = 1 - 0.45 * h.night;
+    this.set('city', (0.1 + 0.16 * h.busy) * quiet, 0, 0.8); this.set('far', (0.012 + 0.03 * h.busy) * quiet * (1 + Math.sin(t * 0.23) * 0.4), 0, 0.8);
+    this.set('surf', h.sea * 0.1 * (0.6 + 0.4 * Math.sin(t * 0.9) * Math.sin(t * 0.37)), 0, 0.4);
+    if ((this.passing -= dt) < 0) { this.passing = (7 + Math.random() * 16) / (0.4 + h.busy); this.car(0.05 + 0.05 * Math.random()); }
+    if ((this.gull -= dt) < 0) { this.gull = 5 + Math.random() * 14; if (h.sea > 0.05 && h.night < 0.5 && h.wet < 0.8) this.cry(h.sea); }
+    if ((this.horn -= dt) < 0) { this.horn = 70 + Math.random() * 90; if (h.sea > 0.25) this.ferry(h.sea); }
+    this.set('rain', h.wet > 0.6 ? 0.045 : 0, 0, 0.6);
+    // Single drops on the helmet.
+    if (h.wet > 0.6 && !h.flying && (this.drop -= dt) < 0) { this.drop = 0.03 + Math.random() * 0.16; this.play(this.click, 0.008 + Math.random() * 0.02, 0, 0.25 + Math.random() * 0.35, Math.random() * 1.6 - 0.8); }
+    if (this.wasAir && !h.air) this.rattle(0.5);
+    this.wasAir = h.air;
   }
   /** No wind and no rain from a tab that nobody looks at. */
   sleep(on: boolean) { if (this.ac) void (on ? this.ac.suspend() : this.ac.resume()); }
+
+  private play(b: AudioBuffer, loud: number, at = 0, rate = 1, side = 0) {
+    const ac = this.ac!, s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = loud;
+    if (side) { const p = ac.createStereoPanner(); p.pan.value = side; s.connect(g).connect(p).connect(this.out); } else s.connect(g).connect(this.out);
+    s.start(ac.currentTime + Math.max(0, at));
+  }
+  /** A short dull knock: noise through a narrow gap, and a low tone under it. */
+  private knock(loud: number, hz: number, long: number, at = 0) {
+    const ac = this.ac!, t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = this.white; f.type = 'lowpass'; f.frequency.value = hz * 3.2; f.Q.value = 1.4; g.gain.setValueAtTime(loud * 1.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+    s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 3); s.stop(t + long);
+    this.blip(hz * 0.55, long * 1.5, loud, 'sine', at);
+  }
   private blip(hz: number, long: number, loud: number, type: OscillatorType = 'sine', at = 0) {
     const ac = this.ac;
     if (!ac) return;
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
     o.type = type; o.frequency.value = hz;
-    g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(loud, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + long);
     o.connect(g).connect(this.out); o.start(t); o.stop(t + long);
   }
-  bell() { for (const at of [0, 0.16]) { this.blip(2250, 1.3, 0.16, 'sine', at); this.blip(3390, 0.9, 0.08, 'sine', at); this.blip(5920, 0.4, 0.04, 'sine', at); } }
+  /** Something far off: a voice with a pitch that moves, through a filter, with the echo of the town. */
+  private voice(type: OscillatorType, pitch: [number, number][], loud: [number, number][], hz: number, q: number, side: number, wet: number, detune = 0) {
+    const ac = this.ac!, t = ac.currentTime + 0.02, o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner(), e = ac.createGain(), end = loud[loud.length - 1][0];
+    o.type = type; o.detune.value = detune; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q; p.pan.value = side; e.gain.value = wet;
+    o.frequency.setValueAtTime(pitch[0][1], t); for (const [a, v] of pitch.slice(1)) o.frequency.exponentialRampToValueAtTime(v, t + a);
+    g.gain.setValueAtTime(0.0001, t); for (const [a, v] of loud) g.gain.linearRampToValueAtTime(Math.max(0.0001, v), t + a);
+    o.connect(f).connect(g).connect(p).connect(this.out); p.connect(e).connect(this.echo); o.start(t); o.stop(t + end + 0.05);
+  }
+  /** A gull: a few calls that jump up and slide down, each a little lower and shorter. */
+  private cry(near: number) {
+    const side = Math.random() * 1.6 - 0.8, base = 900 + Math.random() * 260, n = 2 + Math.floor(Math.random() * 5), loud = (0.012 + 0.022 * near) * (0.5 + Math.random() * 0.7);
+    for (let i = 0, at = 0; i < n; i++) { const long = (0.34 - i * 0.025) * (0.85 + Math.random() * 0.3), up = base * (1 - i * 0.03); setTimeout(() => { if (this.ac) this.voice('sawtooth', [[0, up], [long * 0.22, up * 1.75], [long * 0.6, up * 1.5], [long, up * 0.95]], [[long * 0.12, loud], [long * 0.7, loud * 0.8], [long, 0]], 2300, 1.1, side, 0.8); }, at * 1000); at += long + 0.08 + Math.random() * 0.06; }
+  }
+  /** The horn of a ferry, far out: two deep pipes together. */
+  private ferry(near: number) {
+    const side = Math.random() * 1.2 - 0.6, long = 2.6 + Math.random() * 1.4, loud = 0.05 * near;
+    for (const [hz, d] of [[123, 0], [123, 9], [155.500, -5], [185, 4]]) this.voice('sawtooth', [[0, hz * 0.96], [0.25, hz], [long, hz * 0.985]], [[0.22, loud], [long - 0.3, loud * 0.9], [long, 0]], 260, 0.6, side, 1.6, d);
+  }
+  /** A car in the next street comes and goes. */
+  private car(loud: number) {
+    const ac = this.ac!, t = ac.currentTime, long = 3.5 + Math.random() * 3, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner(), dir = Math.random() < 0.5 ? -1 : 1;
+    s.buffer = this.white; s.loop = true; f.type = 'bandpass'; f.Q.value = 0.6; f.frequency.setValueAtTime(520, t); f.frequency.linearRampToValueAtTime(820, t + long * 0.5); f.frequency.linearRampToValueAtTime(420, t + long);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud * 0.5, t + long * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + long); p.pan.setValueAtTime(-dir * 0.8, t); p.pan.linearRampToValueAtTime(dir * 0.8, t + long);
+    s.connect(f).connect(g).connect(p).connect(this.out); s.start(t, Math.random() * 3); s.stop(t + long);
+  }
+  /** Mudguards, chain and bell after a hard knock. */
+  private rattle(k: number) { if (this.ac) for (let i = 0; i < 5; i++) this.play(this.click, k * 0.09 * (1 - i * 0.15), 0.012 + i * (0.024 + Math.random() * 0.02), 0.3 + Math.random() * 0.4, Math.random() * 0.6 - 0.3); }
+
+  bell() { for (const at of [0, 0.17]) for (const [hz, long, loud] of [[2093, 1.7, 0.13], [2101, 1.5, 0.07], [4180, 1.0, 0.05], [5630, 0.6, 0.04], [8120, 0.3, 0.025]]) this.blip(hz, long, loud, 'sine', at); }
   honk() { for (const hz of [392, 494]) this.blip(hz, 0.45, 0.05, 'sawtooth'); }
-  thud(k: number) { this.blip(70 + Math.random() * 20, 0.22, Math.min(0.5, 0.1 + k * 0.05), 'triangle'); }
+  thud(k: number) { if (!this.ac) return; const loud = clamp(0.08 + k * 0.05, 0, 0.5); this.knock(loud, 105 + Math.random() * 25, 0.13); this.rattle(Math.min(1, k * 0.35)); }
 }

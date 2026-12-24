@@ -15,13 +15,13 @@ export class Labels {
   constructor(private box: HTMLElement, private icon: (kind: Kind | '') => SVGElement | null, private how: (m: number) => string) {}
 
   clear() { for (const s of this.shown.values()) s.e.remove(); this.shown.clear(); this.wait = 0; }
-  update(dt: number, world: World, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number }, pins: Pin[], show: boolean) {
+  update(dt: number, world: World, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number }, pins: Pin[], show: boolean, /** Keeps this much in the middle free: the rider, as x and y from the left and the top, from 0 to 1. */ hide?: [number, number, number, number]) {
     show &&= this.on;
     this.box.hidden = !show;
     if (!show) return;
     if ((this.wait -= dt) < 0) { this.wait = 0.4; this.pick(world, camera, at, pins); }
     // Near ones first: a tag that would cover another one goes away.
-    const w = innerWidth, h = innerHeight, taken: [number, number, number, number][] = [];
+    const w = innerWidth, h = innerHeight, taken: [number, number, number, number][] = hide ? [[hide[0] * w, hide[1] * h, hide[2] * w, hide[3] * h]] : [];
     for (const s of [...this.shown.values()].sort((a, b) => a.d - b.d)) {
       const v = this.p.set(s.x, s.y, s.z).project(camera), px = ((v.x + 1) / 2) * w, py = Math.max(74, ((1 - v.y) / 2) * h), half = s.wide / 2 + 5;
       const free = v.z < 1 && px > half && px < w - half && py < h * 0.62 && !taken.some(([a, b, c, d]) => px - half < c && px + half > a && py - 32 < d && py + 4 > b);

@@ -26,6 +26,7 @@ export class Life {
   private paths: Path[] = []; private close: Path[] = []; private walks: Path[] = []; private ends = new Map<number, [Path, number][]>();
   private seen = -1; private wait = 0; private tick = 0; private room = 0; private crowd = 0; private here = 0; /** From 0 to 1: how much is going on around the rider. */ private busy = 0; private coats: THREE.Color[];
   honk = 0;
+  /** How much traffic there is around here, from 0 to 1. */ get traffic() { return Math.min(1, this.room / 40); }
 
   constructor(private world: World, private props: Props, cars = 60, folk = small() ? 160 : 340) {
     this.fleet = new Fleet(this.group, cars, 24, undefined, true);

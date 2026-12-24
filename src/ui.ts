@@ -22,6 +22,7 @@ export interface Actions {
   /** Where the rider is, and whether distances are in miles. */ here(): { lat: number; lon: number; miles: boolean } | null;
   /** Looks for places again after it did not work. */ guide(): void;
   /** Shows or hides the name tags, and says which it is now. */ names(): boolean;
+  /** Changes between the view from behind and the one from the saddle; true for the first. */ view(): boolean;
 }
 
 export class Ui {
@@ -41,6 +42,7 @@ export class Ui {
     $('sound').onclick = () => this.sound(act.mute());
     $('back').onclick = () => act.reset();
     $('names').onclick = () => this.names(act.names());
+    $('seat').onclick = () => this.view(act.view());
     $('again').onclick = () => act.again();
     $('share').onclick = () => {
       const url = act.share();
@@ -164,6 +166,7 @@ export class Ui {
   }
   riding(on: boolean) { document.body.classList.toggle('riding', on); }
   names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); }
+  view(outside: boolean) { swap('seat', outside ? 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : 'View: from the saddle'); }
   sound(muted: boolean) { swap('sound', muted ? 'mute' : 'sound'); $('sound').setAttribute('aria-pressed', String(!muted)); }
   lightName(t: string) { $('light').querySelector('span')!.textContent = t; swap('light', SKIES[t] ?? 'sun'); }
   say(t: string, long = 3.2) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(this.note); this.note = window.setTimeout(() => $('note').classList.remove('on'), long * 1000); }

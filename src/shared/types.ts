@@ -6,6 +6,7 @@ export interface Road {
   /** x, y, z of every bend, in metres around the origin. */
   pts: Float32Array;
   rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean;
+  /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean;
 }
 export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; name: string; kind: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
