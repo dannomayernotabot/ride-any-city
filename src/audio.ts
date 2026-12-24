@@ -28,11 +28,21 @@ export class Sound {
     this.ac = this.asleep;
     void this.ac?.resume();
   }
-  /** The first time, the browser needs about 150 ms to start its part of the sound, and nothing moves meanwhile. So that is done ahead, while the streets are still loading. */
+  /** Opening the device can wait behind the graphics card. Give it an idle turn of its own during the flight. */
+  open() {
+    if (this.asleep || !window.AudioContext) return;
+    // With a silent sink and a known rate Chrome needn't wait for the speakers. Select the default output asynchronously.
+    const options = { sinkId: { type: 'none' }, sampleRate: 48000 };
+    const ac = this.asleep = new AudioContext('setSinkId' in AudioContext.prototype ? options : undefined);
+    void ac.suspend();
+    if ('setSinkId' in ac && typeof ac.setSinkId === 'function') {
+      void ac.setSinkId('').catch((e: unknown) => console.warn('Sound output', e));
+    }
+  }
   build() {
-    const Ctx = window.AudioContext;
-    if (!Ctx || this.asleep) return;
-    const ac = (this.asleep = new Ctx()); void ac.suspend(); // some browsers would let it run at once
+    this.open();
+    const ac = this.asleep;
+    if (!ac || this.out) return;
     this.out = ac.createGain();
     this.out.gain.value = this.muted ? 0 : 0.8;
     const press = ac.createDynamicsCompressor(); press.threshold.value = -16; press.ratio.value = 4; press.attack.value = 0.004; press.release.value = 0.2;
@@ -72,7 +82,7 @@ export class Sound {
     }
   }
   effects() { return this.ac && !this.muted ? { ac: this.ac, out: this.out } : null; }
-  mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.asleep) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.asleep.currentTime, 0.05); }
+  mute(on = !this.muted) { this.muted = on; remember(on ? '1' : '0'); if (this.asleep && this.out) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.asleep.currentTime, 0.05); }
 
   private set(name: string, loud: number, hz = 0, soft = 0.12) {
     const l = this.layers[name], t = this.ac!.currentTime;

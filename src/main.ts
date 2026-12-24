@@ -220,7 +220,6 @@ async function load(place: Place) {
     props.night(sky.light.night > 0.8);
     post.prepare(far, farCamera, near, camera, rider.rig);
     passed('drawing');
-    soon(0, () => sound.build());
     // Build the handlebars while waiting for the first streets. Even an idle callback can
     // hold the next picture up for a tenth of a second once the bicycle is moving.
     setTimeout(() => {
@@ -498,6 +497,7 @@ function frame(now: number) {
   if (!pictured && city) requestAnimationFrame(() => {
     pictured = true;
     if (heard) sound.wake();
+    else soon(3500, () => { sound.open(); soon(0, () => sound.build()); });
   });
 }
 function step(dt: number, real: number) {
