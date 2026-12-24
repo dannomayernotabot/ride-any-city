@@ -15,6 +15,9 @@ export const CITIES: Place[] = [
   { name: 'Washington', lat: 38.8929, lon: -77.0200, cc: 'us', look: 112 },
   { name: 'Detroit', lat: 42.3309, lon: -83.0459, cc: 'us', look: 330 },
   { name: 'Paris', lat: 48.8722, lon: 2.3003, cc: 'fr', look: 296 },
+  { name: 'Barcelona', lat: 41.39163, lon: 2.16527, cc: 'es', look: 316 },
+  { name: 'Madrid', lat: 40.41876, lon: -3.69662, cc: 'es', look: 274 },
+  { name: 'Lisbon', lat: 38.70915, lon: -9.13708, cc: 'pt', look: 163 },
   { name: 'Tokyo', lat: 35.65955, lon: 139.70055, cc: 'jp', look: 320 },
   { name: 'London', lat: 51.5136, lon: -0.1365, cc: 'gb', look: 150 },
   { name: 'Amsterdam', lat: 52.3731, lon: 4.8871, cc: 'nl', look: 15 },
@@ -27,6 +30,48 @@ export const CITIES: Place[] = [
 export interface Stop extends Sight { look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
+  {
+    lat: 38.70915, lon: -9.13708, list: [
+      { name: 'Belém Tower', kind: 'Tower', lat: 38.69195, lon: -9.21517, look: 239, exact: true, up: 12 },
+      { name: 'Arco da Rua Augusta', kind: 'Monument', lat: 38.70873, lon: -9.13693, look: 163, exact: true, up: 23 },
+      { name: 'Mosteiro dos Jerónimos', kind: 'Church', lat: 38.69723, lon: -9.20638, look: 32, exact: true, up: 13 },
+      { name: 'Padrão dos Descobrimentos', kind: 'Monument', lat: 38.69385, lon: -9.20616, look: 125, exact: true, up: 22 },
+      { name: 'Praça do Rossio', kind: 'Square', lat: 38.71305, lon: -9.13934, look: 358, exact: true, up: 6 },
+      { name: 'Sé de Lisboa', kind: 'Church', lat: 38.7099, lon: -9.13337, look: 101, exact: true, up: 19 },
+      { name: 'Elevador de Santa Justa', kind: 'Tower', lat: 38.71223, lon: -9.13891, look: 253, exact: true, up: 29 },
+      { name: 'Praça dos Restauradores', kind: 'Square', lat: 38.7151, lon: -9.14104, look: 322, exact: true, up: 8 },
+      { name: 'MAAT', kind: 'Museum', lat: 38.69556, lon: -9.19443, look: 58, exact: true, up: 7 },
+      { name: 'Ponte 25 de Abril', kind: 'Bridge', lat: 38.69808, lon: -9.18045, look: 131, exact: true, up: 10 },
+    ],
+  },
+  {
+    lat: 40.41876, lon: -3.69662, list: [
+      { name: 'Puerta de Alcalá', kind: 'Monument', lat: 40.42006, lon: -3.68817, look: 260, exact: true, up: 11 },
+      { name: 'Metropolis Building', kind: 'Landmark', lat: 40.41875, lon: -3.69672, look: 276, exact: true, up: 21 },
+      { name: 'Plaza Mayor', kind: 'Square', lat: 40.41525, lon: -3.70768, look: 17, exact: true, up: 7 },
+      { name: 'Palacio Real', kind: 'Palace', lat: 40.41814, lon: -3.71279, look: 255, exact: true, up: 9 },
+      { name: 'Museo del Prado', kind: 'Museum', lat: 40.41397, lon: -3.69289, look: 87, exact: true, up: 9 },
+      { name: 'Plaza de Cibeles', kind: 'Square', lat: 40.41941, lon: -3.69376, look: 110, exact: true, up: 12 },
+      { name: 'Puerta del Sol', kind: 'Square', lat: 40.41705, lon: -3.70394, look: 169, exact: true, up: 8 },
+      { name: 'Parque del Retiro', kind: 'Park', lat: 40.41738, lon: -3.68493, look: 91, exact: true, up: 3 },
+      { name: 'Templo de Debod', kind: 'Temple', lat: 40.4241, lon: -3.71646, look: 269, exact: true, up: 7 },
+      { name: 'Estadio Santiago Bernabéu', kind: 'Stadium', lat: 40.45274, lon: -3.69044, look: 78, exact: true, up: 18 },
+    ],
+  },
+  {
+    lat: 41.39163, lon: 2.16527, list: [
+      { name: 'Sagrada Família', kind: 'Church', lat: 41.40418, lon: 2.17515, look: 225, exact: true, up: 36 },
+      { name: 'Arc de Triomf', kind: 'Monument', lat: 41.39073, lon: 2.18106, look: 315, exact: true, up: 15 },
+      { name: 'Torre Glòries', kind: 'Tower', lat: 41.40318, lon: 2.18823, look: 71, exact: true, up: 27 },
+      { name: 'Casa Batlló', kind: 'Landmark', lat: 41.39184, lon: 2.16515, look: 224, exact: true, up: 17 },
+      { name: 'La Pedrera', kind: 'Landmark', lat: 41.39498, lon: 2.16177, look: 11, exact: true, up: 16 },
+      { name: 'Catedral de Barcelona', kind: 'Church', lat: 41.38442, lon: 2.17551, look: 125, exact: true, up: 20 },
+      { name: 'Plaça Reial', kind: 'Square', lat: 41.38018, lon: 2.17549, look: 238, exact: true, up: 5 },
+      { name: 'Palau Nacional', kind: 'Museum', lat: 41.3706, lon: 2.15189, look: 150, exact: true, up: 10 },
+      { name: 'La Barceloneta', kind: 'Beach', lat: 41.37854, lon: 2.1914, look: 164, exact: true, up: 1 },
+      { name: 'Mercat de la Boqueria', kind: 'Market', lat: 41.38198, lon: 2.17262, look: 251, exact: true, up: 6 },
+    ],
+  },
   {
     lat: 34.05568, lon: -118.24876, list: [
       { name: 'Walt Disney Concert Hall', kind: 'Stage', lat: 34.05583, lon: -118.24888, look: 238, exact: true, up: 14 },
