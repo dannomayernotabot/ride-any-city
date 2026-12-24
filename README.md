@@ -28,7 +28,7 @@ There is nothing to install, no account and no key. Your browser downloads open 
 | `P` | Places to see |
 | `N` | Name tags on or off |
 | `B` | Ring the bell |
-| `T` | Change the light: morning, golden hour, drizzle, night |
+| `T` | Change the light: October afternoon, silver overcast, blue hour, wet night |
 | `R` | Back to the street, if you got stuck |
 | `C` or `/` | Ride in another city |
 | `M` | Sound on or off |
