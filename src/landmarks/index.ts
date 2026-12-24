@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { originAt, toLocal } from '../shared/geo';
+import { within } from '../worker/pull';
 
 /**
  * Something the map cannot describe well enough, modelled by hand.
@@ -38,9 +39,10 @@ export const FILES: { at: [number, number][]; load(): Promise<Record<string, unk
 
 const REACH = 12000;
 export interface Placed { mark: Landmark; x: number; z: number }
-export async function landmarksNear(lat: number, lon: number): Promise<Placed[]> {
+/** Files that take longer than ms are left out, the others count. */
+export async function landmarksNear(lat: number, lon: number, ms: number): Promise<Placed[]> {
   const o = originAt(lat, lon), far = (a: number, b: number) => Math.hypot(...toLocal(o, a, b));
-  const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map((f) => f.load().catch((e) => { console.warn('landmarks', e); return {}; })));
+  const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => (await within(f.load().catch((e) => { console.warn('landmarks', e); return null; }), ms)) ?? {}));
   const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
   return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
 }
@@ -56,23 +58,32 @@ export function bodiesOf(list: Placed[]): number[] {
 
 export class Landmarks {
   readonly group = new THREE.Group();
-  private all: { mark: Landmark; o: THREE.Object3D; placed: boolean }[] = [];
+  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean }[];
+  /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
   constructor(list: Placed[]) {
-    for (const { mark, x, z } of list) {
-      const o = mark.build();
-      o.position.set(x, 0, z);
-      o.rotation.y = -((mark.look ?? 0) * Math.PI) / 180;
-      o.visible = false;
-      this.group.add(o);
-      this.all.push({ mark, o, placed: false });
-    }
+    this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    const until = performance.now() + 60;
+    for (const m of this.all) { if (performance.now() > until) break; m.o = this.make(m); }
   }
-  /** Puts each model on the ground as soon as the ground there is known. */
+  private make({ mark, x, z }: Placed): THREE.Object3D {
+    const o = mark.build();
+    o.position.set(x, 0, z);
+    o.rotation.y = -((mark.look ?? 0) * Math.PI) / 180;
+    o.visible = false;
+    this.group.add(o);
+    return o;
+  }
+  /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, land: (x: number, z: number) => number | null) {
+    let built = false;
     for (const m of this.all) {
-      const y = m.placed ? null : land(m.o.position.x, m.o.position.z);
-      if (y !== null) { m.o.position.y = y; m.o.visible = m.placed = true; }
-      if (m.placed) m.mark.move?.(m.o, time, night);
+      if (!m.placed) {
+        const y = land(m.x, m.z);
+        if (y === null || (!m.o && built)) continue;
+        if (!m.o) { m.o = this.make(m); built = true; }
+        m.o.position.y = y; m.o.visible = m.placed = true;
+      }
+      m.mark.move?.(m.o!, time, night);
     }
   }
   close() { this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
