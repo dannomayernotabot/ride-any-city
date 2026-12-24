@@ -4,7 +4,7 @@ import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
-import { bodiesOf, Landmarks, landmarksNear } from './landmarks';
+import { bodiesOf, Landmarks, landmarksNear, railsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
@@ -145,7 +145,7 @@ async function load(place: Place) {
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
     shared.fall.value = world.region.fall ? 0.45 : 0.08;
     props.night(LIGHTS[lightNo].night > 0.8);
-    world.start();
+    world.start(railsOf(marks));
     post.prepare(far, farCamera, near, camera);
     passed('drawing');
     setTimeout(() => { if (turn !== turnOfCity) return; rider.equip(); post.prepare(far, farCamera, near, camera); }, 40);

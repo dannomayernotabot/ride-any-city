@@ -71,9 +71,9 @@ export class World {
     // One corner of nothing for every material, so that the graphics card can get ready for them before there is a street.
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.visible = false; this.group.add(o); }
   }
-  start() {
+  start(rails: number[][]) {
     const { lat, lon } = this.origin;
-    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, rails, known: this.known });
   }
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {

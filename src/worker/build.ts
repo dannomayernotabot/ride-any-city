@@ -27,7 +27,7 @@ import { planBridges } from './levels';
 import { buildSpans, clearBelow } from './spans';
 import { clipLine, EXT, finer, RAIL, waysOf } from './ways';
 
-export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** Nothing lies lower than this. */ low: Promise<number> }
+export interface Site { origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
 
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
@@ -51,9 +51,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const coverMap = near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
-  const neighbours = Promise.all(around);
-  const bridgesReady = lod < 2 ? neighbours.then((area) => planBridges(tx, ty, k, site.tiles, site.elev, area, () => { missing |= 8; })) : null;
-  const [tile, area, plan, heights] = await Promise.all([center, neighbours, bridgesReady, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
+  const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
+  const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
+  const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }) : null;
   if (!heights) missing |= 8192;
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   // Ground kept free for landmarks.

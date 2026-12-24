@@ -74,7 +74,7 @@ export interface HorizonData {
 }
 /** x, z, what the map would call it, and how far its yard reaches. */
 export type Known = [number, number, string, string, number];
-export interface Setup { lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[] }
+export interface Setup { lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; rails?: number[][]; /** x, z and what the map would call it */ known: Known[] }
 
 export type Ask =
   | { do: 'net'; port: MessagePort }

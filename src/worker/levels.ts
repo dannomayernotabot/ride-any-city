@@ -41,7 +41,7 @@ const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
 
 /** The bridges of one tile with their heights. Long bridges are followed into the tiles around until they reach land. */
-export async function planBridges(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, area: (VectorTile | null)[], missing: () => void): Promise<Plan> {
+export async function planBridges(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, area: (VectorTile | null)[], rails: number[][], missing: () => void): Promise<Plan> {
   const all: { t: Sheet; own: boolean }[] = [], seen = new Set<string>(), size = EXT * TILES, reach = 450 / unit;
   // A late neighbour can shorten the run, but must never cost us the decks on our own sheet.
   area.forEach((t, q) => { const x = tx + (q % 3) - 1, y = ty + Math.floor(q / 3) - 1; seen.add(`${x}/${y}`); if (t) all[q] = { t: sheetOf(t, x, y), own: q === 4 }; });
@@ -52,7 +52,9 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   }
   const here = all.filter(Boolean), mine = new Set(here.find((s) => s.own)?.t.bridges ?? []);
   const close = (w: Way, pad: number) => { const b = box(w.p); return b[2] > tx * EXT - pad && b[0] < (tx + 1) * EXT + pad && b[3] > ty * EXT - pad && b[1] < (ty + 1) * EXT + pad; };
-  const bridges = here.flatMap((s) => s.t.bridges), seeds = bridges.filter((w) => close(w, reach));
+  // On the tighter bends the map and the model can differ by a street's width.
+  const keep = (w: Way) => w.metro !== 'monorail' || !rails.some((r) => w.p.every((x, i) => i % 2 || spotAny(r, x, w.p[i + 1]) * unit < 20));
+  const bridges = here.flatMap((s) => s.t.bridges.filter(keep)), seeds = bridges.filter((w) => close(w, reach));
   if (!seeds.length) return NONE;
   // A piece may hang together with the rest only through a tile that comes later, so all of them are kept.
   const found = [...seeds, ...bridges.filter((w) => !seeds.includes(w))];
@@ -62,7 +64,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     const next = new Set<string>();
     for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
     if (!next.size || seen.size > 30) break;
-    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); return t ? sheetOf(t, x, y).bridges : []; }))).flat());
+    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); return t ? sheetOf(t, x, y).bridges.filter(keep) : []; }))).flat());
     ways = connected(found, seeds.length);
   }
   // Always in the same order, so that every tile works out exactly the same heights.

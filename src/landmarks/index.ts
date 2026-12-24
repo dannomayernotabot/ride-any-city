@@ -14,6 +14,8 @@ export interface Landmark {
   look?: number;
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
   body?: [number, number][][];
+  /** Centre line of a monorail this model replaces, in local metres. */
+  rail?: [number, number][];
   build(): THREE.Object3D;
   /** Called every frame with the seconds since the start. */
   move?(o: THREE.Object3D, time: number, night: number): void;
@@ -45,6 +47,13 @@ export async function landmarksNear(lat: number, lon: number, ms?: number): Prom
   }));
   const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
   return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
+}
+export function railsOf(list: Placed[]): number[][] {
+  return list.flatMap(({ mark, x, z }) => {
+    if (!mark.rail) return [];
+    const a = ((mark.look ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return [mark.rail.flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c])];
+  });
 }
 /** The sides of all bodies as x0, z0, x1, z1, turned the way the models are. */
 export function bodiesOf(list: Placed[]): number[] {
