@@ -305,8 +305,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const { onRoad: pavedRoad, plan: streetsPlan } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
   const wall = new Surf(true);
-  const flues: number[] | undefined = near && region.snow ? [] : undefined;
-  const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues);
+  const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
+  const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
@@ -455,7 +455,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       fields: paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    fits: f32(fits), flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

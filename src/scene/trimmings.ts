@@ -1,10 +1,11 @@
 import { frost } from './snow';
 import * as THREE from 'three';
-import { BIT, BITS_ACROSS } from '../shared/types';
+import { BIT, BITS_ACROSS, FIT } from '../shared/types';
 import type { World } from '../world';
+import { fit } from './fittings';
 
-/** How far off thin bars and larger pieces are still drawn, in metres. */
-const REACH = [430, 150], ALPINE = [205, 85];
+/** How far off larger pieces, thin bars and the small things on the walls are still drawn, in metres. */
+const REACH = [430, 150], ALPINE = [205, 85], SMALL = 75;
 
 /**
  * Steps, railings, door frames, fire escapes: hundreds of thousands of plain boxes in a tile. They arrive as short records,
@@ -15,11 +16,14 @@ export class Trimmings {
   private cube = new THREE.BoxGeometry(2, 2, 2);
   private stuff = new THREE.MeshStandardMaterial({ roughness: 0.74, metalness: 0.05, envMapIntensity: 0.55 });
   private blocks = new Map<string, THREE.InstancedMesh>();
+  /** The small things on the walls around, all in one, and where the rider was when they were made. */
+  private small?: THREE.InstancedMesh; private last = [Infinity, Infinity, -1];
   private x = Infinity; private z = Infinity; private seen = -1;
   constructor(private world: World) { if (world.region.snow) frost(this.stuff); }
 
   update(x: number, z: number, high: boolean) {
     this.group.visible = !high;
+    if (!high && (this.last[2] !== this.world.version || Math.hypot(x - this.last[0], z - this.last[1]) > 12)) this.hang(Math.round(x), Math.round(z));
     // Once all the blocks are up, check again only after moving or receiving another tile.
     if (high || (this.seen === this.world.version && Math.hypot(x - this.x, z - this.z) < 6)) return;
     const reach = this.world.region.alpine ? ALPINE : REACH;
@@ -46,6 +50,17 @@ export class Trimmings {
     }
     this.x = x; this.z = z; this.seen = this.world.version;
   }
+  private hang(x: number, z: number) {
+    const a: number[] = [];
+    for (const { data: d } of this.world.tiles.values()) if (!d.lod && d.fits && x > d.x - SMALL && z > d.z - SMALL && x < d.x + d.size + SMALL && z < d.z + d.size + SMALL) for (let i = 0; i < d.fits.length; i += FIT) {
+      const ax = d.fits[i], az = d.fits[i + 1], bx = d.fits[i + 2], bz = d.fits[i + 3];
+      if (Math.hypot((ax + bx) / 2 + d.x - x, (az + bz) / 2 + d.z - z) - Math.hypot(bx - ax, bz - az) / 2 < SMALL) fit(a, d.fits, i / FIT, d.x - x, d.z - z);
+    }
+    if (this.small) { this.group.remove(this.small); this.small.dispose(); }
+    this.small = a.length ? this.build(new Float32Array(a), 0, a.length / BIT) : undefined;
+    if (this.small) { this.small.position.set(x, 0, z); this.group.add(this.small); }
+    this.last = [x, z, this.world.version];
+  }
   private build(a: Float32Array, from: number, to: number): THREE.InstancedMesh {
     const mesh = new THREE.InstancedMesh(this.cube, this.stuff, to - from), m = mesh.instanceMatrix.array as Float32Array, tint = new Float32Array((to - from) * 3), c = new THREE.Color(), box = new THREE.Box3(), p = new THREE.Vector3();
     for (let i = from, o = 0, q = 0; i < to; i++, o += 16, q += 3) {
@@ -65,5 +80,5 @@ export class Trimmings {
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   }
-  close() { this.group.removeFromParent(); for (const m of this.blocks.values()) m.dispose(); this.blocks.clear(); this.cube.dispose(); this.stuff.dispose(); }
+  close() { this.group.removeFromParent(); this.small?.dispose(); for (const m of this.blocks.values()) m.dispose(); this.blocks.clear(); this.cube.dispose(); this.stuff.dispose(); }
 }
