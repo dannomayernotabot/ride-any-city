@@ -2,7 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { clamp, mix, smooth } from '../shared/geo';
 import { decodePng, decodeWebp } from './png';
-import { middle, pull, unreadable } from './pull';
+import { middle, pull, unreadable, within } from './pull';
 import { areaOf, polygons } from './rings';
 
 export const PLANET = 'https://tiles.openfreemap.org/planet';
@@ -77,7 +77,7 @@ export class Elevation {
   }
 
   /** Loads what a box needs, in Mercator units (0..1). pad: so many points around it as well. alone: do without the houses of the neighbours, which nobody has asked for yet. */
-  async need(x0: number, y0: number, x1: number, y1: number, pad = 22, alone = false) {
+  async need(x0: number, y0: number, x1: number, y1: number, pad = 22, alone = false, until = Infinity) {
     let complete = true;
     const n = 2 ** this.z, all = async (pad: number) => {
       const keys: string[] = [], jobs: Promise<void>[] = [];
@@ -86,24 +86,30 @@ export class Elevation {
       return keys;
     };
     const have = await all(pad / 256);
-    if (have.some((k) => this.rough.has(k)) && !await this.around(x0, y0, x1, y1, alone)) complete = false;
+    if (have.some((k) => this.rough.has(k)) && !await this.around(x0, y0, x1, y1, alone, until)) complete = false;
     await this.bottom;
     if (!complete && !have.some((k) => this.kept.get(k))) throw new Error('No heights available yet');
     return complete;
   }
   /** Loads what it takes to clean a box: the roofs are taken out piece by piece, and each piece has to know the ground and the houses a little beyond its edge. */
-  private async around(x0: number, y0: number, x1: number, y1: number, alone: boolean) {
+  private async around(x0: number, y0: number, x1: number, y1: number, alone: boolean, until: number) {
     const P = 2 ** this.z * 4, jobs: Promise<void>[] = [];
     const first = (v: number, d: number, side: number) => Math.floor((Math.floor(v * P - 22 / 64) * 64 - d) / side), last = (v: number, d: number, side: number) => Math.floor((Math.floor(v * P + 22 / 64) * 64 + 63 + d) / side);
     for (let y = first(y0, this.pad, 256); y <= last(y1, this.pad, 256); y++) for (let x = first(x0, this.pad, 256); x <= last(x1, this.pad, 256); x++) jobs.push(this.load(x, y));
-    if (this.map && alone) jobs.push(this.learn(Math.floor((x0 + x1) * P / 4), Math.floor((y0 + y1) * P / 4)));
-    else if (this.map) for (let y = first(y0, NEAR, SIDE); y <= last(y1, NEAR, SIDE); y++) for (let x = first(x0, NEAR, SIDE); x <= last(x1, NEAR, SIDE); x++) jobs.push(this.learn(x, y));
-    return (await Promise.allSettled(jobs)).every((r) => r.status === 'fulfilled');
+    const cx = Math.floor((x0 + x1) * P / 4), cy = Math.floor((y0 + y1) * P / 4);
+    let complete = true;
+    if (this.map && alone) jobs.push(this.learn(cx, cy));
+    else if (this.map) for (let y = first(y0, NEAR, SIDE); y <= last(y1, NEAR, SIDE); y++) for (let x = first(x0, NEAR, SIDE); x <= last(x1, NEAR, SIDE); x++) {
+      const job = this.learn(x, y);
+      if (until === Infinity || (x === cx && y === cy)) jobs.push(job);
+      else jobs.push(within(job, until - performance.now()).then((v) => { if (v === null) complete = false; }));
+    }
+    return (await Promise.allSettled(jobs)).every((r) => r.status === 'fulfilled') && complete;
   }
   private async learn(x: number, y: number): Promise<void> {
     const key = `${x}/${y}`;
     if (this.houses.has(key)) return;
-    const t = await this.map!.get(this.z + 1, x, y).catch(() => null);
+    const t = await this.map!.get(this.z + 1, x, y);
     if (this.houses.has(key)) return;
     this.houses.set(key, t && builtOf(t, this.step));
     if (this.houses.size > 160) this.houses.delete(this.houses.keys().next().value!);
