@@ -337,15 +337,23 @@ town.push({
   build:()=>steam(Array.from({length:5},(_,i)=>[Math.sin(i*7)*2.25,.2,Math.cos(i*7)*2.25])),
 });
 
+// Use the same vertex colours as the street furniture, without a snow
+// cap on people sitting in hot water.
+function bathingSuit() {
+  const m=new THREE.MeshStandardMaterial({vertexColors:true});
+  m.userData.frosted=true;
+  return m;
+}
+
 // Shoulders, a swim top, face and hair or cap. The waterline is at y=0.
-function swimmer(i:number, x:number, y:number, z:number, turn:number) {
+function swimmer(i:number, x:number, y:number, z:number, turn:number, tubing=false) {
   const skin=[0xbf7950,0xefbb8c,0x9b583c,0xd99369][i%4], cap=[0x432721,0x215387,0xe84e27,0xd19254,0x2e2420][i%5];
   const oval=(w:number,h:number,d:number,a:number,b:number,c:number,colour:number)=>
     dye(new THREE.SphereGeometry(1,8,6).scale(w,h,d).translate(a,b,c),colour);
   return join([oval(.235,.125,.135,0,.042,0,skin),oval(.194,.208,.125,0,-.092,-.015,cap),
     dye(rod(.078,.061,.13,0,.1,0),skin),oval(.103,.137,.109,0,.284,0,skin),
     oval(.112,.101,.123,0,.349,.025,cap),oval(.024,.03,.025,0,.27,-.103,skin),
-    ...[-1,1].map(s=>dye(bar([s*.18,.082,0],[s*.335,-.045,-.17],.06,.05,6),skin))
+    ...[-1,1].map(s=>dye(bar([s*.18,.082,0],tubing?[s*.52,-.16,-.22]:[s*.335,-.045,-.17],.06,.05,6),skin))
   ]).rotateY(turn).translate(x,y,z);
 }
 
@@ -458,7 +466,7 @@ function bathsAt(basins:Bath[]):Landmark {
       water.receiveShadow=true;
       vents.sort(([x,,z],[u,,v])=>hash(x*100,z*100)-hash(u*100,v*100));
       const mist=steam(vents), glow=steam(vents.map(([x,y,z])=>[x,y/.26,z]),true);
-      const swimmers=new THREE.Mesh(join(detail),new THREE.MeshLambertMaterial({vertexColors:true}));
+      const swimmers=new THREE.Mesh(join(detail),bathingSuit());
       o.add(water,made(stone,'stone'),swimmers,lights(lamps,0xffdfa2),mist,glow);
       o.userData.water=water;
       o.userData.light=(night:number,winter:boolean)=>{
@@ -983,5 +991,91 @@ town.push(grove('Howelsen woods',40.48235,-106.84033,17,'jumps',[
   [590,-912,-584],
   [609,-908,-732],
 ]));
+
+// The banks and the bend under the Fifth Street bridge, metres east and
+// south of its town end. The water and its winter shore come from the map.
+const banks:P2[][]=[
+  [[-125,-46],[-110,-36],[-97,-25],[-83,-19],[-63,-11],[-51,-8],[-40,-3],[-32,3],[-16,15],[-8,17],[-1,23],[9,29],[20,39],[33,50],[59,84],[66,90]],
+  [[-115,-9],[-67,16],[-53,22],[-17,40],[7,53],[15,69],[30,90],[69,126]]
+];
+
+function tube(i:number) {
+  const skin=[0xbf7950,0xefbb8c,0x9b583c][i], colour=[0xe15c23,0x1b8ea4,0xe7b330][i];
+  const parts:Parts=[dye(new THREE.TorusGeometry(.46,.175,8,28).rotateX(Math.PI/2).translate(0,.054,0),colour),
+    swimmer(i,0,.29,.22,0,true).translate(0,0,-.22).rotateX(.46).translate(0,0,.22),
+    dye(new THREE.SphereGeometry(1,10,7).scale(.205,.25,.21).translate(0,.184,.2),0x243e56)];
+  for(const s of [-1,1]){
+    const x=s*.175;
+    parts.push(dye(bar([s*.11,.16,.04],[x,.3,-.4],.096,.075,7),skin),
+      dye(bar([x,.3,-.4],[s*.24,.12,-.87],.078,.048,7),skin),
+      dye(bar([s*.24,.12,-.87],[s*.245,.24,-.96],.05,.043,7),skin));
+  }
+  return join(parts);
+}
+
+town.push({
+  name:'Yampa at Fifth Street',lat:40.483409,lon:-106.832229,
+  build(){return new THREE.Group();},
+  fit(o,land){
+    if(o.children.length)return;
+    const ground=(x:number,z:number)=>(land(o.position.x+x,o.position.z+z)??o.position.y)-o.position.y;
+    const rock=blocks(new THREE.DodecahedronGeometry()), pieces:Parts=[], ice:Parts=[];
+    for(const [b,bank] of banks.entries())for(let k=1;k<bank.length;k++){
+      const [x,z]=bank[k-1], [u,v]=bank[k], len=Math.hypot(u-x,v-z);
+      const nx=(b?1:-1)*(v-z)/len, nz=(b?-1:1)*(u-x)/len;
+      for(let j=0;j<len;j+=1.4){
+        const t=j/len, a=x+t*(u-x), c=z+t*(v-z), h=hash(a,c);
+        if(Math.abs(.79*a+.615*c)<9)continue;
+        // Low broken shelves just inside the water. Leave the centre open.
+        if(h>.21){
+          const X=a+nx*(.83+h), Z=c+nz*(.83+h);
+          ice.push(rock(0xb4cbd2).rotateY(h*5).scale(.66+h,.08+h*.076,1.74)
+            .translate(X,ground(X,Z)+.025,Z));
+        }
+        if(h<.36)continue;
+        for(let i=0;i<2;i++){
+          const X=a+(hash(j,i)-.5)*3, Z=c+(hash(i,k)-.5)*3;
+          const r=.33+hash(X,i)*.66;
+          pieces.push(rock([0x5b554c,0x927960,0x736e68][(i+k)%3]).rotateX(j).scale(r,r*.83,r*1.3).rotateY(i+j)
+            .translate(X,ground(X,Z)-.09,Z));
+        }
+      }
+    }
+    // Split rails on the river side of the mapped Core Trail. Break at Fifth.
+    for(const [x,z,u,v] of [[-147,10,-63,62],[-33,84,43,137]]){
+      let last:P3|undefined;
+      for(let j=0;j<=25;j++){
+        const X=x+(u-x)*j/25+1.4, Z=z+(v-z)*j/25-2.1, y=ground(X,Z);
+        pieces.push(block(timber,.16,1.28,.16,X,y+.43,Z));
+        if(last)for(const h of [.37,.86])pieces.push(dye(bar([last[0],last[1]+h,last[2]],[X,y+h,Z],.084,.084,5),0x876344));
+        last=[X,y,Z];
+      }
+    }
+    const trail=sign('YAMPA RIVER CORE TRAIL',3.4,.48,0,0,0x265045);
+    trail.rotation.y=-2.31;
+    trail.position.set(-61.6,ground(-61.6,60)+1.67,60);
+    pieces.push(block(timber,.14,1.65,.14,-61.68,ground(-61.6,60)+.68,59.92));
+    const pair=join([tube(1),tube(2).rotateY(-.78).translate(1.83,0,-.65)]);
+    o.add(made(pieces,'stone'),trail,made(ice,'stone'),new THREE.Mesh(pair,bathingSuit()),new THREE.Mesh(tube(0),bathingSuit()));
+  },
+  visit(o,time,_night,x,z,world){
+    o.visible=x*x+z*z<530*530;
+    if(!o.visible)return false;
+    const snow=!!world.region.snow;
+    o.children[2].visible=snow;
+    for(let i=0;i<2;i++){
+      const person=o.children[3+i];
+      person.visible=!snow;
+      if(snow)continue;
+      // Follow the river centre rather than cutting across the inside bank.
+      const t=((time*.66+i*69+102)%163), X=63-t;
+      const Z=(X>11 ? 41+(X-11)*1.22 : 41+(X-11)*.51)+Math.sin(.11*t+i)*3;
+      const y=world.bed(o.position.x+X,o.position.z+Z)-o.position.y;
+      person.position.set(X,y+.02*Math.sin(time*1.8+i),Z);
+      person.rotation.set(0,1+.56*Math.sin(.08*t+i),.043*Math.sin(time*1.1+i));
+    }
+    return false;
+  }
+});
 
 export default town;
