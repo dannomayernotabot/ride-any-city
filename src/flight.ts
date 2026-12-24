@@ -76,7 +76,8 @@ export class Flight {
       if (far > 2.5) for (let k = 0; k <= 8; k++) { const s = Math.min(1, (k * 14) / far); safe = Math.max(safe, w.top(r.x + dx * s, r.z + dz * s)); }
       const hold = far > 2.5 && r.y < safe + 1 ? 0.15 : 1;
       wx = far > 0.05 ? (dx / far) * v * hold : 0; wz = far > 0.05 ? (dz / far) * v * hold : 0;
-      up = far > 2.5 ? clamp((safe + 5 - r.y) * 1.6, -45, 30) : far > 0.5 && r.y < floor + 2.5 ? -0.7 : -45; // right above the spot first, then down steer = clamp(wrap((far > 25 ? Math.atan2(dx, -dz) : this.home.yaw) - r.yaw) * 1.6, -1.4, 1.4);
+      up = far > 2.5 ? clamp((safe + 5 - r.y) * 1.6, -45, 30) : far > 0.5 && r.y < floor + 2.5 ? -0.7 : -45; // right above the spot first, then down
+      steer = clamp(wrap((far > 25 ? Math.atan2(dx, -dz) : this.home.yaw) - r.yaw) * 1.6, -1.4, 1.4);
       if (far <= 2.5) floor = w.floor(r.x, r.z, land + 0.3).y;
     } else {
       // Over rising ground it climbs by itself, and nobody drags their feet along the street.
