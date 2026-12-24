@@ -110,11 +110,13 @@ export class Post {
   get ease() { return Math.min(1, 1 - (this.step - 2) / 4); }
 
   /** Lets the graphics card get ready for what is in the scenes while the map is still on its way. Otherwise it would do that when the first street should appear. */
-  prepare(far: THREE.Scene, farCamera: THREE.Camera, near: THREE.Scene, camera: THREE.Camera, me: THREE.Object3D) {
+  prepare(far: THREE.Scene, farCamera: THREE.Camera, near: THREE.Scene, camera: THREE.Camera, me: THREE.Object3D, flight = false) {
     const r = this.renderer;
     this.body.update(me);
     r.setRenderTarget(this.full);
-    r.compile(far, farCamera); r.compile(near, camera);
+    r.compile(far, farCamera);
+    // During the descent introduce() brings in the nearby meshes a program at a time.
+    if (!flight) r.compile(near, camera);
     r.compile(only([...steps].map((q) => new THREE.Mesh(SHEET, q.material as THREE.Material))), camera, this.nothing);
     this.shadows(near, camera, near);
     r.setRenderTarget(null);

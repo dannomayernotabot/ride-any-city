@@ -218,7 +218,7 @@ async function load(place: Place) {
     shared.snow.value = world.region.snow;
     shared.fall.value = world.region.snow ? 0 : world.region.fall ? 0.45 : 0.08;
     props.night(sky.light.night > 0.8);
-    post.prepare(far, farCamera, near, camera, rider.rig);
+    post.prepare(far, farCamera, near, camera, rider.rig, !calm.matches);
     passed('drawing');
     // Build the handlebars while waiting for the first streets. Even an idle callback can
     // hold the next picture up for a tenth of a second once the bicycle is moving.
@@ -268,7 +268,7 @@ async function load(place: Place) {
     await drawn;
     if (turn !== turnOfCity) return;
     now.horizon?.cut(world.solidSquare());
-    post.prepare(far, farCamera, near, camera, rider.rig);
+    post.prepare(far, farCamera, near, camera, rider.rig, !calm.matches);
     await post.finished(4000);
     if (turn !== turnOfCity) return;
     await post.distance(far, farCamera);
