@@ -73,10 +73,22 @@ export class Horizon {
           .replace('varying vec2 vAt;', `varying vec2 vAt; varying vec3 vWhere; uniform float uTime, uWoods;\n${NOISE}`).replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}`);
         q.vertexShader = q.vertexShader.replace('varying vec2 vAt;', 'varying vec2 vAt; varying vec3 vWhere;').replace('vAt = position.xz;', 'vAt = position.xz; vWhere = (modelMatrix * vec4(position, 1.)).xyz;');
       };
-      const mesh = new THREE.Mesh(g, m);
-      mesh.frustumCulled = false;
-      this.group.add(mesh);
-      return mesh;
+      // In blocks, so that only those in view are drawn.
+      const B = 6, all_ = new THREE.Group(), box = new THREE.Box3(), v = new THREE.Vector3(), at = new Uint8Array(idx.length / 6), many = new Uint32Array(B * B), cell = (c: number, o: number) => clamp(Math.floor(((c - o) / s.size) * B), 0, B - 1);
+      for (let q = 0; q < at.length; q++) { const a = idx[q * 6] * 3, b = idx[q * 6 + 5] * 3; many[(at[q] = cell((pos[a + 2] + pos[b + 2]) / 2, s.z) * B + cell((pos[a] + pos[b]) / 2, s.x))]++; }
+      const parts = Array.from(many, (n) => new Uint32Array(n * 6));
+      many.fill(0);
+      for (let q = 0; q < at.length; q++) { const p = parts[at[q]], o = many[at[q]]++ * 6; for (let i = 0; i < 6; i++) p[o + i] = idx[q * 6 + i]; }
+      for (const p of parts) if (p.length) {
+        const o = new THREE.BufferGeometry();
+        for (const k in g.attributes) o.setAttribute(k, g.attributes[k]);
+        o.setIndex(new THREE.BufferAttribute(p, 1)); box.makeEmpty();
+        for (let i = 0; i < p.length; i += 6) box.expandByPoint(v.fromArray(pos, p[i] * 3)).expandByPoint(v.fromArray(pos, p[i + 5] * 3));
+        // The other two corners of a square may lie a little higher or lower.
+        o.boundingSphere = box.expandByScalar(300).getBoundingSphere(new THREE.Sphere()); all_.add(new THREE.Mesh(o, m));
+      }
+      this.group.add(all_);
+      return all_;
     };
     const paint = new THREE.Texture(d.mid.paint as unknown as HTMLImageElement);
     paint.colorSpace = THREE.SRGBColorSpace;
@@ -135,6 +147,6 @@ export class Horizon {
     this.ranges?.close();
     this.group.removeFromParent();
     this.group.add(this.curtain);
-    for (const m of this.group.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[]) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
+    this.group.traverse((o) => { const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; if (m.isMesh) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } });
   }
 }

@@ -84,11 +84,12 @@ export const water = {
   uWaveA: { value: null as THREE.Texture | null }, uWaveB: { value: null as THREE.Texture | null }, uPast: { value: null as THREE.Texture | null }, uPastM: { value: new THREE.Matrix4() },
   /** How many steps to look for things close by that are mirrored: fewer on weak computers. */ uSteps: { value: 14 },
 };
-let waves: Waves | null = null, past: Past | null = null;
+/** wanted: for how many more pictures the waves move and the last picture is kept. Streets without water in sight do not pay for either; the far sea is content with waves that stand still. */
+let waves: Waves | null = null, past: Past | null = null, wanted = 2;
 /** Before anything is drawn. */
-export function stir(r: THREE.WebGLRenderer) { (waves ??= new Waves()).draw(r, world.time.value); }
+export function stir(r: THREE.WebGLRenderer) { if (wanted > 0) (waves ??= new Waves()).draw(r, world.time.value); }
 /** After everything is drawn, before the picture is developed. */
-export function keep(r: THREE.WebGLRenderer, full: THREE.WebGLRenderTarget, camera: THREE.PerspectiveCamera) { (past ??= new Past()).keep(r, full, camera); }
+export function keep(r: THREE.WebGLRenderer, full: THREE.WebGLRenderTarget, camera: THREE.PerspectiveCamera) { if (wanted-- > 0) (past ??= new Past()).keep(r, full, camera); }
 
 /** For any material with an environment, once the environment is declared. Everything here is in the axes of the world. */
 export const WATER = /* glsl */ `
@@ -162,6 +163,7 @@ vec3 waterLight(vec3 at, vec3 v, float away_, vec3 s, vec3 under, vec3 l, vec3 s
 /** The sheet of water in the streets' own scene. grid: metres along the shore and out from it, in the strip where it washes up; everywhere else the second is large. The colour's fourth byte says how sheltered the water is, from 0 for the sea to 4 for a basin. */
 export function waterMaterial() {
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -14 });
+  m.onBeforeRender = () => { wanted = 3; };
   return patch(m, 'water', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'vTint = tint; vGrid = grid; vAt = (modelMatrix * vec4(position, 1.)).xyz;',
   ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55;', ''],
