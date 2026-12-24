@@ -18,6 +18,7 @@ export interface Region {
   /** Small houses: the share with boards, with shingles, with brick. The others are plastered. */ homes: [number, number, number];
   /** Share of pitched roofs that slope to all four sides. */ hip: number;
   /** Share of town houses with a steep roof above the top floor. */ attic: number;
+  /** Share of narrow old houses whose front rises above the roof, as along the canals of Amsterdam, and how many of those rise in steps. */ crest: number; steps: number;
   /** Share of narrow town houses of brick, with steps up to the door. */ rows: number;
   /** Share of fronts with balconies. */ balconies: number;
   /** Share of small houses with a porch. */ porch: number;
@@ -84,6 +85,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     glass: look === LOOK.na ? 0.45 : look === LOOK.asia ? 0.45 : 0.35, piers: american ? 0.45 : look === LOOK.asia ? 0.03 : 0.12, modern: look === LOOK.med || look === LOOK.paris ? 0.12 : 0.3,
     homes: american ? [0.5, 0.15, 0.2] : look === LOOK.north ? [0.05, 0, 0.5] : look === LOOK.na ? [0.3, 0, 0.45] : [0, 0, 0.12],
     hip: look === LOOK.med ? 0.7 : american ? 0.35 : look === LOOK.asia ? 0.5 : 0.4, attic: look === LOOK.paris ? 0.8 : look === LOOK.north ? 0.6 : look === LOOK.med ? 0.4 : 0,
+    crest: cc === 'nl' ? 0.5 : cc === 'be' ? 0.35 : cc === 'ee' || (cc === 'de' && lat > 53) ? 0.15 : 0, steps: cc === 'nl' ? 0.22 : cc === 'be' ? 0.75 : 0.5,
     europe: look === LOOK.paris || look === LOOK.med || look === LOOK.north,
     left: LEFT.includes(cc),
     mph: MILES.includes(cc),
