@@ -2,8 +2,8 @@ import { localOf, type Local, WARES, waresOf } from '../shared/locals';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
-import { hash, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
-import type { Region } from '../shared/region';
+import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
+import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
 import { BUSY, forFeet, RISE, WET, type Hang, type Frontage, type Known, type Named, type Road, type Shop, type TileData } from '../shared/types';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
@@ -52,9 +52,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     return got?.value ?? null;
   }
   const facts = lod < 2 ? soon(1, site.facts.get(14, tx, ty)) : null;
-  const above = near ? soon(2, site.aerial.get(tx, ty, size)) : null;
+  // The resort forest polygons have the runs cut out of them. Leave those
+  // openings clear even when a ski trail looks green in a summer aerial.
+  const ski = inSteamboat(origin.lat, origin.lon) && lonOf((tx + .5) / TILES) > -106.8;
+  const above = near && !ski ? soon(2, site.aerial.get(tx, ty, size)) : null;
   const woods = () => soon(4, Promise.all([TREES, FIELDS].map((kinds) => woodsOf(site.land, tx, ty, size, kinds))));
-  const coverMap = near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
+  const coverMap = ski ? null : near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(16 << q, site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   const bridgesReady = lod < 2 ? soon(8, planBridges(tx, ty, k, site.tiles, site.elev)) : null;
@@ -120,7 +123,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // No trees where people play, even if the lawn or the park around goes on under the field.
   for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
   clearCliffs(g, mask);
-  if (near) blanket = woodFloor(g, mask);
+  if (near) blanket = woodFloor(g, mask, region.snow ? 2 : 4);
   for (const w of water) map?.area(w.rings, '#8fb6c6');
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.

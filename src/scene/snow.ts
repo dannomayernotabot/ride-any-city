@@ -59,6 +59,16 @@ export function frost(m: THREE.Material, what: 'ground' | 'water' | 'woods' | 'c
   };
 }
 
+// The landmark loader builds some meshes only when their tile arrives.
+export function capLandmark(group: THREE.Object3D) {
+  group.traverse(o => {
+    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && o.geometry.hasAttribute('color') && !o.material.userData.frosted) {
+      frost(o.material);
+      o.material.userData.frosted = true;
+    }
+  });
+}
+
 /** A small volume of flakes around the camera, wrapped in world space as the rider moves. */
 export class Flurries {
   private time = { value: 0 };

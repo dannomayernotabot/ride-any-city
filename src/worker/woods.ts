@@ -30,8 +30,8 @@ export async function woodsOf(land: Overture, tx: number, ty: number, size: numb
 }
 
 /** The dark ground between the trees of a wood. It is made from the mask on a fixed grid, not from the outlines: a wood can have thousands of small clearings. */
-export function woodFloor(g: Ground, mask: Mask): Surf | null {
-  const n = g.n, w = n + 1, S = 4, W = n * S + 1, e = g.cell / S, some = new Uint8Array(n * n), s = new Surf(), RGB = 0x3d4b26, LIFT = 0.028; // above the lawn of the park around it, below paths
+export function woodFloor(g: Ground, mask: Mask, S = 4): Surf | null {
+  const n = g.n, w = n + 1, W = n * S + 1, e = g.cell / S, some = new Uint8Array(n * n), s = new Surf(), RGB = 0x3d4b26, LIFT = 0.028; // above the lawn of the park around it, below paths
   // Which squares of the ground hold any wood, and which nothing else.
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let c = 0; for (let q = 0; q < 36; q++) if (mask.at((i + (q % 6) / 5) * g.cell, (j + Math.floor(q / 6) / 5) * g.cell) & WOOD) c++; some[j * n + i] = c === 36 ? 2 : +(c > 0); }
   if (!some.some(Boolean)) return null;

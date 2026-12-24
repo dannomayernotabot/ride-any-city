@@ -152,6 +152,14 @@ export class World {
       const [mx, my] = tileAt(this.origin, a, b);
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > 2) this.raise(mx + i, my + j);
     }
+    // Beyond a few blocks the ploughed road is enough to read its course.
+    if (this.region.snow && !this.rising) for (const { data: d, group } of this.tiles.values()) {
+      const away = Math.hypot(Math.max(0, d.x-x, x-d.x-d.size), Math.max(0, d.z-z, z-d.z-d.size));
+      for (const mesh of group.children as THREE.Mesh[]) {
+        const m = mesh.material;
+        if (m === this.mats.walk || m === this.mats.curb || m === this.mats.mark || m === this.mats.use) mesh.visible = away < 380;
+      }
+    }
     for (const [key, until] of this.asked) if (until <= now) this.asked.delete(key);
     for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.snow ? 1 : 3)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
   }

@@ -8,8 +8,8 @@ import { bodiesOf, Landmarks, landmarksNear } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
-import { regionFor } from './shared/region';
-import { Flurries } from './scene/snow';
+import { inSteamboat, regionFor } from './shared/region';
+import { Flurries, capLandmark } from './scene/snow';
 import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { Life } from './scene/life';
@@ -180,7 +180,7 @@ async function load(place: Place) {
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, marks.filter((m) => m.mark.clear).map((m) => [m.x, m.z, m.mark.clear!]), known(place), centres, bodiesOf(marks), frontages, summer);
-    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks), horizon: null };
+    const props = new Props(world), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props), signs: new Signs(world), marks: new Landmarks(marks, world.region.snow ? capLandmark : undefined), horizon: null };
     world.marks = now.marks.top;
     sky.place(place.lat);
     if (world.region.snow) { now.flakes = new Flurries(); near.add(now.flakes.cloud, now.flakes.smoke); }
@@ -202,7 +202,10 @@ async function load(place: Place) {
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     const reach = place.see ? 340 : 110, search = place.exact ? 175 : 900;
     world.update(to.x, to.z, { reach });
-    world.horizon().then((d) => { if (turn !== turnOfCity) return; now.horizon = new Horizon(d, world.region); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
+    const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/steamboat').then(m => m.forest(origin)).catch(() => undefined) : undefined;
+    Promise.all([world.horizon(), forest]).then(([d, cover]) => {
+      if (turn !== turnOfCity) { cover?.map.dispose(); return; }
+      now.horizon = new Horizon(d, world.region, cover); far.add(now.horizon.group); shownVersion = -1; passed('horizon'); }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
