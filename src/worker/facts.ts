@@ -87,6 +87,12 @@ export function neighbours(raw: Raw[], tops: (x: number, z: number) => number): 
     sorted.set(key, near.sort((p, q) => p - q));
     return near;
   };
+  // Heights measured from the air are sometimes those of the trees over the roof. So a small house about which nothing else is known does not stand out like a tower.
+  for (const o of raw) {
+    if (o.hi < 13 || o.lo || o.hidden || o.floors || o.shape || (o.use && o.use !== 'house')) continue;
+    const near = beside(o), area = Math.abs(areaOf(o.rings[0]));
+    if (area < 400 && o.hi > Math.sqrt(area) * 1.1 && near.length > 7 && o.hi > near[near.length >> 1] * 2.2) o.hi = 0;
+  }
   const usual = (o: Raw) => { const near = beside(o); return near.length > 3 ? near[near.length >> 1] : tops((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) * 1.65; };
   return { usual, likely: (o, area, chance) => {
     if (area < 90) return 0;

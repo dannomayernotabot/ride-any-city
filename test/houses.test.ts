@@ -51,6 +51,10 @@ describe('what a building is', () => {
     expect(usual(lost)).toBe(36);
     // Where only the roofs were measured from space, those tell.
     expect(neighbours([far], () => 18).likely(far, 225, 0.5)).toBeGreaterThan(24);
+    // A cottage as high as the trees over it, and a tower that somebody has counted the floors of.
+    const low = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => raw(i * 20, 0, 12, { hi: 6 })), under = raw(40, 25, 12, { hi: 35 }), tower = raw(60, 25, 12, { hi: 35, floors: 11 });
+    neighbours([...low, under, tower], () => 0);
+    expect([under.hi, tower.hi]).toEqual([0, 35]);
   });
   it('draws a car park as one, and no cottages between towers', () => {
     const region = regionFor(42.3314, -83.0458, 'us'), towers = [0, 1, 2, 3, 4, 5].map((i) => raw(300 + i * 60, 300, 40, { hi: 70, use: 'office' }));
