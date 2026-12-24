@@ -183,7 +183,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
     mask.fill([[a.x, a.z, b.x, b.z, f.x, f.z, d.x, d.z]], ROAD);
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
-  const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts);
+  const onRoad = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const wall = new Surf(true);
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits);
   const names = new Names(streets), shops = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim) : [];

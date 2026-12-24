@@ -214,10 +214,12 @@ export function roadways(lines: Line[]): Taken {
     for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
       const c = cells.get(key(i, j));
       if (c) for (let k = 0; k < c.length; k += 5) {
-        const o = lines[c[k + 4]], [x, z, dx, dz] = [c[k], c[k + 1], c[k + 2], c[k + 3]];
-        if (o === l || o.rank < least || Math.abs((q.x - x) * dx + (q.z - z) * dz) > 0.8 || Math.abs((q.x - x) * dz - (q.z - z) * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
+        const ex = q.x - c[k], ez = q.z - c[k + 1], dx = c[k + 2], dz = c[k + 3];
+        if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
+        const o = lines[c[k + 4]];
+        if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
         // The same street going on under another number is no other street.
-        if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((x - m.x) * m.dz - (z - m.z) * m.dx) < 0.8) continue;
+        if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
         return true;
       }
     }
@@ -259,7 +261,7 @@ export const TAR = 0x5a5957, SLAB_GREY = 0x9f9b91, PAVE = 0xa9a69f, KERB = 0xc4c
 
 export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf; /** The colour of lawns. */ lawn: number }
 
-export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = []): (x: number, z: number) => boolean {
+export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null): (x: number, z: number) => boolean {
   // Streets that overlap lie a few millimetres apart: at exactly the same height they would flicker.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
@@ -283,7 +285,19 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
       for (const o of [-0.72, 0.72]) if (l.tram) strip(l, 0, l.len, o, 0.17, mark, 0x55565a, TRACK); else strip(l, 0, l.len, o, 0.1, curb, 0x8c8c8e, PLAIN);
       continue;
     }
-    if (l.rank === 0) { if (near) ribbon(l, l.half, walk, l.dirt ? 0x9c8767 : l.stone ? stone : SLAB_GREY, l.dirt ? DIRT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN); continue; }
+    if (l.rank === 0) {
+      if (!near) continue;
+      const rgb = l.dirt ? 0x9c8767 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
+      if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, walk, rgb, kind); continue; }
+      // Over ground that is paved already a path cannot be seen.
+      for (let s = 0, from = -1; ; s += 2) {
+        const q = s < l.len ? spot(l, s) : null, bare = !!q && !laid(q.x, q.z);
+        if (bare && from < 0) from = s;
+        if (!bare && from >= 0) { strip(l, from, Math.min(s, l.len), 0, l.half * 2, walk, rgb, kind); from = -1; }
+        if (!q) break;
+      }
+      continue;
+    }
     if (!near && l.rank < 3) continue;
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : TAR, l.dirt ? DIRT : l.stone ? SETTS : ASPHALT);
