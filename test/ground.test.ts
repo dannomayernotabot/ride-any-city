@@ -29,8 +29,8 @@ describe('suggestions while typing', () => {
 
 describe('heights without roofs', () => {
   // Points 18 m apart: a flat town 4 m above the sea with blocks of 30 m, and gaps between them.
-  const step = 18, reach = 8, broad = 6, pad = reach + broad * 3 + 6, n = 40, w = n + pad * 2;
-  const run = (f: (i: number, j: number) => number) => { const a = new Float32Array(w * w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) a[j * w + i] = f(i, j); return withoutRoofs(a, w, pad, step, reach, broad); };
+  const step = 18, reach = 24, broad = 6, pad = reach + broad * 3 + 6, n = 40, w = n + pad * 2;
+  const run = (f: (i: number, j: number) => number, houses: number | null = null) => { const a = new Float32Array(w * w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) a[j * w + i] = f(i, j); const all = (v: number) => new Float32Array(w * w).fill(v); return withoutRoofs(a, w, pad, step, reach, broad, houses === null ? null : { town: all(houses), dense: all(houses), roof: all(houses * 20) }); };
   it('lays a flat town flat', () => {
     const out = run((i, j) => (i % 5 && j % 5 ? 34 : 4));
     expect(Math.max(...out)).toBeLessThan(8);
@@ -40,6 +40,11 @@ describe('heights without roofs', () => {
     expect(run(() => 12).every((v) => Math.abs(v - 12) < 0.01)).toBe(true);
     const hill = (i: number, j: number) => Math.max(5, 400 - Math.hypot(i - w / 2, j - w / 2) * step * 0.9), out = run(hill);
     expect(out[(n / 2) * n + n / 2]).toBeGreaterThan(330);
+  });
+  it('takes a round hilltop for a roof only where houses stand', () => {
+    const hill = (i: number, j: number) => 5 + 60 * Math.exp(-((i - w / 2) ** 2 + (j - w / 2) ** 2) / 40), top = (n / 2) * n + n / 2;
+    expect(run(hill, 0)[top]).toBeCloseTo(65, 3);
+    expect(run(hill, 1)[top]).toBeLessThan(45);
   });
 });
 

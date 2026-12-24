@@ -41,7 +41,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number)
   const seen = covered(TREES), fallow = covered(FIELDS);
   const beside = lod < 2 ? [0, 1, 2, 3, 5, 6, 7, 8].map((q) => site.tiles.get(14, tx + (q % 3) - 1, ty + Math.floor(q / 3) - 1).catch(() => null)) : [];
   // Bridges need the map far around, so that is fetched at the same time as everything else.
-  const [plan, tile, ...around] = await Promise.all([lod < 2 ? planBridges(tx, ty, k, site.tiles, site.elev) : null, site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES).then(() => null)]);
+  const [plan, tile, ...around] = await Promise.all([lod < 2 ? planBridges(tx, ty, k, site.tiles, site.elev) : null, site.tiles.get(14, tx, ty), ...beside, site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2).then(() => null)]);
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   // Ground kept free for landmarks.
   const away = site.clear.filter(([x, z, r]) => x + r > x0 && x - r < x0 + size && z + r > z0 && z - r < z0 + size);

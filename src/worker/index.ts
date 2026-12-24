@@ -30,8 +30,8 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
       if (site && site.origin.lat === lat && site.origin.lon === lon) { Object.assign(site, { clear, known }); post({ id: data.id, ok: true }); return; }
       // Sea floor counts as sea level, except where the place itself lies far below it (Baku, the Dead Sea).
       const probe = new Elevation(10, -500), floor = probe.need(x, y, x, y, 0).then(() => (probe.at(x, y) < -8 ? -500 : 0), () => 0);
-      const elev = new Elevation(13, floor, origin.scale, cc.toLowerCase() || region.cc, true);
-      site = { origin, region, tiles: new MapTiles(), elev, clear, known, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region) };
+      const tiles = new MapTiles(), elev = new Elevation(13, floor, origin.scale, cc.toLowerCase() || region.cc, true, tiles);
+      site = { origin, region, tiles, elev, clear, known, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region) };
       post({ id: data.id, ok: true });
       return;
     }

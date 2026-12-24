@@ -1,8 +1,9 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { clamp, smooth } from '../shared/geo';
+import { clamp, mix, smooth } from '../shared/geo';
 import { decodePng, decodeWebp } from './png';
 import { middle, pull } from './pull';
+import { areaOf, polygons } from './rings';
 
 export const PLANET = 'https://tiles.openfreemap.org/planet';
 const HEIGHTS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', LASER = 'https://tiles.mapterhorn.com';
@@ -42,7 +43,7 @@ export class MapTiles {
   }
 }
 
-/** Countries whose open height data has always shown the bare ground. Elsewhere it was measured by radar from space, roofs and all. */
+/** Countries whose open height data is said to show the bare ground. Elsewhere it was measured by radar from space, roofs and all. */
 const BARE = new Set('us ca mx gb at no nz au'.split(' '));
 
 /** Heights in metres = red * 256 + green + blue / 256 - 32768, on a grid of 256 points a tile. */
@@ -51,22 +52,28 @@ export class Elevation {
   private coming = new Map<string, Promise<void>>();
   /** Tiles with roofs in them, and pieces of 64 by 64 points from which the roofs have been taken out. */
   private rough = new Set<string>(); private clean = new Map<string, Float32Array>();
+  /** What the map says about houses, by tiles of the map, and the pieces that were cleaned before all of it was known. */
+  private houses = new Map<string, Built | null>(); private early = new Set<string>();
   /** Metres from one point to the next. */ readonly step: number;
   private reach: number; private broad: number; private pad: number;
   /** Nothing lies lower than this. */ floor = 0; private bottom: Promise<unknown> | null = null;
 
-  /** laser: look first for heights that were measured from the air by laser. Those show the ground between and below the houses. */
-  constructor(readonly z: number, floor: number | Promise<number>, scale = 4e7, private cc = 'us', private laser = false) {
+  /**
+   * laser: look first for heights that were measured from the air by laser. Those show the ground between and below the houses.
+   * map: tells where houses stand, so that no hill is taken for a roof.
+   */
+  constructor(readonly z: number, floor: number | Promise<number>, scale = 4e7, private cc = 'us', private laser = false, private map: MapTiles | null = null) {
     // How deep the ground may lie can still be on its way. Fetching goes on in the meantime.
     if (typeof floor === 'number') this.floor = floor; else this.bottom = floor.then((f) => { this.floor = f; });
     this.step = scale / 2 ** z / 256;
-    this.reach = Math.max(1, Math.round(150 / this.step));
     this.broad = Math.max(1, Math.round(110 / this.step));
+    // As far as 450 m, but with a border of no more than 64 points: beyond that a square of the map needs nine tiles of heights instead of four.
+    this.reach = Math.max(1, Math.round(150 / this.step), Math.min(Math.round(450 / this.step), 58 - this.broad * 3));
     this.pad = this.reach + this.broad * 3 + 6;
   }
 
-  /** Loads what a box needs, in Mercator units (0..1). pad: so many points around it as well. */
-  async need(x0: number, y0: number, x1: number, y1: number, pad = 22) {
+  /** Loads what a box needs, in Mercator units (0..1). pad: so many points around it as well. alone: do without the houses of the neighbours, which nobody has asked for yet. */
+  async need(x0: number, y0: number, x1: number, y1: number, pad = 22, alone = false) {
     const n = 2 ** this.z, all = async (pad: number) => {
       const keys: string[] = [], jobs: Promise<void>[] = [];
       for (let y = Math.floor(y0 * n - pad); y <= Math.floor(y1 * n + pad); y++) for (let x = Math.floor(x0 * n - pad); x <= Math.floor(x1 * n + pad); x++) { keys.push(`${x}/${y}`); jobs.push(this.load(x, y)); }
@@ -74,8 +81,27 @@ export class Elevation {
       return keys;
     };
     const have = await all(pad / 256);
-    if (have.some((k) => this.rough.has(k))) await all((this.pad + 86) / 256);
+    if (have.some((k) => this.rough.has(k))) await this.around(x0, y0, x1, y1, alone);
     await this.bottom;
+  }
+  /** Loads what it takes to clean a box: the roofs are taken out piece by piece, and each piece has to know the ground and the houses a little beyond its edge. */
+  private async around(x0: number, y0: number, x1: number, y1: number, alone: boolean) {
+    const P = 2 ** this.z * 4, jobs: Promise<void>[] = [];
+    const first = (v: number, d: number, side: number) => Math.floor((Math.floor(v * P - 22 / 64) * 64 - d) / side), last = (v: number, d: number, side: number) => Math.floor((Math.floor(v * P + 22 / 64) * 64 + 63 + d) / side);
+    for (let y = first(y0, this.pad, 256); y <= last(y1, this.pad, 256); y++) for (let x = first(x0, this.pad, 256); x <= last(x1, this.pad, 256); x++) jobs.push(this.load(x, y));
+    if (this.map && alone) jobs.push(this.learn(Math.floor((x0 + x1) * P / 4), Math.floor((y0 + y1) * P / 4)));
+    else if (this.map) for (let y = first(y0, NEAR, SIDE); y <= last(y1, NEAR, SIDE); y++) for (let x = first(x0, NEAR, SIDE); x <= last(x1, NEAR, SIDE); x++) jobs.push(this.learn(x, y));
+    await Promise.all(jobs);
+  }
+  private async learn(x: number, y: number): Promise<void> {
+    const key = `${x}/${y}`;
+    if (this.houses.has(key)) return;
+    const t = await this.map!.get(this.z + 1, x, y).catch(() => null);
+    if (this.houses.has(key)) return;
+    this.houses.set(key, t && builtOf(t, this.step));
+    if (this.houses.size > 160) this.houses.delete(this.houses.keys().next().value!);
+    for (const id of this.early) this.clean.delete(id);
+    this.early.clear();
   }
 
   /** From laser measurements, which are finer than needed here. Null where there are none. */
@@ -112,6 +138,7 @@ export class Elevation {
         // From far away no roof can be told from the ground.
         if (!BARE.has(this.cc) && this.z > 11) this.rough.add(key);
       }
+      if (this.map && bumps(out, 256, this.step) > 0.66) this.rough.add(key);
       this.kept.set(key, out);
       // A long ride must not fill the memory. What a tile needs right now was asked for last, so it stays.
       if (this.kept.size > 150) this.kept.delete(this.kept.keys().next().value!);
@@ -135,11 +162,40 @@ export class Elevation {
     if (!c) {
       const w = 64 + this.pad * 2, a = new Float32Array(w * w), x0 = (ix >> 6) * 64 - this.pad, y0 = (iy >> 6) * 64 - this.pad;
       for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) a[j * w + i] = this.raw(x0 + i, y0 + j);
-      c = withoutRoofs(a, w, this.pad, this.step, this.reach, this.broad);
+      c = withoutRoofs(a, w, this.pad, this.step, this.reach, this.broad, this.map ? this.built(x0, y0, w, id) : null);
+      if (this.map) this.lift(c, x0 + this.pad, y0 + this.pad);
       this.clean.set(id, c);
       if (this.clean.size > 1200) this.clean.delete(this.clean.keys().next().value!);
     }
     return c[(iy & 63) * 64 + (ix & 63)];
+  }
+
+  /** Seen from space a steep rock loses its top: Sugarloaf Mountain is a quarter too low. The map knows how high it is, so the ground around a peak is raised to that. */
+  private lift(c: Float32Array, x0: number, y0: number) {
+    for (let ty = Math.floor((y0 - NEAR) / SIDE); ty <= Math.floor((y0 + 63 + NEAR) / SIDE); ty++) for (let tx = Math.floor((x0 - NEAR) / SIDE); tx <= Math.floor((x0 + 63 + NEAR) / SIDE); tx++) for (const [px, py, high] of this.houses.get(`${tx}/${ty}`)?.peaks ?? []) {
+      const x = tx * SIDE + px, y = ty * SIDE + py, near = Math.round(120 / this.step), far = Math.round(300 / this.step), here = this.raw(x, y);
+      let top = here, foot = here;
+      for (let b = -near; b <= near; b++) for (let a = -near; a <= near; a++) top = Math.max(top, this.raw(x + a, y + b));
+      for (let a = 0; a < 6.2; a += 0.785) foot = Math.min(foot, this.raw(x + Math.round(Math.cos(a) * far), y + Math.round(Math.sin(a) * far)));
+      const more = high - here, R = Math.min(NEAR - 1, (60 + more * 1.6) / this.step);
+      // Not where something higher stands beside it, and not where somebody wrote down feet instead of metres.
+      if (!(high > top + 3) || !(more < (top - foot) * 1.1)) continue;
+      for (let j = Math.max(0, Math.ceil(y - R - y0)); j <= Math.min(63, y + R - y0); j++) for (let i = Math.max(0, Math.ceil(x - R - x0)); i <= Math.min(63, x + R - x0); i++) {
+        const o = j * 64 + i, d = ((x0 + i - x) ** 2 + (y0 + j - y) ** 2) / (R * R);
+        if (d < 1) c[o] = Math.max(c[o], Math.min(high, this.raw(x0 + i, y0 + j) + more * (1 - d) ** 2));
+      }
+    }
+  }
+
+  /** Houses and streets around one piece of the height data. */
+  private built(x0: number, y0: number, w: number, id: string): Town {
+    const share = new Float32Array(w * w), roof = new Float32Array(w * w), street = new Float32Array(w * w);
+    for (let ty = Math.floor(y0 / SIDE); ty <= Math.floor((y0 + w - 1) / SIDE); ty++) for (let tx = Math.floor(x0 / SIDE); tx <= Math.floor((x0 + w - 1) / SIDE); tx++) {
+      const t = this.houses.get(`${tx}/${ty}`), ox = tx * SIDE - x0, oy = ty * SIDE - y0;
+      if (t === undefined && ox + SIDE > this.pad - NEAR && oy + SIDE > this.pad - NEAR && ox < w - this.pad + NEAR && oy < w - this.pad + NEAR) this.early.add(id);
+      if (t) for (let j = Math.max(0, -oy); j < Math.min(SIDE, w - oy); j++) for (let i = Math.max(0, -ox); i < Math.min(SIDE, w - ox); i++) { const o = (j + oy) * w + i + ox, q = j * SIDE + i; share[o] = t.share[q]; roof[o] = t.roof[q]; street[o] = t.street[q]; }
+    }
+    return townOf(share, roof, street, w, this.step);
   }
 
   /** How far that which was measured from space lies above the ground: about how high the houses are, streets and yards counted in. 0 where only the ground was measured. */
@@ -238,27 +294,101 @@ function blur(src: Float32Array, w: number, r: number, times: number): Float32Ar
   return from;
 }
 
+/** How bumpy the level land in a piece of height data is, in metres: heights of the bare ground are smooth there, roofs and radar are not. 0 where hardly any land is level. */
+export function bumps(h: Float32Array, w: number, step: number): number {
+  const e = Math.max(1, Math.round(60 / step)), r = Math.max(1, Math.round(110 / step)), near = blur(h, w, e, 1), wide = blur(h, w, r, 2), out: number[] = [];
+  for (let j = r + e; j < w - r - e; j += 2) for (let i = r + e; i < w - r - e; i++) {
+    const o = j * w + i, d = Math.abs(h[o] - near[o]);
+    if (h[o] > 0.6 && d > 0.02 && Math.hypot(wide[o + e] - wide[o - e], wide[o + e * w] - wide[o - e * w]) < 0.06 * e * step) out.push(d);
+  }
+  return out.length < 800 ? 0 : out.sort((a, b) => a - b)[out.length >> 1];
+}
+
+/** Points of the height data along one side of a map tile, and how many of them beyond a piece have a say in it. */
+const SIDE = 128, NEAR = 26;
+/** For each point: the share of the ground under roofs, that share times their height, and the metres of street. */
+interface Built { share: Float32Array; roof: Float32Array; street: Float32Array; /** Mountain tops: where they are and how high. */ peaks: [number, number, number][] }
+/** The height of a building about which nothing is known. */
+const guess = (area: number) => (area < 60 ? 4 : area < 160 ? 7 : area < 400 ? 12 : 18);
+function builtOf(tile: VectorTile, step: number): Built {
+  const n = SIDE * SIDE, out: Built = { share: new Float32Array(n), roof: new Float32Array(n), street: new Float32Array(n), peaks: [] }, houses = tile.layers.building, roads = tile.layers.transportation, peaks = tile.layers.mountain_peak;
+  if (houses) for (let i = 0; i < houses.length; i++) {
+    const f = houses.feature(i), q = f.properties, high = Number(q.render_height ?? 5);
+    if (f.type !== 3 || Number(q.render_min_height ?? 0) > 0) continue;
+    for (const [r, ...holes] of polygons(f.loadGeometry(), SIDE / houses.extent)) {
+      // Spread evenly over the box around it: a house is hardly larger than the distance of two points.
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let a = 0; a < r.length; a += 2) { x0 = Math.min(x0, r[a]); x1 = Math.max(x1, r[a]); y0 = Math.min(y0, r[a + 1]); y1 = Math.max(y1, r[a + 1]); }
+      const area = holes.reduce((a, h) => a - Math.abs(areaOf(h)), Math.abs(areaOf(r))), full = Math.max(0, area) / ((x1 - x0) * (y1 - y0)), h = high === 5 ? guess(area * step * step) : high;
+      for (let y = Math.max(0, Math.floor(y0)); y < Math.min(SIDE, y1); y++) for (let x = Math.max(0, Math.floor(x0)); x < Math.min(SIDE, x1); x++) {
+        const part = full * (Math.min(x1, x + 1) - Math.max(x0, x)) * (Math.min(y1, y + 1) - Math.max(y0, y)), o = y * SIDE + x;
+        // An outline and the parts of its building are both on the map.
+        out.share[o] = Math.min(1, out.share[o] + part); out.roof[o] += part * h;
+      }
+    }
+  }
+  if (peaks) for (let i = 0; i < peaks.length; i++) {
+    const f = peaks.feature(i), high = Number(f.properties.ele), p = f.loadGeometry()[0][0], k = SIDE / peaks.extent;
+    if (high > 20 && p.x >= 0 && p.y >= 0 && p.x < peaks.extent && p.y < peaks.extent) out.peaks.push([Math.floor(p.x * k), Math.floor(p.y * k), high]);
+  }
+  if (roads) for (let i = 0; i < roads.length; i++) {
+    const f = roads.feature(i), q = f.properties, k = SIDE / roads.extent;
+    if (f.type !== 2 || q.brunnel || !STREETS.has(String(q.class))) continue;
+    for (const l of f.loadGeometry()) for (let a = 1; a < l.length; a++) {
+      const x = l[a - 1].x * k, y = l[a - 1].y * k, dx = l[a].x * k - x, dy = l[a].y * k - y, long = Math.hypot(dx, dy), n = Math.ceil(long * 2);
+      for (let s = 0; s < n; s++) { const u = Math.floor(x + (dx * (s + 0.5)) / n), v = Math.floor(y + (dy * (s + 0.5)) / n); if (u >= 0 && v >= 0 && u < SIDE && v < SIDE) out.street[v * SIDE + u] += (long * step) / n; }
+    }
+  }
+  return out;
+}
+const STREETS = new Set('minor tertiary secondary primary trunk busway'.split(' '));
+
+/** town: 1 in town, 0 where hardly a house stands. dense: 1 where there are few gaps between the houses. roof: how high the roofs lie on average, with the streets and yards between them. */
+interface Town { town: Float32Array; dense: Float32Array; roof: Float32Array }
+function townOf(share: Float32Array, roof: Float32Array, street: Float32Array, w: number, step: number): Town {
+  const far = clamp(Math.round(200 / step), 1, NEAR), wide = blur(share, w, far, 1), lines = blur(street, w, far, 1), town = new Float32Array(w * w), dense = wide.map((v) => smooth(0.25, 0.4, v)), near = blur(blur(roof, w, Math.max(1, Math.round(35 / step)), 1), w, Math.max(1, Math.round(60 / step)), 1);
+  for (let o = 0; o < town.length; o++) {
+    // Where nobody has drawn the houses, a net of streets shows that they are there.
+    const net = smooth(0.007, 0.013, lines[o] / (step * step));
+    town[o] = Math.max(smooth(0.03, 0.12, wide[o]), net); near[o] = Math.max(near[o], net * 6);
+  }
+  return { town, dense, roof: near };
+}
+
+/** How high the ground can be at most if it climbs from the points around by no more than slope, over the given number of steps. */
+function under(a: Float32Array, w: number, step: number, slope: Float32Array, rounds: number): Float32Array {
+  let from = a.slice(), to = a.slice();
+  for (let r = 0; r < rounds; r++) {
+    for (let j = 1; j < w - 1; j++) for (let i = 1, o = j * w + 1; i < w - 1; i++, o++) {
+      const s = slope[o] * step, t = s * 1.414, side = Math.min(from[o - 1], from[o + 1], from[o - w], from[o + w]) + s, across = Math.min(from[o - w - 1], from[o - w + 1], from[o + w - 1], from[o + w + 1]) + t;
+      to[o] = Math.min(from[o], side, across);
+    }
+    [from, to] = [to, from];
+  }
+  return from;
+}
+
 /**
  * Heights measured from space are those of the roofs: a flat town of tall blocks looks like a hill. Between the houses, on squares, beaches and
  * wide streets, the ground does show. So the ground is taken to rise only gently from the lowest points around, more where the land as a whole is steep.
+ * But no more is taken off than the houses there can be high, and nothing where none stand: a round hilltop looks just like a roof.
  * a holds w by w points; the answer is what remains without a border of pad points.
  */
-export function withoutRoofs(a: Float32Array, w: number, pad: number, step: number, reach: number, broad: number): Float32Array {
-  const n = w - pad * 2, wide = blur(a, w, broad, 2), low = new Float32Array(w * w).fill(NaN), steep = new Float32Array(w * w), near: [number, number][] = [];
-  for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) { const d = Math.hypot(i, j); if (d <= reach + 0.3) near.push([j * w + i, d * step]); }
-  const e = Math.max(1, Math.round(60 / step)), edge = reach + e;
-  for (let j = edge; j < w - edge; j++) for (let i = edge; i < w - edge; i++) {
-    const o = j * w + i, v = a[o], g = Math.hypot(wide[o + e] - wide[o - e], wide[o + e * w] - wide[o - e * w]) / (2 * e * step) || 0, s = 0.028 + 0.5 * Math.min(g, 0.15) + 0.95 * Math.max(0, g - 0.15);
-    let best = v;
-    if (v > 0.6) for (const [q, d] of near) { const u = a[o + q]; if (u > 0.6 && u + d * s < best) best = u + d * s; }
-    low[o] = best;
+export function withoutRoofs(a: Float32Array, w: number, pad: number, step: number, reach: number, broad: number, built: Town | null = null): Float32Array {
+  const n = w - pad * 2, wide = blur(a, w, broad, 2), slope = new Float32Array(w * w), steep = new Float32Array(w * w), e = Math.max(1, Math.round(60 / step)), sea = a.map((v) => (v > 0.6 ? v : Infinity));
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    const o = j * w + i, g = j < e || i < e || j >= w - e || i >= w - e ? 0 : Math.hypot(wide[o + e] - wide[o - e], wide[o + e * w] - wide[o - e * w]) / (2 * e * step) || 0;
     steep[o] = g;
+    slope[o] = 0.01 + 0.7 * clamp(g - 0.02, 0, 0.13) + 0.95 * Math.max(0, g - 0.15);
   }
-  const soft = blur(low, w, Math.max(1, Math.round(26 / step)), 2), out = new Float32Array(n * n);
+  const low = under(sea, w, step, slope, reach).map((v) => (v === Infinity ? NaN : v)), soft = blur(low, w, Math.max(1, Math.round(16 / step)), 2), out = new Float32Array(n * n), sharp = built && under(sea, w, step, steep.map((g) => 0.14 + g), 5);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const o = (j + pad) * w + i + pad, v = a[o], q = soft[o];
-    // Real mountains keep their shape, and no town has more than about 45 metres of roof on average.
-    out[j * n + i] = v !== v ? 0 : v <= 0.6 || q !== q ? v : v - clamp(v - q, 0, 45) * (1 - smooth(0.24, 0.5, steep[o]));
+    const o = (j + pad) * w + i + pad, v = a[o], q = soft[o], g = steep[o];
+    // Real mountains keep their shape, and no town has more than about 45 metres of roof on average. From afar, where the houses are not known, only level land loses any.
+    const most = built ? Math.min(60, built.roof[o] * mix(2 + 1.5 * built.dense[o], 1, smooth(0.04, 0.14, g)) + 1) * built.town[o] : 45 * (1 - smooth(0.03, 0.12, g));
+    const rest = v !== v ? 0 : v <= 0.6 || q !== q ? v : v - clamp(v - q, 0, most) * (1 - smooth(0.24, 0.5, g));
+    // A lone tower of unknown height leaves a stump that no street could climb.
+    out[j * n + i] = built && rest > sharp![o] ? mix(rest, sharp![o], built.town[o]) : rest;
   }
   return out;
 }
