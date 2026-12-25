@@ -111,22 +111,22 @@ export function sides(p: number[]): number[] {
   return o;
 }
 /** What is left of p without q, in convex parts. least: twice the area of the smallest that counts. */
-export function without(p: number[], q: number[], s = sides(q), least = 0.004): number[][] {
+export function without(p: number[], q: number[], s = sides(q), least = 0.004, out: number[][] = []): number[][] {
   // Most do not even touch: then one side of the hole has all of the shape beyond it.
-  for (let i = 0; i < s.length; i += 3) { let o = 0; while (o < p.length && s[i] * p[o] + s[i + 1] * p[o + 1] + s[i + 2] <= 0) o += 2; if (o >= p.length) return [p]; }
-  const out: number[][] = [];
+  for (let i = 0; i < s.length; i += 3) { let o = 0; while (o < p.length && s[i] * p[o] + s[i + 1] * p[o + 1] + s[i + 2] <= 0) o += 2; if (o >= p.length) { out.push(p); return out; } }
+  const start = out.length;
   let rest = p;
   for (let i = 0; i < s.length; i += 3) {
     // A round corner has many sides. Only cut where a point reaches the other side.
     let k = 0;
     while (k < rest.length && s[i] * rest[k] + s[i + 1] * rest[k + 1] + s[i + 2] > 0) k += 2;
     if (k === rest.length) {
-      if (!i && (rest.length < 6 || Math.abs(area2(rest)) < least)) return [p];
+      if (!i && (rest.length < 6 || Math.abs(area2(rest)) < least)) { out.push(p); return out; }
       continue;
     }
     const off = cut(rest, -s[i], -s[i + 1], -s[i + 2]);
     rest = cut(rest, s[i], s[i + 1], s[i + 2]);
-    if (rest.length < 6 || Math.abs(area2(rest)) < least) return [p];
+    if (rest.length < 6 || Math.abs(area2(rest)) < least) { out.length = start; out.push(p); return out; }
     if (off.length >= 6 && Math.abs(area2(off)) > least) out.push(off);
   }
   return out;

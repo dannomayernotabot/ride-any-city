@@ -11,6 +11,13 @@ import { RAIL } from './ways';
 interface Piece { poly: number[]; f: Spot; own: number; /** What it is made of. */ of: Line }
 export interface Edge { ax: number; az: number; bx: number; bz: number; /** Away from the shape it bounds. */ nx: number; nz: number; /** The way into the roadway at both ends, so that bands along a bend join. */ ins?: number[]; of?: Line }
 
+// A pavement may already be in many pieces. Collect the next cut in one list.
+function subtract(parts: number[][], q: number[], s: number[]) {
+  const out: number[][] = [];
+  for (const p of parts) without(p, q, s, undefined, out);
+  return out;
+}
+
 /** Finds shapes near a place. */
 export class Near {
   private cells = new Map<number, number[]>(); private seen: number[] = []; private turn = 0;
@@ -45,7 +52,7 @@ export class Near {
   /** What is left of a shape beside those that go before it. They reach a centimetre under each other, so that no hairline shows between them. */
   left(p: number[], before: (o: Piece, id: number) => boolean): number[][] {
     let parts = [p];
-    for (const [o, , id] of this.at(p)) if (before(o, id)) { parts = parts.flatMap((q) => without(q, o.poly, this.tight[id])); if (!parts.length) break; }
+    for (const [o, , id] of this.at(p)) if (before(o, id)) { parts = subtract(parts, o.poly, this.tight[id]); if (!parts.length) break; }
     return parts;
   }
   /** All shapes that may touch the box around q, each with its sides and its number. */
@@ -191,9 +198,9 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
   for (const [n, w] of plan.walks.list.entries()) {
     let parts = [w.poly];
     if (off(w.poly)) continue;
-    for (const [r, sides] of plan.roads.at(w.poly)) { parts = parts.length === 1 ? without(parts[0], r.poly, sides) : parts.flatMap((p) => without(p, r.poly, sides)); if (!parts.length) break; }
+    for (const [r, sides] of plan.roads.at(w.poly)) { parts = subtract(parts, r.poly, sides); if (!parts.length) break; }
     // Where the pavement of another street lies already there is no second one, or their joints would cross each other.
-    if (parts.length) for (const [r, sides, k] of plan.walks.at(w.poly)) if (k < n && (r.of !== w.of || Math.abs(r.f.dx * w.f.dz - r.f.dz * w.f.dx) > 0.01)) { parts = parts.length === 1 ? without(parts[0], r.poly, sides) : parts.flatMap((p) => without(p, r.poly, sides)); if (!parts.length) break; }
+    if (parts.length) for (const [r, sides, k] of plan.walks.at(w.poly)) if (k < n && (r.of !== w.of || Math.abs(r.f.dx * w.f.dz - r.f.dz * w.f.dx) > 0.01)) { parts = subtract(parts, r.poly, sides); if (!parts.length) break; }
     for (const p of parts) if (Math.abs(area2(p)) > 1.6 || belongs(plan, p.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (p.length / 2), p.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (p.length / 2))) g.drape(walk, p, pave, SLABS, RISE.walk, w.f);
   }
   /** Which parts of an edge no roadway covers, and no landmark that paves its own ground. */
