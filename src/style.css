@@ -173,6 +173,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #tip kbd { min-width: 26px; height: 26px; border-radius: 7px; font-size: 14px; color: #181d26; box-shadow: none; }
 #tip.loud { height: 54px; padding: 0 24px; border-radius: 27px; font-size: 18px; animation: tip .4s var(--ease), glow 1.1s ease-in-out .4s infinite alternate; }
 #tip.loud kbd { min-width: 32px; height: 32px; border-radius: 8px; font-size: 17px; background: #ffb21f; animation: press 1.1s ease-in-out .4s infinite alternate; }
+@media (max-width: 760px) { #tip.loud { gap: 6px; padding: 0 16px; font-size: 14.5px; } #tip.loud kbd { min-width: 26px; height: 26px; font-size: 13.5px; } }
 @keyframes tip { from { opacity: 0; transform: translate(-50%, -10px) scale(.96); } }
 @keyframes glow { from { box-shadow: var(--float), 0 0 0 0 rgb(255 178 31 / 0); } to { box-shadow: var(--float), 0 0 0 4px rgb(255 178 31 / .85), 0 0 38px 6px rgb(255 178 31 / .55); } }
 @keyframes press { from { transform: none; } to { transform: scale(1.12); } }

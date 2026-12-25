@@ -11,10 +11,12 @@ const TIPS: Tip[] = [
   // Whoever has missed it gets a second chance.
   { id: 'pack', button: 'pack', key: 'J', before: 'You can fly! Press', after: 'for jetpack mode', touch: 'You can fly! Tap here for jetpack mode', at: 150, stay: 12, loud: true },
 ];
+/** On the first flight ever, once one hangs in the air. What stands in brackets is a key. */
+const AIR: Tip = { id: 'air', button: null, key: '', before: 'Hold the [space bar] to climb higher and hold [Shift] to move faster', after: '', touch: 'Hold Up to climb higher', at: 5, stay: 9, loud: true };
 const KEYS: Record<string, string> = { KeyJ: 'pack', KeyL: 'see', KeyP: 'see', KeyT: 'light' };
 
 export class Tips {
-  private time = 0; private next = 0; private now: Tip | null = null; private left = 0;
+  private time = 0; private next = 0; /** Seconds since take-off. */ private aloft = 0; private flying = false; private now: Tip | null = null; private left = 0;
   /** What this person knows already, also from earlier visits. */ private known = new Set<string>();
   private touch = matchMedia('(pointer: coarse)').matches;
 
@@ -26,11 +28,13 @@ export class Tips {
     box.onclick = () => { const b = this.now?.button; this.hide(); if (b) document.getElementById(b)?.click(); };
   }
 
-  /** free: riding along, with nothing open and no jetpack on. */
-  update(dt: number, free: boolean) {
+  /** free: on the way, with nothing open. flying: with the jetpack on. */
+  update(dt: number, free: boolean, flying: boolean) {
+    if (flying !== this.flying) { this.flying = flying; this.aloft = 0; if (this.now) this.hide(); }
     if (!free) { if (this.now) this.hide(); return; }
-    this.time += dt;
+    if (flying) this.aloft += dt; else this.time += dt;
     if (this.now) { if ((this.left -= dt) < 0) this.hide(); return; }
+    if (flying) { if (this.aloft >= AIR.at && !this.known.has(AIR.id)) this.show(AIR); return; }
     const t = TIPS[this.next];
     if (!t || this.time < t.at) return;
     this.next++;
@@ -40,11 +44,11 @@ export class Tips {
   private show(t: Tip) {
     this.now = t; this.left = t.stay;
     const part = (tag: string, text: string) => { const e = document.createElement(tag); e.textContent = text; return e; };
-    this.box.replaceChildren(...(this.touch ? [part('span', t.touch)] : [part('span', t.before), ...(t.key ? [part('kbd', t.key), part('span', t.after)] : [])]));
+    this.box.replaceChildren(...(this.touch ? [part('span', t.touch)] : [...t.before.split(/\[(.+?)\]/).map((s, i) => part(i % 2 ? 'kbd' : 'span', s)), ...(t.key ? [part('kbd', t.key), part('span', t.after)] : [])]));
     this.box.classList.toggle('loud', !!t.loud);
     this.box.hidden = false; document.body.classList.add('tipped');
     // The quiet ones are said once. The jetpack is offered on every visit until somebody has flown.
-    if (!t.loud) this.keep(t.id);
+    if (!t.loud || t === AIR) this.keep(t.id);
   }
   private hide() { this.now = null; this.box.hidden = true; document.body.classList.remove('tipped'); }
   private learn(id: string) { this.keep(id); if (this.now?.id === id) this.hide(); }
