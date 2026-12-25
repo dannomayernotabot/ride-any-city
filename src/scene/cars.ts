@@ -120,7 +120,9 @@ export function taxisOf(all: Taxi[]) { all.slice(0, 6).forEach((t, i) => { const
 /** Varnish over any colour, glass that you can look through, lamps, and wheels that turn. */
 function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.MeshStandardMaterial {
   const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
-  const own = { uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
+  // Centres of the releases, just ahead of each seam. Trucks and SUVs have their own.
+  const pulls = p.id === 'hatchback' ? new THREE.Vector4(.125, .94, 1.03, 1) : p.id === 'saloon' ? new THREE.Vector4(-.03, .85, 1.03, .9) : new THREE.Vector4(0, -1, 0, -1);
+  const own = { uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
   return patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'car', [
     DRIFT + ' uniform float uTrack; attribute float part; attribute vec2 hub; attribute vec3 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vWhich, vCab; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
     vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.); vGo = vec3(go.xy, go.z - 4. * vCab); vWhich = fract(float(gl_InstanceID) * .381);
@@ -130,7 +132,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     else { transformed.y += (position.z * feel.x - position.x * feel.y) * smoothstep(.15, .5, position.y); transformed.x += feel.y * (position.y - .4); }
     vFeel = feel;
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
-  ], [`varying vec4 vFeel; varying float vPart, vWhich, vCab; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
+  ], [`varying vec4 vFeel; varying float vPart, vWhich, vCab; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab, uPull; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
     if (part < 1.5) {
       lack = smoothstep(.53, .72, t.a); pane = part > .5 ? 1. : 1. - smoothstep(.12, .4, t.a);
@@ -142,6 +144,21 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       }
       c = mix(c, c * coat * 1.04, lack); sRough = mix(.42, .34, lack); sMetal = lack * mix(.45, .08, smoothstep(.12, .5, grey(coat))); { float edge_ = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), sparkle = away < 7. ? h21(floor(vAt.xy * 900.) + floor(vAt.z * 900.) * 7.) : .5; c *= 1. - lack * (.45 * edge_ - .1 * (sparkle - .5) * smoothstep(7., 2., away)); }
       c = mix(c, vec3(.018), uTrim * (1. - lack) * smoothstep(uCab.x - .09, uCab.x - .05, vAt.y));
+      // The recess stays in the door. The pull stands 22 mm proud of it.
+      if (uPull.y > 0. && away < 24. && abs(vAt.x) > .88 * uCabX) {
+        vec2 q = vAt.zy - (vAt.z < .55 ? uPull.xy : uPull.zw);
+        if (abs(q.y) < .085 && abs(q.x) < .16) {
+          float w = .001 + away * .00065, hollow = length(q * vec2(.54, 1.) + vec2(0., .006));
+          float shade = 1. - smoothstep(.042 - w, .042 + w, hollow);
+          c = mix(c, c * (.21 - 2. * q.y) + .009, shade);
+          vec2 h = q - vRay.zy * (.022 / max(abs(vRay.x), max(.01, .45 * away)));
+          float bar = length(vec2(max(abs(h.x) - .075, 0.), h.y)) - .016;
+          float trim = 1. - smoothstep(-w, w, abs(h.y - .009) - .003);
+          c = mix(c, vec3(.009), 1. - smoothstep(.003 - w, .003 + w, bar));
+          c = mix(c, coat * (.47 + 12. * h.y) + vec3(.053 + .39 * trim), 1. - smoothstep(-w, w, bar));
+          lack *= 1. - .8 * shade * smoothstep(.0, .007, bar);
+        }
+      }
       // Dust from the road, low down.
       float mud = smoothstep(.42, .14, vAt.y) * (.35 + .65 * vnoise(vAt.zy * 7. + vAt.x)) * (1. - pane); c = mix(c, vec3(.13, .12, .105), mud * .32); sRough += mud * .35; float shine = 1. - mud * .7;
       float most = max(c.r, max(c.g, c.b)), end = uHalf - abs(vAt.z);
