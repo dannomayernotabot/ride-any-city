@@ -360,7 +360,8 @@ function husky() {
   const at = (i: number, t: number, y: number): P3 => [-54 - Math.sin(i * pi / 20) * (12 + t * 34), y, Math.cos(i * pi / 20) * (32 + t * 30)];
   for (let i = 0; i < 20; i++) {
     bowl.terrace(at(i, 0, 2.3), at(i + 1, 0, 2.3), at(i + 1, 1, 19), at(i, 1, 19));
-    bowl.face(purple, at(i, 0, -3), at(i + 1, 0, -3), at(i + 1, 0, 2.3), at(i, 0, 2.3));
+    // Six centimetres in front of the dark edge of the stand, or the two would flicker.
+    bowl.face(purple, at(i, -.002, -3), at(i + 1, -.002, -3), at(i + 1, -.002, 2.3), at(i, -.002, 2.3));
     bowl.wall(at(i, 1, -6), at(i + 1, 1, -6), at(i + 1, 1, 19), at(i, 1, 19));
   }
   bowl.box(purple, -101, 16, 0, 2.5, 5.4, 42); bowl.board(-102.32, 16, 0, 40, 5, pi / 2, true);

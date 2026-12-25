@@ -193,7 +193,7 @@ function pier(id: number, lat: number, lon: number, look: number, clear: number,
     }
     return o;
   }
-  return { name: id === 55 ? 'Pier 55' : 'Pier ' + id + ' · ' + title, lat, lon, look, clear, build, body: [plan], move: lit };
+  return { name: id === 55 ? 'Pier 55' : 'Pier ' + id + ' · ' + title.toLowerCase().replace(/(^| )(?!of )./g, (c) => c.toUpperCase()), lat, lon, look, clear, build, body: [plan], move: lit };
 }
 
 export const WATERFRONT: Landmark[] = [
