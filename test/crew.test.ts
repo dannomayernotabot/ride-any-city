@@ -107,3 +107,28 @@ it('closes the city during a pause and ignores a second error and a late answer'
   for (const r of await jobs) expect(r).toMatchObject({ status: 'rejected', reason: { name: 'AbortError', message: 'City closed' } });
   await expect(tile(4)).rejects.toMatchObject({ name: 'AbortError' });
 });
+
+it('on a phone sends a builder home after a full square, and the next one knows the city', async () => {
+  crew = new Crew(1, 1, 2, 500);
+  crew.setup(setup);
+  const [a] = hands, one = tile(1);
+  a.answer(1);
+  a.onmessage({ data: { id: 2, ok: 'one', owes: true } });
+  expect(await one).toBe('one');
+  // Its trees are still to come.
+  expect(a.dead).toBe(false);
+  a.onmessage({ data: { late: { key: '' } } as Answer });
+  expect(a.dead).toBe(true);
+  expect(crew.alive).toBe(true);
+  expect(hands).toHaveLength(1);
+  const far = crew.do({ do: 'tile', tx: 2, ty: 0, lod: 1 }, () => 2), b = hands[1];
+  b.answer(1);
+  expect(b.sent.slice(1)).toMatchObject([{ do: 'setup', setup }, { do: 'tile', tx: 2 }]);
+  b.answer(2, 'far');
+  expect(await far).toBe('far');
+  expect(b.dead).toBe(false);
+  vi.advanceTimersByTime(500);
+  expect(b.dead).toBe(true);
+  expect(crew.alive).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});

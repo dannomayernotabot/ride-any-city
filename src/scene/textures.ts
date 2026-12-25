@@ -3,6 +3,7 @@ import firstC from '../assets/first-c.webp?url';
 import firstN from '../assets/first-n.webp?url';
 import { phone, plan } from '../machine';
 import { settled, turn as next } from '../shared/ask';
+import { free } from './lean';
 import type { Unpack, Unpacked } from '../worker/textures';
 
 /** Scanned materials by Poly Haven (CC0). tools/pack-materials.sh makes the files. The order gives each its number. An empty name: the ground has better ones now, and only the small sheet still has a place for it. */
@@ -65,7 +66,7 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
     const w = spare.pop() ?? new Worker(new URL('../worker/textures.ts', import.meta.url), { type: 'module' });
     const colour = new Uint8Array(size * size * 4 * N), bumps = new Uint8Array(size * size * 4 * N), mean: THREE.Vector3[] = [];
     let left = N;
-    const timer = setTimeout(() => fail('worker timed out'), m.sheet ? 5000 : 60000);
+    const timer = setTimeout(() => fail('worker timed out'), m.sheet && !phone ? 5000 : 60000);
     function fail(message: string) { clearTimeout(timer); w.terminate(); no(new Error(message)); }
     w.onerror = (e) => fail(e.message || 'worker');
     w.onmessage = ({ data }: MessageEvent<Unpacked | { error: string }>) => {
@@ -75,7 +76,7 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
       mean[data.layer] = new THREE.Vector3(...data.mean);
       if (--left) return;
       clearTimeout(timer);
-      if (turn === generation && spare.length < 2) rest(w); else w.terminate();
+      if (turn === generation && spare.length < 2 && !phone) rest(w); else w.terminate();
       if (turn !== generation || size < into.c.value.image.width) return ok();
       const c = stack(size, colour, true), n = stack(size, bumps, false);
       const show = () => {
@@ -84,7 +85,7 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
         ok();
       };
       // The card has its copy then, and a phone needs the room.
-      const drop = (t: THREE.Texture) => { if (phone) (t.image as { data: unknown }).data = new Uint8Array(4); };
+      const drop = (t: THREE.Texture) => { if (!phone) return; const i = t.image as { data: Uint8Array }; free(i.data); i.data = new Uint8Array(4); };
       if (m.sheet) { if (phone) c.onUpdate = n.onUpdate = drop; return show(); }
       let layer = 0;
       send = (r) => {

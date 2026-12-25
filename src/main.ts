@@ -61,7 +61,7 @@ try {
   throw e;
 }
 renderer.autoClear = false;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = plan.shade;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.AgXToneMapping;
 

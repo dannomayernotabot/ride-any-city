@@ -7,7 +7,10 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
   constructor(public a: T) {}
   room(k: number) {
     if (this.n + k <= this.a.length) return;
-    const b = new (this.a.constructor as new (n: number) => T)(Math.max(this.a.length * 2, this.n + k));
+    const Kind = this.a.constructor as new (n: number | ArrayBuffer) => T, n = Math.max(this.a.length * 2, this.n + k), old = this.a.buffer as ArrayBuffer & { transfer?(bytes: number): ArrayBuffer };
+    // Handed over where the browser can, so that the old block is free at once. Left behind, they add up to as much again as the whole list.
+    if (old.transfer) { this.a = new Kind(old.transfer(n * this.a.BYTES_PER_ELEMENT)); return; }
+    const b = new Kind(n);
     b.set(this.a as never);
     this.a = b;
   }

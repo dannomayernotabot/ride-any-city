@@ -1,9 +1,19 @@
 import * as THREE from 'three';
+import { phone } from '../machine';
 
 // The graphics card has a copy of its own of every shape and every picture. A phone has no room for ours as well, so ours goes as soon as the card has got it.
 // If the card loses its copy, a phone starts anew anyway (see main.ts).
 
 const NOTHING = new Float32Array(0), SHADED = ['normal', 'color', 'uv'];
+/** Arrays that somebody still reads after the card has its copy. */
+const read = new WeakSet<ArrayBufferView>();
+export const keep = (...all: ArrayBufferView[]) => { for (const a of all) read.add(a); };
+/** Gives the memory of an array back at once. Otherwise it is free only when the browser tidies up, and a phone may have ended the page by then. */
+export function free(a: ArrayBufferView) {
+  const b = a.buffer as ArrayBuffer & { transfer?(n: number): ArrayBuffer };
+  if (!phone || read.has(a) || a.byteLength !== b.byteLength) return;
+  try { b.transfer?.(0); } catch { /* not this one */ }
+}
 /** Takes our copy of a shape away once the card has its own. Points that are moved before the first picture are moved in every one, like a flag, and stay. */
 function lend(a: THREE.BufferAttribute, points: THREE.BufferAttribute) {
   const still = points.version;

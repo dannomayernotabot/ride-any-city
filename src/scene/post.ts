@@ -136,7 +136,7 @@ export class Post {
     const r = this.renderer;
     // Whatever throws a shadow is drawn with a shader of its own for that, and without haze.
     const casts: THREE.Mesh[] = [], looks: THREE.Mesh['material'][] = [], fog = near.fog;
-    part.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow && !Array.isArray(o.material)) casts.push(o); });
+    if (plan.shade) part.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow && !Array.isArray(o.material)) casts.push(o); });
     for (const o of casts) {
       const m = o.material as THREE.MeshStandardMaterial, depth = this.plain(m), own = (o.customDepthMaterial ?? depth) as THREE.MeshDepthMaterial;
       looks.push(m); o.material = own;
@@ -235,7 +235,7 @@ export class Post {
   private wears(o: THREE.Mesh): { m: THREE.Material; shade: boolean }[] {
     if (Array.isArray(o.material)) return o.material.filter((m) => m.visible).map((m) => ({ m, shade: false }));
     const m = o.material; if (!m.visible) return [];
-    return o.castShadow ? [{ m: o.customDepthMaterial ?? this.plain(m as THREE.MeshStandardMaterial), shade: true }, { m, shade: false }] : [{ m, shade: false }];
+    return o.castShadow && plan.shade ? [{ m: o.customDepthMaterial ?? this.plain(m as THREE.MeshStandardMaterial), shade: true }, { m, shade: false }] : [{ m, shade: false }];
   }
   private lacks(m: THREE.Material, kind: number) { return m.visible && this.needs.get(m)?.[kind] !== READY; }
   /** Whatever joins the scene stays out of the picture until its shaders are there. Otherwise the page would stand still while the card builds them.
@@ -245,7 +245,7 @@ export class Post {
     scene.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const m = o.material as THREE.Material | THREE.Material[], kind = kindOf(o);
-      if (Array.isArray(m) ? m.some((q) => this.lacks(q, kind)) : this.lacks(m, kind) || (o.castShadow && m.visible && this.lacks(o.customDepthMaterial ?? this.plain(m as THREE.MeshStandardMaterial), kind))) late.push(o);
+      if (Array.isArray(m) ? m.some((q) => this.lacks(q, kind)) : this.lacks(m, kind) || (o.castShadow && plan.shade && m.visible && this.lacks(o.customDepthMaterial ?? this.plain(m as THREE.MeshStandardMaterial), kind))) late.push(o);
     });
     if (!late.length) return { wait, added };
     const fresh = late.filter((o) => this.wears(o).some(({ m }) => !this.needs.get(m)?.[kindOf(o)]));
@@ -266,7 +266,7 @@ export class Post {
         const all = this.needs.get(m)!, left = all[kind].filter((p) => !this.shown.has(p));
         if (!left.length) { all[kind] = READY; continue; }
         for (const p of left) {
-          if (ask && !added.has(p) && (shade || !flying || !added.size) && p.isReady()) { p.getUniforms(); if (shade) this.shown.add(p); else added.add(p); }
+          if (ask && !added.has(p) && (shade || (!flying && this.aside) || !added.size) && p.isReady()) { p.getUniforms(); if (shade) this.shown.add(p); else added.add(p); }
           if (!added.has(p) && !this.shown.has(p)) ok = false;
         }
         if (!ok || shade) continue;

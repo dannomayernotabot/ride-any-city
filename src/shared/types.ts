@@ -132,7 +132,7 @@ export type Ask =
   | { id: number; do: 'warm'; tx: number; ty: number; /** Also the squares farther around. */ wide: boolean }
   | { id: number; do: 'locals'; tx: number; ty: number; /** So many squares in each direction. */ reach: number }
   | { id: number; do: 'horizon'; paint?: number };
-export type Answer = { id: number; ok?: unknown; error?: string; /** Not an answer: something that comes by itself. */ late?: Late };
+export type Answer = { id: number; ok?: unknown; error?: string; /** The trees of this square follow by themselves. */ owes?: boolean; /** Not an answer: something that comes by itself. */ late?: Late };
 /** Bit of TileData.missing: this square has surveyed trees, and they did not come in time. */
 export const LATE = 8192;
 /** The same for the page of the book of fronts: its real walls and signs. 32768 belongs to the streets. */

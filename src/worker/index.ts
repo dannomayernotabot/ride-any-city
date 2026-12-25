@@ -51,8 +51,8 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
     const ok = data.do === 'map' ? await (await import('./map')).drawMapSheet(site, data.ask) :
       data.do === 'place' ? await (await import('./map')).placeAt(site, data.x, data.z, data.k, data.rest) :
       data.do === 'tile' ? await buildTile(site, data.tx, data.ty, data.lod, data.first, (job) => { late = job; }, data.patient) : data.do === 'locals' ? await localsAround(site, data.tx, data.ty, data.reach) : await buildHorizon(site, data.paint);
-    post({ id: data.id, ok }, [...new Set(movable(ok))]);
-    void late?.().then((l) => post({ id: 0, late: l }, movable(l)), (e) => console.warn('trees', e));
+    post({ id: data.id, ok, owes: !!late }, [...new Set(movable(ok))]);
+    void late?.().catch((e): Late => { console.warn('trees', e); return { key: '', lod: 0, meshes: {} }; }).then((l) => post({ id: 0, late: l }, movable(l)));
   } catch (e) {
     post({ id: data.id, error: e instanceof Error ? e.message : String(e) });
   }

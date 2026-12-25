@@ -12,23 +12,25 @@ export interface Plan {
   /** Workers that build the map, and how many squares each has in hand at once. */ hands: number; jobs: number;
   /** Squares closer than this many metres have every kerb; 0 for all nine around the rider. How many squares there are in each direction, and besides them every one that is closer than so many metres. */ near: number; ring: number; ahead: number;
   /** Towers of the middle of town, seen from afar. */ skyline: boolean;
+  /** After so many milliseconds without anything to build the workers go home. 0: they stay. */ idle: number;
   /** So many bytes of the map are kept in case they are asked for again. */ cache: number;
   /** Where the picture begins and how good it may get (STEPS in scene/post.ts), and points for one point of the page at most. */ step: number; best: number; ratio: number;
   /** Width of the sharp pictures of the ground and of the walls. 0: the small ones do. */ ground: number; wall: number;
   /** Models of landmarks up to this far away, in metres. */ marks: number;
   /** People and cars that move. */ folk: number; cars: number;
   /** Scanned trees, or the simple ones for the whole ride. */ trees: boolean;
+  /** Sharp shadows of everything around, or only the wide ones of the houses. */ shade: boolean;
   /** Blades of grass, from 0 to 1. */ turf: number;
   /** Ships and whatever else only one town has. */ extras: boolean;
 }
 const cores = here ? navigator.hardwareConcurrency || 4 : 4, sheet = memory < 4 ? 512 : 1024;
-const DESK: Plan = { hands: Math.max(2, Math.min(memory < 8 ? 3 : 6, cores - 2)), jobs: 2, near: 0, ring: 2, ahead: 0, skyline: true, cache: 48e6, step: 1, best: 0, ratio: 1.75, ground: sheet, wall: sheet, marks: Infinity, folk: 340, cars: 60, trees: true, turf: 1, extras: true };
+const DESK: Plan = { hands: Math.max(2, Math.min(memory < 8 ? 3 : 6, cores - 2)), jobs: 2, near: 0, ring: 2, ahead: 0, skyline: true, idle: 0, cache: 48e6, step: 1, best: 0, ratio: 1.75, ground: sheet, wall: sheet, marks: Infinity, folk: 340, cars: 60, trees: true, shade: true, turf: 1, extras: true };
 /** From what a good phone should carry down to what any of them can. The first ride begins with the second one. */
 const PHONE: Plan[] = [
-  { hands: 1, jobs: 1, near: 320, ring: 1, ahead: 0, skyline: true, cache: 10e6, step: 5, best: 3, ratio: 1.5, ground: 512, wall: 0, marks: 1000, folk: 70, cars: 24, trees: true, turf: 0.35, extras: true },
-  { hands: 1, jobs: 1, near: 240, ring: 1, ahead: 0, skyline: true, cache: 6e6, step: 5, best: 4, ratio: 1.5, ground: 0, wall: 0, marks: 600, folk: 36, cars: 14, trees: true, turf: 0, extras: false },
-  { hands: 1, jobs: 1, near: 160, ring: 1, ahead: 0, skyline: true, cache: 4e6, step: 6, best: 5, ratio: 1, ground: 0, wall: 0, marks: 400, folk: 0, cars: 0, trees: false, turf: 0, extras: false },
-  { hands: 1, jobs: 1, near: 120, ring: 0, ahead: 350, skyline: false, cache: 2e6, step: 6, best: 6, ratio: 1, ground: 0, wall: 0, marks: 200, folk: 0, cars: 0, trees: false, turf: 0, extras: false },
+  { hands: 1, jobs: 1, near: 240, ring: 1, ahead: 0, skyline: true, idle: 2000, cache: 6e6, step: 5, best: 4, ratio: 1.5, ground: 512, wall: 0, marks: 700, folk: 50, cars: 20, trees: true, shade: true, turf: 0.3, extras: true },
+  { hands: 1, jobs: 1, near: 240, ring: 1, ahead: 0, skyline: true, idle: 2500, cache: 6e6, step: 5, best: 4, ratio: 1.5, ground: 0, wall: 0, marks: 600, folk: 36, cars: 14, trees: true, shade: true, turf: 0, extras: false },
+  { hands: 1, jobs: 1, near: 160, ring: 1, ahead: 0, skyline: true, idle: 2000, cache: 4e6, step: 6, best: 5, ratio: 1, ground: 0, wall: 0, marks: 400, folk: 0, cars: 0, trees: false, shade: true, turf: 0, extras: false },
+  { hands: 1, jobs: 1, near: 120, ring: 0, ahead: 350, skyline: false, idle: 500, cache: 2e6, step: 6, best: 6, ratio: 1, ground: 0, wall: 0, marks: 200, folk: 0, cars: 0, trees: false, shade: false, turf: 0, extras: false },
 ];
 
 /** What a start leaves behind for the next one. */

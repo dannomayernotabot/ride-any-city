@@ -10,6 +10,7 @@ import { forFeet, LATE, RISE, WET, type HorizonData, type MapAsk, type MapPlace,
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
+import { free, keep } from './scene/lean';
 import { lampsIn } from './scene/lamps';
 import { frost } from './scene/snow';
 import { inView } from './scene/blocks';
@@ -255,6 +256,8 @@ export class World {
     }
     const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
     group.position.set(d.x, 0, d.z);
+    // Roofs are read again for the jetpack and the birds.
+    if (!d.lod && d.meshes.roof) keep(d.meshes.roof.pos, d.meshes.roof.idx);
     for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
       if (!m) continue;
       const mesh = this.sheet(d, name, m);
@@ -350,7 +353,12 @@ export class World {
   }
   private bury(group: THREE.Group) {
     this.group.remove(group);
-    group.traverse((o) => { if (o instanceof THREE.Mesh) { lift(o.geometry); o.geometry.dispose(); } });
+    group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      lift(o.geometry); o.geometry.dispose();
+      // What was never drawn is still here.
+      if (phone) for (const a of [...Object.values((o.geometry as THREE.BufferGeometry).attributes), o.geometry.index]) if (a instanceof THREE.BufferAttribute) free(a.array);
+    });
   }
   /** The card held the only copy of the meshes. Let update ask for the squares again. */
   clearMeshes() {
@@ -746,7 +754,7 @@ export function geometry(m: Mesh, keep = false): THREE.BufferGeometry {
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   if (!m.runs) g.boundingSphere = bounds(m.pos);
   // Once the graphics card has its copy, this one would only fill the memory.
-  if (!keep) for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
+  if (!keep) for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { const was = this.array; this.array = NOTHING; free(was); });
   return g;
 }
 

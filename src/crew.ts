@@ -10,8 +10,9 @@ import { askEarly } from './worker/survey';
 
 interface Job { ask: Record<string, unknown>; tries: number; far: () => number; ok: (v: unknown) => void; no: (e: Error) => void }
 type Timer = ReturnType<typeof setTimeout>;
-interface Hand { ready: boolean; w: Worker; port: MessagePort; jobs: Map<number, { job?: Job; since: number; timer: Timer }> }
+interface Hand { ready: boolean; w: Worker; port: MessagePort; jobs: Map<number, { job?: Job; since: number; timer: Timer }>; /** How much it has built, and how many squares still wait for their trees. */ built: number; owes: number }
 
+const TIRED = 3;
 /** A worker can be fetching one square while it builds another. Only its own answers free its places. */
 export class Crew {
   readonly net = new Net();
@@ -44,10 +45,10 @@ export class Crew {
       this.replace();
       return;
     }
-    const m: Hand = { ready: false, w, port: door.port1, jobs: new Map() };
+    const m: Hand = { ready: false, w, port: door.port1, jobs: new Map(), built: 0, owes: 0 };
     w.onmessage = ({ data }: MessageEvent<Answer>) => {
       if (!this.workers.has(m)) return;
-      if (data?.late) this.late(data.late);
+      if (data?.late) { m.owes--; if (data.late.key) this.late(data.late); }
       else if (data?.id === 0) m.ready = true;
       else {
         const task = m.jobs.get(data?.id);
@@ -55,18 +56,21 @@ export class Crew {
         const { job, timer } = task;
         clearTimeout(timer);
         m.jobs.delete(data.id);
+        if (data.owes) m.owes++;
         if (data.error) {
           const e = new Error(data.error);
           if (!job) return this.remove(m, e);
           job.no(e);
         } else if (job) {
-          if (job.ask.do === 'tile') this.failures = 0;
+          if (job.ask.do === 'tile') { this.failures = 0; m.built += job.ask.lod ? 1 : TIRED; }
           job.ok(data.ok);
         }
       }
       // Building one square can keep the other waiting for its turn. But one that hangs must not live on the answers of the others.
       for (const t of m.jobs.values()) if (Date.now() - t.since < 90000 * this.slow) { clearTimeout(t.timer); t.timer = this.watch(m, t.job); }
-      if (data.id) this.next();
+      // Where nobody stays, a builder goes home after a square with everything in it, or a few plain ones, and a fresh one goes on. It needs only forty megabytes, but leaves hundreds lying around that browsers tidy up when it is too late.
+      if (this.idle && m.built >= TIRED && !m.jobs.size && m.owes < 1) this.remove(m, new Error('Relieved.'), true);
+      else if (data.id || data.late) this.next();
     };
     w.onerror = w.onmessageerror = () => this.remove(m, new Error('A worker stopped.'));
     this.workers.add(m);
@@ -100,7 +104,7 @@ export class Crew {
   /** A builder keeps hundreds of megabytes of what it has read. A phone needs them for something else. */
   private rest() {
     clearTimeout(this.quiet);
-    if (this.idle && !this.closed) this.quiet = setTimeout(() => { if (!this.queue.length && [...this.workers].every((m) => !m.jobs.size)) for (const m of this.workers) this.remove(m, new Error('Nothing to do.'), true); }, this.idle);
+    if (this.idle && !this.closed) this.quiet = setTimeout(() => { if (!this.queue.length && [...this.workers].every((m) => !m.jobs.size && m.owes < 1)) for (const m of this.workers) this.remove(m, new Error('Nothing to do.'), true); }, this.idle);
   }
   setup(setup: Setup) {
     this.last = setup;
@@ -160,7 +164,7 @@ export function begin(p: Place) {
   const { lat, lon } = p, cc = regionFor(lat, lon, p.cc).cc, key = `${lat}/${lon}/${cc}`;
   if (ready?.key === key && ready.crew.alive) return;
   ready?.crew.stop();
-  const crew = new Crew(plan.hands, plan.jobs, phone ? 4 : 1, phone ? 6000 : 0), [tx, ty] = tileAt(originAt(lat, lon), 0, 0);
+  const crew = new Crew(plan.hands, plan.jobs, phone ? 2 : 1, plan.idle), [tx, ty] = tileAt(originAt(lat, lon), 0, 0);
   ready = { key, crew };
   crew.net.focus = [mercX(lon), mercY(lat)];
   void crew.net.get({ url: PLANET, ms: 3000 }).catch(() => {});
