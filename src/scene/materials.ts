@@ -205,7 +205,7 @@ const FRONT = /* glsl */ `
   float sRough = .88, sMetal = 0.; vec3 sGlow = vec3(0.);
   float code = floor(vTint.a * 255. + .5), style = floor(code / 16.), look = code - style * 16., bay = abs(vInfo.x), fh = vInfo.y, seed = fract(vInfo.z), shop = min(floor(vInfo.z), 1.);
   int rooms = int(abs(vInfo.w)), garages = vInfo.w < 0. ? rooms >> 12 : 0;
-  float floors = float(rooms & 255), doorBay = float((rooms >> 8) - (garages << 4)) - 1.;
+  float count_ = float(rooms & 255), floors = shop > .5 ? 1. : count_, doorBay = float((rooms >> 8) - (garages << 4)) - 1.;
   if (doorBay >= 32767.) doorBay -= 65536.;
   vec3 tone = pow(vTint.rgb, vec3(2.2)), wall = tone;
   vec2 cell = floor(vGrid), f = fract(vGrid), pw = fwidth(vGrid), size = vec2(bay, fh);
@@ -409,8 +409,9 @@ const FRONT = /* glsl */ `
         float desks = step(2.5, style) * step(floors > 12. ? .15 : .4, fract(seed * 61.)) * (1. - sh), by = h21(vec2(cell.y, floor(seed * 570.))), row_ = 1.;
         if (desks > .5) { float many = 2. + floor(fract(by * 17.) * 5.); lit = step(1. - (by < .14 ? 1. : by < .5 ? .05 : by < .8 ? .3 : .62), h21(vec2(floor(cell.x / many + by * 7.), cell.y + floor(seed * 310.)))) * step(.04, r1); row_ = .55 + .6 * fract(by * 29.); }
         else if (style > 2.5 && sh < .5) { float flat_ = h21(vec2(floor(cell.x / (2. + step(.5, fract(by * 13.))) + by * 5.), cell.y + floor(seed * 170.))); lit = step(.72, flat_) * step(.12, r1); r2 = fract(flat_ * 37.); }
-        vec2 span_ = sh > .5 ? vec2(bay * 3., max(fh, hi.y * fh - pavement + .12)) : size; vec2 o = sh > .5 ? vec2(mod(cell.x, 3.) * bay, 0.) : vec2(0.); float who = sh > .5 ? h21(vec2(floor(cell.x / 3.), seed)) : r2;
-        vec3 inside = seen > .2 && dist < 110. ? (sh > .5 ? store_(q + o - vec2(0., pavement), span_, d, wares_(floor(vInfo.z) - 1., who), who, clamp(max(pw.x * bay, pw.y * fh) * .7, .002, .2), aisle) : room(entry_ ? q - L : q, entry_ ? w : span_, d, 3.6, who)) : vec3(.4, .36, .3); float drape_ = 0.; vec3 cloth = mix(vec3(.72, .68, .6), vec3(.4, .3, .26), step(.75, fract(r2 * 9.)));
+        // The room starts at the same depth even through the recessed door.
+        vec2 span_ = sh > .5 ? vec2(bay * count_, max(fh, hi.y * fh - pavement + .12)) : size; vec2 o = sh > .5 ? vec2(mod(cell.x, 3.) * bay, 0.) : vec2(0.); float who = sh > .5 ? h21(vec2(floor(cell.x / 3.), seed)) : r2;
+        vec3 inside = seen > .2 && dist < 110. ? (sh > .5 ? store_(m - go * .1 + o - vec2(0., pavement), span_, d, wares_(floor(vInfo.z) - 1., who), who, clamp(max(pw.x * bay, pw.y * fh) * .7, .002, .2), aisle) : room(entry_ ? q - L : q, entry_ ? w : span_, d, 3.6, who)) : vec3(.4, .36, .3); float drape_ = 0.; vec3 cloth = mix(vec3(.72, .68, .6), vec3(.4, .3, .26), step(.75, fract(r2 * 9.)));
         if (entry_ && lobby) { lit = 1.; sh = 1.; row_ = 1.; }
         if ((style < 2.5 || style > 8.5) && sh < .5) { vec2 k = q - go * .1; float open_ = .16 + .3 * fract(r2 * 5.); vec2 ku = (k - L) / w; if (r2 > .35) drape_ = step(open_, .5 - abs(ku.x - .5)) < .5 ? 1. : 0.; if (r1 > .62) drape_ = max(drape_, step(1. - .75 * fract(r1 * 11.), ku.y)); cloth *= .72 + .28 * sin(k.x * 70. + sin(k.y * 3.)); if (r1 > .62 && ku.y > 1. - .75 * fract(r1 * 11.)) cloth = vec3(.7, .67, .58) * (.8 + .2 * step(.25, fract(k.y / .05))); }
         float day = (1. - uNight) * mix(.03, .15, sh); vec3 warm = desks > .5 ? mix(vec3(1., .8, .56), vec3(.9, .96, 1.), step(.45, fract(seed * 23. + step(.88, fract(by * 41.)) * .5))) * row_ : mix(vec3(1., .62, .3), vec3(1., .8, .58), step(.7, r2));

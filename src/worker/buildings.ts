@@ -577,8 +577,9 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
       panel(wall, p, from, to, low - 0.65, low - 0.65, ceiling, ref, fh, b.rgb, p.style, b.seed, floors, -floors);
       units.push(null); continue;
     }
+    // Shops are one storey. Use the floor count to tell the glass how many bays the room spans.
     // Adding the wares later must never round a seed up into the next trade.
-    const i = panel(wall, front, c, end, low - 0.65, low - 0.65, ceiling, floor, h, rgb, skin, 1 + Math.min(b.seed, 0.999999), 1, door + 1);
+    const i = panel(wall, front, c, end, low - 0.65, low - 0.65, ceiling, floor, h, rgb, skin, 1 + Math.min(b.seed, 0.999999), end - c, door + 1);
     units.push({ at: i, mid: (a + d) / 2, wide: d - a, floor, board: floor + h * 0.835, door: t, high, h, clear: p.style === GLASS ? ceiling : Math.min(top, ref + first * fh + ledge) });
     if (floor - ground > 0.045 || floor - foot > 0.05) {
       const q = { x: ax + tx * t, z: az + tz * t, tx, tz, nx, nz };

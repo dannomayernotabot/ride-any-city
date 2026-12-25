@@ -140,6 +140,7 @@ describe('shop windows', () => {
     const a = wall.info!.a;
     for (let i = last.at; i < last.at + 16; i += 4) {
       expect(a[i + 2]).toBeCloseTo(1.37 + WARES.table);
+      expect(a[i + 3] % 256).toBe(2);
       expect(Math.floor(a[i + 3] / 256)).toBe(1 + Math.floor(last.door / a[i]));
     }
     expect(a[w.units![0]!.at + 2]).toBeCloseTo(1.37);
