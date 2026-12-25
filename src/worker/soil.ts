@@ -77,22 +77,23 @@ export function townAt(mask: Mask, soil: Mask, gardens: boolean): (x: number, z:
  * A yard or a strip between streets is all one or all the other. Only wide open land may be paved here and green there.
  */
 export function soilOf(mask: Mask, soil: Mask, gardens: boolean, old: Float32Array): Uint8Array<ArrayBuffer> {
-  const what = plan(mask, soil), town = towns(what, soil, gardens), out = new Uint8Array(N * N * 2), seen = new Uint8Array(N * N), stack = new Int32Array(N * N), metre = mask.n / mask.k / N;
+  const what = plan(mask, soil), town = towns(what, soil, gardens), out = new Uint8Array(N * N * 2), stack = new Int32Array(N * N), metre = mask.n / mask.k / N;
   const local = (i: number, j: number) => {
     const x = Math.min(C - 1.001, Math.max(0, (i + 0.5) / STEP - 0.5)), y = Math.min(C - 1.001, Math.max(0, (j + 0.5) / STEP - 0.5)), a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, o = b * C + a;
     return (town[o] * (1 - u) + town[o + 1] * u) * (1 - v) + (town[o + C] * (1 - u) + town[o + C + 1] * u) * v;
   };
-  for (let from = 0; from < N * N; from++) if (!what[from] && !seen[from]) {
+  // After counting the houses, only zero matters. Mark visited ground in the plan itself.
+  for (let from = 0; from < N * N; from++) if (!what[from]) {
     // Everything that hangs together. The stack is never emptied but read from its start, so in the end it lists the whole piece.
     let n = 0, sum = 0, age = 0;
-    stack[n++] = from; seen[from] = 1;
+    stack[n++] = from; what[from] = 1;
     for (let k = 0; k < n; k++) {
       const o = stack[k], i = o % N, c = Math.floor(o / N / STEP) * C + Math.floor(i / STEP);
       sum += town[c]; age += old[c];
-      if (i && !what[o - 1] && !seen[o - 1]) { seen[o - 1] = 1; stack[n++] = o - 1; }
-      if (i < N - 1 && !what[o + 1] && !seen[o + 1]) { seen[o + 1] = 1; stack[n++] = o + 1; }
-      if (o >= N && !what[o - N] && !seen[o - N]) { seen[o - N] = 1; stack[n++] = o - N; }
-      if (o < N * (N - 1) && !what[o + N] && !seen[o + N]) { seen[o + N] = 1; stack[n++] = o + N; }
+      if (i && !what[o - 1]) { what[o - 1] = 1; stack[n++] = o - 1; }
+      if (i < N - 1 && !what[o + 1]) { what[o + 1] = 1; stack[n++] = o + 1; }
+      if (o >= N && !what[o - N]) { what[o - N] = 1; stack[n++] = o - N; }
+      if (o < N * (N - 1) && !what[o + N]) { what[o + N] = 1; stack[n++] = o + N; }
     }
     const mean = sum / n, own = smooth(5000, 30000, n * metre * metre), stone = age > n / 2 ? 255 : 0;
     for (let k = 0; k < n; k++) { const o = stack[k], v = own ? mean + (local(o % N, Math.floor(o / N)) - mean) * own : mean > 0.5 ? 1 : 0; out[o * 2] = 1 + 254 * smooth(0.47, 0.53, v); out[o * 2 + 1] = stone; }
