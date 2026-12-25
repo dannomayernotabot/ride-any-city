@@ -44,14 +44,26 @@ it('pedals, steers and brakes from where the thumb came down', () => {
 
 it('starts lighter after a death, and only then, and gets more after a good ride', () => {
   expect(after(null, false).step).toBe(1);
-  expect(after({ step: 1, stage: 'riding', at: 90, away: true, well: true }, false).step).toBe(0);
-  expect(after({ step: 1, stage: 'riding', at: 90, away: true, well: true, died: { stage: 'riding', at: 30, step: 0 } }, false).step).toBe(1);
-  expect(after({ step: 0, stage: 'the hills', at: 9 }, false)).toEqual({ step: 1, stage: '', at: 0, died: { stage: 'the hills', at: 9, step: 0 } });
+  const well = { stage: 'riding', at: 90, away: true, well: true };
+  expect(after({ step: 1, ...well }, false).step).toBe(0);
+  expect(after({ step: 0, stage: 'the hills', at: 9 }, false)).toMatchObject({ step: 1, stage: '', died: { stage: 'the hills', at: 9, step: 0 } });
+  // Where it died it goes again after two good rides, and never after a second death.
+  let n = after({ step: 1, stage: 'the hills', at: 9 }, false);
+  n = after({ ...n, ...well }, false); expect(n.step).toBe(2);
+  n = after({ ...n, ...well }, false); expect(n.step).toBe(1);
+  n = after({ ...n, stage: 'flying in', at: 12 }, false); expect(n.step).toBe(2);
+  for (let i = 0; i < 4; i++) n = after({ ...n, ...well }, false);
+  expect(n.step).toBe(2);
+  // With nothing left to leave out it counts, until a start goes well.
+  n = after({ step: 3, stage: 'the hills', at: 9 }, false); expect(n.ends).toBe(1);
+  n = after({ ...n, stage: 'the hills', at: 9 }, false); expect(n.ends).toBe(2);
+  expect(after({ ...n, ...well }, false).ends).toBeUndefined();
   expect(after({ step: 3, stage: 'riding', at: 60 }, false).step).toBe(3); // there is nothing lighter
   expect(after({ step: 1, stage: '', at: 4 }, false).step).toBe(1); // it said that it could not go on
   expect(after({ step: 1, stage: 'riding', at: 60, away: true }, false).step).toBe(1);
   expect(after({ step: 0, stage: 'the hills', at: 6, away: true }, true).step).toBe(0);
-  expect(after({ step: 0, stage: 'the hills', at: 50, away: true }, true).step).toBe(1); // had enough of waiting
+  const slow = after({ step: 0, stage: 'the hills', at: 50, away: true }, true); // had enough of waiting, but nothing died
+  expect(slow.step).toBe(1); expect(slow.died).toBeUndefined();
 });
 
 it('gives the arrays of a model back, but not those of a flag that waves', () => {

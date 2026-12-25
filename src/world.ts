@@ -142,7 +142,9 @@ export class World {
     };
     // Let the horizon draw the mountain slopes beyond the neighbouring tiles.
     const ring = this.region.alpine ? RING.filter(([x, z]) => Math.abs(x) < 2 && Math.abs(z) < 2) : RING;
-    const wanted = reach === undefined ? ring.map(([i, j]) => [cx + i, cy + j]) : this.squares(x, z, reach);
+    const wanted = reach === undefined ? ring.map(([i, j]): [number, number] => [cx + i, cy + j]) : this.squares(x, z, reach);
+    // The plainest phones have only the square around the rider, and in good time the one that comes next. Without it the way would end there.
+    if (plan.ahead && reach === undefined) for (const [i, j] of this.squares(x, z, plan.ahead)) if (range(i, j) > plan.ring) wanted.push([i, j]);
     wanted.sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]));
     const required = reach === undefined ? 0 : wanted.length;
     if (look !== undefined) {
@@ -176,12 +178,12 @@ export class World {
       });
     }
     if (reach !== undefined) return;
-    for (const [a, b] of this.centres) if (Math.hypot(a - x, b - z) < 14000) {
+    if (plan.skyline) for (const [a, b] of this.centres) if (Math.hypot(a - x, b - z) < 14000) {
       const [mx, my] = tileAt(this.origin, a, b);
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > plan.ring) this.raise(mx + i, my + j);
     }
     for (const [key, until] of this.asked) if (until <= now) this.asked.delete(key);
-    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.alpine ? 1 : plan.ring + 1)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
+    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.alpine ? 1 : plan.ring + 1) || (plan.ahead && range(t.data.tx, t.data.ty) > plan.ring && this.away(t.data.tx, t.data.ty, x, z) > plan.ahead + 150)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
   }
   // A sphere around a steep tile includes a lot of empty sky. Cull against
   // the tile edges too, keeping nearby shadow casters behind the rider.
@@ -703,6 +705,15 @@ export class World {
     let r = -1;
     while (r < 2 && whole(r + 1)) r++;
     if (r < 0) return null;
+    if (plan.ahead && !r) {
+      // Here the squares do not lie evenly around the rider. Add the one to the side, and to the front or the back, if it is there.
+      const has = (i: number, j: number) => !!this.tiles.get(`${i}/${j}`)?.group.visible, i = [cx, cx], j = [cy, cy];
+      if (has(cx - 1, cy)) i[0]--; else if (has(cx + 1, cy)) i[1]++;
+      const row = (y: number) => { for (let k = i[0]; k <= i[1]; k++) if (!has(k, y)) return false; return true; };
+      if (row(cy - 1)) j[0]--; else if (row(cy + 1)) j[1]++;
+      const a = this.tiles.get(`${i[0]}/${j[0]}`)!.data, b = this.tiles.get(`${i[1]}/${j[1]}`)!.data;
+      return [a.x, a.z, b.x + b.size, b.z + b.size];
+    }
     const a = this.tiles.get(`${cx - r}/${cy - r}`)!.data, b = this.tiles.get(`${cx + r}/${cy + r}`)!.data;
     return [a.x, a.z, b.x + b.size, b.z + b.size];
   }

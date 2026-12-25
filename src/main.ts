@@ -3,7 +3,7 @@ import { begin, takeCrew } from './crew';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
-import { anew, eased, less, lighter, phone, plan, stage, tells } from './machine';
+import { anew, eased, less, lighter, phone, plan, stage, stuck, tells } from './machine';
 import { Thumb } from './thumb';
 import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, Landmarks, landmarksNear, railsOf, stadiumsOf } from './landmarks';
@@ -48,16 +48,16 @@ try {
   if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('No floating-point color buffers.');
 } catch (e) {
   dispatchEvent(new CustomEvent('city:started', { detail: 'unsupported' }));
-  takeCrew().stop();
-  const e_ = document.getElementById('status')!;
+  if (!stuck) takeCrew().stop();
+  const says = document.getElementById('status')!;
   if (phone) {
     // Nothing of the page is there yet, so the button is made to work by hand.
     stage('');
-    e_.textContent = (e as Error).message === 'old' ? 'This browser is too old for the city. An iPhone needs iOS 16.4 or later.' : 'The phone gave this page no graphics. Close other tabs and apps, then try again.';
+    says.textContent = (e as Error).message === 'old' ? 'This browser is too old for the city. An iPhone needs iOS 16.4 or later.' : 'The phone gave this page no graphics. Close other tabs and apps, then try again.';
     document.getElementById('track')!.hidden = true;
     const b = document.getElementById('again')!; b.hidden = false; b.onclick = () => location.reload();
     document.body.classList.add('stuck');
-  } else e_.textContent = 'This ride needs WebGL 2 with floating-point color buffers. Turn on graphics acceleration or try another browser or device.';
+  } else says.textContent = 'This ride needs WebGL 2 with floating-point color buffers. Turn on graphics acceleration or try another browser or device.';
   throw e;
 }
 renderer.autoClear = false;
@@ -555,9 +555,9 @@ view.addEventListener('webglcontextlost', () => {
   ui.say('Graphics paused. If the ride doesn’t return, reload the page.', 30);
 });
 /** Says that it cannot go on, with a button that begins anew at the same spot. */
-function stopped(why: string) {
+function stopped(why: string, then = () => location.reload()) {
   keepSpot(); ui.riding(false); ui.cover(true, why); ui.status(why, 0, true);
-  $('again').onclick = () => location.reload();
+  $('again').onclick = then;
 }
 function keepSpot() { if (city && mode !== 'loading') history.replaceState(null, '', ui.spot()); }
 /** A phone takes the graphics away from a page that needs too much, or from one that nobody looks at. Then everything begins anew at the same spot, with less of it in the first case. */
@@ -791,7 +791,7 @@ ui.machine(tells(), eased, less, () => { anew(); location.reload(); });
 // Let the test rider keep the street triangles before the first tile arrives.
 if ('rideRobot' in window && typeof window.rideRobot === 'function') window.rideRobot({ World, Cells, WHEELS, Ray: THREE.Ray, pack });
 dispatchEvent(new Event('city:started'));
-void load(readHash(location.hash) ?? HOME);
+if (stuck) { stage(''); ui.city(asked()); stopped('The page has stopped twice, even with the least detail. Close other tabs and apps, then try again.', () => void load(asked())); } else void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
