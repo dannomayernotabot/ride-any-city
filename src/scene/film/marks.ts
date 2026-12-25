@@ -73,7 +73,7 @@ chunk.fog_fragment = /* glsl */ `
 chunk.alphatest_fragment = /* glsl */ `
 #ifdef USE_ALPHATEST
   #ifdef ALPHA_TO_COVERAGE
-    if (smoothstep(alphaTest, alphaTest + fwidth(diffuseColor.a), diffuseColor.a) <= sift_()) discard;
+    if (smoothstep(alphaTest, alphaTest + max(fwidth(diffuseColor.a), 1e-5), diffuseColor.a) <= sift_()) discard;
     diffuseColor.a = 1.;
   #else
     if (diffuseColor.a < alphaTest) discard;

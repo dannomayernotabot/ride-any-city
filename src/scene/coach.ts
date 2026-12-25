@@ -72,21 +72,21 @@ float led_(vec2 at, float row, float from, float to) { if (at.x < 0. || at.x > 1
 `;
 const PAINT = /* glsl */ `
   float sRough = .5, sMetal = 0., pane = 0., lack = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb, p = vAt; float W = uBox.x, away = length(vViewPosition), lit = uNight, side = step(W - .06, abs(p.x)), nose = uCaps.x * (1. - smoothstep(uBox.w * .6, uBox.w * .6 + .03, vFace)), tail = uCaps.y * smoothstep(uEnds.y - .1, uEnds.y - .06, p.z), row = floor(vGo.z), brake = step(.5, mod(vGo.y, 2.)), blink = floor(vGo.y * .5) - 1.;
-  float mud = smoothstep(.75, .25, p.y) * (.4 + .6 * vnoise(p.zy * 5. + p.x));
+  float mud = (1. - smoothstep(.25, .75, p.y)) * (.4 + .6 * vnoise(p.zy * 5. + p.x));
   if (vPart < .5 || vPart > 4.5) {
     float arch = 0.; for (int i = 0; i < 4; i++) if (uWheels[i] > -50.) arch = max(arch, 1. - smoothstep(uBox.y * 1.2, uBox.y * 1.2 + .015, length(vec2(p.z - uWheels[i], p.y - uBox.y)))); arch *= step(W * .8, abs(p.x));
     float y0 = 1.18, y1 = 2.42, door = 0., frame = 0., right = step(0., p.x);
     lack = 1.;
     if (uStyle < .5) { // King County's buses: one colour, a yellow wave that rises to the front, and a dark band with the windows.
       bool rapid = c.r > c.b * 3.; vec3 warm = rapid ? vec3(.55, .33, .06) : vec3(.86, .55, .03); float z = p.z - uEnds.x, wave = .62 + 1.55 * exp(-max(z, 0.) * .42) * uCaps.x + .03 * sin(z * .7), w = max(fwidth(p.y), .004);
-      vec3 low = rapid ? vec3(.09, .09, .1) : c * .3 + vec3(.004, .008, .02); c = mix(c, low, smoothstep(wave + .11, wave + .1 - w, p.y)); c = mix(c, warm, smoothstep(wave + .1 + w, wave + .1, p.y) * smoothstep(wave - .02 - w, wave - .02, p.y) + nose * step(p.y, .98) * .9 * (1. - step(p.y, .42)));
+      vec3 low = rapid ? vec3(.09, .09, .1) : c * .3 + vec3(.004, .008, .02); c = mix(c, low, (1. - smoothstep(wave + .1 - w, wave + .11, p.y))); c = mix(c, warm, (1. - smoothstep(wave + .1, wave + .1 + w, p.y)) * smoothstep(wave - .02 - w, wave - .02, p.y) + nose * step(p.y, .98) * .9 * (1. - step(p.y, .42)));
       if (rapid) c = mix(c, warm, in_(p.y, 2.56, 2.66));
       float band = in_(p.y, y0 - .06, y1 + .12) * side * smoothstep(uEnds.x + .5, uEnds.x + .52, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - .9, uEnds.y - .88, p.z)); c = mix(c, vec3(.012), band); lack = mix(lack, .7, band);
       float g = fract((p.z - uEnds.x - .25) / 1.46); pane = band * in_(p.y, y0, y1) * in_(g, .035, .965) * (1. - line_(p.y, y1 - .42, .012));
     } else if (uStyle < 1.5) { // A streetcar: its colour, a dark band all around, and a pale skirt.
-      float band = in_(p.y, 1.05, 2.72); c = mix(c, vec3(.5, .5, .49), smoothstep(.56, .55, p.y)); c = mix(c, vec3(.012), band * max(side, max(nose, tail))); y0 = 1.12; y1 = 2.55; float g = fract((p.z - uEnds.x) / 1.62); pane = band * side * in_(p.y, y0, y1) * in_(g, .03, .97) * smoothstep(uEnds.x + .7 * uCaps.x, uEnds.x + .72 * uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - .72, uEnds.y - .7, p.z));
+      float band = in_(p.y, 1.05, 2.72); c = mix(c, vec3(.5, .5, .49), (1. - smoothstep(.55, .56, p.y))); c = mix(c, vec3(.012), band * max(side, max(nose, tail))); y0 = 1.12; y1 = 2.55; float g = fract((p.z - uEnds.x) / 1.62); pane = band * side * in_(p.y, y0, y1) * in_(g, .03, .97) * smoothstep(uEnds.x + .7 * uCaps.x, uEnds.x + .72 * uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - .72, uEnds.y - .7, p.z));
     } else if (uStyle < 2.5) { // A train: white, with a wave in blue and green under the windows.
-      float w1 = .82 + .1 * sin(p.z * .55 + 1.), w2 = .66 + .13 * sin(p.z * .42); c = vec3(.72, .73, .72); c = mix(c, vec3(.02, .13, .33), smoothstep(w1 + .01, w1, p.y)); c = mix(c, vec3(.03, .33, .3), smoothstep(w2 + .01, w2, p.y)); c = mix(c, vec3(.3), smoothstep(.5, .49, p.y)); y0 = 1.32; y1 = 2.5;
+      float w1 = .82 + .1 * sin(p.z * .55 + 1.), w2 = .66 + .13 * sin(p.z * .42); c = vec3(.72, .73, .72); c = mix(c, vec3(.02, .13, .33), (1. - smoothstep(w1, w1 + .01, p.y))); c = mix(c, vec3(.03, .33, .3), (1. - smoothstep(w2, w2 + .01, p.y))); c = mix(c, vec3(.3), (1. - smoothstep(.49, .5, p.y))); y0 = 1.32; y1 = 2.5;
       float band = in_(p.y, 1.24, 2.6) * max(side, max(nose, tail)); c = mix(c, vec3(.012), band); float g = fract((p.z - uEnds.x) / 1.75); pane = band * side * in_(p.y, y0, y1) * in_(g, .05, .95) * smoothstep(uEnds.x + uCaps.x, uEnds.x + .02 + uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - 1., uEnds.y - .98, p.z));
     } else if (uStyle < 3.5) { // A delivery van: only the cab has windows, and seams show the doors.
       float end = uEnds.x + uDoors.z; pane = side * smoothstep(uBox.w + .08, uBox.w + .1, vFace) * in_(p.y, uDoors.x + .05, uDoors.y - .05) * (1. - smoothstep(end - .13, end - .12, p.z)); float seam = side * step(.5, p.y) * step(p.y, uBox.z - .2) * max(max(line_(p.z, end, .006), line_(p.z, end - 1.12, .006) * step(p.y, uDoors.x)), right * max(line_(p.z, end + 1.2, .006), line_(p.y, 1.28, .005) * step(end, p.z))); c *= 1. - .75 * seam;

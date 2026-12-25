@@ -30,7 +30,7 @@ export const CONCRETE = /* glsl */ `
       }
       if (part > 7.) { // ivy, red in places by October
         float reach_ = vnoise(vec2(u * .17, 7.)) * .7 + vnoise(b * .8) * .3 - .1 * v / 4., on_ = smoothstep(.36, .44, reach_ + (vnoise(b * 6.) - .5) * .12); vec2 i = floor(b * 9.), f = fract(b * 9.) - .5; float r = h21(i), far_ = smoothstep(.02, .06, pp.x);
-        float leaf = mix(smoothstep(.62, .2, length(f + (vec2(r, h21(i + 3.)) - .5) * .4)), .5, far_); vec3 ivy = mix(vec3(.022, .042, .012), vec3(.06, .085, .022), mix(r, .5, far_)); ivy = mix(ivy, vec3(.19, .03, .018) * (.6 + .8 * r), smoothstep(.55, .7, vnoise(b * .3 + 20.)) * uFall * .8);
+        float leaf = mix((1. - smoothstep(.2, .62, length(f + (vec2(r, h21(i + 3.)) - .5) * .4))), .5, far_); vec3 ivy = mix(vec3(.022, .042, .012), vec3(.06, .085, .022), mix(r, .5, far_)); ivy = mix(ivy, vec3(.19, .03, .018) * (.6 + .8 * r), smoothstep(.55, .7, vnoise(b * .3 + 20.)) * uFall * .8);
         c = mix(c, ivy * (.35 + .95 * leaf), on_); slope = mix(slope, f * leaf * .7 * (1. - far_), on_); sRough = mix(sRough, .62, on_); v += on_ * 9.;
       }
       // What people sprayed on it, and the grey squares with which the city painted that over. No words.

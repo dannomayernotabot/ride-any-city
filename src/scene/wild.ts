@@ -47,7 +47,7 @@ const squirrel = (w: Sewing) => {
 /** go.x: how far through a hop. go.y: 1 sits up. go.z: the tail flicks. */
 const HOP = /* glsl */ `
   float h = sin(go.x * 6.2832); if (limb > .5) { float k = clamp((p.y - .045) / .15, 0., 1.); turn_(p, n, vec3(0., .05, .07), k * (.9 * (1. - go.y) * step(.001, abs(go.x)) + go.z)); }
-  else { p.z += -.02 * h * smoothstep(.04, .0, p.y) * sign(p.z); if (go.y > 0.) turn_(p, n, vec3(0., .02, .05), .75 * go.y * smoothstep(.02, .05, p.y)); }`;
+  else { p.z += -.02 * h * (1. - smoothstep(.0, .04, p.y)) * sign(p.z); if (go.y > 0.) turn_(p, n, vec3(0., .02, .05), .75 * go.y * smoothstep(.02, .05, p.y)); }`;
 
 interface Bird { gull: boolean; how: 'gone' | 'sit' | 'walk' | 'fly' | 'soar'; x: number; y: number; z: number; yaw: number; pitch: number; bank: number; v: number; beat: number; fold: number; wait: number; look: number; seed: number; /** The way through the air, and how far along it. */ path: number[]; t: number; secs: number; down: 'sit' | 'walk' }
 interface Nut { on: boolean; x: number; y: number; z: number; yaw: number; hop: number; go: number; wait: number; up: number; tree: [number, number]; flee: boolean; seed: number }

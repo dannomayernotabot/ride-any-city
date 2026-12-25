@@ -48,7 +48,7 @@ export function cloth(map: THREE.Texture, wind: THREE.IUniform): THREE.MeshStand
       // Folds, seams and pores: where the picture is darker, the cloth lies a little deeper.
       if (bump > 0. && away < 16.) { float h = sqrt(lum); d += vec2(sqrt(grey(texture2D(uPic, vPic + dx).rgb)) - h, sqrt(grey(texture2D(uPic, vPic + dy).rgb)) - h) * bump * (1. - away / 16.); }
       if (vLoose > .02 && uWind > .02) { float h = ripple_(vAt, uTime); d += vec2(ripple_(vAt + atX, uTime) - h, ripple_(vAt + atY, uTime) - h) * vLoose * uWind * .0068; }
-      if (part == 6.) d -= vec2(smoothstep(.005, -.003, slot_(vAt + atX)), smoothstep(.005, -.003, slot_(vAt + atY))) * .005 - smoothstep(.005, -.003, slot_(vAt)) * .005;
+      if (part == 6.) d -= vec2((1. - smoothstep(-.003, .005, slot_(vAt + atX))), (1. - smoothstep(-.003, .005, slot_(vAt + atY)))) * .005 - (1. - smoothstep(-.003, .005, slot_(vAt))) * .005;
       if (part == 8.) { vec3 k = vec3(21., 30., 17.), a = vAt * k, u = (vAt + atX) * k, v = (vAt + atY) * k; float h = vnoise(a.xy + a.z); d += vec2(vnoise(u.xy + u.z) - h, vnoise(v.xy + v.z) - h) * .006; }
       normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }
     if (gloss > 0.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += street_(rw) * gloss * mix(.05, .5, pow(1. - max(dot(vw, normal), 0.), 4.)); }`],

@@ -55,7 +55,7 @@ export class Wires {
       void main() {
         float k = position.z, t = position.x; vec4 p = viewMatrix * vec4(on_(t, k), 1.), q = viewMatrix * vec4(on_(t + .02, k), 1.);
         float thick = a.w > 4.5 ? .085 : a.w > 3.5 ? .016 : k > 2.5 ? .024 : a.w > 1.5 && a.w < 2.5 ? .018 : .013, dot_ = 2. / (projectionMatrix[1][1] * uSize.y) * max(-p.z, .3), wide = max(thick, dot_ * 1.15);
-        vInk = min(1., thick / wide) * step(k, a.w > .5 ? .5 : 5.5) * smoothstep(260., 170., -p.z);
+        vInk = min(1., thick / wide) * step(k, a.w > .5 ? .5 : 5.5) * (1. - smoothstep(170., 260., -p.z));
         vec2 way = normalize(q.xy / -q.z - p.xy / -p.z + 1e-6); p.xy += vec2(-way.y, way.x) * position.y * wide * .5;
         vNow = vec3(projectionMatrix[0][0] * p.x, projectionMatrix[1][1] * p.y, -p.z); vThen = (uPast * p).xyw;
         gl_Position = vInk > 0. ? projectionMatrix * p : vec4(2., 2., 2., 1.);

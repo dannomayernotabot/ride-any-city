@@ -51,7 +51,7 @@ export class Touch {
           for (int k = 0; k < 4; k++) {
             float f = (float(k) + noise2) * .25; vec2 o = way * f * f; o += sign(o) * px * .6; vec3 q = seen(at + o) - p, s = seen(at - o) - p; float lq = length(q), ls = length(s);
             // Only what rises above the ground there hides anything. Paint, rails and tar lie in layers that are pushed towards the eye by up to three rows of points, see surface() in ground.ts, which at a flat angle looks like a wall.
-            float up0 = smoothstep(.06, .22, (dot(q, n) - layer) / lq) * smoothstep(reach, reach * .4, lq), up1 = smoothstep(.06, .22, (dot(s, n) - layer) / ls) * smoothstep(reach, reach * .4, ls);
+            float up0 = smoothstep(.06, .22, (dot(q, n) - layer) / lq) * (1. - smoothstep(reach * .4, reach, lq)), up1 = smoothstep(.06, .22, (dot(s, n) - layer) / ls) * (1. - smoothstep(reach * .4, reach, ls));
             h0 = max(h0, mix(low0, dot(q, v) / lq, up0)); h1 = max(h1, mix(low1, dot(s, v) / ls, up1));
           }
           float a0 = bow(h0), a1 = -bow(h1); open_ += len * .25 * (2. * cos(lean) + 2. * (a0 + a1) * sin(lean) - cos(2. * a0 - lean) - cos(2. * a1 - lean));

@@ -63,7 +63,7 @@ float cloud(vec3 p, float h, int detail) {
   float need = 1. - uCloud.x - field + h * h * .3 * (1. - uCloud.x * .6), d = big - need * .82; if (d < -.12) return 0.;
   d += (f3(w / vec3(900., 700., 900.) + 5., detail > 3 ? 4 : 3) - .47) * .5; if (d <= 0.) return 0.;
   if (detail > 3) { float puff = 1. - abs(2. * f3(w / 230. + 2., 4) * 1.07 - 1.); d -= puff * puff * .2 * (1. - smoothstep(.08, .4, d)); }
-  return smoothstep(0., uMore.z, d) * smoothstep(0., .09, h) * smoothstep(1., .82, h);
+  return smoothstep(0., uMore.z, d) * smoothstep(0., .09, h) * (1. - smoothstep(.82, 1., h));
 }
 void main() {
   float up = vUv.y * vUv.y * 1.5707963, a = (vUv.x - .5) * 6.2831853; vec3 d = vec3(cos(a) * cos(up), sin(up), sin(a) * cos(up));

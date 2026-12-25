@@ -103,7 +103,7 @@ export class Film {
           vec2 q = (vUv - uSun.xy) / vec2(uSun.w, 1.); float r = length(q), star = 0.;
           for (int i = 0; i < 4; i++) { float a = .35 + float(i) * .7854 + .13 * sin(float(i) * 2.7); vec2 d = vec2(cos(a), sin(a)); float along = dot(q, d); star += exp(-abs(dot(q, vec2(-d.y, d.x))) * (420. + 900. * abs(along))) * exp(-abs(along) * (6. + 4.5 * fract(float(i) * .618 + step(0., along) * .37))); }
           vec3 sun = uTint * vEye.y; c += sun * (star * smoothstep(0., .012, r) * .9 + exp(-r * 26.) * 1.6 + .05 * exp(-r * r * 9.));
-          for (int i = 0; i < 2; i++) { vec2 g = (vUv - mix(uSun.xy, vec2(.5), i == 0 ? 1.55 : 2.2)) / vec2(uSun.w, 1.); float k = i == 0 ? .035 : .09, f = length(g) / k; c += sun * vec3(.5, .8, 1.) * .012 * smoothstep(1., .82, f) * (.35 + .65 * f * f); }
+          for (int i = 0; i < 2; i++) { vec2 g = (vUv - mix(uSun.xy, vec2(.5), i == 0 ? 1.55 : 2.2)) / vec2(uSun.w, 1.); float k = i == 0 ? .035 : .09, f = length(g) / k; c += sun * vec3(.5, .8, 1.) * .012 * (1. - smoothstep(.82, 1., f)) * (.35 + .65 * f * f); }
         }
         vec2 v = (vUv - .5) * vec2(1.08, .92); float dark = 1. / (1. + dot(v, v) * mix(.8, .5, uNight)); c *= dark * dark;
         // Shade a little cooler, light a little warmer, as film has it.
@@ -112,7 +112,7 @@ export class Film {
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
         vec2 s2 = gl_FragCoord.xy + 17.31 * mod(uFrame, 61.); float grain = fract(sin(dot(s2, vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(s2, vec2(39.346, 11.135))) * 24634.6345) - 1.;
-        gl_FragColor.rgb += grain * mix(.006, .017, smoothstep(0., .12, g) * smoothstep(1., .4, g)) * uGrain;
+        gl_FragColor.rgb += grain * mix(.006, .017, smoothstep(0., .12, g) * (1. - smoothstep(.4, 1., g))) * uGrain;
       }`, `flat varying vec2 vEye; varying vec2 vUv; ${EYE} uniform float uBase; void main() { vUv = uv; vec2 e = texelFetch(tEye, ivec2(0), 0).xy; vEye = vec2(e.x * uBase, e.y); gl_Position = vec4(position.xy, 0., 1.); }`);
   }
   run(r: THREE.WebGLRenderer, pic: THREE.Texture, eye: THREE.Texture, sun: THREE.Vector4, tint: THREE.Color, night: number, sharp: number, to: THREE.WebGLRenderTarget | null = null) {

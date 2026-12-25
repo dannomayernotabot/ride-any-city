@@ -184,7 +184,7 @@ export function waterMaterial() {
       outgoingLight = waterLight(vAt, v, away_, s, under, l, sun);
       if (vGrid.y < 50.) { // where it runs up against the shore and drains off again
         float d = vGrid.y, turn = uTime * .55 + vnoise(vec2(vGrid.x * .06, 3.)) * 9., reach = .5 + .75 * (.5 + .5 * sin(turn)) + .8 * vnoise(vec2(vGrid.x * .35, uTime * .12)), lace = vnoise(vAt.xz * 3.1 + s.xy * 4.) * .6 + vnoise(vAt.xz * 9.7 - uTime * .1) * .4;
-        float foam = smoothstep(reach + .25, reach - .3, d) * smoothstep(.36, .66, lace + .3 * smoothstep(.5, 0., d)) + .55 * smoothstep(.62, .8, lace) * smoothstep(reach * 2.8, reach, d);
+        float foam = (1. - smoothstep(reach - .3, reach + .25, d)) * smoothstep(.36, .66, lace + .3 * (1. - smoothstep(0., .5, d))) + .55 * smoothstep(.62, .8, lace) * (1. - smoothstep(reach, reach * 2.8, d));
         outgoingLight = mix(outgoingLight, white * .62, clamp(foam, 0., .9) * (1. - smoothstep(45., 160., away_)));
       } }
     #include <opaque_fragment>`), water);
@@ -198,9 +198,9 @@ export function wakes(most: number) {
   ], ['varying vec3 vBoat; varying vec2 vLane; varying vec2 vSea;', /* glsl */ `
     float sRough = .9, sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = vec3(.58, .62, .62);
     float s = vLane.y, x = abs(vLane.x), v = vBoat.z, end = vBoat.x + v * 16., behind = max(0., s - vBoat.x), fine = 1. - smoothstep(300., 1500., length(vViewPosition)), lace = mix(.55, vnoise(vSea * 1.3) * .6 + vnoise(vSea * 4.1) * .4, fine);
-    float lane = smoothstep(vBoat.y * .45 + behind * .016, vBoat.y * .2, x) * exp(-behind / (v * 4.5)) * smoothstep(.25, .7, lace + .35 * exp(-behind / (v * 2.)));
+    float lane = (1. - smoothstep(vBoat.y * .2, vBoat.y * .45 + behind * .016, x)) * exp(-behind / (v * 4.5)) * smoothstep(.25, .7, lace + .35 * exp(-behind / (v * 2.)));
     float arm = vBoat.y * .3 + s * .33, crest = exp(-pow((x - arm) / (.5 + s * .02), 2.)) * (.6 + .4 * sin(s * 6.283 / (1.2 + v * .5) - x * 1.4)) * exp(-s / (end * .22)) * smoothstep(.2, .7, lace + .15);
-    diffuseColor.a = clamp(lane * .8 + crest * .75, 0., .9) * smoothstep(0., 2., s) * smoothstep(1., .7, s / end) * smoothstep(1.5, 5., v);`, '']);
+    diffuseColor.a = clamp(lane * .8 + crest * .75, 0., .9) * smoothstep(0., 2., s) * (1. - smoothstep(.7, 1., s / end)) * smoothstep(1.5, 5., v);`, '']);
   const all = new Many(new THREE.PlaneGeometry(1, 1, 1, 12).rotateX(-Math.PI / 2), m, most, false, false, 'go');
   return { mesh: all.mesh, clear() { all.n = 0; }, add(x: number, y: number, z: number, yaw: number, long: number, wide: number, v: number) { if (!all.full) all.own!.setXYZ(all.add(x, y, z, yaw), long, wide, v); }, done() { all.done(); } };
 }

@@ -59,7 +59,7 @@ vec3 gloss_(vec3 r, float dull, vec4 other, vec3 lamps) {
   float roof = other.a * (.75 + .5 * vnoise(d * 2.1 + 9.));
   vec3 there = mix(vec3(grey(other.rgb)), other.rgb, .45), sky = lxSkyAt(r, 1. + dull * 2.), front = there * mix(vec3(1.1, .97, .86), vec3(.9, .98, 1.08), vnoise(d * 3.4 + 21.)) * (.65 + .6 * vnoise(vec2(a * .8, high * 2.5)) * (1. - dull)), road = vec3(grey(there)) * vec3(.36, .36, .37);
   // Lamps and shops are one bright band low down.
-  front += lamps * .5 * smoothstep(.7, .05, high) * (.4 + .8 * vnoise(vec2(a * .7, 5.)));
+  front += lamps * .5 * (1. - smoothstep(.05, .7, high)) * (.4 + .8 * vnoise(vec2(a * .7, 5.)));
   return mix(road, mix(front, sky, smoothstep(roof - e, roof + e, high)), smoothstep(-.02 - e, .01 + e, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 1400.) * 22. * (1. - dull);
 }
 // A seat leans back. Work in that frame so all the cushions and posts share one reciprocal.
@@ -219,7 +219,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
         float there = two.w < .5 ? 0. : two.w < 1.5 ? side * step(vAt.y, belt) * step(.3, vAt.y) * step(uCab.z + .2 * deep, vAt.z) * step(vAt.z, uCab.w - .16 * deep) : two.w < 2.5 ? smoothstep(-.01, .01, vAt.y - mix(uCab.x, uCab.y, .72)) : side * step(abs(vAt.y - belt + .22), .075);
         coat = mix(coat, two.rgb, there);
       }
-      c = mix(c, c * coat * 1.04, lack); sRough = mix(.42, .34, lack); sMetal = lack * mix(.45, .08, smoothstep(.12, .5, grey(coat))); { float edge_ = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), sparkle = away < 7. ? h21(floor(vAt.xy * 900.) + floor(vAt.z * 900.) * 7.) : .5; c *= 1. - lack * (.45 * edge_ - .1 * (sparkle - .5) * smoothstep(7., 2., away)); }
+      c = mix(c, c * coat * 1.04, lack); sRough = mix(.42, .34, lack); sMetal = lack * mix(.45, .08, smoothstep(.12, .5, grey(coat))); { float edge_ = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), sparkle = away < 7. ? h21(floor(vAt.xy * 900.) + floor(vAt.z * 900.) * 7.) : .5; c *= 1. - lack * (.45 * edge_ - .1 * (sparkle - .5) * (1. - smoothstep(2., 7., away))); }
       c = mix(c, vec3(.018), uTrim * (1. - lack) * smoothstep(uCab.x - .09, uCab.x - .05, vAt.y));
       // The recess stays in the door. The pull stands 22 mm proud of it.
       if (uPull.y > 0. && away < 24. && abs(vAt.x) > .88 * uCabX) {
@@ -237,7 +237,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
         }
       }
       // Dust from the road, low down.
-      float mud = smoothstep(.42, .14, vAt.y) * (.35 + .65 * vnoise(vAt.zy * 7. + vAt.x)) * (1. - pane); c = mix(c, vec3(.13, .12, .105), mud * .32); sRough += mud * .35; float shine = 1. - mud * .7;
+      float mud = (1. - smoothstep(.14, .42, vAt.y)) * (.35 + .65 * vnoise(vAt.zy * 7. + vAt.x)) * (1. - pane); c = mix(c, vec3(.13, .12, .105), mud * .32); sRough += mud * .35; float shine = 1. - mud * .7;
       float end = uHalf - abs(vAt.z);
       if (lack < .3 && pane < .3 && end < 1.1 && (!pickup || vAt.z > 0.)) {
         float red = smoothstep(.22, .4, t.r) * smoothstep(2.2, 3.4, t.r / (max(t.g, t.b) + .02)), white = smoothstep(.35, .6, min(t.r, min(t.g, t.b)));

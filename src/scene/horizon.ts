@@ -78,7 +78,7 @@ export class Horizon {
               diffuseColor.rgb = cold * (.68 + .45 * vnoise(vAt * .004) + .19 * vnoise(vAt * .028));
             #endif
             // Too steep for soil: rock in layers, darker where the rain runs down.
-            float crag = smoothstep(.84, .7, abs(normalize(vNormal * mat3(viewMatrix)).y) + (vnoise(vAt * .004) - .5) * .1);
+            float crag = (1. - smoothstep(.7, .84, abs(normalize(vNormal * mat3(viewMatrix)).y) + (vnoise(vAt * .004) - .5) * .1));
             if (crag > 0.) { float side_ = vnoise(vAt * .02), layer = vnoise(vec2(vAt.x * .001, vWhere.y * .035)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.19, .17, .145), vec3(.38, .335, .285), layer * .6 + .4 * side_), crag); }`)
           // Far water shines like the near water does: deep colour from above, sky at a low angle.
           // Land gets a grain of roofs and tree tops, so that it does not look bare from above.

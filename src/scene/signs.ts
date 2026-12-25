@@ -104,15 +104,15 @@ vec3 show_(vec2 m, float seed, float name) {
   float t = uTime / (6. + 5. * seed) + seed * 41., n = floor(t), f = fract(t), r = h21(vec2(n, seed * 91.)), hue = h21(vec2(n * 1.7, seed * 37.)), s = uTime * (.6 + .5 * r), what = floor(h21(vec2(n + 9., seed * 53.)) * 8.), k = min(vSize.x, vSize.y);
   vec2 p = m / k, q; vec3 a = neon_(hue), b = neon_(hue + .28 + .3 * r), c = mix(a, b, .5);
   if (name > .5) c = mix(a * .75, b * .35, smoothstep(-.7, .7, p.y + .3 * sin(p.x * 2. + s * .5)));
-  else if (what < 1.) { c = mix(a, vec3(.95), .15 * p.y + .1); for (int i = 0; i < 4; i++) { float h = .28 - .2 * float(i) + .1 * sin(p.x * (2.2 + float(i)) + s * (.5 + .3 * float(i)) + float(i) * 2.); c = mix(c, mix(b, a * .25, float(i) / 4.), smoothstep(.012, -.012, p.y - h)); } }
+  else if (what < 1.) { c = mix(a, vec3(.95), .15 * p.y + .1); for (int i = 0; i < 4; i++) { float h = .28 - .2 * float(i) + .1 * sin(p.x * (2.2 + float(i)) + s * (.5 + .3 * float(i)) + float(i) * 2.); c = mix(c, mix(b, a * .25, float(i) / 4.), (1. - smoothstep(-.012, .012, p.y - h))); } }
   else if (what < 2.) c = mix(a, b, smoothstep(-.04, .04, sin((p.x + p.y) * 9. - s * 2.)));
   else if (what < 3.) { float d = length(p - vec2(.2 * sin(s * .4), .1 * cos(s * .5))); c = mix(a, b, smoothstep(-.05, .05, sin(d * 17. - s * 2.6))) * (1.1 - .5 * d); }
-  else if (what < 4.) { q = p * 5.; vec2 i = floor(q); float o = h21(i + n), w = .5 + .5 * sin(s * 1.6 + o * 6.28); q = fract(q) - .5; c = mix(a * .16, mix(b, a, o), smoothstep(.02, -.02, max(abs(q.x), abs(q.y)) - .44 * w)); }
-  else if (what < 5.) { c = mix(vec3(.02, .02, .05), a * .5, smoothstep(.6, -.5, p.y)); for (int i = 0; i < 5; i++) { float j = float(i), x = fract(h21(vec2(j, n)) + s * .05 * (1. + j)) * 1.6 - .8; float d = length(p - vec2(x * vSize.x / k, .32 * sin(s * .7 + j * 2.1))); c = mix(c, neon_(hue + j * .13), smoothstep(.012, -.012, d - .09 - .1 * h21(vec2(j, 4.)))); } }
+  else if (what < 4.) { q = p * 5.; vec2 i = floor(q); float o = h21(i + n), w = .5 + .5 * sin(s * 1.6 + o * 6.28); q = fract(q) - .5; c = mix(a * .16, mix(b, a, o), (1. - smoothstep(-.02, .02, max(abs(q.x), abs(q.y)) - .44 * w))); }
+  else if (what < 5.) { c = mix(vec3(.02, .02, .05), a * .5, (1. - smoothstep(-.5, .6, p.y))); for (int i = 0; i < 5; i++) { float j = float(i), x = fract(h21(vec2(j, n)) + s * .05 * (1. + j)) * 1.6 - .8; float d = length(p - vec2(x * vSize.x / k, .32 * sin(s * .7 + j * 2.1))); c = mix(c, neon_(hue + j * .13), (1. - smoothstep(-.012, .012, d - .09 - .1 * h21(vec2(j, 4.))))); } }
   else if (what < 6.) { float v = fbm(p * 2.2 + vec2(s * .22, -s * .13)), w = fbm(p * 2.6 + v * 2.5 + 7.); c = mix(mix(a, b, smoothstep(.3, .65, v)), vec3(.96), smoothstep(.55, .7, w) * .8); }
   else if (what < 7.) { float x = m.x / vSize.x + .5; c = mix(b * .12, mix(a, b, x), step(m.y / vSize.y + .5, .12 + .75 * vnoise(vec2(floor(x * 14.) * 3.1, s * 1.3)))); }
   else { float d = abs(p.x) + abs(p.y) * 1.2; c = neon_(hue + floor(d * 5. - s * .7) * .11) * .9; }
-  return c * smoothstep(0., .03, f) * smoothstep(1., .975, f);
+  return c * smoothstep(0., .03, f) * (1. - smoothstep(.975, 1., f));
 }`;
 const FACES = /* glsl */ `
   float sRough = .5, sMetal = 0.; vec3 sGlow = vec3(0.); float kind = floor(vHow.z + .5), layer = floor(vHow.x + .5), seed = vHow.w, face = step(.5, vFace), dist = length(vViewPosition);

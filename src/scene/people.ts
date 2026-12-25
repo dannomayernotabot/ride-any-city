@@ -92,7 +92,7 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
         }
         else if (eyes) {
           // Wet, in the shade of the lids, and now and then shut for a moment. The white is no brighter than a light cheek.
-          grain = 0.; sheen_ = .16; diffuseColor.rgb = max(diffuseColor.rgb * .92 / (1. + .8 * lum_(diffuseColor.rgb)), .003); diffuseColor.rgb *= (.48 + .52 * smoothstep(-.62, -.16, eye_.y)) * (.55 + .45 * smoothstep(.95, .5, abs(eye_.x)));
+          grain = 0.; sheen_ = .16; diffuseColor.rgb = max(diffuseColor.rgb * .92 / (1. + .8 * lum_(diffuseColor.rgb)), .003); diffuseColor.rgb *= (.48 + .52 * smoothstep(-.62, -.16, eye_.y)) * (.55 + .45 * (1. - smoothstep(.5, .95, abs(eye_.x))));
           float lid = mix(-1.3, .55, vMe.w) - eye_.y; if (vMe.w > .01 && lid > 0.) { diffuseColor.rgb = texture2D(map, vec2(.8105, .13)).rgb * (.35 + .6 * smoothstep(0., .16, lid)); sheen_ = .5; }
         }
         else if (part > .5) {
@@ -111,7 +111,7 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
             sheen_ = .66; rise_ = .005 * noise_(vec2(side * 13., y * 8.) + 7.) + .0022 * noise_(vec2(side * 34., y * 27.)); float seam = 1. - smoothstep(.0015, .004, abs(y - uArm.y + .1 + side * .25) * (1. - arm) + arm * abs(down - .31)); rise_ -= .002 * seam; diffuseColor.rgb *= 1. - .3 * seam; }
           else { sheen_ = 1.; rise_ = .0016 * noise_(vBind.xy * 420.) * near_; diffuseColor.rgb *= .86 + .28 * noise_(vBind.xy * 210.); }
           // Where the jacket is open one sees what the scan wears under it.
-          float under = front * (1. - smoothstep(.085, .125, side)) * (1. - smoothstep(.72, .95, texel.a)), zip = (1. - under) * front * (1. - smoothstep(.003, .006, side)), flap = front * smoothstep(.013, .011, abs(side - .004)) * .5, pocket = front * (1. - smoothstep(.0018, .0042, abs(side - .125 + (vBind.y - uArm.w) * .32))) * step(abs(vBind.y - uArm.w), .075);
+          float under = front * (1. - smoothstep(.085, .125, side)) * (1. - smoothstep(.72, .95, texel.a)), zip = (1. - under) * front * (1. - smoothstep(.003, .006, side)), flap = front * (1. - smoothstep(.011, .013, abs(side - .004))) * .5, pocket = front * (1. - smoothstep(.0018, .0042, abs(side - .125 + (vBind.y - uArm.w) * .32))) * step(abs(vBind.y - uArm.w), .075);
           diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * flap) * (1. - .7 * pocket), vec3(.05) + .3 * step(.5, fract(vBind.y * 170.)) * near_, zip); rise_ = (rise_ - .002 * pocket) * (1. - under); diffuseColor.rgb = mix(diffuseColor.rgb, texel.rgb, under); sheen_ = mix(sheen_, .9, under);
           sheen_ *= 1. - .45 * uWetness;
         }

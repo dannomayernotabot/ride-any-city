@@ -26,7 +26,7 @@ vec4 mirror_(vec2 at, vec3 p, vec4 m, vec3 luck) {
     for (int i = 0; i < 5; i++) { float f = (f0 + f1) * .5; if (z0 / (1. - f) > away(deep(at + go * f)) + .01) f1 = f; else f0 = f; }
     uv = at + go * f1;
   } else if (most < 1. || away(deep(end)) < z1) return NONE;
-  float d = deep(uv), sure = smoothstep(0., .12, uv.x) * smoothstep(1., .88, uv.x) * smoothstep(1., .86, uv.y);
+  float d = deep(uv), sure = smoothstep(0., .12, uv.x) * (1. - smoothstep(.88, 1., uv.x)) * (1. - smoothstep(.86, 1., uv.y));
   vec4 q = uPast * vec4(place(uv, min(d, .999999)), 1.); vec2 was = q.xy / q.w * .5 + .5; if (any(lessThan(was, vec2(0.))) || any(greaterThan(was, vec2(1.)))) return NONE;
   return vec4(min(textureLod(tWas, was, 0.).rgb, mix(16., 5., smoothstep(0., .3, rough)) / uBase) * sure, 1. + sure);
 }`;

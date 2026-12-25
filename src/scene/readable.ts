@@ -32,7 +32,7 @@ export const lights = (s: string) => s
     // The map of the lamps knows one direction for each place, mostly down. So the sides ask two metres farther out, where the light of a shop window comes from.
     if (uNight > .01 && flank > .2) { vec3 o = vec3(out_.x, 0., out_.y) / flank; irradiance += lxLamps(litAt + o * 2., vec3(0.), o) * uSide * uNight * flank * (.2 + .8 * graze * graze); }
     // It shines backwards: on the wheel and the mudguard, not on the jacket in front of it.
-    if (uTail.w > 0.) { vec3 to = uTail.xyz - litAt; float d2 = dot(to, to); irradiance += vec3(1., .035, .012) * uTail.w * (.25 + .75 * max(dot(litTurn, to) / sqrt(d2 + 1e-5), 0.)) * smoothstep(1.2, .3, sqrt(d2)) * smoothstep(.05, .17, -dot(to, uRear)) / (d2 + .02); }
+    if (uTail.w > 0.) { vec3 to = uTail.xyz - litAt; float d2 = dot(to, to); irradiance += vec3(1., .035, .012) * uTail.w * (.25 + .75 * max(dot(litTurn, to) / sqrt(d2 + 1e-5), 0.)) * (1. - smoothstep(.3, 1.2, sqrt(d2))) * smoothstep(.05, .17, -dot(to, uRear)) / (d2 + .02); }
     irradiance += uTint * uBelow * max(.35 - litTurn.y, 0.) * .74;
     // Only what is missing: in the sun or under a lamp nothing changes.
     float got = grey(irradiance + reflectedLight.directDiffuse * PI / max(diffuseColor.rgb, vec3(.03))), lack = max(1. - got / max(uLeast, .001), 0.);

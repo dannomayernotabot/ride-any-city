@@ -121,14 +121,14 @@ vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
   vec2 u = (p.xz + flat_.xz * b.z * .5 - q.xy) * q.z; if (any(lessThan(u, vec2(.005))) || any(greaterThan(u, vec2(.995)))) return sum;
   float high = p.y - b.x - texture2D(uLxWay, u * .5).a, f = clamp((high - ${glsl(LAMP_AT[0])}) / ${glsl(LAMP_AT[1] - LAMP_AT[0])}, 0., 1.), rows = ${glsl(POINTS * 2 + BEAMS)}; vec2 c = vec2(u.x * .5, u.y * ${glsl(POINTS)} / rows), r = vec2(.5, 0.), a = vec2(0., ${glsl(POINTS)} / rows);
   f *= f; // under a lamp it gets brighter faster and faster on the way up
-  if (high < 18.) sum = lxLampOn(mix(texture2D(uLxLamps, c).rgb, texture2D(uLxLamps, c + r).rgb, f), mix(texture2D(uLxLamps, c + a), texture2D(uLxLamps, c + a + r), f), n) * smoothstep(18., 7., high);
+  if (high < 18.) sum = lxLampOn(mix(texture2D(uLxLamps, c).rgb, texture2D(uLxLamps, c + r).rgb, f), mix(texture2D(uLxLamps, c + a), texture2D(uLxLamps, c + a + r), f), n) * (1. - smoothstep(7., 18., high));
   vec2 v = (p.xz - m.xy) * m.z;
   // Headlights belong to the level the rider is on.
   float own = uLxAll[${LIT.flat}].w, low = own < 9e4 ? abs(p.y - own) : high;
-  if (m.w > 0. && low < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lxLampOn(texture2D(uLxLamps, d).rgb, texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * smoothstep(2.6, .8, low); }
+  if (m.w > 0. && low < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lxLampOn(texture2D(uLxLamps, d).rgb, texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * (1. - smoothstep(.8, 2.6, low)); }
   ${ALOFT ? `if (uLxAll[${LIT.hue}].w > 0.) {
     vec2 d = vec2(.5 + u.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + u.y * ${glsl(BEAMS)}) / rows); vec4 hue = texture2D(uLxLamps, d), way = texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)); float over = p.y - b.x - hue.a / max(way.w, 1e-4);
-    sum += lxLampOn(hue.rgb, way, n) * smoothstep(-2.5, -1., over) * smoothstep(10., 6., over);
+    sum += lxLampOn(hue.rgb, way, n) * smoothstep(-2.5, -1., over) * (1. - smoothstep(6., 10., over));
   }` : ''}
   // Several lights on one spot add up. The more there is, the less another one adds, so that no road turns white and no coat glows.
   float most = max(sum.r, max(sum.g, sum.b)), over = max(most - 2., 0.); return sum * on * (most - over + over / (1. + over * .5)) / max(most, 1e-4);
@@ -178,11 +178,11 @@ float lxShadow(vec3 p, vec3 n) {
     if (wide >= 1.) return v;
     return mix(first ? lxThrough(directionalShadowMap[0], q, uLxAll[${LIT.maps}], slope, r, texel, many, turn) : lxThrough(directionalShadowMap[1], q, uLxAll[${LIT.maps + 1}], slope, r, texel, many, turn), v, wide);
   }
-  float far_ = max(c.x, c.y), below = lxShaded(p.xz) - p.y, beyond = smoothstep(1.2, -1.2, below); lxDeep = max(below, 0.); if (far_ > 1.) return beyond;
+  float far_ = max(c.x, c.y), below = lxShaded(p.xz) - p.y, beyond = (1. - smoothstep(-1.2, 1.2, below)); lxDeep = max(below, 0.); if (far_ > 1.) return beyond;
   return mix(lxThrough(directionalShadowMap[2], q, uLxAll[${LIT.maps + 2}], slope, .5, uLxAll[${LIT.maps + 2}].w * ${glsl(2 / SHARP)}, 5, turn), beyond, smoothstep(.88, 1., far_));
 }
 #else
-float lxShadow(vec3 p, vec3 n) { float below = lxShaded(p.xz) - p.y; lxDeep = max(below, 0.); return smoothstep(1.5, -1.5, below); }
+float lxShadow(vec3 p, vec3 n) { float below = lxShaded(p.xz) - p.y; lxDeep = max(below, 0.); return (1. - smoothstep(-1.5, 1.5, below)); }
 #endif
 `;
 

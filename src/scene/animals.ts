@@ -40,7 +40,7 @@ const dog = (w: Sewing) => {
 const TROT = /* glsl */ `
   float w = go.x * 6.2832, a = go.y;
   if (limb > .5 && limb < 4.5) { float front = step(limb, 2.5), left = step(.5, mod(limb, 2.)), t = w + (left > .5 ? 0. : 3.1416) + (front > .5 ? 0. : 1.6), hip = p.y; vec3 o = vec3(0., .44, front > .5 ? -.2 : .22);
-    float bend = a * max(0., cos(t)) * smoothstep(.26, .1, hip); turn_(p, n, vec3(0., .2, o.z), bend * (front > .5 ? .9 : -.7)); turn_(p, n, o, a * .42 * sin(t)); }
+    float bend = a * max(0., cos(t)) * (1. - smoothstep(.1, .26, hip)); turn_(p, n, vec3(0., .2, o.z), bend * (front > .5 ? .9 : -.7)); turn_(p, n, o, a * .42 * sin(t)); }
   else if (limb > 4.5 && limb < 5.5) { float s = sin(go.x * 25. + go.z * 9.) * .5 * (p.y - .5) * 2.; p.x += s * .35; }
   else if (limb > 5.5 && limb < 6.5) turn_(p, n, vec3(0., .5, -.25), .06 * sin(w * 2.) * a - .12);
   else if (limb > 6.5) { float t = clamp((p.y - .6) / .42, 0., 1.); p.y *= mix(1., go.z, t); }

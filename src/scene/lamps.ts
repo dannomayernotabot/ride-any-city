@@ -63,7 +63,7 @@ export class Lamps {
     varying vec2 vOn; flat varying vec3 vWay; uniform float uWay;
     void main(){
       bool one = vWay.z < 0.; float far_ = vOn.y, a = one ? abs(vOn.x) / (.8 + far_ * .32) : (abs(vOn.x) - .55) / (.55 + far_ * .2);
-      float I = far_ < 0. ? 0. : 8. * exp(-a * a * 1.6) * smoothstep(.4, one ? 2.6 : 3.5, far_) / (1. + far_ * far_ * (one ? .008 : .012)) * smoothstep(38., 20., far_) * abs(vWay.z);
+      float I = far_ < 0. ? 0. : 8. * exp(-a * a * 1.6) * smoothstep(.4, one ? 2.6 : 3.5, far_) / (1. + far_ * far_ * (one ? .008 : .012)) * (1. - smoothstep(20., 38., far_)) * abs(vWay.z);
       gl_FragColor = uWay > .5 ? vec4(vWay.x, .42, vWay.y, 1.) * I : vec4(vec3(1., .95, .86) * I, 1.);
     }`, /* glsl */ `
     attribute vec4 aBeam; varying vec2 vOn; flat varying vec3 vWay; uniform vec4 uFrame;

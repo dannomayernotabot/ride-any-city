@@ -204,12 +204,12 @@ function skin(own: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
       float cut = max(smoothstep(.36, .5, abs(fract(q.x) - .5)), smoothstep(.38, .5, abs(fract(q.y) - .5))) * up * still; c = vec3(.02, .02, .021) * (1. - .55 * cut) * (1. + .5 * vnoise(vec2(a * 40., vAt.x * 300.))); c = mix(c, vec3(.05, .046, .04), .5 * up * vnoise(vec2(a * 9., 3.))); sRough = mix(.86, .5, uWet * .7);
       float band = smoothstep(.3165, .3175, r) * (1. - smoothstep(.3205, .3215, r)); c = mix(c, vec3(.34, .34, .32), band); sRough = mix(sRough, .5, band); sGlow += vec3(.05) * band * uNight;
     }
-    else if (part == 9.) { float link = (vRun - uChain) / .0254, k = abs(fract(link) - .5); float gap = smoothstep(.2, .1, abs(fract(link * 2.) - .5)) * step(.25, k); c = mix(vec3(.3, .3, .31), vec3(.02), max(gap, smoothstep(.0031, .0034, abs(vAt.x - .0435)) * .0)) * (.75 + .25 * step(.25, k)); sMetal = .8 * (1. - gap); sRough = .34; }
+    else if (part == 9.) { float link = (vRun - uChain) / .0254, k = abs(fract(link) - .5); float gap = (1. - smoothstep(.1, .2, abs(fract(link * 2.) - .5))) * step(.25, k); c = mix(vec3(.3, .3, .31), vec3(.02), max(gap, smoothstep(.0031, .0034, abs(vAt.x - .0435)) * .0)) * (.75 + .25 * step(.25, k)); sMetal = .8 * (1. - gap); sRough = .34; }
     else if (part == 10.) { sGlow = vec3(1., .035, .012) * (.35 + 2.6 * uNight + 5. * uBrake * .4); sRough = .2; }
     else if (part == 11.) { sGlow = vec3(1., .93, .8) * (.25 + 5. * uNight); sRough = .1; }
     else if (part == 12.) { vec2 g = abs(fract(flat_ * 420.) - .5); c *= .75 + .5 * max(g.x, g.y); sRough = .18; sGlow += vColor.rgb * uNight * .22; }
     else { sRough = .68; c *= .9 + .2 * vnoise(flat_ * 1500.) * (1. - smoothstep(1., 3., away)); }
-    if (part < 2. || part == 3.) { float mud = smoothstep(.62, .12, vAt.y) * .4 * vnoise(flat_ * 26.); c = mix(c, vec3(.1, .092, .08), mud * step(.001, vAt.y)); sRough += mud * .5; }
+    if (part < 2. || part == 3.) { float mud = (1. - smoothstep(.12, .62, vAt.y)) * .4 * vnoise(flat_ * 26.); c = mix(c, vec3(.1, .092, .08), mud * step(.001, vAt.y)); sRough += mud * .5; }
     sRough = mix(sRough, sRough * .8, uWet); diffuseColor.rgb = c; diffuseColor.a = uShow;`, // while it fades, film/marks.ts leaves out other pixels in each frame
     /* glsl */ `normal = normalize(normal + (viewMatrix * vec4(w.y > max(w.x, w.z) ? vec3(lump.x, 0., lump.y) : w.x > w.z ? vec3(0., lump.y, lump.x) : vec3(lump, 0.), 0.)).xyz);
     if (lack > 0.) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += street_(rw) * mix(.045, .6, pow(1. - max(dot(vw, normal), 0.), 4.)); }`], lights, { ...own, ...READABLE });
