@@ -16,18 +16,20 @@ import { canopy, woodFloor } from './woods';
 // and plants them once they are here, just where they would have stood. The square itself stays as it is, so it can happen before your eyes.
 
 export interface Bare {
+  locks?: ReturnType<typeof import('./locks').locksAt>;
   tx: number; ty: number; lod: number; x0: number; z0: number; size: number; seed: number; region: Region; mask: Mask; g: Ground; /** Fields and paved squares. */ open: number[][][]; /** Shop fronts that no bough may grow into: x and z of both ends. */ fronts?: number[][]; avoid?: Near; houses: House[]; /** How many numbers the plants of the gardens have: see TileData.yard. */ planted: number;
   playing: (x: number, z: number) => boolean; paved: ((x: number, z: number) => boolean) | null;
   onRoad: (x: number, z: number) => boolean; /** The bridges, where there are any. */ over: Spans['over'] | null; /** Sets things on land that was built above the ground: a list, and how many numbers each thing has. */ lift?: (list: number[], n: number) => void;
 }
 
 /** The same last step whether the survey came with the map or after it. Only the new posts and plants can be culled here. */
-export function grow(sheet: Sheet, { tx, ty, lod, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }) {
+export function grow(sheet: Sheet, { tx, ty, lod, locks, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }) {
   const known = treesOf(sheet, size), trees: number[] = [], forms: number[] = [], posts: number[] = [], yard: number[] = [];
   for (const [ax, az, bx, bz] of fronts ?? []) cutBack(known, ax, az, bx, bz);
   shade(known, mask, size, lod ? 0.35 : 0.6, lod ? 0 : 2.5);
   for (const rings of open) mask.fill(rings, WOOD, true);
   clearCliffs(g, mask);
+  locks?.mow(mask);
   const woods = lod ? canopy(g, mask, region, tx, ty) : woodFloor(g, mask, region.alpine ? 2 : 4);
   if (!lod) {
     // A tree pit dresses the pavement. It must not add a step to the riding surface.
@@ -38,6 +40,7 @@ export function grow(sheet: Sheet, { tx, ty, lod, x0, z0, size, seed, region, ma
     undergrowth(trees, 0, g, mask, region, x0, z0, seed, inWood(mask), (x, z) => !!paved?.(x, z) || !!avoid?.hit(x, z, .4), yard, planted);
     if (over) clearBelow(over, { trees, forms, lamps: [], signals: [], posts }, x0, z0);
     kerryView(tx, ty, g, x0, z0, trees, forms, posts, yard);
+    locks?.clear(x0, z0, trees, forms, posts, yard);
     lift?.(trees, 6); lift?.(yard, 8);
   }
   return { woods, trees, forms, posts, yard };

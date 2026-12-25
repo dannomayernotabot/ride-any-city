@@ -111,8 +111,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   each(layers, 'water', (q, geo, s) => {
     if (isWater(q)) for (const rings of polygons(geo, size / s)) { water.push(lakeOf(q, rings, 1)); mask.fill(rings, WATER); }
   });
+  const locks = tx === 2621 && (ty === 5717 || ty === 5718) ? (await import('./locks')).locksAt(tx, ty, size) : null;
+  locks?.flood(mask);
   const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
-  plan?.raise(g);
+  plan?.raise(g); locks?.shape(ground);
   for (const t of region.terraces ?? []) { const [x, z] = toLocal(origin, t.lat, t.lon); if (x > x0 && z > z0 && x < x0 + size && z < z0 + size) sink(t, g, x - x0, z - z0); }
   if (water.length) cutShore(ground, mask);
   // Some landmarks pave their ground themselves. Nothing that the map would lay there gets through.
@@ -229,14 +231,16 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const plaza = (poly: number[][], pier: boolean) => { if (pier) { const float = afloat(poly[0][0] / k + tx * EXT, poly[0][1] / k + ty * EXT, k) > 0.9; spread(walk, poly, float ? 0xa3a399 : 0x8b7a66, float ? STAND : PLAIN, 0.05, false); if (!float) piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); if (listed) plazas.push(poly); else mask.fill(poly, WOOD, true); } mask.fill(poly, ROAD); };
   each(layers, 'transportation', (q, geo, s, type) => {
     if (type !== 3 || q.brunnel === 'tunnel' || (q.class !== 'pier' && q.class !== 'path') || (q.subclass === 'platform' && Number(q.layer ?? 0) > 0)) return;
-    for (const rings of polygons(geo, size / s)) { plaza(rings, q.class === 'pier'); map?.area(rings, '#e3ded2'); }
+    for (const rings of polygons(geo, size / s)) if (!locks?.has(rings[0])) { plaza(rings, q.class === 'pier'); map?.area(rings, '#e3ded2'); }
   });
   for (const b of houses) if (b.use === 'stand') fields.push([b.rings[0]]);
   // The planting rules (including late surveys) all respect a building footprint.
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
   const playing = reserved(fields), closed = free.length ? (x: number, z: number) => keptOpen(x, z) || playing(x, z) : playing;
+  locks?.mow(mask);
   if (near && !listed) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
-  const drawn: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s)))) : [];
+  const ways = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];
+  const drawn: Line[] = (locks?.paths(ways, k) ?? ways).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s))));
   const lincoln = () => {
     const [x, z] = toLocal(origin, NINTH.lat, NINTH.lon), at = (a: number, c = 0): [number, number] => { const [u, v] = along(a, c); return [x + u - x0, z + v - z0]; };
     return { lights: LIGHTS.map((a) => at(a)), stops: STOPS.map(([a, c]) => at(a, c)), trunks: TRUNKS.flatMap((row, i) => row.map((a) => at(a, i ? 10.5 : -10.5))), bricks: { from: at(BRICKS.from), to: at(BRICKS.to), by: at((BRICKS.from + BRICKS.to) / 2, BRICKS.side * 12) } };
@@ -259,12 +263,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // The odd short lane between streets of stone is one too.
   if (near) for (const l of lines) if (l.rank < 3 && !l.dirt && !l.steps && l.clear < Infinity && !l.stone) { const q = spot(l, l.len / 2); l.stone = old[cellOf(q.z) * C + cellOf(q.x)] > 0; }
   const trodden = near ? lines.filter((l) => !l.rank && l.dirt).flatMap((l) => Array.from({ length: Math.ceil(l.len / 15) }, (_, i) => spot(l, i * 15))) : [];
+  if (locks) for (const s of sheets) if (s.kind === MEADOW && locks.mown(s.rings[0])) { s.kind = GRASS; s.rgb = lawn; }
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns and sand.
     if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === SAND || kind === STRAND))) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
     // Nobody mows a large piece of grass that people only cross on trodden paths.
-    if (near && kind === GRASS && a > 25000 && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02); continue; }
+    if (near && kind === GRASS && a > 25000 && !locks?.mown(r) && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02); continue; }
     if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02);
     else if (bricks.length && bricked(r[0], r[1])) spread(green, rings, BRICK, ARCS, 0.026);
     else if (region.setts && old[cellOf(r[1]) * C + cellOf(r[0])]) spread(green, rings, region.setts[3], ARCS, 0.026);
@@ -277,7 +282,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const t of risen) t.mark(mask);
   // Below a bridge is the water, not the land that the quays stand on.
   const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
-  const bridges = plan?.finish((x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)), (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k))?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
+  let bridges = plan?.finish((x, y) => below((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => Math.max(g.height((x - tx * EXT) * k, (y - ty * EXT) * k), below((x - tx * EXT) * k, (y - ty * EXT) * k)), (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k))?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
+  if (locks) bridges = locks.bridges(bridges, k);
   if (region.alpine) for (const b of bridges) if (!b.rank && !b.bank && b.y) {
     const last = b.y.length - 1, x = (i: number) => (b.p[2 * i] - tx * EXT) * k, z = (i: number) => (b.p[2 * i + 1] - ty * EXT) * k;
     // A short footbridge runs from bank to bank. The riverbed is not
@@ -337,6 +343,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (photo) for (let j = 0; j < side * 4; j++) for (let i = 0; i < side * 4; i++) { const m = mask.at(((i + 0.5) * G) / 4, ((j + 0.5) * G) / 4), o = ((j >> 2) * side + (i >> 2)) * 2; if (m & BLOCK) kinds[o]++; else if (m & HOUSE) kinds[o + 1]++; }
   const town = (x: number, z: number) => { let a = 0.6, b = 0.6; const u = Math.floor(x / G), v = Math.floor(z / G); for (let j = v - 2; j <= v + 2; j++) for (let i = u - 2; i <= u + 2; i++) if (i >= 0 && j >= 0 && i < side && j < side) { a += kinds[(j * side + i) * 2]; b += 1.6 * kinds[(j * side + i) * 2 + 1]; } return a / (a + b); };
   const cover = photo ? photo.cover(middle, (x, z) => (mask.at(x, z) & HOUSE) !== 0, town) : near ? soilOf(mask, soil, region.europe, old) : undefined, across = cover ? Math.sqrt(cover.length / 2) : 0;
+  if (cover) locks?.turf(cover);
   const coverAt = (x: number, z: number) => (cover && x > 0 && z > 0 && x < size && z < size ? cover[(Math.floor((z / size) * across) * across + Math.floor((x / size) * across)) * 2] : 0);
   const paved = photo ? (x: number, z: number) => coverAt(x, z) > 150 : null;
   const bustle = new Bustle(size, pois), under = (x: number, z: number) => spans.over(x, z, 2) < Infinity;
@@ -456,7 +463,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
 
   for (const v of hung) plots.push(v);
-  if (near) kerryView(tx, ty, g, x0, z0, props.trees, forms, props.posts, plots);
+  if (near) {
+    kerryView(tx, ty, g, x0, z0, props.trees, forms, props.posts, plots);
+    locks?.clear(x0, z0, props.trees, forms, props.posts, plots);
+    locks?.plant(plots, g, x0, z0);
+  }
   for (const t of risen) { t.lift(props.trees, 6, x0, z0); t.lift(plots, 8, x0, z0); t.lift(props.lamps, 5, x0, z0); }
   // Street furniture can be set down from either side of a street. Check its final place.
   if (fields.length || free.length) {
@@ -479,6 +490,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const tall = p[i + 3] === LANTERN.tall;
     floods.push(p[i], g.height(p[i] - x0, p[i + 1] - z0) + p[i + 3] - 0.4, p[i + 1], tall ? 140 : 54, tall ? 26 : 18, 0, 0, 1, 0.7, 0.4);
   }
+  if (near) locks?.light(floods, g, x0, z0);
   solid.push(...spans.solid);
   for (const v of rims) solid.push(v);
   const firm = solid.length;
@@ -545,7 +557,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const pavingAt = near ? (x: number, z: number) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe);
   const pending = !known && (missing & LATE) && late;
   if (known || pending) {
-    const bare: Bare = { tx, ty, lod, x0, z0, size, seed, region, mask, g, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
+    const bare: Bare = { tx, ty, lod, locks, x0, z0, size, seed, region, mask, g, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
     if (known) {
       const add = grow(known, bare, walk);
       blanket = add.woods; props.trees = add.trees; forms = add.forms;

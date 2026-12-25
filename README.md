@@ -82,6 +82,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 <summary>All sources and their licenses</summary>
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, in [OpenMapTiles](https://openmaptiles.org/) form, served by [OpenFreeMap](https://openfreemap.org/).
+- The Ballard Locks use OpenStreetMap outlines and public-domain elevations from the [U.S. Geological Survey](https://www.usgs.gov/3d-elevation-program) (NAVD 88).
 - Heights from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS, with [these sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - Outlines, heights, uses and materials of buildings from [Overture Maps](https://overturemaps.org/), under the ODbL, with [these sources](https://docs.overturemaps.org/attribution/). If it cannot be reached, the street map has to do.
 - Woods from [ESA WorldCover](https://esa-worldcover.org/) 2021 (CC BY 4.0), as part of Overture Maps. © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
