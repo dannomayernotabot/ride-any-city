@@ -80,9 +80,9 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
     if (next.done) { s.work.shift(); next.value.object.name ||= name; s.root.add(next.value.object); s.parts.push(next.value); }
   }
   if (s.parts.length === PARTS.length && !s.one) { const it = (s.weld ??= welded(s.root)) as ReturnType<typeof welded>; while (performance.now() - start < 2.5) { const next = it.next(); if (next.done) { s.one = next.value; break; } } }
-  // A pair that somebody stands on does not open.
+  // A shut pair that somebody stands on does not open. One that is open closes, also when somebody waits at its edge.
   const under = gates.y > TOP - 1 ? gateAt(u, v) : undefined;
-  for (const l of [LARGE, SMALL] as Lock[]) { const soon = stateOf(l, clocks[l.name] + dt + 1.2); if (!(under === l.west && soon.west > 0) && !(under === l.east && soon.east > 0)) clocks[l.name] += dt; }
+  for (const l of [LARGE, SMALL] as Lock[]) { const is = l === LARGE ? large : small, soon = stateOf(l, clocks[l.name] + dt + 1.2); if (!(under === l.west && !is.west && soon.west > 0) && !(under === l.east && !is.east && soon.east > 0)) clocks[l.name] += dt; }
   s.bodies.length = 0;
   if (sound && away < 260) {
     const noise = (s.noise ??= locksNoise(sound)) as ReturnType<typeof locksNoise>, near = (d: number, half: number) => 1 / (1 + (d / half) ** 1.6), out = (x: number, a: number, b: number) => Math.max(0, a - x, x - b);
