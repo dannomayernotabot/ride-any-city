@@ -4,8 +4,8 @@ import { ask } from '../shared/ask';
 export interface Unpacked { layer: number; colour: Uint8Array; bumps: Uint8Array; /** Mean colour, linear. */ mean: [number, number, number] }
 
 async function pixels(url: string, w: number, h: number): Promise<Uint8ClampedArray> {
-  const r = await ask(url);
-  const b = await createImageBitmap(await r.blob(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'high', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const blob = await ask(url, (r) => r.blob());
+  const b = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const g = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
   g.drawImage(b, 0, 0);
   b.close();

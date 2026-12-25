@@ -1,11 +1,24 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Crew } from '../src/crew';
+import { ask } from '../src/shared/ask';
 import { Net } from '../src/worker/net';
 import * as png from '../src/worker/png';
 import { Elevation, PLANET, template } from '../src/worker/sources';
 import { askEarly } from '../src/worker/survey';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it('retries a picture cut short after the headers but leaves a missing file alone', async () => {
+  vi.useFakeTimers();
+  const cut = new ReadableStream({ start(c) { c.error(new TypeError('connection lost')); } });
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(cut)).mockResolvedValueOnce(new Response('whole')).mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetch);
+  const picture = ask('picture', (r) => r.text());
+  await vi.advanceTimersByTimeAsync(300);
+  expect(await picture).toBe('whole');
+  await expect(ask('missing', (r) => r.blob())).rejects.toThrow('404');
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
 
 class Hand {
   sent: number[] = [];
