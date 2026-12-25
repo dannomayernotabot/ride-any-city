@@ -28,7 +28,7 @@ export class Near {
     p.poly = turned(p.poly);
     const id = this.list.push(p) - 1, [a, b, c, d] = box(p.poly);
     this.boxes.push(a, b, c, d); this.seen.push(0);
-    this.all.push([p, sides(p.poly), id]); this.tight.push(this.all[id][1].map((v, i) => (i % 3 === 2 ? v - 0.01 : v)));
+    this.all.push([p, sides(p.poly), id]);
     for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) { const k = (i + 512) * 4096 + j + 512, l = this.cells.get(k); if (l) l.push(id); else this.cells.set(k, [id]); }
   }
   /** A point belongs to one cell. No list of candidates or duplicate check needed. */
@@ -52,7 +52,12 @@ export class Near {
   /** What is left of a shape beside those that go before it. They reach a centimetre under each other, so that no hairline shows between them. */
   left(p: number[], before: (o: Piece, id: number) => boolean): number[][] {
     let parts = [p];
-    for (const [o, , id] of this.at(p)) if (before(o, id)) { parts = subtract(parts, o.poly, this.tight[id]); if (!parts.length) break; }
+    for (const [o, s, id] of this.at(p)) if (before(o, id)) {
+      // Sidewalks and snow clearances never need the inset outline.
+      const tight = this.tight[id] ??= s.map((v, i) => (i % 3 === 2 ? v - 0.01 : v));
+      parts = subtract(parts, o.poly, tight);
+      if (!parts.length) break;
+    }
     return parts;
   }
   /** All shapes that may touch the box around q, each with its sides and its number. */
