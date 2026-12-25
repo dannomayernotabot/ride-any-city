@@ -688,7 +688,8 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
     const { mid, wide, door } = u;
     u.used = true;
     furnishShop(u, wall, p.wares);
-    if (p.wares === WARES.table && !stage && u.wares === WARES.table && !(mask.at(best.ax - best.nz * door + best.nx, best.az + best.nx * door + best.nz) & (HOUSE | WATER))) doors.push({ w: best, u });
+    const tables = p.wares === WARES.table || p.wares === WARES.cafe || p.wares === WARES.bar || p.kind === 'lodging';
+    if (tables && !stage && u.wares === p.wares && !(mask.at(best.ax - best.nz * door + best.nx, best.az + best.nx * door + best.nz) & (HOUSE | WATER))) doors.push({ w: best, u });
     if (signed?.has(p)) continue;
     if (front(best)) { const l = inside.get(best); if (l) l.push(p); else inside.set(best, [p]); }
     const width = Math.min(wide - 0.4, stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27)), band = signBand(u), h = Math.min(0.66, band.h);
