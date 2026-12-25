@@ -1,16 +1,26 @@
-// Run from a checkout with npm run city -- new|look|check. Only look and check need Chrome.
+// Run from a checkout with npm run city -- new|photos|outline|look|check. Only look and check need Chrome.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { build, createServer, preview } from 'vite';
+import { entry } from './book-rules.mjs';
+import { outline, photos } from './city-research.mjs';
 
-const [command, arg, option] = process.argv.slice(2);
-const usage = 'Run npm run city -- new "City name" [slug], look <slug> [night] or check <slug>.';
+const [command, arg, ...rest] = process.argv.slice(2), looking = command === 'look';
+const usage = `Run npm run city -- followed by one of these.
+  new "City name" [slug]                 start a folder
+  outline "Name, city"                   find a place on the street map
+  outline way/123 [bearing]              measure a building for landmarks.ts
+  photos <slug>                          fetch free photos of every sight
+  look <slug> [night|both]               photograph the whole ride
+  look <slug> "Sight" [--at lat,lon,look[,up]]...   try standing points, up to 12 at once
+  check <slug>                           test everything`;
 const street = { 'aspen.ts': 32, 'houses.ts': 96, 'lots.ts': 8 };
 const sizes = { 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
-const folder = (slug) => `cities/${slug}`;
+const folder = (slug) => `cities/${slug}`, pictures = (slug) => join('city-pictures', slug);
 const read = (path) => readFileSync(path, 'utf8');
 function need(ok, message) { if (!ok) throw new Error(message); }
 
@@ -37,23 +47,28 @@ export default {
 ## Work list
 
 - [ ] Fill in the author, country, start and bearing. Check the opening view.
-- [ ] Ride to 10–15 sights. Check the standing points and bearings.
+- [ ] Find standing points and bearings for 10–15 sights. Fetch photos of them.
 - [ ] Model 5–10 landmarks in landmarks.ts. Check scale, footprints and night lighting.
-- [ ] Check the local houses, trees, street furniture, colours and light.
-- [ ] Run npm run city -- look ${slug} three times. Compare each sheet with real views.
+- [ ] Set storeys, colours and signs of the houses around the start in book.json.
+- [ ] Look, compare with the photos and fix, until the bar in cities/README.md is met.
+- [ ] Show blind.jpg to a fresh agent. Write down what it did not recognise.
 - [ ] Run npm run city -- check ${slug}. Review the changes and account with the contributor.
 
 ## What I checked
 
-1. First ride
-2. After fixes
-3. Final day and night views
+TODO
 
 ## What is missing
 
 TODO
 `);
-  console.log(`Made ${dir}. Fill in city.ts first. See ${dir}/NOTES.md and cities/README.md.\nThen run npm run city -- look ${slug}`);
+  console.log(`Made ${dir}. Fill in city.ts first. See ${dir}/NOTES.md and cities/README.md.\nThen run npm run city -- photos ${slug}`);
+}
+
+/** Where a pattern first appears, for a message. */
+function find(text, pattern) {
+  const at = text.search(pattern);
+  return at < 0 ? '' : `line ${text.slice(0, at).split('\n').length}: “${text.match(pattern)[0]}”`;
 }
 
 // A quick screen for mistakes, not a substitute for reading the diff.
@@ -67,14 +82,15 @@ function inspect(slug, final) {
     need(f.isFile() && Object.hasOwn(limits, f.name), `Leave ${path} out. Use only city.ts, landmarks.ts, book.json and NOTES.md.`);
     need(statSync(path).size <= limits[f.name] * 1024, `${path} exceeds ${limits[f.name]} KiB.`);
     const text = read(path);
-    need(!/google\s*(maps|earth)|maps\.google|street\s*view|maps\.app\.goo|\b(api[_-]?key|access[_-]?token|google-analytics|gtag)\b/i.test(text), `${path} mentions a forbidden source, key or tracker. Check the guide.`);
+    // Plain words such as “street views” are fine. The product with capitals is not.
+    const banned = find(text, /google\s*(maps|earth|street\s*view)|maps\.google|google\.\w+\/maps|maps\.app\.goo|\b(api[_-]?key|access[_-]?token|google-analytics|gtag)\b/i) || find(text, /\bStreet ?View\b/);
+    need(!banned, `${path} ${banned} looks like a forbidden source, key or tracker. Remove it, or reword the line.`);
     if (f.name === 'book.json') {
-      const book = JSON.parse(text);
-      need(Array.isArray(book), `${path} should list fronts and signs like tools/seattle/book.mjs.`);
-      for (const [i, e] of book.entries()) {
-        need(Array.isArray(e?.at) && e.at.length === 2 && e.at.every(Number.isFinite) && typeof e.source === 'string' && e.source.trim() &&
-          Number.isFinite(e.sure) && e.sure >= 0.6 && e.sure <= 1, `${path} #${i+1} needs a position, source and confidence from 0.6 to 1.`);
-      }
+      let book;
+      try { book = JSON.parse(text); } catch (e) { need(false, `${path} is not valid JSON. ${e.message}`); }
+      need(Array.isArray(book), `${path} should be a list of houses. See cities/README.md.`);
+      for (const [i, e] of book.entries())
+        entry(e, (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite), (ok, why) => need(ok, `${path} #${i + 1} ${e?.name ?? ''}: ${why}.`));
       continue;
     }
     if (f.name === 'NOTES.md') {
@@ -82,7 +98,8 @@ function inspect(slug, final) {
       continue;
     }
     const code = aspen && f.name === 'landmarks.ts' ? text.replace(/import\('\.\/(houses|aspen)'\)/g, '') : text;
-    need(!/https?:|\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|Worker|eval|require)\b|\bimport\s*[(.]/.test(code), `Remove network calls, storage, scripts and URLs from ${path}.`);
+    const reach = find(code, /https?:|\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|Worker|eval|require)\b|\bimport\s*[(.]/);
+    need(!reach, `${path} ${reach} looks like a network call, storage, script or URL. Remove it.`);
     for (const [, mod] of text.matchAll(/\b(?:from|import)\s*['"]([^'"]+)['"]/g))
       need(mod === 'three' || (aspen && /^\.\/(houses|lots)$/.test(mod)) || /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod), `Unexpected import “${mod}” in ${path}. Use three and the landmark kit.`);
     if (f.name === 'city.ts') need(!/\bimport\s+(?!type\b)|\bexport\s+[^;]*\bfrom\s*['"]/.test(text), `Keep ${path} small. Only import types. Put models in landmarks.ts.`);
@@ -106,26 +123,99 @@ function standing({ point, start, at: [px, pz] }) {
   const tile = w.tile(r.x, r.z);
   for (let i = 0; i < 50 && tile?.roofs && (!tile.tops || tile.topped); i++) w.soar(r.x, r.z);
   const wall = (x, z) => w.reach(x, z, x + 0.01, z, 0.35) < 1;
-  if (wall(px, pz) || wall(r.x, r.z)) errors.push('touching a wall or parked car');
+  if ((point.exact && wall(px, pz)) || wall(r.x, r.z)) errors.push('touching a wall or parked car');
   if (!r.deck && w.top(r.x, r.z) > r.y + 2.5) errors.push('under a roof or inside a building');
   const forward = camera.getWorldDirection(camera.position.clone());
   // A wall may fill the whole picture even when there is room for the bike.
   const ahead = Math.atan2(forward.x, -forward.z);
   if ([-0.4, 0, 0.4].every((a) => w.between(r.x, r.z, r.x + 15 * Math.sin(ahead + a), r.z - 15 * Math.cos(ahead + a), 0)))
     warnings.push('a nearby wall fills the view, try moving back or turning');
-  const target = marks.all.find((m) => m.mark.name === point.name);
-  if (target) {
-    const dx = target.x - r.x, dz = target.z - r.z, length = Math.hypot(dx, dz);
-    const cosine = (dx * forward.x + dz * forward.z) / (length * Math.hypot(forward.x, forward.z));
-    if (cosine < 0.71) warnings.push(`landmark outside the centre of view, try look: ${Math.round(Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360}`);
-    if (w.between(r.x, r.z, target.x, target.z, target.mark.clear || 10)) warnings.push('a wall may hide the landmark');
+  const near = marks.all.map((m) => ({ name: m.mark.name, x: m.x - r.x, z: m.z - r.z })).map((m) => ({ ...m, far: Math.hypot(m.x, m.z) }));
+  // Let the exposure get used to the view before two pictures of it are compared.
+  window.ride.settle();
+  const target = near.find((m) => m.name === point.name), seen = target && landmark();
+  if (seen) {
+    const to = Math.round(Math.atan2(target.x, -target.z) * 180 / Math.PI + 360) % 360;
+    if (seen.fills < 0.01) warnings.push(`the landmark is too small or outside the picture. It stands ${Math.round(target.far)} m away at look: ${to}`);
+    else if (seen.clear < 0.6) warnings.push('something stands in front of the landmark, try --at with another point');
+    if (seen.cut > 0.05) warnings.push('the landmark is cut off at the top, raise up or move back');
   } else {
     const ray = (n) => [r.x + forward.x * n, r.z + forward.z * n];
     if (![20, 50, 100, 200, 350].some((n) => w.top(...ray(n)) > r.y + 3) && !w.between(r.x, r.z, ...ray(350), 0))
       warnings.push('possibly empty view, check the horizon and bearing');
+    const other = point.kind && !point.everyday && near.filter((m) => m.far < 150 && (m.x * forward.x + m.z * forward.z) / m.far > 0.85).sort((a, b) => a.far - b.far)[0];
+    if (other) warnings.push(`the model “${other.name}” stands in this view. If it is this sight, give both the same name so that the camera and the checks can use it`);
+    if (leaves() > 0.8) warnings.push('leaves fill the picture, try --at with another point');
   }
   if (w.reach(r.x, r.z, r.x + Math.sin(r.yaw) * 3, r.z - Math.cos(r.yaw) * 3, 0.4) < 1) warnings.push('blocked in the first three metres');
-  return { errors, warnings, loaded: marks.all.map((m) => m.mark.name) };
+  if (tile?.data.missing) warnings.push('part of the map did not arrive, so trees, houses or slopes may be wrong here. Take this view again');
+  return { errors, warnings, seen, loaded: near.map((m) => m.name) };
+
+  // A still picture with some things taken out of it. What changes is what they covered.
+  function still(...without) {
+    const was = without.map((o) => o.visible), view = document.getElementById('view'), g = canvas(180);
+    without.forEach((o) => { o.visible = false; });
+    window.ride.settle();
+    g.drawImage(view, 0, 0, 320, 180);
+    without.forEach((o, i) => { o.visible = was[i]; });
+    return g.getImageData(0, 0, 320, 180).data;
+  }
+  function canvas(high) { return Object.assign(document.createElement('canvas'), { width: 320, height: high }).getContext('2d', { willReadFrequently: true }); }
+  function changed(a, b, i, gain = 1) { return Math.abs(a[i] - b[i] * gain) + Math.abs(a[i + 1] - b[i + 1] * gain) + Math.abs(a[i + 2] - b[i + 2] * gain) > 30; }
+  /** How much of the picture a landmark fills, how much of it is in clear view, and how much sticks out at the top. */
+  function landmark() {
+    const { o } = marks.all.find((m) => m.mark.name === point.name);
+    r.show(false);
+    const a = still(), b = still(o);
+    r.show(true);
+    // Its whole outline, as if nothing else were there. Two more pictures fit above this one, for what is cut off.
+    const g = canvas(540), Point = camera.position.constructor, Matrix = camera.matrixWorld.constructor, p = [new Point(), new Point(), new Point()], at = new Matrix(), one = new Matrix();
+    o.updateMatrixWorld(true);
+    o.traverseVisible((m) => {
+      if (!m.isMesh) return;
+      const { index, attributes: { position } } = m.geometry, n = index?.count ?? position.count;
+      for (let c = 0; c < (m.isInstancedMesh ? m.count : 1); c++) {
+        at.multiplyMatrices(camera.matrixWorldInverse, m.matrixWorld);
+        if (m.isInstancedMesh) { m.getMatrixAt(c, one); at.multiply(one); }
+        g.beginPath();
+        for (let i = 0; i < n; i += 3) {
+          p.forEach((q, k) => q.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(at));
+          if (p.some((q) => q.z > -0.2)) continue;
+          // All turned the same way, or two that overlap would cancel out.
+          const [u, v, t] = p.map((q) => { q.applyMatrix4(camera.projectionMatrix); return [160 + q.x * 160, 450 - q.y * 90]; }), left = (v[0] - u[0]) * (t[1] - u[1]) - (v[1] - u[1]) * (t[0] - u[0]) < 0;
+          g.moveTo(...u); g.lineTo(...(left ? t : v)); g.lineTo(...(left ? v : t)); g.closePath();
+        }
+        g.fill();
+      }
+    });
+    const all = g.getImageData(0, 0, 320, 540).data;
+    // Without a bright wall the exposure rises. Undo that by what happened beside the landmark.
+    const beside = [0, 0];
+    for (let i = 0; i < a.length; i++) if (i % 4 < 3 && all[320 * 360 * 4 + (i | 3)] < 128) { beside[0] += a[i]; beside[1] += b[i]; }
+    const gain = beside[1] ? beside[0] / beside[1] : 1;
+    let whole = 0, clear = 0, above = 0;
+    for (let i = 0; i < 320 * 540; i++) {
+      if (all[i * 4 + 3] < 128) continue;
+      if (i < 320 * 360) { above++; continue; }
+      whole++;
+      if (changed(a, b, (i - 320 * 360) * 4, gain)) clear++;
+    }
+    return { fills: whole / (320 * 180), clear: whole && clear / whole, cut: above / (above + whole || 1) };
+  }
+  /** How much of the picture the trees nearby cover. */
+  function leaves() {
+    const { flora } = city().props;
+    const a = still(), b = still(flora.group);
+    let least = 1;
+    // Only above the horizon. Below it their shade changes the picture as well.
+    // Without dark trees the exposure falls. Where no tree stood, one gain undoes that, so take the gain that leaves the least.
+    for (let gain = 0.5; gain < 2; gain *= 1.06) {
+      let n = 0;
+      for (let i = 0; i < a.length / 2; i += 4) if (changed(a, b, i, gain)) n++;
+      least = Math.min(least, n / (a.length / 8));
+    }
+    return least;
+  }
 }
 
 // Also runs in Chrome. Inspect the actual lazy chunk, including models too distant to see at the start.
@@ -170,13 +260,11 @@ async function measure(url) {
   return results;
 }
 
-async function photograph(page, dir, index) {
+async function photograph(page, path) {
   const frame = async (name) => {
-    const path = join(dir, `${String(index).padStart(2, '0')}-${name}.jpg`);
-    await page.screenshot({ path, type: 'jpeg', quality: 90 });
-    return path;
+    await page.screenshot({ path: `${path}-${name}.jpg`, type: 'jpeg', quality: 90, timeout: 120000 });
+    return `${path}-${name}.jpg`;
   };
-  await page.waitForTimeout(1000);
   const bike = await frame('bike');
   await page.evaluate(() => {
     const r = window.ride.rider;
@@ -196,89 +284,163 @@ async function photograph(page, dir, index) {
 }
 
 // Use Chrome's own image decoder and canvas. No shell commands or image utilities.
-async function sheet(page, dir, rows) {
-  await page.goto('about:blank');
-  const jpg = await page.evaluate(async (rows) => {
-    const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
-    canvas.width = 1280; canvas.height = 400 * rows.length;
+async function sheet(browser, path, rows, { wide = 480, columns = 1, note = '' } = {}) {
+  const page = await browser.newPage();
+  const jpg = await page.evaluate(async ({ rows, wide, columns, note }) => {
+    const high = wide * 9 / 16, across = Math.max(...rows.map((r) => r.images.length));
+    const canvas = Object.assign(document.createElement('canvas'), { width: across * columns * wide, height: Math.ceil(rows.length / columns) * (high + 40) }), g = canvas.getContext('2d');
     g.fillStyle = '#142029'; g.fillRect(0, 0, canvas.width, canvas.height);
-    g.font = 'bold 21px system-ui';
+    g.font = 'bold 20px system-ui';
     for (const [i, row] of rows.entries()) {
-      const y = i * 400;
+      const x = (i % columns) * across * wide, y = Math.floor(i / columns) * (high + 40);
       g.fillStyle = row.problem ? '#ffbd74' : 'white';
-      g.fillText(row.title, 16, y + 28, 960);
-      g.fillStyle = '#afc2ce'; g.fillText('Bike     /     From above', 1010, y + 28);
+      g.fillText(row.title, x + 12, y + 28, across * wide - (note ? 340 : 24));
+      g.fillStyle = '#afc2ce'; g.fillText(note, x + across * wide - 310, y + 28, 300);
       for (const [j, src] of row.images.entries()) {
         const img = new Image(); img.src = 'data:image/jpeg;base64,' + src;
-        await img.decode(); g.drawImage(img, j * 640, y + 40, 640, 360);
+        await img.decode();
+        const k = Math.min(wide / img.width, high / img.height), w = img.width * k, h = img.height * k;
+        g.drawImage(img, x + j * wide + (wide - w) / 2, y + 40 + (high - h) / 2, w, h);
       }
     }
     return canvas.toDataURL('image/jpeg', 0.91).split(',')[1];
-  }, rows.map((r) => ({ ...r, images: r.images.map((path) => readFileSync(path, 'base64')) })));
-  const path = join(dir, 'sheet.jpg');
+  }, { rows: rows.map((r) => ({ ...r, images: r.images.map((path) => readFileSync(path, 'base64')) })), wide, columns, note });
+  await page.close();
   writeFileSync(path, Buffer.from(jpg, 'base64'));
-  console.log(`Open ${path} and the full-size views beside it. Review every row, especially amber headings.`);
+  return path;
 }
 
 const table = [];
 function row(what, result, ok = true) {
   table.push(`| ${what} | ${ok ? 'Pass' : 'FAIL'} · ${result} |`);
-  if (command === 'look') console.log(`${what} — ${result}`);
+  if (looking) console.log(`${what} — ${result}`);
   if (!ok) process.exitCode = 1;
 }
 
-async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
-  const page = await browser.newPage({ viewport: { width: 960, height: 540 }, reducedMotion: 'reduce' });
-  const dir = join('city-pictures', slug, option ?? 'day'), looking = command === 'look';
-  const rows = [], loaded = new Set(), issues = [];
-  let failed = 0, warnings = 0;
-  page.on('pageerror', (e) => issues.push(e.message));
-  if (looking) mkdirSync(dir, { recursive: true });
-  await page.goto(base + writeHash(city.start), { waitUntil: 'domcontentloaded' });
-  await page.addStyleTag({ content: '#hud,#bar,#labels,#tip { display:none!important }' });
-  const points = [city.start, ...city.stops];
-  for (const [i, point] of points.entries()) {
-    const title = `${i || 'Start'} · ${point.name} · ${point.look === undefined ? 'nearest street' : point.look + '°'}`;
-    console.log(title);
-    if (i) {
-      // A nearby jump starts a flight immediately. A distant one changes the hash and loads a new world.
-      const moved = await page.evaluate((p) => {
-        const before = location.hash;
-        window.ride.jump(p);
-        return before !== location.hash || window.ride.info().mode !== 'riding';
-      }, point);
-      if (!moved) { console.error('  Cannot stand here. Check for water or a missing street.'); failed++; continue; }
-    }
-    await page.waitForFunction(() => {
-      if (document.body.classList.contains('stuck')) return true;
-      const mode = window.ride?.info().mode;
-      if (mode === 'flying') window.ride.skip();
-      return mode === 'riding';
-    }, null, { timeout: 55000 });
-    if (await page.locator('body.stuck').count()) {
-      const status = await page.locator('#status').innerText();
-      const wet = await page.evaluate(() => window.ride.city()?.world.wet(0, 0));
-      const why = wet ? 'This point is in water. Move it inland.' : status;
-      if (!i || !wet) throw new Error(`${point.name} — ${why}`);
-      console.error('  ' + why); failed++; continue;
-    }
-    if (!i) {
-      const ms = await page.evaluate(() => performance.getEntriesByName('city: ready')[0].startTime);
-      row('Cold start (<5 s)', `${(ms / 1000).toFixed(2)} s`, looking || ms < 5000);
-      if (option === 'night') await page.evaluate(() => window.ride.setLight(1));
-    }
-    const origin = await page.evaluate(() => window.ride.city().world.origin);
-    const at = toLocal(origin, point.lat, point.lon);
-    const result = await page.evaluate(standing, { point, at, start: !i });
-    for (const name of result.loaded) loaded.add(name);
-    for (const error of result.errors) console.error(`  Fix ${point.name} — ${error}`);
-    for (const warning of result.warnings) console.warn(`  Look at ${point.name} — ${warning}`);
-    if (result.errors.length) failed++;
-    if (result.warnings.length) warnings++;
-    if (looking) rows.push({ title, problem: result.errors.length + result.warnings.length, images: await photograph(page, dir, i) });
+/** What to photograph: look <slug> ["Sight"] [night|both] [--at lat,lon,look[,up]]... */
+function wanted(city) {
+  const lights = rest.includes('both') ? ['day', 'night'] : rest.includes('night') ? ['night'] : ['day'], tries = [], names = [];
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === '--at') tries.push(rest[++i]?.split(',').map(Number) ?? []); else if (!['day', 'night', 'both'].includes(rest[i])) names.push(rest[i]);
   }
-  row('Start and sights', `${points.length - failed}/${points.length} reached, ${warnings} view${warnings === 1 ? '' : 's'} to review`, !failed);
-  if (looking && rows.length) await sheet(page, dir, rows);
+  const all = [city.start, ...city.stops].map((point, i) => ({ point, title: `${i || 'Start'} · ${point.name}` }));
+  if (!names.length && !tries.length) return { all, lights, whole: true };
+  const name = names.join(' ').toLowerCase(), one = name === 'start' ? all[0] : all.find((w, i) => i && w.point.name.toLowerCase() === name);
+  need(one, `Name one sight, or start. There is no “${names.join(' ')}” among ${city.stops.map((s) => s.name).join(', ')}.`);
+  need(tries.length <= 12 && tries.every((t) => (t.length === 3 || t.length === 4) && t.every(Number.isFinite)), 'Write up to 12 points as --at lat,lon,look or --at lat,lon,look,up.');
+  // Keep the real name. The camera turns towards the model that has it.
+  const at = tries.map(([lat, lon, look, up], i) => {
+    const tilt = up === undefined || one === all[0] ? {} : { up };
+    return { point: { ...one.point, lat, lon, look, exact: true, ...tilt }, title: `${'ABCDEFGHIJKL'[i]} · lat: ${lat}, lon: ${lon}, look: ${look}, exact: true${tilt.up === undefined ? '' : `, up: ${up}`}` };
+  });
+  return { all: at.length ? at : [one], lights, whole: false };
+}
+
+const rounds = (slug) => existsSync(pictures(slug)) ? readdirSync(pictures(slug)).filter((f) => /^round-\d+$/.test(f)).sort() : [];
+
+async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slugOf }) {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 }, reducedMotion: 'reduce' });
+  const { all, lights, whole } = looking ? wanted(city) : { all: [city.start, ...city.stops].map((point, i) => ({ point, title: `${i || 'Start'} · ${point.name}` })), lights: ['day'], whole: true };
+  const dir = join(pictures(slug), whole ? `round-${String(Number(rounds(slug).at(-1)?.slice(6) ?? 0) + 1).padStart(2, '0')}` : 'try');
+  // A view that is meant to be the way it is can be closed with a line in the notes.
+  const notes = existsSync(`${folder(slug)}/NOTES.md`) ? read(`${folder(slug)}/NOTES.md`).split(/^## Reviewed views\s*$/m)[1]?.split(/^## /m)[0] ?? '' : '';
+  const agreed = new Set([...notes.matchAll(/^- ([^:\n]+): *\S/gm)].map(([, name]) => name.trim()));
+  const photo = (point) => { const d = join(pictures(slug), 'photos'), f = existsSync(d) && readdirSync(d).filter((f) => f.startsWith(slugOf(point.name) + '-') && /-\d+\.jpg$/.test(f)).sort()[0]; return f ? [join(d, f)] : []; };
+  const rows = Object.fromEntries(lights.map((l) => [l, []])), loaded = new Set(), issues = [];
+  let failed = 0, warnings = 0, reviewed = 0;
+  page.on('pageerror', (e) => issues.push(e.message));
+  if (looking) {
+    if (!whole) rmSync(dir, { recursive: true, force: true });
+    for (const l of lights) mkdirSync(join(dir, l), { recursive: true });
+  }
+  await page.goto(base + writeHash(whole ? city.start : { ...city.start, ...all[0].point }), { waitUntil: 'domcontentloaded' });
+  await page.addStyleTag({ content: '#hud,#bar,#labels,#tip { display:none!important }' });
+  // One stop that breaks must not cost the pictures of all the others.
+  let broken;
+  try {
+    for (const [i, { point, title }] of all.entries()) {
+      const start = !point.kind;
+      console.log(title);
+      if (i || point.kind) {
+        if (!i) await page.waitForFunction(() => document.body.classList.contains('stuck') || window.ride?.info().mode !== 'loading', null, { timeout: 55000 });
+        // A nearby jump starts a flight immediately. A distant one changes the hash and loads a new world.
+        const moved = await page.evaluate(({ point, hash }) => {
+          const before = location.hash;
+          if (hash) location.hash = hash; else window.ride.jump(point);
+          return before !== location.hash || window.ride.info().mode !== 'riding';
+        }, { point, hash: start && writeHash(point) });
+        if (!moved) { console.error('  Cannot stand here. Check for water or a missing street.'); failed++; continue; }
+      }
+      await page.waitForFunction(() => {
+        if (document.body.classList.contains('stuck')) return true;
+        const mode = window.ride?.info().mode;
+        if (mode === 'flying') window.ride.skip();
+        return mode === 'riding';
+      }, null, { timeout: 55000 });
+      if (await page.locator('body.stuck').count()) {
+        const status = await page.locator('#status').innerText();
+        const wet = await page.evaluate(() => window.ride.city()?.world.wet(0, 0));
+        const why = wet ? 'This point is in water. Move it inland.' : status;
+        if (!i || !wet) throw new Error(`${point.name} — ${why}`);
+        console.error('  ' + why); failed++; continue;
+      }
+      if (!i && whole) {
+        const ms = await page.evaluate(() => performance.getEntriesByName('city: ready')[0].startTime);
+        const busy = ms >= 5000 && loadavg()[0] > cpus().length ? '. This computer was busy, so measure again when it is idle' : '';
+        row('Cold start (<5 s)', `${(ms / 1000).toFixed(2)} s${busy}`, looking || ms < 5000);
+      }
+      // The game goes on without what the map servers send too late, and only repairs squares nobody can see. Here it may repair them all.
+      await page.waitForFunction(() => {
+        const { world } = window.ride.city(), poor = [...world.tiles.values()].filter((t) => t.data.lod === 0 && t.data.missing);
+        world.outOfSight = () => true;
+        for (const t of poor) t.retry = 0;
+        return !poor.length;
+      }, null, { timeout: 30000, polling: 500 }).catch(() => {});
+      // Nobody walks through the picture, and moving cars get five seconds to pass.
+      await page.evaluate((again) => { window.ride.city().life.walkers.group.visible = false; if (again) window.ride.setLight(0); }, i > 0 && lights.includes('night'));
+      await page.waitForTimeout(1000);
+      await page.waitForFunction(() => !window.ride.sky.measuring);
+      await page.waitForFunction(() => {
+        const { rider: r, city } = window.ride, a = r.yaw + r.look.yaw;
+        return ![0, 4, 8, 12].some((n) => city().life.cars.push({ x: r.x + n * Math.sin(a), z: r.z - n * Math.cos(a) }, 5, r.y) > 0);
+      }, null, { timeout: 5000 }).catch(() => {});
+      const origin = await page.evaluate(() => window.ride.city().world.origin);
+      const at = toLocal(origin, point.lat, point.lon);
+      const result = await page.evaluate(standing, { point, at, start });
+      for (const name of result.loaded) loaded.add(name);
+      const { seen } = result, ok = agreed.has(point.name) && result.warnings.length > 0;
+      if (seen) console.log(`  The landmark fills ${Math.round(seen.fills * 100)}% of the picture, ${Math.round(seen.clear * 100)}% of it in clear view.`);
+      for (const error of result.errors) console.error(`  Fix ${point.name} — ${error}`);
+      for (const warning of result.warnings) console.warn(`  ${ok ? 'Reviewed' : 'Look at'} ${point.name} — ${warning}`);
+      if (result.errors.length) failed++;
+      if (ok) reviewed++; else if (result.warnings.length) warnings++;
+      if (looking) for (const light of lights) {
+        if (lights.length > 1 || light === 'night') {
+          await page.evaluate((n) => window.ride.setLight(n), light === 'night' ? 1 : 0);
+          await page.waitForTimeout(1500);
+          await page.waitForFunction(() => !window.ride.sky.measuring);
+        }
+        const images = await photograph(page, join(dir, light, String(whole ? i : i + 1).padStart(2, '0')));
+        rows[light].push({ everyday: point.everyday, title: title + (seen ? ` · ${Math.round(seen.clear * 100)}% clear` : ''), problem: result.errors.length + (ok ? 0 : result.warnings.length), images: [...images, ...photo(point)] });
+      }
+    }
+  } catch (e) { if (!looking || !Object.values(rows)[0].length) throw e; broken = e; }
+  if (whole) row('Start and sights', `${all.length - failed}/${all.length} reached, ${warnings} view${warnings === 1 ? '' : 's'} to review${reviewed ? `, ${reviewed} reviewed in NOTES.md` : ''}`, !failed);
+  if (looking) {
+    const open = [];
+    for (const light of lights) for (let i = 0; i < rows[light].length; i += 5) {
+      const some = rows[light].slice(i, i + 5), page = `${i / 5 + 1}.jpg`;
+      open.push(await sheet(browser, join(dir, light, `sheet-${page}`), some, { note: `Bike / From above${some.some((r) => r.images.length > 2) ? ' / Photo' : ''}` }));
+    }
+    if (whole && rows.day?.length) {
+      // Without names and in another order, for somebody who does not know what to see.
+      const mixed = rows.day.filter((r) => !r.everyday).map((r) => [createHash('sha1').update(r.title).digest('hex'), r]).sort(([a], [b]) => a < b ? -1 : 1).map(([, r], i) => ({ title: String(i + 1), images: [r.images[0]], name: r.title }));
+      await sheet(browser, join(dir, 'blind.jpg'), mixed, { columns: 3 });
+      writeFileSync(join(dir, 'blind-answers.txt'), mixed.map((r) => `${r.title}. ${r.name}\n`).join(''));
+    }
+    console.log(`Open every page and review every row, especially amber headings:\n${open.map((p) => `  ${p}`).join('\n')}`);
+  }
+  if (broken) throw new Error(`Stopped early. The pages show what was done until then.\n${broken.message.split('\n')[0]}`);
   if (issues.length) throw new Error(issues[0]);
   if (chunk && !looking) {
     const results = await page.evaluate(measure, '/' + chunk.fileName);
@@ -294,7 +456,7 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
   } else if (!chunk) row('Landmarks', 'No custom models');
 }
 
-async function visit(slug, city, writeHash, toLocal) {
+async function visit(slug, city, tools) {
   const outDir = mkdtempSync(join(tmpdir(), 'ride-city-'));
   let browser, server;
   try {
@@ -302,6 +464,7 @@ async function visit(slug, city, writeHash, toLocal) {
     const { output } = await build(config);
     const chunk = output.find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith(`/${folder(slug)}/landmarks.ts`));
     if (existsSync(`${folder(slug)}/landmarks.ts`)) need(chunk?.isDynamicEntry, 'Landmarks must load separately. Remove eager imports.');
+    if (!looking) need(read(join(outDir, 'licenses.txt')).includes(`\n${slug.toUpperCase()}\n`), 'The credits are missing from licenses.txt. Keep them under ## Sources in NOTES.md.');
     server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } });
     try {
       browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME_PATH, args: [
@@ -310,7 +473,7 @@ async function visit(slug, city, writeHash, toLocal) {
     } catch (e) {
       throw new Error(`Could not start Chrome. Install Google Chrome or set CHROME_PATH to its executable.\n${e.message.split('\n')[0]}`);
     }
-    await ride(browser, server.resolvedUrls.local[0], slug, city, chunk, writeHash, toLocal);
+    await ride(browser, server.resolvedUrls.local[0], slug, city, chunk, tools);
   } finally {
     await browser?.close();
     await server?.close();
@@ -319,17 +482,23 @@ async function visit(slug, city, writeHash, toLocal) {
 }
 
 async function main() {
-  need(command === 'lint' || (['new', 'check', 'look'].includes(command) && arg?.trim() && (!option || command === 'new' || (command === 'look' && option === 'night'))), usage);
+  const commands = ['new', 'outline', 'photos', 'look', 'check'];
+  need(command === 'lint' || (commands.includes(command) && arg?.trim() && (['new', 'outline', 'look'].includes(command) || !rest.length)), usage);
   // Let Vite discover the very same folders as the menu, without starting a dev server.
   const vite = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
-  let slug, city, writeHash, toLocal;
+  let slug, city, tools;
   try {
-    const { slugOf } = await vite.ssrLoadModule('/src/city.ts');
-    slug = command === 'new' ? option ?? slugOf(arg) : arg;
+    const { slugOf } = await vite.ssrLoadModule('/src/city.ts'), geo = await vite.ssrLoadModule('/src/shared/geo.ts');
+    if (command === 'outline') {
+      const look = rest.length ? Number(rest[0]) : undefined;
+      need(look === undefined || (look >= 0 && look < 360), 'The bearing runs from 0 to just under 360 degrees.');
+      return await outline(arg, look, geo);
+    }
+    slug = command === 'new' ? rest[0] ?? slugOf(arg) : arg;
     if (command !== 'lint') need(slug && slug === slugOf(slug) && !/^(con|prn|aux|nul|com\d|lpt\d)$/.test(slug), 'Use a slug like sao-paulo. For a name in another script add a Latin slug after the name.');
     if (command === 'new') need(!existsSync(folder(slug)), `${folder(slug)} already exists. Keep working there or choose another slug.`);
-    const slugs = command === 'lint' ? readdirSync('cities', { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name) : command === 'new' ? [] : [slug];
-    for (const id of slugs) row('Files and source scan', inspect(id, command !== 'look'));
+    const slugs = command === 'lint' ? readdirSync('cities', { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name) : command === 'new' ? [] : [slug], final = ['lint', 'check'].includes(command);
+    for (const id of slugs) row('Files and source scan', inspect(id, final));
     const places = await vite.ssrLoadModule('/src/places.ts');
     if (command === 'new') {
       need(!places.CITIES.some((p) => slugOf(p.name) === slug), `The slug “${slug}” is already on the menu. Choose a different slug.`);
@@ -339,11 +508,12 @@ async function main() {
       city = places.FOLDERS.get(id);
       need(city, `No city found in ${folder(id)}.`);
       const sights = city.stops.filter((s) => !s.everyday).length;
-      if (command !== 'look') need(sights >= 10 && sights <= 15, `${id} needs 10–15 sights. Found ${sights}.`);
+      if (final) need(sights >= 10 && sights <= 15, `${id} needs 10–15 sights. Found ${sights}.`);
     }
     if (command === 'lint') return console.log(`Checked ${slugs.length} city folders.`);
-    writeHash = places.writeHash;
-    ({ toLocal } = await vite.ssrLoadModule('/src/shared/geo.ts'));
+    if (looking) wanted(city);
+    if (command === 'photos') return await photos(join(pictures(slug), 'photos'), slugOf, city);
+    tools = { writeHash: places.writeHash, toLocal: geo.toLocal, slugOf };
   } finally { await vite.close(); }
   if (command === 'check') {
     for (const [name, bin, ...args] of [['Types', 'typescript/bin/tsc', '--noEmit'], ['Tests', 'vitest/vitest.mjs', 'run']]) {
@@ -351,7 +521,7 @@ async function main() {
       row(name, 'OK');
     }
   }
-  await visit(slug, city, writeHash, toLocal);
+  await visit(slug, city, tools);
 }
 
 try { await main(); } catch (e) {
