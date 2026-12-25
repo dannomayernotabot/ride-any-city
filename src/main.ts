@@ -1,5 +1,5 @@
 import './first';
-import { begin } from './crew';
+import { begin, takeCrew } from './crew';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
@@ -38,8 +38,11 @@ import type { Known } from './shared/types';
 let renderer: THREE.WebGLRenderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: false, powerPreference: 'high-performance' });
+  // The sky, shadows and film all draw into 16-bit floating-point textures.
+  if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('No floating-point color buffers.');
 } catch (e) {
-  document.getElementById('status')!.textContent = 'This browser has no 3D graphics right now. Turn on graphics acceleration in its settings, or try another browser.';
+  takeCrew().stop();
+  document.getElementById('status')!.textContent = 'This ride needs WebGL 2 with floating-point color buffers. Turn on graphics acceleration or try another browser or device.';
   throw e;
 }
 renderer.autoClear = false;
