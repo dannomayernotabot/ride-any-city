@@ -31,6 +31,7 @@ export class Net {
   focus: [number, number] = [0.5, 0.5];
 
   async get(w: Wanted): Promise<Answered> {
+    if (w.url.startsWith('./') || w.url.startsWith('/')) w = { ...w, url: new URL(w.url, location.href).href };
     const key = w.from === undefined ? w.url : `${w.url} ${w.from}+${w.long}`, have = kept.get(key);
     if (have) {
       kept.delete(key); kept.set(key, have);

@@ -45,7 +45,8 @@ export class Sheet {
 
 export const unpack = async (b: ArrayBuffer) => new Sheet(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
 const inTown = (lat: number, lon: number) => lat > TOWN[0] - 0.05 && lat < TOWN[2] + 0.05 && lon > TOWN[1] - 0.05 && lon < TOWN[3] + 0.05;
-const url = (name: string) => new URL(`${import.meta.env.BASE_URL}seattle/s-${name}`, self.location.origin).href;
+// Let Net resolve the path from the page. On Pages the game is in a subfolder and the worker is in assets/ below it.
+const url = (name: string) => `${import.meta.env.BASE_URL}seattle/s-${name}`;
 /** The list of files saves asking for squares that have none. */
 const INDEX = (): Wanted => ({ url: url('index.json'), ms: 8000 }), listed = (r: Answered) => new Set(r.body ? (JSON.parse(new TextDecoder().decode(r.body)) as string[]) : []);
 /** No square waits for its file longer than for anything else, but on a slow line it may still come later. */

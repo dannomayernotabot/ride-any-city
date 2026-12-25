@@ -3,8 +3,9 @@ import { Crew } from '../src/crew';
 import { Net } from '../src/worker/net';
 import * as png from '../src/worker/png';
 import { Elevation, PLANET, template } from '../src/worker/sources';
+import { askEarly } from '../src/worker/survey';
 
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 class Hand {
   sent: number[] = [];
@@ -50,6 +51,18 @@ it('discards bad catalogs and isolates malformed URLs from subsequent map reques
   expect(template((await catalog()).body)).toBe('https://tiles.openfreemap.org/v/{z}/{x}/{y}');
   await catalog();
   expect(fetch).toHaveBeenCalledTimes(3);
+  net.close();
+});
+
+it('shares the Seattle survey under the page folder between the page and its workers', async () => {
+  const net = new Net(), fetch = vi.fn().mockResolvedValue(Response.json([]));
+  vi.stubEnv('BASE_URL', './');
+  vi.stubGlobal('location', new URL('https://example.org/ride/#Seattle'));
+  vi.stubGlobal('fetch', fetch);
+  const url = 'https://example.org/ride/seattle/s-index.json';
+  await Promise.all([askEarly(net, 47.60932, -122.33942, 2624, 5721), net.get({ url, ms: 1000 })]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][0]).toBe(url);
   net.close();
 });
 
