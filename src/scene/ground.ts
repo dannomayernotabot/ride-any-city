@@ -312,6 +312,7 @@ const SURFACE = /* glsl */ `
     } else if (kind > 7.5) { Soil q = plain_(); if (close_) q = soil(SHINGLE_, at); o = Look(c * .8 * mix(vec3(1.), q.rel, .25) * (.8 + .4 * fbm(at * 1.3)), q.n * .25, .95, .5); }
     else { o = earth(at, c, 1. - smoothstep(.2, 1.1, abs(vGrid.y)), close_); litter = many; }
     c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water * vec2(1., .5), .55, c, slope, sRough);
+    if (sub > 2.5) sRough = max(sRough, .75); // leaves and needles drink the rain, as a lawn does: under a lamp every wet crumb would be a white dot
   } else if (kind < 4.5) { // paint, worn off where the asphalt stands up
     Soil q = plain_(); if (close_) q = soil(TARMAC, at); float worn = smoothstep(.58, .8, vnoise(at * 5.) * .42 + vnoise(at * 1.1) * .4 + vnoise(at * 17.) * .16 + (q.h - .5) * .22), l = dot(q.rel, vec3(.3, .59, .11)); water = rain(wet, .3);
     c = mix(c * .78 * (.72 + .28 * l) * (.86 + .2 * vnoise(at * .9)), vec3(.105) * l, worn * .8); slope = q.n * .55; sRough = mix(.6, .82, worn); soak(water, mix(.72, .45, worn), c, slope, sRough);
