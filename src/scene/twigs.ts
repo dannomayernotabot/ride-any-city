@@ -119,7 +119,7 @@ function sprig(to: P2[][][], rnd: () => number, x: number, y: number, a: number,
 /** A canvas as a texture. Where there is nothing it still has the colour of twigs, else they would turn black from afar. */
 function textureOf(g: CanvasRenderingContext2D, size: number): THREE.Texture {
   const d = g.getImageData(0, 0, size, size).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) { for (let j = 0; j < 3; j++) d[i + j] = RODS[j]; }
-  const t = new THREE.DataTexture(new Uint8Array(d.buffer), size, size); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true;
+  const t = new THREE.DataTexture(new Uint8Array(d.buffer), size, size); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; t.userData.size = size;
   return t;
 }
 const board = (size: number) => { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!; c.width = c.height = size; g.lineCap = g.lineJoin = 'round'; return g; };

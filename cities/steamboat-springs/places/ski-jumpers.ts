@@ -145,6 +145,9 @@ class Team {
   constructor(readonly who: { dress: Dress; size: number; coach?: boolean }[]) {
     const parts = who.flatMap(({ dress, coach }, i) => person(dress, coach).map((g) => { const s = g.getAttribute('skinIndex'); for (let k = 0; k < s.count; k++) s.setXY(k, s.getX(k) + i * BONES, s.getY(k) + i * BONES); return g; }));
     const cloth = made(parts, 'paint'), rest: THREE.Matrix4[] = [];
+    // Bones need two pictures of their own, and a card has room for sixteen. Only glass mirrors the street, so this paint does without those two.
+    const paint = cloth.material as THREE.Material, make = paint.onBeforeCompile;
+    paint.onBeforeCompile = (s, r) => { make.call(paint, s, r); s.fragmentShader = s.fragmentShader.replace('mirrored(reflect(-V, N), 3., 1.)', 'vec3(0.)'); }; paint.customProgramCacheKey = () => 'made for bones';
     for (let i = 0; i < who.length * BONES; i++) {
       const b = new THREE.Bone(), [x, y, z] = JOINT[i % BONES]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; b.matrixWorld.makeScale(0, 0, 0);
       this.bones.push(b); rest.push(new THREE.Matrix4().makeTranslation(-x, -y, -z));

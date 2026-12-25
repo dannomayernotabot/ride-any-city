@@ -114,6 +114,9 @@ class Team {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', this.colour); g.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(share, 4));
     // The same paint as that of the ski jumpers, for it takes the floodlight of the night.
     const cloth = made([dye(box(1, 1, 1), 0xffffff)], 'paint'), m = this.mesh = new THREE.SkinnedMesh(g, cloth.material); cloth.geometry.dispose();
+    // Bones need two pictures of their own, and a card has room for sixteen. Only glass mirrors the street, so this paint does without those two.
+    const paint = cloth.material as THREE.Material, make = paint.onBeforeCompile;
+    paint.onBeforeCompile = (s, r) => { make.call(paint, s, r); s.fragmentShader = s.fragmentShader.replace('mirrored(reflect(-V, N), 3., 1.)', 'vec3(0.)'); }; paint.customProgramCacheKey = () => 'made for bones';
     m.userData.flood = cloth.userData.flood; (m.material as THREE.Material).userData.frosted = true; // nobody lets the snow lie on their head
     // All bones are written here, in the landmark's own metres. The card gets them when the picture is drawn, because film/marks.ts first looks where they were.
     const s = new THREE.Skeleton(new Array<THREE.Bone>(many * BONES).fill(new THREE.Bone()), new Array<THREE.Matrix4>(many * BONES).fill(new THREE.Matrix4()));
