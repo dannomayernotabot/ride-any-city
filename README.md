@@ -4,9 +4,9 @@ Ride a bike through a real city, right in your browser. Start in Seattle, or sea
 
 **[Start riding in Seattle](https://dannomayernotabot.github.io/ride-any-city/)** &nbsp;·&nbsp; **[Add your own city](#add-your-own-city)**
 
-[![Flying past the Space Needle, riding down Pike Street, skimming Elliott Bay, and snow in Steamboat Springs](docs/preview.webp)](https://dannomayernotabot.github.io/ride-any-city/ride-any-city.mp4)
+https://github.com/user-attachments/assets/38ab5f32-8573-441e-93a3-a4cc877c8f8d
 
-[Watch the 30-second video with sound](https://dannomayernotabot.github.io/ride-any-city/ride-any-city.mp4)
+[Video not playing? Open it here.](https://dannomayernotabot.github.io/ride-any-city/ride-any-city.mp4)
 
 ## Add your own city
 
