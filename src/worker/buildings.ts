@@ -363,14 +363,15 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       const convert = b.shops && b.use !== 'house' && (foot < BRICK || foot === SHED || foot >= SHINGLED || (b.lettered && b.book?.windows === 'none'));
       const shop = b.shop && street && len >= 1.2 && p.outer && !b.min && !b.grand && !b.cover && b.use !== 'parking' && b.use !== 'small' && (ordinary || !!convert);
       const here = door?.part === p, fh = storey, floors = levels;
-      const y0 = b.min ? base : ga - 0.7, y1 = b.min ? base : gb - 0.7;
+      const threshold = here && lobby ? door.ground : Infinity;
+      const y0 = b.min ? base : Math.min(ga, threshold) - 0.7, y1 = b.min ? base : Math.min(gb, threshold) - 0.7;
       const shopsHere = shop ? shops(wall, p, b, top, ref, fh, floors, baseRGB ?? b.rgb, foot, trim, onRoad, walk, mask) : null;
       // Only a lobby needs a pavement offset. A shop has its own floor.
       if (here && lobby) p.lobby = door.ground - ref;
       if (!shop) for (let upper = ground && floors > 1 ? 1 : 0; upper >= 0; upper--) {
         const split = ground && !upper, high = split ? ref + fh : top, skin = split ? foot : style, rgb = split ? baseRGB ?? b.rgb : b.rgb;
         const entry = here && (!upper || lobby) ? door.bay : -1, a = upper ? ref + fh : y0, c = upper ? ref + fh : y1;
-        if (near && (p.lobby !== undefined || (skin !== BLANK && skin !== GLASS && skin !== DECKS && (len > g.cell / 2 || Math.max(ga, gb) + RISE.walk > ref + 0.2)))) {
+        if (near && skin !== BLANK && skin !== GLASS && skin !== DECKS && (len > g.cell / 2 || Math.max(ga, gb) + RISE.walk > ref + 0.2)) {
           windows(wall, p, g, walk, upper || b.min ? a : undefined, high, ref, fh, floors, rgb, skin, b.seed, entry);
         } else panel(wall, p, 0, bays, a, c, high, ref, fh, rgb, skin, b.seed, floors, entry + 1);
       }
@@ -505,7 +506,10 @@ function windows(wall: Surf, p: Part, g: Ground, walk: (x: number, z: number) =>
   for (let c = 0; c < bays; c++) {
     const x = ax + dx * c, z = az + dz * c;
     const y = g.height(x + dx / 2, z + dz / 2), right = c + 1 === bays ? p.gb : g.height(x + dx, z + dz);
-    const high = Math.max(left, y, right), up = high + RISE.walk - ledge;
+    // Wide office windows can span a crest between the centre and the edge.
+    let high = Math.max(left, y, right);
+    if (p.len / bays > 3.6) high = Math.max(high, g.height(x + dx * 0.12, z + dz * 0.12), g.height(x + dx * 0.88, z + dz * 0.88));
+    const up = high + RISE.walk - ledge;
     let skip = up > 0 && c !== door ? Math.ceil(up / fh) : 0;
     // Ask which paving reaches the wall only when the height of the kerb makes a difference.
     if (skip && up - (skip - 1) * fh < RISE.walk) {
@@ -532,23 +536,33 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
   const front = len / bays > 3.6 ? { ...p, bays: bays * 3 } : p, bay = len / front.bays, half = Math.min(0.46 * bay, 0.65);
   const at = (t: number, out = 0) => walk(ax + tx * t + nx * out, az + tz * t + nz * out);
   const ledge = p.style === GLASS ? fh : sill(p.style, fh, b.seed) - 0.04;
+  const centres = [0, 0, 0];
+  let edge = at(0), start = 0, bottom = top, skip = 0;
   for (let c = 0; c < front.bays; c += 3) {
     const end = Math.min(c + 3, front.bays), a = c * bay, d = end * bay;
-    let high = -Infinity, low = Infinity;
-    for (let j = 0; j <= 2 * (end - c); j++) { const y = at(a + j * bay / 2); high = Math.max(high, y); low = Math.min(low, y); }
-    let door = -1, floor = high, ground = 0, best = Infinity;
+    let high = edge, low = edge;
+    for (let k = c; k < end; k++) {
+      const y = centres[k - c] = at((k + 0.5) * bay);
+      edge = at((k + 1) * bay); high = Math.max(high, y, edge); low = Math.min(low, y, edge);
+    }
+    let door = -1, floor = high, ground = 0, foot = 0, best = Infinity;
     for (let k = c; k < end; k++) {
       const t = (k + 0.5) * bay, x = ax + tx * t, z = az + tz * t, y = at(t, 0.42);
-      const level = Math.max(high - 0.34, at(t - half), at(t + half), at(t), at(t - half, 0.42), at(t + half, 0.42), y) + 0.01, up = level - y;
+      const left = at(t - half), right = at(t + half);
+      const level = Math.max(high - 0.34, left, right, centres[k - c], at(t - half, 0.42), at(t + half, 0.42), y) + 0.01, up = level - y;
       const score = (mask.at(x + nx * 1.4, z + nz * 1.4) & HOUSE ? 20 : 0) + up + Math.abs(level - (high + low) / 2) * 0.2 + Math.abs(t - (a + d) / 2) * 0.01;
       if (score >= best || up > 0.46 || (up > 0.07 && onRoad(x + nx, z + nz))) continue;
-      door = k; floor = level; ground = y; best = score;
+      door = k; floor = level; ground = y; foot = Math.min(left, right); best = score;
     }
     // Lower the fascia a little when that saves a whole row of upstairs windows.
     const room = Math.min(top - floor, clamp(fh, 3.2, SHOP_HEIGHT)), above = Math.floor((floor + room - ref - ledge) / fh), fit = ref + above * fh + ledge - floor;
     const h = fit >= 3 && fit > room - 0.35 ? fit : room, ceiling = floor + h, t = (door + 0.5) * bay;
     const from = c * bays / front.bays, to = end * bays / front.bays, first = Math.max(0, Math.ceil((ceiling - ref - ledge) / fh - 1e-6));
-    if (ceiling < top) panel(wall, p, from, to, ceiling, ceiling, top, ref, fh, b.rgb, p.style, b.seed, floors, -first);
+    // Neighbouring shops that meet the same sill can share the wall above.
+    if (ceiling !== bottom || first !== skip) {
+      if (bottom < top) panel(wall, p, start, from, bottom, bottom, top, ref, fh, b.rgb, p.style, b.seed, floors, -skip);
+      start = from; bottom = ceiling; skip = first;
+    }
     for (let k = from; k < to; k++) (p.first ??= [])[k] = Math.ceil((ceiling - ref) / fh - 1e-6);
     if (h < 2.9 || door < 0) {
       panel(wall, p, from, to, low - 0.65, low - 0.65, ceiling, ref, fh, b.rgb, p.style, b.seed, floors, -floors);
@@ -557,11 +571,12 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
     // Adding the wares later must never round a seed up into the next trade.
     const i = panel(wall, front, c, end, low - 0.65, low - 0.65, ceiling, floor, h, rgb, skin, 1 + Math.min(b.seed, 0.999999), 1, door + 1);
     units.push({ at: i, mid: (a + d) / 2, wide: d - a, floor, board: floor + h * 0.835, door: t, high, h, clear: p.style === GLASS ? ceiling : Math.min(top, ref + first * fh + ledge) });
-    if (floor - ground > 0.045 || floor - Math.min(at(t - half), at(t + half)) > 0.05) {
+    if (floor - ground > 0.045 || floor - foot > 0.05) {
       const q = { x: ax + tx * t, z: az + tz * t, tx, tz, nx, nz };
       trim.stoop(q, floor, ground, 2 * half + 0.22, 0x978d80);
     }
   }
+  if (bottom < top) panel(wall, p, start, bays, bottom, bottom, top, ref, fh, b.rgb, p.style, b.seed, floors, -skip);
   return { units, bays: front.bays };
 }
 

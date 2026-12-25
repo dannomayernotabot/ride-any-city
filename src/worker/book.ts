@@ -153,18 +153,23 @@ const onBoard = (shape: Emblem['shape']) => shape === 'band' || shape === 'lette
 function fit(e: Emblem, page: Page, shop: Shop | undefined, g: Ground, taken: Emblem[]) {
   const flat = onBoard(e.shape), pane = e.shape === 'window', retail = pane || (flat && (shop?.shop ?? page.built.some((b) => b.shop)));
   if (!flat && !pane && e.shape !== 'blade' && e.shape !== 'hanging' && e.shape !== 'round') return true;
-  let best: Wall | undefined, unit = 0, least = Infinity;
+  let best: Wall | undefined, unit = 0, spot = 0, least = Infinity;
   for (const b of page.built) for (const w of b.fronts ?? []) {
     const turn = w.nx * e.nx + w.nz * e.nz < 0.95;
     if (retail ? !w.units : turn) continue;
     for (let i = 0; i < (w.units?.length ?? 1); i++) {
       const u = w.units?.[i];
-      if (w.units && (!u || (pane && u.wide < 1.5 * w.len / w.bays))) continue;
-      const mid = u?.mid ?? w.len / 2, d = Math.hypot(w.ax - w.nz * mid - e.x, w.az + w.nx * mid - e.z);
-      if (d > (retail ? 30 : 18) || d > least || (flat && u && signBand(u).h < 0.25)) continue;
-      const cost = d + (turn ? 20 : 0) + (!u ? 45 : flat && u.used ? 8 : 0);
-      // Where two building parts share an edge, respect the lower of their two boards.
-      if (cost < least || (cost === least && u && u.board < (best?.units?.[unit]?.board ?? Infinity))) { best = w; unit = i; least = cost; }
+      if ((w.units && !u) || (flat && u && signBand(u).h < 0.25)) continue;
+      // A shop with no free display pane need not rule out the one next door.
+      const mid = u?.mid ?? w.len / 2, width = w.len / w.bays, count = pane && u ? Math.round(u.wide / width) : 1;
+      for (let j = 0; j < count; j++) {
+        const t = mid + (j - (count - 1) / 2) * width, x = w.ax - w.nz * t, z = w.az + w.nx * t, d = Math.hypot(x - e.x, z - e.z);
+        if (d > (retail ? 30 : 18) || d > least) continue;
+        if (pane && u && (Math.abs(t - u.door) < 0.1 || taken.some((q) => q.shape === 'window' && Math.hypot(x - q.x, z - q.z) < 0.1))) continue;
+        const cost = d + (turn ? 20 : 0) + (!u ? 45 : flat && u.used ? 8 : 0);
+        // Where two building parts share an edge, respect the lower of their two boards.
+        if (cost < least || (cost === least && u && u.board < (best?.units?.[unit]?.board ?? Infinity))) { best = w; unit = i; least = cost; spot = t; }
+      }
     }
   }
   if (!best) return !retail;
@@ -173,16 +178,8 @@ function fit(e: Emblem, page: Page, shop: Shop | undefined, g: Ground, taken: Em
   if (!flat) {
     if (!bay) return !pane;
     const width = best.len / best.bays, start = bay.mid - bay.wide / 2;
-    let t = start;
+    let t = spot;
     if (pane) {
-      // Keep lettering on a display pane, leaving the entrance and other decals clear.
-      let far = Infinity;
-      for (let a = start + width / 2; a < start + bay.wide; a += width) {
-        const x = best.ax - best.nz * a, z = best.az + best.nx * a, d = Math.hypot(x - e.x, z - e.z);
-        if (d >= far || Math.abs(a - bay.door) < 0.1 || taken.some((q) => q.shape === 'window' && Math.hypot(x - q.x, z - q.z) < 0.1)) continue;
-        t = a; far = d;
-      }
-      if (far === Infinity) return false;
       e.w = Math.min(e.w, width * 0.85); e.h = Math.min(e.h, bay.h * 0.4); e.y = bay.floor + bay.h * 0.425 - e.h / 2;
     } else {
       // Brackets sit on the upright between bays.
