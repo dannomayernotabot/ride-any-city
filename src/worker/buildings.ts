@@ -424,11 +424,11 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       }
     }
     if (pitched) {
-      if (hip) hipped(pitched, top, rise, b.roof, roof); else { pitch(pitched, top, rise, b, roof, wall); if (homely) for (const s of [-1, 1]) loftWindow(trim, pitched, s, top, rise); }
-      for (const p of set[0] === pitched ? set.slice(1) : []) {
+      const roofs = set[0] === pitched ? set : [];
+      if (hip) hipped(pitched, top, rise, b.roof, roof); else pitch(pitched, top, rise, b, roof, wall, .4, homely ? roofs : undefined);
+      for (const p of roofs.slice(1)) {
         const up = clamp(p.w * steep * 1.12, 0.5, rise * 0.93);
-        pitch(p, top + 0.01, up, b, roof, wall, p.w < 2.2 ? 0.25 : 0.4);
-        if (p.into) loftWindow(trim, p, -p.into, top, up);
+        pitch(p, top + 0.01, up, b, roof, wall, p.w < 2.2 ? 0.25 : 0.4, p.into ? roofs : undefined, -p.into);
       }
       if (flues && homely && !hip) {
         const p = pitched, side = b.seed < 0.5 ? 1 : -1, y = top - .4 * rise / p.w;
@@ -777,13 +777,16 @@ function veranda(trim: Trim, b: House, p: Part, wide: number, door: number, ref:
   b.front = { x: ax, z: az, nx: p.nx, nz: p.nz, wide: w + .2, mid, out: out + reach, path };
   return true;
 }
-/** A window or a louvre under the point of a gable. */
-function loftWindow(trim: Trim, p: Pitch, s: number, y: number, rise: number) {
-  if (rise < 1.5 || p.w < 2.4) return;
-  const q: Spot = { x: p.x + p.ux * p.l * s, z: p.z + p.uz * p.l * s, tx: -p.uz, tz: p.ux, nx: p.ux * s, nz: p.uz * s }, w = rise > 2.3 ? 0.42 : 0.28, h = rise > 2.3 ? 0.95 : 0.5, y0 = y + rise * 0.24, white = 0xe6e3da;
-  trim.box(q, -w - 0.09, w + 0.09, y0 - 0.09, y0 + h + 0.09, 0, 0.05, white);
-  trim.box(q, -w, w, y0, y0 + h, 0.05, 0.056, 0x2b343b);
-  trim.box(q, -w, w, y0 + h / 2 - 0.02, y0 + h / 2 + 0.02, 0.05, 0.075, white);
+/** Allow for the frame or shutters, the fascia under the slope and the overhang of every wing. */
+function loftWindow(p: Pitch, x: number, z: number, rise: number, skin: number, roofs: Pitch[]) {
+  const slim = skin * 16 & SLIM, rim = skin % 1 >= .25 ? (slim ? 1.8 : 1.1) : slim ? .95 : .66;
+  if (rise < 1.85 || p.w < 2.4 || rise * (1 - rim / p.w) < .68 * rise + .11 + .2) return false;
+  for (const q of roofs) if (q !== p) {
+    const a = x - q.x, c = z - q.z;
+    if (Math.abs(a * q.ux + c * q.uz) <= q.l + .45 + rim * Math.abs(p.ux * q.uz - p.uz * q.ux) &&
+        Math.abs(c * q.ux - a * q.uz) <= q.w + .45 + rim * Math.abs(p.ux * q.ux + p.uz * q.uz)) return false;
+  }
+  return true;
 }
 /** One or two small gables with a window, on the side of the roof that looks to the street. */
 function dormers(trim: Trim, p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Surf, mask: Mask) {
@@ -935,7 +938,7 @@ export function tight(r: number[], area: number): Pitch | null {
   }
   return best;
 }
-function pitch(p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Surf, over = 0.4) {
+function pitch(p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Surf, over = 0.4, roofs?: Pitch[], end = 0) {
   const L = p.l + over, slope = rise / p.w, W = p.w + over, low = y - over * slope;
   const at = (a: number, c: number): [number, number] => [p.x + p.ux * a - p.uz * c, p.z + p.uz * a + p.ux * c];
   const k = Math.hypot(slope, 1);
@@ -952,7 +955,9 @@ function pitch(p: Pitch, y: number, rise: number, b: House, roof: Surf, wall: Su
     for (const [e, x0, z0, x1, z1] of [[-1, ax, az, dx, dz], [1, bx, bz, cx, cz]]) edge.face([x0, low, z0], [x1, y + rise, z1], [x1, y + rise - T, z1], [x0, low - T, z0], [p.ux * e, 0, p.uz * e], white);
     edge.face([ax, low - 0.02, az], [bx, low - 0.02, bz], [cx, y + rise - 0.02, cz], [dx, y + rise - 0.02, dz], [-nx, -ny, -nz], 0xb9b4a8);
     const [ex, ez] = at(p.l * s, -p.w), [fx, fz] = at(p.l * s, p.w), [gx, gz] = at(p.l * s, 0), ox = p.ux * s, oz = p.uz * s;
-    const t = [wall.vert(ex, y, ez, ox, 0, oz, 0, 0, b.rgb, BLANK), wall.vert(fx, y, fz, ox, 0, oz, 1, 0, b.rgb, BLANK), wall.vert(gx, y + rise, gz, ox, 0, oz, 0.5, 1, b.rgb, BLANK)];
+    // One ordinary house bay. Lower its head from .8 to .68 of the rise to fit below the rake.
+    const skin = roofs && (!end || end === s) && loftWindow(p, gx, gz, rise, b.skin, roofs) ? b.skin : BLANK, offset = skin === BLANK ? 0 : .12;
+    const t = [wall.vert(ex, y, ez, ox, 0, oz, s > 0 ? 0 : 1, offset, b.rgb, skin), wall.vert(fx, y, fz, ox, 0, oz, s > 0 ? 1 : 0, offset, b.rgb, skin), wall.vert(gx, y + rise, gz, ox, 0, oz, .5, 1 + offset, b.rgb, skin)];
     for (let i = 0; i < 3; i++) wall.more(p.w * 2, rise, b.seed, 1);
     if (s > 0) wall.tri(t[1], t[0], t[2]); else wall.tri(t[0], t[1], t[2]);
   }
