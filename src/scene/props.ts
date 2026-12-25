@@ -12,6 +12,7 @@ import { bark } from './materials';
 import { GROWN, sprout } from './sprout';
 import { lamp, lantern, signal, signalLights } from './models';
 import { plotShapes, type Plant } from './garden';
+import { street, warmAt } from './lamps';
 import { LIT, lit } from './light';
 import { FARTHER } from './shade';
 import { farShapes, shrub, thingShapes } from './things';
@@ -46,6 +47,7 @@ export class Props {
   readonly fleet: Fleet; private lamps: Many[]; private signals: Many; private lights: Many; private things: Many[]; private rows: Many[]; private shrubs: Many; private poles: Many[]; private wires = new Wires();
   private dark = false;
   /** Scanned plants. Until they are loaded the simple ones here stand in for them. */ readonly flora: Flora;
+  /** Colour of the glass of the street lamps around the rider. */ private glass = { value: new THREE.Color(1, 0.82, 0.55) };
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
   private bins = new WeakMap<Float32Array, Map<number, Float32Array>>();
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
@@ -97,8 +99,8 @@ export class Props {
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     // Only the glass of a lamp has so much red.
     shining.onBeforeCompile = (s) => {
-      s.uniforms.uNight = shared.night;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += step(.98, vColor.r) * vColor.rgb * vec3(1., .82, .55) * uNight * 5.;');
+      s.uniforms.uNight = shared.night; s.uniforms.uGlass = this.glass;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform vec3 uGlass;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += step(.98, vColor.r) * vColor.rgb * (vColor.b > .5 ? uGlass : vec3(1., .82, .55)) * uNight * 5.;');
     };
     this.lamps = [new Many(lamp(), shining, 500, true), new Many(lantern(), shining, 260, true)];
     const { street, left } = world.region;
@@ -182,6 +184,7 @@ export class Props {
     l.sort((a, b) => a.d - b.d);
     const end = Math.min(l[5]?.d ?? 80, 80);
     for (let k = 0; k < 5; k++) { const c = l[k]; lit.set(LIT.gleam + k, c?.x ?? 0, c?.y ?? 0, c?.z ?? 0, c ? c.power * Math.min(1, Math.max(0, (end - c.d) / (end * 0.3))) : 0); }
+    if (street.hue) { lit.set(LIT.hue, ...street.hue); const w = warmAt(p.x, p.z, 80); this.glass.value.setRGB(1, 0.93 - 0.11 * w, 0.8 - 0.25 * w); }
   }
   update(p: THREE.Vector3, high: boolean) {
     // While trees grow they are picked anew all the time, but never for more than a fifth of it. And once more when they are done.
@@ -241,7 +244,7 @@ export class Props {
       this.each('lamps', 5, p.x, p.z, region.alpine ? 170 : 420, (a, i, d) => {
         const wall = a[i + 4] > 0, m = this.lamps[wall ? 1 : 0], out = wall ? 0.95 : 2.1;
         if (!m.full && (!wall || d < 200)) m.add(a[i], a[i + 1], a[i + 2], a[i + 3]);
-        if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : 26, d });
+        if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : street.hue && !warmAt(a[i], a[i + 2]) ? -26 : 26, d });
       });
       this.each('signals', 5, p.x, p.z, region.alpine ? 190 : 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (!this.aligned) { this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); this.aligned = true; } } });
     }

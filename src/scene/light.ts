@@ -8,7 +8,7 @@ import * as THREE from 'three';
 // or a glow. No sky reaches it, only sun through its doors. FLAT, together with LEAF: a picture of leaves. SHEET: flat, but it stands for something solid, like far mountains; light goes by its drawn normal alone.
 
 /** So many numbers in fours that all materials share. */
-const N = 22;
+const N = 23;
 const all = new Float32Array(N * 4);
 /** Names for them. at[k] is where each four begins. */
 export const LIT = {
@@ -24,7 +24,8 @@ export const LIT = {
   /** What the ground throws back where nothing is known. */ ground: 14,
   /** w: how much the lamps in the map of night lights count. */ lamps: 15,
   /** The square with moving headlights: its corner, one over its side, how much it counts. */ beams: 16,
-  /** The five nearest lamps, whose gleam lies on wet ground and varnish: where they are, how strong. */ gleam: 17,
+  /** The five nearest lamps, whose gleam lies on wet ground and varnish: where they are, how strong. Below zero if it has the colour in hue. */ gleam: 17,
+  /** Colour of street lamps where they are not orange. */ hue: 22,
 };
 export const lit = {
   all,
@@ -189,9 +190,9 @@ chunk.shadowmap_pars_fragment = SHADOWS;
   if (uLxAll[${LIT.lamps}].w > 0.) {
     vec3 litSoFar = reflectedLight.directDiffuse;
     for (int i = 0; i < 5; i++) {
-      vec4 one = uLxAll[${LIT.gleam} + i]; if (one.w <= 0.) continue;
+      vec4 one = uLxAll[${LIT.gleam} + i]; if (one.w == 0.) continue;
       vec3 to = (viewMatrix * vec4(one.xyz, 1.)).xyz + vViewPosition; float away = length(to), edge = clamp(1. - pow(away / 34., 4.), 0., 1.); if (edge <= 0.) continue;
-      directLight.direction = to / away; directLight.color = vec3(1., .584, .254) * one.w * edge * edge * pow(away, -1.4); directLight.visible = true;
+      directLight.direction = to / away; directLight.color = (one.w < 0. ? uLxAll[${LIT.hue}].rgb : vec3(1., .584, .254)) * abs(one.w) * edge * edge * pow(away, -1.4); directLight.visible = true;
       RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     }
     reflectedLight.directDiffuse = litSoFar;

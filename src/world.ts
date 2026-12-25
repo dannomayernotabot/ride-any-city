@@ -8,6 +8,7 @@ import { forFeet, LATE, RISE, WET, type HorizonData, type Stadium, type Frontage
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
+import { lampsIn } from './scene/lamps';
 import { frost } from './scene/snow';
 import { inView } from './scene/blocks';
 import { lay, lift } from './scene/cover';
@@ -81,7 +82,7 @@ export class World {
   constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = [], summer = false) {
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
-    this.region = regionFor(lat, lon, cc);
+    this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
     this.hasWinter = this.region.snow > 0;
     if (summer) this.region.snow = 0;
     this.mats = this.region.snow ? (winter ??= mixPaints(true)) : (paints ??= mixPaints());

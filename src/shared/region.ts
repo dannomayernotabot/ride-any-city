@@ -49,6 +49,7 @@ export interface Region {
   /** Where streets and squares are of brick although the rest of the town is not: lat, lon, metres around it, and the largest rank of street that still is. */ bricked?: [number, number, number, number][];
   /** Parks built of concrete blocks: lat, lon, metres around it, and which way they are turned. */ blocks?: [number, number, number, number][];
   /** Parks on land that was built. */ terraces?: Terraced[];
+  /** Street lamps that are not orange: the colour of their light and of that from shop windows, and where orange lamps stand all the same, lat, lon, metres around it. */ lamps?: { hue: [number, number, number]; shops: [number, number, number]; warm: [number, number, number][] };
   /** Share of the streets that are of concrete slabs. */ slabs: number; /** Beaches of stones rather than sand. */ pebbles: boolean;
 }
 

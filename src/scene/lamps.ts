@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { clamp, type Origin, toLocal } from '../shared/geo';
+import type { Region } from '../shared/region';
 import type { TileData } from '../shared/types';
 import { BEAMS, BEAM, kept, LAMP_AT, LIT, lit, POINTS } from './light';
 import { pass, warm } from './shade';
@@ -11,14 +13,22 @@ const EACH = 10, MOST = 1600;
 /** Moving headlights: x, z, turn, strength: 1 for a car, less than 0 for a bicycle, which has one lamp that lights the road closer to it, and wide enough to be seen on both sides of the rider. Whoever moves them writes them here anew for each picture. */
 export const beams: number[] = [];
 
+type Hue = [number, number, number];
+/** Light of a town where street lamps are not orange, see Region: their colour, that of shops, and the circles with warm lamps, x, z, radius. */
+export const street: { hue: Hue | null; shops: Hue; warm: Hue[] } = { hue: null, shops: [1, 1, 1], warm: [] };
+export function lampsIn(region: Region, origin: Origin) { const l = region.lamps; street.hue = l?.hue ?? null; street.shops = l?.shops ?? street.shops; street.warm = (l?.warm ?? []).map(([a, b, r]) => [...toLocal(origin, a, b), r]); }
+/** How warm the street lamps are at a place: 1 is orange, as in most towns. */
+export const warmAt = (x: number, z: number, edge = 0) => (street.hue ? Math.max(0, ...street.warm.map(([a, b, r]) => clamp((r - Math.hypot(x - a, z - b)) / (edge || 1e-6), 0, 1))) : 1);
 /** The lights of one square of the map. */
 export function lightsOf(d: TileData): Float32Array {
   const out: number[] = [], l = d.lamps, g = d.glows;
   for (let i = 0; i < l.length; i += 5) {
     const wall = l[i + 4] > 0, off = wall ? 0.95 : 2.1; // as in Props, where the lamp itself hangs
-    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : 160, wall ? 15 : 27, 0, 0, 1, 0.62, 0.3);
+    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : 160, wall ? 15 : 27, 0, 0, ...(street.hue && !wall && !warmAt(l[i], l[i + 2]) ? street.hue : [1, 0.62, 0.3]));
   }
-  if (g) for (let i = 0; i < g.length; i += 5) { const cool = (Math.abs(g[i] * 7.3 + g[i + 2] * 3.1) % 1) > 0.6; out.push(g[i], g[i + 1], g[i + 2], 17, 14, g[i + 3], g[i + 4], ...(cool ? [0.8, 0.92, 1] : [1, 0.74, 0.45])); }
+  // Bright, but not as far as the lamps out in the street, or both would mix there.
+  if (g && street.hue) for (let i = 0; i < g.length; i += 5) out.push(g[i], g[i + 1], g[i + 2], 44, 11, g[i + 3], g[i + 4], ...street.shops);
+  else if (g) for (let i = 0; i < g.length; i += 5) { const cool = (Math.abs(g[i] * 7.3 + g[i + 2] * 3.1) % 1) > 0.6; out.push(g[i], g[i + 1], g[i + 2], 17, 14, g[i + 3], g[i + 4], ...(cool ? [0.8, 0.92, 1] : [1, 0.74, 0.45])); }
   if (d.floods) for (const v of d.floods) out.push(v);
   return new Float32Array(out);
 }
