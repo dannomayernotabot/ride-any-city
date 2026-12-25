@@ -46,7 +46,7 @@ export class Labels {
         if (l.shop || (high && !l.kind) || d > (l.kind ? far : 170) || d < 9 || !front(l.x, l.z)) continue;
         // Only what can be seen, apart from the walls of the place itself.
         if (d > 30 && !high && world.between(at.x, at.z, l.x, l.z, Math.min(55, d * 0.55)) > 0) continue;
-        all.push({ id: `${l.name}${l.x.toFixed(0)}`, name: l.name, kind: l.kind, x: l.x, z: l.z, y: world.land(l.x, l.z) + 6 + d * 0.035, d: d * (l.kind ? 0.5 : 1), far: false });
+        all.push({ id: `${l.name}${l.x.toFixed(0)}`, name: l.name, kind: l.kind, x: l.x, z: l.z, y: world.land(l.x, l.z) + (l.up ?? 6) + d * 0.035, d: d * (l.kind ? 0.5 : 1), far: false });
       }
       // Shops have their names where the sign hangs.
       for (const s of t.data.shops) {

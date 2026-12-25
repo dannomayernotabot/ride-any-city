@@ -14,6 +14,17 @@ export function treesOf(sheet: Sheet, size: number): Tree[] {
   return Array.from(h, (_, i) => { const high = h[i] / 4, k = SPECIES[s[i]] ? s[i] : 0; return { x: at[i * 2], z: at[i * 2 + 1], h: high, r: r[i] / 10, trunk: t[i] ? t[i] / 50 : Math.max(0.06, high * SPECIES[k].trunk), s: k, known: t[i] > 0, pit: p[i] === 1 }; });
 }
 
+/** Keeps street trees out of the house behind them: a gardener cuts the crown back, and a trunk that stands too close moves up to 65 cm towards the kerb. */
+export function cutBack(trees: Tree[], ax: number, az: number, bx: number, bz: number) {
+  const ux = bx - ax, uz = bz - az, l2 = ux * ux + uz * uz;
+  for (const t of trees) {
+    const k = ((t.x - ax) * ux + (t.z - az) * uz) / l2, dx = t.x - ax - ux * k, dz = t.z - az - uz * k, d = Math.hypot(dx, dz);
+    // The outer twigs reach a hand or two past the measured crown.
+    if (!t.known || d < 0.3 || d > t.r + 0.35 || k * Math.sqrt(l2) < -t.r || (1 - k) * Math.sqrt(l2) < -t.r) continue;
+    const by = Math.min(0.65, t.r + 0.35 - d); t.x += (dx / d) * by; t.z += (dz / d) * by; t.r = Math.min(t.r, Math.max(1, d + by - 0.35));
+  }
+}
+
 /** Marks as wood where crowns cover at least this share of the ground around them. A row along a street or single trees on a lawn are no wood. past: how far leaves lie beyond a crown, so that a wood has one floor and not a patch below each tree. */
 export function shade(trees: Tree[], mask: Mask, size: number, share: number, past = 0) {
   const C = 12, n = Math.ceil(size / C) + 2, sum = new Float32Array(n * n), cell = (v: number) => Math.min(n - 2, Math.max(1, Math.floor(v / C) + 1)), high = trees.filter((t) => t.h > 4.5);

@@ -80,7 +80,7 @@ export interface TileData {
   roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; boards: Board[]; emblems: Emblem[]; corners: Corner[]; streets: Named[];
   /** How many shops are close by, twice the number, on a grid of BUSY by BUSY squares. */ busy: Uint8Array;
   areas: { name: string; x: number; z: number }[];
-  locals: Local[];
+  locals: (Local & { /** How high its label floats. */ up?: number })[];
   map?: ImageBitmap;
   /** Where grass grows that nobody mows: x and z of one corner, x and z of the other. */ tall?: Float32Array;
   /** One bit for each input still missing. */ missing?: number; /** When its trees came, if they came later: performance.now(). */ late?: number;
@@ -99,7 +99,14 @@ export interface HorizonData {
 /** x, z, what the map would call it, and how far its yard reaches. */
 export type Known = [number, number, string, string, number];
 /** A modelled shop supplies its own signs. Leave space at the kerb for its queue. */
-export interface Frontage { x: number; z: number; width: number; noParking: number }
+export interface Frontage {
+  x: number; z: number; width: number; noParking: number;
+  /** Label over the house and its height above ground. */ name?: { text: string; up: number };
+  /** x, height above ground, z, strength, reach, direction x and z, red, green, blue. */ lights?: number[][];
+  /** x, z, radius clear of trees, street furniture and parked cars. */ free?: [number, number, number][];
+  /** A shop front, x, z to x, z. The street trees before it are cut back so that no bough grows into the house. */ wall?: [number, number, number, number];
+  /** The house stands on level ground on a sloping lot: its middle and half sizes. */ level?: Pick<Stadium, 'x' | 'z' | 'look' | 'floor'>;
+}
 export interface Stadium { x: number; z: number; look: number; outline: number[]; floor: [number, number]; purple?: boolean }
 export interface Setup { /** For a phone: every block of memory goes back at once. */ lean?: boolean; snow?: number; stadiums?: Stadium[]; /** Ground that landmarks pave themselves. */ floors?: Floor[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
 

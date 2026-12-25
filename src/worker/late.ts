@@ -3,7 +3,7 @@ import type { Late } from '../shared/types';
 import type { House } from './buildings';
 import { inWood, undergrowth } from './gardens';
 import { type Ground, type Mask, Surf, WOOD } from './geom';
-import { kerryView, plantTrue, shade, treesOf } from './grove';
+import { cutBack, kerryView, plantTrue, shade, treesOf } from './grove';
 import type { Near } from './outside';
 import { again } from './pull';
 import { reliefOf } from './relief';
@@ -16,14 +16,15 @@ import { canopy, woodFloor } from './woods';
 // and plants them once they are here, just where they would have stood. The square itself stays as it is, so it can happen before your eyes.
 
 export interface Bare {
-  tx: number; ty: number; lod: number; x0: number; z0: number; size: number; seed: number; region: Region; mask: Mask; g: Ground; /** Fields and paved squares. */ open: number[][][]; avoid?: Near; houses: House[]; /** How many numbers the plants of the gardens have: see TileData.yard. */ planted: number;
+  tx: number; ty: number; lod: number; x0: number; z0: number; size: number; seed: number; region: Region; mask: Mask; g: Ground; /** Fields and paved squares. */ open: number[][][]; /** Shop fronts that no bough may grow into: x and z of both ends. */ fronts?: number[][]; avoid?: Near; houses: House[]; /** How many numbers the plants of the gardens have: see TileData.yard. */ planted: number;
   playing: (x: number, z: number) => boolean; paved: ((x: number, z: number) => boolean) | null;
   onRoad: (x: number, z: number) => boolean; /** The bridges, where there are any. */ over: Spans['over'] | null; /** Sets things on land that was built above the ground: a list, and how many numbers each thing has. */ lift?: (list: number[], n: number) => void;
 }
 
 /** The same last step whether the survey came with the map or after it. Only the new posts and plants can be culled here. */
-export function grow(sheet: Sheet, { tx, ty, lod, x0, z0, size, seed, region, mask, g, open, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }) {
+export function grow(sheet: Sheet, { tx, ty, lod, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }) {
   const known = treesOf(sheet, size), trees: number[] = [], forms: number[] = [], posts: number[] = [], yard: number[] = [];
+  for (const [ax, az, bx, bz] of fronts ?? []) cutBack(known, ax, az, bx, bz);
   shade(known, mask, size, lod ? 0.35 : 0.6, lod ? 0 : 2.5);
   for (const rings of open) mask.fill(rings, WOOD, true);
   clearCliffs(g, mask);

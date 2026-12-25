@@ -1,4 +1,5 @@
 import type { Sound } from '../audio';
+import type { Frontage } from '../shared/types';
 import type { World } from '../world';
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
@@ -27,8 +28,8 @@ export interface Landmark {
   spots?: [number, number, number][];
   /** The outer wall and the half sizes of the level ground inside, separate from the gates. */
   stadium?: { outline: [number, number][]; floor: [number, number]; purple?: boolean };
-  /** Keep the kerb by a busy entrance free of parked cars. */
-  frontage?: { width: number; noParking: number };
+  /** Space and light around the entrance, in local metres like the body. */
+  frontage?: Omit<Frontage, 'x' | 'z' | 'level'> & { /** Middle and half sizes of the level ground. */ level?: [x: number, z: number, wide: number, deep: number] };
   /** Compass bearing the front looks to. */
   look?: number;
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
@@ -100,6 +101,18 @@ export function clearingsOf(list: Placed[]): [number, number, number][] {
 export function floorsOf(list: Placed[]): Floor[] {
   return list.flatMap(({ mark, x, z }) => (mark.floor ? [placed(mark.floor(), x, z, mark.look ?? 0)] : []));
 }
+export function frontagesOf(list: Placed[]): Frontage[] {
+  return list.flatMap(({ mark, x, z }) => {
+    if (!mark.frontage) return [];
+    const look = mark.look ?? 0, a = look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), at = (u: number, v: number): [number, number] => [x + c * u - s * v, z + s * u + c * v];
+    const { lights, free, wall, level, ...rest } = mark.frontage;
+    return [{ ...rest, x, z,
+      lights: lights?.map(([u, h, v, power, reach, i, j, ...rgb]) => { const [p, q] = at(u, v); return [p, h, q, power, reach, c * i - s * j, s * i + c * j, ...rgb]; }),
+      free: free?.map(([u, v, r]) => [...at(u, v), r] as [number, number, number]),
+      wall: wall && [...at(wall[0], wall[1]), ...at(wall[2], wall[3])] as Frontage['wall'],
+      level: level && { x: at(level[0], level[1])[0], z: at(level[0], level[1])[1], look, floor: [level[2], level[3]] as [number, number] } }];
+  });
+}
 export function railsOf(list: Placed[]): number[][] {
   return list.flatMap(({ mark, x, z }) => {
     if (!mark.rail) return [];
@@ -146,6 +159,8 @@ export class Landmarks {
     for (const m of this.all) {
       const past = Math.hypot(m.x - rider.x, m.z - rider.z) - within_(m.mark);
       if (past > 0) { if (m.o && past > 400) { this.bury(m.o); Object.assign(m, { o: null, placed: false, reach: undefined, tops: undefined, work: undefined }); } if (!m.placed) continue; }
+      // The model itself has come and taken the place of a plain block.
+      if (m.o?.userData.fresh) { m.o.userData.fresh = false; m.reach = undefined; m.tops = undefined; m.work = undefined; }
       // What a jetpack has to know is found out ahead, one small step with each picture: where each model stands, and the roofs of those nearby.
       if (!busy && this.solid(m)) {
         // A street can still be waiting for its first mesh when the land arrives.
