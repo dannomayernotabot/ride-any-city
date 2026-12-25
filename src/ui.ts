@@ -245,22 +245,24 @@ export class Ui {
     set('street', street); $('street').hidden = !street; set('detail', detail); set('speed', speed); set('unit', unit);
   }
 
-  /** The round map: the rider in the middle, the way ahead up. */
+  /** The round map: the rider in the middle, the way ahead up. The ring around it is the compass. */
   drawMap(world: World, x: number, z: number, yaw: number) {
-    const c = this.map, g = c.getContext('2d')!, dpr = Math.min(2, devicePixelRatio || 1), s = Math.round(c.clientWidth * dpr);
-    if (!s) return;
-    if (c.width !== s) c.width = c.height = s;
+    const c = this.map, g = c.getContext('2d')!, dpr = Math.min(2, devicePixelRatio || 1), all = Math.round(c.clientWidth * dpr), band = Math.round(all * 0.125), s = all - 2 * band;
+    if (!all) return;
+    if (c.width !== all) c.width = c.height = all;
     const k = s / 460;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#eceeec'; g.fillRect(0, 0, s, s);
-    g.translate(s / 2, s * 0.6); g.rotate(-yaw); g.scale(k, k);
+    g.clearRect(0, 0, all, all);
+    g.save(); g.beginPath(); g.arc(all / 2, all / 2, s / 2, 0, 7); g.clip();
+    g.fillStyle = '#eceeec'; g.fillRect(0, 0, all, all);
+    g.translate(all / 2, band + s * 0.6); g.rotate(-yaw); g.scale(k, k);
     const [cx, cy] = tileAt(world.origin, x, z);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const t = world.tiles.get(`${cx + i}/${cy + j}`)?.data;
       if (t?.map) g.drawImage(t.map, t.x - x, t.z - z, t.size + 0.5, t.size + 0.5);
     }
     // Sights are dots; one that lies beyond the rim sits on it.
-    g.setTransform(1, 0, 0, 1, s / 2, s * 0.6);
+    g.setTransform(1, 0, 0, 1, all / 2, band + s * 0.6);
     if (Array.isArray(this.sights)) for (const p of this.sights) {
       const [a, b] = toLocal(world.origin, p.lat, p.lon), dx = (a - x) * k, dz = (b - z) * k, u = dx * Math.cos(yaw) + dz * Math.sin(yaw), v = dz * Math.cos(yaw) - dx * Math.sin(yaw);
       if (Math.hypot(dx, dz) > s * 4) continue;
@@ -273,5 +275,19 @@ export class Ui {
     const r = s * 0.062;
     g.beginPath(); g.moveTo(0, -r * 1.25); g.lineTo(r * 0.85, r); g.lineTo(0, r * 0.5); g.lineTo(-r * 0.85, r); g.closePath();
     g.fillStyle = '#14181f'; g.strokeStyle = '#fff'; g.lineWidth = 2.2 * dpr; g.lineJoin = 'round'; g.stroke(); g.fill();
+    g.restore();
+    g.setTransform(1, 0, 0, 1, all / 2, all / 2);
+    g.beginPath(); g.arc(0, 0, all / 2, 0, 7); g.arc(0, 0, s / 2, 0, 7, true); g.fillStyle = 'rgb(20 26 36 / .84)'; g.fill();
+    g.beginPath(); g.arc(0, 0, s / 2, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 1.5 * dpr; g.stroke();
+    // The letters turn with the city but stay upright.
+    const mid = s / 2 + band * 0.53;
+    g.font = `700 ${band * 0.82}px system-ui, -apple-system, "Segoe UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 1.3 * dpr;
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12 - yaw, u = Math.sin(a), v = -Math.cos(a);
+      if (i % 6 === 0) { g.fillStyle = i ? '#fff' : '#ff8a5c'; g.fillText('NESW'[i / 6], u * mid, v * mid + band * 0.05); continue; }
+      const l = band * (i % 3 ? 0.13 : 0.24);
+      g.strokeStyle = i % 3 ? 'rgb(255 255 255 / .42)' : 'rgb(255 255 255 / .8)';
+      g.beginPath(); g.moveTo(u * (mid - l), v * (mid - l)); g.lineTo(u * (mid + l), v * (mid + l)); g.stroke();
+    }
   }
 }
