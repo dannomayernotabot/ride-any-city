@@ -30,7 +30,8 @@ const WINTER: Light[] = [
   { ...LIGHTS[0], name: 'Winter sun', sun: [29, 125], sunColour: 0xffe6c5, sunPower: 10.5, top: 0x518ad7, low: 0xb5cdef, give: 1.12,
     ground: 0xbacfe8, air: 1 / 48000, wet: 0.06, exposure: 0.77,
     sky: { ...LIGHTS[0].sky, rise: 29, sky: 11, haze: 0.58, cover: 0.29, cirrus: 0.54, glow: 0.74 } },
-  { ...LIGHTS[1], name: 'Snowy night', ground: 0x839abe, wet: 0.13, air: 1 / 24500, lamps: 0.55, exposure: 1.48 },
+  // White ground shows every tint of the sky. A greyer and weaker sky leaves the colour to lamps, windows and headlights, on snow, river banks and roofs alike.
+  { ...LIGHTS[1], name: 'Snowy night', top: 0x04050d, low: 0x20242d, ground: 0x9aa0bc, wet: 0.13, air: 1 / 24500, lamps: 0.7, exposure: 1.48 },
 ];
 const SUMMER: Light = { ...LIGHTS[0], name: 'Summer sun', sun: [47, 137], sunColour: 0xffebd2, sunPower: 12, air: 1 / 34000,
   sky: { ...LIGHTS[0].sky, rise: 47, haze: 0.75, glow: 0.72 } };
