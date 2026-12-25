@@ -33,12 +33,15 @@ export class Surf {
 
   vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, rgb: number, kind: number): number {
     const { pos, nor, uv, col } = this;
-    pos.room(3); nor.room(4); uv.room(2); col.room(4);
-    pos.a[pos.n++] = x; pos.a[pos.n++] = y; pos.a[pos.n++] = z;
-    nor.a[nor.n++] = nx * 127; nor.a[nor.n++] = ny * 127; nor.a[nor.n++] = nz * 127; nor.a[nor.n++] = 0;
-    uv.a[uv.n++] = u; uv.a[uv.n++] = v;
-    col.a[col.n++] = rgb >> 16; col.a[col.n++] = (rgb >> 8) & 255; col.a[col.n++] = rgb & 255; col.a[col.n++] = Math.min(255, kind * 16);
-    return this.count++;
+    // All four arrays start with room for 1024 vertices and double together.
+    if (pos.n === pos.a.length) { pos.room(3); nor.room(4); uv.room(2); col.room(4); }
+    const i = this.count++, p = i * 3, n = i * 4, t = i * 2;
+    pos.a[p] = x; pos.a[p + 1] = y; pos.a[p + 2] = z;
+    nor.a[n] = nx * 127; nor.a[n + 1] = ny * 127; nor.a[n + 2] = nz * 127;
+    uv.a[t] = u; uv.a[t + 1] = v;
+    col.a[n] = rgb >> 16; col.a[n + 1] = (rgb >> 8) & 255; col.a[n + 2] = rgb & 255; col.a[n + 3] = Math.min(255, kind * 16);
+    pos.n = p + 3; nor.n = col.n = n + 4; uv.n = t + 2;
+    return i;
   }
   more(a: number, b: number, c: number, d: number) {
     const i = this.info!;
@@ -108,15 +111,22 @@ export function sides(p: number[]): number[] {
   return o;
 }
 /** What is left of p without q, in convex parts. least: twice the area of the smallest that counts. */
-export function without(p: number[], q: number[], s = sides(q), least = 0.004): number[][] {
-  const out: number[][] = [];
-  let rest = p;
+export function without(p: number[], q: number[], s = sides(q), least = 0.004, out: number[][] = []): number[][] {
   // Most do not even touch: then one side of the hole has all of the shape beyond it.
-  for (let i = 0; i < s.length; i += 3) { let o = 0; while (o < p.length && s[i] * p[o] + s[i + 1] * p[o + 1] + s[i + 2] <= 0) o += 2; if (o >= p.length) return [p]; }
+  for (let i = 0; i < s.length; i += 3) { let o = 0; while (o < p.length && s[i] * p[o] + s[i + 1] * p[o + 1] + s[i + 2] <= 0) o += 2; if (o >= p.length) { out.push(p); return out; } }
+  const start = out.length;
+  let rest = p;
   for (let i = 0; i < s.length; i += 3) {
+    // A round corner has many sides. Only cut where a point reaches the other side.
+    let k = 0;
+    while (k < rest.length && s[i] * rest[k] + s[i + 1] * rest[k + 1] + s[i + 2] > 0) k += 2;
+    if (k === rest.length) {
+      if (!i && (rest.length < 6 || Math.abs(area2(rest)) < least)) { out.push(p); return out; }
+      continue;
+    }
     const off = cut(rest, -s[i], -s[i + 1], -s[i + 2]);
     rest = cut(rest, s[i], s[i + 1], s[i + 2]);
-    if (rest.length < 6 || Math.abs(area2(rest)) < least) return [p];
+    if (rest.length < 6 || Math.abs(area2(rest)) < least) { out.length = start; out.push(p); return out; }
     if (off.length >= 6 && Math.abs(area2(off)) > least) out.push(off);
   }
   return out;
@@ -185,14 +195,16 @@ export class Ground {
     }
     return out;
   }
-  normal(x: number, z: number): [number, number, number] {
+  private slope: [number, number, number] = [0, 0, 0];
+  normal(x: number, z: number, out: [number, number, number] = [0, 0, 0]) {
     const n = this.n, u = Math.max(0, Math.min(n, x / this.cell)), v = Math.max(0, Math.min(n, z / this.cell));
     const i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), a = u - i, b = v - j;
     const g = this.slopes ??= this.gradients(), p = (j * (n + 1) + i) * 2, q = p + 2 * (n + 1);
     const sx = (g[p] * (1 - a) + g[p + 2] * a) * (1 - b) + (g[q] * (1 - a) + g[q + 2] * a) * b;
     const sz = (g[p + 1] * (1 - a) + g[p + 3] * a) * (1 - b) + (g[q + 1] * (1 - a) + g[q + 3] * a) * b;
     const ny = 2 * this.cell, l = Math.sqrt(sx * sx + ny * ny + sz * sz);
-    return [-sx / l, ny / l, -sz / l];
+    out[0] = -sx / l; out[1] = ny / l; out[2] = -sz / l;
+    return out;
   }
 
   /**
@@ -222,12 +234,19 @@ export class Ground {
         if (box.length > 4 && z1 > (j + 1) * cell) box = cut(box, 0, -1, (j + 1) * cell);
         if (box.length < 6) continue;
         const c = (i + j + 1) * cell, w = n + 1, o = j * w + i;
-        // No fold in the ground, no need to split every stripe and paving stone along the diagonal.
+        // Flat cells use the first triangle throughout. On a fold, split only what reaches the diagonal.
         const flat = Math.abs(h[o] + h[o + w + 1] - h[o + w] - h[o + 1]) < 0.0001;
-        for (let s = 1; s >= (flat ? 1 : -1); s -= 2) {
-          const whole = flat ? box : cut(box, -s, -s, s * c), parts = ashore ? dry.get(j * n + i) : undefined;
+        let side = 1;
+        if (!flat) {
+          side = Math.sign(c - (box[0] + box[1]));
+          for (let k = 2; k < box.length; k += 2) if (Math.sign(c - (box[k] + box[k + 1])) !== side) { side = 0; break; }
+        }
+        const parts = ashore ? dry.get(j * n + i) : undefined;
+        for (let s = side || 1; s >= (side || -1); s -= 2) {
+          const whole = side ? box : cut(box, -s, -s, s * c);
           if (whole.length < 6) continue;
-          for (const half of parts ? parts.map((p) => within(whole, p)) : [whole]) {
+          for (let part = 0; part < (parts ? parts.length : 1); part++) {
+            const half = parts ? within(whole, parts[part]) : whole;
             if (half.length < 6) continue;
             let first = -1, last = -1;
             for (let k = 0; k < half.length; k += 2) {
@@ -235,13 +254,17 @@ export class Ground {
               const y = s > 0
                 ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o])
                 : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
-              let [nx, ny, nz] = this.normal(x, z), up = lift as number; const ex = x - F.x, ez = z - F.z;
+              const normal = this.normal(x, z, this.slope);
+              let nx = normal[0], ny = normal[1], nz = normal[2], up = lift as number;
               if (high) {
                 // What rises or falls by itself leans that much more than the hills.
                 up = high(x, z, y); const e = 0.05, a = nx / ny - (high(x + e, z, this.bare(x + e, z)) - up) / e, b = nz / ny - (high(x, z + e, this.bare(x, z + e)) - up) / e, l = Math.hypot(a, 1, b);
                 nx = a / l; ny = 1 / l; nz = b / l;
               }
-              const [u, v] = grid ? grid(x, z) : [ex * F.dx + ez * F.dz, ez * F.dx - ex * F.dz], id = out.vert(x, y + up, z, nx, ny, nz, u, v, rgb, kind);
+              let u: number, v: number;
+              if (grid) [u, v] = grid(x, z);
+              else { const ex = x - F.x, ez = z - F.z; u = ex * F.dx + ez * F.dz; v = ez * F.dx - ex * F.dz; }
+              const id = out.vert(x, y + up, z, nx, ny, nz, u, v, rgb, kind);
               if (first < 0) first = id;
               else if (last < 0) last = id;
               else {
@@ -263,7 +286,7 @@ export class Mask {
   static readonly N = 2048;
   readonly a: Uint8Array;
   readonly k: number;
-  constructor(size: number, readonly n = Mask.N) { this.k = n / size; this.a = new Uint8Array(n * n); }
+  constructor(size: number, readonly n = Mask.N) { this.k = n / size; this.a = new Uint8Array(n * n); this.counts = new Uint32Array(n); }
 
   at(x: number, z: number): number {
     const i = Math.floor(x * this.k), j = Math.floor(z * this.k);
@@ -272,30 +295,35 @@ export class Mask {
   /** Sets a mark on everything inside, or with `off` takes it away. */
   fill(rings: number[][], bit: number, off = false) {
     // Where each edge crosses the middle of a row, noted row by row. So an outline with thousands of corners costs no more than its length.
-    const N = this.n, k = this.k, rows = this.rows;
+    const N = this.n, k = this.k, rows = this.rows, counts = this.counts;
     let low = N, high = -1;
     for (const r of rings) for (let i = 0, p = r.length - 2; i < r.length; p = i, i += 2) {
       const a = r[i + 1] * k - 0.5, b = r[p + 1] * k - 0.5, from = Math.max(0, Math.ceil(Math.min(a, b))), to = Math.min(N - 1, Math.ceil(Math.max(a, b)) - 1), step = (r[p] - r[i]) / (b - a);
-      for (let j = from; j <= to; j++) (rows[j] ??= []).push((r[i] + (j - a) * step) * k);
+      for (let j = from; j <= to; j++) (rows[j] ??= [0, 0])[counts[j]++] = (r[i] + (j - a) * step) * k;
       if (from <= to) { low = Math.min(low, from); high = Math.max(high, to); }
     }
     for (let j = low; j <= high; j++) {
-      const xs = rows[j];
-      if (!xs?.length) continue;
-      xs.sort((a, b) => a - b);
-      for (let q = 0; q + 1 < xs.length; q += 2) {
+      const xs = rows[j], n = counts[j];
+      if (!n) continue;
+      counts[j] = 0;
+      // Most rows cross just two walls. Keep the space for the next house.
+      if (n > 2) { xs.length = n; xs.sort((a, b) => a - b); }
+      else if (n === 2 && xs[0] > xs[1]) { const t = xs[0]; xs[0] = xs[1]; xs[1] = t; }
+      for (let q = 0; q + 1 < n; q += 2) {
         const a = Math.max(0, Math.round(xs[q])), b = Math.min(N, Math.round(xs[q + 1]));
         for (let i = a; i < b; i++) { if (off) this.a[j * N + i] &= ~bit; else this.a[j * N + i] |= bit; }
       }
-      xs.length = 0;
     }
   }
   private rows: number[][] = [];
+  private counts: Uint32Array;
   disc(x: number, z: number, r: number, bit: number) {
-    const N = this.n, k = this.k, cx = x * k, cz = z * k, q = r * k;
-    for (let j = Math.max(0, Math.floor(cz - q)); j <= Math.min(N - 1, cz + q); j++) {
-      const w = Math.sqrt(q * q - (j + 0.5 - cz) ** 2), end = Math.min(N - 1, cx + w - 0.5);
-      for (let i = Math.max(0, Math.ceil(cx - w - 0.5)); i <= end; i++) this.a[j * N + i] |= bit;
+    const N = this.n, k = this.k, cx = x * k, cz = z * k, q = r * k, end = Math.min(N - 1, cz + q);
+    for (let j = Math.max(0, Math.floor(cz - q)); j <= end; j++) {
+      const d = q * q - (j + 0.5 - cz) ** 2;
+      if (d < 0) continue;
+      const w = Math.sqrt(d), row = j * N, last = row + Math.min(N - 1, Math.floor(cx + w - 0.5));
+      for (let i = row + Math.max(0, Math.ceil(cx - w - 0.5)); i <= last; i++) this.a[i] |= bit;
     }
   }
 }

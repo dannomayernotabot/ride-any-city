@@ -10,7 +10,8 @@ export interface Road {
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean;
 }
-export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; name: string; kind: string }
+export const SHOP_HEIGHT = 4.5, SHOP_HEAD = 2.12;
+export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
 /** One line of a green sign above a highway: its middle, the way it looks and its size. */
 export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
@@ -51,6 +52,7 @@ export const PLOT = { bush: 0, bloom: 1, fern: 2, agave: 3, hedge: 4, fence: 5, 
 export type Layer = 'land' | 'use' | 'green' | 'fields' | 'water' | 'walk' | 'curb' | 'road' | 'mark' | 'deck' | 'roof' | 'wall' | /** Woods far away. */ 'woods';
 
 export interface TileData {
+  /** Walls seen in glass: start in the tile and vector along it, floor zero, top, storey height, foot, colour, style (+16 for shops), seed, bays. */ faces?: Float32Array;
   /** Walls to a street for scene/fittings.ts, FIT numbers each: x and z of both ends, the ground at both, the lowest floor, the top, how many floors and bays, the bay with the door or -1, 1 for a shop plus 2 for a house of wood or 4 for a lobby, the seed. */ fits?: Float32Array;
   /** Snowbank triangles kept after the kerbs go to the GPU. */ drifts?: Pick<Mesh, 'pos' | 'idx'>;
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
@@ -65,7 +67,7 @@ export interface TileData {
   /** x, y, z, size, kind of TREE, turn */ trees: Float32Array; /** Where trees were surveyed, four more numbers for each: species (see species.ts), height, radius of the crown and width of the trunk in metres. */ forms?: Float32Array;
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
   /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
-  /** x, y, z, turn, and 1 if it hangs on a wall, 0 on a pole, -1 on the pole of a highway, -2 if that stands on a bridge */ lamps: Float32Array;
+  /** x, y, z, turn, and what it is: 1 hangs on a wall, 0 stands on a pole, -1 on the pole of a highway, -2 if that stands on a bridge, 2 is a low one in a park */ lamps: Float32Array;
   /** Shop windows that light the sidewalk at night: x, y, z and the way they face. */ glows?: Float32Array;
   /** x, y, z, turn, how far behind the stop line it stands */ signals: Float32Array;
   /** x, y, z, turn, kind, seed */ things: Float32Array;

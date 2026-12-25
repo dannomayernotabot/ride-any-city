@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { latOf, lonOf, TILES } from '../src/shared/geo';
-import { readBook } from '../src/worker/book';
+import { emblemsOf, readBook } from '../src/worker/book';
 import { regionFor } from '../src/shared/region';
-import { BANDS, DECKS, GLASS, HOME, MODERN, readHouses, SHED } from '../src/worker/buildings';
+import { BANDS, buildHouses, DECKS, GLASS, HOME, MODERN, readHouses, SHED } from '../src/worker/buildings';
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
 import { grandOf } from '../src/worker/grand';
 import { directory, find, tileId } from '../src/worker/overture';
 import { attic, inset } from '../src/worker/roofs';
-import { Surf } from '../src/worker/geom';
+import { Ground, Mask, ROAD, Surf } from '../src/worker/geom';
 import { areaOf } from '../src/worker/rings';
 import { Trim } from '../src/worker/trim';
 
@@ -43,6 +43,19 @@ describe('what a building is', () => {
   it('hides the outline of a building that has parts, and what lies under ground', () => {
     const out = fromOverture({ layers: { building: layer([{ id: 'a', class: 'office', height: 90 }, { id: 'b', height: 5, is_underground: true }]), building_part: layer([{ building_id: 'a', height: 90, min_height: 20 }, { building_id: 'a', num_floors: 6 }]) } } as never, 4096);
     expect(out.map((o) => [o.hidden, o.use, o.lo, o.hi, o.floors])).toEqual([[true, 'office', 0, 90, 0], [false, 'office', 20, 90, 0], [false, 'office', 0, 0, 6]]);
+  });
+  it('hangs one board when the shop and its address belong to different tiles', () => {
+    const size = 1649, region = regionFor(47.61, -122.34, 'us'), g = new Ground(1, size, new Float32Array(4));
+    const at: [number, number] = [latOf((5721 + 504 / size) / TILES), lonOf((2625 - 2 / size) / TILES)];
+    const counts = [2624, 2625].map(tx => {
+      const x = (2625 - tx) * size - 4, list = [raw(x, 500, 18, { hi: 12, use: 'shop' })];
+      const pages = readBook(list, [{ at, signs: [{ shape: 'band', text: 'Books' }] }], tx, 5721, size);
+      const houses = readHouses(list, size, region, 7, () => false, true), mask = new Mask(size);
+      mask.fill([box(x - 10, 490, 38, 9)], ROAD);
+      buildHouses(houses, g, mask, new Surf(true), new Surf(), region, true);
+      return emblemsOf(pages, [{ name: '', pts: new Float32Array([x - 50, 494, x + 68, 494]) }], [], g, 0, 0).emblems.length;
+    });
+    expect(counts).toEqual([0, 1]);
   });
   it('shares a front across parts but not across a courtyard or a gap over six metres', () => {
     const outline = raw(0, 0, 60, { hidden: true, rings: [box(0, 0, 60), box(20, 20, 20)] }), left = raw(0, 0, 18), right = raw(42, 0, 18), shed = raw(25, 25, 10), next = raw(100, 0, 10);

@@ -18,11 +18,12 @@ export function level(g: Ground, m: Pick<Stadium, 'floor' | 'look'>, x: number, 
 }
 
 /** Keep the outside of a stadium free too, even where the building has a hole. */
-export function reserved(fields: number[][][]) {
-  const boxes = fields.map(([r]) => {
+export function reserved(fields: number[][][], holes = false) {
+  const boxes = fields.map((rings) => {
+    const r = rings[0];
     let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
     for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); c = Math.min(c, r[i + 1]); d = Math.max(d, r[i + 1]); }
-    return { a, b, c, d, r };
+    return { a, b, c, d, r, rings };
   });
-  return (x: number, z: number) => boxes.some((p) => x >= p.a && x <= p.b && z >= p.c && z <= p.d && inRing(p.r, x, z));
+  return (x: number, z: number) => boxes.some((p) => x >= p.a && x <= p.b && z >= p.c && z <= p.d && inRing(p.r, x, z) && (!holes || !p.rings.some((r, i) => i && inRing(r, x, z))));
 }

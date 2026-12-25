@@ -1,8 +1,8 @@
 import { hash, smooth } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { BUSY, type Corner, type Hang } from '../shared/types';
-import type { Wall } from './buildings';
-import { HOUSE, type Mask, type Surf } from './geom';
+import { shopAt, signBand, type Wall } from './buildings';
+import { HOUSE, type Mask } from './geom';
 import type { Trim } from './trim';
 
 // Signs that stand out from the walls or hang high on them, the names of the streets on the houses, and screens where most is going on.
@@ -32,24 +32,19 @@ export class Bustle {
   bytes(): Uint8Array { return Uint8Array.from(this.shops, (v, i) => Math.min(255, (v + 7 * this.stages[i]) * 2)); }
 }
 
-/** Where a wall's storeys begin and how high they are. */
-function storeys(w: Wall, wall: Surf): { ref: number; fh: number } {
-  const i = w.at / 4, fh = wall.info!.a[w.at + 1];
-  return { ref: wall.pos.a[i * 3 + 1] - wall.uv.a[i * 2 + 1] * fh, fh };
-}
 const along = (w: Wall, t: number, out: number) => ({ x: w.ax + ((w.bx - w.ax) * t) / w.len + w.nx * out, z: w.az + ((w.bz - w.az) * t) / w.len + w.nz * out });
 
 /** Upright signs, panels for every shop in the house, boards over the road: as is usual in this country, on the fronts that have shops. */
-export function hangMore(shops: Map<Wall, Named[]>, walls: Wall[], wall: Surf, region: Region, mask: Mask, bustle: Bustle, under: Over, front: Front, pois: Named[], trim: Trim, x0: number, z0: number): Hang[] {
+export function hangMore(shops: Map<Wall, Named[]>, walls: Wall[], region: Region, mask: Mask, bustle: Bustle, under: Over, front: Front, pois: Named[], trim: Trim, x0: number, z0: number): Hang[] {
   const out: Hang[] = [], { hung } = region.street, iron = 0x33383b, all = new Map(shops);
   // Where shops stand on every floor a house without one on the map has some all the same: with the names of those around it.
-  if (hung.up + hung.stack > 0.3) for (const w of walls) if (w.street && w.h > 7 && w.len > 3.5 && !all.has(w)) {
+  if (hung.up + hung.stack > 0.3) for (const w of walls) if (w.units && w.h > 7 && w.len > 3.5 && !all.has(w)) {
     const x = (w.ax + w.bx) / 2, z = (w.az + w.bz) / 2;
     if (bustle.many(x, z) < 12 || hash(Math.round((w.ax + x0) * 10), Math.round((w.az + z0) * 10), 3) > 0.7 || !front(w)) continue;
     const near = pois.filter((p) => p.shop && Math.abs(p.x - x) < 45 && Math.abs(p.z - z) < 45); if (near.length) all.set(w, near);
   }
   for (const [w, list] of all) {
-    const r = (k: number, i = 0) => hash(Math.round((w.ax + x0) * 10), Math.round((w.az + z0) * 10), k * 97 + i), { ref, fh } = storeys(w, wall), top = w.y + w.h, low = Math.max(w.board ? w.board + 0.75 : 0, w.y + 3.9), bay = w.len / w.bays, busy = smooth(14, 45, bustle.many((w.ax + w.bx) / 2, (w.az + w.bz) / 2));
+    const r = (k: number, i = 0) => hash(Math.round((w.ax + x0) * 10), Math.round((w.az + z0) * 10), k * 97 + i), { ref, fh } = w, top = w.y + w.h, bay = w.len / w.bays, busy = smooth(14, 45, bustle.many((w.ax + w.bx) / 2, (w.az + w.bz) / 2));
     const tx = (w.bx - w.ax) / w.len, tz = (w.bz - w.az) / w.len, name = (i: number) => list[(i + Math.floor(r(1) * list.length)) % list.length].name;
     let nth = 0;
     /** A sign that stands out from the wall, read by those who come along the street. */
@@ -63,7 +58,9 @@ export function hangMore(shops: Map<Wall, Named[]>, walls: Wall[], wall: Surf, r
     // How far is it to the other side of the road?
     let room = 0; for (let d = 4; d < 22 && !room; d += 1.5) { const p = along(w, w.len / 2, d); if (mask.at(p.x, p.z) & HOUSE) room = d; } room ||= 22;
     for (let i = 0, n = Math.max(1, Math.round(w.len / 6.5)); i < n; i++) {
-      const t = Math.min(w.len - 0.35, Math.max(0.35, Math.round(((i + 0.15 + 0.7 * r(2, i)) * w.len) / n / bay) * bay)), high = top - low - 0.5, seed = r(3, i), share = (v: number) => v + (1 - v) * busy * v;
+      const t = Math.min(w.len - 0.35, Math.max(0.35, Math.round(((i + 0.15 + 0.7 * r(2, i)) * w.len) / n / bay) * bay)), u = shopAt(w, t);
+      if (!u) continue;
+      const low = Math.max(u.board + 0.75, u.high + 3.9), high = top - low - 0.5, seed = r(3, i), share = (v: number) => v + (1 - v) * busy * v;
       if (w.h > 7 && r(4, i) < share(hung.stack) && list.length > 2) {
         const wide = 1.05 + 0.3 * r(5, i), h = 0.56 + 0.2 * r(6, i), m = Math.min(Math.floor(high / (h + 0.05)), 2 + Math.floor(r(7, i) * 6), list.length);
         for (let k = 0; k < m; k++) out_(t, low + h / 2 + k * (h + 0.05), 0.22, wide, h, 0.24, name(nth++), r(8, i * 9 + k));
@@ -75,13 +72,14 @@ export function hangMore(shops: Map<Wall, Named[]>, walls: Wall[], wall: Surf, r
         out_(t, low + 0.6 + h / 2 + r(18, i) * Math.max(0, Math.min(6, high - h - 0.6)), gap, wide, h, 0.3, name(nth++), seed);
       } else if (r(19, i) < hung.small && nth < list.length) {
         const text = name(nth++), wide = Math.min(1.05, 0.55 + text.length * 0.02);
-        out_(t, w.y + 3.15, 0.14, wide, wide * (text.length > 9 ? 0.62 : 0.45), 0.07, text, seed, true);
+        const band = signBand(u);
+        if (band.h > 0.25) out_(t, band.y, 0.14, wide, Math.min(band.h, wide * (text.length > 9 ? 0.62 : 0.45)), 0.07, text, seed, true);
       }
       // Boards along the upper floors, between the rows of windows.
       if (r(20, i) < hung.flat) for (let f = 1 + Math.floor(r(21, i) * 1.6); f < 5 && ref + (f + 1) * fh < top; f++) {
         if (r(22, i * 7 + f) > 0.62) continue;
         const text = name(nth++), wide = Math.min(w.len / n - 0.3, 1 + text.length * 0.34, 5.2), mid = ((i + 0.5) * w.len) / n, p = along(w, mid, 0.12);
-        if (wide > 1.2) out.push({ x: p.x + x0, y: ref + (f + 0.02) * fh, z: p.z + z0, nx: w.nx, nz: w.nz, w: wide, h: Math.min(0.8, fh * 0.25), deep: 0.18, name: text, seed: r(23, i * 7 + f) });
+        if (wide > 1.2 && ref + f * fh > u.board + 0.6) out.push({ x: p.x + x0, y: ref + (f + 0.02) * fh, z: p.z + z0, nx: w.nx, nz: w.nz, w: wide, h: Math.min(0.8, fh * 0.25), deep: 0.18, name: text, seed: r(23, i * 7 + f) });
       }
     }
   }
@@ -109,7 +107,7 @@ export function screens(walls: Wall[], shops: Map<Wall, Named[]>, region: Region
 }
 
 /** The names of both streets on the houses at a corner. Each street has its plate on up to two of them, on opposite sides. */
-export function hangPlates(corners: Corner[], walls: Wall[], wall: Surf, x0: number, z0: number, size: (name: string) => { w: number; h: number }) {
+export function hangPlates(corners: Corner[], walls: Wall[], x0: number, z0: number, size: (name: string) => { w: number; h: number }) {
   const C = 32, cells = new Map<number, Wall[]>();
   for (const w of walls) if (w.street && w.h > 3.4 && w.len > 1.3) for (const [x, z] of [[w.ax, w.az], [w.bx, w.bz]]) { const k = Math.floor(x / C) * 4096 + Math.floor(z / C), c = cells.get(k); if (c) { if (!c.includes(w)) c.push(w); } else cells.set(k, [w]); }
   for (const c of corners) {
@@ -126,7 +124,7 @@ export function hangPlates(corners: Corner[], walls: Wall[], wall: Surf, x0: num
       found.sort((p, q) => p.far - q.far);
       const first = found[0], second = first && found.find((f) => f.side !== first.side && f.way !== first.way);
       for (const f of [first, second]) if (f) {
-        const { ref, fh } = storeys(f.w, wall), p = along(f.w, f.t, 0.035), y = Math.min(f.w.board ? f.w.board + 0.14 * fh + s.h / 2 : Math.max(f.w.y + 2.7, ref + fh * 0.98), f.w.y + f.w.h - 0.6);
+        const { ref, fh } = f.w, p = along(f.w, f.t, 0.035), u = shopAt(f.w, f.t), y = Math.min(u ? Math.min(u.clear - s.h / 2, u.board + 0.14 * u.h + s.h / 2) : Math.max(f.w.y + 2.7, ref + fh * 0.98), f.w.y + f.w.h - 0.6);
         c.plates.push({ name, x: p.x + x0, y, z: p.z + z0, nx: f.w.nx, nz: f.w.nz });
       }
     }

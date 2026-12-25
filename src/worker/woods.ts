@@ -33,7 +33,18 @@ export async function woodsOf(land: Overture, tx: number, ty: number, size: numb
 export function woodFloor(g: Ground, mask: Mask, S = 4): Surf | null {
   const n = g.n, w = n + 1, W = n * S + 1, e = g.cell / S, some = new Uint8Array(n * n), s = new Surf(), RGB = 0x3d4b26, LIFT = 0.028; // above the lawn of the park around it, below paths
   // Which squares of the ground hold any wood, and which nothing else.
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let c = 0; for (let q = 0; q < 36; q++) if (mask.at((i + (q % 6) / 5) * g.cell, (j + Math.floor(q / 6) / 5) * g.cell) & WOOD) c++; some[j * n + i] = c === 36 ? 2 : +(c > 0); }
+  // Every row and column samples the same mask coordinates. Adjacent squares share the last sample.
+  const axis = new Int32Array(n * 5 + 1);
+  for (let i = 0; i < n; i++) for (let q = 0; q <= 5; q++) axis[i * 5 + q] = Math.floor((i + q / 5) * g.cell * mask.k);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let c = 0;
+    for (let y = j * 5; y <= j * 5 + 5; y++) {
+      const row = axis[y] * mask.n;
+      if (row >= mask.a.length) continue;
+      for (let x = i * 5; x <= i * 5 + 5; x++) if (axis[x] < mask.n && mask.a[row + axis[x]] & WOOD) c++;
+    }
+    some[j * n + i] = c === 36 ? 2 : +(c > 0);
+  }
   if (!some.some(Boolean)) return null;
   const full = new Float32Array(W * W).fill(-1), at = new Int32Array(w * w).fill(-1);
   const cover = (i: number, j: number) => { const o = j * W + i; if (full[o] < 0) { let c = 0; for (let q = 0; q < 9; q++) if (mask.at(Math.min(g.size - 0.1, Math.max(0, (i + ((q % 3) - 1) * 0.4) * e)), Math.min(g.size - 0.1, Math.max(0, (j + (Math.floor(q / 3) - 1) * 0.4) * e))) & WOOD) c++; full[o] = c / 9; } return full[o]; };
