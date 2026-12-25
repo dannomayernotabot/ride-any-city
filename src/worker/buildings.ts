@@ -709,9 +709,10 @@ function landing(g: Ground, q: Spot, y: number, paved: Paved) {
     ground = h;
   }
   if (y - ground > .1) {
-    const reach = flight(y - ground).reach + .1;
-    for (const t of [-.8, 0, .8]) {
-      const x = q.x + q.tx * t + q.nx * reach, z = q.z + q.tz * t + q.nz * reach;
+    // A footway can cross the flight at an angle and miss the bottom tread altogether.
+    const reach = flight(y - ground).reach;
+    for (let i = 0, n = Math.ceil(reach / .7); i <= n; i++) for (const t of [-.8, 0, .8]) {
+      const d = reach + .1 - reach * i / n, x = q.x + q.tx * t + q.nx * d, z = q.z + q.tz * t + q.nz * d;
       if (paved(x, z)) return y - g.height(x, z) < RISE.walk + .16 ? y : -Infinity;
     }
   }
