@@ -54,6 +54,9 @@ export interface Loaded { data: TileData; retry: number; group: THREE.Group; wal
 
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
 
+/** Half the width between bend i / 3 and the next: a freeway is not everywhere as wide. */
+const halfOf = ({ half, lanes }: Road, i: number, t: number) => (lanes ? lanes.half[i / 3] + (lanes.half[i / 3 + 1] - lanes.half[i / 3]) * t : half);
+
 export class World {
   origin: Origin; region: Region;
   readonly hasWinter: boolean;
@@ -427,9 +430,9 @@ export class World {
     const own = this.floors.rise(x, z);
     if (own !== undefined) return own;
     let up = 0;
-    for (const [road, d] of this.lanesAt(x, z)) {
-      if (road.rank && d < road.half) return RISE.road;
-      if (d < road.half + road.walk) up = Math.max(up, road.rank ? RISE.walk : RISE.foot);
+    for (const [road, d, half] of this.lanesAt(x, z)) {
+      if (road.rank && d < half) return RISE.road;
+      if (d < half + road.walk) up = Math.max(up, road.rank ? RISE.walk : RISE.foot);
     }
     return up;
   }
@@ -443,11 +446,11 @@ export class World {
     const up = this.rise(x, z);
     return up === RISE.walk || (!r.rank && up === RISE.foot);
   }
-  /** The streets around a point, and how far their middle is away. */
-  private *lanesAt(x: number, z: number): Generator<[Road, number]> {
+  /** The streets around a point, how far their middle is away, and half their width there. */
+  private *lanesAt(x: number, z: number): Generator<[Road, number, number]> {
     for (const t of this.around(x, z, 12)) for (const id of t.lanes.get(x, z)) {
       const { road, i } = t.laneSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1)));
-      yield [road, Math.hypot(p[i] + dx * k - x, p[i + 2] + dz * k - z)];
+      yield [road, Math.hypot(p[i] + dx * k - x, p[i + 2] + dz * k - z), halfOf(road, i, k)];
     }
   }
   /** What the wheels roll on there. */
@@ -455,9 +458,9 @@ export class World {
     const own = this.floors.find(x, z);
     if (own) return own.q.kind < SETTS ? 'walk' : 'setts';
     let on: Surface = 'open';
-    for (const [road, d] of this.lanesAt(x, z)) {
-      if (road.rank && d < road.half) return road.stone ? 'setts' : road.dirt ? 'open' : 'road';
-      if (d < road.half + road.walk) on = road.stone ? 'setts' : road.dirt ? 'open' : this.region.old ? 'slabs' : 'walk';
+    for (const [road, d, half] of this.lanesAt(x, z)) {
+      if (road.rank && d < half) return road.stone ? 'setts' : road.dirt ? 'open' : 'road';
+      if (d < half + road.walk) on = road.stone ? 'setts' : road.dirt ? 'open' : this.region.old ? 'slabs' : 'walk';
     }
     return on;
   }
@@ -508,15 +511,16 @@ export class World {
     const own = this.floors.find(x, z);
     // A floor high above the hill is like a bridge: nothing down there is in the way.
     if (own) { const h = this.floors.rise(x, z)!; return { y: this.land(x, z) + h, deck: h > 0.6, rise: own.up(x, z) }; }
-    let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false;
-    for (const t of this.around(x, z, 1)) for (const id of t.decks.get(x, z)) {
+    let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false, end = -Infinity;
+    for (const t of this.around(x, z, 12)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
-      const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l;
-      if (k < -0.05 || k > 1.05) continue;
-      const q = Math.min(1, Math.max(0, k)), off = Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z);
+      const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l, past = road.lanes ? 1.5 / Math.sqrt(l) : 0.05;
+      if (k < -past || k > 1 + past) continue;
+      const q = Math.min(1, Math.max(0, k)), off = Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z), half = halfOf(road, i, q);
       // Built land lifts nobody from the street beside it: for those below, it only counts where it really lies.
-      if (off > road.half + 0.2 || (road.raised && (q !== k || off > road.half) && p[i + 1] + (p[i + 4] - p[i + 1]) * q > y + 1.2)) continue;
+      if (off > half + 0.2 || (road.raised && (q !== k || off > half) && p[i + 1] + (p[i + 4] - p[i + 1]) * q > y + 1.2)) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
+      if (road.lanes && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
       if (h > best && (h < y + 1.3 || road.raised)) { best = h; deck = true; rise = 0; }
       // At the join the bank can be a little higher than the span between
       // two samples. A coarse water cell here must not cut off the trail.
@@ -524,6 +528,8 @@ export class World {
       // The shore can stand a little above a low deck. That is still no water.
       else if (h > best - 1.5 && h < y + 1.3 && this.wet(x, z)) deck = true;
     }
+    // On the outside of a bend two pieces of a deck leave a wedge between them, which only the end of one of them covers.
+    if (end > best + (deck ? 0.35 : 0) || (!deck && end > best - 1.5 && this.wet(x, z))) { best = Math.max(best, end); deck = true; rise = 0; }
     const h = this.walkways.length ? this.walkway(x, z, best, y) : undefined;
     if (h !== undefined) return { y: h, deck: true, rise: RISE.road };
     if (!deck && this.region.snow) {

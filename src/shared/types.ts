@@ -9,6 +9,15 @@ export interface Road {
   rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean; /** Not a bridge but land that was built: nobody can be below it. */ raised?: boolean;
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean;
+  /** Only on freeways and their ramps. half is then the widest place, shoulders included. */ lanes?: Laid;
+}
+/** What lies side by side on a freeway, measured in metres to the right of the middle line, pts. */
+export interface Laid {
+  /** How many lanes, how wide each is, and one letter for each from left to right: see Lanes in worker/lanes.ts. */ n: number; wide: number; kinds: string;
+  /** So many of them, on the left, run against the line. */ back: number;
+  /** Miles an hour, 0 if nobody knows. */ mph: number;
+  /** At every bend: where the leftmost lane begins, and half the width of all that is paved. */ first: Float32Array; half: Float32Array;
+  /** x and z of both ends as the map has them. A ramp begins beside the middle of the road it leaves, and here both have the same point. */ ends: number[];
 }
 export const SHOP_HEIGHT = 4.5, SHOP_HEAD = 2.12;
 export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }

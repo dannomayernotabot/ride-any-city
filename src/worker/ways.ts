@@ -1,5 +1,6 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { mercX, mercY, smooth, TILES } from '../shared/geo';
+import type { Lay } from './highways';
 
 export const EXT = 4096;
 export const RAIL = 8;
@@ -14,6 +15,8 @@ export interface Way {
   /** The kind of transit line running above the street here. */ metro?: string;
   /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
   /** A short path under a bridge. */ tunnel?: boolean;
+  /** Leads onto a freeway or off it. */ ramp?: boolean;
+  /** What lies side by side on a freeway: see highways.ts. */ lay?: Lay;
 }
 
 /** Class of road: rank, half width in metres when two-way, half width when one-way. */
@@ -23,7 +26,7 @@ const KINDS: Record<string, [number, number, number]> = {
   rail: [RAIL, 1.5, 1.5], transit: [RAIL, 1.5, 1.5],
 };
 
-export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolean, metres = 0): Way[] {
+export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolean, metres = 0, /** Only freeways and their ramps. */ high = false): Way[] {
   const layer = tile.layers.transportation, out: Way[] = [];
   if (!layer) return out;
   const k = EXT / layer.extent;
@@ -31,6 +34,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
     const f = layer.feature(i), q = f.properties, sub = String(q.subclass ?? '');
     const kind = KINDS[String(q.class)];
     const tunnel = q.brunnel === 'tunnel';
+    if (high && !(kind?.[0] > 5 && kind[0] < RAIL)) continue;
     if (f.type !== 2 || !kind || (tunnel && (!metres || q.class !== 'path')) || (q.brunnel === 'bridge') !== bridges) continue;
     // The map also calls it an underground where it runs above the street, as in Chicago or Berlin.
     if (sub === 'corridor' || sub === 'platform' || (sub === 'subway' && !bridges) || sub === 'funicular') continue;
@@ -55,7 +59,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         [p[a], p[b]] = [p[b], p[a]];
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
-      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined };
+      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined, ramp };
       if (!bridges && !tunnel && !way.rank && (sub === 'footway' || sub === 'path') && q.indoor !== 'yes' && q.access !== 'private' && Number(q.width ?? half * 2) >= 1.8) {
         const lit = String(q.lit ?? ''), paved = q.surface === 'paved' || q.surface === 'asphalt' || q.surface === 'concrete' || (!q.surface && (sub === 'footway' || trail));
         if (lit === 'yes' || lit === 'true' || lit === '1') way.pathLight = 'lit';
@@ -113,7 +117,7 @@ export class Pieces {
 
 /** How fast a deck may climb: gently where it has room, and more steeply between its end and the first thing it crosses. */
 const gentle = (w: Way) => (w.rank === RAIL ? 0.02 : w.rank > 5 ? 0.045 : w.rank ? 0.055 : 0.02);
-export const steep = (w: Way) => (w.rank === RAIL ? 0.035 : w.rank > 5 ? 0.065 : w.rank ? 0.09 : 0.11);
+export const steep = (w: Way) => (w.rank === RAIL ? 0.035 : w.rank > 5 ? (w.bank && !w.ramp ? 0.045 : 0.065) : w.rank ? 0.09 : 0.11);
 
 interface Link { to: number; len: number; way: number }
 /**
@@ -290,20 +294,21 @@ const AFLOAT = [
   [47.6433, -122.275, 47.6384, -122.2438, 7], // SR 520, Seattle
   [47.59, -122.2835, 47.5897, -122.2565, 3.4], // I-90, Seattle
 ];
-/** Bridges that hang from their towers: where the towers stand, how high the deck is if the city around does not let one guess, and how far the cables hang from the middle where that is known. */
+/** Bridges that hang from their towers or leap over the water far above it: where the towers or the piers of the middle span stand, how high the deck is if the city around does not let one guess, how far the cables hang from the middle where that is known, up to how far beside it this counts, and how fast it comes down on both sides. */
 const HIGH = [
   [40.707269, -73.998335, 40.704104, -73.994353, 41, 12], // Brooklyn Bridge
   [40.70945, -73.99175, 40.70555, -73.98935, 41, 99], // Manhattan Bridge
   [37.82565, -122.47915, 37.81405, -122.47775, 6, 13.7], // Golden Gate Bridge
   [42.314459, -83.075675, 42.309887, -83.072719, 47, 99], // Ambassador Bridge
+  [47.57122, -122.3545, 47.57111, -122.3521, 39, 99, 38, 0.085], // West Seattle Bridge, high above the low one beside it
 ];
 export function deckOver(x: number, y: number, unit: number): number {
   const size = EXT * TILES;
   let most = 6;
-  for (const [la, lo, lb, lp, h] of HIGH) {
+  for (const [la, lo, lb, lp, h, , wide = 60, fall = 0.055] of HIGH) {
     const ax = mercX(lo) * size, ay = mercY(la) * size, dx = mercX(lp) * size - ax, dy = mercY(lb) * size - ay, l = Math.hypot(dx, dy);
     const along = ((x - ax) * dx + (y - ay) * dy) / l, side = Math.abs((x - ax) * dy - (y - ay) * dx) / l, past = Math.max(0, -along, along - l) * unit;
-    if (side * unit < 60) most = Math.max(most, h - past * 0.055);
+    if (side * unit < wide) most = Math.max(most, h - past * fall);
   }
   return most;
 }
@@ -320,9 +325,9 @@ export function toCables(x: number, y: number, unit: number): number {
 /** Between the towers of such a bridge nothing stands in the water. */
 export function hangs(x: number, y: number, unit: number): boolean {
   const size = EXT * TILES;
-  return HIGH.some(([la, lo, lb, lp]) => {
+  return HIGH.some(([la, lo, lb, lp, , , wide = 60]) => {
     const ax = mercX(lo) * size, ay = mercY(la) * size, dx = mercX(lp) * size - ax, dy = mercY(lb) * size - ay, l = Math.hypot(dx, dy), along = ((x - ax) * dx + (y - ay) * dy) / l;
-    return along > 0 && along < l && (Math.abs((x - ax) * dy - (y - ay) * dx) / l) * unit < 60;
+    return along > 0 && along < l && (Math.abs((x - ax) * dy - (y - ay) * dx) / l) * unit < wide;
   });
 }
 /** How much of a floating bridge there is at a point: 1 on the water, 0 from 350 metres beyond its ends. */

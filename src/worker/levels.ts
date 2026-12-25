@@ -100,6 +100,8 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   for (const c of x) if (c.along && c.deck >= 0) { const n = both.get(c.low) ?? [0, 0], w = decks[c.up]; n[0]++; if (net.toLand(c.up, c.from) * (w.rank > 5 ? 0.065 : 0.09) > 4) n[1]++; both.set(c.low, n); }
   for (const [w, [n, good]] of both) if (n * STEP * unit > Math.min(40, lengths(w.p).at(-1)! * unit * 0.5) && good < n / 2) drop.add(w);
   const heightOf = (n: BridgeNet, i: number, s: number, px: number, py: number) => n.height(i, s, raw(px, py), n.ways[i].bank ? 0 : above(px, py));
+  /** Whether rails go on in a tunnel, so that they can't come in any higher than its mouth. */
+  const bored = (w: Way) => net.ends().some((e) => e.way === w && !streets.some((o) => o.rank === RAIL && [0, o.p.length - 2].some((i) => Math.hypot(o.p[i] - e.x, o.p[i + 1] - e.y) < 4)));
   const pinAll = (n: BridgeNet, list: Cross[], from: BridgeNet) => {
     // A deck that is lifted may lift the next one above it.
     const had = list.map(() => -Infinity), clear = list.map((c) => {
@@ -117,7 +119,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         const y = (c.deck < 0 ? raw(c.x, c.y) + (c.low.bridge ? ABOVE : 0) : heightOf(from, c.deck, c.s, c.x, c.y)) + clear[i];
         if (y < had[i] + 0.1) return;
         had[i] = y; moved = true;
-        const hard = !c.along && (c.deck >= 0 || c.low.rank > 1 || !!c.low.tunnel);
+        const hard = !c.along && !(n.ways[c.up].rank === RAIL && n.toLand(c.up, (c.from + c.to) / 2) < 60 && bored(n.ways[c.up])) && (c.deck >= 0 || c.low.rank > 1 || !!c.low.tunnel);
         n.pin(c.up, c.from, y, hard); n.pin(c.up, c.to, y, hard);
       });
       if (moved) n.settle();
@@ -169,15 +171,25 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       };
       // The tile next door has to come to the same height, and neither knows how the other one shapes its ground. So toward the edge and beyond it only what was measured counts.
       const lies = (x: number, y: number) => { const t = smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit); return t > 0 ? mix(soil(x, y), bed(x, y), t) : soil(x, y); };
+      const flush = (x: number, y: number) => mix(soil(x, y), land(x, y), smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit));
       return list.map(({ w, net: n, i }) => {
-        const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1, slope = steep(w) * unit;
+        const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1;
+        let slope = steep(w) * unit;
         const bare = s.map((_, k) => lies(p[k * 2], p[k * 2 + 1])), away = s.map((v) => n.toLand(i, v));
+        // From the floats to the shore rails are as steep as they get.
+        if (w.rank === RAIL && s.some((_, k) => floats(p[k * 2], p[k * 2 + 1], unit)[0])) slope *= 1.6;
         const y = s.map((v, k) => {
           const px = p[k * 2], py = p[k * 2 + 1], end = 1 - smooth(0, w.rank ? 32 : 9, away[k]), g = mix(end < 1 ? calm(px, py, bare[k]) : 0, soil(px, py), end), top = land(px, py);
           // Where it ends, it ends exactly on the street as it was built, not on the height that was measured there.
           const float = floats(px, py, unit), y0 = mix(n.height(i, v, w.bank ? soil(px, py) : g, flat(n, i) ? 0 : above(px, py)), g + float[1], float[0] * (1 - end)), off = end ? clamp(top - soil(px, py), -5, 5) * end : 0;
           return w.bank ? Math.max(top - 0.3, y0 + off) : y0 + off;
         });
+        // How high it is above the land is only a guess. So where a hillside would lift a freeway faster than it can climb, it lies nearer to the hill, as long as there is room for what passes below.
+        if (w.rank > 5 && w.rank < RAIL && !w.bank) {
+          const need = s.map((v, k) => Math.max(n.height(i, v, -1e3), bare[k] + 0.5, away[k] > 9 ? flush(p[k * 2], p[k * 2 + 1]) + 0.3 : -Infinity));
+          for (let k = 1; k < last; k++) y[k] = Math.min(y[k], Math.max(need[k], y[k - 1] + (s[k] - s[k - 1]) * slope));
+          for (let k = last - 1; k > 0; k--) y[k] = Math.min(y[k], Math.max(need[k], y[k + 1] + (s[k + 1] - s[k]) * slope));
+        }
         // Boats pass below a bridge over a canal, so it bulges as far as its ramps let it.
         if (!w.bank) s.forEach((_, k) => { if (away[k] > 2 && away[k] < 80 && wet(p[k * 2], p[k * 2 + 1])) y[k] = Math.max(y[k], Math.min(bare[k] + (w.rank ? 2.5 : 2.2), y[k] + away[k] * (w.rank ? 0.075 : 0.09))); });
         // Nothing sticks out of a deck, and what lifts it does so gently. The ends stay as they are, because the next piece begins there.
@@ -185,7 +197,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         if (w.rank) {
           for (let k = 1; k < last; k++) y[k] = Math.max(y[k], y[k - 1] - (s[k] - s[k - 1]) * slope);
           for (let k = last - 1; k > 0; k--) y[k] = Math.max(y[k], y[k + 1] - (s[k + 1] - s[k]) * slope);
-          for (let go = 0; go < 2; go++) { const was = y.slice(); for (let k = 1; k < last; k++) y[k] = (was[k - 1] + was[k] * 2 + was[k + 1]) / 4; }
+          for (let go = 0; go < (w.rank > 5 && w.rank < RAIL ? 6 : 2); go++) { const was = y.slice(); for (let k = 1; k < last; k++) y[k] = (was[k - 1] + was[k] * 2 + was[k + 1]) / 4; }
         }
         // High up and straight on, a few points are enough.
         const keep = [0], l = 1 / unit;
@@ -250,7 +262,8 @@ function crossings(ways: Way[], decks: Way[], streets: Way[], below: Pieces, uni
           let e = r * v;
           if (deck >= 0) for (let i = 2; i <= m; i += 2) e += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]);
           out.push({ up, from: Math.max(0, at - half), to: Math.min(s[s.length - 1], at + half), x: ax + ux * t, y: ay + uy * t, low, deck, s: e, along: false });
-        } else if (deck >= 0) for (let d = STEP / 2; d < l; d += STEP) {
+          // What lies side by side on the same floats does not climb above each other on the way ashore either.
+        } else if (deck >= 0 && !floats(ax, ay, unit)[0]) for (let d = STEP / 2; d < l; d += STEP) {
           const x = ax + (ux * d) / l, y = ay + (uy * d) / l, e = spotOn(q, m, x, y);
           if (e.d * unit < Math.max(3, (w.half + low.half) * 0.45)) out.push({ up, from: s[k / 2] + d, to: s[k / 2] + d, x, y, low, deck, s: e.s, along: true });
         }
@@ -263,7 +276,7 @@ function crossings(ways: Way[], decks: Way[], streets: Way[], below: Pieces, uni
 /** The rails before a bridge, as far as they have to climb, or the last bit of the street. Both stop before a street that crosses them on the ground. */
 function bankOf(e: { x: number; y: number; rise: number; way: Way }, streets: Way[], below: Pieces, unit: number): Way[] {
   const out: Way[] = [], rail = e.way.rank === RAIL, b = e.way.p, z = b.length, dir = Math.hypot(b[0] - e.x, b[1] - e.y) < 4 ? Math.atan2(b[1] - b[3], b[0] - b[2]) : Math.atan2(b[z - 1] - b[z - 3], b[z - 2] - b[z - 4]);
-  let x = e.x, y = e.y, left = (rail ? Math.min(220, e.rise / 0.035) : 30) / unit, from: Way | null = null;
+  let x = e.x, y = e.y, left = (rail ? Math.min(220, e.rise / 0.035) : e.way.rank > 5 ? clamp(e.rise / steep({ ...e.way, bank: true }), 30, 140) : 30) / unit, from: Way | null = null;
   for (let go = 0; go < 4 && left > 8; go++) {
     const c = below.at(x, y), here = new Set<Way>();
     let next: Way | null = null, p: number[] = [];

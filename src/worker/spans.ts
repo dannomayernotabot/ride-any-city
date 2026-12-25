@@ -3,6 +3,7 @@ import { treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
 import { ASPHALT, CAST, GRAVEL, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, type Surf, WATER } from './geom';
 import { type Edge, inside, minus, sides, turned, without } from './kerbs';
+import { between, markLanes } from './roadwork';
 import { lane, type Line, lineOf, type Put, type Occupied, spot, TAR, yawOf } from './streets';
 import { buildFrames, framed, modelled } from './frames';
 import { EXT, floats, hangs, RAIL, toCables, type Way } from './ways';
@@ -11,7 +12,7 @@ import { EXT, floats, hangs, RAIL, toCables, type Way } from './ways';
 // at its outer edges, what lies between two of them is closed, and the same piers carry all of it.
 
 /** A straight bit of a way: its shape seen from above and where it lies. */
-export interface Bit { id: number; /** Around everything that may belong to the same deck. */ box: number[]; poly: number[]; planes: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; half: number; /** Height above the water if it floats, or 0. */ float: number }
+export interface Bit { id: number; /** Around everything that may belong to the same deck. */ box: number[]; poly: number[]; planes: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; /** Half its width: at its widest, and at both ends. */ half: number; ha: number; hb: number; /** Height above the water if it floats, or 0. */ float: number }
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
 /** An open edge of a deck, with its direction to the outside. */
 export interface Rim { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
@@ -45,7 +46,9 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     const x: number[] = [], z: number[] = [];
     let room = 99;
     for (let i = 0; i < w.p.length; i += 2) { x.push((w.p[i] - tx * EXT) * k); z.push((w.p[i + 1] - ty * EXT) * k); if (w.rank) room = Math.min(room, toCables(w.p[i], w.p[i + 1], k) - 0.8); }
-    return { w, x, z, y: w.y!, half: Math.max(1, Math.min(w.half, room)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2), /** Its first bit, and the one after its last. */ from: 0, to: 0, /** Whether another road lies on the same deck. */ shared: false };
+    // A freeway is not everywhere as wide.
+    const wide = (h: number) => Math.max(1, Math.min(h, room)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2);
+    return { w, x, z, y: w.y!, half: wide(w.half), halves: x.map((_, i) => wide(w.lay ? w.lay.half[i] : w.half)), /** Its first bit, and the one after its last. */ from: 0, to: 0, /** Whether another road lies on the same deck. */ shared: false };
   });
   const out: Spans = { over, joints: [], solid: [], posts: [], lamps: [], wires: [], rims: [] };
   const cellsOf = (x0: number, z0: number, x1: number, z1: number, fn: (id: number) => void) => { for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) fn(i * 4096 + j); };
@@ -62,7 +65,7 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   const joins = (a: Bit, b: Bit) => { const v = local[a.way].w, w = local[b.way].w; return (steel_[a.id] && steel_[b.id]) || (guided(v) && w.rank > 1) || (guided(w) && v.rank > 1) ? WIDE : JOIN; };
 
   local.forEach((me, way) => {
-    const { w, x, z, y, half } = me, n = x.length;
+    const { w, x, z, y, half, halves } = me, n = x.length;
     me.from = bits.length;
     // Footways, trams and trains on a road bridge lie as high as its roadway does.
     if (order(w) > 8 || guided(w)) for (let i = 0; i < n; i++) {
@@ -75,14 +78,14 @@ export function buildSpans(ways: Way[], site: Site): Spans {
       y[i] = to;
     }
     const across: [number, number][] = [];
-    for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1), dx = x[c] - x[a], dz = z[c] - z[a], l = Math.hypot(dx, dz) || 1; across.push([-dz / l, dx / l]); }
+    for (let i = 0; i < n; i++) { if (w.lay) { across.push([w.lay.nx[i], w.lay.nz[i]]); continue; } const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1), dx = x[c] - x[a], dz = z[c] - z[a], l = Math.hypot(dx, dz) || 1; across.push([-dz / l, dx / l]); }
     for (let i = 0, s = 0; i + 1 < n; i++) {
-      const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], len = Math.hypot(dx, dz), h = half;
+      const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], len = Math.hypot(dx, dz), h = halves[i], o = halves[i + 1];
       if (len < 0.01) continue;
-      const [px, pz] = across[i], [qx, qz] = across[i + 1], p = turned([x[i] + px * h, z[i] + pz * h, x[i + 1] + qx * h, z[i + 1] + qz * h, x[i + 1] - qx * h, z[i + 1] - qz * h, x[i] - px * h, z[i] - pz * h]);
+      const [px, pz] = across[i], [qx, qz] = across[i + 1], p = turned([x[i] + px * h, z[i] + pz * h, x[i + 1] + qx * o, z[i + 1] + qz * o, x[i + 1] - qx * o, z[i + 1] - qz * o, x[i] - px * h, z[i] - pz * h]);
       const box = [Math.min(p[0], p[2], p[4], p[6]) - WIDE, Math.min(p[1], p[3], p[5], p[7]) - WIDE, Math.max(p[0], p[2], p[4], p[6]) + WIDE, Math.max(p[1], p[3], p[5], p[7]) + WIDE];
       const [at, high] = floats(((x[i] + x[i + 1]) / 2) / k + tx * EXT, ((z[i] + z[i + 1]) / 2) / k + ty * EXT, k);
-      const id = bits.push({ id: bits.length, box, poly: p, planes: sides(p), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half, float: at > 0.93 && wet((x[i] + x[i + 1]) / 2, (z[i] + z[i + 1]) / 2) ? high : 0 }) - 1;
+      const id = bits.push({ id: bits.length, box, poly: p, planes: sides(p), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half: Math.max(h, o), ha: h, hb: o, float: at > 0.93 && wet((x[i] + x[i + 1]) / 2, (z[i] + z[i + 1]) / 2) ? high : 0 }) - 1;
       cellsOf(box[0], box[1], box[2], box[3], (c) => { const l = cells.get(c); if (l) l.push(id); else cells.set(c, [id]); });
       s += len;
     }
@@ -114,9 +117,11 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   }
   /** A flat shape on a deck, seen from above (up = 1) or from below. */
   const sheet = (s: Surf, p: number[], b: Bit, lift: number, up: number, rgb: number, kind: number, y: (x: number, z: number) => number = (x, z) => yOf(b, x, z)) => {
+    // The joints of a concrete deck are drawn every 3.4 m from the middle of a lane. On a freeway they have to lie below the lines, however wide its lanes are.
+    const { w, from } = local[b.way], lay = kind === CAST ? w.lay : undefined, i = b.id - from, one = lay ? 3.4 / lay.wide : 1;
     let first = -1, last = -1;
-    for (let i = 0; i < p.length; i += 2) {
-      const ex = p[i] - b.ax, ez = p[i + 1] - b.az, id = s.vert(p[i], y(p[i], p[i + 1]) + lift, p[i + 1], 0, up, 0, b.s + ex * b.dx + ez * b.dz, ez * b.dx - ex * b.dz, rgb, kind);
+    for (let k = 0; k < p.length; k += 2) {
+      const ex = p[k] - b.ax, ez = p[k + 1] - b.az, u = ex * b.dx + ez * b.dz, off = lay ? mix(lay.first[i], lay.first[i + 1], clamp(u / b.len, 0, 1)) + lay.wide / 2 : 0, id = s.vert(p[k], y(p[k], p[k + 1]) + lift, p[k + 1], 0, up, 0, b.s + (lay?.from ?? 0) + u, (ez * b.dx - ex * b.dz - off) * one, rgb, kind);
       if (first < 0) first = id; else if (last < 0) last = id; else { if (up > 0) s.tri(first, id, last); else s.tri(first, last, id); last = id; }
     }
   };
@@ -176,6 +181,11 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     for (const side of [-1, 1]) flank(b, side, others, look);
   });
   if (near) { paint(); light(); }
+  // Two carriageways on one deck have a barrier between them.
+  for (const { w, y } of local) if (w.lay?.bars.length) {
+    const l = lineOf({ ...w, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
+    between(l, (_x, _z, s) => { let i = 1; while (i < l.s.length - 1 && l.s[i] < s) i++; return mix(y[i - 1], y[i], clamp((s - l.s[i - 1]) / (l.s[i] - l.s[i - 1] || 1), 0, 1)) + 0.08; }, deck, near, null);
+  }
   for (const i of local.keys()) { carry(i); if (near) overhead(i); }
   out.posts.push(...buildFrames({ tx, ty, k, size, near, deck, below, decks }));
   return out;
@@ -229,7 +239,7 @@ export function buildSpans(ways: Way[], site: Site): Spans {
       const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), mx = (ax + bx) / 2, mz = (az + bz) / 2;
       // As wide as the gap is here.
       let far = WIDE + 0.3, dull = look.guide;
-      for (const o of others) { if (Math.abs(o.dx * b.dx + o.dz * b.dz) < 0.8) continue; const d = ((o.ax - mx) * -o.dz + (o.az - mz) * o.dx), g = Math.abs(d) - o.half, on = (mx - o.ax) * o.dx + (mz - o.az) * o.dz; if (on > -3 && on < o.len + 3 && g > -0.3 && g < Math.min(far, joins(b, o) + 0.3) && ((o.ax + o.dx * on - mx) * e.nx + (o.az + o.dz * on - mz) * e.nz) > 0) { far = Math.max(0, g); dull ||= looks[o.way].guide; } }
+      for (const o of others) { if (Math.abs(o.dx * b.dx + o.dz * b.dz) < 0.8) continue; const d = ((o.ax - mx) * -o.dz + (o.az - mz) * o.dx), on = (mx - o.ax) * o.dx + (mz - o.az) * o.dz, g = Math.abs(d) - mix(o.ha, o.hb, clamp(on / o.len, 0, 1)); if (on > -3 && on < o.len + 3 && g > -0.3 && g < Math.min(far, joins(b, o) + 0.3) && ((o.ax + o.dx * on - mx) * e.nx + (o.az + o.dz * on - mz) * e.nz) > 0) { far = Math.max(0, g); dull ||= looks[o.way].guide; } }
       far = (far > WIDE ? JOIN : far) + 0.06;
       const band = turned([ax, az, bx, bz, bx + e.nx * far, bz + e.nz * far, ax + e.nx * far, az + e.nz * far]);
       let rest = [band];
@@ -347,6 +357,11 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     local.forEach(({ w, half, from, to, shared }, way) => {
       if (w.rank < 3 || w.rank === RAIL || to === from) return;
       const l = lineOf({ ...w, half: half - 0.5, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
+      if (w.lay) {
+        const under = (x: number, z: number) => { let best = bits[from], least = Infinity; for (let i = from; i < to; i++) { const b = bits[i], t = clamp((x - b.ax) * b.dx + (z - b.az) * b.dz, 0, b.len), d = Math.hypot(b.ax + b.dx * t - x, b.az + b.dz * t - z); if (d < least) { least = d; best = b; } } return best; };
+        markLanes(l, (poly, rgb) => { let x = 0, z = 0; for (let i = 0; i < poly.length; i += 2) { x += poly[i]; z += poly[i + 1]; } sheet(mark, turned(poly), under((x * 2) / poly.length, (z * 2) / poly.length), 0.095, 1, rgb, PAINT); }, region);
+        return;
+      }
       if (l.len < 6) return;
       const bitAt = (s: number) => { let lo = from, hi = to - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bits[m].s <= s) lo = m; else hi = m - 1; } return bits[lo]; };
       const put: Put = (poly, rgb, _, f) => { const mid = poly.reduce((a, v, i) => a + (v - (i % 2 ? f.z : f.x)) * (i % 2 ? f.dz : f.dx), 0) / (poly.length / 2); sheet(mark, turned(poly), bitAt(mid), 0.095, 1, rgb, PAINT); };

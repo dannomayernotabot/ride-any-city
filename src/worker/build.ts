@@ -33,10 +33,13 @@ import { along, BRICKS, LANTERN, LIGHTS, NINTH, STOPS, TRUNKS } from '../../citi
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
-import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
+import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
+import { LANES, roadsNear } from './lanes';
+import { Highways, laid } from './highways';
+import { between, guard } from './roadwork';
 import type { Overture } from './overture';
 import { aged, C, HARD, OTHER, soilOf, SQUARE, townAt, WILD } from './soil';
 import { kerryView } from './grove';
@@ -78,6 +81,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const coverMap = ski ? null : near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
+  const laned = lod < 2 ? center.then((t) => roadsNear(t, origin, tx, ty, size)).catch(() => null) : null;
   // Where every tree has been surveyed none is made up, not even while the list of them is still on its way.
   const listing = lod < 2 ? soon(LATE, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(LATE, site.survey.get('trees', tx, ty)) : null;
   const pages = site.survey.near ? site.survey.get('book', tx, ty) : null, book = pages && (lod < 2 ? soon(BOOK, pages) : pages.catch(() => null));
@@ -85,6 +89,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
   const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }, region.alpine) : null;
   if (!heights) missing |= 16384;
+  // Ask with lanesAt(freeways, line, s) how many lanes a freeway has. The first picture does not wait for the list.
+  const freeways = laned && await within(laned, first ? 0 : until - performance.now());
+  if (laned && !freeways) missing |= LANES;
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   const stadiums = (site.stadiums ?? []).filter(m => Math.abs(m.x - x0 - size / 2) < size / 2 + 220 && Math.abs(m.z - z0 - size / 2) < size / 2 + 220);
   const footprints = stadiums.map(m => [m.outline.map((v, i) => v - (i % 2 ? z0 : x0))]), inside = reserved(footprints);
@@ -242,16 +249,32 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
   const playing = reserved(fields), closed = free.length ? (x: number, z: number) => keptOpen(x, z) || playing(x, z) : playing;
   locks?.mow(mask);
-  if (near && !listed) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
   const ways = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];
   const drawn: Line[] = (locks?.paths(ways, k) ?? cut?.endStairs(ways, tx, ty, k) ?? ways).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s))));
+  // Freeways get their lanes and shoulders before anything asks how wide they are. Houses and streets beside them keep their room.
+  const highways = !region.alpine && [...drawn, ...(plan?.ways ?? [])].some((w) => w.rank > 5 && w.rank < RAIL) ? new Highways(area, tx, ty, k, size, freeways) : null, small = highways && roadbed(drawn.filter((l) => l.rank < 6), size);
+  if (highways) highways.free = (x, z) => !(mask.at(x, z) & HOUSE) && !small!(x, z, 0, 1);
   const lincoln = () => {
     const [x, z] = toLocal(origin, NINTH.lat, NINTH.lon), at = (a: number, c = 0): [number, number] => { const [u, v] = along(a, c); return [x + u - x0, z + v - z0]; };
     return { lights: LIGHTS.map((a) => at(a)), stops: STOPS.map(([a, c]) => at(a, c)), trunks: TRUNKS.flatMap((row, i) => row.map((a) => at(a, i ? 10.5 : -10.5))), bricks: { from: at(BRICKS.from), to: at(BRICKS.to), by: at((BRICKS.from + BRICKS.to) / 2, BRICKS.side * 12) } };
   };
   // A town in the mountains lies along its highway, and that is its main street: with pavements, shops and people, and without walls against the noise.
-  const lines = region.alpine ? drawn.flatMap((l) => (l.rank === TRUNK ? mainStreet({ ...l, rank: TRUNK - 1 }, drawn, mask, lincoln()) : [l])) : drawn;
+  const lines = region.alpine ? drawn.flatMap((l) => (l.rank === TRUNK ? mainStreet({ ...l, rank: TRUNK - 1 }, drawn, mask, lincoln()) : [l])) : highways ? drawn.flatMap((l) => (l.rank > 5 && l.rank < RAIL ? highways.ground(l) : [l])) : drawn;
   const occupied = roadbed(lines, size);
+  highways?.level(g);
+  // Below a bridge is the water, not the land that the quays stand on.
+  const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
+  // Keep the ends of the bridge up on the bank, even where the walks were dug out below them.
+  const bed = undug ? (x: number, z: number) => wetAt(x, z) ? levelAt(ground, x, z) : undug(x, z) ?? g.height(x, z) : below;
+  const spanned = plan?.finish((x, y) => bed((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => {
+    const a = (x - tx * EXT) * k, b = (y - ty * EXT) * k;
+    return Math.max(undug?.(a, b) ?? g.height(a, b), below(a, b));
+  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k))?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
+  let bridges = highways?.decks(spanned) ?? spanned;
+  if (locks) bridges = locks.bridges(bridges, k);
+  if (cut) bridges = cut.levelBridge(bridges, tx, ty, k, below);
+  if (highways) highways.lower(bridges, g, (x, z, under) => !highways.free(x, z) || (!under && occupied(x, z)));
+  if (near && !listed) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
   // Paths in the parks of North America are of asphalt.
@@ -262,6 +285,15 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   const bricks = (region.bricked ?? []).map(([a, b, r, rank]) => { const [x, z] = toLocal(origin, a, b); return [x - x0, z - z0, r, rank]; }), bricked = (x: number, z: number, rank = 0) => bricks.some(([a, b, r, most]) => rank <= most && Math.hypot(a - x, b - z) < r);
   if (near) settle(lines, region, seed, bricked);
+  // Nobody has laid a pavement where the shoulder of a freeway is.
+  if (near && highways) {
+    const fast = roadbed(lines.filter((l) => l.lay), size);
+    for (const l of lines) if (!l.lay && l.rank && l.rank !== RAIL && l.walk) {
+      let on = 0, n = 0;
+      for (let s = 4; s < l.len; s += 8, n++) if ([-1, 1].some((e) => { const q = spot(l, s, e * (l.half + l.walk * 0.6)); return fast(q.x, q.z); })) on++;
+      if (on > 2 && on > n * 0.2) l.walk = l.verge = 0;
+    }
+  }
   // A square in a park lies on its lawn, and the flower beds of a square lie on the square. What a photo shows of a park is better than one large lawn.
   const squares = sheets.filter((s) => s.kind === SLABS).map((s) => ({ ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })), old = aged(lines, size), cellOf = (v: number) => Math.min(C - 1, Math.max(0, Math.floor((v / size) * C)));
   // The odd short lane between streets of stone is one too.
@@ -282,18 +314,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near && site.rails.length) underRail(lines, site.rails, x0, z0, size);
   findCrossings(lines);
   // One circle after the other, the wider the farther apart: on a street the edge between two of them is off by 7 cm at most.
-  for (const l of lines) if (l.rank !== RAIL || !l.tram) { const r = l.half + l.walk * 0.8, n = Math.ceil(l.len / Math.max(1.2, Math.sqrt(r * 0.56))); for (let i = 0; i <= n; i++) { const q = spot(l, (l.len * i) / Math.max(1, n)); mask.disc(q.x, q.z, r, ROAD); } }
+  // Beside a freeway a strip stays clear.
+  for (const l of lines) if (l.lay) for (let s = 0, r = 0; s <= l.len; s += Math.min(5, Math.sqrt(r * 0.56))) { const q = spot(l, s); r = halfAt(l, s) + (l.ramp ? 1 : 2); mask.disc(q.x, q.z, r, ROAD); }
+  else if (l.rank !== RAIL || !l.tram) { const r = l.half + l.walk * 0.8, n = Math.ceil(l.len / Math.max(1.2, Math.sqrt(r * 0.56))); for (let i = 0; i <= n; i++) { const q = spot(l, (l.len * i) / Math.max(1, n)); mask.disc(q.x, q.z, r, ROAD); } }
   for (const t of risen) t.mark(mask);
-  // Below a bridge is the water, not the land that the quays stand on.
-  const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
-  // Keep the ends of the bridge up on the bank, even where the walks were dug out below them.
-  const bed = undug ? (x: number, z: number) => wetAt(x, z) ? levelAt(ground, x, z) : undug(x, z) ?? g.height(x, z) : below;
-  let bridges = plan?.finish((x, y) => bed((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => {
-    const a = (x - tx * EXT) * k, b = (y - ty * EXT) * k;
-    return Math.max(undug?.(a, b) ?? g.height(a, b), below(a, b));
-  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k))?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
-  if (locks) bridges = locks.bridges(bridges, k);
-  if (cut) bridges = cut.levelBridge(bridges, tx, ty, k, below);
   if (region.alpine) for (const b of bridges) if (!b.rank && !b.bank && b.y) {
     const last = b.y.length - 1, x = (i: number) => (b.p[2 * i] - tx * EXT) * k, z = (i: number) => (b.p[2 * i + 1] - ty * EXT) * k;
     // A short footbridge runs from bank to bank. The riverbed is not
@@ -308,6 +332,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
   }
   const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark });
+  if (highways) {
+    const paths = roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size);
+    for (const l of lines) if (l.lay) {
+      between(l, (x, z) => g.height(x, z) + RISE.road, deck, near, spans.solid);
+      if (near) guard(l, g, mask, (x, z) => occupied(x, z, 0.5, 1) || paths(x, z, 1, 1) || spans.over(x, z, 0.5) < g.height(x, z) + 1.5, deck, spans.solid);
+    }
+  }
   if (near) washes(ground, water, mask, region.sea, wet);
   const rims: number[] = [];
   quays(ground, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
@@ -544,12 +575,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   const roads: Road[] = [];
   for (const l of lines) if (l.rank !== RAIL && !l.steps) {
-    for (const p of clipLine(l.p, 0, 0, size, size)) roads.push({ pts: lifted(p, g, x0, z0), rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt, pass: l.pass });
+    for (const p of clipLine(l.p, 0, 0, size, size)) { const pts = lifted(p, g, x0, z0); roads.push({ pts, rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt, pass: l.pass, lanes: l.lay && laid(l.p, l.lay, pts, x0, z0) }); }
   }
   for (const b of bridges) if (b.rank !== RAIL) {
     const pts = new Float32Array((b.p.length / 2) * 3);
     for (let i = 0; i < b.p.length / 2; i++) { pts[i * 3] = (b.p[i * 2] - tx * EXT) * k + x0; pts[i * 3 + 1] = b.y![i]; pts[i * 3 + 2] = (b.p[i * 2 + 1] - ty * EXT) * k + z0; }
-    roads.push({ pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true });
+    roads.push({ pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true, lanes: b.lay && laid(b.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k), b.lay, pts, x0, z0) });
   }
   for (const { pts, half } of spans.joints) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
   for (const { pts, half } of flights.ways) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
