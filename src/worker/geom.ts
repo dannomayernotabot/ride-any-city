@@ -163,20 +163,23 @@ export class Ground {
   private slopes?: Float64Array;
   resetSlopes() { this.slopes = undefined; }
   /** Ground that a landmark paves itself, in convex pieces, each with its box. Nothing of the map may lie there but the bare hills. */
-  private kept: { p: number[]; x0: number; z0: number; x1: number; z1: number }[] = [];
-  keep(pieces: number[][]) { this.kept = pieces.map((q) => { const p = turned(q), x = p.filter((_, i) => !(i % 2)), z = p.filter((_, i) => i % 2); return { p, x0: Math.min(...x), z0: Math.min(...z), x1: Math.max(...x), z1: Math.max(...z) }; }); }
+  private kept: { p: number[]; planes: number[]; x0: number; z0: number; x1: number; z1: number }[] = [];
+  keep(pieces: number[][]) { this.kept = pieces.map((q) => { const p = turned(q), x = p.filter((_, i) => !(i % 2)), z = p.filter((_, i) => i % 2); return { p, planes: sides(p), x0: Math.min(...x), z0: Math.min(...z), x1: Math.max(...x), z1: Math.max(...z) }; }); }
   /** What is left of a flat shape beside that ground. */
   outside(poly: number[]): number[][] {
-    let parts = [poly];
+    let parts = [poly], x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < poly.length; i += 2) { x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]); z0 = Math.min(z0, poly[i + 1]); z1 = Math.max(z1, poly[i + 1]); }
     for (const k of this.kept) {
-      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-      for (let i = 0; i < poly.length; i += 2) { x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]); z0 = Math.min(z0, poly[i + 1]); z1 = Math.max(z1, poly[i + 1]); }
-      if (x1 > k.x0 && x0 < k.x1 && z1 > k.z0 && z0 < k.z1) parts = parts.flatMap((q) => without(q, k.p));
+      if (x1 > k.x0 && x0 < k.x1 && z1 > k.z0 && z0 < k.z1) parts = parts.flatMap((q) => without(q, k.p, k.planes));
     }
     return parts;
   }
   /** Which parts of the way from a to b, as numbers from 0 to 1, run over it. A kerb up to twelve centimetres beside its edge counts as well: there cannot be two. */
-  keeps(e: { ax: number; az: number; bx: number; bz: number }) { return this.kept.flatMap(({ p }) => { const t = inside(e, sides(p), -0.12); return t ? [t] : []; }); }
+  keeps(e: { ax: number; az: number; bx: number; bz: number }) {
+    const parts: [number, number][] = [];
+    for (const k of this.kept) { const t = inside(e, k.planes, -0.12); if (t) parts.push(t); }
+    return parts;
+  }
   private gradients() {
     const w = this.n + 1, h = this.h, out = new Float64Array(w * w * 2);
     for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) {
