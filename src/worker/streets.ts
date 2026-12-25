@@ -3,7 +3,7 @@ import { hash, clamp } from '../shared/geo';
 import { standing } from '../shared/street';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
-import { ARCS, ASPHALT, BLOCK, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
+import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
 import { belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
 import type { Near as Posts } from './outside';
 import { lengths, Pieces, RAIL, type Way } from './ways';
@@ -329,14 +329,14 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
   const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015), grass: Put = (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f);
   let nth = 0;
-  const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK;
+  const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
   if (plan) {
     layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road);
     // Where streets cross, one goes on and the others end at it: asphalt before setts, setts before earth, then the larger one.
     const goes = new Map(lines.map((l) => [l, (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10]));
     for (const [n, p] of plan.roads.list.entries()) {
       const mine = goes.get(p.of)!;
-      for (const q of plan.roads.left(p.poly, (o, id) => { const v = goes.get(o.of)!; return v > mine || (v === mine && id < n); })) g.drape(s.road, q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? SETTS : p.of.slabs ? PANELS : STREET, RISE.road, p.f);
+      for (const q of plan.roads.left(p.poly, (o, id) => { const v = goes.get(o.of)!; return v > mine || (v === mine && id < n); })) g.drape(s.road, q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? setts : p.of.slabs ? PANELS : STREET, RISE.road, p.f);
     }
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
@@ -369,7 +369,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     }
     if (!near && l.rank < 3) continue;
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
-    if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? SETTS : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
+    if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? setts : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
     if (taken && l.rank > 1) paint(l, mark, region, taken);
     if (taken && l.verge) lawns(l, grass, s.lawn, taken);
   }

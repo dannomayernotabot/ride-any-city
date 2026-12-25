@@ -127,6 +127,17 @@ vec3 rows_(vec2 p, vec2 one, float bond, vec2 dx, vec2 dy) {
   }
   sum *= .25; sum.x *= 1. - .16 * (1. - min(seen.x, seen.y)); return sum;
 }
+/** Street bricks, u along the street and v across it: a row of broad ones, a row of narrow ones, each shifted by half a brick. x: how much of it is joint, yz: which way it leans, w: the brick's own number. Four looks for each pixel, as above. */
+vec4 courses_(vec2 p, vec2 dx, vec2 dy) {
+  const float BROAD = .115, NARROW = .079, LONG = .226; vec4 sum = vec4(0.);
+  vec2 far_ = dot(dx, dx) > dot(dy, dy) ? dx : dy, thin = dot(dx, dx) > dot(dy, dy) ? dy : dx, wide = abs(far_) * .3 + abs(thin), seen = 1. - smoothstep(vec2(.22), vec2(.75), wide / vec2(.097, LONG)); float all_ = min(seen.x, seen.y);
+  for (int k = 0; k < 4; k++) {
+    vec2 q = p + far_ * (float(k) - 1.5) * .25; float two = floor(q.x / (BROAD + NARROW)), x = q.x - two * (BROAD + NARROW), odd = step(BROAD, x), w = mix(BROAD, NARROW, odd), row = two * 2. + odd; x -= odd * BROAD;
+    float y = q.y / LONG + .5 * odd + .12 * h21(vec2(row, 3.)), i = floor(y), f = y - i; vec2 e = vec2(min(x, w - x), min(f, 1. - f) * LONG) + .004 * (vec2(h21(vec2(row, i)), h21(vec2(i, row))) - .5), gap = 1. - smoothstep(vec2(.0035), vec2(.0095) + wide * .5, e);
+    sum += vec4(max(gap.x * seen.x, gap.y * seen.y), sign(x - w * .5) * smoothstep(.2, .5, abs(x / w - .5)) * seen.x, sign(f - .5) * smoothstep(.4, .5, abs(f - .5)) * seen.y, mix(.5, h21(vec2(row, i) + 11.), all_));
+  }
+  sum *= .25; sum.x += .13 * (1. - all_); return sum;
+}
 /** Setts across the street, or in arcs as on old squares; and bricks where the colour is that of bricks. */
 vec3 setts_(vec2 p, bool arcs, vec3 c, vec2 dx, vec2 dy) {
   bool brick = c.r > c.g * 1.5; vec2 size = brick ? vec2(.21, .1) : vec2(.19, .145);
@@ -225,9 +236,16 @@ const SURFACE = /* glsl */ `
     c = mix(vec3(.075), mix(mix(vec3(.05, .05, .049), vec3(.008), groove), vec3(.3, .3, .31) * (.8 + .4 * vnoise(vec2(vGrid.x * .7, 2.))), steel), near_); sMetal = .85 * steel * near_; sRough = mix(.85, mix(.36, .24, uWet), steel * near_);
   } else if (kind > 12.5 && kind < 15.5 && c.r > c.g * 1.5) { // bricks: laid along the street, sunken and mended here and there
     bool arcs = kind > 13.5; vec2 m = arcs ? at : vGrid; if (!arcs) { gX = gridX; gY = gridY; float k = max(dot(atX, atX), 1e-9); gTurn = normalize(vec2(dot(atX, gridX), atX.x * gridX.y - atX.y * gridX.x) / k + vec2(1e-6, 0.)); }
+    if (sub > .5) { // as American towns laid them: rose and plum mixed, worn round, pale grit in the joints
+      vec4 t = courses_(vGrid, gridX, gridY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.7); float l = dot(q.rel, vec3(.3, .59, .11)), age = fbm(at * .23 + 6.), wear = vnoise(at * 1.3 + 2.);
+      vec3 b = c * mix(mix(vec3(.5, .74, 1.02), vec3(1.16, 1.12, 1.1), smoothstep(.26, .38, t.w)), vec3(1.3, 1.02, .88), smoothstep(.84, .9, t.w)) * (.86 + .28 * fract(t.w * 7.3)); float damp_ = smoothstep(.55, .75, vnoise(at * .33 + 4.));
+      c = mix(b * mix(1., l, .75), mix(vec3(.15, .135, .118), vec3(.05, .05, .032), damp_) * mix(1., l, .6), t.x * .8) * (.66 + .46 * age + .2 * wear);
+      vec2 n = t.yz * .3 + q.n * .5; slope = vec2(n.x * gTurn.x + n.y * gTurn.y, n.y * gTurn.x - n.x * gTurn.y); sRough = mix(.68, .9, t.x); water = rain(wet, .3 + .4 * t.x); soak(water, .5, c, slope, sRough); litter = many * (.8 + t.x);
+    } else {
     Soil q = plain_(); if (close_) q = sunk_(PAVERS, m, .016); float tone = h21(floor(m / vec2(.7, 1.1)) + 3.), low = smoothstep(.45, .2, q.h), mended = 0.; { vec2 cell = floor(m / vec2(11., 6.5)); float h = h21(cell + 9.); if (h < .16) { vec2 w = abs(m - (cell + .5 + (vec2(h21(cell), h21(cell + 4.)) - .5) * .4) * vec2(11., 6.5)) - vec2(.7 + 2.4 * h21(cell + 2.), .5 + h21(cell + 6.)); mended = 1. - smoothstep(-.01, .01, max(w.x, w.y)); } }
     vec3 b = c * mix(vec3(1.), mix(vec3(dot(q.rel, vec3(.3, .59, .11))), q.rel, .7), .95) * (.62 + .4 * fbm(at * .3) + .22 * vnoise(at * 1.7)) * (.94 + .12 * tone); b = mix(b, vec3(.09, .085, .078) * (.7 + .6 * q.h), .5 * low); b = mix(b, vec3(.05, .07, .02), .6 * low * smoothstep(.5, .7, vnoise(at * .4 + 4.)));
-    o = tarmac(at, vec2(0.), 5., 0., pp, close_ && mended > 0.); c = mix(b, o.c, mended * .9); slope = mix(vec2(q.n.x * gTurn.x + q.n.y * gTurn.y, q.n.y * gTurn.x - q.n.x * gTurn.y), o.n, mended); sRough = mix(.62 + .3 * low, o.r, mended); water = rain(wet, .3 + .5 * low); soak(water, .5, c, slope, sRough); litter = many * (1. + low); gX = atX; gY = atY; gTurn = vec2(1., 0.);
+    o = tarmac(at, vec2(0.), 5., 0., pp, close_ && mended > 0.); c = mix(b, o.c, mended * .9); slope = mix(vec2(q.n.x * gTurn.x + q.n.y * gTurn.y, q.n.y * gTurn.x - q.n.x * gTurn.y), o.n, mended); sRough = mix(.62 + .3 * low, o.r, mended); water = rain(wet, .3 + .5 * low); soak(water, .5, c, slope, sRough); litter = many * (1. + low); }
+    gX = atX; gY = atY; gTurn = vec2(1., 0.);
   } else if (kind > 12.5 && kind < 15.5) { // setts
     bool arcs = kind > 13.5; vec3 t = setts_(arcs ? at : vGrid, arcs, c, arcs ? atX : gridX, arcs ? atY : gridY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.6);
     c *= mix(vec3(1.), pow(q.rel, vec3(1.8)), .8) * t.x * (.7 + .34 * big + .26 * vnoise(at * .8)); slope = t.yz * .55 + q.n * .5; sRough = .8 - .16 * smoothstep(.9, 1.15, t.x); float joint = smoothstep(.75, .5, t.x);
