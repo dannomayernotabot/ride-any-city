@@ -254,7 +254,7 @@ export function roadbed(lines: Line[], size: number) {
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
 export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number, /** Its pavements count as well. */ walks?: boolean) => boolean;
 export function roadways(lines: Line[], paths = false): Taken {
-  type Cell = { points: number[]; x0: number; z0: number; x1: number; z1: number; walk: number };
+  type Cell = { points: number[]; x0: number; z0: number; x1: number; z1: number; walk: number; only: Line | null };
   const C = 14, cells = new Map<number, Cell>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
     if ((!paths && !l.rank) || l.rank === RAIL) return;
@@ -264,19 +264,31 @@ export function roadways(lines: Line[], paths = false): Taken {
       // Bound the whole cell, including the 0.8 m along the street. A zero-length segment has no direction.
       const r = q.dx * q.dx + q.dz * q.dz > .9999 ? l.half + 1 : Infinity;
       let c = cells.get(k);
-      if (!c) cells.set(k, c = { points: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, walk: 0 });
+      if (!c) cells.set(k, c = { points: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, walk: 0, only: l });
+      else if (c.only !== l) c.only = null;
       c.x0 = Math.min(c.x0, q.x - r); c.z0 = Math.min(c.z0, q.z - r);
       c.x1 = Math.max(c.x1, q.x + r); c.z1 = Math.max(c.z1, q.z + r);
       c.walk = Math.max(c.walk, l.walk);
       c.points.push(q.x, q.z, q.dx, q.dz, n);
     }
   });
+  // Successive checks along a verge usually have the same nine neighbours.
+  const near: Cell[] = [];
+  let last = NaN, count = 0;
   return (l, s, off, pad = 0, least = 1, walks = false) => {
     const outside = paths && Math.abs(off) > l.half;
     const m = spot(l, s), x = m.x - m.dz * off, z = m.z + m.dx * off, u = Math.floor(x / C), v = Math.floor(z / C);
-    for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
-      const cell = cells.get(key(i, j));
-      if (!cell) continue;
+    const id = key(u, v);
+    if (id !== last) {
+      last = id; count = 0;
+      for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
+        const cell = cells.get(key(i, j));
+        if (cell) near[count++] = cell;
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const cell = near[i];
+      if (!outside && cell.only === l) continue;
       const reach = Math.max(0, pad) + (walks ? cell.walk : 0);
       if (x < cell.x0 - reach || x > cell.x1 + reach || z < cell.z0 - reach || z > cell.z1 + reach) continue;
       const c = cell.points;
