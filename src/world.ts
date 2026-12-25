@@ -658,7 +658,8 @@ export class World {
     return 1;
   }
 
-  street(x: number, z: number, dx: number, dz: number): string { return this.tile(x, z)?.names.at(x, z, dx, dz, 22) ?? ''; }
+  /** The street one rides along or, for somebody who stands across it, the one right here. */
+  street(x: number, z: number, dx: number, dz: number): string { const n = this.tile(x, z)?.names; return n?.at(x, z, dx, dz, 22) || n?.at(x, z, dx, dz, 14, 0) || ''; }
 
   ridingOffset(r: Road, back = false) { return ridingOffset(r, this.region.left, back); }
   start_at(x: number, z: number, heading?: number): Start | null {

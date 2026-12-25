@@ -497,11 +497,12 @@ export class Names {
         }
     }
   }
-  at(x: number, z: number, dx: number, dz: number, reach = 14): string {
+  /** along: how well the street has to lie in the direction asked for, from 0 to 1. */
+  at(x: number, z: number, dx: number, dz: number, reach = 14, along = 0.75): string {
     let best = reach, name = '';
     for (const [n, k] of this.cells.get(Math.floor(x / 64) * 65536 + Math.floor(z / 64)) ?? []) {
       const [ax, az, bx, bz] = n.pts.subarray(k, k + 4), ux = bx - ax, uz = bz - az, l = Math.hypot(ux, uz) || 1;
-      if (Math.abs(ux * dx + uz * dz) < 0.75 * l) continue;
+      if (Math.abs(ux * dx + uz * dz) < along * l) continue;
       const t = clamp(((x - ax) * ux + (z - az) * uz) / (l * l), 0, 1), d = Math.hypot(ax + ux * t - x, az + uz * t - z);
       if (d < best) { best = d; name = n.name; }
     }

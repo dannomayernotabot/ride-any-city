@@ -775,6 +775,11 @@ function findArea(w: World): string {
     if ((over * d) / 20 > 120) d += 1200;
     if (d < best) { best = d; name = a.name; }
   }
+  // The quarters in the menu are where people know them to be. The map puts each name in one single spot, often far from its main street.
+  if (city?.world === w) for (const s of stopsOf(city.place)) if (s.kind === 'Neighborhood') {
+    const [x, z] = toLocal(w.origin, s.lat, s.lon), d = Math.hypot(x - rider.x, z - rider.z);
+    if (d < Math.min(best, 700)) { best = d; name = s.name; }
+  }
   return name;
 }
 function showHud(c: City) {
