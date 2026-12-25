@@ -7,7 +7,7 @@ import { clearBelow } from './spans';
 import type { Sheet } from './survey';
 
 /** One surveyed tree: where its trunk stands, how high and how wide it is, how thick its trunk, all in metres; which species, whether somebody measured it on foot, as all trees along the streets, and whether it grows in a pit in the pavement. */
-export interface Tree { x: number; z: number; h: number; r: number; trunk: number; s: number; known: boolean; pit: boolean }
+export interface Tree { x: number; z: number; h: number; r: number; trunk: number; s: number; known: boolean; pit: boolean; /** Its lower boughs are gone, wherever it stands. */ limbed?: boolean }
 
 export function treesOf(sheet: Sheet, size: number): Tree[] {
   const at = sheet.spots('tree', size, 8), h = sheet.list('tree.h'), r = sheet.list('tree.r'), s = sheet.list('tree.s'), t = sheet.list('tree.t'), p = sheet.list('tree.p');
@@ -41,6 +41,7 @@ const SHRUB = speciesOf('shrub');
 function kindOf(t: Tree, mask: Mask): number {
   const k = SPECIES[t.s].kind;
   if (k !== 1) return k ? TREE.palm : TREE.leaf;
+  if (t.limbed) return TREE.tall;
   if (t.r < t.h * 0.13) return TREE.cypress;
   // Among others, or close to a street or a house, a fir has lost its lower boughs.
   return t.h > 9 && (mask.at(t.x, t.z) & WOOD || [0, 1, 2, 3].some((q) => mask.at(t.x + [1, -1, 0, 0][q] * t.r * 0.8, t.z + [0, 0, 1, -1][q] * t.r * 0.8) & (ROAD | HOUSE))) ? TREE.tall : TREE.fir;

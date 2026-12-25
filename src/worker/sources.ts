@@ -49,7 +49,11 @@ export class MapTiles {
       const u = wrap(x, 2 ** z), url = path.replace('{z}', `${z}`).replace('{x}', `${u}`).replace('{y}', `${y}`);
       const b = await get(url, middle(z, u, y), 20000, this.extra);
       if (!b?.byteLength) return null;
-      try { return new VectorTile(new PbfReader(new Uint8Array(b))); }
+      const cut = z === 14 && u === 2625 && y === 5719 ? await import('./cut') : null;
+      try {
+        const tile = new VectorTile(new PbfReader(new Uint8Array(b)));
+        return cut ? cut.longer(tile, z, u, y) : tile;
+      }
       catch (e) { unreadable(url); throw e; }
     });
     tile.catch(() => this.kept.delete(key));

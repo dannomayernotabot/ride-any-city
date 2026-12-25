@@ -16,6 +16,7 @@ import { canopy, woodFloor } from './woods';
 // and plants them once they are here, just where they would have stood. The square itself stays as it is, so it can happen before your eyes.
 
 export interface Bare {
+  cut?: typeof import('./cut') | null;
   locks?: ReturnType<typeof import('./locks').locksAt>;
   tx: number; ty: number; lod: number; x0: number; z0: number; size: number; seed: number; region: Region; mask: Mask; g: Ground; /** Fields and paved squares. */ open: number[][][]; /** Shop fronts that no bough may grow into: x and z of both ends. */ fronts?: number[][]; avoid?: Near; houses: House[]; /** How many numbers the plants of the gardens have: see TileData.yard. */ planted: number;
   playing: (x: number, z: number) => boolean; paved: ((x: number, z: number) => boolean) | null;
@@ -23,7 +24,7 @@ export interface Bare {
 }
 
 /** The same last step whether the survey came with the map or after it. Only the new posts and plants can be culled here. */
-export function grow(sheet: Sheet, { tx, ty, lod, locks, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }) {
+export function grow(sheet: Sheet, { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }) {
   const known = treesOf(sheet, size), trees: number[] = [], forms: number[] = [], posts: number[] = [], yard: number[] = [];
   for (const [ax, az, bx, bz] of fronts ?? []) cutBack(known, ax, az, bx, bz);
   shade(known, mask, size, lod ? 0.35 : 0.6, lod ? 0 : 2.5);
@@ -35,7 +36,7 @@ export function grow(sheet: Sheet, { tx, ty, lod, locks, x0, z0, size, seed, reg
     // A tree pit dresses the pavement. It must not add a step to the riding surface.
     const raised = walk.raised;
     walk.raised = undefined;
-    plantTrue(known, g, mask, { trees, posts }, forms, x0, z0, walk, onRoad, playing, avoid);
+    plantTrue(cut?.clearWalks(known, tx, ty, g, mask) ?? known, g, mask, { trees, posts }, forms, x0, z0, walk, onRoad, playing, avoid);
     walk.raised = raised;
     undergrowth(trees, 0, g, mask, region, x0, z0, seed, inWood(mask), (x, z) => !!paved?.(x, z) || !!avoid?.hit(x, z, .4), yard, planted);
     if (over) clearBelow(over, { trees, forms, lamps: [], signals: [], posts }, x0, z0);

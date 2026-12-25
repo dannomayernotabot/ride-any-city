@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Bowl, lamps } from './stadium';
 import type { Landmark } from './index';
+import { deckRise } from './regatta/plan';
 import { bar, box, dye, Facade, flood, group, join, lathe, lights, made, ngon, plate, prism, rect, rod, shine, type P2, type P3, type Parts } from './kit';
 
 const pi = Math.PI, tau = pi * 2, sides = [-1, 1], buff = 0xc9b496, clay = 0x905541, slate = 0x526267, iron = 0x323738;
@@ -376,8 +377,8 @@ function husky() {
 const houses: P2[] = [[-11.5, -28], [11.5, 28]];
 function montlake() {
   const stone: Parts = [], green: Parts = [], roof: Parts = [], glass: Parts = [], lightsOn: Parts = [];
-  // Keep the metal deck below both road meshes at the lowest point of the crossing.
-  const paint = 0x49574e, deck = 11.06;
+  // The metal deck lies just below the roadway, which the worker lays along the same line.
+  const paint = 0x49574e, deck = deckRise(0) - 0.36;
   for (const [x, z] of houses) {
     const plan = ngon(2.64, 8, pi / 8, x, z);
     stone.push(prism(plan, -4, deck + 8.4, 0xafa38e));
@@ -397,7 +398,7 @@ function montlake() {
   for (const s of sides) {
     // A service opening in each abutment under the trunnions.
     const pier = face([[-9.6, -3], [-9.6, deck - 0.9], [9.6, deck - 0.9], [9.6, -3], [6, -3], [6, 1.4], [5.56, 2.6], [4.44, 3.3], [-4.44, 3.3], [-5.56, 2.6], [-6, 1.4], [-6, -3]], 32 * s - 4, 8, 0x90897e);
-    stone.push(pier, block(19, 1, 21, 0, deck - 0.55, 39 * s, 0xafa999),
+    stone.push(pier, block(19, 1, 21, 0, Math.min(deckRise(49.5 * s), deckRise(28.5 * s)) - 0.65, 39 * s, 0xafa999),
       block(19.65, 0.62, 8.54, 0, deck - 6.69, 32 * s, 0xa9a597));
     for (const k of sides) stone.push(block(3.72, 3.8, 8.27, 7.81 * k, -0.51, 32 * s, 0x435d53),
       block(0.69, deck - 4, 8.58, 8.88 * k, (deck - 2) / 2, 32 * s, 0xb7ad9e));
@@ -413,17 +414,9 @@ function montlake() {
     for (const z of row(19, 3)) green.push(beam([x, deck - 1, z - 1.5], [0, deck - 0.95, z + 1.5], 0.14, paint));
     green.push(block(0.47, 0.95, 56, x, deck - 0.58, 0, paint));
     stone.push(strip(24, i => {
-      const z = 4 * (i - 12), h = deck + Math.min(2.5, Math.abs(z) * 0.069);
-      return [[x + s * 0.17, deck - 0.53, z], [x + s * 0.17, h, z], [x - s * 0.26, h, z], [x - s * 0.26, deck - 0.53, z]];
+      const z = 4 * (i - 12), h = deckRise(z) - 0.36;
+      return [[x + s * 0.17, h - 0.53, z], [x + s * 0.17, h, z], [x - s * 0.26, h, z], [x - s * 0.26, h - 0.53, z]];
     }, 0x8b8b7e));
-    for (const y of [0.29, 1.18]) green.push(strip(24, i => {
-      const z = 4 * (i - 12), h = deck + y + Math.min(2.5, Math.abs(z) * 0.069);
-      return [[x - 0.1, h - 0.09, z], [x - 0.1, h + 0.09, z], [x + 0.1, h + 0.09, z], [x + 0.1, h - 0.09, z], [x - 0.1, h - 0.09, z]];
-    }, paint));
-    for (const z of row(97, 1)) {
-      const h = 1.36 + Math.min(2.5, Math.abs(z) * 0.069);
-      green.push(block(0.1, h, 0.1, x, deck + h / 2 - 0.12, z, paint));
-    }
     for (const z of [-25, 25]) {
       green.push(block(0.29, 6.6, 0.32, x, deck + 3.2, z, paint), block(0.25, 0.34, 5, x, deck + 6.43, z, paint));
       for (const t of sides) lightsOn.push(oval(x, deck + 6.16, z + t * 2.15, 0.33, 0.39, 0.33, 0xf1e6bd));
