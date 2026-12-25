@@ -16,6 +16,6 @@ describe('landmarks', () => {
     const paris = await names(48.8567, 2.3508);
     expect(paris).toContain('Eiffel Tower');
     expect(paris).not.toContain('Big Ben');
-    expect(await names(42.3712, -83.4675)).toEqual([]);
+    expect(await names(45, -40)).toEqual([]); // Open Atlantic. No city can ever stand here.
   });
 });
