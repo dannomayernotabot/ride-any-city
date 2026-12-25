@@ -3,7 +3,10 @@
 **Give this prompt to your AI agent. It does all the work, and we expect nothing else from you.** Replace `<city>` with a city, region and country. Any AI coding agent on your computer works: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or any other. A plain chat can’t do it.
 
 ```text
-Add <city> to the bike game Ride Any City. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md. Do all the work yourself, setup included, until it passes the checklist there. Then open a pull request. Only ask me if you need a sign-in or my OK.
+Add <city> to the bike game Ride Any City.
+Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md.
+Do all the work yourself, setup included, until it passes the checklist there.
+Then open a pull request. Only ask me if you need a sign-in or my OK.
 ```
 
 Everything below is written for the agent.
@@ -24,7 +27,7 @@ git switch -c city/portland-oregon
 
 Use your city in place of Portland. The command prints the folder name, called the slug. Use it in every command below. To choose one yourself, try `npm run city -- new "São Paulo" sao-paulo`. Check [the existing menu](../src/places.ts) and the folders first. Improve an existing city in its folder. If it still lives in the engine, propose moving it separately.
 
-Work only in `cities/<slug>/`. [Detroit](detroit/city.ts) is a complete example. Vite finds these folders by itself. No central list to edit.
+Work only in `cities/<slug>/`. [Detroit](detroit/city.ts) is a complete example, and [Steamboat Springs](steamboat-springs/city.ts) shows how far you can take it. Vite finds these folders by itself. No central list to edit.
 
 - **city.ts** holds [the small city record](../src/city.ts). Fill in a public author name, two-letter lower-case country code and starting point before opening the game. Keep `state: 'soon'`. Import types only.
 - **NOTES.md** starts as your work list. Record sources, what you checked and what is missing. Keep the `## Sources` heading. Its text goes into the site's public `licenses.txt` automatically, alongside [the shared credits](../public/licenses.txt). Check it at `/licenses.txt` on the dev server.
@@ -48,8 +51,8 @@ Work only in `cities/<slug>/`. [Detroit](detroit/city.ts) is a complete example.
 | Before | After | Example from the game |
 | --- | --- | --- |
 | A pin at the foot of a tower fills the frame with a wall. | Back up across a park until the whole skyline fits. | [Space Needle from Kerry Park](../docs/kerry-park.jpg) |
-| A church seen side-on loses its outline. | Face the steps with the domes clear of the trees. | [Sacré-Cœur](../docs/paris.jpg) |
-| A plain building could be anywhere. | Give its gate deep eaves, painted posts and a stone approach. | [Tokyo](../docs/tokyo.jpg) |
+| A market seen from the side loses its sign. | Stand in the street that leads to it, with the sign at the end. | [Pike Place Market](../docs/pike-street.jpg) |
+| A plain downtown street could be anywhere. | Give it its own roofs, signs and trees, and the hill at its end. | [Ninth Street in Steamboat Springs](../docs/steamboat-springs.jpg) |
 
 ## Make one landmark
 
