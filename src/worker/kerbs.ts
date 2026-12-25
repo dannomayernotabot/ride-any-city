@@ -60,6 +60,27 @@ export class Near {
     }
     return parts;
   }
+  /** What is left of a kerb. Most short edges fit in one cell, so we can stop at the first full cover. */
+  open(e: Edge, eps: number, free: [number, number][] = [[0, 1]]) {
+    const { ax, az, bx, bz } = e, i = ax >> 4, j = az >> 4;
+    if (i === bx >> 4 && j === bz >> 4) {
+      const ids = this.cells.get((i + 512) * 4096 + j + 512);
+      if (!ids) return free;
+      const a = Math.min(ax, bx), b = Math.min(az, bz), c = Math.max(ax, bx), d = Math.max(az, bz), box = this.boxes;
+      for (const id of ids) {
+        const k = id * 4;
+        if (box[k] > c || box[k + 2] < a || box[k + 1] > d || box[k + 3] < b) continue;
+        const t = inside(e, this.all[id][1], eps);
+        if (t) free = minus(free, t);
+        if (!free.length) break;
+      }
+    } else for (const [, s] of this.at([ax, az, bx, bz])) {
+      const t = inside(e, s, eps);
+      if (t) free = minus(free, t);
+      if (!free.length) break;
+    }
+    return free;
+  }
   /** All shapes that may touch the box around q, each with its sides and its number. */
   at(q: number[]): [Piece, number[], number][] {
     const [a, b, c, d] = box(q), t = ++this.turn, e = this.boxes, out: [Piece, number[], number][] = [];
@@ -212,19 +233,16 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
   const open = (e: Edge) => {
     let l: [number, number][] = [[0, 1]];
     for (const t of g.keeps(e)) l = minus(l, t);
-    for (const [, s] of plan.roads.at([e.ax, e.az, e.bx, e.bz])) { const t = inside(e, s, 0.02); if (t) l = minus(l, t); if (!l.length) break; }
-    return l;
+    return l.length ? plan.roads.open(e, 0.02, l) : l;
   };
-  const gone = (e: Edge) => off([e.ax, e.az, e.bx, e.bz]);
+  const gone = (e: Edge) => Math.max(e.ax, e.bx) < 0 || Math.max(e.az, e.bz) < 0 || Math.min(e.ax, e.bx) > g.size || Math.min(e.az, e.bz) > g.size;
   for (const e of plan.kerbs) {
     if (gone(e)) continue;
     let free = open(e);
     if (!free.length) continue;
     // Only where a pavement lies behind it.
     const out: Edge = { ...e, ax: e.ax + e.nx * 0.08, az: e.az + e.nz * 0.08, bx: e.bx + e.nx * 0.08, bz: e.bz + e.nz * 0.08 };
-    let bare: [number, number][] = [[0, 1]];
-    for (const [, s] of plan.walks.at([out.ax, out.az, out.bx, out.bz])) { const t = inside(out, s, 0); if (t) bare = minus(bare, t); if (!bare.length) break; }
-    for (const b of bare) free = minus(free, b);
+    for (const b of plan.walks.open(out, 0)) free = minus(free, b);
     const dx = e.bx - e.ax, dz = e.bz - e.az, len = Math.hypot(dx, dz) || 1, f = { x: e.ax, z: e.az, dx: dx / len, dz: dz / len };
     for (const [a, b] of free) {
       if ((b - a) * len < 0.03 || ((b - a) * len < 1.2 && !belongs(plan, e.ax + dx * (a + b) * 0.5 + e.nx * 0.3, e.az + dz * (a + b) * 0.5 + e.nz * 0.3))) continue;
@@ -240,7 +258,7 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
   }
   for (const e of plan.rims) if (!gone(e)) {
     let free = open(e);
-    if (free.length) for (const [, s] of plan.walks.at([e.ax, e.az, e.bx, e.bz])) { const t = inside(e, s, 0.02); if (t) free = minus(free, t); if (!free.length) break; }
+    if (free.length) free = plan.walks.open(e, 0.02, free);
     for (const [a, b] of free) upright(g, walk, e, a, b, -0.05, RISE.walk, e.nx, e.nz, pave, PLAIN);
   }
 }
