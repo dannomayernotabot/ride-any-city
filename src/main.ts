@@ -360,7 +360,7 @@ async function load(place: Place) {
     });
     arrive(now, s);
     // Whoever loads the page again comes back to the point that was picked on the map.
-    if (dropped) history.replaceState(null, '', writeHash(spot(now)));
+    if (dropped) history.replaceState(history.state, '', writeHash(spot(now)));
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
@@ -567,7 +567,7 @@ function stopped(why: string, then = () => location.reload()) {
   keepSpot(); ui.riding(false); ui.cover(true, why); ui.status(why, 0, true);
   $('again').onclick = then;
 }
-function keepSpot() { if (city && mode !== 'loading') history.replaceState(null, '', ui.spot()); }
+function keepSpot() { if (city && mode !== 'loading') history.replaceState(history.state, '', ui.spot()); }
 /** A phone takes the graphics away from a page that needs too much, or from one that nobody looks at. Then everything begins anew at the same spot, with less of it in the first case. */
 function again() {
   keepSpot();
@@ -791,7 +791,8 @@ function showHud(c: City) {
   ui.drawMap(w, rider.x, rider.z, rider.yaw);
 }
 
-addEventListener('city:leave', closeCity);
+// A new version of the page is not a death of the old one: see machine.ts.
+addEventListener('city:leave', () => { stage(''); closeCity(); });
 addEventListener('hashchange', () => { dropped = false; const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
 size();
 ui.lightName(LIGHTS[0].name);
