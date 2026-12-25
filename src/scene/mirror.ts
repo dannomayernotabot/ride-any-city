@@ -43,7 +43,8 @@ function* index(blocks: Block[], version: number, x: number, z: number, ground: 
   let until = performance.now() + .15;
   data.fill(0); distances.fill(Infinity);
   let at = 0;
-  for (const b of blocks) {
+  // Break ties for the last slot in a cell by location, even when the other tile arrived first.
+  for (const b of blocks.sort((a, b) => a.z - b.z || a.x - b.x)) {
     const f = b.faces, ox = b.x - left, oz = b.z - back;
     if (!f || ox > WIDTH + 40 || oz > WIDTH + 40 || ox + b.size < -40 || oz + b.size < -40) continue;
     for (let k = 0; k < f.length && at + 12 <= records.length; k += 192) {
