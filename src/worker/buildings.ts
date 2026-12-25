@@ -508,6 +508,7 @@ function sill(skin: number, fh: number, seed: number) {
   if (style === PLASTER) return (look & 3) === BARE ? 0.3 * fh : ((seed * 3.1) % 1 < 0.5 ? 0.13 : 0.23) * fh - 0.13;
   if (style === MODERN) return (look & 3) ? 0.32 * fh - 0.035 : 0.12 * fh - 0.05;
   if (style === GLASS) return 0;
+  if (style === SHED) return 0.62 * fh;
   return (style === BANDS || style === PIERS ? 0.3 : 0.2) * fh;
 }
 
