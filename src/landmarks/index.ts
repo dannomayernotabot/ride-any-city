@@ -15,6 +15,8 @@ export interface Landmark {
   name: string; lat: number; lon: number;
   /** Buildings from the map whose middle is this close (metres) are left out, because the model stands there. */
   clear?: number;
+  /** Small clearings in the model's own frame, for scattered buildings. */
+  spots?: [number, number, number][];
   /** The outer wall and the half sizes of the level ground inside, separate from the gates. */
   stadium?: { outline: [number, number][]; floor: [number, number]; purple?: boolean };
   /** Keep the kerb by a busy entrance free of parked cars. */
@@ -82,6 +84,16 @@ export function stadiumsOf(list: Placed[]) {
     return [{ x, z, look, floor, purple, outline: outline.flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]) }];
   });
 }
+export function clearingsOf(list: Placed[]): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const { mark, x, z } of list) {
+    if (mark.clear) out.push([x, z, mark.clear]);
+    if (!mark.spots) continue;
+    const a = (mark.look ?? 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    for (const [u, v, r] of mark.spots) out.push([x + u * c - v * s, z + u * s + v * c, r]);
+  }
+  return out;
+}
 export function railsOf(list: Placed[]): number[][] {
   return list.flatMap(({ mark, x, z }) => {
     if (!mark.rail) return [];
@@ -127,7 +139,8 @@ export class Landmarks {
     for (const m of this.all) {
       // What a jetpack has to know is found out ahead, one small step with each picture: where each model stands, and the roofs of those nearby.
       if (!busy && this.solid(m)) {
-        if (!m.reach) { this.measure(m); busy = true; }
+        // A street can still be waiting for its first mesh when the land arrives.
+        if (!m.reach || (m.mark.spots && m.reach.isEmpty() && m.o!.children.length)) { this.measure(m); busy = true; }
         else if (m.tops === undefined && rider.x > m.reach.min.x - 90 && rider.z > m.reach.min.z - 90 && rider.x < m.reach.max.x + 90 && rider.z < m.reach.max.z + 90) { this.roof(m, false); busy = true; }
       }
       const first = !m.placed;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { body, spots } from './lots';
 import type { Landmark } from '../../src/landmarks';
 import { firs, hash, sign, vapour } from '../../src/landmarks/outdoors';
 import { bar, box, dye, flood, group, join, lights, made, prism, shine, rect, rod, Facade, type STYLE, type Parts, type P2, type P3 } from '../../src/landmarks/kit';
@@ -61,6 +62,22 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
 // Takeoffs from the two long summer mats and the smaller hills beside them.
 // HS and K are from the Winter Sports Club and Ski Jumping Hill Archive.
 const town: Landmark[] = [
+  { name:'Aspen Street',lat:40.4893471,lon:-106.8331238,look:37.4,body,spots,
+    build:()=>new THREE.Group(),
+    fit(o,land){o.userData.land=land;o.userData.street?.fit();},
+    visit(o,_time,night,x,z,world){
+      if(o.userData.street)o.userData.street.visit(x,z,night);
+      else if(!o.userData.loading){
+        // Away from the street leave the first frame to the ride.
+        if(!o.userData.waited&&Math.hypot(x,z)>300){o.userData.waited=true;return false;}
+        o.userData.loading=true;
+        void Promise.all([import('./houses'),import('./aspen')]).then(([m,{ASPEN}])=>{
+          if(o.parent)o.userData.street=m.street(o,ASPEN,!!world.region.snow,o.userData.land,(a,b)=>world.rise(a,b));
+        }).catch(()=>setTimeout(()=>{o.userData.loading=false;},8000));
+      }
+      return false;
+    },
+  },
   jump(40.48235,-106.84033,39,100,90), jump(40.48261,-106.84031,39,75,68),
   jump(40.48292,-106.84029,40,45,41), jump(40.48308,-106.84023,41,30,27),
   jump(40.48320,-106.84025,43,20,18), jump(40.48331,-106.84030,43,8,7),

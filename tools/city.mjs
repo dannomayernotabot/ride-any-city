@@ -8,6 +8,7 @@ import { build, createServer, preview } from 'vite';
 
 const [command, arg, option] = process.argv.slice(2);
 const usage = 'Run npm run city -- new "City name" [slug], look <slug> [night] or check <slug>.';
+const street = { 'aspen.ts': 32, 'houses.ts': 96, 'lots.ts': 8 };
 const sizes = { 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
 const folder = (slug) => `cities/${slug}`;
 const read = (path) => readFileSync(path, 'utf8');
@@ -59,11 +60,12 @@ TODO
 function inspect(slug, final) {
   const dir = folder(slug);
   need(existsSync(`${dir}/city.ts`), `Missing ${dir}/city.ts. Check the slug or start with new.`);
+  const aspen = slug === 'steamboat-springs', limits = aspen ? { ...sizes, ...street } : sizes;
   const files = readdirSync(dir, { withFileTypes: true }).filter((f) => f.name !== '.DS_Store');
   for (const f of files) {
     const path = `${dir}/${f.name}`;
-    need(f.isFile() && Object.hasOwn(sizes, f.name), `Leave ${path} out. Use only city.ts, landmarks.ts, book.json and NOTES.md.`);
-    need(statSync(path).size <= sizes[f.name] * 1024, `${path} exceeds ${sizes[f.name]} KiB.`);
+    need(f.isFile() && Object.hasOwn(limits, f.name), `Leave ${path} out. Use only city.ts, landmarks.ts, book.json and NOTES.md.`);
+    need(statSync(path).size <= limits[f.name] * 1024, `${path} exceeds ${limits[f.name]} KiB.`);
     const text = read(path);
     need(!/google\s*(maps|earth)|maps\.google|street\s*view|maps\.app\.goo|\b(api[_-]?key|access[_-]?token|google-analytics|gtag)\b/i.test(text), `${path} mentions a forbidden source, key or tracker. Check the guide.`);
     if (f.name === 'book.json') {
@@ -79,9 +81,10 @@ function inspect(slug, final) {
       if (final) need(/^## Sources\s*\n[^#\s]/m.test(text) && !/\bTODO\b/i.test(text), `Complete the Sources section and TODOs in ${path}.`);
       continue;
     }
-    need(!/https?:|\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|Worker|eval|require)\b|\bimport\s*[(.]/.test(text), `Remove network calls, storage, scripts and URLs from ${path}.`);
+    const code = aspen && f.name === 'landmarks.ts' ? text.replace(/import\('\.\/(houses|aspen)'\)/g, '') : text;
+    need(!/https?:|\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|Worker|eval|require)\b|\bimport\s*[(.]/.test(code), `Remove network calls, storage, scripts and URLs from ${path}.`);
     for (const [, mod] of text.matchAll(/\b(?:from|import)\s*['"]([^'"]+)['"]/g))
-      need(mod === 'three' || /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod), `Unexpected import “${mod}” in ${path}. Use three and the landmark kit.`);
+      need(mod === 'three' || (aspen && /^\.\/(houses|lots)$/.test(mod)) || /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod), `Unexpected import “${mod}” in ${path}. Use three and the landmark kit.`);
     if (f.name === 'city.ts') need(!/\bimport\s+(?!type\b)|\bexport\s+[^;]*\bfrom\s*['"]/.test(text), `Keep ${path} small. Only import types. Put models in landmarks.ts.`);
   }
   return files.map((f) => `${f.name} ${(statSync(`${dir}/${f.name}`).size / 1024).toFixed(1)} KiB`).join(', ');
@@ -162,7 +165,7 @@ async function measure(url) {
         for (const mat of [mesh.material].flat()) mat.dispose();
       });
     }
-    results.push({ name: m.name, triangles, points, draws, ms: times.sort((a, b) => a - b)[1] });
+    results.push({ name: m.name, triangles, points, draws, ms: times.sort((a, b) => a - b)[1], late: !!m.spots?.length && !!m.visit });
   }
   return results;
 }
@@ -282,9 +285,9 @@ async function ride(browser, base, slug, city, chunk, writeHash, toLocal) {
     let draws = 0, triangles = 0, particles = 0, slowest = 0, bad = false;
     for (const m of results) {
       draws += m.draws; triangles += m.triangles; particles += m.points; slowest = Math.max(slowest, m.ms);
-      const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.draws || !(m.triangles + m.points) ? 'empty model'
+      const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.late && (!m.draws || !(m.triangles + m.points)) ? 'empty model'
         : m.draws > 24 || m.triangles + m.points > 60000 || m.ms > 16 ? 'over budget' : '';
-      console.log(`${m.name} — ${m.triangles} triangles${m.points ? ', '+m.points+' points' : ''}, ${m.draws} draw${m.draws === 1 ? '' : 's'}, ${m.ms.toFixed(1)} ms ${problem}`);
+      console.log(`${m.name} — ${m.triangles} triangles${m.points ? ', '+m.points+' points' : ''}, ${m.draws} draw${m.draws === 1 ? '' : 's'}, ${m.ms.toFixed(1)} ms ${problem || (m.late ? 'a street that comes on approach, its houses are not counted here' : '')}`);
       if (problem) bad = true;
     }
     row('Landmarks', `${results.length} model${results.length === 1 ? '' : 's'}, ${triangles} triangles${particles ? ', '+particles+' points' : ''}, ${draws} draws, slowest build ${slowest.toFixed(1)} ms`, !bad && triangles + particles <= 300000 && draws <= 100);

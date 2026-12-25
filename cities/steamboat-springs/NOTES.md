@@ -20,6 +20,8 @@
 - Carol M. Highsmith, Gates Frontiers Fund Colorado Collection, Library of Congress, https://commons.wikimedia.org/wiki/File:Tubing_on_the_Yampa_River_in_Steamboat_Springs,_Colorado_LCCN2015633724.tif (public domain). River width and floating posture.
 - katkimchee, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_C-Hole.jpg (CC BY 2.0). Exposed gravel and bank vegetation, visual reference only.
 - Dicklyon, https://commons.wikimedia.org/wiki/File:Soda_Creek_at_Yampa_River_confluence.jpg and Ranugad, https://commons.wikimedia.org/wiki/File:Richieweiss.jpg (CC BY-SA 4.0). Reference for rocks, railings and vegetation along the river.
+- USGS 3D Elevation Program, https://www.usgs.gov/3d-elevation-program, laser scan CO_CONMGaps_D24, tile 13TCE4483 (public domain). Roofs, porches and trees along Aspen Street.
+- City of Steamboat Springs, public GIS layers (building outlines, year built and the aerial of 2016, offered for reference) and the Historic Preservation Design Guidelines of 2025 (facts only). Roof coverings, drives, walks and fences on Aspen Street, and the house types of Old Town. No map, photo or text from the city is in the game.
 
 ## How to read the book
 
@@ -36,5 +38,7 @@ Lift tower spacing, jump profiles, building heights and colours are estimates. T
 At Howelsen compare the tree line around the jumps with the winter photo. From Thunderhead look down the cuts toward town. The distant woods use groups of uneven crowns. The branches thin out when seen edge-on, but the groups can still look flat up close. Individual trunks, heights and the split between aspens and conifers are estimates. The same strips follow the mapped clearings in both seasons.
 
 From the Depot to the two channels near Weiss Park a sloped gravel bank follows the OSM river outline. It covers the generic quay and leaves the mapped paths and bridge decks in place. The hidden collision edge remains, and short seams can show near bridges. Willow clumps, water levels, broken winter shelves, the summer tubing loop and the split rails beside the Core Trail are estimates.
+
+Aspen Street between Ninth and Sixth: roof shapes, heights and tree positions are measured, usually to within ten centimetres. Roof coverings and drives were read from an aerial of 2016, so later work may be missing. Wall materials, colours, doors, windows, porch details and everything in the yards are typical for Old Town and not records of the real houses.
 
 Everyday stops use OSM points or building centres. For Lincoln, one mapped stop represents each cross street, from Third to Thirteenth. The shelters and benches use the downtown photo as a reference. Their dimensions and fittings are estimates. Use these as landmarks. The ride does not track schedules or direction of service.
