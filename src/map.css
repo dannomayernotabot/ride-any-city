@@ -65,4 +65,4 @@
   #bigmap .lift, #bigmap .card { border-radius: 0; }
   #bigmap .find { left: calc(var(--pad) + env(safe-area-inset-left)); transform: none; width: auto; right: calc(var(--pad) + 52px + env(safe-area-inset-right)); max-width: 420px; }
 }
-@media (max-width: 420px) { #bigmap .find input::placeholder { font-size: 14px; } }
+@media (max-width: 420px) { #bigmap .find input::placeholder { font-size: clamp(13px, 3.6vw, 15px); } }

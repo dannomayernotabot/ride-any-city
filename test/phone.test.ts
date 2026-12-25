@@ -5,8 +5,8 @@ import { slim } from '../src/scene/lean';
 import { Thumb } from '../src/thumb';
 
 const hand = () => {
-  const told = { twice: 0, looked: 0 };
-  return { told, thumb: new Thumb({ twice: () => { told.twice++; }, look: (dx) => { told.looked += dx; }, rests: () => {} }) };
+  const told = { twice: 0, looked: 0, steered: false };
+  return { told, thumb: new Thumb({ twice: () => { told.twice++; }, look: (dx) => { told.looked += dx; }, rests: (_, steering) => { told.steered ||= steering; } }) };
 };
 const tap = (t: Thumb, at: number, x = 200, y = 500, long = 0.07) => { t.down(1, x, y, at); t.up(1, at + long); };
 
@@ -22,6 +22,17 @@ it('changes to the jetpack for two short taps in the same place, and for nothing
     ['a finger that the browser took', (t) => { tap(t, 0); t.down(1, 200, 500, 0.2); t.up(1, 0.25, true); }, 0],
   ];
   for (const [what, act, times] of cases) { const { told, thumb } = hand(); act(thumb); expect(told.twice, what).toBe(times); }
+});
+
+it('learns to steer only from holding and turning together', () => {
+  const { told, thumb } = hand();
+  thumb.down(1, 200, 500, 0);
+  thumb.move(1, 240, 500); thumb.read(0.15, 4, 400); // a flick
+  thumb.move(1, 200, 500); thumb.read(0.8, 4, 400); // straight ahead
+  thumb.move(1, 170, 570); thumb.read(1, 4, 400); // braking
+  expect(told.steered).toBe(false);
+  thumb.move(1, 170, 500); thumb.read(1.2, 4, 400);
+  expect(told.steered).toBe(true);
 });
 
 it('pedals, steers and brakes from where the thumb came down', () => {
