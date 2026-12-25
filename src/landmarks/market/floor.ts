@@ -13,7 +13,7 @@ const { road: LOW, walk: HIGH } = RISE, TOP = HIGH + 0.018, WIDE = 0.17, BAND = 
 const m = (x: number, z: number): P2 => arcade.at(x, z), back = ([x, z]: P2): P2 => [x * 0.96126 - z * 0.27564, z * 0.96126 + x * 0.27564];
 /** The kerbs of Pike Place, a hand wider than the lanes of the map, so that its lamps, bins and parked cars stand where they should. */
 export const near = (x: number) => -5.68 + 0.00615 * (3.1 - x), far = (x: number) => -12.83 + 0.0073 * (3.1 - x);
-const WEST = -3.1, EAST = 4.05, FIRST = -47.67, END = -114, HALL = -110;
+const WEST = -3.1, EAST = 4.05, FIRST = -47.67, /** As far along First Avenue. */ SIDE = -14.5, END = -114, HALL = -110;
 /** Where the tiles of the hall begin: behind the fronts of the stalls, and at the entrance along the line of its posts. */
 export const front = (x: number) => x < -7 ? -1.9 : (0.27564 * x - 0.6) / 0.96126;
 /** And where they end, at the wall. */
@@ -83,8 +83,9 @@ function draw(): Floor {
   // The corners where the lines of the kerbs would meet.
   const meet = (x: number, z: (x: number) => number): P2 => { let l = 0; for (let i = 0; i < 9; i++) l = (x - z(l) * 0.27564) / 0.96126; return m(l, z(l)); };
   const inner = meet(WEST, far), outer = meet(EAST, near);
-  const north = path([[...m(END, far(END)), 0], [...inner, 3.5], [WEST, FIRST, 2.5], [-12.3, FIRST - 0.03, 0]]);
-  const south = path([[16.6, FIRST + 0.04, 0], [EAST, FIRST, 2.5], [...outer, 5], [...m(END, near(END)), 0]]);
+  // They reach a hand under the kerbs of the map, which stop a little before this ground.
+  const past = 0.14, north = path([[...m(END - past, far(END)), 0], [...inner, 3.5], [WEST, FIRST, 2.5], [SIDE - past, FIRST - 0.03, 0]]);
+  const south = path([[16.6 + past, FIRST + 0.04, 0], [EAST, FIRST, 2.5], [...outer, 5], [...m(END - past, near(END)), 0]]);
   // Post Alley: the kerb of the walk along Pike Street, and that of the narrow one along the Economy Market.
   const alley = path([[16.4, 0.2, 0], [12.5, 0.2, 1.5], [12.5, -40.5, 0], [12.5, -42.65, 0]]), shops = path([[15.2, -42.65, 0], [15.2, -40.5, 0], [15.2, -5.5, 1.1], [16.35, -5.5, 0]]);
   alley.up[alley.up.length - 1] = shops.up[0] = HIGH + 0.002;
@@ -96,7 +97,7 @@ function draw(): Floor {
   // Around the Corner Market. The two walks meet on the line from the kerb to the corner of the house.
   const house: P2 = [-12, -15.1], bend = north.p.findIndex((_, i) => north.arc[i]?.r === 3.5) + Math.round(north.arc.filter((a) => a?.r === 3.5).length / 2), a = m(-37, far(-37)), first = north.p.findIndex((p) => back(p)[0] > -37);
   pave([a, ...north.p.slice(first, bend + 1), house, m(-37, -18.2)].flat(), alongPlace(-8, far(-8) - WIDE));
-  pave([house, ...north.p.slice(bend)].flat(), alongStreet(WEST - WIDE, -20));
+  for (const p of [[house, ...north.p.slice(bend, -1), [-12.3, FIRST - 0.03]].flat(), box(SIDE, FIRST - 0.03, -12.2, -38.9)]) pave(p, alongStreet(WEST - WIDE, -20));
 
   // And the corner across the street, as far as the alley. The rest of it follows below, around the setts.
   pave([[12.5, FIRST + 0.03], ...south.p.filter((p) => p[1] < -11 && p[0] < 12.5), [EAST, -11], [12.5, -11]].flat(), alongStreet(EAST + WIDE, -20));
@@ -132,7 +133,7 @@ function draw(): Floor {
   slabs.push({ p: [m(-7.27, front(-7) - 0.27), m(-7, front(-7) - 0.27), m(-7, -1.9), m(-7.27, -1.9)].flat(), rgb: KERB, kind: KERBSTONE, f: alongPlace(0, 0), up: HIGH, share: [1, 1, 1, 1], level: [-7.27, -7, -7, -7.27].map((x) => grade(x) + 0.004) });
   slabs.push({ p: [m(6, front(6) - 0.27), m(6.27, front(6) - 0.2), m(6.27, wall(6.27)), m(6, wall(6))].flat(), rgb: KERB, kind: KERBSTONE, f: { ...alongPlace(6, 0), dx: 0.27564, dz: 0.96126 }, up: HIGH, share: [1, 1, 1, 1], level: [1, 1, 1, 1].map(() => grade(6) + 0.004) });
 
-  pave([[16.6, FIRST + 0.04], ...south.p.filter((p) => p[1] < -11), [EAST, -11], [16.6, -11]].flat(), alongStreet(EAST + WIDE, -20));
+  pave([[16.6, FIRST + 0.04], ...south.p.filter((p) => p[1] < -11 && p[0] < 16.6), [EAST, -11], [16.6, -11]].flat(), alongStreet(EAST + WIDE, -20));
 
   // Between the kerb and the tiles the walk leaves the street, which rises and falls with the hill, for the floor of the hall, which does not.
   const apron = (p: P2[], share: number[]) => slabs.push({ p: p.flatMap((q) => m(...q)), rgb: PAVE, kind: SLABS, f: alongPlace(0, near(0) + WIDE), up: HIGH, share, level: p.map(([x]) => grade(x)), from: p.flatMap((q) => m(...q)) });
@@ -164,7 +165,7 @@ function draw(): Floor {
     apron([q[0], q[1], q[2]], [s[0], s[1], s[2]]); apron([q[0], q[2], q[3]], [s[0], s[2], s[3]]);
   }
 
-  own.push([-12.3, FIRST - 0.03, 16.6, FIRST + 0.04, 16.6, -5.2, -12.3, -5.2], [m(-37, -18.1), m(6, -18.1), m(6, 6.7), m(-37, 6.7)].flat(), [m(HALL, far(HALL) - WIDE), m(-37, far(-37) - WIDE), m(-37, 6.7), m(HALL, 6.7)].flat(),
+  own.push([-12.3, FIRST - 0.03, 16.6, FIRST + 0.04, 16.6, -5.2, -12.3, -5.2], box(SIDE, FIRST - 0.03, -12.2, -38.9), [m(-37, -18.1), m(6, -18.1), m(6, 6.7), m(-37, 6.7)].flat(), [m(HALL, far(HALL) - WIDE), m(-37, far(-37) - WIDE), m(-37, 6.7), m(HALL, 6.7)].flat(),
     [m(END, far(END) - WIDE), m(HALL, far(HALL) - WIDE), m(HALL, near(HALL) + WIDE), m(END, near(END) + WIDE)].flat(), box(-4, -5.2, 16.4, 8.25), box(13.8, 8.2, 16.4, 22.4), box(16.3, -5.5, 54, 0.25));
   // Whatever is left is walk.
   for (const p of own) pave(p, alongPlace(0, near(0) + WIDE));

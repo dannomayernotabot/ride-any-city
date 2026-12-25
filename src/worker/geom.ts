@@ -172,8 +172,8 @@ export class Ground {
     }
     return parts;
   }
-  /** Which parts of the way from a to b, as numbers from 0 to 1, run over it. A kerb right on its edge counts as well. */
-  keeps(e: { ax: number; az: number; bx: number; bz: number }) { return this.kept.flatMap(({ p }) => { const t = inside(e, sides(p), -0.06); return t ? [t] : []; }); }
+  /** Which parts of the way from a to b, as numbers from 0 to 1, run over it. A kerb up to twelve centimetres beside its edge counts as well: there cannot be two. */
+  keeps(e: { ax: number; az: number; bx: number; bz: number }) { return this.kept.flatMap(({ p }) => { const t = inside(e, sides(p), -0.12); return t ? [t] : []; }); }
   private gradients() {
     const w = this.n + 1, h = this.h, out = new Float64Array(w * w * 2);
     for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) {
