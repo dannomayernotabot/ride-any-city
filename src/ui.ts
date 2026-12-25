@@ -3,6 +3,7 @@ import { fits, join, suggest, type Found } from './cities';
 import { READY, search, SOON, type Place, type Stop } from './places';
 import { distance, tileAt, toLocal } from './shared/geo';
 import type { World } from './world';
+import { BigMap, type MapRide } from './map';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; };
@@ -18,6 +19,7 @@ export const symbol = (k: Kind | ''): SVGElement | null => (k ? icon(ICONS[k]) :
 const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night': 'moon', 'Winter sun': 'sun', 'Snowy night': 'moon', 'Summer sun': 'sun' };
 
 export interface Actions {
+  at(): MapRide | null;
   go(p: Place): void; jump(s: Stop): void; light(): void; season(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
   /** Where the rider is, and whether distances are in miles. */ here(): { lat: number; lon: number; miles: boolean } | null;
   /** Looks for places again after it did not work. */ guide(): void;
@@ -37,8 +39,10 @@ export class Ui {
   private found = ''; private eager = false;
   /** Everything the search has answered so far. */ private heard: Found[] = [];
   private sights: Stop[] | null | 'none' = null;
+  private big: BigMap;
 
   constructor(private act: Actions) {
+    this.big = new BigMap(act.at, () => Array.isArray(this.sights) ? this.sights : null, () => this.guide(false));
     $('where').onclick = () => this.toggle(true);
     $('close').onclick = () => this.toggle(false);
     $('see').onclick = () => this.guide();
@@ -121,7 +125,7 @@ export class Ui {
 
   /** Something is open that covers the ride. */ get busy() { return this.open || !$('guide').hidden; }
   toggle(open: boolean, why = '') {
-    if (open) this.adding(false);
+    if (open) { this.big.close(); this.adding(false); }
     this.open = open;
     $('panel').hidden = !open;
     if (open) this.guide(false);
@@ -180,7 +184,7 @@ export class Ui {
   /** Places to see: a list, null while it is on its way, 'none' when it could not be had. */
   places(list: Stop[] | null | 'none', own = false) { this.sights = list; $('guidefrom').hidden = own || !Array.isArray(list) || !list.length; if (!$('guide').hidden) this.fill(); }
   guide(open = !!$('guide').hidden) {
-    if (open) this.fill();
+    if (open) { this.big.close(); this.fill(); }
     $('guide').hidden = !open;
     $('see').setAttribute('aria-expanded', String(open));
   }
@@ -208,7 +212,7 @@ export class Ui {
     $('again').hidden = !failed; $('track').hidden = failed;
     document.body.classList.toggle('stuck', failed);
   }
-  riding(on: boolean) { document.body.classList.toggle('riding', on); }
+  riding(on: boolean) { if (!on) this.big.close(true); document.body.classList.toggle('riding', on); }
   names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); $('tags').setAttribute('aria-checked', String(on)); }
   view(outside: boolean) { swap('seat', outside ? 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : 'View: from the saddle'); }
   /** With the jetpack on, keys and buttons mean something else. */
@@ -241,12 +245,14 @@ export class Ui {
   private line() { $('keys').classList.toggle('gone', !this.taught && !this.asked); }
 
   hud(street: string, detail: string, speed: string, unit: string) {
+    this.big.where(street, detail);
     const set = (id: string, t: string) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
     set('street', street); $('street').hidden = !street; set('detail', detail); set('speed', speed); set('unit', unit);
   }
 
   /** The round map: the rider in the middle, the way ahead up. The ring around it is the compass. */
   drawMap(world: World, x: number, z: number, yaw: number) {
+    if (this.big.open) return;
     const c = this.map, g = c.getContext('2d')!, dpr = Math.min(2, devicePixelRatio || 1), all = Math.round(c.clientWidth * dpr), band = Math.round(all * 0.125), s = all - 2 * band;
     if (!all) return;
     if (c.width !== all) c.width = c.height = all;

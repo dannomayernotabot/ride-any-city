@@ -61,6 +61,7 @@ interface City { extras: Extra[]; flakes?: Flurries; place: Place; world: World;
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 
 const ui = new Ui({
+  at: () => city && mode === 'riding' ? { world: city.world, x: rider.x, z: rider.z, yaw: rider.yaw, find: (name) => city!.marks.find(name) } : null,
   go,
   jump,
   season: () => {

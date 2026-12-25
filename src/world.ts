@@ -5,7 +5,7 @@ import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
-import { forFeet, LATE, RISE, WET, type HorizonData, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
+import { forFeet, LATE, RISE, WET, type HorizonData, type MapAsk, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -117,6 +117,7 @@ export class World {
     return this.squares(x, z, reach).every(([i, j]) => this.tiles.get(`${i}/${j}`)?.data.lod === 0);
   }
   horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 2); }
+  mapSheet(ask: MapAsk): Promise<MapSheet> { return this.crew.do<MapSheet>({ do: 'map', ask }, () => -1); }
 
   /** The squares for placement first. The one under the approaching camera can start next without holding up the ride. */
   update(x: number, z: number, { reach, look, camera }: { reach?: number; look?: number; camera?: THREE.Camera } = {}) {

@@ -1,0 +1,55 @@
+#mapopen { position: relative; display: block; flex: none; border-radius: 50%; line-height: 0; pointer-events: none; }
+.riding #mapopen { pointer-events: auto; }
+#mapopen:focus-visible { outline: 2px solid white; outline-offset: 1px; box-shadow: 0 0 0 5px var(--ink); }
+#mapopen::after {
+  content: ""; position: absolute; top: 14%; right: 14%; width: 24px; height: 24px; border-radius: 50%;
+  background: white center / 60% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2314181f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 2.5h4v4m0-4L9 7m-2 2-4.5 4.5m0-4v4h4'/%3E%3C/svg%3E");
+  box-shadow: var(--raise); opacity: 0; transform: translate(50%, -50%) scale(.8); transition: opacity .16s, transform .16s var(--ease);
+}
+#mapopen:is(:hover, :focus-visible)::after { opacity: 1; transform: translate(50%, -50%); }
+#spot { transition: opacity .16s, visibility 0s; }
+.mapped #spot { opacity: 0; visibility: hidden; transition: opacity .16s, visibility 0s .16s; }
+#bigmap {
+  --wide: min(480px, 40vw); --foot: 54px; --base: calc(var(--edge) + env(safe-area-inset-bottom));
+  position: fixed; z-index: 3; pointer-events: auto; color: var(--ink); left: max(var(--edge), env(safe-area-inset-left));
+  bottom: var(--base); width: var(--wide);
+  height: min(calc(var(--wide) + 30px), calc(100dvh - max(116px, env(safe-area-inset-top) + 58px) - var(--base)));
+}
+@media (pointer: fine) and (max-width: 940px) { #bigmap { --base: calc(23px + env(safe-area-inset-bottom)); } }
+#bigmap .lift, #bigmap .card, #bigmap .land, #bigmap .drift { position: absolute; inset: 0; }
+#bigmap .lift { border-radius: 16px; box-shadow: var(--float); pointer-events: none; }
+#bigmap .card { border-radius: 16px; overflow: hidden; background: #ece8df; }
+#bigmap .land { cursor: zoom-out; touch-action: manipulation; }
+#bigmap .drift { bottom: var(--foot); transform-origin: center; pointer-events: none; }
+#bigmap canvas { position: absolute; top: 0; left: 0; }
+#bigmap .drift svg { position: absolute; z-index: 1; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; fill: var(--ink); stroke: white; stroke-width: 4.4; paint-order: stroke fill; background: radial-gradient(closest-side, rgb(255 255 255 / .8) 40%, transparent 85%); }
+#bigmap polygon { transform-origin: center; }
+#bigmap .north { position: absolute; top: 10px; left: 10px; display: grid; justify-items: center; align-content: center; width: 30px; height: 30px; border-radius: 9px; background: var(--glass); box-shadow: var(--raise); font: 700 10px/1 system-ui, sans-serif; pointer-events: none; }
+#bigmap .north::before { display: block; content: ""; width: 8px; height: 8px; margin-bottom: 2px; background: var(--ink); clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%); }
+#bigmap .quiet { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; color: var(--soft); border-radius: 9px; background: var(--glass); box-shadow: var(--raise); }
+#bigmap .quiet:hover { background: white; color: var(--ink); }
+#bigmap footer { position: absolute; inset: auto 0 0; height: var(--foot); display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 0 16px; background: white; border-top: 1px solid var(--line); }
+#bigmap footer div { min-width: 0; }
+#bigmap footer p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--soft); }
+#bigmap footer p:first-child { font-size: 15px; font-weight: 600; line-height: 20px; letter-spacing: -.012em; color: var(--ink); }
+#bigmap .scale { flex: none; color: var(--soft); text-align: center; font-size: 11px; font-weight: 550; white-space: nowrap; }
+#bigmap .scale::after { content: ""; display: block; height: 4px; margin-top: 2px; border: 1.5px solid; border-top: 0; }
+@media (pointer: coarse) {
+  #mapopen::after { width: 19px; height: 19px; opacity: 1; transform: translate(50%, -50%); }
+  .mapped { --map-top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); --map-height: min(var(--map-limit), calc(100dvh - var(--map-top) - 224px - env(safe-area-inset-bottom))); --map-limit: min(510px, 40vw + 30px); }
+  #bigmap { top: var(--map-top); bottom: auto; height: var(--map-height); }
+  #bigmap .quiet, #bigmap .north { width: 38px; height: 38px; }
+  .mapped #tip { top: calc(var(--map-top) + var(--map-height) + 8px); }
+}
+@media (pointer: coarse) and (max-width: 720px) {
+  .mapped { --map-limit: 292px; }
+  #bigmap { width: auto; right: max(var(--edge), env(safe-area-inset-right)); }
+}
+@media (pointer: coarse) and (max-height: 480px) {
+  .mapped { --map-top: calc(max(var(--edge), env(safe-area-inset-top)) + 52px); --map-height: calc(100dvh - var(--map-top) - 108px - env(safe-area-inset-bottom)); }
+  #bigmap { width: min(320px, 100vw - max(var(--edge), env(safe-area-inset-left)) - max(var(--edge), env(safe-area-inset-right))); right: auto; }
+  .mapped #tip { top: calc(var(--map-top) + var(--map-height) + 5px); height: 30px; padding: 0 12px; font-size: 13px; }
+}
+@media (pointer: coarse) and (max-height: 480px) and (max-width: 720px) {
+  .mapped { --map-height: calc(100dvh - var(--map-top) - 138px - env(safe-area-inset-bottom)); }
+}
