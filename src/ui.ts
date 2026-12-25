@@ -92,7 +92,8 @@ export class Ui {
     };
     how.onclick = (e) => { if (e.target === how || (e.detail && outside)) how.close(); };
     how.onkeydown = (e) => e.stopPropagation();
-    how.onclose = () => act.opened(false);
+    // Back to the ride so Space hops or climbs after a keyboard visit.
+    how.onclose = () => { act.opened(false); if (!this.busy) $('view').focus(); };
     $('mapopen').onmousedown = (e) => e.preventDefault();
     $('mapopen').onclick = () => void this.enlarge();
     $('where').onclick = () => this.toggle(true);
