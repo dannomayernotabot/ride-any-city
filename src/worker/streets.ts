@@ -1,3 +1,4 @@
+import type { Measured } from './local';
 import type { Photo } from './aerial';
 import { LANTERN } from '../../cities/steamboat-springs/lincoln';
 import { hash, clamp } from '../shared/geo';
@@ -13,7 +14,7 @@ import { lengths, Pieces, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
+export interface Line { measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
 /** What is known about a main street beyond the map, in metres from the corner of the tile: the corners with traffic lights, the bus stops, trees that the city itself plants, and the block paved with bricks, with a point on that side of the street. */
 export interface Main { lights: [number, number][]; stops: [number, number][]; trunks: [number, number][]; bricks?: { from: [number, number]; to: [number, number]; by: [number, number] } }
 export interface Spot { x: number; z: number; dx: number; dz: number }
@@ -291,8 +292,8 @@ export function underRail(lines: Line[], rails: number[][], x0: number, z0: numb
 
 export type Occupied = ReturnType<typeof roadbed>;
 /** Space for a solid object. Count the round ends and every bend, even in the street it belongs to. */
-export function roadbed(lines: Line[], size: number) {
-  const roads = lines.filter((l) => l.rank && l.rank !== RAIL), widths = roads.map((l) => l.half);
+export function roadbed(lines: Line[], size: number, original?: Map<Line, number>) {
+  const roads = lines.filter((l) => l.rank && l.rank !== RAIL), widths = roads.map((l) => original?.get(l) ?? l.half);
   let parts: Pieces | undefined;
   return (x: number, z: number, pad = 0, least = 2, parked?: Line) => {
     const c = (parts ??= new Pieces(roads, 17, 32)).at(x, z);
@@ -414,7 +415,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   // Far away the cards of streets that overlap lie a few millimetres apart: at exactly the same height they would flicker. Close by they are cut.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
-  const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015);
+  const edge = 0.045, walk = into(s.walk, 0.038), curb = into(s.curb, edge), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015);
   let nth = 0;
   // A freeway has no pavements, and its lanes and shoulders come from its own plan.
   const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
@@ -461,9 +462,15 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
       if (near) { shoulders(l, curb); markLanes(l, mark, region); } else whole(l, road);
       continue;
     }
-    if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
+    if (l.measured) { l.gravel = edge + own; ribbon(l, l.half + .75, curb, 0x948b7a, PEBBLES); }
+    else if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? setts : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
-    if (taken && l.rank > 1) paint(l, mark, region, taken, (c) => { const m = l.main ?? lines[c.other].main; return !!m && lit(m, spot(l, c.s)); });
+    if (taken && l.rank > 1 && !l.measured) paint(l, mark, region, taken, (c) => { const m = l.main ?? lines[c.other].main; return !!m && lit(m, spot(l, c.s)); });
+    const m = l.measured;
+    if (m?.crossings) for (const q of l.cross) {
+      const p = spot(l, q.s), at = (p.x - m.x) * m.c + (p.z - m.z) * m.s;
+      if (m.crossings.some(x => Math.abs(x - at) < 3)) for (const side of [-1, 1]) zebra(l, q.s + side * (q.half + 2.9) - 1.4, mark);
+    }
     if (taken && l.verge) lawns(l, (poly, rgb, kind, f) => { g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f); verges.add({ poly, f, own: 0, of: l }); }, s.lawn, taken, mask);
     if (taken && l.main?.bricks) bricks(l, l.main.bricks, (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f), taken);
   }

@@ -62,10 +62,14 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
   };
 }
 
+const aspen = { name:'Aspen Street',lat:40.4893471,lon:-106.8331238,look:37.4,body,spots,
+  // It has no sidewalk. The map cannot know that, so the world hears it before the first square is built.
+  arrive(world,x,z){const a=37.4*Math.PI/180;(world.plain??=[]).push([x,z,x+348*Math.cos(a),z+348*Math.sin(a)]);} } satisfies Partial<Landmark>;
+
 // Takeoffs from the two long summer mats and the smaller hills beside them.
 // HS and K are from the Winter Sports Club and Ski Jumping Hill Archive.
 const town: Landmark[] = [
-  { name:'Aspen Street',lat:40.4893471,lon:-106.8331238,look:37.4,body,spots,
+  { ...aspen,
     build:()=>new THREE.Group(),
     fit(o,land){o.userData.land=land;o.userData.street?.fit();},
     visit(o,_time,night,x,z,world){

@@ -8,6 +8,7 @@ import { buildHouses, clearsWalk, shopAt, type House, type Wall } from '../src/w
 import { Photo } from '../src/worker/aerial';
 import { BLOCK, Ground, HOUSE, Mask, ROAD, Surf } from '../src/worker/geom';
 import { wings } from '../src/worker/roofs';
+import { noWalk } from '../src/worker/local';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
 import { KINDS, kindOf, paintOf } from '../src/scene/cars';
@@ -154,6 +155,13 @@ describe('shop windows', () => {
 });
 
 describe('sidewalks in the suburbs', () => {
+  it('stay away from a street that is known to have none, however the map cuts it', () => {
+    // Two pieces of the street, the street across it, the next one beside it, and the one it goes over into.
+    const all = [[0, 101, 90, 98], [90, 98, 210, 100], [100, 60, 100, 140], [0, 120, 200, 120], [205, 100, 390, 100]].map((p) => lineOf(way(p, 2), 1));
+    for (const l of all) l.walk = 2;
+    noWalk(all, [[0, 100, 200, 100]]);
+    expect(all.map((l) => l.walk)).toEqual([0, 0, 2, 2, 2]);
+  });
   const way = (p: number[], rank: number): Way => ({ p, rank, half: rank ? 4 : 1.2, oneway: 0, bridge: false, dirt: false, tram: false, steps: false });
   const mask = new Mask(400);
   mask.fill([[100, 80, 112, 80, 112, 90, 100, 90]], HOUSE);

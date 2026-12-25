@@ -39,7 +39,7 @@ export function shade(trees: Tree[], mask: Mask, size: number, share: number, pa
 
 const SHRUB = speciesOf('shrub');
 /** What a tree is drawn as. */
-function kindOf(t: Tree, mask: Mask): number {
+export function kindOf(t: Tree, mask: Mask): number {
   const k = SPECIES[t.s].kind;
   if (k !== 1) return k ? TREE.palm : TREE.leaf;
   if (t.limbed) return TREE.tall;
@@ -68,13 +68,18 @@ export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: nu
     }
     if (x < 0 || z < 0 || x >= g.size || z >= g.size) continue;
     // Between the houses and the kerb the ground lies a step higher.
-    const kind = kindOf(t, mask), raised = t.known && (mask.at(x, z) & ROAD) !== 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((a) => onRoad(x + Math.cos(a * 0.785) * 3.5, z + Math.sin(a * 0.785) * 3.5));
-    out.trees.push(x + x0, g.height(x, z) + (raised ? RISE.walk : 0), z + z0, t.h / FORM[kind][0], kind, hash(Math.round(t.x * 10), Math.round(t.z * 10), 5) * 6.28);
-    forms.push(t.s, t.h, t.r, t.trunk);
-    if (t.s !== SHRUB && t.h > 2.6) out.posts.push(x + x0, z + z0, radius, 9);
+    const raised = t.known && (mask.at(x, z) & ROAD) !== 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((a) => onRoad(x + Math.cos(a * 0.785) * 3.5, z + Math.sin(a * 0.785) * 3.5));
+    setTree(t, kindOf(t, mask), x + x0, g.height(x, z) + (raised ? RISE.walk : 0), z + z0, out, forms);
     if (raised) soil(x, z, g, floor, t.pit);
   }
 }
+
+export function setTree(t: Tree, kind: number, x: number, y: number, z: number, out: { trees: number[]; posts: number[] }, forms: number[]) {
+  out.trees.push(x, y, z, t.h / FORM[kind][0], kind, hash(Math.round(t.x * 10), Math.round(t.z * 10), 5) * 6.28);
+  forms.push(t.s, t.h, t.r, t.trunk);
+  if (t.s !== SHRUB && t.h > 2.6) out.posts.push(x, z, Math.max(0.09, t.trunk / 2), 9);
+}
+
 /** The open soil around a street tree: downtown a square with a rim around it, elsewhere a round patch in the pavement or the grass. */
 function soil(x: number, z: number, g: Ground, floor: Surf, pit: boolean) {
   if (!pit) { g.drape(floor, [0, 1, 2, 3, 4, 5, 6].flatMap((a) => [x + Math.cos(a * 0.8976) * 0.58, z + Math.sin(a * 0.8976) * 0.58]), 0x57483a, DIRT, RISE.walk + 0.014); return; }

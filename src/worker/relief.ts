@@ -26,7 +26,7 @@ export function reliefOf(houses: House[], mask: Mask, trees: number[], x0: numbe
     }
   }
   for (let t = 0; t < trees.length; t += 6) {
-    const [high, wide] = CROWN[trees[t + 4]] ?? CROWN[0], x = (trees[t] - x0) * k, z = (trees[t + 2] - z0) * k, r = (forms.length ? forms[(t / 6) * 4 + 2] * 0.85 : wide * trees[t + 3]) * k, top = Math.min(255, high * trees[t + 3] * 4);
+    const [high, wide] = CROWN[trees[t + 4]] ?? CROWN[0], x = (trees[t] - x0) * k, z = (trees[t + 2] - z0) * k, r = (forms.length && forms[(t / 6) * 4] >= 0 ? forms[(t / 6) * 4 + 2] * 0.85 : wide * trees[t + 3]) * k, top = Math.min(255, high * trees[t + 3] * 4);
     for (let j = Math.max(0, Math.round(z - r - 0.5)); j < Math.min(n, z + r); j++) for (let i = Math.max(0, Math.round(x - r - 0.5)); i < Math.min(n, x + r); i++) if ((i + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2 < Math.max(0.51, r * r)) { const o = (j * n + i) * 4 + 1; if (top > out[o]) out[o] = top; }
   }
   return out;

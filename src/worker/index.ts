@@ -30,13 +30,13 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
   if (data.do === 'floor') return bottom(data.floor);
   try {
     if (data.do === 'setup') {
-      const { lat, lon, cc, clear, known, frontages, stadiums, floors, rails = [] } = data.setup, origin = originAt(lat, lon), region = regionFor(lat, lon, cc);
+      const { lat, lon, cc, clear, known, frontages, stadiums, floors, rails = [], plain } = data.setup, origin = originAt(lat, lon), region = regionFor(lat, lon, cc);
       thrifty(!!data.setup.lean);
       if (data.setup.snow !== undefined) region.snow = data.setup.snow;
       // The same place again, now with what has to stay free around the landmarks. What was fetched for it is kept.
-      if (site && site.origin.lat === lat && site.origin.lon === lon && site.region.cc === region.cc) { Object.assign(site, { clear, known, frontages, stadiums, floors, rails, region }); post({ id: data.id, ok: true }); return; }
+      if (site && site.origin.lat === lat && site.origin.lon === lon && site.region.cc === region.cc) { Object.assign(site, { clear, known, frontages, stadiums, floors, rails, plain, region }); post({ id: data.id, ok: true }); return; }
       const tiles = new MapTiles(), elev = new Elevation(13, floor, origin.scale, cc.toLowerCase() || region.cc, true, tiles);
-      site = { origin, region, tiles, elev, clear, known, frontages, stadiums, floors, rails, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region), survey: new Survey(lat, lon) };
+      site = { origin, region, tiles, elev, clear, known, frontages, stadiums, floors, rails, plain, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region), survey: new Survey(lat, lon) };
       post({ id: data.id, ok: true });
       return;
     }
