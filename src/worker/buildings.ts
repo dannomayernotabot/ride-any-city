@@ -44,8 +44,8 @@ export function signBand(u: Unit) {
 
 const HEADROOM = 2.45;
 /** Leave room under the lowest bracket, including at the outer corners. */
-function clears(g: Ground, q: Spot, wide: number, out: number, y: number) {
-  return clearsWalk({ ax: q.x, az: q.z, nx: q.nx, nz: q.nz }, 0, wide, out, y, g, HEADROOM, .6);
+function clears(g: Ground, q: Spot, wide: number, out: number, y: number, clearance = HEADROOM) {
+  return clearsWalk({ ax: q.x, az: q.z, nx: q.nx, nz: q.nz }, 0, wide, out, y, g, clearance, .6);
 }
 
 /** Check the entire footprint, including the uphill corners of the projecting rim. */
@@ -316,9 +316,10 @@ export function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
+type Walk = (x: number, z: number) => number;
 type Road = (x: number, z: number) => boolean;
 type Paved = (x: number, z: number) => boolean | 'grass';
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: (x: number, z: number) => number = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
@@ -362,7 +363,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const solidShop = b.style === BLANK && b.book?.windows === 'none' && b.use === 'shop' && !ground;
     const block = !b.use && (b.style === GLASS || b.style === BANDS || b.style >= PIERS || (b.style <= PLASTER && b.area > 420));
     const lobby = solidShop || (b.style !== HOME && (b.use === 'flats' || b.use === 'office' || b.style === LOFT || block || (b.use === 'small' && b.area > 900 && levels > 1)));
-    const door = near && !b.ghost && !b.min && (!b.shop || solidShop) && !b.grand && (lobby || (b.use !== 'small' && b.style <= PLASTER)) ? doorOf(b, parts, g, ref, onRoad, lobby, mask, pavement) : null;
+    const door = near && !b.ghost && !b.min && (!b.shop || solidShop) && !b.grand && (lobby || (b.use !== 'small' && b.style <= PLASTER)) ? doorOf(b, parts, g, ref, onRoad, lobby, mask, pavement, walk) : null;
     const car = homely && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, Math.min(top, ref + storey * 1.32 - .15), trim, mask, drives, aprons, onRoad) : false;
     const main = near && b.grand && !b.min ? parts.filter((p) => p.outer && p.street && p.style !== BLANK).sort((p, q) => q.len - p.len)[0] : null;
     for (const p of parts) {
@@ -415,7 +416,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
       const home = b.style === HOME, wide = home ? Math.min(0.72, 1.1 / w) * w : 0.4 * w, high = storey * (home ? 0.72 : 0.74), stone = home ? 0xa39e94 : [0x7d5a47, 0xa79f92, 0x8c867c][Math.floor(b.seed * 57) % 3];
       const free = car && car.part === p ? 0 : Math.min(p.len - .3, 9.5), broad = home && region.porch >= .5 && free > 5 && (b.seed * 53) % 1 < region.porch * .55;
-      if (!broad || !veranda(trim, b, p, free, t, ref, ref + high + .35, g, pavement, solid, mask)) {
+      if (!broad || !veranda(trim, b, p, free, t, ref, ref + high + .35, g, pavement, solid, mask, walk)) {
         const reach = stoop(trim, solid, q, ref, ground, wide + .5, stone);
         const path = car && door.path && !door.path.grass && door.path.d > 3 ? pathOf(q.x, q.z, p.nx, p.nz, reach, mask, (a, b) => inRing(car.drive, a, b), door.path) : door.path;
         b.front = { x: q.x, z: q.z, nx: p.nx, nz: p.nz, wide: 1.5, out: reach, mid: 0, path };
@@ -508,7 +509,7 @@ function sill(skin: number, fh: number, seed: number) {
 }
 
 /** Keep adjacent bays together until the hill covers another row of windows. */
-function windows(wall: Surf, p: Part, g: Ground, walk: (x: number, z: number) => number, base: number | undefined, top: number, ref: number, fh: number, floors: number, rgb: number, skin: number, seed: number, door: number) {
+function windows(wall: Surf, p: Part, g: Ground, walk: Walk, base: number | undefined, top: number, ref: number, fh: number, floors: number, rgb: number, skin: number, seed: number, door: number) {
   const { ax, az, bx, bz, bays } = p, ledge = ref + sill(skin, fh, seed) - 0.035, dx = (bx - ax) / bays, dz = (bz - az) / bays;
   let start = 0, first = 0, low = p.ga, left = p.ga;
   for (let c = 0; c < bays; c++) {
@@ -538,7 +539,7 @@ function windows(wall: Surf, p: Part, g: Ground, walk: (x: number, z: number) =>
 }
 
 /** Each shop has one level room, with the entrance in the bay closest to the walk. The windows above still line up across the house. */
-function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: number, floors: number, rgb: number, skin: number, trim: Trim, onRoad: (x: number, z: number) => boolean, walk: (x: number, z: number) => number, mask: Mask) {
+function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: number, floors: number, rgb: number, skin: number, trim: Trim, onRoad: (x: number, z: number) => boolean, walk: Walk, mask: Mask) {
   const { ax, az, nx, nz, len, bays } = p, units: (Unit | null)[] = [], tx = -nz, tz = nx;
   // A single wide office window can span a whole shop.
   const front = len / bays > 3.6 ? { ...p, bays: bays * 3 } : p, bay = len / front.bays, half = Math.min(0.46 * bay, 0.65);
@@ -612,7 +613,7 @@ function pathOf(x: number, z: number, nx: number, nz: number, out: number, mask:
 }
 
 /** Where the front door is: on the longest side that faces a street, in the bay where the fewest steps lead up to it. */
-function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, lobby: boolean, mask: Mask, pavement: Paved): { part: Part; bay: number; ground: number; path?: Path } | null {
+function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, lobby: boolean, mask: Mask, pavement: Paved, walk: Walk): { part: Part; bay: number; ground: number; path?: Path } | null {
   let front: Part | undefined, longest = 0;
   for (const p of parts) {
     if (!p.street || !p.outer || (p.style === BLANK && b.style !== BLANK) || (lobby && p.len < 1.7)) continue;
@@ -626,7 +627,7 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
   }
   if (!front) return null;
   const door = bayOf(front);
-  if (door || b.style !== HOME || lobby) return door;
+  if (door || lobby) return door;
   // A wing may hide the whole front. Try another street face.
   for (const p of parts) if (p !== front && p.street && p.outer && p.style !== BLANK) {
     const other = bayOf(p);
@@ -646,20 +647,20 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
         if (cost < least) { least = cost; best = { part: front, bay, ground }; }
         continue;
       }
-      const { nx, nz } = front, home = b.style === HOME;
-      const ground = home ? landing(g, { x, z, tx: -nz, tz: nx, nx, nz }, ref, pavement) : g.height(x + nx * .5, z + nz * .5) + (onRoad(x + nx * 5, z + nz * 5) ? RISE.walk : 0);
-      const up = ref - ground, reach = home ? (up > .1 ? flight(up).reach : 0) : up > .45 ? .6 + (up / .175) * .28 : .5;
+      // Stop when the distance alone rules out every remaining bay.
+      const penalty = i * .04;
+      if (penalty >= least) break;
+      const { nx, nz } = front, half = b.style === HOME ? .8 : .2 * front.len / front.bays + .25;
+      const ground = landing(g, { x, z, tx: -nz, tz: nx, nx, nz }, ref, pavement, walk, half);
+      const up = ref - ground, reach = up > .1 ? flight(up).reach : 0;
       if (up > 2.1 || up < -.4 || onRoad(x + nx * (reach + .5), z + nz * (reach + .5))) continue;
-      const far = Math.abs(up - .4) + Math.abs(bay - first) * .04;
+      const far = Math.abs(up - .4) + penalty;
       if (far >= least) continue;
-      let path: Path | undefined;
-      if (home) {
-        let blocked = false;
-        for (let d = .75; d < reach; d += .6) if (mask.at(x + nx * d, z + nz * d) & (HOUSE | WATER)) { blocked = true; break; }
-        if (blocked) continue;
-        path = pathOf(x, z, nx, nz, reach, mask, pavement);
-        if (!path) continue;
-      }
+      let blocked = false;
+      for (let d = .75; d < reach; d += .6) if (mask.at(x + nx * d, z + nz * d) & (HOUSE | WATER)) { blocked = true; break; }
+      if (blocked) continue;
+      const path = pathOf(x, z, nx, nz, reach, mask, pavement);
+      if (!path) continue;
       least = far; best = { part: front, bay, ground, path };
     }
     return best;
@@ -700,7 +701,7 @@ function garage(b: House, parts: Part[], door: { part: Part; bay: number } | nul
   return { part: p, drive };
 }
 /** Height at the bottom tread. On a slope its distance from the door changes with the step count. */
-function landing(g: Ground, q: Spot, y: number, paved: Paved) {
+function landing(g: Ground, q: Spot, y: number, paved: Paved, walk: Walk, half = .8) {
   let ground = g.height(q.x, q.z) + RISE.foot;
   for (let i = 0; i < 3 && y - ground > .1; i++) {
     const d = flight(y - ground).reach, x = q.x + q.nx * d, z = q.z + q.nz * d;
@@ -711,9 +712,9 @@ function landing(g: Ground, q: Spot, y: number, paved: Paved) {
   if (y - ground > .1) {
     // A footway can cross the flight at an angle and miss the bottom tread altogether.
     const reach = flight(y - ground).reach;
-    for (let i = 0, n = Math.ceil(reach / .7); i <= n; i++) for (const t of [-.8, 0, .8]) {
+    for (let i = 0, n = Math.ceil(reach / .7); i <= n; i++) for (const t of [-half, 0, half]) {
       const d = reach + .1 - reach * i / n, x = q.x + q.tx * t + q.nx * d, z = q.z + q.tz * t + q.nz * d;
-      if (paved(x, z)) return y - g.height(x, z) < RISE.walk + .16 ? y : -Infinity;
+      if (paved(x, z)) return y - walk(x, z) < .16 ? y : -Infinity;
     }
   }
   return ground;
@@ -729,7 +730,7 @@ function stoop(trim: Trim, solid: number[], q: Spot, y: number, ground: number, 
 function porch(trim: Trim, b: House, q: Spot, y: number, g: Ground, paved: Paved, solid: number[]) {
   const white = 0xe6e3da;
   for (const out of [1.3, .95]) {
-    if (!clearsWalk({ ax: q.x, az: q.z, nx: q.nx, nz: q.nz }, 0, 2.7, out, y, g, 2.12, .6)) continue;
+    if (!clears(g, q, 2.7, out, y, 2.12)) continue;
     const taken = (t: number, d: number) => paved(q.x + q.tx * t + q.nx * d, q.z + q.tz * t + q.nz * d);
     if (taken(0, out) || [-1.26, -1.14, 1.14, 1.26].some((t) => taken(t, out + .12) || taken(t, out) || taken(t, out - .06))) continue;
     trim.box(q, -1.35, 1.35, y, y + .16, 0, out + .15, white); trim.box(q, -1.25, 1.25, y + .16, y + .28, 0, out, b.roof);
@@ -743,7 +744,7 @@ function porch(trim: Trim, b: House, q: Spot, y: number, g: Ground, paved: Paved
   return false;
 }
 /** A porch along the front. Put the opening in the span closest to the door. */
-function veranda(trim: Trim, b: House, p: Part, wide: number, door: number, ref: number, y: number, g: Ground, paved: Paved, solid: number[], mask: Mask) {
+function veranda(trim: Trim, b: House, p: Part, wide: number, door: number, ref: number, y: number, g: Ground, paved: Paved, solid: number[], mask: Mask, walk: Walk) {
   const tx = -p.nz, tz = p.nx, w = wide / 2, centre = clamp(door, w + .15, p.len - w - .15), x = p.ax + tx * centre, z = p.az + tz * centre;
   const white = 0xe6e3da, q: Spot = { x, z, tx, tz, nx: p.nx, nz: p.nz }, n = Math.max(2, Math.round(wide / 2.5));
   const gap = Math.floor((door - centre + w) * n / wide), mid = -w + wide * (gap + .5) / n, ax = x + tx * mid, az = z + tz * mid;
@@ -760,7 +761,7 @@ function veranda(trim: Trim, b: House, p: Part, wide: number, door: number, ref:
     }
     deck = Math.max(ref - .02, high + .08);
     if (deck > ref + .12 || y - deck < 2.05) continue;
-    ground = landing(g, { ...q, x: ax + p.nx * out, z: az + p.nz * out }, deck, paved);
+    ground = landing(g, { ...q, x: ax + p.nx * out, z: az + p.nz * out }, deck, paved, walk);
     if (deck - ground > 2.1) continue;
     path = pathOf(ax, az, p.nx, p.nz, out + (deck - ground > .1 ? flight(deck - ground).reach : 0), mask, paved);
     if (path) break;

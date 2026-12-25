@@ -88,6 +88,19 @@ describe('the photo from above', () => {
 });
 
 describe('houses with corners', () => {
+  it('keeps the front door and garage in their bays across a buried strip', () => {
+    const wall = new Surf(true), mask = new Mask(50), g = new Ground(2, 50, new Float32Array([0, 2, 0, 0, 2, 0, 0, 2, 0]));
+    mask.fill([[0, 0, 50, 0, 50, 4, 0, 4]], ROAD);
+    const b = { rings: [[6, 10, 43, 10, 43, 20, 6, 20]], h: 6, min: 0, style: 0, skin: 0, area: 370, seed: .02, shape: 'flat' } as House;
+    buildHouses([b], g, mask, wall, new Surf(), regionFor(47.6, -122.33, 'us'), true, (_, z) => z < 4);
+    const strips = [];
+    for (let i = 0; i < wall.count; i += 4) if (wall.nor.a[i * 4 + 2] === -127) {
+      strips.push([wall.uv.a[i * 2 + 2], wall.uv.a[i * 2], wall.info!.a[i * 4 + 3]]);
+    }
+    // Two floors, door in bay zero, garage in bays ten and eleven. The hill hides one row.
+    const open = -(2 + 256 + 4096 * (3 << 10));
+    expect(strips).toEqual([[0, 2, open], [2, 10, 2 + 256 * 65535], [10, 12, open]]);
+  });
   const box = (l: number, w: number, x = 0, z = 0) => ({ x, z, ux: 1, uz: 0, l, w, fill: 1 });
   it('puts one roof on a plain house', () => {
     const w = wings([-6, -4, 6, -4, 6, 4, -6, 4], 96, box(6, 4));
