@@ -7,6 +7,7 @@ interface Tip { id: string; button: string | null; key: string; before: string; 
 
 const BIKE: Tip = { id: 'steer', button: null, key: '', before: '', after: '', touch: 'Hold to pedal, slide to steer', at: 0.6, stay: 20, loud: true };
 const FLY: Tip = { ...BIKE, id: 'flyforward', touch: 'Hold to fly forward, slide to steer', at: 1.5 };
+const LAND: Tip = { ...BIKE, id: 'land', touch: 'Double-tap to land', at: 0, stay: 5 };
 /** On the first flight ever, once one hangs in the air. What stands in brackets is a key. */
 const AIR: Tip = { id: 'air', button: null, key: '', before: 'Hold the [space bar] to climb higher and hold [Shift] to move faster', after: '', touch: 'Hold Up to climb higher', at: 5, stay: 9, loud: true };
 /** Also in the air, on every visit until the large map was opened once. */
@@ -25,7 +26,7 @@ const PAUSE = 2, SWEEP = 4;
 
 export class Tips {
   private time = 0; private next = 0; private aloft = 0; private flying = false; private now: Tip | null = null; private left = 0; private quiet = PAUSE;
-  private pedaling = BIKE.stay; private told = false;
+  private pedaling = BIKE.stay; private told = false; private landing = false;
   /** What this person knows already, also from earlier visits. */
   private known = new Set<string>();
 
@@ -36,7 +37,6 @@ export class Tips {
     box.onclick = () => { const b = this.now?.button; if (this.now !== BIKE && this.now !== FLY) this.hide(); if (b) document.getElementById(b)?.click(); };
   }
 
-  get needsFlight() { return phone && !this.known.has(FLY.id); }
   /** Only an open map counts. The first opening gets a longer welcome. */
   firstMap() { const first = !this.known.has(MAP.id); this.learn(MAP.id); return first; }
   steered(flying: boolean) {
@@ -50,7 +50,7 @@ export class Tips {
   update(dt: number, free: boolean, flying: boolean) {
     if (flying !== this.flying) {
       this.flying = flying; this.aloft = 0; if (this.now) this.hide();
-      if (flying) this.keep('pack');
+      if (flying) { this.keep('pack'); this.landing = phone && this.known.has(FLY.id); }
     }
     if (!free) { if (this.now) this.hide(); this.quiet = this.time ? 0 : PAUSE; return; }
     this.time += dt;
@@ -60,7 +60,7 @@ export class Tips {
     const map = !this.told && !this.known.has(MAP.id);
     const room = map ? Math.max(SWEEP, MAP.at - this.time - PAUSE) : Infinity;
     const left = FLY.at + FLY.stay - this.aloft;
-    const steer = flying && this.needsFlight && left > 0;
+    const steer = flying && phone && !this.known.has(FLY.id) && left > 0;
     // Give a new flyer at least one full sweep of the finger, then let the map in.
     if (steer && this.aloft < FLY.at + SWEEP) {
       if (this.aloft >= FLY.at) this.show(FLY, Math.min(left, room));
@@ -71,6 +71,7 @@ export class Tips {
     if (flying) {
       if (steer) { if (!map && left >= SWEEP) this.show(FLY, left); }
       else if (!this.known.has(AIR.id) && this.aloft >= AIR.at) this.show(AIR, Math.min(AIR.stay, room));
+      else if (this.landing && room >= LAND.stay) { this.landing = false; this.show(LAND); }
       return;
     }
     const t = TIPS[this.next];

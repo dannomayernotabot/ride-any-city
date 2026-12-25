@@ -445,7 +445,6 @@ async function pack() {
   const w = city.world, f = rider.flight;
   if (!f.on) {
     ui.flying(true); ui.keys(true); sound.ignite();
-    if (phone && !tips.needsFlight) ui.say('Double-tap to land', 5);
     // Whoever is very quick gets up on the pedals until the pack is there, but does not wait long for it.
     if (!rider.strapped) {
       const turn = turnOfCity;
