@@ -234,10 +234,16 @@ export class Ground {
         if (box.length > 4 && z1 > (j + 1) * cell) box = cut(box, 0, -1, (j + 1) * cell);
         if (box.length < 6) continue;
         const c = (i + j + 1) * cell, w = n + 1, o = j * w + i;
-        // No fold in the ground, no need to split every stripe and paving stone along the diagonal.
+        // Flat cells use the first triangle throughout. On a fold, split only what reaches the diagonal.
         const flat = Math.abs(h[o] + h[o + w + 1] - h[o + w] - h[o + 1]) < 0.0001;
-        for (let s = 1; s >= (flat ? 1 : -1); s -= 2) {
-          const whole = flat ? box : cut(box, -s, -s, s * c), parts = ashore ? dry.get(j * n + i) : undefined;
+        let side = 1;
+        if (!flat) {
+          side = Math.sign(c - (box[0] + box[1]));
+          for (let k = 2; k < box.length; k += 2) if (Math.sign(c - (box[k] + box[k + 1])) !== side) { side = 0; break; }
+        }
+        const parts = ashore ? dry.get(j * n + i) : undefined;
+        for (let s = side || 1; s >= (side || -1); s -= 2) {
+          const whole = side ? box : cut(box, -s, -s, s * c);
           if (whole.length < 6) continue;
           for (let part = 0; part < (parts ? parts.length : 1); part++) {
             const half = parts ? within(whole, parts[part]) : whole;
