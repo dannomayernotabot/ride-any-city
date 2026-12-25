@@ -32,16 +32,6 @@
     "sure": 0.99
   },
   {
-    "at": [47.623467, -122.356393],
-    "name": "Dick's Drive-In",
-    "address": "500 Queen Anne Avenue North",
-    "signs": [
-      { "text": "Dick's", "shape": "letters", "ink": "#f43a29", "light": "neon", "street": "Queen Anne Avenue North" }
-    ],
-    "source": "https://ddir.com/locations/queen-anne/",
-    "sure": 0.98
-  },
-  {
     "at": [47.624431, -122.358285],
     "name": "Ozzie's Bar",
     "address": "105 West Mercer Street",

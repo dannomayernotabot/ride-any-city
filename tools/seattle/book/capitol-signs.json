@@ -12,17 +12,6 @@
     "sure": 0.96
   },
   {
-    "at": [47.619321, -122.321228],
-    "name": "Dick's Drive-In",
-    "address": "115 Broadway East",
-    "signs": [
-      { "text": "Dick's DRIVE-IN RESTAURANT", "shape": "roof", "board": "#d9482d", "ink": "#fff6e7", "street": "Broadway East" },
-      { "text": "DICK'S DELUXE 1/4 LB. 100% BEEF", "shape": "roof", "board": "#c6422b", "ink": "#fff2df", "street": "Broadway East" }
-    ],
-    "source": "https://ddir.com/locations/broadway",
-    "sure": 0.98
-  },
-  {
     "at": [47.613891, -122.319052],
     "name": "Caffe Vita",
     "address": "1005 East Pike Street",
