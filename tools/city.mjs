@@ -15,9 +15,9 @@ const usage = `Run npm run city -- followed by one of these.
   outline "Name, city"                   find a place on the street map
   outline way/123 [bearing]              measure a building for landmarks.ts
   photos <slug>                          fetch free photos of every sight
-  look <slug> [night|both]               photograph the whole ride
-  look <slug> "Sight" [--at lat,lon,look[,up]]...   try standing points, up to 12 at once
-  check <slug>                           test everything
+  look <slug> [night|both]               photograph the start and stops
+  look <slug> "Sight" [night|both] [--at lat,lon,look[,up]]...   try up to 12 points, or use start for streets
+  check <slug>                           check files, types, tests, stops and model costs
   hand-in <slug>                         prepare the pull request, publish nothing`;
 const HOME = 'dannomayernotabot/ride-any-city';
 // Steamboat Springs has more files: a street, the avenue, and places/ with models that come when the rider gets near.
@@ -49,13 +49,17 @@ export default {
 
 ## Work list
 
-- [ ] Fill in the country, start and bearing. Check the opening view.
-- [ ] Find standing points and bearings for 10–15 sights. Fetch photos of them.
-- [ ] Model 5–10 landmarks in landmarks.ts. Check scale, footprints and night lighting.
-- [ ] Set storeys, colours and signs of the houses around the start in book.json.
-- [ ] Look, compare with the photos and fix, until the bar in cities/README.md is met.
-- [ ] Show blind.jpg to a fresh agent. Write down what it did not recognise.
-- [ ] Run check, then hand-in.
+- [ ] Set the country, start and 10–15 sights in city.ts. Record about eight ordinary streets here.
+- [ ] Gather open photos and map records for the start, sights and streets. Save the views before building.
+- [ ] Model 5–10 landmarks and historic corners in landmarks.ts. Check footprints, entrances and night lighting.
+- [ ] Compare trees, shade and sight lines with the photos.
+- [ ] Check heights, materials and shopfronts on 20–40 buildings in book.json. Add verified signs last.
+- [ ] Each round, check the start, sights and the same eight streets, then ride new streets. Look separately for defects and differences from the real place.
+- [ ] Verify each fault against open data or a photo, fix it and have fresh eyes recheck the same spot.
+- [ ] Run at least three rounds. Finish with two in a row on new streets with no obvious faults.
+- [ ] Show only blind.jpg to a fresh reviewer. Record the result and meet the checklist in cities/README.md.
+- [ ] Commit and run npm run city -- look ${slug} both, then npm run city -- check ${slug}.
+- [ ] Run npm run city -- hand-in ${slug}. Show the pictures, credit and account. Wait for approval before publishing.
 
 ## What I checked
 
@@ -457,7 +461,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       writeFileSync(join(dir, 'blind-answers.txt'), mixed.map((r) => `${r.title}. ${r.name}\n`).join(''));
     }
     if (whole && !broken) writeFileSync(join(dir, 'stamp.txt'), stamp(slug));
-    console.log(`Open every page and review every row, especially amber headings:\n${open.map((p) => `  ${p}`).join('\n')}`);
+    console.log(`Open every page, especially amber rows. Compare with real photos and open data. ${whole ? 'Check your eight ordinary streets and ride new ones too.' : 'Save these views before the next try replaces them.'}\n${open.map((p) => `  ${p}`).join('\n')}`);
   }
   if (broken) throw new Error(`Stopped early. The pages show what was done until then.\n${broken.message.split('\n')[0]}`);
   if (issues.length) throw new Error(issues[0]);
