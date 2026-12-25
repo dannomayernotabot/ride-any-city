@@ -26,6 +26,7 @@ export const KINDS: { body: string; size: [number, number]; long: number; wide: 
   { body: 'fire', size: [0.9, 0.95], long: 9.9, wide: 2.5 },
 ];
 
+const PANEL = { value: new THREE.Vector2(.2, .062) };
 const PAINT = /* glsl */ `
 /** A figure made of seven strokes. g: where in it, from 0 to 1. w: how soft its edges are. */
 float figure_(vec2 g, int n, float w) {
@@ -122,14 +123,20 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
   // Centres of the releases, just ahead of each seam. Trucks and SUVs have their own.
   const pulls = p.id === 'hatchback' ? new THREE.Vector4(.125, .94, 1.03, 1) : p.id === 'saloon' ? new THREE.Vector4(-.03, .85, 1.03, .9) : new THREE.Vector4(0, -1, 0, -1);
-  const own = { uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
+  const own = { uPanel: PANEL, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
   return patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'car', [
-    DRIFT + ' uniform float uTrack; attribute float part; attribute vec2 hub; attribute vec3 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vWhich, vCab; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
+    DRIFT + ' uniform vec2 uPanel; uniform float uAlong, uTrack; attribute float part; attribute vec2 hub; attribute vec3 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vWhich, vCab; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
     vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.); vGo = vec3(go.xy, go.z - 4. * vCab); vWhich = fract(float(gl_InstanceID) * .381);
     if (part > 1.5 && part < 3.5) { float a = -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c);
       // The front wheels steer.
       if (hub.y < 0. && abs(feel.z) > .002) { vec2 o = vec2(sign(position.x) * uTrack, hub.y), w = transformed.xz - o; float k = cos(feel.z), m_ = sin(feel.z); transformed.xz = o + vec2(w.x * k - w.y * m_, w.x * m_ + w.y * k); } }
-    else { transformed.y += (position.z * feel.x - position.x * feel.y) * smoothstep(.15, .5, position.y); transformed.x += feel.y * (position.y - .4); }
+    else {
+      if (part == 4. || part == 6.) {
+        transformed.x = sign(position.x) * uPanel.x;
+        transformed.yz += hub * (uPanel.y / (.07625 * uAlong) - 1.);
+      }
+      transformed.y += (position.z * feel.x - position.x * feel.y) * smoothstep(.15, .5, position.y); transformed.x += feel.y * (position.y - .4);
+    }
     vFeel = feel;
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
   ], [`varying vec4 vFeel; varying float vPart, vWhich, vCab; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic; uniform vec4 uCab, uPull; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `

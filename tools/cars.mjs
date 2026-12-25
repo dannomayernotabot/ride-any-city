@@ -105,6 +105,32 @@ function wheel(q, side, segs, rimShare) {
   return out;
 }
 
+// Height, distance from centre and slope at the front and back, measured across both bumper meshes.
+const BUMPERS = {
+  hatchback: [[.475, 2.033, .09], [.715, 1.978, -.17]], saloon: [[.46, 2.32, .1], [.77, 2.242, -.4]],
+  pickup: [[.575, 2.871, .18], [.82, 2.808, 0]], offroad: [[.735, 2.461, .22], [.889, 2.461, 0]],
+  truck: [[.56, 3.154, 0], [.81, 3.115, 0]], bus: [[.74, 5.883, 0], [.74, 6.127, 0]],
+  ambulance: [[.735, 3.513, 0], [.75, 3.199, 0]], fire: [[.54, 5.204, 0], [.71, 4.779, 0]],
+};
+function mounts(id) {
+  const out = [], quad = (a, b, c, d) => out.push({ c: [a, b, c] }, { c: [a, c, d] });
+  BUMPERS[id].forEach(([y, depth, slope], i) => {
+    const end = i * 2 - 1, face = unit([0, -slope, end]), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    // The two offsets in hub let the plate and bracket change size together from one country to the next.
+    const at = (j, n = face, back = 0) => {
+      const [x, v] = corners[j], h = v * .07625 / Math.hypot(1, slope), z = end * h * slope;
+      return { p: [x * .1525 * end, y + h, end * (depth - back) + z], n, t: [(x + 1) / 2, (v + 1) / 2], part: n === face ? PLATE : 6, hub: [h, z] };
+    };
+    quad(at(0), at(1), at(2), at(3));
+    // Dark returns reach into the bumper even where it curves away from the corners.
+    [[0, -1, 0], [end, 0, 0], [0, 1, 0], [-end, 0, 0]].forEach((n, j) => {
+      const k = (j + 1) % 4;
+      quad(at(j, n), at(j, n, .06), at(k, n, .06), at(k, n));
+    });
+  });
+  return out;
+}
+
 const fleet = [];
 for (const car of CARS) {
   const raw = (car.mesh.endsWith('dae') ? readDae : readObj)(`${from}/${car.mesh}`).filter((t) => !/interior|steer/i.test(t.name));
@@ -168,15 +194,7 @@ for (const car of CARS) {
 
   if (cab[0] > 1e8) cab.splice(0, 5, 1.4, 2.2, -car.long / 2, -car.long / 2 + 1.6, 0.9);
 
-  // Number plates, on whatever is there in the middle at the front and back.
-  const plates = [], round = rounded(shape, car.round);
-  const L = car.long / 2, high = car.long > 5 ? 0.62 : 0.5;
-  for (const [end, y] of [[1, car.long < 5 ? 0.78 : high + 0.12], [-1, high - 0.06]]) {
-    let deep = 0; for (const { c } of round) for (const { p } of c) if (Math.abs(p[0]) < 0.35 && Math.abs(p[1] - y) < 0.22) deep = Math.max(deep, p[2] * end);
-    if (deep < L * 0.8) continue;
-    const at = (x, v) => ({ p: [x * 0.2 * end, y + v * 0.062, end * (deep + 0.006)], n: [0, 0, end], t: [(x + 1) / 2, (v + 1) / 2], part: PLATE, hub: [0, 0] });
-    plates.push({ c: [at(-1, -1), at(1, -1), at(1, 1)] }, { c: [at(-1, -1), at(1, 1), at(-1, 1)] });
-  }
+  const plates = mounts(car.id), round = rounded(shape, car.round);
   // Whatever looks at a wheel from close by is the lining of its arch, and dark.
   const arch = (t) => wheels.some((w) => t.c.every(({ p, n }) => { const y = w.y - p[1], z = w.z - p[2], d = Math.hypot(y, z); return Math.sign(p[0]) === w.side && d < w.r * 1.5 && (n[1] * y + n[2] * z) / d > 0.25; }));
   const mark = (t) => { const dark = arch(t); for (const v of t.c) { v.part = /window/i.test(t.name) ? GLASS : dark ? DARK : BODY; v.hub = [0, 0]; } return t; };
@@ -192,6 +210,6 @@ for (const car of CARS) {
   });
   const box = shape.flatMap((t) => t.c.map((v) => v.p)), width = Math.max(...box.map((p) => Math.abs(p[0]))) * 2, tall = Math.max(...box.map((p) => p[1]));
   fleet.push({ id: car.id, long: car.long, wide: +width.toFixed(2), high: +tall.toFixed(2), cabin: cab.map((x) => +x.toFixed(3)), lods });
-  console.log(car.id, `${car.long} x ${width.toFixed(2)} x ${tall.toFixed(2)} m`, 'triangles', lods.map((l) => l.tris).join('/'), 'wheels', wheels.map((w) => `${w.side > 0 ? 'R' : 'L'}${w.z.toFixed(2)} r${w.r.toFixed(2)}`).join(' '), 'cabin', fleet.at(-1).cabin.join(), 'plates', plates.length / 2);
+  console.log(car.id, `${car.long} x ${width.toFixed(2)} x ${tall.toFixed(2)} m`, 'triangles', lods.map((l) => l.tris).join('/'), 'wheels', wheels.map((w) => `${w.side > 0 ? 'R' : 'L'}${w.z.toFixed(2)} r${w.r.toFixed(2)}`).join(' '), 'cabin', fleet.at(-1).cabin.join(), 'plates', plates.length / 10);
 }
 write(`${to}/cars.bin`, { cars: fleet });
