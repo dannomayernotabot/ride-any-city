@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SHOP_HEAD } from '../shared/types';
 import { cover } from './cover';
 import { DOME } from './heaven';
+import { MIRROR, mirrors } from './mirror';
 import { mats } from './textures';
 
 // A new shader costs most when it first draws. Share one program across materials by passing differences as uniforms.
@@ -62,19 +63,6 @@ mat3 frameOf(vec3 p, vec3 n, vec2 uv) {
   float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); return mat3(T * k, B * k, n);
 }
 float grey(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
-/** What stands on the other side of the street, seen from a wall: rgb: the light that comes from there, a: how high its roofs reach, height over distance. See scene/light.ts. */
-vec4 lxAcross(vec3 p, vec3 n, vec3 r);
-/** What a window mirrors: sky above, the other side of the street below. up: how high over the street it is. From the upper floors one looks over the roofs opposite at the haze of the horizon and, below that, at the sunlit city. */
-vec3 mirrored(vec3 r, float where, float up, vec4 other) {
-  float high = r.y / (length(r.xz) + 1e-3), a = atan(r.x, r.z) * 5. + where, roof = other.a * (.8 + .4 * h21(vec2(floor(a), 3.))), over = smoothstep(8., 45., up);
-  vec3 sky = lxSkyAt(r, .6);
-  vec3 city = mix(vec3(.19, .18, .17), vec3(.08, .09, .085), vnoise(vec2(a * 3., high * 9.))) * (uLow * .7 + uSunColour * .5); sky = mix(sky, mix(uLow * .55, city, smoothstep(-.05, -.7, high)), smoothstep(.03, -.12, high));
-  vec3 house = other.rgb * mix(vec3(1.15, .95, .8), vec3(.9, 1., 1.1), h21(vec2(floor(a), 8.)));
-  // Panes are never quite flat: the windows opposite are soft patches in them.
-  vec2 w = abs(fract(vec2(a * 4., high * 11.)) - .5); house *= 1. - .22 * smoothstep(.44, .1, w.x) * smoothstep(.46, .12, w.y); house = mix(house, city, over);
-  return mix(house, sky, smoothstep(roof - .03 - over * .1, roof + .03 + over * .1, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 900.) * 14.;
-}
-vec3 mirrored(vec3 r, float where) { return mirrored(r, where, 40., vec4(vec3(.17, .135, .11) * (uLow + .15), 0.)); }
 /** What curved lacquer mirrors: the same street, but nothing in it has a sharp edge, and below the horizon lies the road. */
 vec3 street_(vec3 r) {
   float flat_ = length(r.xz) + 1e-3, high = r.y / flat_; vec2 d = r.xz / flat_;
@@ -89,11 +77,12 @@ vec3 street_(vec3 r) {
 const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uLxSky: world.sky, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
 
 export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, string], fragment: [string, string, string], last = (s: string) => s, own: Record<string, THREE.IUniform> = {}) {
+  const glass = fragment[1].includes('mirrored(');
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared(), own);
+    Object.assign(s.uniforms, shared(), glass && mirrors, own);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${vertex[0]}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex[1]}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime, uNight, uWet;\n${NOISE}\n${SKIN}\n${fragment[0]}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime, uNight, uWet;\n${NOISE}\n${SKIN}\n${glass ? MIRROR : ''}\n${fragment[0]}`)
       .replace('#include <color_fragment>', fragment[1])
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMetal;')
@@ -589,8 +578,10 @@ const FRONT = /* glsl */ `
         if ((style < 2.5 || style > 8.5) && sh < .5) { vec2 k = q - go * .1; float open_ = .16 + .3 * fract(r2 * 5.); vec2 ku = (k - L) / w; if (r2 > .35) drape_ = step(open_, .5 - abs(ku.x - .5)) < .5 ? 1. : 0.; if (r1 > .62) drape_ = max(drape_, step(1. - .75 * fract(r1 * 11.), ku.y)); cloth *= .72 + .28 * sin(k.x * 70. + sin(k.y * 3.)); if (r1 > .62 && ku.y > 1. - .75 * fract(r1 * 11.)) cloth = vec3(.7, .67, .58) * (.8 + .2 * step(.25, fract(k.y / .05))); }
         float day = (1. - uNight) * mix(.03, .15, sh); vec3 warm = shop * ground > .5 ? mix(vec3(1., .57, .26), vec3(1., .8, .55), fract(who * 41.)) : desks > .5 ? mix(vec3(1., .8, .56), vec3(.9, .96, 1.), step(.45, fract(seed * 23. + step(.88, fract(by * 41.)) * .5))) * row_ : mix(vec3(1., .62, .3), vec3(1., .8, .58), step(.7, r2));
         vec3 seenIn = mix(inside, cloth, drape_) * (day * mix(vec3(1.), uLow + .3, .5) * (drape_ > .5 ? 5. * (.35 + .65 * shade) : 1.) + lit * uNight * warm * (sh > .5 ? 1.5 : .95) + sh * .15 * (1. - uNight) * vec3(1., .85, .66));
-        float calm_ = mix(.25, 1., seen); vec3 gn = normalize(vec3((h21(cell + 3.) - .5) * .02 * calm_ + (vnoise(q * 1.3 + cell * 5.) - .5) * .008, (h21(cell + 9.) - .5) * .014 * calm_ + (vnoise(q * 1.2 + 40.) - .5) * .008, 1.)), mir = reflect(-see, gn);
-        vec3 out_ = normalize(T * mir.x + vec3(0., mir.y, 0.) + N * mir.z), back = mirrored(out_, seed * 40., UP, lxAcross(cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, N, out_)); float fres = mix(skin_ ? mix(.24, .46, smoothstep(.04, .3, grey(tone))) : sh > .5 ? .1 : door > 2.5 ? .08 : .17, 1., pow(1. - clamp(see.z, 0., 1.), 4.5));
+        // One tilt per pane. Even a slight change within it bends the lines of the opposite wall.
+        vec2 tilt = (vec2(h21(cell + 3.), h21(cell + 9.)) - .5) * vec2(.006, .004);
+        vec3 out_ = reflect(-V, normalize(N + T * tilt.x + vec3(0., tilt.y, 0.))), back = mirrored(out_, UP);
+        float fres = mix(sh > .5 ? .1 : skin_ ? mix(.24, .46, smoothstep(.04, .3, grey(tone))) : door > 2.5 ? .08 : .17, 1., pow(1. - clamp(see.z, 0., 1.), 4.5));
         vec3 dyedGlass = skin_ ? (tone * 2. + .22) * (.72 + .4 * fract(seed * 91.)) : vec3(1.);
         sGlow = (seenIn * (1. - fres) * mix(vec3(1.), tone * 1.5 + .1, style > 2.5 && style < 3.5 ? .7 : 0.) + back * fres * dyedGlass) * glass; pane = vec3(.012);
         // Between two floors the glass has a solid back. From afar only these lines are left of a tower's floors.

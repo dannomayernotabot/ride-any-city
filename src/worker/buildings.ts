@@ -319,7 +319,8 @@ const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 type Walk = (x: number, z: number) => number;
 type Road = (x: number, z: number) => boolean;
 type Paved = (x: number, z: number) => boolean | 'grass';
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad) {
+  const faces: number[] = [];
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
@@ -376,6 +377,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       const threshold = here && lobby ? door.ground : Infinity;
       const y0 = b.min ? base : Math.min(ga, threshold) - 0.7, y1 = b.min ? base : Math.min(gb, threshold) - 0.7;
       const shopsHere = shop ? shops(wall, p, b, top, ref, fh, floors, baseRGB ?? b.rgb, foot, trim, onRoad, walk, mask) : null;
+      // In a reflection the whole side shares one plane, even where a hill splits it into strips.
+      if (near && !b.ghost && !b.cover && len >= 2.4) faces.push(ax, az, bx - ax, bz - az, ref, top, fh, b.min ? base : Math.min(ga, gb), b.rgb, Math.floor(style) + (shopsHere ? 16 : 0), b.seed, bays);
       // Only a lobby needs a pavement offset. A shop has its own floor.
       if (here && lobby) p.lobby = door.ground - ref;
       const dressed = near && street && p.outer && (foot !== BLANK || b.book?.top);
@@ -477,7 +480,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (inRing(r, x, z) && !b.rings.slice(1).some((o) => inRing(o, x, z))) trim.tank(x, z, top - flat, b.seed);
     }
   }
-  return { solid, walls, bits, drives, aprons };
+  return { solid, walls, bits, drives, aprons, faces };
 }
 interface Part { garage?: number; rollers?: number; lobby?: number; first?: number[]; ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; ga: number; gb: number; street: boolean; style: number; bays: number; outer: boolean; prev: number; next: number }
 

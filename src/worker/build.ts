@@ -330,7 +330,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
   const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
-  const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt, pavement);
+  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt, pavement);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
@@ -493,6 +493,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const s of streets) s.pts = world([...s.pts]);
   if (missing & LATE) late?.(later(site.survey, { tx, ty, lod, x0, z0, size, seed, region, mask, g, fields, houses, planted, onRoad, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined, cover: photo ? cover : undefined }));
   return {
+    faces: near ? f32(faces) : undefined,
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(size), use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),

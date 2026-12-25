@@ -3,12 +3,13 @@ import type { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RELIEF, type TileData } from '../shared/types';
 import { APART, kept, LEVELS, LIT, lit, POINTS } from './light';
 import { Lamps, lightsOf } from './lamps';
+import { reflectTown } from './mirror';
 import { draw, pass } from './shade';
 
 // Works out how light spreads between the houses. The workers say how high everything is (worker/relief.ts). From that the graphics card finds, for a grid of points around the rider
 // at four heights, how much of the sky can be seen and from which side, and how much light the ground and the walls all around throw back. It does so a little at a time, in the background.
 
-interface Block { x: number; z: number; size: number; cells: number; heights: THREE.DataTexture; relief: THREE.DataTexture; lights: Float32Array }
+interface Block extends Pick<TileData, 'x' | 'z' | 'size' | 'faces' | 'trees' | 'forms'> { cells: number; heights: THREE.DataTexture; relief: THREE.DataTexture; lights: Float32Array }
 const blocks = new Map<string, Block>();
 /** Not on the graphics card yet. One goes there with each picture. */
 let fresh: Block[] = [];
@@ -19,7 +20,7 @@ const plain = (data: Float32Array | Uint8Array, n: number, format: THREE.PixelFo
 export function stand(d: TileData) {
   if (!d.relief) return;
   vanish(d.key);
-  const b = { x: d.x, z: d.z, size: d.size, cells: d.cells, heights: plain(d.heights, d.cells + 1, THREE.RedFormat, THREE.FloatType), relief: plain(d.relief, RELIEF, THREE.RGBAFormat, THREE.UnsignedByteType), lights: lightsOf(d) };
+  const b = { x: d.x, z: d.z, size: d.size, faces: d.faces, trees: d.trees, forms: d.forms, cells: d.cells, heights: plain(d.heights, d.cells + 1, THREE.RedFormat, THREE.FloatType), relief: plain(d.relief, RELIEF, THREE.RGBAFormat, THREE.UnsignedByteType), lights: lightsOf(d) };
   blocks.set(d.key, b); fresh.push(b);
   d.relief = undefined;
   town.version++;
@@ -127,6 +128,7 @@ export class Surroundings {
     if (lit.all[LIT.lamps * 4 + 3] > 0) this.lamps.move(x, z);
     const next = fresh.shift(), near = LIT.near * 4 + 3;
     if (next) { this.renderer.initTexture(next.heights); this.renderer.initTexture(next.relief); }
+    reflectTown(blocks.values(), blocks.size ? this.seen : -1, x, z, ground, lit.all[near]);
     if (!blocks.size) { if (this.known) { this.known = this.jobs.length = 0; lit.all[near] = lit.all[LIT.wide * 4 + 3] = 0; this.at.set(1e9, 0); } return; }
     // The first time it comes in softly while the camera is still on its way down.
     if (this.known && lit.all[near] < 1) lit.all[near] = Math.min(1, lit.all[near] + Math.max(dt, 0.004) * 1.5);
