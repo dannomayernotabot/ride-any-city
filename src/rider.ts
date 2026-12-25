@@ -8,7 +8,7 @@ import { world as shared } from './scene/materials';
 import type { Cyclist } from './scene/cyclist';
 import type { Surface, World } from './world';
 
-export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean; /** With the jetpack. */ up?: boolean; down?: boolean }
+export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean; /** With the jetpack. */ up?: boolean; down?: boolean; /** By thumb, which has no key for a sprint. */ thumb?: boolean }
 /** Whatever moves and must not be ridden through. */
 export interface Movers { push(p: { x: number; z: number }, r: number, y: number): number }
 

@@ -545,7 +545,7 @@ function input(): Input {
   hopped = false;
   // On the way down to a street only the button for up stops it. A thumb that has just tapped still lies on the glass.
   const air = rider.flight.on, home = landing(), grip = home ? { go: 0, brake: 0, turn: 0 } : thumb.read(performance.now() / 1000, air ? rider.flight.speed : rider.v);
-  return { hop, up: on('Space', 'KeyE') || touch.up, down: on('KeyQ', 'KeyX') || (touch.down && !home), go: on('KeyW', 'ArrowUp') ? 1 : grip.go, brake: on('KeyS', 'ArrowDown') ? 1 : air ? 0 : grip.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + grip.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') };
+  return { hop, up: on('Space', 'KeyE') || touch.up, down: on('KeyQ', 'KeyX') || (touch.down && !home), go: on('KeyW', 'ArrowUp') ? 1 : grip.go, brake: on('KeyS', 'ArrowDown') ? 1 : air ? 0 : grip.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + grip.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight'), thumb: phone };
 }
 
 let rush = 0;

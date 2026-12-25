@@ -50,3 +50,17 @@ it('waits for the roof, comes straight down onto it, and steps aside for somebod
   expect(done).toBe(true); expect(r.y).toBe(10);
   expect(person.push(r)).toBe(0); expect(Math.hypot(r.x, r.z)).toBeLessThan(2);
 });
+
+it('flies faster the longer a thumb holds, and less so in a hard turn, between houses and after letting go', () => {
+  const fly = (y: number, i: object, s: number, f = new Flight(), r = { x: 0, y, z: 0, yaw: 0, look: { yaw: 0, pitch: 0 } }) => {
+    if (!f.on) { f.begin(r, 0, 0); f.landed = false; }
+    for (let k = 0; k < s * 60; k++) { r.y = y; f.vy = 0; f.update(1 / 60, { ...idle, ...i }, r, flat as unknown as World, false); }
+    return { f, r, v: f.speed };
+  };
+  const hold = { go: 1, thumb: true }, keys = fly(150, { go: 1 }, 9).v, full = fly(150, hold, 9), low = fly(6, hold, 9).v / fly(6, { go: 1 }, 9).v;
+  expect(full.v).toBeCloseTo(fly(150, { go: 1, sprint: true }, 9).v, 0); expect(full.v).toBeGreaterThan(keys * 1.9);
+  expect(fly(150, hold, 0.9).v).toBeCloseTo(fly(150, { go: 1 }, 0.9).v, 3); // a short push stays one
+  expect(low).toBeGreaterThan(1.1); expect(low).toBeLessThan(1.5);
+  expect(fly(150, { ...hold, turn: 1 }, 2.5, full.f, full.r).v).toBeLessThan(keys * 1.2);
+  fly(150, { thumb: true }, 1, full.f, full.r); expect(full.f.haste).toBeLessThan(0);
+});

@@ -16,6 +16,8 @@ const CEILING = 900;
 const STEP = 1.2;
 /** The hardest pull in metres a second squared, along and up. More would look like a thing on a string rather than like somebody with weight. */
 const MOST = 24, CLIMB = 20;
+/** The haste of a thumb begins here, so that a short push stays a short push. */
+const WAIT = -0.35;
 /** Ways to look past a mast or a wall right behind, in the order they are tried. */
 const SWINGS = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6];
 
@@ -42,13 +44,14 @@ export class Flight {
   private check = 0;
   /** A key that is still held from before does not call off the landing. */ private held = false; /** No shore in sight. */ private lost = false; /** Still braking from full flight. */ private fast = false;
   /** The camera. */ readonly at = new THREE.Vector3(); readonly turn = new THREE.Quaternion();
+  /** A thumb that keeps straight on goes faster and faster, from 0 to 1. Below 0 it has only just begun. */ haste = WAIT;
   /** How long this goes on, in seconds. */ long = 0; private lift = 0; private spool = 0; private rest = 0; private ax = 0; private ay = 0; private az = 0; private time = 0; private way = 0; private free = 1; private low = 0; private swing = 0; private swingTo = 0; private wait = 0; private push = 0; private lag = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private down = 0;
 
   get speed() { return Math.hypot(this.vx, this.vz); }
   /** Puts it on. rise: how far it takes off by itself. From a standstill the legs push off, out of a ride it lifts you off the saddle. */
   begin(r: Flyer, v: number, rise: number) {
     const still = v < 1.5;
-    Object.assign(this, { on: true, vx: Math.sin(r.yaw) * v, vz: -Math.cos(r.yaw) * v, vy: 0, rate: 0, thrust: 0, pitch: 0, bank: 0, pitchV: 0, bankV: 0, ax: 0, ay: 0, az: 0, gx: 0, gy: 0, gz: 0, crouch: 0, crouchV: 0, ready: 0, run: 0, rest: 0, landed: still, stand: still ? 1 : 0, high: 0, over: 0, knock: 0, home: null, lift: rise, spool: rise ? (still ? 0.34 : 0.16) : 0, long: 0, way: r.yaw, free: 1, swing: 0, swingTo: 0, wait: 0, push: 0, down: 0, low: 0 });
+    Object.assign(this, { on: true, vx: Math.sin(r.yaw) * v, vz: -Math.cos(r.yaw) * v, vy: 0, rate: 0, thrust: 0, pitch: 0, bank: 0, pitchV: 0, bankV: 0, ax: 0, ay: 0, az: 0, gx: 0, gy: 0, gz: 0, crouch: 0, crouchV: 0, ready: 0, run: 0, rest: 0, landed: still, stand: still ? 1 : 0, high: 0, over: 0, knock: 0, home: null, haste: WAIT, lift: rise, spool: rise ? (still ? 0.34 : 0.16) : 0, long: 0, way: r.yaw, free: 1, swing: 0, swingTo: 0, wait: 0, push: 0, down: 0, low: 0 });
     this.lag.set(0, 0, 0);
     this.launch = { x: r.x, z: r.z, yaw: r.yaw };
   }
@@ -104,7 +107,11 @@ export class Flight {
     let floor = this.under(r, w), done = false, close = false;
 
     // Faster the higher it is, for there is less in the way and more to cross.
-    const cruise = mix(13, 44, smooth(4, 230, this.over)) * (i.sprint ? 2.1 : 1), climb = mix(8, 27, smooth(8, 220, this.over)) * (i.sprint ? 1.6 : 1);
+    // A thumb gets there by holding on. In a hard turn it loses some of it again, and between houses it never gets much.
+    const bend = Math.abs(i.turn);
+    this.haste = clamp(this.haste + dt * (!i.thumb || !i.go ? -1.8 : bend > 0.7 ? -0.8 : bend < 0.4 ? 0.36 : 0), WAIT, 1);
+    const more = i.sprint ? 1 : smooth(0, 1, this.haste) * mix(0.3, 1, smooth(12, 90, this.over));
+    const cruise = mix(13, 44, smooth(4, 230, this.over)) * (1 + 1.1 * more), climb = mix(8, 27, smooth(8, 220, this.over)) * (1 + 0.6 * more);
     let up = i.up ? climb : i.down ? -climb * 1.5 : 0, fx = Math.sin(r.yaw), fz = -Math.cos(r.yaw), want = (i.go - i.brake * 0.5) * cruise, wx = fx * want, wz = fz * want, steer = i.turn;
 
     if (this.lift > 0) { up = Math.min(7, 1.5 + this.lift * 1.4); this.lift -= Math.max(0, this.vy) * dt; if (this.lift < 0.3) this.lift = 0; }
