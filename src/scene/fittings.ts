@@ -9,7 +9,7 @@ const PIPES = [0x3b3f41, 0x6f7270, 0x4a3a30, 0x8b8a84], METAL = 0x9a9c9a, DARK =
 
 /** Hangs everything on wall number i of a square, as boxes in the nine numbers of worker/trim.ts. (ox, oz): the corner of the square, seen from where the boxes are measured. */
 export function fit(out: number[], walls: Float32Array, i: number, ox: number, oz: number) {
-  const [ax, az, bx, bz, ga, gb, ref, top, floors, bays, door, kind, seed] = walls.subarray(i * FIT, i * FIT + FIT), len = Math.hypot(bx - ax, bz - az), shop = kind % 2 === 1, home = kind > 1;
+  const [ax, az, bx, bz, ga, gb, ref, top, floors, bays, door, kind, seed] = walls.subarray(i * FIT, i * FIT + FIT), len = Math.hypot(bx - ax, bz - az), shop = kind % 2 === 1, lobby = kind === 4, home = kind > 1 && !lobby;
   if (len < 2.6 || top - ref < 2.5) return;
   const tx = (bx - ax) / len, tz = (bz - az) / len, id = Math.floor(seed * 1e6), pick = (k: number) => hash(id, k + Math.round(ax * 3 + az * 7)), bay = len / bays, fh = (top - ref) / floors;
   /** The ground at t metres along the wall, and a point o metres out of it. */
@@ -29,7 +29,7 @@ export function fit(out: number[], walls: Float32Array, i: number, ox: number, o
     for (let y = foot + 1; y < Math.min(top - 0.8, ref + 9); y += 2.1) box(t, -0.055, 0.055, y, y + 0.04, -0.06, 0.095, rain);
   }
   // Where nobody shops: the meters and what leads to them.
-  if (!shop && pick(11) < 0.35) {
+  if (!shop && !lobby && pick(11) < 0.35) {
     const t = Math.min(len - 0.5, 0.55 + pick(12) * 0.5), y = soil(t) + 1.15, n = home ? 1 : 1 + Math.floor(pick(13) * 3);
     for (let k = 0; k < n; k++) { const s = t + k * 0.36; if (s > len - 0.3) break; box(s, -0.14, 0.14, y, y + 0.42, -0.08, 0.13, METAL); box(s, -0.085, 0.085, y + 0.17, y + 0.34, 0.13, 0.19, 0x5c6265); }
     pipe(t, y + 0.42, Math.min(top - 0.3, y + 2.4), 0.02, METAL, 0.03);
@@ -40,7 +40,7 @@ export function fit(out: number[], walls: Float32Array, i: number, ox: number, o
     for (let k = shop ? 1 : 0; k < Math.min(floors, 5); k++) if (k || c !== door) { const y = ref + k * fh + fh * 0.86; if (y < top - 0.4) box(t, -0.1, 0.1, y, y + 0.17, -0.1, 0.075, tint); }
   }
   // A lamp and a bell beside the door.
-  if (door >= 0) {
+  if (door >= 0 && !lobby) {
     const t = (door + 0.5) * bay, side = pick(31) < 0.5 ? -1 : 1, w = home ? 0.78 : 0.98;
     for (const s of home ? [side] : [-1, 1]) {
       const u = t + s * w;

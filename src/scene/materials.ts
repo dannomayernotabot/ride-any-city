@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { cover } from './cover';
 import { DOME } from './heaven';
 import { mats } from './textures';
+import { LIT } from './light';
 
 // A new shader costs most when it first draws. Share one program across materials by passing differences as uniforms.
 // The card can copy a function at every call, so choose the arguments first and call a large function just once.
@@ -147,8 +148,10 @@ void sits_(inout vec4 o, vec2 p, float k, float s) {
   PUT(top * 1.3, limb_(p, neck - vec2(.02, .13), elbow, .05, s)); PUT(top * 1.2, limb_(p, elbow, hand, .037, s)); PUT(skin, oval_(p - hand, vec2(.043, .036), s));
 }
 /** One row of things that stand in a shop, with their outline. row 0 is right behind the glass. */
-vec4 stands_(float kind, vec2 p, float row, float r, float s) {
+vec4 stands_(float kind, vec2 p, float row, float r, float s, float aisle) {
   vec4 o = vec4(0.); float w = kind < 1.5 ? 1.7 : kind < 2.5 ? 2.5 : kind < 3.5 ? 1.35 : 2.2, u = p.x / w + row * .37 + r, i = floor(u), x = (fract(u) - .5) * w, k = h21(vec2(i + row * 17., r * 60.)), k2 = fract(k * 7.7), k3 = fract(k * 23.);
+  // Leave out the whole table and both diners, even when seen through the next pane.
+  if (abs(p.x - x - aisle) < w * .5 + .96) return o;
   if (kind < 1.5) {
     vec3 wood = mix(vec3(.3, .16, .08), vec3(.045), step(.6, fract(r * 5.)));
     PUT(vec3(.02), slab_(vec2(x, p.y - 2.75), vec2(.008, .45), s)); PUT(mix(vec3(5., 3., 1.4), vec3(.04), step(2.34, p.y)), oval_(vec2(x, p.y - 2.3), vec2(.17, .13), s));
@@ -178,7 +181,7 @@ float wares_(float all, float unit, float r) {
   return k > .5 ? k : r < .34 ? 1. : r < .62 ? 2. : r < .84 ? 3. : 4.;
 }
 /** What one sees through a shop window. kind: 1 tables, 2 goods, 3 clothes, 4 a counter. */
-vec3 store_(vec2 q, vec2 size, vec3 d, float kind, float r, float s) {
+vec3 store_(vec2 q, vec2 size, vec3 d, float kind, float r, float s, float aisle) {
   const float deep = 6.5; float a = fract(r * 7.3), dz = max(-d.z, .05);
   vec2 e = vec2(abs(d.x) < 1e-3 ? 1e-3 : d.x, abs(d.y) < 1e-3 ? 1e-3 : d.y), t2 = (step(0., e) * size - q) / e; float tb = deep / dz, t = min(tb, min(t2.x, t2.y));
   vec3 p = vec3(q, 0.) + d * t, wall = kind < 1.5 ? (a < .35 ? vec3(.36, .17, .11) : a < .6 ? vec3(.08, .14, .12) : vec3(.66, .56, .42)) : kind < 2.5 ? vec3(.62, .6, .54) : kind < 3.5 ? vec3(.74, .71, .66) : vec3(.6, .63, .62), c = wall;
@@ -195,14 +198,14 @@ vec3 store_(vec2 q, vec2 size, vec3 d, float kind, float r, float s) {
   c *= .4 + .6 * exp(-t * .2);
   for (int i = 1; i >= 0; i--) {
     float to = (i == 1 ? 3.1 : .8) / dz; vec2 at = q + d.xy * to; if (to > t) continue;
-    vec4 o = stands_(kind, at, float(i), r, s); c = c * (1. - o.a) + o.rgb * (i == 1 ? .8 : 1.25);
+    vec4 o = stands_(kind, at, float(i), r, s, aisle); c = c * (1. - o.a) + o.rgb * (i == 1 ? .8 : 1.25);
   }
   return c;
 }`;
 
 const FRONT = /* glsl */ `
   float sRough = .88, sMetal = 0.; vec3 sGlow = vec3(0.);
-  float code = floor(vTint.a * 255. + .5), style = floor(code / 16.), look = code - style * 16., bay = vInfo.x, fh = vInfo.y, seed = fract(vInfo.z), shop = min(floor(vInfo.z), 1.), floors = mod(vInfo.w, 256.), doorBay = floor(vInfo.w / 256.) - 1.;
+  float code = floor(vTint.a * 255. + .5), style = floor(code / 16.), look = code - style * 16., bay = abs(vInfo.x), fh = vInfo.y, seed = fract(vInfo.z), shop = min(floor(vInfo.z), 1.), floors = mod(vInfo.w, 256.), doorBay = floor(vInfo.w / 256.) - 1.;
   vec3 tone = pow(vTint.rgb, vec3(2.2)), wall = tone;
   vec2 cell = floor(vGrid), f = fract(vGrid), pw = fwidth(vGrid), size = vec2(bay, fh);
   float dist = length(vViewPosition), r1 = h21(cell + seed * 91.), r2 = h21(cell * 1.7 + seed * 37. + 5.);
@@ -255,7 +258,7 @@ const FRONT = /* glsl */ `
   if (style < .5) {
     float w = min(.36, .55 / bay); lo = vec2(.5 - w, .32); hi = vec2(.5 + w, .8); trim = mix(vec3(.72, .71, .67), awning(fract(seed * 53.)) + .06, step(.8, fract(seed * 5.))); frame = .11; deep = .09;
     if (slim > .5) { w = min(.4, .9 / bay); lo = vec2(.5 - w, .34); hi = vec2(.5 + w, .78); trim = fract(seed * 5.) < .5 ? vec3(.07, .06, .05) : vec3(.5, .5, .49); frame = .045; deep = .12; bars = 3.; }
-    if (r1 > .74) hi = lo; if (cell.y == 0. && cell.x == doorBay) { lo = vec2(.5 - w, 0.); hi = vec2(.5 + w, .72); door = 1.; frame = 0.; deep = .16; }
+    if (r1 > .74) hi = lo; if (cell.y == 0. && cell.x == doorBay && vInfo.x > 0.) { lo = vec2(.5 - w, 0.); hi = vec2(.5 + w, .72); door = 1.; frame = 0.; deep = .16; }
   } else if (style < 1.5) {
     float w = .2 + .06 * fract(seed * 7.); lo = vec2(.5 - w, .22); hi = vec2(.5 + w, .82); trim = fract(seed * 3.3) < .5 ? vec3(.56, .52, .45) : vec3(.3, .17, .12); frame = .0; deep = .17;
     if (arches > .5) { lo.y = .2; trim = vec3(.55, .52, .45); if (arches > 2.5) { lo = vec2(.5 - w * .8, .34); hi = vec2(.5 + w * .8, .76); deep = .12; bars = 3.; } }
@@ -302,21 +305,58 @@ const FRONT = /* glsl */ `
   } else if (style < 11.5) { // flats of this century
     float k = h21(vec2(floor(cell.x / 2. + fract(seed * 3.) * 2.), floor(seed * 70.))); lo = vec2(k < .5 ? .12 : .3, .12); hi = vec2(k < .5 ? .88 : .8, .84); if (r1 * 3. < .5 && k > .5) hi.x = .62; trim = vec3(.03); frame = .05; deep = .12; if (cell.y > floors - 1.5 && k > .8) hi = lo;
   }
-  if (style > .5 && ground > .5 && (style < 4.5 || style > 8.5)) {
-    vec3 paint_ = awning(h21(vec2(floor(cell.x / 3.), seed)));
-    if (shop > .5) { // shop front: a panel below, a sign board above, thin posts between the panes
-      lo = vec2(.03, .15); hi = vec2(.97, .7); frame = .0; bars = 0.; deep = .1; trim = paint_;
-      float board = step(.72, f.y) * step(f.y, .95), panel = step(f.y, .15); vec2 b = abs(vec2(fract(f.x) - .5, (f.y - .075) / .15)); float inner = step(b.x, .42) * step(b.y, .32);
-      wall = mix(wall, paint_ * (1. - .35 * panel * inner * closeUp) + .012, max(max(board, panel), step(.03, abs(.5 - f.x) - .44)) * seen); if (max(board, panel) > .5) { bump = vec3(0., 0., 1.); sRough = .45; }
-      if (h21(cell + seed * 11.) < .2) { lo = vec2(.2, .02); hi = vec2(.8, .7); deep = .5; door = 2.; }
-    } else if (cell.x == doorBay && style < 3.) { lo = vec2(.3, .0); hi = vec2(.7, .74); door = 1.; deep = .32; frame = 0.; trim = vec3(.62, .6, .55); }
+  // Shops step down a hill. Read the ground once at the centre of the door for the whole unit.
+  float aisle = 0., pavement = vPavement.x + vPavement.y;
+  bool lobby = vInfo.x < 0. && shop < .5 && cell.x == doorBay;
+  bool entry = lobby; float unit = floor(cell.x / 3.);
+  if (shop > .5 && height < max(fh, pavement + 5.)) {
+    float place = float((int(doorBay + 1.) >> (2 * clamp(int(unit), 0, 8))) & 3);
+    entry = cell.x == unit * 3. + place; aisle = (place + .5) * bay;
+    // The end heights travel separately. Divide out the weight of that end of the wall.
+    float along = max(vPavement.z, .00001), bays = round(vGrid.x / along);
+    if (unit == 0.) pavement = vPavement.x / max(1. - along, .00001);
+    else if (unit * 3. + 3. >= bays) pavement = vPavement.y / along;
+    else if (dist < 110.) {
+      // For intermediate shops use the existing ground map when it is ready.
+      vec4 bounds = uLxAll[${LIT.near}];
+      vec2 pos = cameraPosition.xz + (vec4(-vViewPosition, 0.) * viewMatrix).xz + T.xz * (aisle - (vGrid.x - unit * 3.) * bay);
+      vec2 uv_ = (pos - bounds.xy) * bounds.z;
+      if (bounds.w > .0 && all(greaterThan(uv_, vec2(.01))) && all(lessThan(uv_, vec2(.99)))) {
+        float street = uLxAll[${LIT.base}].x + textureLod(uLxWay, uv_ * .5, 0.).a + .19 - (vUp - height);
+        if (abs(street - pavement) < 3.) pavement = mix(pavement, street, bounds.w * (1. - smoothstep(75., 110., dist)));
+      }
+    }
   }
+  if ((shop > .5 || lobby) && height < max(fh, pavement + 2.35) && (vInfo.x < 0. || ground > .5)) {
+    f.y = vGrid.y; ground = 1.; bars = 0.; arch = 1.; frame = 0.; door = 0.;
+    float head = max(fh * .7, pavement + 2.12), dx = abs(f.x - .5) * bay;
+    if (!lobby) {
+      trim = awning(h21(vec2(unit, seed)));
+      lo = vec2(.03, max(.15, (pavement + .28) / fh)); hi = vec2(.97, head / fh); deep = .1;
+      float board = step(head / fh + .02, f.y) * step(f.y, .95), panel = step(f.y, lo.y); vec2 b = abs(vec2(f.x - .5, (f.y - .075) / .15)); float inner = step(b.x, .42) * step(b.y, .32);
+      wall = mix(wall, trim * (1. - .35 * panel * inner * closeUp) + .012, max(max(board, panel), step(.03, abs(.5 - f.x) - .44)) * seen); if (max(board, panel) > .5) { bump = vec3(0., 0., 1.); sRough = .45; }
+    }
+    float halfW = min(bay * .46, lobby || bay > 3.6 ? 1.04 : .65);
+    if (entry && (lobby || dx < halfW + .105)) {
+      float high = lobby ? clamp(fh * .79 - pavement, 2.22, 3.) : head - pavement;
+      lo = vec2(.5 - halfW / bay, pavement / fh); hi = vec2(.5 + halfW / bay, (pavement + high) / fh);
+      door = 2.; deep = lobby ? .48 : .32; frame = .11;
+      trim = lobby ? vec3(.16, .15, .13) : trim * .5 + .035;
+      if (lobby) {
+        vec2 lamp = vec2(dx, height - pavement - high - .045);
+        sGlow = vec3(1., .72, .4) * (2.5 + uNight) * slab_(lamp, vec2(halfW * .7, .038), pw.y * fh + .002);
+      }
+    }
+  } else if (ground > .5 && cell.x == doorBay && style > .5 && style < 3. && shop < .5) {
+    lo = vec2(.3, .0); hi = vec2(.7, .74); door = 1.; deep = .32; frame = 0.; trim = vec3(.62, .6, .55);
+  }
+  bool entry_ = door == 2.;
   if (slats > .5 && door < .5 && hi.x > lo.x && shop * ground < .5 && height > 0. && height < floors * fh - .25) { // shutters with slats. The pale ones fold up, so they are narrow.
     vec2 m = f * size, L = lo * size, H = hi * size; float leaf = min((H.x - L.x) * (slats > 1.5 && slats < 2.5 ? .24 : .5), min(L.x, bay - H.x) - .06), side = max(L.x - m.x, m.x - H.x), on = step(.03, side) * step(side, leaf) * step(L.y, m.y) * step(m.y, H.y) * seen, hue = fract(seed * 61.);
     vec3 paint_ = slats > 2.5 ? (hue < .6 ? vec3(.02, .022, .022) : hue < .85 ? vec3(.02, .05, .035) : vec3(.12, .025, .02)) : slats > 1.5 ? mix(vec3(.62, .61, .57), vec3(.36, .38, .37), hue) : hue < .42 ? vec3(.035, .085, .05) : hue < .7 ? vec3(.12, .07, .04) : hue < .86 ? vec3(.16, .2, .19) : vec3(.07, .11, .15);
     float slat = fract(m.y / .055), rim = step(.06, side) * step(side, leaf - .05) * step(L.y + .08, m.y) * step(m.y, H.y - .08); wall = mix(wall, paint_ * mix(1., .55 + .6 * slat, rim * closeUp), on); bump = mix(bump, vec3(0., -.5 * rim * closeUp, 1.), on); frame = 0.;
   }
-  bool hole = hi.x > lo.x && height > 0.; float glass = 0.; vec3 pane = vec3(0.);
+  bool hole = hi.x > lo.x && (height > 0. || entry_); float glass = 0.; vec3 pane = vec3(0.);
   if (hole && height > floors * fh - .25) hole = false;
   float grime = .86 + .18 * fbm(at * .35 + seed * 50.), streak = hole ? smoothstep(lo.y, lo.y - .35, f.y) * smoothstep(.36, .1, abs(f.x - .5)) * vnoise(vec2(at.x * 9., 3.)) : 0.;
   wall *= grime * (1. - .22 * streak * closeUp) * (.66 + .34 * smoothstep(-.4, 3., height)) * mix(1., .8, uWet * step(style, 2.5));
@@ -325,7 +365,7 @@ const FRONT = /* glsl */ `
     vec2 m = f * size, L = lo * size, H = hi * size, e = pw * size * .6 + 1e-4;
     vec2 a = smoothstep(L - e, L + e, m) * (1. - smoothstep(H - e, H + e, m)); float in_ = a.x * a.y * mix(1., arch, seen);
     // Far off a window is smaller than a dot on the screen. Then what counts is how much of the wall is glass.
-    bool skin_ = style > 2.5 && style < 3.5; float even = skin_ ? 1. - smoothstep(.35, 1.1, pw.x) : seen; in_ = mix((hi.x - lo.x) * (hi.y - lo.y), in_, even);
+    bool skin_ = style > 2.5 && style < 3.5 && !entry_; float even = skin_ ? 1. - smoothstep(.35, 1.1, pw.x) : seen; in_ = mix((hi.x - lo.x) * (hi.y - lo.y), in_, even);
     float rim = frame > 0. ? step(L.x - frame, m.x) * step(m.x, H.x + frame) * step(L.y - frame * (door > .5 ? 0. : 1.), m.y) * step(m.y, H.y + frame) : 0.;
     if (rim > .5) { wall = mix(wall, trim * (.85 + .15 * grime), seen); bump = vec3(0., 0., 1.); sRough = .6; bump.y += closeUp * smoothstep(.02, 0., abs(m.y - H.y - frame)) * .8; }
     // Follow the line of sight to the glass, which sits back in the wall. On the way it may meet the side of the opening.
@@ -334,6 +374,10 @@ const FRONT = /* glsl */ `
     vec2 s = q + sun.xy / max(sun.z, .02) * deep; float shade = sun.z < 0. ? 0. : smoothstep(-.03, .03, min(min(s.x - L.x, H.x - s.x), min(s.y - L.y, H.y - s.y)));
     if (max(over.x, over.y) > 0.) { // the side of the opening
       vec3 rev = (style < 1.5 && style > .5 && door < .5 ? wall : trim * .8) * .62; if (in_ < .5) rev = wall; else if (over.x > over.y) bump = vec3(-sign(q.x - m.x), 0., .05); else bump = vec3(0., -sign(q.y - m.y), .05);
+      if (entry_ && over.y > over.x && q.y < L.y && in_ > .5) { // ribbed mat on the step in front of the glass
+        float run = (m.y - L.y) / max(go.y, .001), across = abs(m.x - go.x * run - bay * .5);
+        rev = mix(vec3(.23, .21, .17), vec3(.025) * (1. + .3 * closeUp * sin(run * 180.)), step(.035, run) * step(across, (H.x - L.x) * .46));
+      }
       wall = mix(wall, rev, in_);
     } else {
       vec2 w = H - L, u = (q - L) / w; float stile = .045; vec2 b = min(q - L, H - q); float wood = 0.;
@@ -341,6 +385,31 @@ const FRONT = /* glsl */ `
         float above = smoothstep(w.y - .5, w.y - .48, q.y - L.y); vec2 pn = abs(fract(vec2(u.x * 2., (q.y - L.y) / (w.y - .5) * 2.5)) - .5); float inset = step(pn.x, .34) * step(pn.y, .36);
         wood = 1. - above * step(.05, min(b.x, b.y)); vec3 paint_ = panels > .5 ? mix(vec3(.05, .035, .025), vec3(.17, .16, .15), fract(seed * 53.)) : awning(fract(seed * 53. + r1)) * 1.2 + .015; pane = paint_ * (1. - .3 * inset * closeUp); float knob = 1. - smoothstep(.035, .045, length(q - vec2(H.x - .12, L.y + 1.02))); pane = mix(pane, vec3(.6, .45, .16), knob);
         wall = mix(wall, pane, in_ * wood); if (wood > .5 && in_ > .5) { bump = vec3(0., 0., 1.); sRough = .32; }
+      } else if (entry_) {
+        // A pair of leaves in a wide opening. The pulls stand proud of the stiles.
+        vec2 leaf = q - L; bool pair = w.x > 1.75;
+        float side = pair ? abs(leaf.x - .5 * w.x) : w.x - leaf.x, aa = min(.08, max(e.x, e.y));
+        float rail = min(min(b.x, side), w.y - leaf.y), plate = abs(leaf.y - .152);
+        if (w.y > 2.56) rail = min(rail, abs(leaf.y - 2.32) + .03); // transom
+        wood = 1. - smoothstep(-aa, aa, min(rail - .078, leaf.y - .27));
+        vec3 metal = mix(vec3(.32, .29, .23), vec3(.62, .61, .57), step(.5, fract(seed * 47.)));
+        vec3 finish = mix(vec3(.024, .027, .029), metal, .65 * step(plate, .093) * step(.09, rail) + .3 * step(leaf.y, .035));
+        finish += metal * .4 * slab_(vec2(rail - .065, 0.), vec2(.009, 1.), aa);
+        if (closeUp > 0.) {
+          vec2 pull = vec2(side - .143, leaf.y - 1.06);
+          float handle = slab_(pull, vec2(.027, .35), aa), foot = slab_(vec2(pull.x, abs(pull.y) - .285), vec2(.054, .046), aa);
+          float bar = max(handle, foot);
+          finish = mix(finish, metal * (.45 + 1.5 * (1. - smoothstep(.0, .026, abs(pull.x + .009)))) * (1. + shade), bar);
+          wood = max(wood, bar);
+          if ((!lobby || style == 7.) && (!pair || leaf.x < .5 * w.x)) {
+            vec2 card = vec2(side - .48, leaf.y - 1.53);
+            float label = slab_(card, vec2(.116, .145), aa) * closeUp;
+            float print_ = step(.02, abs(card.x)) * step(.38, fract(card.y * 29.)) * step(abs(card.y + .02), .081);
+            finish = mix(finish, card.y > .081 ? vec3(.32, .04, .018) : vec3(.82, .78, .64) * (1. - .82 * print_), label);
+            wood = max(wood, label);
+          }
+        }
+        wall = mix(wall, finish * (.75 + .25 * shade), in_ * wood); bump = vec3(0., 0., 1.); sRough = .34;
       } else {
         float cross_ = 1.; if (bars > 2.5) { float n = max(2., floor(w.x / .85 + .5)); cross_ = step(.022, (.5 - abs(fract(u.x * n) - .5)) * w.x / n); if (door > 2.5) stile = .03; } else if (bars > 1.5) cross_ = step(.016, (.5 - abs(fract((q.x - L.x) / .46) - .5)) * .46) * step(.016, (.5 - abs(fract((q.y - L.y) / .52) - .5)) * .52); else if (bars > .5) cross_ = step(.05, abs(fract(q.x / bay * 2.) - .5) * bay * .5); else if (style > 2.5 && style < 3.5) stile = .0; else if (bars > 1.5) { } else if (shop * ground > .5) stile = .035;
         else { float mid = abs(u.y - .5) * w.y; cross_ = step(.028, mid); if (style < 1.5 || fract(seed * 41.) > .5) cross_ *= step(.013, abs(fract(u.x * (style < .5 ? 2. : 2.)) - .5) * w.x * .5); if (style > 1.5 && style < 8.5) cross_ *= step(.03, abs(u.x - .5) * w.x); if (fract(seed * 19.) > .6 && style < 2.5) cross_ *= step(.011, abs(fract(u.y * 4.) - .5) * w.y * .25); }
@@ -355,8 +424,9 @@ const FRONT = /* glsl */ `
         float desks = step(2.5, style) * step(floors > 12. ? .15 : .4, fract(seed * 61.)) * (1. - sh), by = h21(vec2(cell.y, floor(seed * 570.))), row_ = 1.;
         if (desks > .5) { float many = 2. + floor(fract(by * 17.) * 5.); lit = step(1. - (by < .14 ? 1. : by < .5 ? .05 : by < .8 ? .3 : .62), h21(vec2(floor(cell.x / many + by * 7.), cell.y + floor(seed * 310.)))) * step(.04, r1); row_ = .55 + .6 * fract(by * 29.); }
         else if (style > 2.5 && sh < .5) { float flat_ = h21(vec2(floor(cell.x / (2. + step(.5, fract(by * 13.))) + by * 5.), cell.y + floor(seed * 170.))); lit = step(.72, flat_) * step(.12, r1); r2 = fract(flat_ * 37.); }
-        vec2 span_ = sh > .5 ? vec2(bay * 3., fh) : size; vec2 o = sh > .5 ? vec2(mod(cell.x, 3.) * bay, 0.) : vec2(0.); float who = sh > .5 ? h21(vec2(floor(cell.x / 3.), seed)) : r2;
-        vec3 inside = seen > .2 && dist < 110. ? (sh > .5 ? store_(q + o, span_, d, wares_(floor(vInfo.z) - 1., floor(cell.x / 3.), who), who, clamp(max(pw.x * bay, pw.y * fh) * .7, .002, .2)) : room(q, span_, d, 3.6, who)) : vec3(.4, .36, .3); float drape_ = 0.; vec3 cloth = mix(vec3(.72, .68, .6), vec3(.4, .3, .26), step(.75, fract(r2 * 9.)));
+        vec2 span_ = sh > .5 ? vec2(bay * 3., max(fh, hi.y * fh - pavement + .12)) : size; vec2 o = sh > .5 ? vec2(mod(cell.x, 3.) * bay, 0.) : vec2(0.); float who = sh > .5 ? h21(vec2(floor(cell.x / 3.), seed)) : r2;
+        vec3 inside = seen > .2 && dist < 110. ? (sh > .5 ? store_(q + o - vec2(0., pavement), span_, d, wares_(floor(vInfo.z) - 1., floor(cell.x / 3.), who), who, clamp(max(pw.x * bay, pw.y * fh) * .7, .002, .2), aisle) : room(entry_ ? q - L : q, entry_ ? w : span_, d, 3.6, who)) : vec3(.4, .36, .3); float drape_ = 0.; vec3 cloth = mix(vec3(.72, .68, .6), vec3(.4, .3, .26), step(.75, fract(r2 * 9.)));
+        if (entry_ && lobby) { lit = 1.; sh = 1.; row_ = 1.; }
         if ((style < 2.5 || style > 8.5) && sh < .5) { vec2 k = q - go * .1; float open_ = .16 + .3 * fract(r2 * 5.); vec2 ku = (k - L) / w; if (r2 > .35) drape_ = step(open_, .5 - abs(ku.x - .5)) < .5 ? 1. : 0.; if (r1 > .62) drape_ = max(drape_, step(1. - .75 * fract(r1 * 11.), ku.y)); cloth *= .72 + .28 * sin(k.x * 70. + sin(k.y * 3.)); if (r1 > .62 && ku.y > 1. - .75 * fract(r1 * 11.)) cloth = vec3(.7, .67, .58) * (.8 + .2 * step(.25, fract(k.y / .05))); }
         float day = (1. - uNight) * mix(.03, .15, sh); vec3 warm = desks > .5 ? mix(vec3(1., .8, .56), vec3(.9, .96, 1.), step(.45, fract(seed * 23. + step(.88, fract(by * 41.)) * .5))) * row_ : mix(vec3(1., .62, .3), vec3(1., .8, .58), step(.7, r2));
         vec3 seenIn = mix(inside, cloth, drape_) * (day * mix(vec3(1.), uLow + .3, .5) * (drape_ > .5 ? 5. * (.35 + .65 * shade) : 1.) + lit * uNight * warm * (sh > .5 ? 1.5 : .95) + sh * .15 * (1. - uNight) * vec3(1., .85, .66));
@@ -379,9 +449,9 @@ const FRONT = /* glsl */ `
 export function front(flood?: { value: THREE.Vector4 }) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
   return patch(m, 'front', [
-    'attribute vec4 tint; attribute vec2 grid; attribute vec4 info; varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp;',
-    'vTint = tint; vGrid = grid; vInfo = info; vWallN = mat3(modelMatrix) * normal; vUp = position.y;',
-  ], [`varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp; uniform vec4 uFlood;\n#define UP (uFlood.w > 0. ? max(vUp, height) : height)\n${FRONT_PARTS}`,
+    'attribute vec4 tint; attribute vec2 grid; attribute vec4 info; varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp; varying vec3 vPavement;',
+    'vTint = tint; vGrid = grid; vInfo = info; vWallN = mat3(modelMatrix) * normal; vUp = position.y; vPavement = vec3(0.); if (info.x < 0.) { float rise_ = floor(-info.x / 16.), end_ = step(.5, grid.x); vInfo.x += rise_ * 16.; vPavement = vec3(vec2(1. - end_, end_) * (rise_ / 64. - 4.), end_); }',
+  ], [`varying vec4 vTint; varying vec2 vGrid; flat varying vec4 vInfo; flat varying vec3 vWallN; varying float vUp; varying vec3 vPavement; uniform vec4 uFlood;\n#define UP (uFlood.w > 0. ? max(vUp, height) : height)\n${FRONT_PARTS}`,
     `${FRONT}\n  if (uFlood.w > 0.) sGlow += wall * uFlood.rgb * (.22 + .78 * exp(-max(vUp, 0.) / uFlood.w));`, 'normal = sNormal;'], undefined, { uFlood: flood ?? { value: new THREE.Vector4(0, 0, 0, 0) } });
 }
 
