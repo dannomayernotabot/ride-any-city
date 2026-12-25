@@ -298,10 +298,12 @@ export class Mask {
   private rows: number[][] = [];
   private counts: Uint32Array;
   disc(x: number, z: number, r: number, bit: number) {
-    const N = this.n, k = this.k, cx = x * k, cz = z * k, q = r * k;
-    for (let j = Math.max(0, Math.floor(cz - q)); j <= Math.min(N - 1, cz + q); j++) {
-      const w = Math.sqrt(q * q - (j + 0.5 - cz) ** 2), end = Math.min(N - 1, cx + w - 0.5);
-      for (let i = Math.max(0, Math.ceil(cx - w - 0.5)); i <= end; i++) this.a[j * N + i] |= bit;
+    const N = this.n, k = this.k, cx = x * k, cz = z * k, q = r * k, end = Math.min(N - 1, cz + q);
+    for (let j = Math.max(0, Math.floor(cz - q)); j <= end; j++) {
+      const d = q * q - (j + 0.5 - cz) ** 2;
+      if (d < 0) continue;
+      const w = Math.sqrt(d), row = j * N, last = row + Math.min(N - 1, Math.floor(cx + w - 0.5));
+      for (let i = row + Math.max(0, Math.ceil(cx - w - 0.5)); i <= last; i++) this.a[i] |= bit;
     }
   }
 }
