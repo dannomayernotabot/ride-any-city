@@ -299,7 +299,7 @@ async function load(place: Place) {
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
       if (turn === turnOfCity) { heart(world, false); showPlaces(place); }
     });
-    rider.put(s.x, s.z, s.yaw, world, s.look, up(), bound?.lift);
+    arrive(now, s);
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
@@ -325,13 +325,19 @@ function stand(w: World, x: number, z: number, look?: number, see = false, kind?
   return s && { look: s.yaw, ...s };
 }
 
+function arrive(c: City, at: { x: number; z: number; yaw: number; look: number }) {
+  const target = bound && c.marks.find(bound.name);
+  const [x, z] = bound && bound.look === undefined ? toLocal(c.world.origin, bound.lat, bound.lon) : [at.x, at.z];
+  // Overlooks with a raised camera already show the view over the rider's head.
+  rider.put(at.x, at.z, at.yaw, c.world, at.look, up(), bound?.lift, bound && !bound.lift ? { x: target?.x ?? x, z: target?.z ?? z, movers: c.life } : undefined);
+}
 function jump(s: Stop) {
   const p = asked(), [x, z] = toLocal(city?.world.origin ?? originAt(p.lat, p.lon), s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
   bound = s;
   // Far from where the city was started the plane map gets less exact, so begin anew there. After a failed start there is no city at all.
   if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
-  if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.look, up(), bound?.lift); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
+  if (at) { arrive(city, at); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
 /** On with the jetpack and up, or down to the nearest street and back on the bicycle. */
 async function pack() {

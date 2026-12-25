@@ -118,6 +118,7 @@ export class Landmarks {
     this.group.add(o);
     return o;
   }
+  find(name: string): Placed | undefined { return this.all.find((m) => m.mark.name === name); }
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
     const land = (x: number, z: number) => world.tile(x, z) ? world.bed(x, z) : null;

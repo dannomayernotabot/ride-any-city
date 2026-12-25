@@ -11,27 +11,55 @@ const near = (a: number, b: number, dt: number, rate: number) => a + (b - a) * (
 const SWINGS = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
 
 /** Whom to follow. rate: radians a second to the right; knock: how hard the last kerb or landing was. */
-export interface Lead { x: number; y: number; z: number; v: number; yaw: number; rate: number; lean: number; slope: number; knock: number; deck: boolean; look: { yaw: number; pitch: number } }
+export interface Lead { camera: THREE.PerspectiveCamera; gazing: boolean; waiting: boolean; x: number; y: number; z: number; v: number; yaw: number; rate: number; lean: number; slope: number; knock: number; deck: boolean; look: { yaw: number; pitch: number } }
+
+export interface Sight { x: number; z: number; movers: Movers }
 
 export class Chase {
   /** Where the camera is and where it looks. */ readonly at = new THREE.Vector3(); readonly turn = new THREE.Quaternion();
   private yaw = 0; private yawV = 0; private slope = 0; private y = 0; private free = 1; private swing = 0; private swingTo = 0; private wait = 0; private roll = 0; private off = { x: 0, z: 0 }; private over = 0; private jolt = 0; private joltV = 0; private ahead = 0; private time = 0;
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
 
+  private shot?: { x: number; z: number; aspect: number; yaw: number; pitch: number; t: number };
+  private orbit = 0; private pan = 0; private lift = 0; private tilt = 0; private frame = 0;
   /** Jumps to its place at once. */
-  put(r: Lead, world: World) {
+  put(r: Lead, world: World, sight?: Sight) {
     Object.assign(this, { yaw: r.yaw, yawV: 0, slope: r.slope, y: r.y, free: 1, swing: 0, roll: 0, over: 0, jolt: 0, joltV: 0, ahead: 0, wait: 0 });
     this.off.x = this.off.z = 0;
+    this.frame = sight ? 1 : 0;
+    this.shot = sight && { x: sight.x, z: sight.z, aspect: r.camera.aspect, t: 1, ...r.look };
+    if (sight) this.compose(r, world, sight);
     this.pick(r, world); this.swing = this.swingTo; this.free = this.room(r, world, this.swing);
-    this.update(0, r, world);
+    this.update(0, r, world, sight?.movers);
+  }
+
+  /** A stop can mark where to stand. Only use a model's centre if it's in front. */
+  private compose(r: Lead, world: World, sight: Sight) {
+    const dx = sight.x - r.x, dz = sight.z - r.z, d = Math.hypot(dx, dz), angle = wrap(Math.atan2(dx, -dz) - r.yaw - r.look.yaw);
+    const known = d > 1 && Math.abs(angle) < 0.45, aim = known ? angle : 0, far = known ? d : 16;
+    const width = r.camera.aspect * Math.tan(r.camera.fov * Math.PI / 360);
+    // A nearby subject follows the rider across the picture. Step farther round and turn back towards it.
+    const close = 1 - smooth(2, 6, far), third = Math.atan(width * 0.44 + 0.035), gap = third + 0.09 + close * 0.08;
+    const arc = Math.min(0.96, gap + Math.asin(Math.min(1, 3.3 * Math.sin(gap) / far)));
+    // Look over the crowd at close quarters. Leave room for the tops of towers under the controls.
+    this.lift = close * 1.2;
+    this.tilt = -this.lift * 0.2 + smooth(0.1, 0.42, r.look.pitch) * (r.camera.aspect < 1 ? 0.03 : 0.14);
+    let best = -Infinity, side = 1;
+    for (const s of [1, -1]) {
+      this.orbit = s * arc - aim;
+      const p = this.place(r, 0), q = { x: r.x + p.dx, z: r.z + p.dz };
+      const score = this.room(r, world, 0) - world.push(q, 0.45) - sight.movers.push(q, 0.6, r.y) - Math.abs(this.orbit - r.look.yaw) * 0.1;
+      if (score > best) { best = score; side = s; }
+    }
+    this.orbit = side * arc - aim; this.pan = side * third;
   }
 
   private place(r: Lead, swing: number) {
-    const fast = smooth(7, 20, Math.abs(r.v)), still = 1 - smooth(0.3, 3, Math.abs(r.v)), way = this.yaw + r.look.yaw + swing, far = 3.1 - still * 0.15 + fast * 0.3;
+    const fast = smooth(7, 20, Math.abs(r.v)), still = 1 - smooth(0.3, 3, Math.abs(r.v)), way = this.yaw + r.look.yaw + swing - this.orbit * this.frame, far = 3.1 - still * 0.15 + fast * 0.3 + this.frame * 0.35;
     // Looking down, the camera climbs above the rider; looking up at something tall, it sinks to the street.
-    const high = clamp(0.02 - this.slope * 0.85 + Math.max(0, -r.look.pitch) * 0.95 - Math.max(0, r.look.pitch) * 0.5, -0.6, 1.25), aside = 0.36 * (left ? 1 : -1) * Math.cos(clamp(swing, -1, 1));
+    const high = clamp(0.02 - this.slope * 0.85 + Math.max(0, -r.look.pitch) * 0.95 - Math.max(0, r.look.pitch) * 0.5, -0.6, 1.25), aside = (1 - this.frame) * 0.36 * (left ? 1 : -1) * Math.cos(clamp(swing, -1, 1));
     const fx = Math.sin(way), fz = -Math.cos(way), d = far * Math.cos(high);
-    return { way, dx: -fx * d - fz * aside, dz: -fz * d + fx * aside, up: far * Math.sin(high), far };
+    return { way: way + this.pan * this.frame, dx: -fx * d - fz * aside, dz: -fz * d + fx * aside, up: far * Math.sin(high) + this.frame * this.lift, far };
   }
   private room(r: Lead, world: World, swing: number) { const p = this.place(r, swing); return r.deck && r.y > world.land(r.x, r.z) + 3 ? 1 : world.reach(r.x, r.z, r.x + p.dx, r.z + p.dz, 0.27); }
   /** Straight behind if there is room, or else from where most of the rider can be seen. */
@@ -46,6 +74,13 @@ export class Chase {
 
   update(dt: number, r: Lead, world: World, movers?: Movers, calm = false) {
     this.time += dt;
+    const shot = this.shot;
+    if (shot) {
+      if (!r.gazing || !r.waiting || shot.t < 1 || shot.yaw !== r.look.yaw || shot.pitch !== r.look.pitch) {
+        shot.t = Math.max(0, shot.t - dt / 2); this.frame = smooth(0, 1, shot.t);
+        if (!shot.t) this.shot = undefined;
+      } else if (movers && shot.aspect !== r.camera.aspect) { shot.aspect = r.camera.aspect; this.compose(r, world, { ...shot, movers }); }
+    }
     for (let n = 0; n < 2; n++) { const h = dt / 2; this.yawV += (wrap(r.yaw - this.yaw) * 46 - this.yawV * 13.5) * h; this.yaw = wrap(this.yaw + this.yawV * h); }
     this.slope = near(this.slope, r.slope, dt, 3.2); this.roll = near(this.roll, -r.lean * 0.13, dt, 4); this.ahead = near(this.ahead, r.rate * 0.13 * smooth(2, 7, Math.abs(r.v)), dt, 3);
     this.y = Math.abs(this.y - r.y) > 2 ? r.y : near(this.y, r.y, dt, 9);
@@ -68,7 +103,7 @@ export class Chase {
 
     const shake = calm ? 0 : smooth(10, 24, Math.abs(r.v)), t = this.time, hum = (a: number) => (Math.sin(t * 43 + a) * 0.5 + Math.sin(t * 71 + a * 2.3) * 0.3 + Math.sin(t * 17 + a * 4.1) * 0.6) * shake;
     this.at.y += hum(1) * 0.004; this.at.x += hum(3) * 0.003;
-    this.e.set(clamp(this.slope * 0.85 - 0.118 + r.look.pitch - tight * 0.42 - this.over * 0.16 + hum(5) * 0.0016, -1.45, 1.3), -(p.way + this.ahead) + hum(7) * 0.0014, this.roll + hum(9) * 0.0022);
+    this.e.set(clamp(this.slope * 0.85 - 0.118 + r.look.pitch + this.frame * this.tilt - tight * 0.42 - this.over * 0.16 + hum(5) * 0.0016, -1.45, 1.3), -(p.way + this.ahead) + hum(7) * 0.0014, this.roll + hum(9) * 0.0022);
     this.turn.setFromEuler(this.e);
   }
 }

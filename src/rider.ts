@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Chase, keepLeft } from './chase';
+import { Chase, keepLeft, type Sight } from './chase';
 import { Flight } from './flight';
 import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
@@ -105,7 +105,7 @@ export class Rider {
   /** Whether nobody has to wait for the jetpack. */ get strapped() { return !this.man || !!this.man.pack; }
   /** About to take off, as soon as the jetpack is there. */ keen = false;
 
-  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0) {
+  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0, sight?: Sight) {
     this.struck = -Infinity;
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
     // A street pin halfway over a river starts on the span. The ground
@@ -117,7 +117,7 @@ export class Rider {
     this.gazing = this.waiting = true; this.lift = lift;
     this.side = world.region.left ? -1 : 1; keepLeft(world.region.left);
     this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.surface = this.deck ? 'deck' : world.surface(x, z);
-    this.manner.still(this.stands.y); this.chase.put(this, world);
+    this.manner.still(this.stands.y); this.chase.put(this, world, this.outside && !this.flight.on ? sight : undefined);
     // Whoever comes with the jetpack on hangs in the air there.
     if (this.flight.on) { this.y += 14; this.flight.begin(this, 0, 0); this.flight.landed = false; this.flight.stand = 0; this.flight.film(1, this, world, true); this.man?.change(true, true); this.swap.t = 1; }
     this.pose(0);
