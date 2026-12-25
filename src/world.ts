@@ -43,7 +43,7 @@ const RING: [number, number][] = Array.from({ length: 25 }, (_, q) => [(q % 5) -
 
 /** What there is under the wheels. */
 export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
-export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; names: Names;
+export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; drifts?: Cells; names: Names;
   /** For whoever flies: roughly how high the houses are, the roofs, and the grid that is made from them once somebody is near. */
   relief?: Uint8Array; roofs?: Mesh; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
 
@@ -256,6 +256,8 @@ export class World {
     d.meshes = {};
     stand(d);
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
+    const drifts = d.drifts && new Cells(8);
+    if (drifts) for (let i = 0, p = d.drifts!; i < p.length; i += 9) drifts.add(i, p[i], p[i + 1], p[i + 4], p[i + 5], Math.max(p[i + 2], p[i + 6]));
     for (let i = 0; i < d.posts.length; i += 4) posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
     if (!d.lod) for (const road of d.roads) if (!road.bridge && (road.rank > 1 || forFeet(road))) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       lanes.add(laneSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + road.walk);
@@ -273,7 +275,7 @@ export class World {
     if (!group.visible) this.hidden.push(...[base, ...layers, tall].filter((l) => l.length));
     if (swap && !group.visible) this.leaving.set(group, old!.group); else if (swap) this.bury(old!.group);
     this.group.add(group);
-    this.tiles.set(d.key, { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, names: new Names(d.streets), relief, roofs });
+    this.tiles.set(d.key, { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, drifts, names: new Names(d.streets), relief, roofs });
     this.version++;
   }
   private sheet(d: TileData, name: Layer, m: Mesh) {
@@ -410,8 +412,22 @@ export class World {
     for (const side of [0, -1, 1]) if (this.walkway(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined) return false;
     return true;
   }
+  /** The same rounded sections as the plough draws, with a few centimetres of give under the tyre. */
+  private snowAt(x: number, z: number, rise: number) {
+    const t = this.tile(x, z), p = t?.data.drifts;
+    if (!p) return 0;
+    x -= t.data.x; z -= t.data.z;
+    let deep = 0;
+    for (const i of t.drifts!.get(x, z)) {
+      const dx = p[i + 4] - p[i], dz = p[i + 5] - p[i + 1], a = x - p[i], b = z - p[i + 1], l = dx * dx + dz * dz, s = (a * dx + b * dz) / l;
+      if (s < 0 || s > 1) continue;
+      const r = p[i + 2] * (1 - s) + p[i + 6] * s, u = (a * dz - b * dx) / (Math.sqrt(l) * r);
+      if (Math.abs(u) < 1) deep = Math.max(deep, p[i + 8] - rise + (p[i + 3] * (1 - s) + p[i + 7] * s) * (1 - u * u) - .055);
+    }
+    return deep;
+  }
   /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
-  floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number } {
+  floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; snow?: number } {
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false;
     for (const t of this.around(x, z, 1)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
@@ -430,6 +446,10 @@ export class World {
     }
     const h = this.walkways.length ? this.walkway(x, z, best, y) : undefined;
     if (h !== undefined) return { y: h, deck: true, rise: RISE.road };
+    if (!deck && this.region.snow) {
+      const snow = this.snowAt(x, z, rise);
+      if (snow) return { y: best + snow, deck, rise, snow };
+    }
     return { y: best, deck, rise };
   }
   wet(x: number, z: number): boolean {

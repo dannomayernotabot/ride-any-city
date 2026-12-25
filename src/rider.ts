@@ -220,6 +220,7 @@ export class Rider {
         this.wall = far >= 0 && lost > 0 ? this.yaw - Math.atan2(side, lost) : this.yaw + Math.PI;
       }
       this.x = p.x; this.z = p.z; this.deck = f.deck; this.base = f.y;
+      if (!this.air && f.snow) this.v *= Math.exp(-h * f.snow * 3);
       // Up or down a kerb.
       const up = f.rise - this.step;
       this.step = f.rise;
