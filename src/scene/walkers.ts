@@ -25,7 +25,7 @@ const one = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
 /** Everybody on foot. They only exist near the rider and start again somewhere else when left behind. */
 export class Walkers {
   readonly group = new THREE.Group(); readonly crowd: Crowd;
-  all: Walker[] = []; private sitters = new Map<string, Sitter>(); private dogs = new Dogs(24); private prams = prams(8);
+  all: Walker[] = []; private sitters = new Map<string, Sitter>(); private dogs = new Dogs(24); private prams = prams(24);
   private tick = 0; private here = 0; private many = 0; private wait = 0; private time = 0;
   /** Where people wait: src/scene/transit.ts puts its stops here. */ spots: Spot[] = [];
   constructor(private streets: Streets, private props: Props, eye: Eye, private most: number, /** How many wear a jacket. */ readonly chill: number) {
@@ -208,7 +208,7 @@ export class Walkers {
       crowd.put(f.dress, f.act, f.x, f.y, f.z, f.yaw, away, f.look, kept, 0, 0, f.slope);
       if (away < 80 && f.job === 'walk') {
         if (f.way === 'leash') { const l = streets.world; this.dogs.walk(f.x, f.z, f.yaw, f.seed, f.v, dt, this.time, i, f, (x, z) => l.land(x, z) + l.rise(x, z)); }
-        else if (f.way === 'push') { const x = f.x + Math.sin(f.yaw) * 0.86, z = f.z - Math.cos(f.yaw) * 0.86; const n = this.prams.add(x, streets.ground(x, z), z, f.yaw, Math.atan(f.slope[0])); this.prams.follow(n, f, f.yaw, 1); this.prams.tint(n, PRAM[Math.floor(f.seed * 97) % PRAM.length]); }
+        else if (f.way === 'push' && !this.prams.full) { const x = f.x + Math.sin(f.yaw) * 0.86, z = f.z - Math.cos(f.yaw) * 0.86; const n = this.prams.add(x, streets.ground(x, z), z, f.yaw, Math.atan(f.slope[0])); this.prams.follow(n, f, f.yaw, 1); this.prams.tint(n, PRAM[Math.floor(f.seed * 97) % PRAM.length]); }
       }
     });
     if (cast.length) this.sit(dt, me, busy, glance);
