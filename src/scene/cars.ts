@@ -73,7 +73,7 @@ float ball_(vec3 o, vec3 d, vec3 r) {
   float b = dot(p, q), a = dot(q, q), h = b * b - a * (dot(p, p) - 1.);
   return b < 0. && h > 0. ? (-b - sqrt(max(h, 0.))) / a : 30.;
 }
-/** The nearest upholstery stops the ray. Only an opening in the far door lets the street through. */
+/** The nearest upholstery stops the ray. Only the far windows let the street through. */
 vec3 cabin_(vec3 o, vec3 d, out float through) {
   vec3 dir = vec3(d.xy, d.z - .2 * d.y), inv = (step(0., dir) * 2. - 1.) / max(abs(dir), vec3(.00001));
   float nearest = 30., cloth = .0, span = uCab.w - uCab.z, front = uCab.z + min(1.34, span * .53);
@@ -87,14 +87,15 @@ vec3 cabin_(vec3 o, vec3 d, out float through) {
     float t = box_(q + vec3(.0, .08, .0), inv, vec3(.236, .224, .068));
     if (t < nearest) {
       vec3 p = abs(q + dir * t);
-      if (p.x + p.y < .343) { nearest = t; cloth = .025 + .022 * smoothstep(.10, .15, p.y) + .01 * step(.16, p.x); }
+      // Seen broadside, the bevel ends before the posts. Keep the full height there.
+      if (p.x + p.y < .343 + .045 * abs(dir.x)) { nearest = t; cloth = .025 + .022 * smoothstep(.10, .15, p.y) + .01 * step(.16, p.x); }
     }
     // A shallow pad on two steel rods, with 45 mm of air below it.
     vec3 h = q - vec3(.0, .244, .0);
     t = box_(h, inv, vec3(.139, .055, .052));
     if (t < nearest) {
       vec3 p = abs(h + dir * t);
-      if (p.x + p.y < .18 && p.z + p.y < .095) { nearest = t; cloth = .038 + .024 * smoothstep(.01, .055, p.y); }
+      if (p.x + p.y < .18 + .018 * abs(dir.x) && p.z + p.y < .095 + .018 * abs(dir.z)) { nearest = t; cloth = .038 + .024 * smoothstep(.01, .055, p.y); }
     }
     for (int j = -1; j <= 1; j += 2) {
       t = box_(q - vec3(float(j) * .073, .166, .0), inv, vec3(.007, .024, .007));
@@ -118,7 +119,11 @@ vec3 cabin_(vec3 o, vec3 d, out float through) {
       vec2 p = a.xy + wheel * d.xy;
       if (wheel > 0. && wheel < min(nearest, min(face, shirt)) && (abs(length(p) - .175) < .017 || (abs(p.x) < .174 && abs(p.y) < .022))) return vec3(.019);
     }
-    if (min(face, shirt) < nearest) return face < shirt ? vec3(.15, .085, .054) : vec3(.04, .052, .069);
+    if (shirt < min(face, nearest)) return vec3(.04, .052, .069);
+    if (face < nearest) {
+      vec3 p = a + face * d;
+      return p.y + .42 * (p.z + .21) > .27 ? vec3(.024, .019, .017) : vec3(.15, .085, .054);
+    }
   }
   if (nearest < 30.) return vec3(cloth * max(.5, 1. - .14 * nearest));
   float t = (sign(d.x) * uCabX - o.x) * inv.x;
@@ -126,6 +131,11 @@ vec3 cabin_(vec3 o, vec3 d, out float through) {
   float y = e.y - uCab.x, deep = e.z - uCab.z;
   // Sill, pillars and the rake of the windscreen on the other side.
   if (o.x * d.x < 0. && t > .2 && y > .024 && e.y < uCab.y - .042 && deep > .18 + y * 1.45 && deep < span - .22 - y * .7 && abs(e.z - front - .18 + y * .14) > .067) through = .27 * smoothstep(.24, .85, abs(d.x));
+  if (uTrim > .5 && abs(d.z) > .45) {
+    float farZ = d.z < 0. ? uCab.z + .49 : uCab.w - .32;
+    vec3 end = o + d * ((farZ - o.z) / d.z);
+    if ((farZ - o.z) * d.z > .4 && abs(end.x) < .75 * uCabX && end.y > uCab.x + .06 && end.y < uCab.y - .08) through = .21 * smoothstep(.45, .9, abs(d.z));
+  }
   return vec3(.019, .022, .026) * (.55 + .65 * smoothstep(-.12, .1, y));
 }`;
 
