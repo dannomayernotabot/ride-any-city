@@ -33,7 +33,7 @@ From Ninth and Lincoln look straight down Ninth for the jumps across the river. 
 
 Lift tower spacing, jump profiles, building heights and colours are estimates. The runs follow gaps in mapped woods. The Old Town outline predates parts of the renovation. The tower follows the city elevations. The two flume routes, colours, low service roof, entrance, deck heights and swimmers are estimates. The lap pool is squared off for eight lanes. The plan places the climbing wall inside. No open photo confirmed one over the water. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
 
-At Howelsen compare the tree line around the jumps with the winter photo. From Thunderhead look down the cuts toward town. The distant woods are groups of silhouettes. Individual trunks, heights and the split between aspens and conifers are estimates. The same strips follow the mapped clearings in both seasons.
+At Howelsen compare the tree line around the jumps with the winter photo. From Thunderhead look down the cuts toward town. The distant woods use groups of uneven crowns. The branches thin out when seen edge-on, but the groups can still look flat up close. Individual trunks, heights and the split between aspens and conifers are estimates. The same strips follow the mapped clearings in both seasons.
 
 From the Depot to the two channels near Weiss Park a sloped gravel bank follows the OSM river outline. It covers the generic quay and leaves the mapped paths and bridge decks in place. The hidden collision edge remains, and short seams can show near bridges. Willow clumps, water levels, broken winter shelves, the summer tubing loop and the split rails beside the Core Trail are estimates.
 

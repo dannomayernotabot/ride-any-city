@@ -192,7 +192,6 @@ town.push({
   fit(o,land) {
     if(o.children.length)return;
     const { tree, trunk } = firs(240);
-    needles=tree.material.onBeforeCompile;
     const m=new THREE.Matrix4();
     let n=0;
     for(const side of [-1,1])for(let i=0;i<120;i++){
@@ -675,38 +674,52 @@ town.push(bathsAt([
   [40.482064,-106.82759,rect(20,25),[[1.2,6],[3.6,6.3],[-4,1]],true],
 ]));
 
-// At a distance, two intersecting cards stand for a whole knot of trees.
-// Keep the fir material and its snow shading. The top of the card collects
-// powder while the gaps under the boughs stay dark.
-function crowns(aspen:boolean, summer:boolean) {
+// Each half of the texture has a different stand. Leave air on all
+// sides of the crowns so no branch ends at a straight vertical edge.
+function crowns(aspen:boolean, summer:boolean, seed:number) {
   const c=document.createElement('canvas');
-  c.width=384; c.height=256;
+  c.width=768; c.height=256;
   const g=c.getContext('2d')!;
-  for(let i=0;i<9;i++){
-    const x=(aspen?28+i*39:32+i%5*65)+hash(i,27)*27, h=132+hash(i,31)*119;
-    g.fillStyle=aspen?'#d8d3bc':'#514534';
-    g.fillRect(x-2,256-h,4,h);
+  const boughs=['#335548','#2b483f','#416250','#254136','#486455'];
+  for(let i=0;i<16;i++){
+    const n=i%8, id=i+seed, rand=(j:number)=>hash(id,j);
+    const x=(i<8?0:384)+51+(n%5)*66+(n<5?0:32)+rand(27)*17;
+    const h=(n<5?168:102)+rand(31)*(n<5?79:71);
+    const lean=(rand(32)-.5)*23, spread=.69+rand(33)*.41;
+    g.fillStyle=aspen?'#c8bdab':'#544938';
+    g.beginPath();g.moveTo(x-2,256);g.lineTo(x+lean,256-h);g.lineTo(x+2,256);g.fill();
     if(aspen){
       for(let j=0;j<17;j++){
-        const y=256-h*(.24+.7*j/17), dx=(j%2?1:-1)*(12+hash(i,j)*23);
-        g.fillStyle='#6b5e52'; g.fillRect(x-2,y,3,2);
+        const a=.24+.7*j/17, y=256-h*a, u=x+lean*a, dx=(j%2?1:-1)*(10+rand(j)*19);
+        g.fillStyle='#6b5e52'; g.fillRect(u-2,y,3,2);
         g.strokeStyle='#a69983'; g.lineWidth=1.6;
-        g.beginPath(); g.moveTo(x,y); g.lineTo(x+dx*.6,y-12); g.lineTo(x+dx,y-29); g.stroke();
+        g.beginPath(); g.moveTo(u,y); g.lineTo(u+dx*.6,y-12); g.lineTo(u+dx,Math.max(5,y-29)); g.stroke();
         if(summer && j>3){
           g.fillStyle=['#749249','#8eae55','#607e39','#a1b956'][(j+i)%4];
-          g.beginPath(); g.ellipse(x+dx*.66,y-20,12,17,dx*.012,0,Math.PI*2); g.fill();
           for(let k=0;k<6;k++){
-            g.beginPath(); g.arc(x+dx*.66+hash(k,j)*28-14,y-20+hash(j,k)*37-18,4,0,Math.PI*2); g.fill();
+            g.beginPath(); g.arc(u+dx*.66+hash(k,j)*28-14,Math.max(11,y-20+hash(j,k)*37-18),7+rand(k)*3,0,Math.PI*2); g.fill();
           }
         }
       }
     }else{
-      for(let j=0;j<30;j++){
-        const y=256-h*(.16+.84*j/30), w=(39-j*1.06)*(.74+hash(i,j)*.55);
-        g.fillStyle=['#304f42','#2b493d','#415d45','#284638','#476754'][(i*3+j%3)%5];
-        g.beginPath();g.moveTo(x,y-9);
-        for(let k=-8;k<=8;k++)g.lineTo(x+k*w/8,y+Math.abs(k)*1.5+hash(k,j)*10);
-        g.fill();
+      // Drooping, uneven fans with gaps between the lower sprays. Lit
+      // tips pick up the winter coat while the undersides stay green.
+      for(let j=0;j<25;j++){
+        const a=.22+.76*j/24, y=256-h*a, u=x+lean*a, w=(4+40*(1-a))*spread;
+        for(const s of [-1,1]){
+          const r=rand(j*2+s+42), reach=s*w*(.66+r*.57);
+          if(j<8 && r<.22)continue;
+          g.fillStyle=boughs[(j+i+(s>0?2:0))%5];
+          g.beginPath();g.moveTo(u-s*3,y-8);
+          for(let k=8;k>=0;k--){
+            const d=k/8;
+            g.lineTo(u+reach*d,y+Math.abs(reach)*d*.33+(k%2?9:3)*hash(k+j,17+id));
+          }
+          g.fill();
+          g.fillStyle=r>.54?'#779480':'#547464';
+          g.beginPath();g.moveTo(u,y-8);g.lineTo(u+reach,y+Math.abs(reach)*.33);
+          g.lineTo(u+reach*.41,y-1);g.fill();
+        }
       }
     }
   }
@@ -715,16 +728,37 @@ function crowns(aspen:boolean, summer:boolean) {
   return map;
 }
 
-// Reuse the shader hook shared by the full-size firs beside the jumps.
-let needles:THREE.Material['onBeforeCompile'];
 function stand(aspen:boolean, count:number) {
-  const q=new THREE.PlaneGeometry(1,1).translate(0,.5,0);
-  const geometry=join([q,q.clone().rotateY(Math.PI/2)]);
-  const material=new THREE.MeshLambertMaterial({map:crowns(aspen,false),alphaTest:.39,side:THREE.DoubleSide});
-  material.onBeforeCompile=needles ??= firs(0).tree.material.onBeforeCompile;
+  const a=new THREE.PlaneGeometry(1,1).translate(0,.5,.05);
+  const b=new THREE.PlaneGeometry(.94,.84).translate(.03,.42,-.075).rotateY(1.39);
+  for(const q of [a,b]){
+    const uv=q.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setX(i,(uv.getX(i)+(q===a?0:1))*.5);
+  }
+  const geometry=join([a,b]);
+  const material=new THREE.MeshLambertMaterial({map:crowns(aspen,false,count),alphaTest:.31,alphaToCoverage:true,side:THREE.DoubleSide});
+  // Fade the edge-on view. Light the tops of the sprays from above even
+  // when the player sees the back of the same stand across a switchback.
+  material.defines={SHEET:''};
+  material.onBeforeCompile=s=>{
+    s.vertexShader='varying float lit_;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float height_ = fract(dot(instanceMatrix[3].xz, vec2(.319, .831)));
+      lit_ = .14 + position.y * (.67 + .29*height_);
+    `);
+    s.fragmentShader='varying float lit_;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float facing_ = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+      // Keep fine tips in the distant, downsampled texture.
+      diffuseColor.a *= smoothstep(.045, .32, facing_) * (1. + .43 * smoothstep(150., 830., length(vViewPosition)));
+      diffuseColor.rgb *= .66 + .54 * lit_;
+    `).replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      normal = normalize(normal * .38 + viewMatrix[1].xyz);
+    `);
+  };
   const tree=new THREE.InstancedMesh(geometry,material,count);
   tree.userData.ownMap=tree.userData.needles=true;
-  tree.geometry.setAttribute('shade',new THREE.Float32BufferAttribute([.62,.62,.08,.08,.62,.62,.08,.08],1));
   tree.count=0;
   return tree;
 }
@@ -762,8 +796,8 @@ function grove(name:string,lat:number,lon:number,spacing:number,area:'jumps'|'ba
         for(const p of positions){
           const [x,z,w]=p, y=land(o.position.x+x,o.position.z+z);
           if(y===null){ positions[missing++]=p; continue; }
-          const h=(k?13:19)*(1+hash(z,x)*.47);
-          m.makeRotationY(x*3.53).scale(s.set(w,h,w)).setPosition(x,y-o.position.y-3,z);
+          const h=(k?14:21)*(.86+hash(z,x)*.62);
+          m.makeRotationY(x*3.53).scale(s.set(w,h,w*(.83+.36*hash(x+1,z)))).setPosition(x,y-o.position.y-3.8,z);
           trees.setMatrixAt(trees.count++,m);
         }
         positions.length=missing;
@@ -772,8 +806,10 @@ function grove(name:string,lat:number,lon:number,spacing:number,area:'jumps'|'ba
     },
     visit(o,_time,_night,_x,_z,world){
       if(!world.region.snow && o.children[1] && !o.userData.leaves){
-        const m=(o.children[1] as THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>).material;
-        m.map?.dispose(); m.map=crowns(true,true); o.userData.leaves=true;
+        const grove=o.children[1] as THREE.InstancedMesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
+        grove.material.map?.dispose();
+        grove.material.map=crowns(true,true,grove.instanceMatrix.count);
+        o.userData.leaves=true;
       }
       return false;
     }
