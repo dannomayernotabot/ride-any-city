@@ -46,20 +46,71 @@ vec3 gloss_(vec3 r, float dull, vec4 other, vec3 lamps) {
   front += lamps * .5 * smoothstep(.7, .05, high) * (.4 + .8 * vnoise(vec2(a * .7, 5.)));
   return mix(road, mix(front, sky, smoothstep(roof - e, roof + e, high)), smoothstep(-.02 - e, .01 + e, high)) + uSunColour * pow(max(dot(r, uSun), 0.), 1400.) * 22. * (1. - dull);
 }
-bool hits_(vec3 o, vec3 d, vec3 r) { vec3 a = (-r - o) / d, b = (r - o) / d, lo = min(a, b), hi = max(a, b); return max(max(lo.x, lo.y), lo.z) < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.; }
-bool ball_(vec3 o, vec3 d, vec3 r) { vec3 p = o / r, q = d / r; float b = dot(p, q); return b < 0. && b * b > dot(q, q) * (dot(p, p) - 1.); }
-/** What you see through a window: seats, someone at the wheel of a car that drives, and daylight in the windows on the other side. o: a point on the glass, d: which way you look. */
-vec3 cabin_(vec3 o, vec3 d) {
-  vec3 hi = vec3(uCabX, uCab.y, uCab.w), lo = vec3(-uCabX, uCab.x - .55, uCab.z), out_ = (mix(lo, hi, step(0., d)) - o) / d; float t = min(min(out_.x, out_.y), out_.z); vec3 e = o + d * t, c = vec3(.012, .012, .013);
-  if (t < out_.y && e.y > uCab.x + .04) c = mix(uLow, uTop, clamp(d.y * 2. + .2, 0., 1.)) * .2;
-  float deep = uCab.w - uCab.z;
+// A seat leans back. Work in that frame so all the cushions and posts share one reciprocal.
+float box_(vec3 o, vec3 inv, vec3 r) {
+  vec3 mid = -o * inv, half_ = abs(inv) * r, a = mid - half_, b = mid + half_;
+  float t = max(0., max(a.x, max(a.y, a.z)));
+  return t < min(b.x, min(b.y, b.z)) ? t : 30.;
+}
+float ball_(vec3 o, vec3 d, vec3 r) {
+  vec3 p = o / r, q = d / r;
+  float b = dot(p, q), a = dot(q, q), h = b * b - a * (dot(p, p) - 1.);
+  return b < 0. && h > 0. ? (-b - sqrt(max(h, 0.))) / a : 30.;
+}
+/** The nearest upholstery stops the ray. Only an opening in the far door lets the street through. */
+vec3 cabin_(vec3 o, vec3 d, out float through) {
+  vec3 dir = vec3(d.xy, d.z - .2 * d.y), inv = (step(0., dir) * 2. - 1.) / max(abs(dir), vec3(.00001));
+  float nearest = 30., cloth = .0, span = uCab.w - uCab.z, front = uCab.z + min(1.34, span * .53);
+  // The back bench sits lower. A short cab has just one row.
   for (int i = 0; i < 4; i++) {
-    vec2 at = vec2(i < 2 ? -.5 : .5, i == 0 || i == 2 ? .5 : .84); vec3 m = vec3(at.x * uCabX, uCab.x - .06, uCab.z + min(at.y * deep, at.y * 2.7));
-    // A box within a ball has round corners.
-    vec3 h = o - m - vec3(0., .355, .03); if ((hits_(o - m, d, vec3(.235, .29, .075)) && ball_(o - m + vec3(0., .1, 0.), d, vec3(.275, .425, .12))) || (hits_(h, d, vec3(.13, .075, .05)) && ball_(h, d, vec3(.15, .092, .07)))) c = vec3(.026, .025, .025) * (1.2 - .5 * float(i & 1));
-    if (abs(vGo.z) > .5 && i == (vGo.z < 0. ? 0 : 2)) { if (ball_(o - m - vec3(0., .36, -.16), d, vec3(.095, .13, .11))) c = vec3(.085, .058, .045) * (1. - .85 * uNight); else if (ball_(o - m - vec3(0., .02, -.14), d, vec3(.24, .24, .13))) c = vec3(.03, .038, .05) * (1. - .8 * uNight); }
+    bool rear = i >= 2;
+    if (rear && span < 1.9) break;
+    vec3 q = o - vec3((i & 1) == 0 ? -.5 * uCabX : .5 * uCabX, uCab.x - (rear ? .105 : .0), rear ? min(uCab.w - .2, front + .97) : front);
+    q.z -= .2 * q.y;
+    if (box_(q, inv, vec3(.236, .305, .068)) >= nearest) continue;
+    float t = box_(q + vec3(.0, .08, .0), inv, vec3(.236, .224, .068));
+    if (t < nearest) {
+      vec3 p = abs(q + dir * t);
+      if (p.x + p.y < .343) { nearest = t; cloth = .025 + .022 * smoothstep(.10, .15, p.y) + .01 * step(.16, p.x); }
+    }
+    // A shallow pad on two steel rods, with 45 mm of air below it.
+    vec3 h = q - vec3(.0, .244, .0);
+    t = box_(h, inv, vec3(.139, .055, .052));
+    if (t < nearest) {
+      vec3 p = abs(h + dir * t);
+      if (p.x + p.y < .18 && p.z + p.y < .095) { nearest = t; cloth = .038 + .024 * smoothstep(.01, .055, p.y); }
+    }
+    for (int j = -1; j <= 1; j += 2) {
+      t = box_(q - vec3(float(j) * .073, .166, .0), inv, vec3(.007, .024, .007));
+      if (t < nearest) { nearest = t; cloth = .115; }
+    }
   }
-  return c;
+  through = 0.;
+  if (abs(vGo.z) > .5) {
+    vec3 a = o - vec3(vGo.z * .5 * uCabX, uCab.x, front);
+    // The driver leans forward, hands at either side of the tilted wheel.
+    float face = min(ball_(a - vec3(.0, .232, -.21), d, vec3(.094, .124, .11)), ball_(a - vec3(.0, .21, -.301), d, vec3(.06, .042, .037)));
+    float shirt = ball_(a - vec3(.0, .0, -.165), d, vec3(.228, .175, .135));
+    for (int j = -1; j <= 1; j += 2) {
+      vec3 arm = a - vec3(.163 * float(j), .048, -.407);
+      shirt = min(shirt, ball_(arm, d, vec3(.054, .051, .206)));
+      face = min(face, ball_(arm + vec3(.0, .0, .20), d, vec3(.04, .042, .05)));
+    }
+    float den = d.z - d.y * .38;
+    if (abs(den) > .001) {
+      float wheel = (-.635 - a.z + a.y * .38) / den;
+      vec2 p = a.xy + wheel * d.xy;
+      if (wheel > 0. && wheel < min(nearest, min(face, shirt)) && (abs(length(p) - .175) < .017 || (abs(p.x) < .174 && abs(p.y) < .022))) return vec3(.019);
+    }
+    if (min(face, shirt) < nearest) return face < shirt ? vec3(.15, .085, .054) : vec3(.04, .052, .069);
+  }
+  if (nearest < 30.) return vec3(cloth * max(.5, 1. - .14 * nearest));
+  float t = (sign(d.x) * uCabX - o.x) * inv.x;
+  vec3 e = o + t * d;
+  float y = e.y - uCab.x, deep = e.z - uCab.z;
+  // Sill, pillars and the rake of the windscreen on the other side.
+  if (o.x * d.x < 0. && t > .2 && y > .024 && e.y < uCab.y - .042 && deep > .18 + y * 1.45 && deep < span - .22 - y * .7 && abs(e.z - front - .18 + y * .14) > .067) through = .27 * smoothstep(.24, .85, abs(d.x));
+  return vec3(.019, .022, .026) * (.55 + .65 * smoothstep(-.12, .1, y));
 }`;
 
 /** The taxis of the city: the second colour of each and where it goes, 1 on the doors, 2 on the roof, 3 in a stripe. */
@@ -101,7 +152,16 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
         if (abs(vFeel.w) > .5) sGlow = mix(sGlow, vec3(3.2, .95, .04), max(red, white) * step(uCabX * .62, vAt.x * vFeel.w) * step(.45, fract(uTime * 1.4 + vWhich)));
         shine = max(shine, .8 * max(red, white)); sRough = mix(sRough, .14, max(red, white));
       }
-      if (pane > .01) c = mix(c, away < 26. ? mix(cabin_(vAt, normalize(vRay)) * vec3(.62, .68, .66), vec3(.016, .018, .02), smoothstep(18., 26., away)) : vec3(.016, .018, .02), pane);
+      if (pane > .01) {
+        vec3 inside_ = vec3(.016, .018, .02);
+        if (away < 26.) {
+          float through, fade = 1. - smoothstep(18., 26., away);
+          vec3 room = cabin_(vAt, normalize(vRay), through);
+          if (through * pane * fade > sift_()) discard;
+          inside_ = mix(inside_, room * vec3(.62, .68, .66), fade);
+        }
+        c = mix(c, inside_, pane);
+      }
       sRough = mix(sRough, .05, pane); sMetal *= 1. - pane; lack = max(lack, .25) * shine * (1. - pane);
     } else if (part < 2.5) { c = vec3(.017) * (.8 + .4 * vnoise(vec2(atan(vAt.y, vAt.z) * 9., vAt.x * 60.))); sRough = .88; }
     else if (part < 3.5) { sRough = .32; sMetal = .75; c = c * 1.15; }
