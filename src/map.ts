@@ -111,7 +111,10 @@ export class BigMap {
     this.ui.box.hidden = false; this.outside(true);
     const { say } = this.ui;
     say.hidden = false;
-    say.textContent = this.act.firstMap() ? 'Search for a street, a school or a place you love, or tap anywhere to drop in' : touch ? 'or tap the map to drop in' : 'or click anywhere to drop in';
+    if (this.act.firstMap()) {
+      const examples = el('span', '', 'for a street, a school or a place you love, ');
+      say.replaceChildren('Search ', examples, touch ? 'or tap anywhere to drop in' : 'or click anywhere to drop in');
+    } else say.textContent = touch ? 'or tap the map to drop in' : 'or click anywhere to drop in';
     this.search.reset(); this.measure();
     this.middle = { x: r.x, z: r.z }; this.aim = this.glide = this.roll = null; this.retry = 0; this.pending = new Set(); this.ready = performance.now() + 350;
     this.view = { x: r.x, z: r.z, k: this.usual() }; this.moved = 0;
