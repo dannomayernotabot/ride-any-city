@@ -159,7 +159,7 @@ Look tarmac(vec2 at, vec2 g, float wide, float live, vec2 pp, bool close_) {
   if (live > .001) {
     float lanes = max(1., floor(wide * 2. / 3.3 + .4)), one = wide * 2. / lanes, lane = floor((g.y + wide) / one), y = (fract((g.y + wide) / one) - .5) * one, own = h21(vec2(lane, 3.));
     // Tyres polish two tracks and leave rubber beside them; what drips from engines darkens the middle.
-    float track = exp(-pow((abs(y) - .82) / .3, 2.)), oil = exp(-pow(y / .36, 2.)) * (.5 + vnoise(vec2(g.x * .13, lane + 7.))), streak = vnoise(vec2(g.x * .05 + own * 9., g.y * 2.7)) - .5 + .5 * (vnoise(vec2(g.x * .16, g.y * 8.)) - .5);
+    float track = exp(-pow(abs((abs(y) - .82) / .3), 2.)), oil = exp(-pow(abs(y / .36), 2.)) * (.5 + vnoise(vec2(g.x * .13, lane + 7.))), streak = vnoise(vec2(g.x * .05 + own * 9., g.y * 2.7)) - .5 + .5 * (vnoise(vec2(g.x * .16, g.y * 8.)) - .5);
     o.c *= 1. + live * (.1 * track - .17 * oil + .2 * streak); o.r -= live * .08 * track; o.hold -= live * (.2 * track + .05);
     // Where the street was opened for a pipe it was closed again with a patch, and its edge was sealed.
     vec2 cell = vec2(floor(g.x / 13.), lane); float h = h21(cell + 3.);
@@ -272,7 +272,7 @@ const SURFACE = /* glsl */ `
     }
     if (sub > 2.5) { // concrete panels with tar in the joints
       float lanes = max(1., floor(wide * 2. / 3.6 + .4)), one = wide * 2. / lanes; vec2 g = vec2(vGrid.x, vGrid.y + wide); o = concrete(at, g, vec2(4.6, one), .27, pp, fine, close_); vec2 d = (.5 - abs(fract(g / vec2(4.6, one)) - .5)) * vec2(4.6, one);
-      float w = max(ink(d.x - .01 * stray(vGrid.y, 3.), .017 + .012 * vnoise(at * 1.1), pp.x + .002), ink(d.y - .01 * stray(vGrid.x, 5.), .017 + .012 * vnoise(at * 1.3), pp.y + .002)), y = (fract(g.y / one) - .5) * one, live = smoothstep(.6, 1.4, wide - abs(vGrid.y)); o.c = mix(o.c, vec3(.022), .85 * w); o.r = mix(o.r, .5, w); o.c *= 1. - live * (.3 * exp(-pow(y / .42, 2.)) * (.4 + vnoise(vec2(vGrid.x * .13, 7.))) + .2 * (vnoise(vec2(vGrid.x * .05, vGrid.y * 2.7)) - .5)); o.hold -= .1;
+      float w = max(ink(d.x - .01 * stray(vGrid.y, 3.), .017 + .012 * vnoise(at * 1.1), pp.x + .002), ink(d.y - .01 * stray(vGrid.x, 5.), .017 + .012 * vnoise(at * 1.3), pp.y + .002)), y = (fract(g.y / one) - .5) * one, live = smoothstep(.6, 1.4, wide - abs(vGrid.y)); o.c = mix(o.c, vec3(.022), .85 * w); o.r = mix(o.r, .5, w); o.c *= 1. - live * (.3 * exp(-pow(abs(y / .42), 2.)) * (.4 + vnoise(vec2(vGrid.x * .13, 7.))) + .2 * (vnoise(vec2(vGrid.x * .05, vGrid.y * 2.7)) - .5)); o.hold -= .1;
     } else if (sub > 1.5) { // the gutter: vGrid.y is how far the kerb is away
       float y = vGrid.y + .03 * (vnoise(at * 2.) - .5), in_ = 1. - smoothstep(.0, .9, y);
       if (vTint.r > .5) { Look p = concrete(at, vec2(vGrid.x, y + 10.), vec2(3., 100.), .27, pp, fine, close_); float k = vTint.r > .9 ? 1. : 1. - smoothstep(-.006, .006, vGrid.y - .4); o.c = mix(o.c, p.c, k); o.n = mix(o.n, p.n, k); o.r = mix(o.r, p.r, k); if (k < 1.) o.c = mix(o.c, vec3(.02), .8 * ink(vGrid.y - .405, .009, pp.y)); }

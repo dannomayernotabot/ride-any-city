@@ -109,7 +109,7 @@ export class Props {
     bulbs.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uTime: shared.time, uAxis: this.axis });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float which; varying float vOn; uniform float uTime, uAxis;').replace('#include <begin_vertex>', `#include <begin_vertex>
-        { vec3 f = normalize(instanceMatrix[2].xyz); float across = step(.5, pow(f.x * cos(uAxis) + f.z * sin(uAxis), 2.)); float t = mod(uTime + across * ${CYCLE / 2}., ${CYCLE}.);
+        { vec3 f = normalize(instanceMatrix[2].xyz); float across = step(.5, pow(abs(f.x * cos(uAxis) + f.z * sin(uAxis)), 2.)); float t = mod(uTime + across * ${CYCLE / 2}., ${CYCLE}.);
           float now = t < ${GREEN}. ? 2. : t < ${GREEN + 2}. ? 1. : 0.; vOn = step(abs(now - which), .1); }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOn;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(.09, 1.6, vOn);');
     };

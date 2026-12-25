@@ -199,7 +199,7 @@ export function wakes(most: number) {
     float sRough = .9, sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = vec3(.58, .62, .62);
     float s = vLane.y, x = abs(vLane.x), v = vBoat.z, end = vBoat.x + v * 16., behind = max(0., s - vBoat.x), fine = 1. - smoothstep(300., 1500., length(vViewPosition)), lace = mix(.55, vnoise(vSea * 1.3) * .6 + vnoise(vSea * 4.1) * .4, fine);
     float lane = (1. - smoothstep(vBoat.y * .2, vBoat.y * .45 + behind * .016, x)) * exp(-behind / (v * 4.5)) * smoothstep(.25, .7, lace + .35 * exp(-behind / (v * 2.)));
-    float arm = vBoat.y * .3 + s * .33, crest = exp(-pow((x - arm) / (.5 + s * .02), 2.)) * (.6 + .4 * sin(s * 6.283 / (1.2 + v * .5) - x * 1.4)) * exp(-s / (end * .22)) * smoothstep(.2, .7, lace + .15);
+    float arm = vBoat.y * .3 + s * .33, crest = exp(-pow(abs((x - arm) / (.5 + s * .02)), 2.)) * (.6 + .4 * sin(s * 6.283 / (1.2 + v * .5) - x * 1.4)) * exp(-s / (end * .22)) * smoothstep(.2, .7, lace + .15);
     diffuseColor.a = clamp(lane * .8 + crest * .75, 0., .9) * smoothstep(0., 2., s) * (1. - smoothstep(.7, 1., s / end)) * smoothstep(1.5, 5., v);`, '']);
   const all = new Many(new THREE.PlaneGeometry(1, 1, 1, 12).rotateX(-Math.PI / 2), m, most, false, false, 'go');
   return { mesh: all.mesh, clear() { all.n = 0; }, add(x: number, y: number, z: number, yaw: number, long: number, wide: number, v: number) { if (!all.full) all.own!.setXYZ(all.add(x, y, z, yaw), long, wide, v); }, done() { all.done(); } };
