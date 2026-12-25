@@ -254,31 +254,43 @@ export function roadbed(lines: Line[], size: number) {
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
 export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number, /** Its pavements count as well. */ walks?: boolean) => boolean;
 export function roadways(lines: Line[], paths = false): Taken {
-  const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
+  type Cell = { points: number[]; x0: number; z0: number; x1: number; z1: number; walk: number };
+  const C = 14, cells = new Map<number, Cell>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
     if ((!paths && !l.rank) || l.rank === RAIL) return;
     const last = paths ? Math.ceil(l.len / 1.5) : Math.floor(l.len / 1.5);
     for (let i = 0; i <= last; i++) {
-      const q = spot(l, Math.min(l.len, i * 1.5)), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
-      if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
+      const q = spot(l, Math.min(l.len, i * 1.5)), k = key(Math.floor(q.x / C), Math.floor(q.z / C));
+      // Bound the whole cell, including the 0.8 m along the street. A zero-length segment has no direction.
+      const r = q.dx * q.dx + q.dz * q.dz > .9999 ? l.half + 1 : Infinity;
+      let c = cells.get(k);
+      if (!c) cells.set(k, c = { points: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, walk: 0 });
+      c.x0 = Math.min(c.x0, q.x - r); c.z0 = Math.min(c.z0, q.z - r);
+      c.x1 = Math.max(c.x1, q.x + r); c.z1 = Math.max(c.z1, q.z + r);
+      c.walk = Math.max(c.walk, l.walk);
+      c.points.push(q.x, q.z, q.dx, q.dz, n);
     }
   });
   return (l, s, off, pad = 0, least = 1, walks = false) => {
     const outside = paths && Math.abs(off) > l.half;
-    const q = spot(l, s, off), m = spot(l, s), u = Math.floor(q.x / C), v = Math.floor(q.z / C);
+    const m = spot(l, s), x = m.x - m.dz * off, z = m.z + m.dx * off, u = Math.floor(x / C), v = Math.floor(z / C);
     for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
-      const c = cells.get(key(i, j));
-      if (c) for (let k = 0; k < c.length; k += 5) {
-        const ex = q.x - c[k], ez = q.z - c[k + 1], dx = c[k + 2], dz = c[k + 3];
+      const cell = cells.get(key(i, j));
+      if (!cell) continue;
+      const reach = Math.max(0, pad) + (walks ? cell.walk : 0);
+      if (x < cell.x0 - reach || x > cell.x1 + reach || z < cell.z0 - reach || z > cell.z1 + reach) continue;
+      const c = cell.points;
+      for (let k = 0; k < c.length; k += 5) {
+        const ex = x - c[k], ez = z - c[k + 1], dx = c[k + 2], dz = c[k + 3];
         const o = lines[c[k + 4]];
         // A post can stand in the rounded end of a street, or on the next bend of its own.
         if (outside && o.rank >= 2 && ex * ex + ez * ez < (o.half + 0.18) ** 2) return true;
         if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
         // A path along the street is mostly its own sidewalk. There only the middle has to stay free.
-        if (!o.rank && Math.abs(q.dx * dx + q.dz * dz) > 0.9 && Math.abs(ex * dz - ez * dx) > pad + 0.45) continue;
+        if (!o.rank && Math.abs(m.dx * dx + m.dz * dz) > 0.9 && Math.abs(ex * dz - ez * dx) > pad + 0.45) continue;
         // The same street going on under another number is no other street.
-        if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
+        if (Math.abs(m.dx * dx + m.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
         return true;
       }
     }
@@ -513,12 +525,11 @@ export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kin
 const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, held: Taken, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size && !(mask.at(q.x, q.z) & HOUSE);
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + RISE.walk, q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
-  const held = roadways(lines, true);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
   const drive = region.left ? -1 : 1;
   // Where a bend takes the spot, try a little farther along the same kerb.
