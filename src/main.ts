@@ -296,7 +296,6 @@ async function load(place: Place) {
     if (turn !== turnOfCity) return;
     passed('shaders');
     showPlaces(place);
-    settle();
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.
     void board(turn);
     soon(2500, () => { if (turn === turnOfCity) now.turf.prepare(); });
@@ -521,7 +520,9 @@ function frame(now: number) {
   sendLayers(renderer);
   step(dt, real);
   if (!pictured && city) requestAnimationFrame(() => {
+    if (pictured) return;
     pictured = true;
+    settle(); // Leave the first picture clear of the sharp textures, trees, people and cars.
     if (heard) sound.wake();
     else soon(3500, () => { sound.open(); soon(0, () => sound.build()); });
   });
