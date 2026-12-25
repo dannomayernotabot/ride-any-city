@@ -75,7 +75,7 @@ export class Terraces {
   /** To ride on: x, y, z of the middle line. */
   get ways() { return this.strips.map((s) => ({ pts: [s.ax, s.ya, s.az, s.bx, s.yb, s.bz], half: s.half, raised: !s.over })); }
 
-  build(g: Ground, seed: number, lawn: number, wild: number, out: { green: Surf; walk: Surf; use: Surf; stone: Surf }, bits: number[]) {
+  build(g: Ground, seed: number, lawn: number, wild: number, out: { green: Surf; walk: Surf; stone: Surf }, bits: number[]) {
     const trim = new Trim(out.stone, bits);
     for (const [n, s] of this.strips.entries()) {
       const [px, pz, qx, qz, rx, rz, tx, tz] = this.ring(s), pieces = Math.ceil(s.len / 14), on = (a: number, b: number, t: number) => mix(a, b, t);
@@ -89,7 +89,7 @@ export class Terraces {
       this.edge(s, trim, g, qx, qz, s.yb, rx, rz, s.yb, s.dx, s.dz, true, seed + n * 7 + 2);
       this.edge(s, trim, g, tx, tz, s.ya, px, pz, s.ya, -s.dx, -s.dz, true, seed + n * 7 + 3);
     }
-    for (const p of this.t.paths) this.path(p, g, out.walk, out.use);
+    for (const p of this.t.paths) this.path(p, g, out.walk);
     for (const [x, z, w, d, h, turn] of this.t.plinths) this.plinth(x + this.x, z + this.z, w / 2, d / 2, h, (turn * Math.PI) / 180, g, trim);
   }
 
@@ -118,7 +118,7 @@ export class Terraces {
       // Seen from below the span as well.
       if (s.over && end) trim.face(at(a, -0.4, f0), at(b, -0.4, f1), at(b, -0.4, t1 - THICK), at(a, -0.4, t0 - THICK), [-nx, 0, -nz], 0x8f8b82, PLAIN, i * LONG);
       if (less) continue;
-      const c = 0.12;
+      const c = end ? 0.015 : 0.12; // The path runs over the ends.
       trim.face(at(a, -0.34, t0 + c), at(b, -0.34, t1 + c), at(b, 0.17, t1 + c), at(a, 0.17, t0 + c), [0, 1, 0], STONE, PLAIN, i * LONG);
       trim.face(at(a, 0.17, t0 - 0.1), at(b, 0.17, t1 - 0.1), at(b, 0.17, t1 + c), at(a, 0.17, t0 + c), [nx, 0, nz], STONE, PLAIN, i * LONG);
       trim.face(at(a, -0.34, t0 - 0.05), at(b, -0.34, t1 - 0.05), at(b, -0.34, t1 + c), at(a, -0.34, t0 + c), [-nx, 0, -nz], STONE, PLAIN, i * LONG);
@@ -129,7 +129,7 @@ export class Terraces {
   }
 
   /** The path: on its right poured concrete, on its left fine gravel, and an edge of steel between them. */
-  private path([half, ...p]: number[], g: Ground, walk: Surf, use: Surf) {
+  private path([half, ...p]: number[], g: Ground, walk: Surf) {
     // Bends are round.
     const line: [number, number][] = [], P = (i: number): [number, number] => [p[i * 2] + this.x, p[i * 2 + 1] + this.z], n = p.length / 2;
     for (let i = 0; i < n; i++) {
@@ -144,13 +144,14 @@ export class Terraces {
     // Where one strip lies a little higher than the next the path lies on the higher one.
     const lie = (x: number, z: number, dx: number, dz: number, on: Strip[]) => Math.max(...(on.length ? [this.high(x, z, undefined, on)[0], this.high(x + dx, z + dz, undefined, on)[0], this.high(x - dx, z - dz, undefined, on)[0]] : []), g.height(clamp(x, 0, g.size), clamp(z, 0, g.size)) + 0.06);
     const here = fine.map(([x, z]) => this.strips.filter((s) => this.at(s, x, z, half + 1.5) > -Infinity));
-    for (const [out, from, to, lift, rgb, kind] of [[walk, -half, -half * 0.06, 0.036, 0xb1ada3, PLAIN], [use, -half * 0.06, half, 0.022, 0xa0988a, PEBBLES], [walk, -half * 0.06 - 0.03, -half * 0.06 + 0.03, 0.044, 0x4c4a47, PLAIN]] as const) {
+    // All of it goes into the layer of the pavements: from far away the lawn would win against anything in a lower one.
+    for (const [from, to, lift, rgb, kind] of [[-half, -half * 0.06, 0.036, 0xb1ada3, PLAIN], [-half * 0.06, half, 0.022, 0xa0988a, PEBBLES], [-half * 0.06 - 0.03, -half * 0.06 + 0.03, 0.044, 0x4c4a47, PLAIN]]) {
       let s = 0, was: number[] | null = null;
       for (const [i, [x, z]] of fine.entries()) {
         const a = fine[Math.max(0, i - 1)], b = fine[Math.min(fine.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
         if (i) s += Math.hypot(x - fine[i - 1][0], z - fine[i - 1][1]);
-        const many = Math.ceil((to - from) / 0.7), now = Array.from({ length: many + 1 }, (_, k) => { const o = mix(from, to, k / many), u = x + nx * o, v = z + nz * o; return out.vert(u, lie(u, v, nz * 1.6, -nx * 1.6, here[i]) + lift, v, 0, 1, 0, s, o, rgb, kind); });
-        if (was) for (let k = 0; k < many; k++) out.quad(was[k], was[k + 1], now[k + 1], now[k]);
+        const many = Math.ceil((to - from) / 0.7), now = Array.from({ length: many + 1 }, (_, k) => { const o = mix(from, to, k / many), u = x + nx * o, v = z + nz * o; return walk.vert(u, lie(u, v, nz * 1.6, -nx * 1.6, here[i]) + lift, v, 0, 1, 0, s, o, rgb, kind); });
+        if (was) for (let k = 0; k < many; k++) walk.quad(was[k], was[k + 1], now[k + 1], now[k]);
         was = now;
       }
     }

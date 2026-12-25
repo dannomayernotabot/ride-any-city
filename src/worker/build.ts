@@ -335,7 +335,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     flights = stairs(lines, steps, g, under, curb, bits);
     fences.push(...held.solid, ...flights.solid);
     for (const [a, b, r, turn] of region.blocks ?? []) { const [x, z] = toLocal(origin, a, b); if (x > x0 - r && z > z0 - r && x < x0 + size + r && z < z0 + size + r) fences.push(...blocks([x - x0, z - z0, r, turn], g, mask, seed, curb, green, bits, strew)); }
-    for (const t of risen) { t.build(g, seed, lawn, meadow, { green, walk, use, stone: deck }, bits); fences.push(...t.solid); for (const [a, b, c, d] of t.tall) uncut.push(a + x0, b + z0, c + x0, d + z0); }
+    for (const t of risen) { t.build(g, seed, lawn, meadow, { green, walk, stone: deck }, bits); fences.push(...t.solid); for (const [a, b, c, d] of t.tall) uncut.push(a + x0, b + z0, c + x0, d + z0); }
     yards(houses, mask);
     planted = plots.length;
     // For hand-built landmarks the aerial also shows the roof. Do not
