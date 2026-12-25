@@ -124,7 +124,11 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
     for (const r of town) toTown.fill(r);
     for (const r of jetties) toTown.line(r, 2);
     for (const r of sand) toSand.fill(r);
-    for (const f of [toWater, toLand, toTown, toSand, toBasin, toSea]) f.spread();
+    toWater.spread(); toLand.spread(); toTown.spread();
+    // A distance grid with no marks is already complete.
+    if (sand.length) toSand.spread();
+    if (water.some((o) => o.small)) toBasin.spread();
+    if (water.some((o) => o.sea)) toSea.spread();
   }
 
   // How high the water stands. Close to the shore the data mixes land and water, so the level comes from where the water is open.
