@@ -636,7 +636,10 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
 
   function bayOf(front: Part) {
     let best: { part: Part; bay: number; ground: number; path?: Path } | null = null, least = 1e9;
-    for (let bay = 0; bay < front.bays; bay++) {
+    // Start at the preferred end. Only a better bay needs another search for paving.
+    const first = b.seed * 7 % 1 < .5 ? 0 : front.bays - 1;
+    for (let i = 0; i < front.bays; i++) {
+      const bay = !lobby && first ? first - i : i;
       const t = (bay + 0.5) / front.bays, x = front.ax + (front.bx - front.ax) * t, z = front.az + (front.bz - front.az) * t;
       if (lobby) {
         const ground = g.height(x, z) + RISE.walk, cost = Math.abs(t - .5) + Math.max(0, 2.7 + ground - ref - b.h) + (mask.at(x + front.nx * 1.4, z + front.nz * 1.4) & HOUSE ? 10 : 0);
@@ -647,7 +650,7 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
       const ground = home ? landing(g, { x, z, tx: -nz, tz: nx, nx, nz }, ref, pavement) : g.height(x + nx * .5, z + nz * .5) + (onRoad(x + nx * 5, z + nz * 5) ? RISE.walk : 0);
       const up = ref - ground, reach = home ? (up > .1 ? flight(up).reach : 0) : up > .45 ? .6 + (up / .175) * .28 : .5;
       if (up > 2.1 || up < -.4 || onRoad(x + nx * (reach + .5), z + nz * (reach + .5))) continue;
-      const far = Math.abs(up - .4) + Math.abs(bay - (b.seed * 7 % 1 < .5 ? 0 : front.bays - 1)) * .04;
+      const far = Math.abs(up - .4) + Math.abs(bay - first) * .04;
       if (far >= least) continue;
       let path: Path | undefined;
       if (home) {
@@ -749,9 +752,10 @@ function veranda(trim: Trim, b: House, p: Part, wide: number, door: number, ref:
     let high = -Infinity;
     for (let i = 0; i <= n * 5; i++) {
       const t = wide * (i / (n * 5) - .5), a = x + tx * t, c = z + tz * t;
-      if (paved(a + p.nx * (out + .15), c + p.nz * (out + .15)) || paved(a, c) || paved(a + p.nx * out, c + p.nz * out)) { high = Infinity; break; }
       const h = g.height(a, c), e = g.height(a + p.nx * out, c + p.nz * out), m = g.height(a + p.nx * out / 2, c + p.nz * out / 2);
+      if (h > ref + .04 || paved(a, c)) return false;
       low = Math.min(low, h, e, m); high = Math.max(high, h, e, m);
+      if (high > ref + .04 || paved(a + p.nx * (out + .15), c + p.nz * (out + .15)) || paved(a + p.nx * out, c + p.nz * out)) { high = Infinity; break; }
     }
     deck = Math.max(ref - .02, high + .08);
     if (deck > ref + .12 || y - deck < 2.05) continue;
