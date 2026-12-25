@@ -331,7 +331,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   let nth = 0;
   const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK;
   if (plan) {
-    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road, region.snow);
+    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road);
     // Where streets cross, one goes on and the others end at it: asphalt before setts, setts before earth, then the larger one.
     const goes = new Map(lines.map((l) => [l, (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10]));
     for (const [n, p] of plan.roads.list.entries()) {
@@ -341,7 +341,8 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
   const all = () => true, once = (seen: Near, lay: Put): Put => (poly, rgb, kind, f) => { for (const q of seen.left(poly, all)) lay(q, rgb, kind, f); seen.add({ poly, f, own: 0, of: lines[0] }); };
-  const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, 0.046, f), foot = once(new Near(), (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(new Near(), (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
+  const paths = new Near(), lanes = new Near();
+  const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, 0.046, f), foot = once(paths, (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(lanes, (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
   if (near) for (const l of lines.filter((l) => l.rank === 0).sort((a, b) => +a.dirt - +b.dirt || b.half - a.half)) {
     // Ways for bicycles have a line along their middle, but not where a street crosses them.
     if (l.trail && !region.snow) for (let s = 1.5; s + 1.5 < l.len; s += 3.7) { const q = spot(l, s + 0.5); if (!plan!.roads.holds(q.x, q.z) && !plan!.walks.holds(q.x, q.z)) strip(l, s, s + 1, 0, 0.1, dash, region.yellow ? YELLOW : WHITE, PAINT); }
@@ -372,7 +373,10 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (taken && l.rank > 1) paint(l, mark, region, taken);
     if (taken && l.verge) lawns(l, grass, s.lawn, taken);
   }
-  return { onRoad: inside(plan?.roads), plan };
+  // Keep both ends of each crosswalk open, even on the closed side of a T. The stripes reach 4.3 m past the side street.
+  const cleared = region.snow && plan ? { areas: [paths, lanes], keep: (poly: number[]) => paths.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
+  if (cleared) for (const l of lines) for (const c of l.cross) strip(l, c.s - c.half - 4.5, c.s + c.half + 4.5, 0, 2 * (l.half + 1.5), cleared.keep, 0, 0);
+  return { onRoad: inside(plan?.roads), plan, cleared };
 }
 /** Out here, so that whoever keeps it for later does not keep all that was built as well. */
 const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);

@@ -15,6 +15,8 @@ import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, ty
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
+import { plough } from './snowbanks';
+import { disc } from './kerbs';
 import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
 import { sink, Terraces } from './terraces';
@@ -310,7 +312,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     mask.fill([[a.x, a.z, b.x, b.z, f.x, f.z, d.x, d.z]], ROAD);
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
-  const { onRoad: pavedRoad, plan: streetsPlan } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
+  const { onRoad: pavedRoad, plan: streetsPlan, cleared } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
   const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
@@ -329,7 +331,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     // Nothing grows on drives.
     for (const d of [...drives, ...aprons]) mask.fill([d], ROAD);
     const held = banks(lines, houses, g, mask, region, seed, curb, green, bits, lawn, strew), steps: Line[] = [];
-    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, walk, paved, held.over, steps));
+    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, walk, paved, held.over, steps, cleared?.keep));
     flights = stairs(lines, steps, g, under, curb, bits);
     fences.push(...held.solid, ...flights.solid);
     for (const [a, b, r, turn] of region.blocks ?? []) { const [x, z] = toLocal(origin, a, b); if (x > x0 - r && z > z0 - r && x < x0 + size + r && z < z0 + size + r) fences.push(...blocks([x - x0, z - z0, r, turn], g, mask, seed, curb, green, bits, strew)); }
@@ -358,6 +360,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (paved) {
     const open = (x: number, z: number) => paved(x, z) && !occupied(x, z, 0.4) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8);
     const { bays, marks } = baysOf(lines, open, taken!, seed);
+    if (cleared) for (const b of bays) cleared.keep(disc(b.x, b.z, 3.2, 8));
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
     for (const b of bays) if (b.car >= 0) {
       const [y, pitch, lean] = g.stand(b.x, b.z, Math.sin(b.yaw), -Math.cos(b.yaw));
@@ -429,6 +432,17 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
     for (let i = props.cars.length - 7; i >= 0; i -= 7) if (Math.hypot(props.cars[i] - x, props.cars[i + 2] - z) < radius) props.cars.splice(i, 7);
   }
+  if (cleared) {
+    const { keep } = cleared;
+    for (const p of [...drives, ...aprons]) keep(p);
+    for (const s of squares) keep(s.ring);
+    for (const p of sights) {
+      if (p.cls === 'bus' || p.sub === 'bus_stop' || p.sub === 'bus_station') keep(disc(p.x, p.z, 10, 12));
+      else if (p.cls === 'parking' || p.sub === 'parking_space') keep(disc(p.x, p.z, 4, 8));
+    }
+    for (let i = 0; i < props.cars.length; i += 7) keep(disc(props.cars[i] - x0, props.cars[i + 2] - z0, 3.5, 8));
+  }
+  const drifts = cleared && streetsPlan ? plough(streetsPlan, cleared.areas, g, mask, curb, region.snow) : undefined;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
   for (let i = 0; i < props.cars.length; i += 7) {
     const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);
@@ -467,7 +481,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       fields: paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    fits: f32(fits), tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    fits: f32(fits), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 

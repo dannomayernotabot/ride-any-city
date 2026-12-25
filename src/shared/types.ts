@@ -51,6 +51,7 @@ export type Layer = 'land' | 'use' | 'green' | 'fields' | 'water' | 'walk' | 'cu
 
 export interface TileData {
   /** Walls to a street for scene/fittings.ts, FIT numbers each: x and z of both ends, the ground at both, the lowest floor, the top, how many floors and bays, the bay with the door or -1, 1 for a shop plus 2 for a house of wood or 4 for a lobby, the seed. */ fits?: Float32Array;
+  /** Snowbanks in tile metres: x, z, half width and depth at both ends, then the rise beneath. */ drifts?: Float32Array;
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;

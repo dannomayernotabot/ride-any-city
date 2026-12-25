@@ -8,7 +8,9 @@ import { settle } from '../src/worker/buildings';
 import { grandOf } from '../src/worker/grand';
 import { area2, belongs, inside, planStreets, without } from '../src/worker/kerbs';
 import { sortBits } from '../src/worker/trim';
-import { findCrossings, lineOf } from '../src/worker/streets';
+import { Ground, Mask, Surf } from '../src/worker/geom';
+import { plough } from '../src/worker/snowbanks';
+import { findCrossings, lineOf, paveStreets } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
 
 const page = (title: string, index: number, description: string, lat: number, lon: number) => ({ title, index, description, coordinates: [{ lat, lon }] });
@@ -104,6 +106,16 @@ describe('kerbs', () => {
     const plan = planStreets(lines);
     expect(plan.kerbs.length).toBeGreaterThan(3);
     for (const k of plan.kerbs) { expect(Math.hypot((k.ax + k.bx) / 2 - 50, (k.az + k.bz) / 2 - 50)).toBeGreaterThan(3.5); }
+  });
+  it('opens the snowbank even where only its far edge meets a path', () => {
+    const way = (p: number[], rank: number, half: number) => lineOf({ p, rank, half, oneway: 0, bridge: false, dirt: false, tram: false, steps: false }, 1);
+    const road = way([5, 50, 95, 50], 3, 4), lines = [road, way([30, 50, 30, 70], 1, 2), way([65, 56.2, 65, 80], 0, 1.2)];
+    road.walk = 3;
+    const g = new Ground(1, 100, new Float32Array(4)), curb = new Surf(), region = regionFor(40.48, -106.83, 'us');
+    const { plan, cleared } = paveStreets(lines, g, { curb, walk: new Surf(), road: new Surf(), mark: new Surf(), lawn: 0 }, region, true);
+    const snow = plough(plan!, cleared!.areas, g, new Mask(100, 100), curb, region.snow)!;
+    const blocked = (x: number) => snow.some((a, i) => i % 9 === 0 && snow[i + 1] > 50 && a <= x && snow[i + 4] >= x);
+    expect([30, 50, 65].map(blocked)).toEqual([false, true, false]);
   });
   it('leaves no scraps of pavement between two roadways', () => {
     const way = (p: number[]): Way => ({ p, rank: 3, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false });
