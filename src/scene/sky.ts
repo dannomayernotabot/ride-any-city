@@ -21,7 +21,7 @@ export const LIGHTS: Light[] = [
   { name: 'October afternoon', sun: [17, 234], sunColour: 0xffc184, sunPower: 19, soft: 0.009, top: 0x2f69b0, low: 0xc6cfd6, give: 1.3, ground: 0x77736c, air: 1 / 14000, night: 0, wet: 0.35, exposure: 0.74,
     sky: { rise: 17, sky: 13, haze: 1, pale: 0.03, cover: 0.38, thick: 1100, dense: 0.016, soft: 0.2, cirrus: 0.45, glow: 0.5, town: 0 } },
   { name: 'Wet night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.1, soft: 0.02, top: 0x060b18, low: 0x26304a, give: 3.2, ground: 0x2c2d33, air: 1 / 9000, night: 1, wet: 1, exposure: 1.7,
-    sky: { rise: 38, sky: 0.16, haze: 1.2, pale: 0.1, cover: 0.5, thick: 900, dense: 0.014, soft: 0.25, cirrus: 0.3, glow: 1, town: 0.022 } },
+    sky: { rise: 38, sky: 0.16, haze: 1.2, pale: 0.1, cover: 0.5, thick: 900, dense: 0.014, soft: 0.25, cirrus: 0.3, glow: 1, town: 0.045 } },
 ];
 
 // Light across the slope instead of into the rider's eyes. Clear mountain air
