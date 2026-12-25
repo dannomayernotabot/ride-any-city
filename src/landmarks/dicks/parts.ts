@@ -102,7 +102,7 @@ const made = (map?: THREE.Texture) => patch(new THREE.MeshStandardMaterial({ ver
 /** Panes one sees through: a little of what is in front of them, and more of it from the side. */
 const glazed = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true, roughness: 0.1 }), 'drive-in glass', ['varying vec3 vOut;', 'vOut = normal;'], ['varying vec3 vOut;', /* glsl */ `
   float sRough = .1, sMetal = 0.; vec3 sGlow = vec3(0.), V = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz), N = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); if (dot(N, V) < 0.) N = -N;
-  float edge = .05 + .8 * pow(1. - clamp(dot(N, V), 0., 1.), 4.), veil = clamp(edge + .05, 0., .9); vec3 seen = (mirrored(reflect(-V, N), 3.) * edge + vColor.rgb * .05 * uLow) / veil; diffuseColor.rgb = vec3(0.);`, ''],
+  float edge = .05 + .8 * pow(1. - clamp(dot(N, V), 0., 1.), 4.), veil = clamp(edge + .05, 0., .9); vec3 seen = (mirrored(reflect(-V, N), 3., 1.) * edge + vColor.rgb * .05 * uLow) / veil; diffuseColor.rgb = vec3(0.);`, ''],
   (s) => s.replace('#include <opaque_fragment>', 'outgoingLight = seen; diffuseColor.a = veil;\n#include <opaque_fragment>'));
 
 // All places of the chain share them. Whoever closes the city gives them back to the card, and they are made ready again for the next one.
