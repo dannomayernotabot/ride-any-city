@@ -26,8 +26,23 @@ const LONG = { [PLOT.hedge]: 1.5, [PLOT.fence]: 2.4, [PLOT.picket]: 2.4, [PLOT.w
 
 export interface Plots { /** See `yard` in TileData. */ out: number[]; /** What the rider can't pass. */ solid: number[] }
 
+/** Reserve paths before placing any retaining walls, shrubs or fences. */
+export function approaches(list: House[], g: Ground, mask: Mask, paths: Surf, steps: Line[], clear?: (poly: number[]) => void) {
+  for (const { front: f } of list) if (f?.path?.d) {
+    const { nx, nz } = f, { d, side } = f.path, x = f.x + nx * f.out, z = f.z + nz * f.out;
+    const a = x + (nx - nz * side) * d, b = z + (nz + nx * side) * d, len = Math.hypot(a - x, b - z);
+    if (len > 1.2 && g.height(x, z) - g.height(a, b) > .09 * len) steps.push(lineOf({ p: [a, b, x, z], rank: 0, half: .76, oneway: 0, bridge: false, dirt: false, tram: false, steps: true }, 1));
+    const u = nz * .6, v = -nx * .6, poly = [x + u, z + v, x - u, z - v, a - u, b - v, a + u, b + v];
+    g.drape(paths, poly, 0xaaa69c, SLABS, .034, { x: x + nz * .75, z: z - nx * .75, dx: nx, dz: nz });
+    mask.fill([poly], ROAD);
+    // Leave the way from the door through the snowbank open, including the steps.
+    const p = (a - x) / len, q = (b - z) / len, at = (t: number, d: number) => [x + p * d - q * t, z + q * d + p * t];
+    if (len > .6) clear?.([...at(-.8, -.2), ...at(.8, -.2), ...at(.8, len + 2), ...at(-.8, len + 2)]);
+  }
+}
+
 /** Shrubs, beds, front paths, hedges and fences. Drives are on the mask as roads, and nothing stands on them or before a door. */
-export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0: number, z0: number, beds: Surf, paths: Surf, paved: ((x: number, z: number) => boolean) | null, /** How much higher than the ground a raised bed is. */ over: (x: number, z: number) => number, /** Takes the front paths that need steps. */ steps: Line[], clear?: (poly: number[]) => void): Plots {
+export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0: number, z0: number, beds: Surf, paved: ((x: number, z: number) => boolean) | null, /** How much higher than the ground a raised bed is. */ over: (x: number, z: number) => number): Plots {
   const out: number[] = [], solid: number[] = [], custom = customOf(region);
   const put = (x: number, z: number, turn: number, pitch: number, size: number, kind: number, seed: number) => out.push(x + x0, g.height(x, z) + over(x, z) - 0.04, z + z0, turn, pitch, size, kind, seed);
   const inside = (x: number, z: number) => x > 0 && z > 0 && x < g.size && z < g.size;
@@ -75,11 +90,7 @@ export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0
 
     // How far is it to the street?
     const at = (t: number, d: number): [number, number] => [f.x - f.nz * t + f.nx * d, f.z + f.nx * t + f.nz * d], open = (t: number, from: number, to: number) => { for (let d = from; d < to; d += 0.4) { const m = mask.at(...at(t, d)); if (m & (HOUSE | WATER)) return 0; if (m & ROAD) return d; } return 0; };
-    const far = open(0, f.out + 0.6, 26);
-    // Leave the way from the door through the snowbank open, including the steps.
-    if (far > f.out + 1.2) clear?.([...at(-.8, f.out - .2), ...at(.8, f.out - .2), ...at(.8, far + 2), ...at(-.8, far + 2)]);
-    if (far > f.out + 1.2 && g.height(...at(0, f.out)) - g.height(...at(0, far)) > 0.09 * (far - f.out)) steps.push(lineOf({ p: [...at(0, far), ...at(0, f.out)], rank: 0, half: 0.76, oneway: 0, bridge: false, dirt: false, tram: false, steps: true }, 1));
-    if (far > f.out + 1.2) for (let d = f.out - 0.2; d < far + 0.3; d += 5) { const e = Math.min(far + 0.3, d + 5); g.drape(paths, [...at(-0.6, d), ...at(0.6, d), ...at(0.6, e), ...at(-0.6, e)], 0xaaa69c, SLABS, 0.034, { x: f.x + f.nz * 0.75, z: f.z - f.nx * 0.75, dx: f.nx, dz: f.nz }); }
+    const far = open(1.2, f.out + .6, 26);
     /** Half the way to the neighbour on one side, or 0. */
     const room = (side: number, from: number) => { for (let q = 1.2; q < 24; q += 0.4) { const m = mask.at(...at(from + side * q, back / 2)); if (m & (ROAD | WATER)) return 0; if (m & HOUSE) return q / 2; } return 0; };
     const right = room(1, t1), left = room(-1, t0), pick = (l: number[], v: number) => { let k = 0; for (; k < l.length; k++) { if (v < l[k]) return k; v -= l[k]; } return -1; };

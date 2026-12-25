@@ -374,9 +374,9 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (taken && l.verge) lawns(l, grass, s.lawn, taken, mask);
   }
   // Keep both ends of each crosswalk open, even on the closed side of a T. The stripes reach 4.3 m past the side street.
-  const cleared = region.snow && plan ? { areas: [paths, lanes], keep: (poly: number[]) => paths.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
+  const kept = new Near(), cleared = region.snow && plan ? { areas: [paths, lanes, kept], keep: (poly: number[]) => kept.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
   if (cleared) for (const l of lines) for (const c of l.cross) strip(l, c.s - c.half - 4.5, c.s + c.half + 4.5, 0, 2 * (l.half + 1.5), cleared.keep, 0, 0);
-  return { onRoad: inside(plan?.roads), plan, cleared };
+  return { onRoad: inside(plan?.roads), plan, paths, lanes, cleared };
 }
 /** Out here, so that whoever keeps it for later does not keep all that was built as well. */
 const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);
