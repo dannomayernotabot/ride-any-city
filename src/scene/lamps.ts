@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, type Origin, toLocal } from '../shared/geo';
 import type { Region } from '../shared/region';
 import type { TileData } from '../shared/types';
+import { gridHeight } from '../worker/geom';
 import { ALOFT, BEAMS, BEAM, kept, LAMP_AT, LIT, lit, POINTS } from './light';
 import { pass, warm } from './shade';
 
@@ -21,12 +22,26 @@ export const street: { hue: Hue | null; shops: Hue; warm: Hue[] } = { hue: null,
 export function lampsIn(region: Region, origin: Origin) { const l = region.lamps; street.hue = l?.hue ?? null; street.shops = l?.shops ?? street.shops; street.warm = (l?.warm ?? []).map(([a, b, r]) => [...toLocal(origin, a, b), r]); }
 /** How warm the street lamps are at a place: 1 is orange, as in most towns. Those of highways stay warm everywhere: they belong to the state, not to the town. */
 export const warmAt = (x: number, z: number, edge = 0) => (street.hue ? Math.max(0, ...street.warm.map(([a, b, r]) => clamp((r - Math.hypot(x - a, z - b)) / (edge || 1e-6), 0, 1))) : 1);
+/** Street, wall and park lamps. Keep the pool and the gleam under the same glass. */
+export const BULBS = [
+  { size: 1, tall: 1, out: 2.1, up: 7.2, power: 160, reach: 27, gleam: 26 },
+  { size: 1, tall: 1, out: 0.95, up: -0.45, power: 40, reach: 15, gleam: 13 },
+  { size: 0.65, tall: 0.5 / 0.65, out: 2.1 * 0.65, up: 3.6, power: 22, reach: 11, gleam: 6 },
+];
+/** Those of highways, -1 and -2, look like those of streets. */
+export const bulb = (kind: number) => BULBS[Math.max(0, kind)];
+/** Whether a lamp shines in the colour of its town: all that stand on poles, but not those of highways. */
+export const hued = (kind: number, x: number, z: number) => !!street.hue && (kind === 0 || kind === 2) && !warmAt(x, z);
+
 /** The lights of one square of the map. */
 export function lightsOf(d: TileData): Float32Array {
   const out: number[] = [], l = d.lamps, g = d.glows;
   for (let i = 0; i < l.length; i += 5) {
-    const wall = l[i + 4] > 0, off = wall ? 0.95 : 2.1; // as in Props, where the lamp itself hangs
-    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : l[i + 4] < -1 && ALOFT ? -160 : 160, wall ? 15 : 27, 0, 0, ...(street.hue && !l[i + 4] && !warmAt(l[i], l[i + 2]) ? street.hue : [1, 0.62, 0.3]));
+    const kind = l[i + 4], b = bulb(kind), x = l[i] + Math.sin(l[i + 3]) * b.out, z = l[i + 2] - Math.cos(l[i + 3]) * b.out;
+    // A terrace can be higher than the upper slice. Keep the pool the same distance below the bulb even there.
+    let y = l[i + 1];
+    if (kind === 2) y = Math.min(y, gridHeight(d.heights, d.cells, (x - d.x) * d.cells / d.size, (z - d.z) * d.cells / d.size) + LAMP_AT[1]);
+    out.push(x, y + b.up, z, kind < -1 && ALOFT ? -b.power : b.power, b.reach, 0, 0, ...(hued(kind, l[i], l[i + 2]) ? street.hue! : [1, 0.62, 0.3]));
   }
   // Bright, but not as far as the lamps out in the street, or both would mix there.
   if (g && street.hue) for (let i = 0; i < g.length; i += 5) out.push(g[i], g[i + 1], g[i + 2], 44, 11, g[i + 3], g[i + 4], ...street.shops);
