@@ -62,6 +62,7 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
   };
 }
 
+// Its houses come when the rider gets near. What the map has to know about them is here from the start.
 const aspen = { name:'Aspen Street',lat:40.4893471,lon:-106.8331238,look:37.4,body,spots,
   // It has no sidewalk. The map cannot know that, so the world hears it before the first square is built.
   arrive(world,x,z){const a=37.4*Math.PI/180;(world.plain??=[]).push([x,z,x+348*Math.cos(a),z+348*Math.sin(a)]);} } satisfies Partial<Landmark>;
@@ -71,19 +72,15 @@ const aspen = { name:'Aspen Street',lat:40.4893471,lon:-106.8331238,look:37.4,bo
 const town: Landmark[] = [
   { ...aspen,
     build:()=>new THREE.Group(),
-    fit(o,land){o.userData.land=land;o.userData.street?.fit();},
-    visit(o,_time,night,x,z,world){
-      if(o.userData.street)o.userData.street.visit(x,z,night);
-      else if(!o.userData.loading){
-        // Away from the street leave the first frame to the ride.
-        if(!o.userData.waited&&Math.hypot(x,z)>300){o.userData.waited=true;return false;}
-        o.userData.loading=true;
-        void Promise.all([import('./houses'),import('./aspen')]).then(([m,{ASPEN}])=>{
-          if(o.parent)o.userData.street=m.street(o,ASPEN,!!world.region.snow,o.userData.land,(a,b)=>world.rise(a,b),world);
-        }).catch(()=>setTimeout(()=>{o.userData.loading=false;},8000));
-      }
-      return false;
-    },
+    late:{near:900,load:()=>Promise.all([import('./houses'),import('./aspen')]).then(([m,{ASPEN}])=>({
+      ...aspen,
+      build:()=>new THREE.Group(),
+      fit(o,land){o.userData.land=land;o.userData.street?.fit();},
+      visit(o,_time,night,x,z,world){
+        (o.userData.street??=m.street(o,ASPEN,!!world.region.snow,o.userData.land,(a,b)=>world.rise(a,b),world)).visit(x,z,night);
+        return false;
+      },
+    }))},
   },
   jump(40.48235,-106.84033,39,100,90), jump(40.48261,-106.84031,39,75,68),
   jump(40.48292,-106.84029,40,45,41), jump(40.48308,-106.84023,41,30,27),
