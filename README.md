@@ -2,11 +2,9 @@
 
 Ride a bike through a real city, right in your browser. Start in Seattle, or search for any other city or address and ride there. Nothing to install, no account. It works on computers and phones, and looks best on a computer.
 
-**[Start riding in Seattle](https://dannomayernotabot.github.io/ride-any-city/)** &nbsp;·&nbsp; **[Add your own city](#add-your-own-city)**
+**[Start riding in Seattle](https://pedaljetcity.com)** &nbsp;·&nbsp; **[Add your own city](#add-your-own-city)**
 
-https://github.com/user-attachments/assets/38ab5f32-8573-441e-93a3-a4cc877c8f8d
-
-[Video not playing? Open it here.](https://dannomayernotabot.github.io/ride-any-city/ride-any-city.mp4)
+https://github.com/user-attachments/assets/06ecda45-1b8f-47de-aac6-aa33fa1b3e4c
 
 ## Add your own city
 
