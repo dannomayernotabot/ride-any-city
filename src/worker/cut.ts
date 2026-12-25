@@ -52,6 +52,22 @@ export function longer(t: VectorTile, z: number, x: number, y: number) {
 /** The middle of the bridge, in metres from the corner of the one square that holds the whole Cut. Null in all others. */
 const middle = (tx: number, ty: number, size: number): [number, number] | null => (tx === 2625 && ty === 5719 ? [(mercX(LON) * TILES - tx) * size, (mercY(LAT) * TILES - ty) * size] : null);
 
+/** On the map the stairways run on across the walk to the water. Here they end before it, so that one can ride past their foot. */
+export function endStairs(ways: Way[], tx: number, ty: number, k: number): Way[] {
+  const at = middle(tx, ty, EXT * k);
+  if (!at) return ways;
+  const clear = (u: number, v: number) => { const x = u * k - at[0], z = v * k - at[1]; return x < -335 || x > 300 || Math.max(edge(NORTH, x) - z, z - edge(SOUTH, x)) > 3.6; };
+  return ways.flatMap((w) => {
+    if (!w.steps || w.y) return [w];
+    const p = finer(w.p, 0.5 / k), out: Way[] = [];
+    let run: number[] = [], whole = true;
+    const end = () => { if (run.length > 3) out.push({ ...w, p: run }); run = []; };
+    for (let i = 0; i < p.length; i += 2) if (clear(p[i], p[i + 1])) run.push(p[i], p[i + 1]); else { whole = false; end(); }
+    end();
+    return whole ? [w] : out;
+  });
+}
+
 /** The planner lifts a deck above each path below it and lets it sag in between, while the sidewalks run on straight. This bridge is level: roadway and sidewalks follow one line, side by side. */
 export function levelBridge(list: Way[], tx: number, ty: number, k: number, water: (x: number, z: number) => number) {
   const at = middle(tx, ty, EXT * k);
