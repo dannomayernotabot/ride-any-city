@@ -1,4 +1,4 @@
-import { beams } from './lamps';
+import { beams, bridge } from './lamps';
 import * as THREE from 'three';
 import { clamp, smooth } from '../shared/geo';
 import type { Road } from '../shared/types';
@@ -223,7 +223,7 @@ export class Traffic {
     for (const c of this.all) {
       if (!c.on || !c.parts.length) continue;
       if (c.dress) { const away = Math.hypot(c.x - eye.at.x, c.z - eye.at.z), t = -turnTo(c.yaw, yawTo(eye.at.x - c.x, eye.at.z - c.z)); if (eye.in(c.x, c.y + 0.6, c.z, 1.3)) this.wheels.put(c.sort === 'bike' ? TWO.bike : TWO.scooter, c.colour, c.x, c.y, c.z, c.yaw, away, c.pitch, c.lean, c.rolled, c.v < 0.5 ? 0.75 : c.act.t, c.steer, c); this.crowd.put(c.dress, c.act, c.x, c.y, c.z, c.yaw, away, away < 9 && Math.abs(t) < 1.6 ? clamp(t, -0.9, 0.9) * 0.7 : 0, 0, c.pitch, c.lean); continue; }
-      if (!c.dress && Math.hypot(c.parts[0] - eye.at.x, c.parts[1] - eye.at.z) < 80) beams.push(c.parts[0], c.parts[1], c.parts[2], 1);
+      if (!c.dress && Math.hypot(c.parts[0] - eye.at.x, c.parts[1] - eye.at.z) < 80 && !(Math.abs(c.y - bridge.y) > 3)) beams.push(c.parts[0], c.parts[1], c.parts[2], 1);
       const p = c.parts, k = p.length - 4, pitch = c.make ? 0 : c.pitch, up = Math.tan(pitch) * p[3], end = c.make ? c.trail!.at(c.len - 2)[1] : c.y - up; if (eye.in(p[0], c.y, p[1], c.len + 12)) { wake.front(p[0] + Math.sin(p[2]) * p[3] * 0.96, c.y + up, p[1] - Math.cos(p[2]) * p[3] * 0.96, p[2], pitch, c.wide); wake.back(p[k] - Math.sin(p[k + 2]) * p[k + 3] * 0.96, end, p[k + 1] + Math.cos(p[k + 2]) * p[k + 3] * 0.96, p[k + 2], pitch, c.wide, c.v, c.brake, c.slot); }
       if (coaches && c.trail) coaches.put({ who: c, model: c.make!.model, colour: c.colour, at: (d) => c.trail!.at(d), rolled: c.rolled, brake: c.brake > 0.5, blink: c.blink, row: c.row, poles: c.sort === 'trolley' ? this.transit.trolley.shoes : undefined });
     }

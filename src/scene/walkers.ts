@@ -16,7 +16,7 @@ interface Walker { on: Path | null; job: 'walk' | 'run' | 'stand' | 'talk'; /** 
 interface Sitter { x: number; y: number; z: number; yaw: number; act: Act; dress: Dress; more: number; look: number; seen: number; /** Who sits across the table. */ to?: Sitter; table: boolean; seed: number }
 /** A place where people wait for something, and what they look at. */
 export interface Spot { x: number; z: number; yaw: number; many: number }
-export interface Me { x: number; y: number; z: number; yaw: number; v: number }
+export interface Me { x: number; y: number; z: number; yaw: number; v: number; /** On a bridge. */ deck?: boolean }
 
 const REST: Partial<Record<Doing, Doing[]>> = { walk: ['standL', 'standR', 'standL', 'folded'], stroll: ['pockets'], sip: ['drink'], text: ['read'], leash: ['standL'], push: ['push'], shelter: ['brolly'], run: ['standR'] };
 export const HOLDS: Partial<Record<Doing, number>> = { sip: bit('cup'), drink: bit('cup'), sitCup: bit('cup'), text: bit('phone'), read: bit('phone'), sitText: bit('phone'), snap: bit('phone'), shelter: bit('umbrella'), brolly: bit('umbrella') };

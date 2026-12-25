@@ -2,16 +2,18 @@ import * as THREE from 'three';
 import { clamp, type Origin, toLocal } from '../shared/geo';
 import type { Region } from '../shared/region';
 import type { TileData } from '../shared/types';
-import { BEAMS, BEAM, kept, LAMP_AT, LIT, lit, POINTS } from './light';
+import { ALOFT, BEAMS, BEAM, kept, LAMP_AT, LIT, lit, POINTS } from './light';
 import { pass, warm } from './shade';
 
 // The lights of the night: street lamps, shop windows and headlights. Each one is painted as a pool of light into a map of the ground, from where all materials read it.
 // So any number of them costs a point of the picture no more than one. For each place the map knows the colour of the light and, on average, where it comes from.
 
-/** What each light needs: where it is, how strong it is, how far it reaches, the way it faces (0, 0: down, like a street lamp), its colour. */
+/** What each light needs: where it is, how strong it is (below zero on a bridge), how far it reaches, the way it faces (0, 0: down, like a street lamp), its colour. */
 const EACH = 10, MOST = 1600;
 /** Moving headlights: x, z, turn, strength: 1 for a car, less than 0 for a bicycle, which has one lamp that lights the road closer to it, and wide enough to be seen on both sides of the rider. Whoever moves them writes them here anew for each picture. */
 export const beams: number[] = [];
+/** How high the bridge is that the rider is on, NaN if there is none. Up there only headlights on the same road count. */
+export const bridge = { y: NaN };
 
 type Hue = [number, number, number];
 /** Light of a town where street lamps are not orange, see Region: their colour, that of shops, and the circles with warm lamps, x, z, radius. */
@@ -24,7 +26,7 @@ export function lightsOf(d: TileData): Float32Array {
   const out: number[] = [], l = d.lamps, g = d.glows;
   for (let i = 0; i < l.length; i += 5) {
     const wall = l[i + 4] > 0, off = wall ? 0.95 : 2.1; // as in Props, where the lamp itself hangs
-    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : 160, wall ? 15 : 27, 0, 0, ...(street.hue && !l[i + 4] && !warmAt(l[i], l[i + 2]) ? street.hue : [1, 0.62, 0.3]));
+    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : l[i + 4] < -1 && ALOFT ? -160 : 160, wall ? 15 : 27, 0, 0, ...(street.hue && !l[i + 4] && !warmAt(l[i], l[i + 2]) ? street.hue : [1, 0.62, 0.3]));
   }
   // Bright, but not as far as the lamps out in the street, or both would mix there.
   if (g && street.hue) for (let i = 0; i < g.length; i += 5) out.push(g[i], g[i + 1], g[i + 2], 44, 11, g[i + 3], g[i + 4], ...street.shops);
@@ -46,15 +48,16 @@ const none = new THREE.Camera();
 
 export class Lamps {
   private still = spots(/* glsl */ `
-    varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform sampler2D tHigh; uniform vec4 uFrame; uniform float uUp, uBase, uWay;
+    varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform sampler2D tHigh; uniform vec4 uFrame; uniform float uUp, uBase, uWay, uAloft;
     void main(){
-      vec3 L = vLamp - vec3(vAt.x, texture2D(tHigh, (vAt - uFrame.xy) / uFrame.z).r + uBase + uUp, vAt.y); float r2 = dot(L, L), r = sqrt(r2), w = max(1. - pow(r / vKind.y, 4.), 0.);
-      float aim = dot(vKind.zw, vKind.zw) > .1 ? .12 + .88 * max(dot(-L.xz, vKind.zw) / r, 0.) : smoothstep(-.25, .3, L.y / r), I = vKind.x * aim * w * w / (r2 + 1.);
-      gl_FragColor = uWay > .5 ? vec4(L / r, 1.) * I : vec4(vHue * I, 1.);
+      // The road of a bridge lies 7.9 m below its lamps. What it crosses gets nothing from them.
+      vec3 L = vLamp - vec3(vAt.x, uAloft > .5 ? vLamp.y - 7.6 : texture2D(tHigh, (vAt - uFrame.xy) / uFrame.z).r + uBase + uUp, vAt.y); float r2 = dot(L, L), r = sqrt(r2), w = max(1. - pow(r / vKind.y, 4.), 0.);
+      float aim = dot(vKind.zw, vKind.zw) > .1 ? .12 + .88 * max(dot(-L.xz, vKind.zw) / r, 0.) : smoothstep(-.25, .3, L.y / r), I = abs(vKind.x) * aim * w * w / (r2 + 1.);
+      gl_FragColor = uWay > .5 ? vec4(L / r, 1.) * I : vec4(vHue * I, uAloft > .5 ? (vLamp.y - 7.9 - uBase) * I : 1.);
     }`, /* glsl */ `
-    attribute vec3 aLamp, aHue; attribute vec4 aKind; varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform vec4 uFrame;
-    void main(){ vAt = aLamp.xz + position.xy * aKind.y; vLamp = aLamp; vHue = aHue; vKind = aKind; gl_Position = vec4((vAt - uFrame.xy) / uFrame.z * 2. - 1., 0., 1.); }`,
-  { tHigh: { value: null }, uFrame: { value: new THREE.Vector4() }, uUp: { value: 0 }, uBase: { value: 0 }, uWay: { value: 0 } }, [['aLamp', 3], ['aKind', 4], ['aHue', 3]], MOST, EACH);
+    attribute vec3 aLamp, aHue; attribute vec4 aKind; varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform vec4 uFrame; uniform float uAloft;
+    void main(){ vAt = aLamp.xz + position.xy * aKind.y; vLamp = aLamp; vHue = aHue; vKind = aKind; gl_Position = (aKind.x < 0.) == (uAloft > .5) ? vec4((vAt - uFrame.xy) / uFrame.z * 2. - 1., 0., 1.) : vec4(2., 2., 2., 1.); }`,
+  { tHigh: { value: null }, uFrame: { value: new THREE.Vector4() }, uUp: { value: 0 }, uBase: { value: 0 }, uWay: { value: 0 }, uAloft: { value: 0 } }, [['aLamp', 3], ['aKind', 4], ['aHue', 3]], MOST, EACH);
   /** Two beams that lie on the road ahead, bright near the car and wider and weaker farther on. */
   private moving = spots(/* glsl */ `
     varying vec2 vOn; flat varying vec3 vWay; uniform float uWay;
@@ -88,6 +91,8 @@ export class Lamps {
     data.needsUpdate = true; geometry.instanceCount = near.length;
     u.tHigh.value = high; u.uFrame.value.set(x, z, size, 0); u.uBase.value = base;
     for (const [k, up] of LAMP_AT.entries()) for (const way of [0, 1]) { u.uUp.value = up; u.uWay.value = way; this.fill(this.still, k * POINTS, way * POINTS, POINTS, POINTS); }
+    const some = near.some(([, l, i]) => l[i + 3] < 0); lit.all[LIT.hue * 4 + 3] = some ? 1 : 0; if (!some) return;
+    u.uAloft.value = 1; for (const way of [0, 1]) { u.uWay.value = way; this.fill(this.still, POINTS + way * BEAMS, POINTS * 2, BEAMS, BEAMS); } u.uAloft.value = 0;
   }
   /** Headlights, once for each picture. */
   move(px: number, pz: number) {
@@ -95,6 +100,6 @@ export class Lamps {
     for (let i = 0; i < n * 4; i++) a[i] = beams[i];
     data.needsUpdate = true; geometry.instanceCount = n; u.uFrame.value.set(x, z, half * 2, 0);
     for (const way of [0, 1]) { u.uWay.value = way; this.fill(this.moving, way * BEAMS, POINTS * 2, BEAMS, BEAMS); }
-    this.renderer.setRenderTarget(null); lit.set(LIT.beams, x, z, 1 / (half * 2), 1);
+    this.renderer.setRenderTarget(null); lit.set(LIT.beams, x, z, 1 / (half * 2), 1); lit.all[LIT.flat * 4 + 3] = Number.isNaN(bridge.y) ? 1e5 : bridge.y;
   }
 }

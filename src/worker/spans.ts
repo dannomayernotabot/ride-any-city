@@ -368,7 +368,7 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   function light() {
     for (const r of rims) if (r.rank > 5 && r.rank !== RAIL && (r.side > 0 || local[r.way].w.oneway === 0)) {
       const len = Math.hypot(r.bx - r.ax, r.bz - r.az);
-      for (let s = Math.ceil((r.s + r.side * 12) / 52) * 52 - r.side * 12 - r.s; s < len; s += 52) if (s >= 0) { const t = s / len; if (near_(mix(r.ax, r.bx, t), mix(r.az, r.bz, t), mix(r.ax, r.bx, t), mix(r.az, r.bz, t)).some((o) => { const y = yOf(o, mix(r.ax, r.bx, t), mix(r.az, r.bz, t)) - mix(r.ay, r.by, t); return y > 2 && y < 9.5; })) continue; out.lamps.push(mix(r.ax, r.bx, t) - r.nx * 0.09, mix(r.ay, r.by, t) + 0.7, mix(r.az, r.bz, t) - r.nz * 0.09, yawOf(-r.nx, -r.nz), -1); }
+      for (let s = Math.ceil((r.s + r.side * 12) / 52) * 52 - r.side * 12 - r.s; s < len; s += 52) if (s >= 0) { const t = s / len; if (near_(mix(r.ax, r.bx, t), mix(r.az, r.bz, t), mix(r.ax, r.bx, t), mix(r.az, r.bz, t)).some((o) => { const y = yOf(o, mix(r.ax, r.bx, t), mix(r.az, r.bz, t)) - mix(r.ay, r.by, t); return y > 2 && y < 9.5; })) continue; out.lamps.push(mix(r.ax, r.bx, t) - r.nx * 0.09, mix(r.ay, r.by, t) + 0.7, mix(r.az, r.bz, t) - r.nz * 0.09, yawOf(-r.nx, -r.nz), -2); }
     }
   }
 

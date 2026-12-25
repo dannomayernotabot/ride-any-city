@@ -25,9 +25,9 @@ export const LIT = {
   /** w: how much the lamps in the map of night lights count. */ lamps: 15,
   /** The square with moving headlights: its corner, one over its side, how much it counts. */ beams: 16,
   /** The five nearest lamps, whose gleam lies on wet ground and varnish: where they are, how strong. Below zero if it has the colour in hue. */ gleam: 17,
-  /** Colour of street lamps where they are not orange. */ hue: 22,
+  /** Colour of street lamps where they are not orange. w: whether lamps stand on bridges around here. */ hue: 22,
   /** Light of the sky on water and far mountains, as a multiple of that in town. */ apart: 23,
-  /** The same for whatever faces up. */ flat: 24,
+  /** The same for whatever faces up. w: how high the bridge is that the rider is on, 1e5 if there is none. */ flat: 24,
 };
 export const lit = {
   all,
@@ -48,12 +48,14 @@ export const OVER = 256, SHARP = little ? 1024 : 2048, /** The same for the map 
 export const LAMP_AT = [0.3, 5.3];
 /** Points along the side of the square with headlights, and how far they are apart. */
 export const BEAMS = 256, BEAM = 0.5;
+/** Beside them there is room for the lamps of bridges, in points twice as far apart as the others. Phones have none. */
+export const ALOFT = POINTS * 2 >= BEAMS * 4;
 const half = { type: THREE.HalfFloatType, depthBuffer: false };
 /** The pictures that light is kept in. All materials read them, so each stays the same object and only what is in it changes. */
 export const kept = {
   /** For each of the four levels, side by side: how much sky is open and where, what is thrown back, and from where. */ around: new THREE.WebGLRenderTarget(POINTS * 2, POINTS * 2, { ...half, count: 3 }),
   /** Heights up to which there is shadow: left around the rider, right for the whole town. */ long: new THREE.WebGLRenderTarget(POINTS * 2, POINTS, { ...half, format: THREE.RedFormat }),
-  /** Lights of the night, see scene/lamps.ts. Below the colours, above them where the light comes from; left near the ground, right higher up. In the last rows the same for headlights. */ lamps: new THREE.WebGLRenderTarget(POINTS * 2, POINTS * 2 + BEAMS, half),
+  /** Lights of the night, see scene/lamps.ts. Below the colours, above them where the light comes from; left near the ground, right higher up. In the last rows the same for headlights, and for lamps on bridges, there with the height of the bridge in the fourth number of the colour. */ lamps: new THREE.WebGLRenderTarget(POINTS * 2, POINTS * 2 + BEAMS, half),
   /** For the first two shadow maps, side by side: how much of a spot is covered, how high that stands and its square (both times the first), and in a the highest thing above the spot. */
   over: new THREE.WebGLRenderTarget(SOFT * 2, SOFT, { ...half, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }),
 };
@@ -121,7 +123,13 @@ vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
   f *= f; // under a lamp it gets brighter faster and faster on the way up
   if (high < 18.) sum = lxLampOn(mix(texture2D(uLxLamps, c).rgb, texture2D(uLxLamps, c + r).rgb, f), mix(texture2D(uLxLamps, c + a), texture2D(uLxLamps, c + a + r), f), n) * smoothstep(18., 7., high);
   vec2 v = (p.xz - m.xy) * m.z;
-  if (m.w > 0. && high < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lxLampOn(texture2D(uLxLamps, d).rgb, texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * smoothstep(2.6, .8, high); }
+  // Headlights belong to the level the rider is on.
+  float own = uLxAll[${LIT.flat}].w, low = own < 9e4 ? abs(p.y - own) : high;
+  if (m.w > 0. && low < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lxLampOn(texture2D(uLxLamps, d).rgb, texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * smoothstep(2.6, .8, low); }
+  ${ALOFT ? `if (uLxAll[${LIT.hue}].w > 0.) {
+    vec2 d = vec2(.5 + u.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + u.y * ${glsl(BEAMS)}) / rows); vec4 hue = texture2D(uLxLamps, d), way = texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)); float over = p.y - b.x - hue.a / max(way.w, 1e-4);
+    sum += lxLampOn(hue.rgb, way, n) * smoothstep(-2.5, -1., over) * smoothstep(10., 6., over);
+  }` : ''}
   // Several lights on one spot add up. The more there is, the less another one adds, so that no road turns white and no coat glows.
   float most = max(sum.r, max(sum.g, sum.b)), over = max(most - 2., 0.); return sum * on * (most - over + over / (1. + over * .5)) / max(most, 1e-4);
 }
