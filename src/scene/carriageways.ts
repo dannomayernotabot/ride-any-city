@@ -159,20 +159,29 @@ export function network(roads: Road[], left = false): Piece[] {
 const nextTo = (q: Piece, x: number, z: number) => { let d = 16, i = 0; for (let k = 0; k < q.x.length; k++) { const e = Math.hypot(q.x[k] - x, q.z[k] - z); if (e < d) { d = e; i = k; } } return { d: d < 16 ? Math.abs((z - q.z[i]) * q.dx[i] - (x - q.x[i]) * q.dz[i] - q.off((q.n - 1) / 2, i * q.step)) : Infinity, i }; };
 /** One lane, followed away from a fork or merge: the pieces, the lane in each, and how far away each begins. */
 type Strand = { p: Piece; l: number; d: number }[];
+const WAYS = 24;
 /** Finds the lanes that lie on top of each other close to a place where several pieces end, or where they begin (out). */
 function overlap(all: Piece[], out: boolean) {
   if (all.length < 2) return;
-  const strands = (p: Piece, l: number, d: number): Strand[] => {
-    const here = { p, l, d }, end = d + p.len; if (end > 240) return [[here]];
-    const on: [Piece, number][] = out ? p.next.filter((k) => k.map[l] >= 0).map((k) => [k.to, k.map[l]]) : p.prev.flatMap((k) => k.map.flatMap((m, i): [Piece, number][] => (m === l ? [[k.from, i]] : [])));
-    return on.length ? on.flatMap(([q, k]) => strands(q, k, end).map((s) => [here, ...s])) : [[here]];
+  // No way comes through the same piece twice, and there are only so many: between tiny pieces in a big junction they would never end.
+  const strands = (p: Piece, l: number): Strand[] => {
+    const ways: Strand[] = [];
+    const go = (p: Piece, l: number, d: number, before: Strand) => {
+      if (ways.length >= WAYS) return;
+      const way = [...before, { p, l, d }], end = d + p.len;
+      const on: [Piece, number][] = end > 240 ? [] : out ? p.next.filter((k) => k.map[l] >= 0).map((k) => [k.to, k.map[l]]) : p.prev.flatMap((k) => k.map.flatMap((m, i): [Piece, number][] => (m === l ? [[k.from, i]] : [])));
+      const fresh = on.filter(([q]) => !way.some((w) => w.p === q));
+      if (fresh.length) for (const [q, k] of fresh) go(q, k, end, way); else ways.push(way);
+    };
+    go(p, l, 0, []);
+    return ways;
   };
   const at = (s: Strand, t: number, to: Spot) => { let i = 0; while (i < s.length - 1 && t > s[i + 1].d) i++; const { p, l, d } = s[i], e = out ? t - d : p.len - t + d; return p.at(e, p.off(l, e), to); }, long = (s: Strand) => s[s.length - 1].d + s[s.length - 1].p.len;
   const note = (a: Strand, b: Strand, upto: number) => { for (const x of a) if (x.d < upto + 60) for (const y of b) if (y.d < upto + 170 && y.p !== x.p) { const l = (out ? x.p.forks : x.p.merges)[x.l], old = l.find((t) => t.p === y.p && t.l === y.l && t.mine === x.d && t.his === y.d); if (old) old.upto = Math.max(old.upto, upto); else l.push({ p: y.p, l: y.l, upto, mine: x.d, his: y.d }); } };
   all.forEach((p, n) => { for (const q of all.slice(n + 1)) for (let i = 0; i < p.n; i++) for (let j = 0; j < q.n; j++) {
     // Whether both come from the same lane, or go to the same one.
     const one = out ? p.prev.some((k) => q.prev.some((h) => h.from === k.from && k.map.some((m, f) => m === i && h.map[f] === j))) : p.next.some((k) => k.map[i] >= 0 && q.next.some((h) => h.to === k.to && h.map[j] === k.map[i]));
-    for (const a of strands(p, i, 0)) for (const b of strands(q, j, 0)) {
+    for (const a of strands(p, i)) for (const b of strands(q, j)) {
       // They may lie beside each other first and only then on each other.
       const end = Math.min(long(a), long(b), 320); let far = 0; for (let s = 0; s <= end && (s < 100 || s - far < 18); s += 6) { at(a, s, Q); at(b, s, W); if (Math.abs((W.x - Q.x) * Q.dz - (W.z - Q.z) * Q.dx) < TIGHT && Math.abs(W.y - Q.y) < 4) far = s; }
       // A lane that ends does so before it lies on another one.
