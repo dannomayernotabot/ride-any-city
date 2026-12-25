@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { inRing } from '../worker/rings';
 import { Floors } from '../shared/floor';
+import { RISE } from '../shared/types';
 import type { Landmark } from './index';
 import { rect, type P2, type P3 } from './kit';
 
@@ -63,10 +64,10 @@ for (let i = 0; i < 13; i++) {
 }
 
 const c = Math.cos(42 * Math.PI / 180), s = Math.sin(42 * Math.PI / 180);
-/** How high the paving lies there, along the arcade and across it. The same shapes that are drawn know it: see market/floor.ts. */
+/** How high the paving lies there, along the arcade and across it. The same shapes that are drawn know it: see market/floor.ts. Beyond them the walk is that of the map. */
 export const footing = (land: (x: number, z: number) => number) => {
   const at = (u: number, v: number): P2 => [u * 0.96126 - v * 0.27564, v * 0.96126 + u * 0.27564], floors = new Floors([floor()], (u, v) => land(...at(u, v)));
-  return (x: number, z: number) => land(x, z) + (floors.rise(...arcade.at(x, z)) ?? 0);
+  return (x: number, z: number) => land(x, z) + (floors.rise(...arcade.at(x, z)) ?? RISE.walk);
 };
 const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, world, sound) => {
   const x = east * c + south * s, z = south * c - east * s;
