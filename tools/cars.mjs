@@ -105,6 +105,25 @@ function wheel(q, side, segs, rimShare) {
   return out;
 }
 
+// Round the opening itself, including the duplicate vertices where the paint meets the liner.
+// Clearance above and beside each tyre. The boxy SUV has square flares.
+function fenders(id, tris, wheels) {
+  const gaps = { hatchback: [[.032, .047], [.061, .055]], saloon: [[.05, .077], [.044, .055]], pickup: [[.096, .069], [.09, .066]] }[id];
+  if (!gaps) return;
+  const lining = new Set(), vertices = new Set();
+  for (const { c } of tris) for (const v of c) { vertices.add(v); if (v.part === DARK) lining.add(key(v.p)); }
+  for (const v of vertices) {
+    const [x, y, z] = v.p;
+    if (!lining.has(key(v.p))) continue;
+    const w = wheels.find((q) => x * q.side > 0 && Math.abs(z - q.z) < 1.5 * q.r);
+    if (!w || y <= w.y) continue;
+    const [top, side] = gaps[+(w.z > 0)], a = y - w.y, b = z - w.z;
+    const scale = 1 / Math.hypot(a / (w.r + top), b / (w.r + side));
+    const k = 1 + (scale - 1) * Math.min(1, a / .12);
+    v.p = [x, w.y + a * k, w.z + b * k];
+  }
+}
+
 // Height, distance from centre and slope at the front and back, measured across both bumper meshes.
 const BUMPERS = {
   hatchback: [[.475, 2.033, .09], [.715, 1.978, -.17]], saloon: [[.46, 2.32, .1], [.77, 2.242, -.4]],
@@ -198,7 +217,9 @@ for (const car of CARS) {
   // Whatever looks at a wheel from close by is the lining of its arch, and dark.
   const arch = (t) => wheels.some((w) => t.c.every(({ p, n }) => { const y = w.y - p[1], z = w.z - p[2], d = Math.hypot(y, z); return Math.sign(p[0]) === w.side && d < w.r * 1.5 && (n[1] * y + n[2] * z) / d > 0.25; }));
   const mark = (t) => { const dark = arch(t); for (const v of t.c) { v.part = /window/i.test(t.name) ? GLASS : dark ? DARK : BODY; v.hub = [0, 0]; } return t; };
-  const lods = [[...round.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 28, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, share)), ...plates], [...coarse(shape.map(mark), 170), ...wheels.flatMap((w) => wheel(w, w.side, 6, share))]].map((tris) => {
+  round.forEach(mark);
+  fenders(car.id, round, wheels);
+  const lods = [[...round, ...wheels.flatMap((w) => wheel(w, w.side, 28, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, share)), ...plates], [...coarse(shape.map(mark), 170), ...wheels.flatMap((w) => wheel(w, w.side, 6, share))]].map((tris) => {
     const seen = new Map(), P = [], N = [], U = [], K = [], Hub = [], I = [];
     for (const { c } of tris) for (const v of c) {
       const id = [...v.p.map((x) => Math.round(x * 2000)), ...v.n.map((x) => Math.round(x * 40)), Math.round(v.t[0] * 5000), Math.round(v.t[1] * 5000), v.part].join();
