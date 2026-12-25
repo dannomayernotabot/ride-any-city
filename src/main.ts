@@ -192,7 +192,8 @@ async function load(place: Place) {
   try {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
-    const [marks] = await Promise.all([landmarksNear(place.lat, place.lon, 1200), post.finished(2000)]), origin = originAt(place.lat, place.lon);
+    const skyReady = post.finished(2000);
+    const marks = await landmarksNear(place.lat, place.lon, 1200), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
@@ -202,6 +203,12 @@ async function load(place: Place) {
     // Let the workers raise the first streets while the card is still making the sky.
     const town = !!place.town && place.look === undefined, reach = place.see ? 340 : 110;
     if (!town) world.update(0, 0, { reach });
+    // Neither the streets nor the distant hills need to wait for the sky shaders.
+    const hillsFor = () => world.horizon().catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); return null; });
+    const distant = town ? null : hillsFor();
+    const ranges = rangesFor(origin, renderer.capabilities.maxTextureSize).catch((e) => { console.warn('mountains', e); return null; });
+    await skyReady;
+    if (turn !== turnOfCity) { world.close(); return; }
     sky.place(place.lat, lightFor(lightNo, world));
     await new Promise((ok) => setTimeout(ok, 0));
     if (turn !== turnOfCity) { world.close(); return; }
@@ -240,11 +247,9 @@ async function load(place: Place) {
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     const search = place.exact ? 175 : 900;
     if (town) world.update(to.x, to.z, { reach });
-    // Ask for the ridges alongside the hills so their materials can be rehearsed together.
-    const ranges = rangesFor(origin, renderer.capabilities.maxTextureSize).catch((e) => { console.warn('mountains', e); return null; });
     const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
-    const hills = Promise.all([world.horizon(), forest]).then(([d, cover]) => {
-      if (turn !== turnOfCity) { cover?.map.dispose(); return; }
+    const hills = Promise.all([distant ?? hillsFor(), forest]).then(([d, cover]) => {
+      if (!d || turn !== turnOfCity) { cover?.map.dispose(); return; }
       const horizon = now.horizon = new Horizon(d, world.region, ranges, cover);
       horizon.cut(world.solidSquare());
       far.add(horizon.group); shownVersion = -1; passed('horizon');
