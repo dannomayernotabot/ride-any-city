@@ -115,7 +115,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     level(g, m, x, z, y); g.resetSlopes();
     // The map for blades of grass sees the ground layers only, not the model above them.
     const [l, w] = m.floor, a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-    g.drape(green, [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]), 0x456149, PLAIN, .04);
+    if (!region.snow) g.drape(green, [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]), 0x456149, PLAIN, .04);
     if (m.purple && x >= 0 && z >= 0 && x < size && z < size) {
       for (const u of [-72, -36, 0, 36, 72]) for (const v of [-90, 90]) floods.push(m.x + u * c - v * s, y + 19, m.z + u * s + v * c, 920, 49, 0, 0, .48, .045, 1);
     }
@@ -144,7 +144,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       if (paved) soil.fill(rings, HARD);
       else {
         const play = c === 'pitch' || c === 'stadium' || c === 'track';
-        sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * .6), kind: play ? c === 'track' ? PLAIN : FIELD : c !== 'playground' ? GRASS : region.yellow ? MULCH : SAND, park: false });
+        if (!play || !region.snow) sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * .6), kind: play ? c === 'track' ? PLAIN : FIELD : c !== 'playground' ? GRASS : region.yellow ? MULCH : SAND, park: false });
         if (play) {
           fields.push([rings[0]]); soil.fill(rings, OTHER);
           plotsOfSport.push({ ring: rings[0], kind: c, tag: String(q.sport ?? q.subclass ?? '') });
@@ -223,8 +223,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) for (const l of lines) if (l.rank < 3 && !l.dirt && !l.steps && l.clear < Infinity && !l.stone) { const q = spot(l, l.len / 2); l.stone = old[cellOf(q.z) * C + cellOf(q.x)] > 0; }
   const trodden = near ? lines.filter((l) => !l.rank && l.dirt).flatMap((l) => Array.from({ length: Math.ceil(l.len / 15) }, (_, i) => spot(l, i * 15))) : [];
   for (const { rings, rgb, kind, park } of sheets) {
-    // The continuous snow cover already paints the lawns, fields and sand.
-    if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === FIELD || kind === SAND || kind === STRAND))) continue;
+    // The continuous snow cover already paints the lawns and sand.
+    if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === SAND || kind === STRAND))) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
     // Nobody mows a large piece of grass that people only cross on trodden paths.
     if (near && kind === GRASS && a > 25000 && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02); continue; }
@@ -424,6 +424,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     };
     clear(props.cars, 7); clear(props.lamps, 5); clear(props.signals, 5); clear(props.things, 6); clear(props.posts, 4, 1); clear(plots, 8); clear(poles, 5);
   }
+  // Seats, lamps and goals share the field texture but stand above the snow.
   const ink = bowls.length ? new Surf() : undefined;
   if (ink) stands(bowls, g, roof, ink, solid, floods, x0, z0);
   solid.push(...spans.solid);
@@ -485,7 +486,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(size), use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
-      fields: paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
+      fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     fits: f32(fits), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
