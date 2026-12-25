@@ -25,28 +25,38 @@ npm run city -- new "Portland, Oregon"
 git switch -c city/portland-oregon
 ```
 
-Use your city in place of Portland. The command prints the folder name, called the slug. Use it in every command below. To choose one yourself, try `npm run city -- new "São Paulo" sao-paulo`. Check [the existing menu](../src/places.ts) and the folders first. Improve an existing city in its folder. If it still lives in the engine, propose moving it separately.
+Use your city in place of Portland. The command prints the folder name, called the slug. Use it in every command below. To choose one yourself, add it after the name. If the city already has a folder, improve it there.
 
-Work only in `cities/<slug>/`. [Detroit](detroit/city.ts) is a complete example, and [Steamboat Springs](steamboat-springs/city.ts) shows how far you can take it. Vite finds these folders by itself. No central list to edit.
+Work only in `cities/<slug>/`. The game finds it by itself. [Detroit](detroit/city.ts) is a small example, but its models use older helpers than the kit below. [Steamboat Springs](steamboat-springs/city.ts) shows how far you can take it.
 
-- **city.ts** holds [the small city record](../src/city.ts). Fill in a public author name, two-letter lower-case country code and starting point before opening the game. Keep `state: 'soon'`. Import types only.
-- **NOTES.md** starts as your work list. Record sources, what you checked and what is missing. Keep the `## Sources` heading. Its text goes into the site's public `licenses.txt` automatically, alongside [the shared credits](../public/licenses.txt). Check it at `/licenses.txt` on the dev server.
-- **landmarks.ts** is optional. The game fetches it only near your city. Create it when you start modelling.
+- **city.ts** holds [the small city record](../src/city.ts). Fill in the two-letter lower-case country code and the start. Keep `state: 'soon'`. Leave `author: 'TODO'` until the end. Import types only.
+- **landmarks.ts** holds your models.
+- **book.json** corrects ordinary houses.
+- **NOTES.md** starts as your work list. The site publishes what stands under `## Sources`.
 
 ## Build the ride in this order
 
-1. **Start with the view.** Pick a public street where a local would recognise the city in a second. Look up coordinates on [OpenStreetMap](https://www.openstreetmap.org/). Put the rider on clear ground, with room to pedal. Run `npm run dev`, open the printed URL and choose your city. Press `L` for Landmarks and `T` to change the light. Stop the server with Ctrl+C when finished.
-2. **Choose 10–15 sights.** Mix famous buildings with streets, parks, neighbourhoods and long views. Put each within 30 km of the start. Give the rider a real standing point and a bearing, then ride away from it. Try this shape in `stops` with your own values.
+1. **Start with the view.** Pick a public street where a local would recognise the city in a second. `npm run city -- outline "Fox Theatre, Detroit"` finds a place on OpenStreetMap. Put the rider on clear ground, with room to pedal. The start has no `up`, so stand 40 metres or more from a tall sight.
+2. **Choose 10–15 sights.** Mix famous buildings with streets, parks, neighbourhoods and long views. Ten strong ones beat fifteen. Put each within 30 km of the start. Give the rider a real standing point and a bearing.
 
    ```ts
    { name: 'Fox Theatre', kind: 'Stage', lat: 42.33835, lon: -83.05150, look: 285, exact: true, up: 14 },
    ```
 
-   Latitude comes first. South and west are negative. `look` goes clockwise from north (0), through east (90), south (180) and west (270). `up` tilts the view in degrees. Use `exact: true` on open ground. Omit it to find a nearby street. Pick a [kind](../src/guide.ts) that fits.
-   After the sights you can add useful addresses such as a grocery store or a trailhead. Give each an `everyday` description, for example `everyday: 'Groceries'`. These appear under Everyday in Landmarks and are checked separately from the 10–15 sight count. Omit `look` for a shop address if you want the game to find a street facing it.
+   South and west are negative. `look` goes clockwise from north (0) through east (90). `up` tilts the view in degrees. Use `exact: true` on open ground. Omit it to find a nearby street. Pick a [kind](../src/guide.ts) that fits.
+   After the sights you can add useful addresses. Give each a description such as `everyday: 'Groceries'` and omit `look` if the game should find a street facing it.
 
-3. **Build the 5–10 landmarks people know best.** Start with the outline against the sky. Match the roof, bays, entrances and street-level details. Compare with freely licensed real views from the same direction.
-4. **Make the street belong here.** Check houses, trees, street furniture, colours and light. Use local details in your models. Note wider gaps in NOTES.md. Send engine improvements in a separate pull request.
+3. **Get photos to compare with.** `npm run city -- photos portland-oregon` fetches free ones for every sight, with their credits. It takes minutes, so run it in the background. Delete photos that do not help, and copy the credits of the others into NOTES.md. Stand where the best photographer stood.
+4. **Build the 5–10 landmarks people know best.** Start with the outline against the sky. Match the roof, bays, entrances and street-level details.
+5. **Make the street belong here.** Where the map has no height, the game guesses one. Correct the 20–40 houses people see from the start and the street sights in `book.json`. `at` lies inside the house, `sure` runs from 0.6 to 1.
+
+   ```json
+   [{ "at": [42.370285, -83.469676], "name": "Corner cafe", "source": "https://www.openstreetmap.org/node/…", "sure": 0.8,
+      "wall": "brick", "color": "#a17b65", "trim": "#f3c780", "floors": 2, "windows": "punched", "top": "cornice",
+      "signs": [{ "text": "CAFE", "shape": "band", "street": "Main Street", "board": "#214539", "ink": "#efdcaa", "light": "lit" }] }]
+   ```
+
+   [All allowed words](../tools/book-rules.mjs) are in one file. Note wider gaps in NOTES.md, such as a railway crossing without tracks.
 
 | Before | After | Example from the game |
 | --- | --- | --- |
@@ -56,7 +66,7 @@ Work only in `cities/<slug>/`. [Detroit](detroit/city.ts) is a complete example,
 
 ## Make one landmark
 
-Use [the kit](../src/landmarks/kit.ts) and the [Landmark type](../src/landmarks/index.ts). This small starter shows how a stone base and a metal cap fit together. Replace the sample dimensions and coordinates with real measurements before using it.
+Use [the kit](../src/landmarks/kit.ts) and the [Landmark type](../src/landmarks/index.ts). Replace the numbers in this starter with real measurements.
 
 ```ts
 import type { Landmark } from '../../src/landmarks';
@@ -76,47 +86,59 @@ export default [
 ] satisfies Landmark[];
 ```
 
-- Put the model at its real centre. Use the same name as its sight so the checker can test the direction. Model in metres. Ground is `y = 0`. East is +x, south is +z. Build the front towards −z. Here `look` is the direction the **front** faces. To see an east-facing front, stand east of it looking west.
-- Measure width and depth on an open map. Check height against published dimensions. Extend the base into slopes. `body` holds solid x,z outlines **before** rotation. Leave openings between piers. Use the smallest `clear` radius in metres that removes the old map building by its centre. Check the neighbours from above.
-- Try `new Facade().ring(...).mesh()` for windows, `lathe` for a dome, `plate` for an arch and `bar` for beams. Combine coloured parts with `made` once per material. Use `lights` with `shine` or `flood` for night. Never rebuild geometry in `move`.
-- Stay within **60,000 triangles, 24 draws and 16 ms per model**, and **300,000 triangles and 100 draws per city**. Aim well below these ceilings. The game gives nearby builds a 60 ms opening slice, then starts at most one more per frame. Split a large complex into independent pieces. Each `build()` runs synchronously. The check reports the median of three builds per model.
+- Run `npm run city -- outline way/32113664 215` with your building and the bearing its front faces. It prints the centre, exact bearing, size, `clear` and `body`, ready to paste. Look up the height.
+- Use the same name as its sight, so that the camera and the checks find it. Model in metres. Ground is `y = 0`. Build the front towards −z. Seen from the front, **+x is on your left**. Test that with one word of lettering first. `look` is where the **front** faces.
+- Let the base reach into slopes. `body` holds solid x,z outlines **before** rotation. Leave openings between piers.
+- Try `new Facade().ring(...).mesh()` for windows, `lathe` for a dome, `plate` for an arch and `bar` for beams. Combine coloured parts with `made` once per material. Use `lights` with `shine` or `flood` for night. Make anything flat on the ground, such as a sports field, one plane with one painted texture. Stacked planes flicker.
+- Stay within **60,000 triangles, 24 draws and 16 ms per model**, and **300,000 triangles and 100 draws per city**. Aim well below. Split a large complex into independent pieces.
+
+| Option | What it does |
+| --- | --- |
+| `clear` | Removes map buildings whose middle is within this many metres. Check the neighbours from above. |
+| `spots` | More such circles, `[x, z, radius]` in the model's own frame, for annexes and canopies. |
+| `frontage` | `{ width, noParking }` removes the game's own shop signs across this width and parked cars within this radius. |
+| `fit` | Gets the height of the ground, to lay long or sloping parts on it. |
+| `stadium` | `{ outline, floor }`, the outer wall and half the size of the level ground inside. |
+| `move` | Runs every frame, for light at night. Never build geometry in it. |
 
 ## Look, fix, repeat
 
 ```sh
-npm run city -- look portland-oregon
-npm run city -- look portland-oregon night
+npm run city -- look portland-oregon both
+npm run city -- look portland-oregon "Fox Theatre" --at 42.33835,-83.0515,285,14 --at 42.3383,-83.0514,290,12
 ```
 
-These commands build and serve the game themselves. They use the installed Chrome through Playwright. If Chrome cannot start, install it or set `CHROME_PATH` to its executable. Check graphics acceleration if WebGL fails.
+The first photographs the whole ride by day and by night, or by day only without `both`. Each run gets a new folder. Open every `sheet-….jpg`. Each row shows the view from the bike, from above and your photo.
 
-Open `city-pictures/portland-oregon/day/sheet.jpg` and the full-size pictures beside it. Each row pairs the bike view with the view from above. Night has its own folder. Save a copy of each round outside the repo before rerunning. **Do at least three rounds.**
+The second tries up to 12 standing points for one sight, or for `start`, written as `lat,lon,look,up`. Copy the best line into city.ts.
 
-1. Check the start and each landing. Fix walls, water and wrong bearings. Use the overhead view to move a pin across the street.
-2. Compare each view with an open reference. Fix scale, silhouettes, orientation, blocked views and duplicate buildings. Ride around the back.
-3. Look again by day and night. Check the first few metres on the bike and what a local would miss. Record changes and remaining gaps.
+Amber headings need a closer look. The tool measures how much of a landmark is in clear view, not whether it looks right. Close a view that is meant to be that way with a line such as `- Table Rock: an open hilltop` under `## Reviewed views` in NOTES.md.
 
-Amber headings need a closer look. If the game moved you off a wet pin, find the dry spot on the map and use it directly. The check fails for a start in water or a wet landing. A sight with a dry landing nearby gets a warning. An empty horizon may be intentional. A clean report cannot tell you whether the right building is in the picture.
+**Repeat until all of this is true.**
+
+- The start shows the best-known sight large and unblocked. It would work as a postcard.
+- At least four in five sights could not be mistaken for another city.
+- Every landmark is at least 60% in clear view and looks right at night too.
+- Beside its photo, each model has the same outline, storeys, bays and colours. The back has windows and doors too.
+- No picture shows a bare wall, the inside of a tree, a floating part or flickering lines.
+
+**Then do the blind test.** Give only `blind.jpg` from the last round to a fresh agent and ask "Which city is this, and what does each picture show?" Compare with `blind-answers.txt`, improve what it calls ordinary and write the result into NOTES.md.
 
 ## Checklist before publishing
 
-- [ ] The start, sights, models and three rounds above are complete. Explain any gaps.
-- [ ] Use only open data and free licences. For every source give the author, URL, licence and use under `## Sources` in NOTES.md. Verify the served credits. Never use Google Maps, Street View or Earth. No logos, copied models or pictures of real people.
-- [ ] No keys, trackers, network services or new packages. Keep only your city files in the diff. Limits are 8 KiB for city.ts, 128 KiB for landmarks.ts and 16 KiB for NOTES.md.
-- [ ] Run `npm run city -- check portland-oregon`. Fix failures and repeat. It checks files, common forbidden code, types, tests, a production build, landings and model costs. It measures the first ride in a fresh Chrome profile with the opening flight skipped. Stay below **5 seconds**. If maps time out, check the connection and retry on an idle machine. Review the diff for things the scan cannot judge, especially licences.
-- [ ] Save the printed Markdown table and final picture sheet for the [pull request template](../.github/pull_request_template.md).
+- [ ] The list above is true, or the gap is in NOTES.md.
+- [ ] Use only open data and free licences. For every source give the author, URL, licence and use under `## Sources`. Never use Google Maps, Street View or Earth. No logos, copied models or pictures of real people.
+- [ ] No keys, trackers, network services or new packages. Only your city files changed.
+- [ ] `npm run city -- check portland-oregon` passes. The first ride must start within **5 seconds**. If maps time out, retry on an idle machine. If a test fails that is not about your city, leave it alone and carry on. The pull request will say so.
 
 ## Hand it in
 
-Make small commits as you go, for example `git add cities/portland-oregon` then `git commit -m "Start the Portland ride at the river"`. Check `git status --short`, `git diff origin/main...HEAD` and `gh auth status`. If needed, sign in with `gh auth login`.
-
-**Before publishing**, show your person the GitHub account, destination, branch, changes, credits, pictures and proposed title and body. Get their agreement. Use the signed-in login in place of `LOGIN`. Fill out the template in a file outside the repo. Fork once and push to the fork.
+Make small commits as you go. At the end commit, take one last round with `look portland-oregon both` and run
 
 ```sh
-gh repo fork dannomayernotabot/ride-any-city --clone=false --remote=false
-git remote add fork https://github.com/LOGIN/ride-any-city.git
-git push -u fork city/portland-oregon
-gh pr create --repo dannomayernotabot/ride-any-city --base main --head LOGIN:city/portland-oregon --title "Ride through Portland, Oregon" --body-file ../city-pr.md
+npm run city -- hand-in portland-oregon
 ```
 
-Attach the sheet to the pull request description on GitHub. Keep pictures out of Git. Tests run automatically. A person reviews the ride. A merged city starts under **Coming soon**. Only the maintainer changes the state to `ready` for **Currently available**.
+It publishes nothing. It writes the pull request and prints one message for your person: a sign-in if needed, the public name to credit and an OK. **Wait for a clear yes.** Then run the commands it prints.
+
+A person reviews the ride. A merged city starts under **Coming soon**. Only the maintainer moves it to **Currently available**.
