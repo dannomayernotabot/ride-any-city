@@ -43,6 +43,7 @@ try {
   // The sky, shadows and film all draw into 16-bit floating-point textures.
   if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('No floating-point color buffers.');
 } catch (e) {
+  dispatchEvent(new CustomEvent('city:started', { detail: 'unsupported' }));
   takeCrew().stop();
   document.getElementById('status')!.textContent = 'This ride needs WebGL 2 with floating-point color buffers. Turn on graphics acceleration or try another browser or device.';
   throw e;
@@ -70,7 +71,10 @@ const ui = new Ui({
   season: () => {
     if (!city || mode !== 'riding') return;
     summer = !summer;
-    void load(spot(city));
+    const here = spot(city);
+    // The address goes along, for whoever has to begin again with a new version of the page.
+    try { history.replaceState(history.state, '', writeHash(here)); } catch (e) { console.warn('spot', e); }
+    void load(here);
   },
   light: () => setLight((lightNo + 1) % LIGHTS.length),
   mute: () => { sound.mute(); return sound.muted; },
@@ -207,6 +211,8 @@ async function load(place: Place) {
   passed('asked for');
   mode = 'loading';
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
+  // A page that has been open for a while may be an old one: see index.html.
+  if (turn > 1) dispatchEvent(new Event('city:asked'));
   labels.clear(); pins = [];
   void findPlaces(place);
   try {
@@ -341,8 +347,9 @@ async function load(place: Place) {
   }
 }
 function failed() {
+  dispatchEvent(new Event('city:failed'));
   closeCity();
-  ui.status('The map could not be loaded. Check your connection.', 0, true);
+  ui.status('The city could not be loaded. Check your connection, or try again.', 0, true);
 }
 function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(4500, strap); }
 /** Does something a while later, when there is a moment for it. */
@@ -567,7 +574,7 @@ function frame(now: number) {
   last = now;
   if (document.hidden || mode === 'loading') return;
   if (city && !city.world.alive) {
-    try { history.replaceState(null, '', writeHash(spot(city))); } catch (e) { console.warn('spot', e); }
+    try { history.replaceState(history.state, '', writeHash(spot(city))); } catch (e) { console.warn('spot', e); }
     bound = null; dropped = false; mode = 'loading';
     // As on a change of city, keep the jetpack on if it was on.
     ui.riding(false); ui.guide(false); ui.cover(true);
@@ -720,11 +727,13 @@ function showHud(c: City) {
   ui.drawMap(w, rider.x, rider.z, rider.yaw);
 }
 
+addEventListener('city:leave', closeCity);
 addEventListener('hashchange', () => { dropped = false; const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
 size();
 ui.lightName(LIGHTS[0].name);
 // Let the test rider keep the street triangles before the first tile arrives.
 if ('rideRobot' in window && typeof window.rideRobot === 'function') window.rideRobot({ World, Cells, WHEELS, Ray: THREE.Ray, pack });
+dispatchEvent(new Event('city:started'));
 void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 

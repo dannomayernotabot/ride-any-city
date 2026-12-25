@@ -74,6 +74,72 @@
   <p id="status">Looking up the streets…</p>
   <button id="again" class="button" hidden>Try again</button>
 </div>
+<script>
+// Says why the game does not start, and gets the new version when this page is an old one. It has to work without the game itself, and in words that old browsers know.
+(function () {
+  var cover = document.getElementById('cover'), track = document.getElementById('track'), status = document.getElementById('status'), again = document.getElementById('again');
+  var checking = false, asked = false, unsupported = false, late;
+  function retry() { location.reload(); }
+  function tell(text, button) {
+    clearTimeout(late);
+    status.textContent = text;
+    track.hidden = true;
+    again.hidden = !button;
+    again.addEventListener('click', retry);
+  }
+  if (!('noModule' in document.createElement('script'))) { tell('This browser is too old for the game. Update it or try another one.'); return; }
+  // Each new version takes the files of the last one off the server. On an old page no city can begin any more, however often one tries. Only the new page helps,
+  // and the address already names the place. The browser keeps with this address which versions were loaded again. So none reloads by itself twice, even if the server
+  // answers now with the old page and now with the new one. Whoever presses the button may always.
+  function check() {
+    var here = location.href, done, mine = [].map.call(document.querySelectorAll('script[type="module"][src]'), function (s) { return s.src.split('/').pop(); });
+    if (checking || unsupported || cover.classList.contains('gone')) return;
+    done = (history.state && history.state.refreshed) || [];
+    if (!asked && done.indexOf(mine.join()) >= 0) return;
+    checking = true;
+    // Past the browser's own store, and into it, so that the reload finds the new page there.
+    fetch(here, { cache: 'reload', signal: AbortSignal.timeout(4000) }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (page) {
+      checking = false;
+      // The page of a hotel's network is not a new version.
+      if (unsupported || cover.classList.contains('gone') || page.indexOf('<title>Ride Any City</title>') < 0 || page.indexOf('type="module"') < 0) return;
+      // Another place was chosen meanwhile.
+      if (here !== location.href) { check(); return; }
+      if (mine.every(function (name) { return page.indexOf(name) >= 0; })) return;
+      // Where the browser does not take this note no page reloads by itself.
+      try { history.replaceState({ refreshed: done.concat(mine.join()) }, ''); } catch (_) { /* not allowed here */ }
+      if (!asked && !(history.state && history.state.refreshed && history.state.refreshed.indexOf(mine.join()) >= 0)) return;
+      // On a thin line the new page takes a while. Until then the old city must not go on and report a fault.
+      dispatchEvent(new Event('city:leave'));
+      status.textContent = 'There is a new version. Getting it…';
+      again.hidden = true;
+      location.reload();
+    }).catch(function () { checking = false; });
+  }
+  function wrong(e) {
+    if (e.target.tagName === 'SCRIPT') { tell('The game could not be loaded. Check your connection.', true); check(); }
+    else if (e.error instanceof SyntaxError) tell('This browser is too old for the game. Update it or try another one.');
+  }
+  // On a thin line the game may simply still be on its way. Only after much longer something is wrong.
+  late = setTimeout(function () {
+    status.textContent = 'This takes longer than usual. The game is still on its way.';
+    late = setTimeout(function () { tell('The game does not arrive. Check your connection.', true); check(); }, 40000);
+  }, 20000);
+  again.addEventListener('click', function () { asked = true; });
+  addEventListener('error', wrong, true);
+  addEventListener('city:asked', check);
+  addEventListener('vite:preloadError', check);
+  addEventListener('city:failed', check);
+  // From here on the game speaks for itself.
+  addEventListener('city:started', function (e) {
+    clearTimeout(late);
+    removeEventListener('error', wrong, true);
+    again.removeEventListener('click', retry);
+    unsupported = !!e.detail;
+    track.hidden = unsupported;
+    again.hidden = true;
+  }, { once: true });
+})();
+</script>
 
 <div id="hud">
   <div id="spot">
