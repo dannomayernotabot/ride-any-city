@@ -43,11 +43,11 @@ export function signBand(u: Unit) {
 }
 
 /** Check the entire footprint, including the uphill corners of the projecting rim. */
-export function clearsWalk(w: Wall, mid: number, width: number, out: number, bottom: number, g: Ground) {
+export function clearsWalk(w: Wall, mid: number, width: number, out: number, bottom: number, g: Ground, clearance = 2.2) {
   const n = Math.ceil(width), m = Math.ceil(out);
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = mid + (i / n - 0.5) * width, d = j / m * out;
-    if (bottom < g.height(w.ax - w.nz * t + w.nx * d, w.az + w.nx * t + w.nz * d) + RISE.walk + 2.2) return false;
+    if (bottom < g.height(w.ax - w.nz * t + w.nx * d, w.az + w.nx * t + w.nz * d) + RISE.walk + clearance) return false;
   }
   return true;
 }

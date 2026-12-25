@@ -209,7 +209,8 @@ function fit(e: Emblem, page: Page, shop: Shop | undefined, g: Ground, taken: Em
     q.x = best.ax - best.nz * t; q.z = best.az + best.nx * t; q.w = Math.min(q.w, wide / row.length - 0.3);
     if (q.shape === 'marquee' || q.shape === 'awning') {
       const out = q.shape === 'marquee' ? Math.min(3.6, q.w * 0.46) : Math.min(2.2, q.h * 1.15, q.w * 0.5);
-      if (!bay || bay.cloth || !clearsWalk(best, t, q.w + 0.1, out + 0.05, q.y - 0.08, g)) q.shape = 'band';
+      const canopy = q.shape === 'marquee';
+      if (!bay || bay.cloth || (canopy && Math.abs(t - bay.door) + 0.65 > q.w / 2) || !clearsWalk(best, t, q.w + 0.1, out + 0.05, q.y - 0.08, g, canopy ? 2.5 : 2.2)) q.shape = 'band';
     }
   }
   if (bay) bay.used = true;
