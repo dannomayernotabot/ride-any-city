@@ -2,12 +2,12 @@ import { beams } from './lamps';
 import * as THREE from 'three';
 import { clamp, smooth } from '../shared/geo';
 import type { Road } from '../shared/types';
-import { type Fleet, KINDS, kindOf, paintOf, taxisOf } from './cars';
+import { type Fleet, KINDS, kindOf, paintOf, trafficIn } from './cars';
 import type { Eye } from './many';
 import { Act, type Crowd, dress, type Dress } from './people';
 import type { Props } from './props';
 import { type Path, type Streets, turnTo, yawTo } from './streets';
-import { type Make, MAKES, type Sort, type Transit, WIRE } from './transit';
+import { type Make, MAKES, seattle, type Sort, type Transit, WIRE } from './transit';
 import type { Wake } from './wake';
 import { TWO, type Wheels } from './wheels';
 
@@ -36,7 +36,7 @@ export class Traffic {
   private all: Car[] = []; private tick = 0; room = 0; honk = 0; private coats: THREE.Color[];
   /** How many of each sort there should be, from what the streets around are like. */ private quota: Partial<Record<Car['sort'], number>> = {}; private grown = false; private time = 0;
   constructor(private streets: Streets, private props: Props, private fleet: Fleet, private eye: Eye, most: number, private transit: Transit, private wheels: Wheels, private crowd: Crowd, private wake: Wake, private chill: number) {
-    const { region } = streets.world; taxisOf(region.street.taxis); this.coats = region.street.taxis.map((t) => new THREE.Color(t.body));
+    const { region, origin } = streets.world; trafficIn(region.street.taxis, region.cc, seattle(origin) ? 'WASHINGTON' : ''); this.coats = region.street.taxis.map((t) => new THREE.Color(t.body));
     for (let i = 0; i < most; i++) this.all.push(this.blank(i, 'car', i));
     for (let i = 0; i < 12; i++) this.all.push(this.blank(i, i % 4 === 3 ? 'scooter' : 'bike', i >> (i % 4 === 3 ? 2 : 0)));
   }
@@ -199,7 +199,7 @@ export class Traffic {
         c.act.to(bike ? (c.v < 0.5 ? 'wait' : 'ride') : 'scoot', bike ? 0.75 : 0); c.act.step(dt, force < -0.3 || c.pitch < -0.045 ? 0 : (c.v * dt) / 5.2);
         return;
       }
-      this.fleet.moving.push({ who: c, kind: c.kind, colour: c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, rolled: c.rolled, brake: c.brake, driver: left ? 1 : -1, taxi: c.taxi, dip: c.dip, lean: c.lean, steer: c.steer, blink: c.blink });
+      this.fleet.moving.push({ who: c, seed: c.seed, kind: c.kind, colour: c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed), x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, rolled: c.rolled, brake: c.brake, driver: left ? 1 : -1, taxi: c.taxi, dip: c.dip, lean: c.lean, steer: c.steer, blink: c.blink });
     });
     this.show();
   }
