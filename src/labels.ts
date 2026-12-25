@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Kind } from './guide';
 import { phone } from './machine';
-import { destination, food, worship } from './shared/locals';
+import { destination, food, TITLE, worship } from './shared/locals';
 import type { World } from './world';
 
 // Small name tags over the places around the rider: the park, the theater, the café on the corner. They are part of the page, not of the picture, so they stay sharp.
@@ -9,6 +9,17 @@ import type { World } from './world';
 interface Tag { id: string; name: string; kind: Kind | ''; group: string; x: number; y: number; z: number; d: number; far: boolean; guide?: number }
 interface Shown extends Tag { e?: HTMLElement; wide: number; on: boolean }
 export interface Pin { name: string; kind: Kind; x: number; z: number; small?: boolean }
+
+// Keep a title at the end of a long name, within the same space.
+function caption(name: string) {
+  if (name.length <= 34) return name;
+  const end = name.slice(name.lastIndexOf(' ') + 1);
+  if (TITLE.test(end)) {
+    const cut = name.lastIndexOf(' ', 30 - end.length);
+    if (cut > 0) return `${name.slice(0, cut)} … ${end}`;
+  }
+  return `${name.slice(0, 32)}…`;
+}
 
 const MOST = 11;
 // Nearby sights get first choice in guide order. Farther out, distance matters more.
@@ -123,7 +134,7 @@ export class Labels {
   }
   private make(t: Shown, at: { x: number; z: number }) {
     const e = document.createElement('div'), pic = this.icon(t.kind), text = document.createElement('b');
-    text.textContent = t.name.length > 34 ? `${t.name.slice(0, 32)}…` : t.name;
+    text.textContent = caption(t.name);
     if (pic) e.append(pic);
     e.append(text);
     if (t.far) { const i = document.createElement('i'); i.textContent = this.how(Math.hypot(t.x - at.x, t.z - at.z)); e.append(i); e.className = 'far'; }

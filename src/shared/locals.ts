@@ -55,7 +55,7 @@ export function localOf(cls: string, sub: string): Omit<Local, 'x' | 'z' | 'name
   return PLAIN.has(use) ? { kind: '', shop: false, group: /^(college|university)$/.test(use) ? 'school' : use === 'halt' ? 'station' : use } : null;
 }
 
-const TITLE = /\b(cathedral|catedral|cathédrale|kathedrale|cattedrale|duomo|dom|münster|minster|abbey|(?:arch)?bas[ií]lica|basilique|basilika|grand mosque|great mosque)\b/i;
+export const TITLE = /\b(cathedral|catedral|cathédrale|kathedrale|cattedrale|duomo|dom|münster|minster|abbey|(?:arch)?bas[ií]lica|basilique|basilika|grand mosque|great mosque)\b/i;
 export const worship = (kind: string) => kind === 'Church' || kind === 'Temple' || kind === 'Mosque';
 export const food = (kind: string) => /^(restaurant|fast_food|cafe|bar|beer|bakery|ice_cream)$/.test(kind);
 const shopOf = (kind: string) => food(kind) ? { kind: '' as const, shop: true, group: 'food' } : { kind: '' as const, shop: true };
