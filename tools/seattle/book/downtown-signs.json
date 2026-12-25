@@ -1,16 +1,5 @@
 [
   {
-    "at": [47.609168, -122.333984],
-    "name": "The 5th Avenue Theatre",
-    "address": "1308 5th Avenue",
-    "signs": [
-      { "text": "5TH AVENUE THEATRE", "shape": "blade", "board": "#b32224", "ink": "#fff1d3", "light": "bulbs", "h": 18.3, "street": "5th Avenue" },
-      { "text": "THE FIFTH AVENUE THEATRE", "shape": "marquee", "board": "#17171a", "ink": "#fff8e6", "light": "bulbs", "street": "5th Avenue" }
-    ],
-    "source": "https://www.5thavenue.org/media/c54pkbw3/20211109-122403.jpg?center=0.10536741618022043%2C0.53101286421487182&height=1290.5766871165645&mode=crop&rnd=132871645426830000&width=1366",
-    "sure": 0.99
-  },
-  {
     "at": [47.613249, -122.331397],
     "name": "Paramount Theatre",
     "address": "911 Pine Street",
@@ -147,17 +136,6 @@
     ],
     "source": "https://downtownseattle.org/app/uploads/2017/05/affordable-parking-feature-3360x2520-v1.jpg",
     "sure": 0.98
-  },
-  {
-    "at": [47.610966, -122.335302],
-    "name": "Monorail Espresso",
-    "address": "510 Pike Street",
-    "signs": [
-      { "text": "Caffeine", "shape": "window", "ink": "#ff533d", "light": "neon", "street": "Pike Street" },
-      { "text": "MONORAIL ESPRESSO", "shape": "window", "ink": "#151515", "street": "Pike Street" }
-    ],
-    "source": "https://monorailespresso.com/pages/pike-st",
-    "sure": 0.99
   },
   {
     "at": [47.609387, -122.337928],

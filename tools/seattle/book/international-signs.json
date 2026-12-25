@@ -32,16 +32,6 @@
     "sure": 0.99
   },
   {
-    "at": [47.59986, -122.325987],
-    "name": "Panama Hotel",
-    "address": "605 South Main Street",
-    "signs": [
-      { "text": "PANAMA HOTEL", "shape": "hanging", "board": "#232328", "ink": "#ff493b", "light": "neon", "street": "South Main Street" }
-    ],
-    "source": "https://www.altaonline.com/dispatches/a44796156/the-many-lifetimes-of-seattles-panama-hotel/",
-    "sure": 0.99
-  },
-  {
     "at": [47.598471, -122.324697],
     "name": "Kau Kau BBQ",
     "address": "656 South King Street",
@@ -71,36 +61,6 @@
       { "text": "LOUISA HOTEL", "shape": "painted", "board": "#383b42", "ink": "#eee6d9", "light": "none", "street": "7th Avenue South" }
     ],
     "source": "https://www.jpmorgan.com/content/dam/jpm/commercial-banking/solutions/real-estate/banner-community-development-banking-OurWork_LouisaApartments_HTC_1440x814.jpg",
-    "sure": 0.99
-  },
-  {
-    "at": [47.598008, -122.324856],
-    "name": "Seattle Pinball Museum",
-    "address": "508 Maynard Avenue South",
-    "signs": [
-      { "text": "seattle pinball museum", "shape": "hanging", "board": "#eaedf1", "ink": "#3943dd", "light": "neon", "street": "Maynard Avenue South" }
-    ],
-    "source": "https://citydays.com/blog-assets/media/images/Pinball_Museum_1.max-1920x1080.jpg",
-    "sure": 0.98
-  },
-  {
-    "at": [47.596843, -122.327043],
-    "name": "Uwajimaya",
-    "address": "600 5th Avenue South",
-    "signs": [
-      { "text": "UWAJIMAYA", "shape": "letters", "ink": "#e52c32", "light": "neon" }
-    ],
-    "source": "https://images.squarespace-cdn.com/content/v1/5e739c489a782423d2e695f4/8266f194-8bec-4faf-8034-a155d39e5026/WN_WEB_UWAJI_11_010922.jpg",
-    "sure": 0.98
-  },
-  {
-    "at": [47.598246, -122.32287],
-    "name": "Wing Luke Museum",
-    "address": "719 South King Street",
-    "signs": [
-      { "text": "WING LUKE MUSEUM", "shape": "hanging", "board": "#222428", "ink": "#f1efea", "light": "spots", "street": "South King Street" }
-    ],
-    "source": "https://images.squarespace-cdn.com/content/v1/613a6714575a4b58a8d2dd93/87767a0b-69cb-428f-a358-afdb4de0331f/2023%2BSound%2BCheck%21%2BExhibit%2BOpening%2B-%2BPC%2BMXT%2BVisuals%2B%281%29.jpg",
     "sure": 0.99
   },
   {
@@ -299,16 +259,6 @@
       { "text": "OASIS", "shape": "window", "ink": "#5075e6", "light": "neon" }
     ],
     "source": "https://seattle.gov/documents/departments/neighborhoods/historicpreservation/historicdistricts/internationaldistrict/meetingdocuments/isrd011023_rp.pdf#page=48",
-    "sure": 0.9
-  },
-  {
-    "at": [47.597323, -122.326685],
-    "name": "Kinokuniya",
-    "address": "525 South Weller Street",
-    "signs": [
-      { "text": "KINOKUNIYA BOOKSTORES", "shape": "letters", "ink": "#59608a", "street": "South Weller Street" }
-    ],
-    "source": "https://i.epochtimes.com/assets/uploads/2014/05/1405020342312480.jpg",
     "sure": 0.9
   },
   {

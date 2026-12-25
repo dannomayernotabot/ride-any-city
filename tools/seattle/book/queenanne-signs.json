@@ -21,17 +21,6 @@
     "sure": 0.99
   },
   {
-    "at": [47.632555, -122.356661],
-    "name": "5 Spot",
-    "address": "1502 Queen Anne Avenue North",
-    "signs": [
-      { "text": "5 SPOT", "shape": "figure", "thing": "coffee pot pouring a stream of coffee into a cup and saucer", "board": "#a86c58", "ink": "#fff1d7", "light": "neon", "street": "Queen Anne Avenue North" },
-      { "text": "REGIONAL AMERICAN FOOD", "shape": "window", "ink": "#803e2c", "street": "Galer Street" }
-    ],
-    "source": "https://5spotseattle.com/story",
-    "sure": 0.99
-  },
-  {
     "at": [47.624431, -122.358285],
     "name": "Ozzie's Bar",
     "address": "105 West Mercer Street",

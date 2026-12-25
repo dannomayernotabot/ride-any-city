@@ -55,16 +55,6 @@
     "sure": 0.96
   },
   {
-    "at": [47.622622, -122.336214],
-    "name": "Van Vorst Building",
-    "address": "415 Boren Avenue North",
-    "signs": [
-      { "text": "FREDERICK AND NELSON FURNITURE WAREHOUSE", "shape": "painted", "ink": "#a8968d", "light": "none" }
-    ],
-    "source": "https://www.dci-engineers.com/uploads/projects/_1200x630_crop_center-center_none/Van20Vorst201sm_s.jpg",
-    "sure": 0.86
-  },
-  {
     "at": [47.618771, -122.329387],
     "name": "El Corazón and Funhouse",
     "address": "109 Eastlake Avenue East",
@@ -129,16 +119,6 @@
     ],
     "source": "https://fearey.agency/wp-content/uploads/2018/02/Moxy-1.jpg",
     "sure": 0.97
-  },
-  {
-    "at": [47.627593, -122.336624],
-    "name": "Museum of History & Industry",
-    "address": "860 Terry Avenue North",
-    "signs": [
-      { "text": "MUSEUM OF HISTORY & INDUSTRY", "shape": "letters", "board": "#273b52", "ink": "#ede8d9" }
-    ],
-    "source": "https://assets.simpleviewinc.com/sv-bellevue/image/fetch/c_limit%2Cq_75%2Cw_1200/https%3A/assets.simpleviewinc.com/simpleview/image/upload/crm/bellevue/MOHAI_Ext_Daffodil__44972356-5056-A36A-0B1958A36908A0DD-4496b41e5056a36_449723ff-5056-a36a-0b6e0974f59a556c.jpg",
-    "sure": 0.98
   },
   {
     "at": [47.626377, -122.336507],
@@ -293,16 +273,6 @@
     ],
     "source": "https://vitalitybowls.com/wp-content/uploads/2020/08/Vitality-Bowls-of-Seattle-Storefront.jpeg",
     "sure": 0.99
-  },
-  {
-    "at": [47.628571, -122.339823],
-    "name": "Kenmore Air",
-    "address": "950 Westlake Avenue North",
-    "signs": [
-      { "text": "KENMORE AIR", "shape": "band", "board": "#f0efe9", "ink": "#24554f", "street": "Westlake Avenue North" }
-    ],
-    "source": "https://a4.pbase.com/o9/93/329493/1/157164246.l0d1npQw.SeattleAug13137.jpg",
-    "sure": 0.95
   },
   {
     "at": [47.626720, -122.334893],

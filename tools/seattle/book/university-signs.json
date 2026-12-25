@@ -1,15 +1,5 @@
 [
   {
-    "at": [47.661136, -122.314031],
-    "name": "Neptune Theatre",
-    "address": "1303 Northeast 45th Street",
-    "signs": [
-      { "text": "NEPTUNE", "shape": "marquee", "board": "#172129", "ink": "#4bddcd", "light": "neon", "street": "Northeast 45th Street" }
-    ],
-    "source": "https://photos.bandsintown.com/large/19698255.jpeg",
-    "sure": 0.99
-  },
-  {
     "at": [47.657858, -122.313441],
     "name": "Big Time Brewery and Alehouse",
     "address": "4133 University Way Northeast",
@@ -135,16 +125,6 @@
     ],
     "source": "https://www.bee-engineers.com/projects/wsecu",
     "sure": 0.96
-  },
-  {
-    "at": [47.660002, -122.313998],
-    "name": "U District Station South Entrance",
-    "address": "4300 Brooklyn Avenue Northeast",
-    "signs": [
-      { "text": "U District Station", "shape": "hanging", "board": "#194779", "ink": "#f2f4ef", "street": "Northeast 43rd Street" }
-    ],
-    "source": "https://facilities.uw.edu/blog/files/media/2023/ts-survey-hero.jpg",
-    "sure": 0.98
   },
   {
     "at": [47.658883, -122.313370],
@@ -344,16 +324,6 @@
     ],
     "source": "https://luckyvintageseattle.com/pages/locations",
     "sure": 0.98
-  },
-  {
-    "at": [47.661120, -122.313818],
-    "name": "Leon Coffee House",
-    "address": "1309 Northeast 45th Street",
-    "signs": [
-      { "text": "LEON COFFEE HOUSE", "shape": "band", "board": "#e8eee6", "ink": "#4b343a", "street": "Northeast 45th Street" }
-    ],
-    "source": "https://pub-ba1a74be17d7442a9f2541946eb9510e.r2.dev/shops/e8f5923c-5817-4974-a69e-158485611dfb/0.jpg",
-    "sure": 0.9
   },
   {
     "at": [47.661408, -122.313624],

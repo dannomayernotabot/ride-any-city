@@ -1,15 +1,5 @@
 [
   {
-    "at": [47.611731, -122.341425],
-    "name": "Moore Theatre",
-    "address": "1932 2nd Avenue",
-    "signs": [
-      { "text": "THE MOORE", "shape": "marquee", "board": "#14151a", "ink": "#ffb334", "light": "neon", "street": "2nd Avenue" }
-    ],
-    "source": "https://culturetrekking.com/images/img_UHpMuXZTZRd5aBUvvWPJCy/img_6391.jpg?dpr=2&fit=outside&h=1200&w=1600",
-    "sure": 0.99
-  },
-  {
     "at": [47.614201, -122.341350],
     "name": "SIFF Cinema Downtown",
     "address": "2100 4th Avenue",
@@ -154,30 +144,6 @@
     ],
     "source": "https://www.thehotelcrocodile.com/neighborhood",
     "sure": 0.98
-  },
-  {
-    "at": [47.611568, -122.341138],
-    "name": "Moore Hotel",
-    "address": "1926 2nd Avenue",
-    "signs": [
-      { "text": "THE MOORE HOTEL", "shape": "blade", "board": "#1f1f24", "ink": "#e9e9e6", "street": "2nd Avenue" },
-      { "text": "THE MOORE HOTEL", "shape": "blade", "board": "#1f1f24", "ink": "#e9e9e6", "street": "2nd Avenue" },
-      { "text": "MOORE HOTEL", "shape": "letters", "ink": "#e9e1d5", "street": "2nd Avenue" }
-    ],
-    "source": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/2a/4c/6d/13/caption.jpg?h=1100&s=1&w=1100",
-    "sure": 0.98
-  },
-  {
-    "at": [47.611682, -122.341058],
-    "name": "Moore Building",
-    "address": "1926 2nd Avenue",
-    "signs": [
-      { "text": "MOORE COFFEE SHOP Open All Night", "shape": "painted", "board": "#211f22", "ink": "#eee9e3", "light": "none", "street": "3rd Avenue" },
-      { "text": "MOORE HOTEL", "shape": "painted", "board": "#211f22", "ink": "#eee9e3", "light": "none", "street": "3rd Avenue" },
-      { "text": "MOORE THEATRE", "shape": "painted", "board": "#211f22", "ink": "#eee9e3", "light": "none", "street": "3rd Avenue" }
-    ],
-    "source": "https://tb-static.uber.com/prod/udam-assets/4b4901de-624e-57b4-a3bb-71d774d2ea2c.jpg",
-    "sure": 0.91
   },
   {
     "at": [47.615618, -122.341858],
