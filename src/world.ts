@@ -1,6 +1,7 @@
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
 import * as THREE from 'three';
+import { type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
@@ -18,7 +19,7 @@ import { waterMaterial } from './scene/water';
 import { Tops } from './tops';
 import { FLOOR } from './scene/turf';
 import { reserved } from './worker/grounds';
-import { gridHeight } from './worker/geom';
+import { gridHeight, SETTS } from './worker/geom';
 import { Names } from './worker/streets';
 
 /** Finds line pieces near a point without looking at all of them. */
@@ -79,7 +80,8 @@ export class World {
   }
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
-  constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = [], summer = false) {
+  constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = [], summer = false, private paved: Floor[] = []) {
+    this.floors = new Floors(paved, (x, z) => this.land(x, z));
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
@@ -94,7 +96,7 @@ export class World {
   }
   start(rails: number[][], stadiums?: Stadium[]) {
     const { lat, lon } = this.origin;
-    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, stadiums, snow: this.region.snow, rails });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, stadiums, floors: this.paved, snow: this.region.snow, rails });
   }
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {
@@ -385,12 +387,24 @@ export class World {
   }
   /** How far the surface lies above the bare ground here: pavements are a step higher than the roadway. */
   rise(x: number, z: number): number {
+    const own = this.floors.rise(x, z);
+    if (own !== undefined) return own;
     let up = 0;
     for (const [road, d] of this.lanesAt(x, z)) {
       if (road.rank && d < road.half) return RISE.road;
       if (d < road.half + road.walk) up = Math.max(up, road.rank ? RISE.walk : RISE.foot);
     }
     return up;
+  }
+  private floors: Floors;
+  /** Whether a landmark has paved this place itself. */
+  paves(x: number, z: number) { return !!this.floors.find(x, z); }
+  /** Whether people walk there who follow this street. */
+  onWalk(r: Road, x: number, z: number) {
+    const own = this.floors.find(x, z);
+    if (own) return own.q.kind < SETTS;
+    const up = this.rise(x, z);
+    return up === RISE.walk || (!r.rank && up === RISE.foot);
   }
   /** The streets around a point, and how far their middle is away. */
   private *lanesAt(x: number, z: number): Generator<[Road, number]> {
@@ -401,6 +415,8 @@ export class World {
   }
   /** What the wheels roll on there. */
   surface(x: number, z: number): Surface {
+    const own = this.floors.find(x, z);
+    if (own) return own.q.kind < SETTS ? 'walk' : 'setts';
     let on: Surface = 'open';
     for (const [road, d] of this.lanesAt(x, z)) {
       if (road.rank && d < road.half) return road.stone ? 'setts' : road.dirt ? 'open' : 'road';
@@ -410,6 +426,8 @@ export class World {
   }
   readonly walkways: ((x: number, z: number, ground: number, height: number) => number | undefined)[] = [];
   walkway(x: number, z: number, ground: number, height = ground) {
+    const own = this.floors.rise(x, z);
+    if (own !== undefined) return this.land(x, z) + own;
     for (const floor of this.walkways) {
       const h = floor(x, z, ground, height);
       if (h !== undefined && h >= ground) return h;
@@ -418,9 +436,10 @@ export class World {
   /** A model's walkway replaces the map's parking spaces. Test the same car
    * when placing the model and when checking its three solid lines. */
   canPark(cars: Float32Array, i: number) {
+    if (this.floors.find(cars[i], cars[i + 2])?.q.clear) return false;
     if (!this.walkways.length) return true;
     const x = cars[i], z = cars[i + 2], dx = 1.85 * Math.sin(cars[i + 3]), dz = 1.85 * Math.cos(cars[i + 3]);
-    for (const side of [0, -1, 1]) if (this.walkway(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined) return false;
+    for (const side of [0, -1, 1]) if (this.walkways.some((w) => w(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined)) return false;
     return true;
   }
   /** Interpolate the actual snow triangles, including the ends and the slope of the street. */
@@ -442,6 +461,9 @@ export class World {
   }
   /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
   floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; snow?: number } {
+    const own = this.floors.find(x, z);
+    // A floor high above the hill is like a bridge: nothing down there is in the way.
+    if (own) { const h = this.floors.rise(x, z)!; return { y: this.land(x, z) + h, deck: h > 0.6, rise: own.up }; }
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false;
     for (const t of this.around(x, z, 1)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;

@@ -6,7 +6,7 @@ import type { Doing } from '../../scene/poses';
 import { pivot } from '../../scene/streets';
 import { HOLDS } from '../../scene/walkers';
 import { bit } from '../../scene/wear';
-import { bay, grade, level, pavement, vans } from '../pikeplace';
+import { bay, footing, grade, vans } from '../pikeplace';
 import { Batch, finish, type Land, type Tick } from './batch';
 import { Shape } from './shape';
 import { skin } from './stock';
@@ -82,6 +82,7 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
   const noise=sound && marketNoise(sound);
   const stand=busker(hall,night);
   const show=flyingFish(hall,noise);
+  const walk=land ? footing(land):grade;
   let here: { x: number; z: number; t: number; inside: boolean } | null=null;
   const tick: Tick=(x,z,t)=>{
     birds(x,z,t,night.value); show.rest();
@@ -140,7 +141,7 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
       if(vans.some(([u,v])=>Math.abs(a-u)<3.6 && Math.abs(w-v)<1.4))continue;
       const way: Doing=(['walk','stroll','sip','walk','text'] as const)[i%5];
       const v=pass(a,w,-5.2,-2.9);
-      person(111+i,a,level(a,v,land(a,v)+pavement(a,v)),v,dir*Math.PI/2,way,{speed});
+      person(111+i,a,walk(a,v),v,dir*Math.PI/2,way,{speed});
     }
     // Nobody sees far into the hall from the street.
     const reach=inside ? 40:z>-14 ? 22:0;

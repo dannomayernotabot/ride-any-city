@@ -43,7 +43,7 @@ export class Shoring {
         const mine = mx >= x0 && mz >= z0 && mx < x0 + size && mz < z0 + size, left = land(mx + dz * 7, mz - dx * 7), right = land(mx - dz * 7, mz + dx * 7), s = left > right ? 1 : -1, step = Math.abs(left - right);
         // The heights of the ground know no steps, only a steep slope where the wall is. So the wall stands out of the slope with its upper part and the rest is filled up behind it.
         const tall = Math.min((h || step * 0.8) * 0.62, step * 0.5 + 0.55);
-        if (!mine || tall < 0.35 || w.wet(mx, mz) || w.rise(mx, mz) === RISE.road || w.rise(mx - dz * s * 0.8, mz + dx * s * 0.8) === RISE.road && w.rise(mx + dz * s * 0.8, mz - dx * s * 0.8) === RISE.road) { last = null; continue; }
+        if (!mine || tall < 0.35 || [0, 1.5, 3].some((r) => w.paves(mx - dz * r, mz + dx * r) || w.paves(mx + dz * r, mz - dx * r)) || w.wet(mx, mz) || w.rise(mx, mz) === RISE.road || w.rise(mx - dz * s * 0.8, mz + dx * s * 0.8) === RISE.road && w.rise(mx + dz * s * 0.8, mz - dx * s * 0.8) === RISE.road) { last = null; continue; }
         // It never rises above the ground it holds.
         const nx = -dz * s, nz = dx * s, up = (x: number, z: number) => Math.min(tall, Math.max(land(x - nx * 4, z - nz * 4), land(x - nx * 7, z - nz * 7)) + 0.12 - land(x, z)), top = (x: number, z: number): V => [x, land(x, z) + Math.max(0, up(x, z)), z], a = last ? last[0] : top(cx, cz), b = top(ex, ez), [rgb, look] = LOOK[kind], T = 0.35, L = len / n, high = up(mx, mz);
         // The lawn behind it ends where a street, a walk or a path begins. Without room for one there is no wall either.

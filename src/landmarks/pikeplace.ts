@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { inRing } from '../worker/rings';
+import { Floors } from '../shared/floor';
 import type { Landmark } from './index';
 import { rect, type P2, type P3 } from './kit';
+
+import { floor } from './market/floor';
 
 export { CORNERS } from './corner';
 
@@ -60,13 +63,11 @@ for (let i = 0; i < 13; i++) {
 }
 
 const c = Math.cos(42 * Math.PI / 180), s = Math.sin(42 * Math.PI / 180);
-export function pavement(x: number, z: number) {
-  return 0.105 + 0.122 * Math.max(0, Math.min(1, -z - 4.06, (6-x)/2, (x+218)/2));
-}
-export function level(x: number, z: number, street: number) {
-  const f = Math.min(1, (z + 5.06) / 3.71, (6 - x) / 2, (x + 110) / 7);
-  return street + Math.max(0, grade(x) - street) * Math.max(0, f);
-}
+/** How high the paving lies there, along the arcade and across it. The same shapes that are drawn know it: see market/floor.ts. */
+export const footing = (land: (x: number, z: number) => number) => {
+  const at = (u: number, v: number): P2 => [u * 0.96126 - v * 0.27564, v * 0.96126 + u * 0.27564], floors = new Floors([floor()], (u, v) => land(...at(u, v)));
+  return (x: number, z: number) => land(x, z) + (floors.rise(...arcade.at(x, z)) ?? 0);
+};
 const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, world, sound) => {
   const x = east * c + south * s, z = south * c - east * s;
   const d = Math.hypot(Math.max(0, x - 12, -x - 219), Math.max(0, -z - 15, z - 45));
@@ -79,8 +80,6 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
     const land = (l: number, w: number) => world.land(p.x + c * l - s * w, p.z + s * l + c * w) - p.y;
     world.walkways.push((u, v, _ground, height) => {
       const a = u - p.x, b = v - p.z, l = a * c + b * s, w = b * c - a * s;
-      if (l > -218 && l < 6 && w >= -12.96 && w <= -5.06) return world.land(u,v) + pavement(l,w);
-      if (l > -110 && l < 6 && w > -5.06 && w < 6.7) return p.y + level(l, w, world.land(u,v) - p.y + pavement(l,w));
       if (l < -112 && l > -258 && height >= p.y - 3) {
         const [x,z] = arcade.at(l,w);
         if (x > -130 && x < -124.4 && z >= 31 && z < 61.3) {
@@ -94,8 +93,7 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
     const group: (typeof world.bystanders)[number] = { x: p.x, z: p.z, bodies: [] }; world.bystanders.push(group);
     // Without a connection, or after a new version has replaced the file, asking again at once would help nobody.
     const open = () => void import('./market/hall').then(({ build }) => {
-      const t = world.tile(p.x,p.z)?.data;
-      if (o.parent?.parent && t) state.tick = build(o, land, sound, {x:t.x-p.x, z:t.z-p.z, step:t.size/t.cells}, group);
+      if (o.parent?.parent && world.tile(p.x,p.z)) state.tick = build(o, land, sound, group);
     }).catch((e) => { console.warn('Market', e); setTimeout(() => { if (o.parent?.parent) open(); }, 15000); });
     open();
   }
@@ -112,6 +110,6 @@ function clearing(x: number, z: number, clear: number): Landmark {
 
 export const PIKEPLACE: Landmark[] = [
   { name: 'Pike Place Market', lat: 47.60863, lon: -122.34065, look: 58, clear: 27,
-    body: [main, economy, corner, sanitary, triangle, theatre, ...wings, ...stands], build: () => new THREE.Group(), visit },
+    body: [main, economy, corner, sanitary, triangle, theatre, ...wings, ...stands], floor, build: () => new THREE.Group(), visit },
   clearing(26, -12, 25), clearing(-45, -1, 31), clearing(-91, 6, 21), clearing(-179, 87, 52),
 ];

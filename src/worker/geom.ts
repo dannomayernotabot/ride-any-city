@@ -96,6 +96,52 @@ export function within(shape: number[], part: number[]): number[] {
   return out;
 }
 
+export const area2 = (p: number[]) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a; };
+export const turned = (p: number[]) => { if (area2(p) >= 0) return p; const o: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
+/** The sides of a convex shape as a*x + b*z + c >= 0, with (a, b) of length one. */
+export function sides(p: number[]): number[] {
+  const o: number[] = [];
+  for (let i = 0; i < p.length; i += 2) {
+    const k = (i + 2) % p.length, ex = p[k] - p[i], ez = p[k + 1] - p[i + 1], l = Math.hypot(ex, ez);
+    if (l > 1e-4) o.push(-ez / l, ex / l, (ez * p[i] - ex * p[i + 1]) / l);
+  }
+  return o;
+}
+/** What is left of p without q, in convex parts. least: twice the area of the smallest that counts. */
+export function without(p: number[], q: number[], s = sides(q), least = 0.004): number[][] {
+  const out: number[][] = [];
+  let rest = p;
+  // Most do not even touch: then one side of the hole has all of the shape beyond it.
+  for (let i = 0; i < s.length; i += 3) { let o = 0; while (o < p.length && s[i] * p[o] + s[i + 1] * p[o + 1] + s[i + 2] <= 0) o += 2; if (o >= p.length) return [p]; }
+  for (let i = 0; i < s.length; i += 3) {
+    const off = cut(rest, -s[i], -s[i + 1], -s[i + 2]);
+    rest = cut(rest, s[i], s[i + 1], s[i + 2]);
+    if (rest.length < 6 || Math.abs(area2(rest)) < least) return [p];
+    if (off.length >= 6 && Math.abs(area2(off)) > least) out.push(off);
+  }
+  return out;
+}
+/** The part of the way from a to b, as two numbers from 0 to 1, that lies more than eps inside the shape. */
+export function inside(e: { ax: number; az: number; bx: number; bz: number }, s: number[], eps: number): [number, number] | null {
+  let t0 = 0, t1 = 1;
+  for (let i = 0; i < s.length; i += 3) {
+    const a = s[i] * e.ax + s[i + 1] * e.az + s[i + 2] - eps, b = s[i] * e.bx + s[i + 1] * e.bz + s[i + 2] - eps;
+    if (a < 0 && b < 0) return null;
+    if (a < 0) t0 = Math.max(t0, a / (a - b)); else if (b < 0) t1 = Math.min(t1, a / (a - b));
+    if (t1 - t0 < 1e-5) return null;
+  }
+  return [t0, t1];
+}
+export function minus(l: [number, number][], [a, b]: [number, number]) {
+  const out: [number, number][] = [];
+  for (const pair of l) {
+    const [c, d] = pair;
+    if (b <= c || a >= d) out.push(pair);
+    else { if (a > c) out.push([c, a]); if (b < d) out.push([b, d]); }
+  }
+  return out;
+}
+
 /** Where a pattern starts and which way it runs, so slabs and wheel tracks follow the street. */
 export interface Frame { x: number; z: number; dx: number; dz: number }
 const FLAT: Frame = { x: 0, z: 0, dx: 1, dz: 0 };
@@ -113,6 +159,21 @@ export class Ground {
   // Roads, paint and pavements all interpolate the same slopes. Wait until the heights are final.
   private slopes?: Float64Array;
   resetSlopes() { this.slopes = undefined; }
+  /** Ground that a landmark paves itself, in convex pieces, each with its box. Nothing of the map may lie there but the bare hills. */
+  private kept: { p: number[]; x0: number; z0: number; x1: number; z1: number }[] = [];
+  keep(pieces: number[][]) { this.kept = pieces.map((q) => { const p = turned(q), x = p.filter((_, i) => !(i % 2)), z = p.filter((_, i) => i % 2); return { p, x0: Math.min(...x), z0: Math.min(...z), x1: Math.max(...x), z1: Math.max(...z) }; }); }
+  /** What is left of a flat shape beside that ground. */
+  outside(poly: number[]): number[][] {
+    let parts = [poly];
+    for (const k of this.kept) {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < poly.length; i += 2) { x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]); z0 = Math.min(z0, poly[i + 1]); z1 = Math.max(z1, poly[i + 1]); }
+      if (x1 > k.x0 && x0 < k.x1 && z1 > k.z0 && z0 < k.z1) parts = parts.flatMap((q) => without(q, k.p));
+    }
+    return parts;
+  }
+  /** Which parts of the way from a to b, as numbers from 0 to 1, run over it. A kerb right on its edge counts as well. */
+  keeps(e: { ax: number; az: number; bx: number; bz: number }) { return this.kept.flatMap(({ p }) => { const t = inside(e, sides(p), -0.06); return t ? [t] : []; }); }
   private gradients() {
     const w = this.n + 1, h = this.h, out = new Float64Array(w * w * 2);
     for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) {
@@ -133,10 +194,11 @@ export class Ground {
 
   /**
    * Lays a flat convex shape on the hills. It is cut along the ground's own triangles, so it lies exactly on them
-   * however steep the street is, and nothing pokes through. ashore: not where there is water.
+   * however steep the street is, and nothing pokes through. ashore: not where there is water. lift: how far above them, or what tells it from the place and the height there. own: it belongs to a landmark that paves its own ground.
    */
-  drape(out: Surf, poly: number[], rgb: number, kind: number, lift: number, f: Frame = FLAT, ashore = false) {
-    const { cell, n, h, dry } = this;
+  drape(out: Surf, poly: number[], rgb: number, kind: number, lift: number | ((x: number, z: number, y: number) => number), f: Frame | ((x: number, z: number) => [number, number]) = FLAT, ashore = false, own = false) {
+    if (this.kept.length && !own && kind !== LAND) { for (const p of this.outside(poly)) this.drape(out, p, rgb, kind, lift, f, ashore, true); return; }
+    const { cell, n, h, dry } = this, high = typeof lift === 'number' ? null : lift, grid = typeof f === 'function' ? f : null, F = grid ? FLAT : f as Frame;
     let area = 0, x0 = Infinity, x1 = -Infinity;
     for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
       area += poly[j + 1] * poly[i] - poly[j] * poly[i + 1];
@@ -170,8 +232,13 @@ export class Ground {
               const y = s > 0
                 ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o])
                 : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
-              const [nx, ny, nz] = this.normal(x, z), ex = x - f.x, ez = z - f.z;
-              const id = out.vert(x, y + lift, z, nx, ny, nz, ex * f.dx + ez * f.dz, ez * f.dx - ex * f.dz, rgb, kind);
+              let [nx, ny, nz] = this.normal(x, z), up = lift as number; const ex = x - F.x, ez = z - F.z;
+              if (high) {
+                // What rises or falls by itself leans that much more than the hills.
+                up = high(x, z, y); const e = 0.05, a = nx / ny - (high(x + e, z, this.height(x + e, z)) - up) / e, b = nz / ny - (high(x, z + e, this.height(x, z + e)) - up) / e, l = Math.hypot(a, 1, b);
+                nx = a / l; ny = 1 / l; nz = b / l;
+              }
+              const [u, v] = grid ? grid(x, z) : [ex * F.dx + ez * F.dz, ez * F.dx - ex * F.dz], id = out.vert(x, y + up, z, nx, ny, nz, u, v, rgb, kind);
               if (first < 0) first = id;
               else if (last < 0) last = id;
               else {

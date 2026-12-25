@@ -1,3 +1,4 @@
+import type { Floor } from './floor';
 import type { Local } from './locals';
 
 export interface Mesh { pos: Float32Array; nor: Int8Array; uv: Float32Array; col: Uint8Array; idx: Uint16Array | Uint32Array; runs?: Float32Array; info?: Float32Array }
@@ -98,7 +99,7 @@ export type Known = [number, number, string, string, number];
 /** A modelled shop supplies its own signs. Leave space at the kerb for its queue. */
 export interface Frontage { x: number; z: number; width: number; noParking: number }
 export interface Stadium { x: number; z: number; look: number; outline: number[]; floor: [number, number]; purple?: boolean }
-export interface Setup { snow?: number; stadiums?: Stadium[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
+export interface Setup { snow?: number; stadiums?: Stadium[]; /** Ground that landmarks pave themselves. */ floors?: Floor[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
 
 export type Ask =
   | { do: 'net'; port: MessagePort }

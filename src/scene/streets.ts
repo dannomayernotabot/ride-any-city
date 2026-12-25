@@ -1,6 +1,6 @@
 import { clamp } from '../shared/geo';
 import type { Road, TileData } from '../shared/types';
-import { BUSY, forFeet, RISE } from '../shared/types';
+import { BUSY, forFeet } from '../shared/types';
 import type { World } from '../world';
 
 export interface Path { gone?: boolean; road: Road; len: number; /** How far along each bend lies. */ s: number[] }
@@ -77,6 +77,6 @@ export class Streets {
     const d = this.world.tile(x, z)?.data, at = (v: number) => clamp(Math.floor((v / d!.size) * BUSY), 0, BUSY - 1);
     return d ? d.busy[at(z - d.z) * BUSY + at(x - d.x)] / 2 : 0;
   }
-  paved(r: Road, x: number, z: number) { const up = this.world.rise(x, z); return up === RISE.walk || (!r.rank && up === RISE.foot); }
+  paved(r: Road, x: number, z: number) { return this.world.onWalk(r, x, z); }
   ground(x: number, z: number) { return this.world.land(x, z) + this.world.rise(x, z); }
 }

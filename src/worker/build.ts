@@ -25,6 +25,8 @@ import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
 import { level, reserved } from './grounds';
 import { areaOf, inRing, polygons } from './rings';
+import type { Floor } from '../shared/floor';
+import { floorsIn, layFloor } from './floor';
 import type { Elevation, MapTiles } from './sources';
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf } from './lots';
@@ -44,7 +46,7 @@ import { planBridges } from './levels';
 import { buildSpans, clearBelow } from './spans';
 import { afloat, clipLine, EXT, finer, RAIL, waysOf } from './ways';
 
-export interface Site { stadiums?: Stadium[]; frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
+export interface Site { stadiums?: Stadium[]; floors?: Floor[]; frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
 
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
@@ -120,6 +122,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       for (const u of [-72, -36, 0, 36, 72]) for (const v of [-90, 90]) floods.push(m.x + u * c - v * s, y + 19, m.z + u * s + v * c, 920, 49, 0, 0, .48, .045, 1);
     }
   }
+
+  // Some landmarks pave their ground themselves. Nothing that the map would lay there gets through.
+  const floors = near ? floorsIn(site.floors ?? [], x0, z0, size) : [];
+  if (floors.length) g.keep(floors.flatMap((f) => f.own));
 
   // What covers the ground.
   const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), meadow = tint(0x86894f, 0xa89a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
@@ -313,6 +319,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
   const { onRoad: pavedRoad, plan: streetsPlan, cleared } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
+  for (const f of floors) layFloor(f, g, (x, z) => (x >= 0 && z >= 0 && x < size && z < size ? g.height(x, z) : site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES)), { walk, curb, road, mark });
   const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];

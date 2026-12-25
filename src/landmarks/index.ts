@@ -3,6 +3,7 @@ import type { World } from '../world';
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
 import { FOLDERS } from '../places';
+import { type Floor, placed } from '../shared/floor';
 import { originAt, toLocal } from '../shared/geo';
 import { type Tops, topsOf } from '../tops';
 import { within } from '../worker/pull';
@@ -25,6 +26,8 @@ export interface Landmark {
   look?: number;
   /** Outlines (x, z in metres around the middle, before it is turned) that nobody can ride through. */
   body?: [number, number][][];
+  /** The ground it paves itself, around its middle and before it is turned. The map lays nothing there. */
+  floor?(): Floor;
   /** Column centres along the monorail this model replaces, in local metres. */
   rail?: [number, number][];
   build(): THREE.Object3D;
@@ -94,6 +97,9 @@ export function clearingsOf(list: Placed[]): [number, number, number][] {
     for (const [u, v, r] of mark.spots) out.push([x + u * c - v * s, z + u * s + v * c, r]);
   }
   return out;
+}
+export function floorsOf(list: Placed[]): Floor[] {
+  return list.flatMap(({ mark, x, z }) => (mark.floor ? [placed(mark.floor(), x, z, mark.look ?? 0)] : []));
 }
 export function railsOf(list: Placed[]): number[][] {
   return list.flatMap(({ mark, x, z }) => {

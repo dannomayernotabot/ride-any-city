@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { bay, grade, level, pavement, width } from '../pikeplace';
+import { bay, footing, grade, width } from '../pikeplace';
+import { front, wall } from './floor';
 import { Batch, canvas, cream, finish, iron, type Land, mid, pitch, surface, teal, type Tick } from './batch';
 import { rachel } from './rachel';
 import { seafood } from './fish';
@@ -8,7 +9,7 @@ import { people, type Folk } from './life';
 import { shops } from './shops';
 import type { Sound } from '../../audio';
 import { Stock } from './stock';
-import { street, type Grid } from './street';
+import { street } from './street';
 import { outside } from './outside';
 import type { P3 } from '../kit';
 
@@ -30,12 +31,14 @@ function* tiles(land: Land, night: THREE.IUniform) {
   }
   const map = surface(g);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  const pt = (x: number, z: number): P3 => [x, level(x, z, land(x, z) + pavement(x,z)), z];
-  const depths = [-5.06, -4.06, -3, -2, -1.35, 0.4, 0.8, 1.5, mid, 3.5, 4.2, 4.5, 6.7];
+  // Each piece asks for its height a hair inside its own edge.
+  const high = footing(land), eps = 1e-4, pt = (x: number, z: number, u: number): P3 => [x, high(u, z), z];
+  // They end at a clean edge towards the walk, and at the wall.
+  const depths = [-3, -1.35, 0.4, 0.8, 1.5, mid, 3.5, 4.2, 4.5, 6.7, 11], cut = (x: number, z: number) => Math.max(front(x) + eps, Math.min(wall(x) - eps, z));
   for (let x = -110; x < 6; x++) for (let j = 1; j < depths.length; j++) {
     if (j === 1 && x % 20 === 0) yield;
-    const a = depths[j - 1], b = depths[j];
-    floor.quad(0xffffff, pt(x, a), pt(x, b), pt(x + 1, b), pt(x + 1, a));
+    const a = depths[j - 1], b = depths[j], l = x + eps, r = x + 1 - eps;
+    if (cut(l, a) < cut(l, b) || cut(r, a) < cut(r, b)) floor.quad(0xffffff, pt(x, cut(l, a), l), pt(x, cut(l, b), l), pt(x + 1, cut(r, b), r), pt(x + 1, cut(r, a), r));
   }
   yield;
   const mat = new THREE.ShaderMaterial({
@@ -186,7 +189,7 @@ function* arcade(group: THREE.Group, land: Land, night: THREE.IUniform) {
   };
 }
 
-export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Grid, folk?: Folk): Tick {
+export function build(root: THREE.Object3D, land: Land, sound?: Sound, folk?: Folk): Tick {
   const hall = new THREE.Group(), road = new THREE.Group(), shell = new THREE.Group(), night = { value: 0 };
   road.rotation.y = hall.rotation.y = 16 * Math.PI / 180;
   root.add(hall, shell, road);
@@ -198,7 +201,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Gr
   let light: ((n: number, far: boolean) => void) | undefined;
   function* prepare() {
     light = yield* outside(shell,land);
-    walk = yield* street(road,land,grid);
+    walk = street(road,land);
     bulbs = yield* arcade(hall, land, night);
     pig = yield* rachel(hall);
     fish = yield* seafood(hall, night);
@@ -218,7 +221,8 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, grid?: Gr
     const near = Math.hypot(Math.max(0,x,-x-100),z-mid) < 52;
     const far = Math.hypot(Math.max(0,x-25,-x-210), Math.max(0,z-42,-z-19)) > 85;
     road.visible = !far;
-    hall.visible = near && x < 12;
+    // From the gate of Post Alley one still looks at the pig.
+    hall.visible = near && x < 18;
     walk?.(x,z,time,n);
     bulbs?.(x,z,time,n);
     pig?.(x,z);
