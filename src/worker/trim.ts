@@ -65,7 +65,7 @@ export class Trim {
   }
   /** A striped awning over a shop window. */
   awning(q: Spot, wide: number, y: number, rgb: number, plain: boolean, drop: number, hem: number, out = 1.15) {
-    const n = Math.max(3, Math.round(wide / 0.34)) | 1, w = wide / n, l = Math.hypot(out, drop), p = (t: number, yy: number, o: number): V => [q.x + q.tx * t + q.nx * o, yy, q.z + q.tz * t + q.nz * o];
+    const n = plain ? 1 : Math.max(3, Math.round(wide / 0.34)) | 1, w = wide / n, l = Math.hypot(out, drop), p = (t: number, yy: number, o: number): V => [q.x + q.tx * t + q.nx * o, yy, q.z + q.tz * t + q.nz * o];
     for (let i = 0; i < n; i++) {
       const a = -wide / 2 + i * w, b = a + w, c = plain || i % 2 ? rgb : 0xe9e4d6, up: V = [(q.nx * drop) / l, out / l, (q.nz * drop) / l];
       this.face(p(a, y, 0.03), p(b, y, 0.03), p(b, y - drop, out), p(a, y - drop, out), up, c);
