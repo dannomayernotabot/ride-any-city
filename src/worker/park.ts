@@ -69,7 +69,8 @@ export function parkLamps(lines: Line[], props: Props, x0: number, z0: number, l
         if (!free(x, z)) continue;
         keep(x, z, 9);
         lamps.push(x + x0, y, z + z0, yawOf(dz * sign, -dx * sign), 2);
-        props.posts.push(x + x0, z + z0, 0.12, 3.8);
+        // Posts know no height. On a bridge this one would stand in the way of the street below.
+        if (y < ground + 3 || !occupied(x, z, 1, 1)) props.posts.push(x + x0, z + z0, 0.12, 3.8);
         // A survey that arrives later must plant its trees clear of this post.
         if (site.late) mask.disc(x, z, 1.8, HOUSE);
         side = -sign;
