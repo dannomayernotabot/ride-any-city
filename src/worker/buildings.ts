@@ -112,6 +112,15 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
           house.shape = book.top === 'gable' ? 'gabled' : house.attic ? 'mansard' : 'flat';
         }
       }
+      if (near && page?.signs.length && !min) {
+        house.fronts = [];
+        house.lettered = page.signs.some(({ sign }) => ['band', 'letters', 'awning', 'marquee'].includes(sign.shape));
+        if (!grand && !cover && !['parking', 'stand', 'small', 'house', 'public'].includes(o.use)) {
+          for (const p of page.signs) if (p.sign.shape !== 'roof' && p.sign.shape !== 'pole' && inRing(use[0], p.x, p.z)) {
+            house.shop = true; (house.shops ??= []).push({ x: p.x, z: p.z, listed: true });
+          }
+        }
+      }
       page?.built.push(house);
       out.push(house);
   }
@@ -335,6 +344,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         const hidden = near && (!b.grand || b.whole) && (mask.at(mx + nx * 1.7, mz + nz * 1.7) & HOUSE) !== 0 && b.h < 40;
         let street = false;
         if (near) for (let d = 1.5; d < 15 && !street; d += 1.5) { const m = mask.at(mx + nx * d, mz + nz * d); if (m & ROAD) street = true; else if (d > 2 && m & HOUSE) break; }
+        if (!street && b.lettered && !hidden && b.shops?.some((s) => s.listed && Math.abs((s.x - ax) * nx + (s.z - az) * nz) < 5 && Math.abs((s.z - mz) * nx - (s.x - mx) * nz) < len / 2)) street = true;
         const style = hidden || (!always && len < 1.7) ? BLANK : b.skin;
         parts.push({ ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays: Math.max(1, Math.round(len / BAY[b.style])), outer: !ri, prev: parts.length - 1, next: parts.length + 1 });
       }
