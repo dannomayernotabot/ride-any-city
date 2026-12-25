@@ -103,7 +103,8 @@ void main() {
 
 export class Heaven {
   private skies = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping }));
-  private rough = new THREE.WebGLRenderTarget(512, 192, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
+  // Store half floats like the other skies. Only full floats are portable for reading them back.
+  private rough = new THREE.WebGLRenderTarget(512, 192, { internalFormat: 'RGBA16F', type: THREE.FloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
   /** Both skies mixed as they are seen now, with smaller and smaller copies for whatever mirrors them blurred. */ readonly mirror = new THREE.WebGLRenderTarget(1024, 384, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private quad: FullScreenQuad; private copy: FullScreenQuad; private both: FullScreenQuad; private stale = 0; private u: Record<string, THREE.IUniform>;
   /** The sky that is seen, the one that comes next, and how much of that shows already. */ readonly now = { value: this.skies[0].texture }; readonly next = { value: this.skies[1].texture }; readonly mix = { value: 0 };
@@ -137,11 +138,11 @@ export class Heaven {
   /** The colours of the rough picture: a row high up, one just above the horizon. */
   private look(later = true) {
     const r = this.renderer, row = async (y: number) => {
-      const a = new Uint16Array(512 * 4), c = new THREE.Color(0);
+      const a = new Float32Array(512 * 4), c = new THREE.Color(0);
       // At startup read the colours before the city fills the queue. On a change of light let the ride go on meanwhile.
       if (later) await r.readRenderTargetPixelsAsync(this.rough, 0, y, 512, 1, a);
       else r.readRenderTargetPixels(this.rough, 0, y, 512, 1, a);
-      for (let i = 0; i < a.length; i += 4) { c.r += THREE.DataUtils.fromHalfFloat(a[i]) / 512; c.g += THREE.DataUtils.fromHalfFloat(a[i + 1]) / 512; c.b += THREE.DataUtils.fromHalfFloat(a[i + 2]) / 512; }
+      for (let i = 0; i < a.length; i += 4) { c.r += a[i] / 512; c.g += a[i + 1] / 512; c.b += a[i + 2] / 512; }
       return c;
     };
     r.setRenderTarget(null);
