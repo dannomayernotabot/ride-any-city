@@ -316,8 +316,9 @@ export function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
-type Paved = (x: number, z: number) => boolean;
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Paved = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: (x: number, z: number) => number = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
+type Road = (x: number, z: number) => boolean;
+type Paved = (x: number, z: number) => boolean | 'grass';
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: (x: number, z: number) => number = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
@@ -416,7 +417,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       const free = car && car.part === p ? 0 : Math.min(p.len - .3, 9.5), broad = home && region.porch >= .5 && free > 5 && (b.seed * 53) % 1 < region.porch * .55;
       if (!broad || !veranda(trim, b, p, free, t, ref, ref + high + .35, g, pavement, solid, mask)) {
         const reach = stoop(trim, solid, q, ref, ground, wide + .5, stone);
-        const path = car && door.path && door.path.d > 3 ? pathOf(q.x, q.z, p.nx, p.nz, reach, mask, (a, b) => inRing(car.drive, a, b), door.path) : door.path;
+        const path = car && door.path && !door.path.grass && door.path.d > 3 ? pathOf(q.x, q.z, p.nx, p.nz, reach, mask, (a, b) => inRing(car.drive, a, b), door.path) : door.path;
         b.front = { x: q.x, z: q.z, nx: p.nx, nz: p.nz, wide: 1.5, out: reach, mid: 0, path };
         if (home && region.tiled) trim.box(q, -wide / 2 - .3, wide / 2 + .3, ref + high + .12, ref + high + .2, 0, .85, 0x5c5f61);
         else if (!home || region.porch < .5 || (b.seed * 67) % 1 > region.porch || (!reach && path?.side) || !porch(trim, b, q, ref + high + .25, g, pavement, solid))
@@ -587,21 +588,23 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
   return { units, bays: front.bays };
 }
 
-interface Path { d: number; side: number }
+interface Path { d: number; side: number; grass: boolean }
 /** From the foot of the steps to the actual paving. The road mask alone can stop a metre short. */
 function pathOf(x: number, z: number, nx: number, nz: number, out: number, mask: Mask, paved: Paved, direct?: Path): Path | undefined {
   x += nx * out; z += nz * out;
-  if (paved(x, z)) return { d: 0, side: 0 };
+  const start = paved(x, z);
+  if (start === true) return { d: 0, side: 0, grass: false };
   let best = direct ? direct.d * Math.sqrt(1 + direct.side ** 2) : 26, path = direct;
   // Prefer a straight path. Try either side if blocked or there is a nearer drive.
   for (const side of [0, -.6, .6, -1, 1, -2, 2]) {
     if (direct ? best < 3 || Math.abs(side) > 1 : path) break;
     const scale = Math.sqrt(1 + side * side);
+    let grass = start === 'grass';
     for (let d = .2; d * scale < best; d += .4 / scale) {
       const a = x + (nx - nz * side) * d, b = z + (nz + nx * side) * d, m = mask.at(a, b);
-      if (paved(a, b)) {
-        path = { d: d + .08, side }; best = d * scale; break;
-      }
+      const hit = paved(a, b);
+      if (hit === true) { path = { d: d + .08, side, grass }; best = d * scale; break; }
+      if (hit === 'grass') grass = true;
       if (m & WATER || (out + d > .6 && m & HOUSE)) break;
     }
   }
@@ -609,7 +612,7 @@ function pathOf(x: number, z: number, nx: number, nz: number, out: number, mask:
 }
 
 /** Where the front door is: on the longest side that faces a street, in the bay where the fewest steps lead up to it. */
-function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Paved, lobby: boolean, mask: Mask, pavement: Paved): { part: Part; bay: number; ground: number; path?: Path } | null {
+function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, lobby: boolean, mask: Mask, pavement: Paved): { part: Part; bay: number; ground: number; path?: Path } | null {
   let front: Part | undefined, longest = 0;
   for (const p of parts) {
     if (!p.street || !p.outer || (p.style === BLANK && b.style !== BLANK) || (lobby && p.len < 1.7)) continue;

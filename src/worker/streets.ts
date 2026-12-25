@@ -327,7 +327,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   // Far away the cards of streets that overlap lie a few millimetres apart: at exactly the same height they would flicker. Close by they are cut.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
-  const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015), grass: Put = (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f);
+  const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015);
   let nth = 0;
   const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK;
   if (plan) {
@@ -341,7 +341,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
   const all = () => true, once = (seen: Near, lay: Put): Put => (poly, rgb, kind, f) => { for (const q of seen.left(poly, all)) lay(q, rgb, kind, f); seen.add({ poly, f, own: 0, of: lines[0] }); };
-  const paths = new Near(), lanes = new Near();
+  const paths = new Near(), lanes = new Near(), verges = new Near();
   const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, 0.046, f), foot = once(paths, (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(lanes, (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
   if (near) for (const l of lines.filter((l) => l.rank === 0).sort((a, b) => +a.dirt - +b.dirt || b.half - a.half)) {
     // Ways for bicycles have a line along their middle, but not where a street crosses them.
@@ -371,12 +371,12 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? SETTS : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
     if (taken && l.rank > 1) paint(l, mark, region, taken);
-    if (taken && l.verge) lawns(l, grass, s.lawn, taken, mask);
+    if (taken && l.verge) lawns(l, (poly, rgb, kind, f) => { g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f); verges.add({ poly, f, own: 0, of: l }); }, s.lawn, taken, mask);
   }
   // Keep both ends of each crosswalk open, even on the closed side of a T. The stripes reach 4.3 m past the side street.
   const kept = new Near(), cleared = region.snow && plan ? { areas: [paths, lanes, kept], keep: (poly: number[]) => kept.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
   if (cleared) for (const l of lines) for (const c of l.cross) strip(l, c.s - c.half - 4.5, c.s + c.half + 4.5, 0, 2 * (l.half + 1.5), cleared.keep, 0, 0);
-  return { onRoad: inside(plan?.roads), plan, paths, lanes, cleared };
+  return { onRoad: inside(plan?.roads), plan, paths, lanes, verges, cleared };
 }
 /** Out here, so that whoever keeps it for later does not keep all that was built as well. */
 const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);

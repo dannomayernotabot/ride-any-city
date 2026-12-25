@@ -312,9 +312,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     mask.fill([[a.x, a.z, b.x, b.z, f.x, f.z, d.x, d.z]], ROAD);
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
-  const { onRoad: pavedRoad, plan: streetsPlan, paths: footways, lanes, cleared } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null, mask);
+  const { onRoad: pavedRoad, plan: streetsPlan, paths: footways, lanes, verges, cleared } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null, mask);
   const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
-  const pavement = (x: number, z: number) => !!streetsPlan && (streetsPlan.walks.holds(x, z) || streetsPlan.roads.holds(x, z) || footways.holds(x, z) || lanes.holds(x, z));
+  const pavement = (x: number, z: number) => {
+    if (streetsPlan?.walks.holds(x, z)) return verges.holds(x, z) ? 'grass' as const : true;
+    return pavedRoad(x, z) || footways.holds(x, z) || lanes.holds(x, z);
+  };
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
   const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
@@ -333,7 +336,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     // Nothing grows on drives.
     for (const d of [...drives, ...aprons]) mask.fill([d], ROAD);
     const steps: Line[] = [];
-    approaches(houses, g, mask, walk, steps, cleared?.keep);
+    approaches(houses, g, mask, walk, steps, verges, cleared?.keep);
     const held = banks(lines, houses, g, mask, region, seed, curb, green, bits, lawn, strew);
     ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, paved, held.over));
     flights = stairs(lines, steps, g, under, curb, bits);

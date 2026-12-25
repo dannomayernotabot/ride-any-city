@@ -1,8 +1,9 @@
 import { hash } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { PLOT, TREE } from '../shared/types';
+import { PLOT, RISE, TREE } from '../shared/types';
 import { HOME, type House } from './buildings';
-import { type Ground, HOUSE, type Mask, MULCH, ROAD, SLABS, type Surf, WATER, WOOD, YARD } from './geom';
+import { cut, type Ground, HOUSE, type Mask, MULCH, ROAD, SLABS, type Surf, WATER, WOOD, YARD } from './geom';
+import type { Near } from './kerbs';
 import { inRing } from './rings';
 import { type Line, lineOf } from './streets';
 
@@ -27,13 +28,19 @@ const LONG = { [PLOT.hedge]: 1.5, [PLOT.fence]: 2.4, [PLOT.picket]: 2.4, [PLOT.w
 export interface Plots { /** See `yard` in TileData. */ out: number[]; /** What the rider can't pass. */ solid: number[] }
 
 /** Reserve paths before placing any retaining walls, shrubs or fences. */
-export function approaches(list: House[], g: Ground, mask: Mask, paths: Surf, steps: Line[], clear?: (poly: number[]) => void) {
+export function approaches(list: House[], g: Ground, mask: Mask, paths: Surf, steps: Line[], verges: Near, clear?: (poly: number[]) => void) {
   for (const { front: f } of list) if (f?.path?.d) {
     const { nx, nz } = f, { d, side } = f.path, x = f.x + nx * f.out, z = f.z + nz * f.out;
     const a = x + (nx - nz * side) * d, b = z + (nz + nx * side) * d, len = Math.hypot(a - x, b - z);
     if (len > 1.2 && g.height(x, z) - g.height(a, b) > .09 * len) steps.push(lineOf({ p: [a, b, x, z], rank: 0, half: .76, oneway: 0, bridge: false, dirt: false, tram: false, steps: true }, 1));
     const u = nz * .6, v = -nx * .6, poly = [x + u, z + v, x - u, z - v, a - u, b - v, a + u, b + v];
     g.drape(paths, poly, 0xaaa69c, SLABS, .034, { x: x + nz * .75, z: z - nx * .75, dx: nx, dz: nz });
+    // Where a path crosses a verge the slab must clear the grass on top of the sidewalk.
+    if (f.path.grass) for (const [, sides] of verges.at(poly)) {
+      let slab = poly;
+      for (let i = 0; i < sides.length && slab.length; i += 3) slab = cut(slab, sides[i], sides[i + 1], sides[i + 2]);
+      if (slab.length >= 6) g.drape(paths, slab, 0xaaa69c, SLABS, RISE.walk + .008, { x, z, dx: nx, dz: nz });
+    }
     mask.fill([poly], ROAD);
     // Leave the way from the door through the snowbank open, including the steps.
     const p = (a - x) / len, q = (b - z) / len, at = (t: number, d: number) => [x + p * d - q * t, z + q * d + p * t];
