@@ -397,10 +397,11 @@ export class World {
     for (const t of this.tiles.values()) { const d = t.data; if (d.lod === 0 && x > d.x - pad && z > d.z - pad && x < d.x + d.size + pad && z < d.z + d.size + pad) yield t; }
   }
   *locals(): Generator<Local> {
-    // The first search may have heard only from the outskirts.
-    const seen = new Set<string>(), key = (l: Local) => `${l.x}/${l.z}/${l.name}`;
-    for (const l of this.early ?? []) { seen.add(key(l)); yield l; }
-    for (const t of this.tiles.values()) for (const l of t.data.locals) if (!seen.has(key(l))) yield l;
+    // Keep the first search's order, but the finished squares know the buildings too.
+    const seen = new Map<string, Local>(), key = (l: Local) => `${l.x}/${l.z}/${l.name}`;
+    for (const l of this.early ?? []) seen.set(key(l), l);
+    for (const t of this.tiles.values()) for (const l of t.data.locals) seen.set(key(l), l);
+    yield* seen.values();
   }
   private fields = new WeakMap<TileData, ReturnType<typeof reserved>>();
   onField(x: number, z: number) {

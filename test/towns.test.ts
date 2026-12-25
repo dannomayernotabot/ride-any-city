@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blend, type Sight } from '../src/guide';
 import { readHash, stopsOf, writeHash } from '../src/places';
-import { bestLocals, heartOf, livelier, type Local, localOf, WARES } from '../src/shared/locals';
+import { bestLocals, destination, heartOf, livelier, type Local, localOf, WARES } from '../src/shared/locals';
 import { regionFor } from '../src/shared/region';
 import { furnishShop } from '../src/worker/build';
 import { buildHouses, clearsWalk, shopAt, type House, type Wall } from '../src/worker/buildings';
@@ -50,6 +50,13 @@ describe('places of a small town', () => {
   it('lists no more than two of a kind, the near ones first', () => {
     const list = bestLocals([place('Far Park', 'Park', 900, 0), place('A', 'Park', 50, 0), place('B', 'Park', 200, 0), place('Penn Theatre', 'Stage', 80, 0), shop(1, 1), place('First', 'Church', 60, 0), place('Second', 'Church', 70, 0)], 0, 0);
     expect(list.map((l) => l.name)).toEqual(['A', 'Penn Theatre', 'B', 'First']);
+  });
+  it('keeps the church icon without making every parish a sight', () => {
+    const parish = { ...place('Parish', 'Church', 20, 0), rank: 1 }, basilica = place('Basílica Mayor', 'Church', 500, 0);
+    const station = { name: 'Central', x: 100, z: 0, ...localOf('railway', 'station')! };
+    expect(destination(parish)).toBe(false);
+    expect(destination({ ...parish, grand: true })).toBe(true);
+    expect(bestLocals([parish, station, basilica], 0, 0)).toEqual([station, basilica]);
   });
   const at = { lat: 42.371, lon: -83.468 }, sight = (name: string, km: number, kind: Sight['kind'] = 'Landmark'): Sight => ({ name, kind, lat: at.lat + km / 111.2, lon: at.lon });
   it('comes before what Wikipedia knows miles away, but not before a big city with many sights', () => {

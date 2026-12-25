@@ -1,4 +1,4 @@
-import { localOf, type Local, WARES, waresOf } from '../shared/locals';
+import { localOf, type Local, WARES, waresOf, worship } from '../shared/locals';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
@@ -394,7 +394,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const coverAt = (x: number, z: number) => (cover && x > 0 && z > 0 && x < size && z < size ? cover[(Math.floor((z / size) * across) * across + Math.floor((x / size) * across)) * 2] : 0);
   const paved = photo ? (x: number, z: number) => coverAt(x, z) > 150 : null;
   const bustle = new Bustle(size, pois), under = (x: number, z: number) => spans.over(x, z, 2) < Infinity;
-  markHouses(houses, lines, pois, size);
+  const atHouse = markHouses(houses, lines, pois, size);
+  // Rank is local. Even a tiny chapel can be first in a quiet street.
+  for (const l of locals) if (worship(l.kind)) {
+    const x = l.x - x0, z = l.z - z0;
+    l.grand = atHouse(x, z, 0).some(b => b.grand && inRing(b.rings[0], x, z) &&
+      (b.area >= 2200 || b.h >= 24 || (b.area >= 1100 && b.h >= ((l.rank ?? Infinity) <= 3 ? 10 : 15))));
+  }
   if (near) for (const b of tradesIn(houses, pois, locals.map((l) => ({ ...l, x: l.x - x0, z: l.z - z0 })), paved, mask, region)) mask.fill(b.rings, BLOCK);
 
   const taken = near ? roadways(lines) : null, courts = taken ? lines.map((l) => courtsOf(l, mask, taken, coverAt)) : [], yard: number[] = [];
@@ -663,6 +669,7 @@ type Geo = { x: number; y: number }[][];
 function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z: number, name: string, what: NonNullable<ReturnType<typeof localOf>>, cls: string, sub: string) => void) {
   each(layers, 'poi', (q, geo, s) => {
     const cls = String(q.class), sub = String(q.subclass), what = q.name ? localOf(cls, sub) : null;
+    if (what && worship(what.kind)) what.rank = Number(q.rank);
     if (what) for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) fn((p.x * size) / s, (p.y * size) / s, String(q.name), what, cls, sub);
   });
 }
@@ -786,6 +793,7 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
     }
     if (best) { p.house = best; p.beside = true; (best.shops ??= []).push({ x: p.x, z: p.z }); }
   }
+  return at;
 }
 
 /** On the map a small shop looks like a small house. This finds those that are no homes: with a shop or a surgery in them, or between other shops with asphalt all around where a home would have a lawn. */

@@ -2,7 +2,10 @@ import type { Kind } from '../guide';
 
 // The places that people of a town know it by: its park, its theater, the library, the main street with its shops. All of it is on the street map.
 
-export interface Local { name: string; x: number; z: number; /** What it is, or nothing for shops, schools, stations and the like. */ kind: Kind | ''; shop: boolean }
+export interface Local {
+  name: string; x: number; z: number; /** The icon, or nothing for shops, schools, stations and the like. */ kind: Kind | ''; shop: boolean;
+  group?: string; rank?: number; grand?: boolean;
+}
 
 const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging ice_cream hairdresser pharmacy bicycle_rental butcher gift books florist'.split(' '));
 const KINDS: Record<string, Kind> = {
@@ -41,14 +44,37 @@ export function waresOf(cls: string, sub: string, name = ''): number {
   return INSIDE.get(sub) ?? INSIDE.get(cls) ?? NAMED.find(([, r]) => r.test(name))?.[0] ?? WARES.any;
 }
 /** What a point on the street map is to somebody who rides by, or null when it says nothing about where one is. */
-export function localOf(cls: string, sub: string): { kind: Kind | ''; shop: boolean } | null {
+export function localOf(cls: string, sub: string): Omit<Local, 'x' | 'z' | 'name'> | null {
   // A mural or a sculpture is filed under galleries, but nobody hangs a sign over it.
   if (sub === 'artwork') return null;
-  if (SHOPS.has(sub)) return { kind: '', shop: true };
+  if (SHOPS.has(sub)) return shopOf(sub);
   const kind = KINDS[sub] ?? (cls === sub ? undefined : KINDS[cls]);
-  if (kind) return { kind, shop: false };
-  if (SHOPS.has(cls)) return { kind: '', shop: true };
-  return PLAIN.has(sub) || PLAIN.has(cls) ? { kind: '', shop: false } : null;
+  if (kind) return sub === 'memorial' ? { kind, shop: false, group: sub } : { kind, shop: false };
+  if (SHOPS.has(cls)) return shopOf(cls);
+  const use = PLAIN.has(sub) ? sub : cls;
+  return PLAIN.has(use) ? { kind: '', shop: false, group: /^(college|university)$/.test(use) ? 'school' : use === 'halt' ? 'station' : use } : null;
+}
+
+const TITLE = /\b(cathedral|catedral|cathédrale|kathedrale|cattedrale|duomo|dom|münster|minster|abbey|(?:arch)?bas[ií]lica|basilique|basilika|grand mosque|great mosque)\b/i;
+export const worship = (kind: string) => kind === 'Church' || kind === 'Temple' || kind === 'Mosque';
+export const food = (kind: string) => /^(restaurant|fast_food|cafe|bar|beer|bakery|ice_cream)$/.test(kind);
+const shopOf = (kind: string) => food(kind) ? { kind: '' as const, shop: true, group: 'food' } : { kind: '' as const, shop: true };
+/** A place worth picking out from farther away, whether it has an icon or not. */
+export function destination(l: Local) {
+  if (worship(l.kind)) return l.grand || TITLE.test(l.name);
+  if (!l.kind) return l.group === 'station' || l.group === 'school' || l.group === 'community_centre';
+  return l.group !== 'memorial';
+}
+
+/** Give another kind a turn before the third of the same. Keep the rest in case there is room. */
+export function varied<T>(list: T[], group: (place: T) => string) {
+  const count = new Map<string, number>(), first: T[] = [], rest: T[] = [];
+  for (const p of list) {
+    const key = group(p), n = count.get(key) ?? 0;
+    (n < 2 ? first : rest).push(p);
+    count.set(key, n + 1);
+  }
+  return first.concat(rest);
 }
 
 /** The middle of the busiest part of town near a point: where the shops stand close together and the park and the theater are not far. Null where there is nothing like it. Some towns have their name in the middle of the map and their shops at one end, so if need be it looks farther out. */
@@ -84,15 +110,18 @@ export function livelier(all: Local[], x: number, z: number, yaw: number): numbe
   return sum < 0 ? yaw + Math.PI : yaw;
 }
 
-const ORDER: Partial<Record<Kind, number>> = { Park: 0, Stage: 0, Museum: 0.05, Market: 0.1, Water: 0.15, Beach: 0.05, Library: 0.25, Landmark: 0.2, Monument: 0.3, Stadium: 0.35, Church: 0.6, Temple: 0.4, Mosque: 0.4 };
+const ORDER: Partial<Record<Kind, number>> = { Park: 0, Stage: 0, Museum: 0.05, Market: 0.1, Water: 0.15, Beach: 0.05, Library: 0.25, Landmark: 0.2, Monument: 0.3, Stadium: 0.35 };
+export const EVERYDAY = new Map([['station', 'Station'], ['school', 'Education'], ['community_centre', 'Community centre'], ['food', 'Food & drink']]);
 /** The best of them for the list of places: near the middle of town, and no more than two of a kind. */
 export function bestLocals(all: Local[], x: number, z: number, most = 8, reach = 1800): Local[] {
   const count = new Map<string, number>(), out: Local[] = [];
-  const list = all.filter((l) => l.kind && Math.hypot(l.x - x, l.z - z) < reach).map((l) => ({ l, s: Math.hypot(l.x - x, l.z - z) / 1000 + (ORDER[l.kind as Kind] ?? 0.3) })).sort((a, b) => a.s - b.s);
+  const extra = (l: Local) => !l.kind ? l.shop ? 1.2 : 0.6 : destination(l) ? ORDER[l.kind] ?? 0.3 : 3;
+  const list = all.filter(l => (l.kind || EVERYDAY.has(l.group ?? '')) && Math.hypot(l.x - x, l.z - z) < reach)
+    .map(l => ({ l, s: Math.hypot(l.x - x, l.z - z) / 1000 + extra(l) })).sort((a, b) => a.s - b.s);
   for (const { l } of list) {
-    const n = count.get(l.kind) ?? 0;
-    if (n >= (l.kind === 'Church' ? 1 : 2) || out.some((o) => o.name === l.name || (o.kind === l.kind && Math.hypot(o.x - l.x, o.z - l.z) < 40))) continue;
-    count.set(l.kind, n + 1);
+    const group = l.kind || l.group!, n = count.get(group) ?? 0;
+    if (n >= (worship(group) || !l.kind ? 1 : 2) || out.some(o => o.name === l.name || ((o.kind || o.group) === group && Math.hypot(o.x - l.x, o.z - l.z) < 40))) continue;
+    count.set(group, n + 1);
     out.push(l);
     if (out.length === most) break;
   }

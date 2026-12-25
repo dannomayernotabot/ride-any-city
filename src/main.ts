@@ -33,7 +33,7 @@ import { settle, turn as inTurn } from './shared/ask';
 import { FARTHER } from './scene/shade';
 import { lightFor, LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
-import { bestLocals, heartOf, livelier } from './shared/locals';
+import { bestLocals, destination, EVERYDAY, heartOf, livelier } from './shared/locals';
 import { symbol, Ui } from './ui';
 import { Cells, World } from './world';
 import { WHEELS } from './manner';
@@ -163,9 +163,9 @@ ui.view(rider.outside);
 let guide: { name: string; lat: number; lon: number; known: Stop[] | null | 'none'; own: Stop[]; /** The town that was asked for, also after a jump to one of its places. */ town: Place | null } | null = null, asking: AbortController | null = null, pins: Pin[] = [];
 function showPlaces(p: Place) {
   const picked = guide?.town ? stopsOf(guide.town) : stopsOf(p), known = guide?.known ?? null, own = guide?.own ?? [];
-  const list = picked.length ? picked : Array.isArray(known) ? blend(known, own, guide!) : own.length ? own : known;
+  const list: Stop[] | null | 'none' = picked.length ? picked : Array.isArray(known) ? blend(known, own, guide!) : own.length ? own : known;
   ui.places(list, !!picked.length);
-  pins = city && Array.isArray(list) ? list.filter((s) => s.kind !== 'Street' && s.kind !== 'Neighborhood').map((s) => { const [x, z] = toLocal(city!.world.origin, s.lat, s.lon); return { name: s.name, kind: s.kind, x, z }; }) : [];
+  pins = city && Array.isArray(list) ? list.filter((s) => s.kind !== 'Street' && s.kind !== 'Neighborhood').map((s) => { const [x, z] = toLocal(city!.world.origin, s.lat, s.lon); return { name: s.name, kind: s.kind, x, z, small: !!s.everyday }; }) : [];
 }
 async function findPlaces(p: Place) {
   asking?.abort();
@@ -185,7 +185,12 @@ function heart(w: World, begin: boolean): { x: number; z: number; yaw: number; l
   if (guide && !guide.own.length) {
     const stop = (name: string, kind: Kind, x: number, z: number, look?: number): Stop => { const [lat, lon] = toLatLon(w.origin, x, z); return { name, kind, lat, lon, ...(look === undefined ? {} : { look }) }; };
     const street = s ? w.street(s.x, s.z, Math.sin(s.yaw), -Math.cos(s.yaw)) : '';
-    guide.own = [...(s && street ? [stop(street, 'Street', s.x, s.z, ((s.yaw * 180) / Math.PI + 360) % 360)] : []), ...bestLocals(all, h?.x ?? 0, h?.z ?? 0).map((l) => stop(l.name, l.kind as Kind, l.x, l.z))];
+    guide.own = [...(s && street ? [stop(street, 'Street', s.x, s.z, ((s.yaw * 180) / Math.PI + 360) % 360)] : []), ...bestLocals(all, h?.x ?? 0, h?.z ?? 0).map((l) => {
+      const p = stop(l.name, l.kind || 'Address', l.x, l.z);
+      if (!l.kind) p.everyday = EVERYDAY.get(l.group!);
+      else if (!destination(l)) p.everyday = p.kind;
+      return p;
+    })];
   }
   return begin && s ? { ...s, look: s.yaw } : null;
 }
