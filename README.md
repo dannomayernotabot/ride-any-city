@@ -1,10 +1,12 @@
 # Ride Any City
 
-Ride a bike through a real city, right in your browser. Start in Seattle, or search for any other city or address and ride there. Nothing to install, no account. It runs best on a computer. We’re still working on phones.
+Ride a bike through a real city, right in your browser. Start in Seattle, or search for any other city or address and ride there. Nothing to install, no account. It works on computers and phones, and looks best on a computer.
 
 **[Start riding in Seattle](https://dannomayernotabot.github.io/ride-any-city/)** &nbsp;·&nbsp; **[Add your own city](#add-your-own-city)**
 
-![Riding down busy Pike Street in Seattle toward the Public Market sign, in low sun](docs/pike-street.jpg)
+[![Flying past the Space Needle, riding down Pike Street, skimming Elliott Bay, and snow in Steamboat Springs](docs/preview.webp)](https://dannomayernotabot.github.io/ride-any-city/ride-any-city.mp4)
+
+[Watch the 30-second video with sound](https://dannomayernotabot.github.io/ride-any-city/ride-any-city.mp4)
 
 ## Add your own city
 
@@ -53,7 +55,9 @@ New York and Detroit have early versions. Everywhere else, the game builds the s
 | `N` `B` `M` `R` | Name tags, bell, sound, back to the street |
 | Drag | Look around |
 
-Click the round map to open a large one. Search it for a place or an address, or click any point to drop in right there.
+**On a phone,** hold anywhere to pedal and slide to steer. Double-tap to fly, and again to come down. In the air, hold **Up** to climb. Keep holding the screen to go faster.
+
+Click or tap the round map to open a large one. Search it for a place or an address, or pick any point to drop in right there.
 
 The link button copies a link to where you are.
 
