@@ -90,8 +90,8 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
           else if (zone_ > 4.5 && zone_ < 5.5 || zone_ > 10.5 && zone_ < 11.5) { diffuseColor.rgb *= .9 + .2 * noise_(vBind.xy * 300.); }
         }
         else if (eyes) {
-          // Wet, in the shade of the lids, and now and then shut for a moment.
-          grain = 0.; sheen_ = .16; diffuseColor.rgb *= .92 * (.48 + .52 * smoothstep(-.62, -.16, eye_.y)) * (.55 + .45 * smoothstep(.95, .5, abs(eye_.x)));
+          // Wet, in the shade of the lids, and now and then shut for a moment. The white is no brighter than a light cheek.
+          grain = 0.; sheen_ = .16; diffuseColor.rgb = max(diffuseColor.rgb * .92 / (1. + .8 * lum_(diffuseColor.rgb)), .003); diffuseColor.rgb *= (.48 + .52 * smoothstep(-.62, -.16, eye_.y)) * (.55 + .45 * smoothstep(.95, .5, abs(eye_.x)));
           float lid = mix(-1.3, .55, vMe.w) - eye_.y; if (vMe.w > .01 && lid > 0.) { diffuseColor.rgb = texture2D(map, vec2(.8105, .13)).rgb * (.35 + .6 * smoothstep(0., .16, lid)); sheen_ = .5; }
         }
         else if (part > .5) {
@@ -124,16 +124,18 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         if (part > 1.5 && cloth_ < 8.) normal = normalize(vNormal);
         if (away < 16.) { vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv), d = vec2(dFdx(rise_), dFdy(rise_));
-          if (cloth_ < 8. && part < 1.5) { float b = style_ > .5 && cloth_ < 1.5 ? 1.5 : 0., k = part > .5 ? .0025 : style_ > .5 ? .008 : .006; d += vec2(sqrt(lum_(texture2D(map, vMapUv + dx, b).rgb)) * k - grain, sqrt(lum_(texture2D(map, vMapUv + dy, b).rgb)) * k - grain) * (1. - away / 16.); }
+          if (cloth_ < 8. && part < 1.5 && !eyes) { float b = style_ > .5 && cloth_ < 1.5 ? 1.5 : 0., k = part > .5 ? .0025 : style_ > .5 ? .008 : .006; d += vec2(sqrt(lum_(texture2D(map, vMapUv + dx, b).rgb)) * k - grain, sqrt(lum_(texture2D(map, vMapUv + dy, b).rgb)) * k - grain) * (1. - away / 16.); }
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }`)
       .replace('#include <emissivemap_fragment>', 'if (cloth_ > 8. && vDye.a > 7.5) totalEmissiveRadiance += vDye.rgb * .35;')
       // Under a roof no sky reaches them, only the lamps above and what sun comes in at the side: INSIDE in light.ts, but for one person at a time.
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/#ifdef INSIDE\s+(litAround = [^\n]+)\s+#endif/, 'if (vMe.x > .5) $1').replace('irradiance += lxLamps', 'if (vMe.x < .5) irradiance += lxLamps'))
       // Light gets a little way into skin and comes out red.
-      .replace('#include <opaque_fragment>', `if (vMe.x > .5) outgoingLight = outgoingLight * .47 + (diffuseColor.rgb * vec3(.5, .39, .31) + vec3(.011, .0085, .0065)) * (.75 + .45 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz));
- // The spark that makes an eye alive: whatever is bright above.
- if (eyes) outgoingLight += (lum_(outgoingLight) / max(lum_(diffuseColor.rgb), .012)) * .8 * pow(max(0., dot(reflect(-normalize(vViewPosition), normal), normalize(vec3(.3, 0., .75) + .8 * (viewMatrix * vec4(0., 1., 0., 0.)).xyz))), 26.) * step(vMe.w, .3);
+      .replace('#include <opaque_fragment>', `// How bright it is where an eye is: only the light that falls on it tells. What it mirrors stays weaker than that, or a dark iris in a shaded face would shine like a lamp.
+ float fall_ = 0.; if (eyes) { fall_ = lum_(totalDiffuse) / max(lum_(diffuseColor.rgb), 1e-4); outgoingLight = totalDiffuse + totalSpecular * (.1 * fall_ / (.1 * fall_ + lum_(totalSpecular) + 1e-5)); if (vMe.x > .5) fall_ = fall_ * .47 + .4; }
+ if (vMe.x > .5) outgoingLight = outgoingLight * .47 + (diffuseColor.rgb * vec3(.5, .39, .31) + vec3(.011, .0085, .0065)) * (.75 + .45 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+ // The spark that makes an eye alive: small, high on the iris, only close by, and only as strong as the light there.
+ if (eyes) outgoingLight += near_ * min(.8 * fall_, 2.5) * pow(max(0., dot(reflect(-normalize(vViewPosition), normal), normalize(vec3(.2, 0., .95) + .26 * (viewMatrix * vec4(0., 1., 0., 0.)).xyz))), 70.) * step(vMe.w, .3);
  // In the shade skin glows red from within instead of taking on the grey of the sky.
  else if (part > .5 && part < 1.5) outgoingLight = outgoingLight * mix(vec3(1.), vec3(1.1, .985, .93), (1. - hair_) * clamp(lum_(reflectedLight.indirectDiffuse) / max(lum_(reflectedLight.indirectDiffuse + reflectedLight.directDiffuse), 1e-4), 0., 1.)) + (1. - hair_) * diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
   };
