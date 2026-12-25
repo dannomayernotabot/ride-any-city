@@ -594,9 +594,9 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
   if (close) nameAreas();
   await pause();
   await nameStreets(s => !s.ref && s.rank >= 4);
-  for (const p of shown) if (p.small) names.sight(p, true);
   // A neighbourhood is often called after its park.
   for (const p of parks.sort((a, b) => b.score-a.score)) if (p.score > (k < .8 ? 8 : 1) && !names.beside(p)) names.near('park', p);
+  for (const p of shown) if (p.small) names.sight(p, true);
   await pause();
   await nameStreets(s => !s.ref && s.rank < 4);
   if (close) await nameStreets(s => s.ref);

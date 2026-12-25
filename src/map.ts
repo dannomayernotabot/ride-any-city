@@ -3,6 +3,7 @@ import { say } from './guide';
 import { MapSearch } from './mapsearch';
 import type { Stop } from './places';
 import { clamp, tileSize, toLocal } from './shared/geo';
+import { varied } from './shared/locals';
 import type { MapAsk, MapPlace, MapSheet } from './shared/types';
 import type { World } from './world';
 
@@ -424,11 +425,19 @@ export class BigMap {
     for (const p of dots) { g.beginPath(); g.arc((p.x - x) * k, (p.z - z) * k, 3.6 * dpr, 0, 7); g.stroke(); g.fill(); }
     this.add({ kind: 'rough', canvas, x, z, k: v.k, dpr, names: [], dots, list: null, until: Infinity });
   }
-  private dots(r: MapRide): MapAsk['sights'] {
-    const out: MapAsk['sights'] = [];
-    for (const s of this.act.sights() ?? []) if (s.name && s.kind !== 'Street' && s.kind !== 'Neighborhood') {
+  private dots(r: MapRide, k = this.view.k): MapAsk['sights'] {
+    const out: MapAsk['sights'] = [], small = new Map<string, MapAsk['sights']>();
+    // Names get the first free space in this order. Search still gets the entire list.
+    for (const s of varied(this.act.sights() ?? [], s => s.everyday || s.kind)) if (s.name && s.kind !== 'Street' && s.kind !== 'Neighborhood') {
       const mark = r.find(s.name), [x, z] = mark ? [mark.x, mark.z] : toLocal(r.world.origin, s.lat, s.lon);
-      out.push({ name: s.name, x, z, small: !!s.everyday });
+      const dot = { name: s.name, x, z, small: !!s.everyday };
+      if (s.everyday) {
+        // Let a row of hotels spread out as one zooms in. Panning leaves the choice alone.
+        const same = small.get(s.everyday) ?? [];
+        if (same.filter(p => Math.hypot(p.x - x, p.z - z) * k < 160).length >= 2) continue;
+        same.push(dot); small.set(s.everyday, same);
+      }
+      out.push(dot);
     }
     return out;
   }
@@ -472,7 +481,7 @@ export class BigMap {
     const last = far ? undefined : this.sheets.findLast((s) => s.names.length && Math.abs(s.k / v.k - 1) < 1e-6), keep = (last?.names ?? []).filter((n) => last?.list === list || (n.kind !== 'sight' && n.kind !== 'stop'));
     pending.add(kind);
     try {
-      const { picture, names, dots, whole } = await world.mapSheet({ x, z, w, h, k, dpr, free: kind === 'sharp' ? this.free(r, v) : [[r.x, r.z, 12]], sights: far ? [] : this.dots(r), keep, bare: far });
+      const { picture, names, dots, whole } = await world.mapSheet({ x, z, w, h, k, dpr, free: kind === 'sharp' ? this.free(r, v) : [[r.x, r.z, 12]], sights: far ? [] : this.dots(r, v.k), keep, bare: far });
       // Too late: the map was closed, and perhaps opened again somewhere else.
       if (!this.open || pending !== this.pending) { picture.close(); return; }
       const canvas = el('canvas'); canvas.width = w; canvas.height = h;
