@@ -103,6 +103,12 @@ export function loadMaterials(again = false): Promise<void> {
   soils.uFine.value = weak ? 0 : 1;
   small ??= Promise.all([unpack(WALLS, { size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }, turn), unpack(GROUND, { size: 256, sheet: SOILS.length, high: true, urls: both('ground', ['small']) }, turn)]).then(() => undefined, (e) => { console.warn('materials', e); if (turn === generation) small = null; });
   // The ground comes first: it fills half of what a rider sees.
-  sharp ??= settled.then(() => unpack(GROUND, { size, high: true, urls: both('ground', SOILS) }, turn)).then(() => unpack(WALLS, { size, urls: both('mat', LAYERS) }, turn)).catch((e) => { console.warn('sharp materials', e); if (turn === generation) sharp = null; });
+  sharp ??= settled.then(async () => {
+    let failed = false;
+    const fail = (e: unknown) => { console.warn('sharp materials', e); failed = true; };
+    await unpack(GROUND, { size, high: true, urls: both('ground', SOILS) }, turn).catch(fail);
+    await unpack(WALLS, { size, urls: both('mat', LAYERS) }, turn).catch(fail);
+    if (failed && turn === generation) sharp = null;
+  });
   return small;
 }
