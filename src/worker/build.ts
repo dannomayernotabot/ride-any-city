@@ -6,12 +6,12 @@ import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Or
 import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
 import { BOOK, BUSY, forFeet, LATE, RISE, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
-import { emblemsOf, readBook } from './book';
+import { emblemsOf, gap, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
-import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
+import { buildHouses, clearsWalk, HOME, openDoor, readHouses, shopBay, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
@@ -319,7 +319,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
-  const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
+  const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, occupied, under, x0, z0, seed) : { poles: [], wires: [] };
@@ -488,7 +488,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 /** A light every six metres along the windows of each shop. */
 function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
   const out: number[] = [];
-  for (const w of walls) if (w.board && w.street) for (let n = Math.max(1, Math.round(w.len / 6)), i = 0; i < n; i++) { const t = (i + 0.5) / n; out.push(w.ax + (w.bx - w.ax) * t + x0 + w.nx * 0.3, w.y + 1.9, w.az + (w.bz - w.az) * t + z0 + w.nz * 0.3, w.nx, w.nz); }
+  for (const w of walls) if (w.lit) for (let n = Math.max(1, Math.round(w.len / 6)), i = 0; i < n; i++) { const t = (i + 0.5) / n; out.push(w.ax + (w.bx - w.ax) * t + x0 + w.nx * 0.3, w.y + 1.9, w.az + (w.bz - w.az) * t + z0 + w.nz * 0.3, w.nx, w.nz); }
   return out;
 }
 
@@ -573,7 +573,21 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
     }
   }
   const at = (x: number, z: number, pad: number) => (cells.get(id(x, z)) ?? []).filter((b) => { const q = box.get(b)!; return x > q[0] - pad && z > q[1] - pad && x < q[2] + pad && z < q[3] + pad; });
-  for (const p of pois) if (p.shop) for (const b of at(p.x, p.z, 1)) if (!b.grand && b.use !== 'stand') b.shop = true;
+  // An address can be just outside its outline. Keep it in that building even if the next one has more room.
+  for (const p of pois) if (p.shop || p.kind === 'Stage') {
+    let best: House | undefined, far = 4;
+    for (const b of at(p.x, p.z, far)) {
+      if (b.min || b.cover) continue;
+      const r = b.rings[0];
+      if (inRing(r, p.x, p.z) && !b.rings.some((hole, i) => i && inRing(hole, p.x, p.z))) { best = b; break; }
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        const d = gap(p.x, p.z, r[j], r[j + 1], r[i], r[i + 1]);
+        if (d < far) { best = b; far = d; }
+      }
+    }
+    if (!best || best.grand || best.use === 'stand' || best.use === 'parking' || best.use === 'small') continue;
+    best.shop = true; p.house = best; (best.shops ??= []).push({ x: p.x, z: p.z });
+  }
   for (const l of lines) if (l.rank > 1 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 3) {
     const q = spot(l, s);
     if (q.x < 0 || q.z < 0 || q.x > size || q.z > size) continue;
@@ -594,8 +608,8 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
     if (n) for (const side of [-1, 1]) for (const e of [1.5, 5]) { const q = spot(l, s, side * (l.half + l.walk + e)); for (const b of at(q.x, q.z, 0)) if (n > (many.get(b) ?? 0)) many.set(b, n); }
   }
   for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'public' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.42 : 0.25) * smooth(0.6, 4.5, many.get(b) ?? 0)))) b.shop = true;
-  // The library and the town hall are no shops, even if there is a café inside.
-  for (const p of pois) if (!p.shop && p.kind !== 'Stage') for (const b of at(p.x, p.z, 0)) if (inRing(b.rings[0], p.x, p.z)) b.shop = false;
+  // Keep public buildings clear. A named landmark may also be a block of shops.
+  for (const p of pois) if (!p.shop && p.kind !== 'Stage') for (const b of at(p.x, p.z, 0)) if ((!b.shops || b.use === 'public') && inRing(b.rings[0], p.x, p.z)) b.shop = false;
 }
 
 /** On the map a small shop looks like a small house. This finds those that are no homes: with a shop or a surgery in them, or between other shops with asphalt all around where a home would have a lawn. */
@@ -617,7 +631,7 @@ export function tradesIn(houses: House[], pois: { x: number; z: number; shop: bo
   return out;
 }
 
-interface Poi { x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
+interface Poi { house?: House; unit?: { wall: Wall; index: number }; x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
 /** Tells the window under a sign what is sold there. A wall keeps the kinds of its first six shops as digits to the base of five in one of its measures. */
 export function furnishShop(w: Wall, wall: Surf, at: number, wares: number) {
   const unit = Math.floor(((at / w.len) * w.bays) / 3), a = wall.info!.a;
@@ -626,15 +640,8 @@ export function furnishShop(w: Wall, wall: Surf, at: number, wares: number) {
   for (let k = 0; k < 4; k++) a[w.at + k * 4 + 2] += wares * 5 ** unit;
 }
 /** Real shops, on the nearest wall that faces a street. */
-function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean, signed?: Set<Poi>): { shops: Shop[]; hangs: Hang[]; doors: Door[] } {
-  const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [], doors: Door[] = [], inside = new Map<Wall, Poi[]>();
-  for (const w of walls) if (w.street && w.h > 2.6) {
-    const x1 = Math.floor(Math.max(w.ax, w.bx) / C), z1 = Math.floor(Math.max(w.az, w.bz) / C);
-    for (let i = Math.floor(Math.min(w.ax, w.bx) / C); i <= x1; i++) for (let j = Math.floor(Math.min(w.az, w.bz) / C); j <= z1; j++) {
-      const key = i * 4096 + j, c = cells.get(key);
-      if (c) c.push(w); else cells.set(key, [w]);
-    }
-  }
+function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean, signed?: Set<Poi>): { shops: Shop[]; hangs: Hang[]; doors: Door[] } {
+  const out: Shop[] = [], doors: Door[] = [], inside = new Map<Wall, Poi[]>();
   // A side wall on an alley or a car park is often nearer than the front, but signs hang where the street is.
   const E = 8, busy = new Set<number>(), fronts = new Map<Wall, boolean>();
   for (const l of lines) if (l.rank < RAIL && (l.rank > 1 || forFeet(l))) for (let s = 0; s < l.len; s += 4) { const q = spot(l, s); busy.add(Math.floor(q.x / E) * 4096 + Math.floor(q.z / E)); }
@@ -643,41 +650,44 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
     if (f === undefined) { f = false; for (let d = 3; d < 30 && !f; d += 3) f = busy.has(Math.floor(((w.ax + w.bx) / 2 + w.nx * d) / E) * 4096 + Math.floor(((w.az + w.bz) / 2 + w.nz * d) / E)); fronts.set(w, f); }
     return f;
   };
-  // Theaters first: their canopy needs the most room.
-  for (const p of [...pois].sort((a, b) => +(b.kind === 'Stage') - +(a.kind === 'Stage'))) {
-    let best: Wall | null = null, far = p.shop ? 26 : 45, at = 0, home: Wall | null = null, least = 26;
-    const i = Math.floor(p.x / C), j = Math.floor(p.z / C), stage = p.kind === 'Stage', width = stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const w of cells.get((i + a) * 4096 + j + b) ?? []) {
-      if (w.len < width + 0.4) continue;
-      let t = Math.min(w.len - width / 2 - 0.2, Math.max(width / 2 + 0.2, ((p.x - w.ax) * (w.bx - w.ax) + (p.z - w.az) * (w.bz - w.az)) / w.len));
-      // Over the middle of one shop, not across two.
-      const bay = w.len / w.bays, unit = Math.floor(t / bay / 3), wide = Math.min(w.bays - unit * 3, 3) * bay;
-      if (w.board && !stage && wide > width) t = unit * 3 * bay + wide / 2;
-      const d = Math.hypot(w.ax + ((w.bx - w.ax) * t) / w.len - p.x, w.az + ((w.bz - w.az) * t) / w.len - p.z) + (front(w) ? 0 : stage ? 24 : 12);
-      if (d < least) { least = d; home = w; }
-      if (d < far && !w.used.some((u) => Math.abs(u - t) < width / 2 + 3)) { far = d; best = w; at = t; }
+  // Give the signs from the book first choice of a shop, then the theatres.
+  const order = (p: Poi) => signed?.has(p) ? 2 : p.kind === 'Stage' ? 1 : 0;
+  for (const p of [...pois].sort((a, b) => order(b) - order(a))) {
+    const stage = p.kind === 'Stage';
+    let best = p.unit?.wall, unit = p.unit?.index ?? 0, far = stage ? 45 : 26;
+    if (signed?.has(p) && !best) continue;
+    if (!best) for (const w of p.house?.fronts ?? []) {
+      if (!w.board) continue;
+      const t = (p.z - w.az) * w.nx - (p.x - w.ax) * w.nz, near = Math.max(0, Math.min(Math.floor((w.bays - 1) / 3), Math.floor(t * w.bays / w.len / 3)));
+      for (let i = Math.max(0, near - 1); i <= near + 1 && i * 3 < w.bays; i++) {
+        if (w.used.includes(i)) continue;
+        const { door, wide } = shopBay(w, i), x = w.ax - w.nz * door, z = w.az + w.nx * door;
+        const d = Math.hypot(x - p.x, z - p.z) + (front(w) ? 0 : 12);
+        if (d >= far || wide < 1.8 || mask.at(x + w.nx, z + w.nz) & (HOUSE | WATER)) continue;
+        if (!openDoor(w, door, g)) continue;
+        far = d; best = w; unit = i;
+      }
     }
-    // Those that find no room on the front are on an upper floor. Their signs stand out from the wall, where that is usual.
-    if (home && !signed?.has(p) && front(home)) { const l = inside.get(home); if (l) l.push(p); else inside.set(home, [p]); }
     if (!best) continue;
-    best.used.push(at);
-    furnishShop(best, wall, at, p.wares);
-    doors.push({ w: best, at, wide: width, table: p.wares === WARES.table && !stage });
-    // A shop with its own sign still has a window display and tables outside.
+    const { mid, wide, door } = shopBay(best, unit), x = best.ax - best.nz * mid, z = best.az + best.nx * mid;
+    if (!best.used.includes(unit)) best.used.push(unit);
+    furnishShop(best, wall, mid, p.wares);
+    if (p.wares === WARES.table && !stage && best.known.has(unit) && !(mask.at(best.ax - best.nz * door + best.nx, best.az + best.nx * door + best.nz) & (HOUSE | WATER))) doors.push({ w: best, at: door, wide, mid });
     if (signed?.has(p)) continue;
-    const x = best.ax + ((best.bx - best.ax) * at) / best.len, z = best.az + ((best.bz - best.az) * at) / best.len;
-    if (stage && best.h > 5) {
-      // A canopy with rows of bulbs over the doors, the name on its front, and an upright sign above it.
-      const q = { x, z, tx: (best.bx - best.ax) / best.len, tz: (best.bz - best.az) / best.len, nx: best.nx, nz: best.nz }, y = best.y + 3.1, top = Math.min(best.y + best.h + 1.6, y + 8.5), red = 0x9c2a22, gold = 0xe2b24a;
-      trim.box(q, -3.5, 3.5, y, y + 1.15, 0, 2.3, red); trim.box(q, -3.6, 3.6, y - 0.1, y, 0, 2.42, gold); trim.box(q, -3.6, 3.6, y + 1.15, y + 1.25, 0, 2.42, gold);
-      trim.box(q, -0.22, 0.22, y + 1.6, top, 0.25, 1.75, red); trim.box(q, -0.27, 0.27, y + 1.5, y + 1.62, 0.2, 1.82, gold); trim.box(q, -0.27, 0.27, top, top + 0.12, 0.2, 1.82, gold);
-      for (let t = -3.4; t < 3.5; t += 0.4) for (const v of [0.08, 1.02]) trim.box(q, t, t + 0.09, y + v, y + v + 0.09, 2.3, 2.37, 0xfff0c4);
-      out.push({ x: x + best.nx * 2.36 + x0, y: y + 0.58, z: z + best.nz * 2.36 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
-      continue;
+    if (front(best)) { const l = inside.get(best); if (l) l.push(p); else inside.set(best, [p]); }
+    const width = Math.min(wide - 0.4, stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27)), h = Math.min(0.66, best.fh * 0.21);
+    const cloth = best.cloths.includes(unit);
+    let reach = cloth ? 1.18 : 0.12;
+    if (stage && width >= 5 && mid === door && !cloth && clearsWalk(best, mid, width + 0.3, 2.42, best.board - h / 2, g)) {
+      const q = { x, z, tx: -best.nz, tz: best.nx, nx: best.nx, nz: best.nz }, a = width / 2 + 0.15, y = best.board - h / 2;
+      trim.box(q, -a, a, y, y + h, 0, 2.3, 0x9c2a22);
+      for (const v of [y, y + h - 0.09]) {
+        trim.box(q, -a, a, v, v + 0.09, 0, 2.36, 0xe2b24a);
+        for (let t = -a + 0.1; t < a - 0.08; t += 0.4) trim.box(q, t, t + 0.08, v + 0.01, v + 0.08, 2.36, 2.42, 0xfff0c4);
+      }
+      reach = 2.36;
     }
-    // Above the awning if there is one, else on the board over the window.
-    const cloth = best.cloths.find(([a, b]) => at + width / 2 > a && at - width / 2 < b), y = cloth && cloth[2] + 0.8 < best.y + best.h ? cloth[2] + 0.42 : best.board || best.y + Math.min(3.35, best.h - 0.7);
-    out.push({ x: x + best.nx * 0.12 + x0, y, z: z + best.nz * 0.12 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
+    out.push({ x: x + best.nx * reach + x0, y: best.board, z: z + best.nz * reach + z0, nx: best.nx, nz: best.nz, w: width, h: cloth ? Math.min(0.5, best.fh * 0.115) : reach > 1 ? h - 0.2 : h, name: p.name, kind: p.kind });
   }
   const names = signed?.size ? pois.filter((p) => !signed.has(p)) : pois;
   return { shops: out, doors, hangs: [...hangMore(inside, walls, wall, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };

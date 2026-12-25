@@ -7,8 +7,8 @@ import { type Line, type Props, spot, yawOf } from './streets';
 
 // What stands before the houses: the tables of cafés, lamps on the walls of lanes that have no sidewalk, and parked bikes.
 
-/** Where a shop is on its wall, in metres along it. table: people sit there to eat and drink. */
-export interface Door { w: Wall; at: number; wide: number; table: boolean }
+/** A café entrance and the span of its windows, in metres along the wall. */
+export interface Door { w: Wall; at: number; wide: number; mid: number }
 
 /** Points in the plane, to ask quickly what is near. */
 export class Near {
@@ -33,21 +33,20 @@ export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, 
   const block = (x: number, z: number, r: number, h: number) => { out.posts.push(x + x0, z + z0, r, h); full.add(x, z, r); };
 
   const service = new Near();
-  if (doors.some((d) => d.table)) for (const l of lines) if (l.rank === 1) for (let s = 0; s < l.len + 1; s++) {
+  if (doors.length) for (const l of lines) if (l.rank === 1) for (let s = 0; s < l.len + 1; s++) {
     const q = spot(l, Math.min(s, l.len)); service.add(q.x, q.z, l.half);
   }
   const blocked = (x: number, z: number) => !inside(x, z) || mask.at(x, z) & (HOUSE | WATER) || onRoad(x, z) || service.hit(x, z, 0.65);
   // Tables. Those along the wall have none but the awning over them, the next rows have parasols. Who walks by still has room.
-  for (const { w, at, wide, table } of doors) {
-    if (!table) continue;
+  for (const { w, at, wide, mid } of doors) {
     const r = (k: number) => hash(Math.round((w.ax + x0) * 10) + k, Math.round((w.az + z0) * 10), Math.round(at * 10)), tx = (w.bx - w.ax) / w.len, tz = (w.bz - w.az) / w.len, p = (t: number, o: number) => ({ x: w.ax + tx * t + w.nx * o, z: w.az + tz * t + w.nz * o });
     if (r(1) > terrace) continue;
     let room = 0; for (let o = 0.6; o < 12; o += 0.4) { const q = p(at, o); if (blocked(q.x, q.z)) break; room = o; }
     if (room < 2.7) continue;
-    const half = Math.min(3.6, Math.max(1.9, wide * 0.75)), rows = [0.72, ...(room > 5 ? [2.5] : []), ...(room > 8.5 ? [5.1] : [])], up = walk(p(at, 1).x, p(at, 1).z);
-    rows.forEach((o, row) => { for (let t = at - half; t <= at + half; t += row ? 2.5 : 1.9) {
+    const half = Math.min(3.6, wide / 2 - 0.65), rows = [0.72, ...(room > 5 ? [2.5] : []), ...(room > 8.5 ? [5.1] : [])], up = walk(p(at, 1).x, p(at, 1).z);
+    rows.forEach((o, row) => { for (let t = mid - half; t <= mid + half; t += row ? 2.5 : 1.9) {
       // The door stays free.
-      if (t < 0.7 || t > w.len - 0.7 || (w.entries ? w.entries.some((u) => Math.abs(t - u) < 1.65) : !row && Math.abs(t - at) < 0.7)) continue;
+      if (t < 0.7 || t > w.len - 0.7 || w.entries?.some((u) => Math.abs(t - u) < 1.65)) continue;
       const q = p(t, o); if (full.hit(q.x, q.z, row ? 0.75 : 0.55) || feet.hit(q.x, q.z, row ? 2.3 : 1.7) || blocked(q.x, q.z)) continue;
       put(row ? THING.cafe : THING.table, q.x, q.z, yawOf(w.nx, w.nz) + (r(5 + Math.round(t * 3)) - 0.5) * 0.25, r(9), up);
       block(q.x, q.z, 0.62, 1);

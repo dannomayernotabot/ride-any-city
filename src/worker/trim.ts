@@ -59,13 +59,13 @@ export class Trim {
     if (brackets) { const n = Math.max(2, Math.round(len / 1.3)); for (let i = 0; i <= n; i++) { const t = 0.2 + ((len - 0.4) * i) / n; this.box({ ...q, x: q.x + q.tx * t, z: q.z + q.tz * t }, -0.07, 0.07, top - 0.52 * k, top - 0.17 * k, 0.05, 0.3 * k, rgb); } }
   }
   /** A striped awning over a shop window. */
-  awning(q: Spot, wide: number, y: number, rgb: number, plain: boolean, out = 1.15) {
-    const n = Math.max(3, Math.round(wide / 0.34)) | 1, w = wide / n, drop = 0.5, l = Math.hypot(out, drop), p = (t: number, yy: number, o: number): V => [q.x + q.tx * t + q.nx * o, yy, q.z + q.tz * t + q.nz * o];
+  awning(q: Spot, wide: number, y: number, rgb: number, plain: boolean, drop: number, hem: number, out = 1.15) {
+    const n = Math.max(3, Math.round(wide / 0.34)) | 1, w = wide / n, l = Math.hypot(out, drop), p = (t: number, yy: number, o: number): V => [q.x + q.tx * t + q.nx * o, yy, q.z + q.tz * t + q.nz * o];
     for (let i = 0; i < n; i++) {
       const a = -wide / 2 + i * w, b = a + w, c = plain || i % 2 ? rgb : 0xe9e4d6, up: V = [(q.nx * drop) / l, out / l, (q.nz * drop) / l];
       this.face(p(a, y, 0.03), p(b, y, 0.03), p(b, y - drop, out), p(a, y - drop, out), up, c);
       this.face(p(a, y - 0.02, 0.03), p(b, y - 0.02, 0.03), p(b, y - drop - 0.02, out), p(a, y - drop - 0.02, out), [-up[0], -up[1], -up[2]], c);
-      this.face(p(a, y - drop, out), p(b, y - drop, out), p(b, y - drop - 0.2, out), p(a, y - drop - 0.2, out), [q.nx, 0, q.nz], c);
+      this.face(p(a, y - drop, out), p(b, y - drop, out), p(b, y - drop - hem, out), p(a, y - drop - hem, out), [q.nx, 0, q.nz], c);
     }
     for (const s of [-1, 1]) this.bar(p((s * wide) / 2, y - drop, 0.02), p((s * wide) / 2, y - drop, out), 0.014, 0x2a2d30);
   }

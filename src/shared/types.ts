@@ -9,7 +9,8 @@ export interface Road {
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean;
 }
-export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; name: string; kind: string }
+export const SHOP_HEIGHT = 4.5;
+export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
 /** One line of a green sign above a highway: its middle, the way it looks and its size. */
 export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */

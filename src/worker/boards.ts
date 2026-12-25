@@ -43,7 +43,7 @@ const along = (w: Wall, t: number, out: number) => ({ x: w.ax + ((w.bx - w.ax) *
 export function hangMore(shops: Map<Wall, Named[]>, walls: Wall[], wall: Surf, region: Region, mask: Mask, bustle: Bustle, under: Over, front: Front, pois: Named[], trim: Trim, x0: number, z0: number): Hang[] {
   const out: Hang[] = [], { hung } = region.street, iron = 0x33383b, all = new Map(shops);
   // Where shops stand on every floor a house without one on the map has some all the same: with the names of those around it.
-  if (hung.up + hung.stack > 0.3) for (const w of walls) if (w.street && w.h > 7 && w.len > 3.5 && !all.has(w)) {
+  if (hung.up + hung.stack > 0.3) for (const w of walls) if (w.board && w.h > 7 && w.len > 3.5 && !all.has(w)) {
     const x = (w.ax + w.bx) / 2, z = (w.az + w.bz) / 2;
     if (bustle.many(x, z) < 12 || hash(Math.round((w.ax + x0) * 10), Math.round((w.az + z0) * 10), 3) > 0.7 || !front(w)) continue;
     const near = pois.filter((p) => p.shop && Math.abs(p.x - x) < 45 && Math.abs(p.z - z) < 45); if (near.length) all.set(w, near);
@@ -75,7 +75,7 @@ export function hangMore(shops: Map<Wall, Named[]>, walls: Wall[], wall: Surf, r
         out_(t, low + 0.6 + h / 2 + r(18, i) * Math.max(0, Math.min(6, high - h - 0.6)), gap, wide, h, 0.3, name(nth++), seed);
       } else if (r(19, i) < hung.small && nth < list.length) {
         const text = name(nth++), wide = Math.min(1.05, 0.55 + text.length * 0.02);
-        out_(t, w.y + 3.15, 0.14, wide, wide * (text.length > 9 ? 0.62 : 0.45), 0.07, text, seed, true);
+        out_(t, w.board, 0.14, wide, Math.min(fh * 0.21, wide * (text.length > 9 ? 0.62 : 0.45)), 0.07, text, seed, true);
       }
       // Boards along the upper floors, between the rows of windows.
       if (r(20, i) < hung.flat) for (let f = 1 + Math.floor(r(21, i) * 1.6); f < 5 && ref + (f + 1) * fh < top; f++) {

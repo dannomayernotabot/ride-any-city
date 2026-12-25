@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SHOP_HEIGHT } from '../shared/types';
 import { cover } from './cover';
 import { DOME } from './heaven';
 import { mats } from './textures';
@@ -328,7 +329,8 @@ const FRONT = /* glsl */ `
     }
   }
   if ((shop > .5 || lobby) && height < max(fh, pavement + 2.35) && (vInfo.x < 0. || ground > .5)) {
-    f.y = vGrid.y; ground = 1.; bars = 0.; arch = 1.; frame = 0.; door = 0.;
+    if (!lobby && fh > ${SHOP_HEIGHT.toFixed(1)}) { size.y = ${SHOP_HEIGHT.toFixed(1)}; pw.y *= fh / size.y; fh = size.y; }
+    f.y = height / fh; ground = 1.; bars = 0.; arch = 1.; frame = 0.; door = 0.;
     float head = max(fh * .7, pavement + 2.12), dx = abs(f.x - .5) * bay;
     if (!lobby) {
       trim = awning(h21(vec2(unit, seed)));
@@ -357,7 +359,7 @@ const FRONT = /* glsl */ `
     float slat = fract(m.y / .055), rim = step(.06, side) * step(side, leaf - .05) * step(L.y + .08, m.y) * step(m.y, H.y - .08); wall = mix(wall, paint_ * mix(1., .55 + .6 * slat, rim * closeUp), on); bump = mix(bump, vec3(0., -.5 * rim * closeUp, 1.), on); frame = 0.;
   }
   bool hole = hi.x > lo.x && (height > 0. || entry_); float glass = 0.; vec3 pane = vec3(0.);
-  if (hole && height > floors * fh - .25) hole = false;
+  if (hole && height > floors * vInfo.y - .25) hole = false;
   float grime = .86 + .18 * fbm(at * .35 + seed * 50.), streak = hole ? smoothstep(lo.y, lo.y - .35, f.y) * smoothstep(.36, .1, abs(f.x - .5)) * vnoise(vec2(at.x * 9., 3.)) : 0.;
   wall *= grime * (1. - .22 * streak * closeUp) * (.66 + .34 * smoothstep(-.4, 3., height)) * mix(1., .8, uWet * step(style, 2.5));
 

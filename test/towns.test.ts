@@ -3,9 +3,9 @@ import { blend, type Sight } from '../src/guide';
 import { readHash, stopsOf, writeHash } from '../src/places';
 import { bestLocals, heartOf, livelier, type Local, localOf, WARES } from '../src/shared/locals';
 import { furnishShop } from '../src/worker/build';
-import type { Wall } from '../src/worker/buildings';
+import { clearsWalk, openDoor, shopBay, type Wall } from '../src/worker/buildings';
 import { Photo } from '../src/worker/aerial';
-import { BLOCK, HOUSE, Mask, Surf } from '../src/worker/geom';
+import { BLOCK, Ground, HOUSE, Mask, Surf } from '../src/worker/geom';
 import { wings } from '../src/worker/roofs';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
@@ -111,6 +111,15 @@ describe('houses with corners', () => {
 });
 
 describe('shop windows', () => {
+  it('keeps the door in a short last shop and checks the uphill corner of a canopy', () => {
+    const w = { ax: 10, az: 0, nx: 0, nz: 1, len: 10, bays: 5, entries: [3, 7], board: 3, ref: 0.18, fh: 3.4 } as Wall;
+    expect(shopBay(w, 1)).toEqual({ mid: 8, wide: 4, door: 7 });
+    const g = new Ground(1, 10, new Float32Array([0, -1, 2, 1]));
+    expect(openDoor(w, 7, g)).toBe(true);
+    expect(openDoor(w, 9, g)).toBe(false);
+    expect(clearsWalk(w, 8, 4, 2.4, 2.7, g)).toBe(false);
+    expect(clearsWalk(w, 8, 4, 2.4, 3, g)).toBe(true);
+  });
   it('keep the kinds of several shops in one number', () => {
     const wall = new Surf(true), w = { len: 54, bays: 18, at: 0, known: new Set<number>() } as Wall;
     for (let i = 0; i < 4; i++) wall.more(3, 4, 1.37, 2);

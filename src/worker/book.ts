@@ -20,7 +20,7 @@ export interface Page {
 
 const inside = (o: Raw, x: number, z: number) => inRing(o.rings[0], x, z) && !o.rings.some((r, i) => i && inRing(r, x, z));
 /** Distance to a segment, including its ends. */
-function gap(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+export function gap(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
   const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(ax + dx * t - x, az + dz * t - z);
 }
