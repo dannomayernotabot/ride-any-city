@@ -50,6 +50,7 @@ export class Props {
   /** Colour of the glass of the street lamps around the rider. */ private glass = { value: new THREE.Color(1, 0.82, 0.55) };
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
   private bins = new WeakMap<Float32Array, Map<number, Float32Array>>();
+  /** Leafless trees of the winter. */ private twigs?: import('./twigs').Twigs; private leaves: (picture: number) => THREE.MeshLambertMaterial;
   private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
   private aligned = false;
   private axis = { value: 0 };
@@ -84,6 +85,7 @@ export class Props {
       this.crowns.push(set);
       this.group.add(...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh), set.far.mesh, set.farTrunk.mesh);
     }
+    this.leaves = leaves;
     this.middle = new Many(clumps(true), leaves(CLUMP), 900, true, true);
     const plots = plotShapes(), rough = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), bricks = ['gb', 'ie', 'nl', 'be', 'au'].includes(region.cc);
     this.walls = (bricks ? region.bricks : region.cc === 'jp' ? [0xa9a7a0, 0x9b9a94, 0xb5b1a6] : region.walls).map((c) => new THREE.Color(c));
@@ -128,6 +130,20 @@ export class Props {
     return (shared.time.value + (across * CYCLE) / 2) % CYCLE < GREEN;
   }
   night(on: boolean) { this.dark = on; this.seen = -1; }
+  /** In the snow bare trees get real twigs, after the first picture. Until then simple limbs stand there. ready: makes shaders before anybody sees them, so that the ride does not stop for them. */
+  async winter(ready: (o: THREE.Object3D) => Promise<void>) {
+    if (!this.world.region.snow || this.twigs) return;
+    const { Twigs } = await import('./twigs'), set = this.crowns[TREE.leaf], group = new THREE.Group();
+    const wood = set.nearTrunk.map((m) => new Many(new THREE.BufferGeometry(), m.mesh.material as THREE.Material, m.max, true, true));
+    const twigs = new Twigs(wood, (n, picture) => { PICTURES[n] ??= picture(); return this.leaves(n); }, FROM_AFAR);
+    group.add(...[...wood, ...twigs.all].map((m) => m.mesh));
+    await ready(group);
+    if (!this.group.parent) return;
+    for (const m of set.nearTrunk) { m.mesh.removeFromParent(); m.mesh.geometry.dispose(); m.mesh.dispose(); }
+    set.nearTrunk = wood; this.twigs = twigs;
+    this.group.add(group);
+    this.seen = -1;
+  }
 
   private bin(t: TileData, name: Kind, width: number): Map<number, Float32Array> {
     const a = t[name], have = this.bins.get(a);
@@ -197,7 +213,7 @@ export class Props {
     this.lofty = high;
     this.seen = this.world.version;
     this.last.copy(p);
-    const all = [this.middle, this.blossoms, ...this.crowns.flatMap((c) => [...c.near, c.far, ...c.nearTrunk, c.farTrunk]), ...this.plots.flatMap((k) => (k.far ? [k.near, k.far] : [k.near]))];
+    const all = [this.middle, this.blossoms, ...(this.twigs?.all ?? []), ...this.crowns.flatMap((c) => [...c.near, c.far, ...c.nearTrunk, c.farTrunk]), ...this.plots.flatMap((k) => (k.far ? [k.near, k.far] : [k.near]))];
     for (const m of all) m.n = 0;
     const { flora } = this;
     const tree = (a: Float32Array, i: number, d: number) => {
@@ -206,7 +222,8 @@ export class Props {
       const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(x, z, 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < (region.alpine ? 47 : CLOSE) && !c.near[v].full;
       const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
       if (bare) {
-        if (!stem.full && d < FROM_AFAR) stem.add(x, y, z, turn, 0, size, 0, tall);
+        if (d >= FROM_AFAR) return;
+        if (this.twigs) this.twigs.grow(this.world, turn, d, x, y, z, size, tall, high); else if (!stem.full) stem.add(x, y, z, turn, 0, size, 0, tall);
         return;
       }
       if (leaf.full) return;

@@ -350,6 +350,7 @@ async function load(place: Place) {
     // The person and the bicycle come while the camera flies in. If they are late, the ride begins in the saddle and the camera moves out when they are there.
     void board(turn);
     soon(2500, () => { if (turn === turnOfCity) now.turf.prepare(); });
+    soon(2500, () => { if (turn === turnOfCity) props.winter((o) => post.ready(o, near, camera)).catch((e) => console.warn('twigs', e)); });
     // Ships, birds and the like come once one is riding.
     const more = () => { if (turn === turnOfCity) extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); };
     if (!phone) setTimeout(more, 2500); else if (plan.extras) void inTurn(async () => more());
