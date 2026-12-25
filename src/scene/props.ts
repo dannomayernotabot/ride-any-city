@@ -244,7 +244,7 @@ export class Props {
       this.each('lamps', 5, p.x, p.z, region.alpine ? 170 : 420, (a, i, d) => {
         const wall = a[i + 4] > 0, m = this.lamps[wall ? 1 : 0], out = wall ? 0.95 : 2.1;
         if (!m.full && (!wall || d < 200)) m.add(a[i], a[i + 1], a[i + 2], a[i + 3]);
-        if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : street.hue && !warmAt(a[i], a[i + 2]) ? -26 : 26, d });
+        if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : street.hue && !a[i + 4] && !warmAt(a[i], a[i + 2]) ? -26 : 26, d });
       });
       this.each('signals', 5, p.x, p.z, region.alpine ? 190 : 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (!this.aligned) { this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); this.aligned = true; } } });
     }

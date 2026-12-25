@@ -349,7 +349,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const over: typeof spans.over = risen.length ? (x, z, pad) => Math.min(spans.over(x, z, pad), ...risen.map((t) => t.over(x, z, pad))) : spans.over;
   if (bridges.length || risen.length) clearBelow(over, { ...props, forms }, x0, z0);
   for (let i = 0; i < spans.wires.length; i += 7) wires.push(...spans.wires.slice(i, i + 7).map((v, j) => v + [x0, 0, z0, x0, 0, z0, 0][j]));
-  for (let i = 0; i < spans.lamps.length; i += 4) props.lamps.push(spans.lamps[i] + x0, spans.lamps[i + 1], spans.lamps[i + 2] + z0, spans.lamps[i + 3]);
+  for (let i = 0; i < spans.lamps.length; i += 5) props.lamps.push(spans.lamps[i] + x0, spans.lamps[i + 1], spans.lamps[i + 2] + z0, spans.lamps[i + 3], spans.lamps[i + 4]);
   for (let i = 0; i < spans.posts.length; i += 4) props.posts.push(spans.posts[i] + x0, spans.posts[i + 1] + z0, spans.posts[i + 2], spans.posts[i + 3]);
 
   const posts = new Near();

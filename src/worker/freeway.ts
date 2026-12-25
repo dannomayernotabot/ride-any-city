@@ -135,7 +135,7 @@ export function furnishFreeways(site: Site): { boards: Board[]; solid: number[] 
     for (const side of l.oneway ? [1] : [-1, 1]) for (let s = 20 + side * 9; s < l.len - 4; s += 52) {
       const q = spot(l, s, side * (l.half + 1.1)), out = spot(l, s, side * (l.half + 2.4));
       if (!inside(q.x, q.z) || mask.at(out.x, out.z) & (ROAD | HOUSE | WATER) || spans.over(q.x, q.z, 1.5) < y(s) + 9) continue;
-      props.lamps.push(q.x + x0, g.height(q.x, q.z), q.z + z0, yawOf(q.dz * side, -q.dx * side)); props.posts.push(q.x + x0, q.z + z0, 0.17, 9);
+      props.lamps.push(q.x + x0, g.height(q.x, q.z), q.z + z0, yawOf(q.dz * side, -q.dx * side), -1); props.posts.push(q.x + x0, q.z + z0, 0.17, 9);
     }
   }
 

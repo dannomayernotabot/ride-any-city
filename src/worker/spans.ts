@@ -20,7 +20,7 @@ export interface Spans {
   /** Height of the lowest underside over a point, or Infinity. */ over(x: number, z: number, pad: number): number;
   /** What closes the gaps between two decks, to ride on: x, y, z of the middle line. */ joints: { pts: number[]; half: number }[];
   /** Walls below the ends of bridges, and piers as x, z, radius, height. */ solid: number[]; posts: number[];
-  /** x, y, z and turn of the lamps on highways. */ lamps: number[]; /** Both ends of the wires above railways, and what kind they are. */ wires: number[]; /** All open edges. */ rims: Rim[];
+  /** The lamps on highways, as in TileData. */ lamps: number[]; /** Both ends of the wires above railways, and what kind they are. */ wires: number[]; /** All open edges. */ rims: Rim[];
 }
 
 /** So far apart, in metres, two decks still belong together (rails and a road, or two decks on the same floats, may be farther apart), and so much one may lie above the other. */
@@ -368,7 +368,7 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   function light() {
     for (const r of rims) if (r.rank > 5 && r.rank !== RAIL && (r.side > 0 || local[r.way].w.oneway === 0)) {
       const len = Math.hypot(r.bx - r.ax, r.bz - r.az);
-      for (let s = Math.ceil((r.s + r.side * 12) / 52) * 52 - r.side * 12 - r.s; s < len; s += 52) if (s >= 0) { const t = s / len; if (near_(mix(r.ax, r.bx, t), mix(r.az, r.bz, t), mix(r.ax, r.bx, t), mix(r.az, r.bz, t)).some((o) => { const y = yOf(o, mix(r.ax, r.bx, t), mix(r.az, r.bz, t)) - mix(r.ay, r.by, t); return y > 2 && y < 9.5; })) continue; out.lamps.push(mix(r.ax, r.bx, t) - r.nx * 0.09, mix(r.ay, r.by, t) + 0.7, mix(r.az, r.bz, t) - r.nz * 0.09, yawOf(-r.nx, -r.nz)); }
+      for (let s = Math.ceil((r.s + r.side * 12) / 52) * 52 - r.side * 12 - r.s; s < len; s += 52) if (s >= 0) { const t = s / len; if (near_(mix(r.ax, r.bx, t), mix(r.az, r.bz, t), mix(r.ax, r.bx, t), mix(r.az, r.bz, t)).some((o) => { const y = yOf(o, mix(r.ax, r.bx, t), mix(r.az, r.bz, t)) - mix(r.ay, r.by, t); return y > 2 && y < 9.5; })) continue; out.lamps.push(mix(r.ax, r.bx, t) - r.nx * 0.09, mix(r.ay, r.by, t) + 0.7, mix(r.az, r.bz, t) - r.nz * 0.09, yawOf(-r.nx, -r.nz), -1); }
     }
   }
 
@@ -470,7 +470,7 @@ export function clearBelow(over: Spans['over'], props: { trees: number[]; /** Fo
     if (more.length) more.length = (to / n) * 4;
   };
   sift(props.trees, 6, (i) => (props.forms.length ? props.forms[(i / 6) * 4 + 1] : treeHeight(props.trees[i + 4], props.trees[i + 3])), 2, props.forms);
-  sift(props.lamps, 5, (i) => (props.lamps[i + 4] ? 0.4 : 7.9), 1.2); // Those on walls hang from where they are.
+  sift(props.lamps, 5, (i) => (props.lamps[i + 4] > 0 ? 0.4 : 7.9), 1.2); // Those on walls hang from where they are.
   sift(props.signals, 5, () => 6.4, 1.2);
   if (!gone.size) return;
   let to = 0;

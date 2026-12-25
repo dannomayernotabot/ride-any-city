@@ -17,14 +17,14 @@ type Hue = [number, number, number];
 /** Light of a town where street lamps are not orange, see Region: their colour, that of shops, and the circles with warm lamps, x, z, radius. */
 export const street: { hue: Hue | null; shops: Hue; warm: Hue[] } = { hue: null, shops: [1, 1, 1], warm: [] };
 export function lampsIn(region: Region, origin: Origin) { const l = region.lamps; street.hue = l?.hue ?? null; street.shops = l?.shops ?? street.shops; street.warm = (l?.warm ?? []).map(([a, b, r]) => [...toLocal(origin, a, b), r]); }
-/** How warm the street lamps are at a place: 1 is orange, as in most towns. */
+/** How warm the street lamps are at a place: 1 is orange, as in most towns. Those of highways stay warm everywhere: they belong to the state, not to the town. */
 export const warmAt = (x: number, z: number, edge = 0) => (street.hue ? Math.max(0, ...street.warm.map(([a, b, r]) => clamp((r - Math.hypot(x - a, z - b)) / (edge || 1e-6), 0, 1))) : 1);
 /** The lights of one square of the map. */
 export function lightsOf(d: TileData): Float32Array {
   const out: number[] = [], l = d.lamps, g = d.glows;
   for (let i = 0; i < l.length; i += 5) {
     const wall = l[i + 4] > 0, off = wall ? 0.95 : 2.1; // as in Props, where the lamp itself hangs
-    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : 160, wall ? 15 : 27, 0, 0, ...(street.hue && !wall && !warmAt(l[i], l[i + 2]) ? street.hue : [1, 0.62, 0.3]));
+    out.push(l[i] + Math.sin(l[i + 3]) * off, l[i + 1] + (wall ? -0.45 : 7.2), l[i + 2] - Math.cos(l[i + 3]) * off, wall ? 40 : 160, wall ? 15 : 27, 0, 0, ...(street.hue && !l[i + 4] && !warmAt(l[i], l[i + 2]) ? street.hue : [1, 0.62, 0.3]));
   }
   // Bright, but not as far as the lamps out in the street, or both would mix there.
   if (g && street.hue) for (let i = 0; i < g.length; i += 5) out.push(g[i], g[i + 1], g[i + 2], 44, 11, g[i + 3], g[i + 4], ...street.shops);
