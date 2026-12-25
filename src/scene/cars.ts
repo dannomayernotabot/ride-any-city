@@ -163,7 +163,13 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
         c = mix(c, inside_, pane);
       }
       sRough = mix(sRough, .05, pane); sMetal *= 1. - pane; lack = max(lack, .25) * shine * (1. - pane);
-    } else if (part < 2.5) { c = vec3(.017) * (.8 + .4 * vnoise(vec2(atan(vAt.y, vAt.z) * 9., vAt.x * 60.))); sRough = .88; }
+    } else if (part < 2.5) {
+      c = vec3(.017) * (.8 + .4 * vnoise(vec2(atan(vAt.y, vAt.z) * 9., vAt.x * 60.))); sRough = .88;
+      if (vPic.y == 0. && vPic.x < .595) {
+        float disc = step(.22, vPic.x) * step(vPic.x, .51);
+        c = mix(vec3(.012), vec3(.072, .065, .058), disc); sMetal = .65; sRough = .62 - .25 * disc;
+      }
+    }
     else if (part < 3.5) { sRough = .32; sMetal = .75; c = c * 1.15; }
     else if (part > 4.5) { c = vec3(.012); sRough = .95; }
     else { // a number plate

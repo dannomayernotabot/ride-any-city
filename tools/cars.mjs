@@ -81,15 +81,26 @@ function rounded(tris, n) {
 
 const BODY = 0, GLASS = 1, RUBBER = 2, RIM = 3, PLATE = 4, DARK = 5;
 /** A wheel of its own: a tyre with a round shoulder and a dished rim that carries the picture. */
-function wheel(q, side, segs, dish, rimShare) {
-  const { y, z, r, x, wide } = q, out = [], f = 0.655, ring = (rad, off, part, nr, nx) => ({ rad, off, part, nr, nx });
+function wheel(q, side, segs, rimShare) {
+  const { y, z, r, x, wide } = q, out = [], far = segs === 6, f = far ? 1 : 0.655, ring = (rad, off, part, nr, nx) => ({ rad, off, part, nr, nx });
+  if (far) rimShare = 0.98;
   // From the middle of the rim outwards and over the tread: how far out, how deep (from the outer face, in metres), which way it looks.
-  const rim = [ring(0, 0.03, RIM, 0, 1), ring(0.12, 0.034, RIM, 0.1, 1), ring(0.5, 0.045, RIM, 0.12, 1), ring(f - 0.02, 0.012, RIM, -0.5, 1)], tyre = [ring(f, 0.008, RUBBER, 0, 1), ring(0.8, -0.004, RUBBER, 0.15, 1), ring(0.93, 0.006, RUBBER, 0.6, 1), ring(0.985, 0.028, RUBBER, 1, 0.5), ring(1, 0.055, RUBBER, 1, 0.05), ring(1, wide - 0.05, RUBBER, 1, -0.05), ring(0.95, wide - 0.012, RUBBER, 0.5, -1), ring(0.6, wide, RUBBER, 0, -1)];
-  const strips = [[rim, dish ? rim : [rim[0], rim[3]]], [tyre, dish ? tyre : [tyre[0], tyre[3], tyre[5], tyre[6]]]].map((s) => s[1]);
+  const lip = ring(f, 0.008, RIM, -0.5, 1), rim = [ring(0, 0.03, RIM, 0, 1)], tyre = [{ ...lip, part: RUBBER, nr: 0 }];
+  if (segs > 9) {
+    rim.push(ring(0.5, 0.045, RIM, 0.12, 1));
+    tyre.push(ring(0.83, -0.004, RUBBER, 0.23, 1), ring(0.966, 0.016, RUBBER, 1, 0.75));
+  }
+  rim.push(lip);
+  if (!far) tyre.push(ring(1, 0.05, RUBBER, 1, 0.05));
+  tyre.push(ring(1, wide - 0.04, RUBBER, 1, -0.12));
+  if (segs > 9) tyre.push(ring(0.89, wide, RUBBER, 0.22, -1));
+  // The back of the wheel faces the other way. Close it even in the distance.
+  const back = [{ ...tyre.at(-1), nr: 0, nx: -1 }, ring(0, wide - 0.012, RUBBER, 0, -1)];
+  const strips = [rim, tyre, back];
   for (const strip of strips) for (let k = 0; k + 1 < strip.length; k++) for (let i = 0; i < segs; i++) {
-    const at = (g, j) => { const a = (j / segs) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return { p: [side * (x - g.off), y + s * g.rad * r, z + c * g.rad * r], n: unit([side * g.nx, s * g.nr, c * g.nr]), t: [(S + 128 + side * c * (g.rad / f) * rimShare * 126) / W, (128 - s * (g.rad / f) * rimShare * 126) / S], part: g.part, hub: [y, z] }; };
+    const at = (g, j) => { const a = (j / segs) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return { p: [side * (x - g.off), y + s * g.rad * r, z + c * g.rad * r], n: unit([side * g.nx, s * g.nr, c * g.nr]), t: strip === back ? [g.rad, 0] : [(S + 128 + side * c * (g.rad / f) * rimShare * 126) / W, (128 - s * (g.rad / f) * rimShare * 126) / S], part: g.part, hub: [y, z] }; };
     const [a, b, c, d] = [at(strip[k], i), at(strip[k + 1], i), at(strip[k + 1], i + 1), at(strip[k], i + 1)], put2 = (l) => out.push({ c: side > 0 ? l : [l[0], l[2], l[1]] });
-    put2([a, c, b]); if (strip[k].rad) put2([a, d, c]);
+    if (strip[k + 1].rad) put2([a, c, b]); if (strip[k].rad) put2([a, d, c]);
   }
   return out;
 }
@@ -169,7 +180,7 @@ for (const car of CARS) {
   // Whatever looks at a wheel from close by is the lining of its arch, and dark.
   const arch = (t) => wheels.some((w) => t.c.every(({ p, n }) => { const y = w.y - p[1], z = w.z - p[2], d = Math.hypot(y, z); return Math.sign(p[0]) === w.side && d < w.r * 1.5 && (n[1] * y + n[2] * z) / d > 0.25; }));
   const mark = (t) => { const dark = arch(t); for (const v of t.c) { v.part = /window/i.test(t.name) ? GLASS : dark ? DARK : BODY; v.hub = [0, 0]; } return t; };
-  const lods = [[...round.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 26, true, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, false, share)), ...plates], [...coarse(shape.map(mark), 170), ...wheels.flatMap((w) => wheel(w, w.side, 6, false, share).filter((_, i, l) => i < l.length * 0.6))]].map((tris) => {
+  const lods = [[...round.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 28, share)), ...plates], [...shape.map(mark), ...wheels.flatMap((w) => wheel(w, w.side, 9, share)), ...plates], [...coarse(shape.map(mark), 170), ...wheels.flatMap((w) => wheel(w, w.side, 6, share))]].map((tris) => {
     const seen = new Map(), P = [], N = [], U = [], K = [], Hub = [], I = [];
     for (const { c } of tris) for (const v of c) {
       const id = [...v.p.map((x) => Math.round(x * 2000)), ...v.n.map((x) => Math.round(x * 40)), Math.round(v.t[0] * 5000), Math.round(v.t[1] * 5000), v.part].join();
