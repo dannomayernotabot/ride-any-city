@@ -264,7 +264,7 @@ async function load(place: Place) {
     const flakes = world.region.snow ? new Flurries() : undefined;
     const drawn = post.rehearse(near, camera, world.samples, flakes ? [flakes.cloud, flakes.smoke, flakes.breath] : []);
     const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined), horizon: null, extras: [] };
-    world.marks = now.marks.top; world.models = now.marks.near;
+    world.marks = now.marks.top; world.models = now.marks.near; world.arrive = (o) => post.arrive(o, near, camera);
     if (flakes) {
       now.flakes = flakes;
       near.add(now.flakes.cloud, now.flakes.smoke);

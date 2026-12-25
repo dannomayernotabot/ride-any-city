@@ -454,6 +454,7 @@ export class World {
     }
     return on;
   }
+  /** Whether a street is closed here for a while, as on a game day. No car stands or drives there. */ shut: ((x: number, z: number) => boolean) | null = null;
   readonly walkways: ((x: number, z: number, ground: number, height: number) => number | undefined)[] = [];
   walkway(x: number, z: number, ground: number, height = ground) {
     const own = this.floors.rise(x, z);
@@ -466,7 +467,7 @@ export class World {
   /** A model's walkway replaces the map's parking spaces. Test the same car
    * when placing the model and when checking its three solid lines. */
   canPark(cars: Float32Array, i: number) {
-    if (this.floors.find(cars[i], cars[i + 2])?.q.clear) return false;
+    if (this.shut?.(cars[i], cars[i + 2]) || this.floors.find(cars[i], cars[i + 2])?.q.clear) return false;
     if (!this.walkways.length) return true;
     const x = cars[i], z = cars[i + 2], dx = 1.85 * Math.sin(cars[i + 3]), dz = 1.85 * Math.cos(cars[i + 3]);
     for (const side of [0, -1, 1]) if (this.walkways.some((w) => w(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined)) return false;
@@ -621,6 +622,7 @@ export class World {
     return hit;
   }
 
+  /** Gets the shaders of something ready that comes during the ride. */ arrive: ((o: THREE.Object3D) => Promise<void>) | null = null;
   /** The tops of the models that are not on the map. */ marks: ((x: number, z: number) => number) | null = null;
   /** The top of whatever stands here: a roof, a model, or else the ground or the water. */
   top(x: number, z: number): number {

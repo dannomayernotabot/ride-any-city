@@ -82,6 +82,7 @@ export class Traffic {
       const p = all[Math.floor(Math.random() * all.length)], r = p.road;
       if (!bound && (r.rank < 2 || r.half < 2.4 || (two ? r.rank > 5 : r.rank < 3 && Math.random() < (c.sort === 'garbage' ? 0 : 0.55)) || (long > 6 && c.sort !== 'garbage' && (r.rank < 3 || r.half < 4)) || (long > 10 && r.rank > 5) || p.len < Math.min(long, 14) + 4)) continue;
       const s = Math.min(p.len - 3, long / 2 + Math.random() * Math.max(0, p.len - long)), lines = bound ? transit.on(p).filter((o) => transit.lines[o.line].kind === c.sort) : [], line = lines[Math.floor(Math.random() * lines.length)], dir = line ? line.dir : r.oneway ? 1 : Math.random() < 0.5 ? 1 : -1, off = this.place(c, r, dir), q = streets.at(p, s, off), d = Math.hypot(q.x - x, q.z - z);
+      if (streets.world.shut?.(q.x, q.z)) continue;
       if (d < near || d > far || this.all.some((o) => { if (o === c || !o.on) return false; for (let k = 0; k < o.parts.length; k += 4) if (Math.hypot(o.parts[k] - q.x, o.parts[k + 1] - q.z) < 3 + o.parts[k + 3] + long / (c.make ? 1.3 : 2)) return Math.abs(o.y - q.y) < 4; return false; })) continue;
       const dx = q.dx * dir, dz = q.dz * dir, base = c.base;
       Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
@@ -100,7 +101,7 @@ export class Traffic {
   }
   /** Chooses where to go at the end of the street, and draws the bend that leads there. */
   private plan(c: Car): Curve | null {
-    const p = c.on!, long = c.make ? 6.5 : c.len, all = this.streets.next(p, c.dir), along = c.line < 0 ? [] : all.filter((n) => this.transit.leads(c.line, n.dir, n.p)); let best = 1.9, to: { p: Path; dir: number; turn: number } | null = null;
+    const p = c.on!, long = c.make ? 6.5 : c.len, { shut } = this.streets.world, open = (n: { p: Path; dir: number }) => { const l = Math.min(20, n.p.len / 2), q = this.streets.at(n.p, n.dir > 0 ? l : n.p.len - l, 0); return !shut!(q.x, q.z); }, all = shut ? this.streets.next(p, c.dir).filter(open) : this.streets.next(p, c.dir), along = c.line < 0 ? [] : all.filter((n) => this.transit.leads(c.line, n.dir, n.p)); let best = 1.9, to: { p: Path; dir: number; turn: number } | null = null;
     if ((c.sort === 'tram' || c.sort === 'train') && !along.length) return null;
     if (c.line >= 0) { if (along.length) c.row = c.line; else c.row = this.transit.sign(-2); }
     for (const n of along.length ? along : all) { const r = n.p.road; if (r.rank < 2 || (r.oneway && n.dir < 0) || (long > 6 && r.half < 3.6 && r.rank < 3 && !along.length)) continue; const cost = Math.abs(n.turn) + Math.random() * 0.9 + (r.rank < 3 ? 0.35 : 0); if (cost < best) { best = cost; to = n; } }

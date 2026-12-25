@@ -303,6 +303,36 @@ export class Post {
     r.setRenderTarget(was);
   }
 
+  /** The same for something that comes to the city during the ride, with the shaders of its shadows. Then its pictures go to the card one by one, and each piece is drawn once
+   * where nobody sees it, so that nothing is left for the first real picture. Done when the graphics card is. */
+  async arrive(part: THREE.Object3D, near: THREE.Scene, camera: THREE.Camera) {
+    const r = this.renderer, was = r.getRenderTarget();
+    r.setRenderTarget(this.full);
+    const done = r.compileAsync(part, camera, near); this.shadows(near, camera, part);
+    r.setRenderTarget(was);
+    await done;
+    const meshes: THREE.Mesh[] = [], pictures = new Set<THREE.Texture>(), gl = r.getContext() as WebGL2RenderingContext;
+    part.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; meshes.push(o); for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      this.program(m)?.getUniforms(); const { uniforms } = r.properties.get(m) as { uniforms?: Record<string, THREE.IUniform> };
+      for (const t of [m.map, ...Object.values(uniforms ?? {}).map((u) => u.value as unknown)]) if (t instanceof THREE.Texture && !t.isRenderTargetTexture && t.version > 0) pictures.add(t);
+    } });
+    // Those that the city has too are there already, and cost nothing.
+    for (const t of pictures) { const start = performance.now(); r.initTexture(t); if (performance.now() - start > 0.3) await this.idle(gl); }
+    // A sun of its own, or the shadows on the streets would be gone for a moment.
+    const suns = near.children.filter((o) => o instanceof THREE.DirectionalLight).map((o) => { const l = o.clone(); l.shadow.map = null; l.shadow.mapSize.set(4, 4); return l; });
+    const to = new THREE.WebGLRenderTarget(1, 1, { count: 2, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }), scene = new THREE.Scene();
+    scene.matrixWorldAutoUpdate = false; scene.environment = near.environment;
+    for (const o of meshes) {
+      const { visible, frustumCulled, geometry: g } = o, many = o instanceof THREE.InstancedMesh ? o.count : g instanceof THREE.InstancedBufferGeometry ? g.instanceCount : 0, set = (n: number) => { if (o instanceof THREE.InstancedMesh) o.count = n; else if (g instanceof THREE.InstancedBufferGeometry) g.instanceCount = n; };
+      const was = r.getRenderTarget(), { children } = o; o.visible = true; o.frustumCulled = false; o.children = []; set(1); scene.fog = near.fog; scene.children = [...suns, o]; for (const l of suns) l.shadow.needsUpdate = true;
+      r.setRenderTarget(to);
+      try { r.render(scene, camera); }
+      finally { r.setRenderTarget(was); o.visible = visible; o.frustumCulled = frustumCulled; o.children = children; set(many); }
+      await this.idle(gl);
+    }
+    scene.children = []; to.dispose(); to.depthTexture?.dispose(); for (const l of suns) l.dispose();
+  }
+
   /** Films the same moment over and over, until the picture has settled. For photographs. */
   settle(s: Shot, n = 40) { this.fresh = true; for (let i = 0; i < n; i++) this.draw({ ...s, dt: 0.1 }); }
 

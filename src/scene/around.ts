@@ -32,6 +32,10 @@ export function vanish(key: string) {
   town.version++;
 }
 
+/** Lamps that belong to a model and are not on the map, each with the numbers of lightsOf. Without a list they go out for good. */
+const lent = new Map<object, Float32Array>();
+export function lend(who: object, lamps?: number[]) { if (lamps) lent.set(who, new Float32Array(lamps)); else if (!lent.delete(who)) return; town.version++; }
+
 /** Side of one step in the map of long shadows of the whole town, in metres. */
 const FAR = 16, SLICES = 16;
 const target = (w: number, h: number, more: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, ...more });
@@ -169,7 +173,7 @@ export class Surroundings {
     );
     for (let i = 0; i < SLICES; i++) this.jobs.push(() => { const h = (POINTS * 2) / SLICES; this.draft.scissorTest = true; this.draft.scissor.set(0, i * h, POINTS * 2, h); run(this.trace, this.draft); });
     // As the last thing before the change, so that lamps and grid belong to the same square.
-    this.jobs.push(() => { if (lit.all[LIT.lamps * 4 + 3] > 0) this.lamps.lay([...blocks.values()].map((b) => b.lights), nx, nz, fine, base, this.relief[0].textures[0]); store(0); run(this.hand, kept.around); lit.set(LIT.near, nx, nz, 1 / fine); lit.set(LIT.base, base, POINTS, APART); this.at.set(x, z); this.known++; });
+    this.jobs.push(() => { if (lit.all[LIT.lamps * 4 + 3] > 0) this.lamps.lay([...lent.values(), ...[...blocks.values()].map((b) => b.lights)], nx, nz, fine, base, this.relief[0].textures[0]); store(0); run(this.hand, kept.around); lit.set(LIT.near, nx, nz, 1 / fine); lit.set(LIT.base, base, POINTS, APART); this.at.set(x, z); this.known++; });
   }
   /** How much brighter the sky is around the sun. */ glow = 1;
 }
