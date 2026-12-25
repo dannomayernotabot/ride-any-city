@@ -46,15 +46,16 @@ export class Shoring {
         if (!mine || tall < 0.35 || [0, 1.5, 3].some((r) => w.paves(mx - dz * r, mz + dx * r) || w.paves(mx + dz * r, mz - dx * r)) || w.wet(mx, mz) || w.rise(mx, mz) === RISE.road || w.rise(mx - dz * s * 0.8, mz + dx * s * 0.8) === RISE.road && w.rise(mx + dz * s * 0.8, mz - dx * s * 0.8) === RISE.road) { last = null; continue; }
         // It never rises above the ground it holds.
         const nx = -dz * s, nz = dx * s, up = (x: number, z: number) => Math.min(tall, Math.max(land(x - nx * 4, z - nz * 4), land(x - nx * 7, z - nz * 7)) + 0.12 - land(x, z)), top = (x: number, z: number): V => [x, land(x, z) + Math.max(0, up(x, z)), z], a = last ? last[0] : top(cx, cz), b = top(ex, ez), [rgb, look] = LOOK[kind], T = 0.35, L = len / n, high = up(mx, mz);
-        // The lawn behind it ends where a street, a walk or a path begins. Without room for one there is no wall either.
+        // The lawn behind it ends where a street, a walk or a path begins. Without room for one the wall holds up the walk itself, and shows its back above it.
         const wide = clamp(high * 3.2, 3, 8); let deep = 0; while (deep < wide && !w.rise(mx - nx * (deep + 0.5), mz - nz * (deep + 0.5)) && !w.rise(ex - nx * (deep + 0.5), ez - nz * (deep + 0.5)) && !w.rise(cx - nx * (deep + 0.5), cz - nz * (deep + 0.5))) deep += 0.5;
-        if (high < 0.35 || deep < 1.5) { last = null; u += L; continue; }
+        if (high < 0.35 || w.rise(mx, mz)) { last = null; u += L; continue; }
         const put = (out: Surf, v: V[], m: V, uv: [number, number][], c: number, k: number) => { const id = v.map((e, j) => out.vert(e[0] - x0, e[1], e[2] - z0, m[0], m[1], m[2], uv[j][0], uv[j][1], c, k)); if (s > 0) out.quad(id[0], id[1], id[2], id[3]); else out.quad(id[3], id[2], id[1], id[0]); };
         const foot = (e: V): V => [e[0] + nx * 0.12 * high, Math.min(e[1] - high - 0.6, land(e[0] + nx * 2, e[2] + nz * 2) - 0.2), e[2] + nz * 0.12 * high], back = (e: V, r: number, y: number): V => [e[0] - nx * r, e[1] + y, e[2] - nz * r];
         put(face, [foot(a), foot(b), b, a], [nx, 0, nz], [[u, 0], [u + L, 0], [u + L, high + 0.6], [u, high + 0.6]], rgb, look);
         put(face, [a, b, back(b, T, 0), back(a, T, 0)], [0, 1, 0], [[u, 0], [u + L, 0], [u + L, T], [u, T]], rgb, look === ROCK ? ROCK : PLAIN);
         const rest = (e: V): V => { const x = e[0] - nx * deep, z = e[2] - nz * deep; return [x, land(x, z) - 0.05, z]; };
-        put(grass, [back(a, T, -0.08), back(b, T, -0.08), rest(b), rest(a)], [0, 1, 0], [[a[0], a[2]], [b[0], b[2]], [rest(b)[0], rest(b)[2]], [rest(a)[0], rest(a)[2]]], 0x6b7d49, GRASS);
+        if (deep < 1.5) { const down = (e: V): V => { const x = e[0] - nx * T, z = e[2] - nz * T; return [x, Math.min(e[1], land(x, z)) - 0.05, z]; }; put(face, [back(a, T, 0), back(b, T, 0), down(b), down(a)], [-nx, 0, -nz], [[u, high], [u + L, high], [u + L, 0], [u, 0]], rgb, look); }
+        else put(grass, [back(a, T, -0.08), back(b, T, -0.08), rest(b), rest(a)], [0, 1, 0], [[a[0], a[2]], [b[0], b[2]], [rest(b)[0], rest(b)[2]], [rest(a)[0], rest(a)[2]]], 0x6b7d49, GRASS);
         if (high > 1.25 && kind !== 0) trim.railing([a[0] - nx * 0.18 - x0, a[1], a[2] - nz * 0.18 - z0], [b[0] - nx * 0.18 - x0, b[1], b[2] - nz * 0.18 - z0], 0x4a4f50);
         last = [b, b]; u += L;
       }
