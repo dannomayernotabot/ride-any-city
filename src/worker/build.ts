@@ -11,7 +11,7 @@ import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
-import { buildHouses, clearsWalk, HOME, readHouses, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
+import { buildHouses, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
@@ -593,6 +593,8 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
     }
   }
   const at = (x: number, z: number, pad: number) => (cells.get(id(x, z)) ?? []).filter((b) => { const q = box.get(b)!; return x > q[0] - pad && z > q[1] - pad && x < q[2] + pad && z < q[3] + pad; });
+  // On the map a shop often lies a little beside its house. Every house around it gets windows, the signs come later.
+  for (const p of pois) if (p.shop) for (const b of at(p.x, p.z, 1)) if ((b.style < SHED ? b.style > HOME : b.style >= PIERS) && !b.min && !b.grand && !b.cover && b.use !== 'stand' && b.use !== 'parking' && (b.use !== 'small' || b.h > 6)) b.shop = true;
   // An address can be just outside its outline. Keep it in that building even if the next one has more room.
   for (const p of pois) if (p.shop || p.kind === 'Stage') {
     let best: House | undefined, far = 4;
@@ -605,7 +607,7 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
         if (d < far) { best = b; far = d; }
       }
     }
-    if (!best || best.grand || best.use === 'stand' || best.use === 'parking' || best.use === 'small') continue;
+    if (!best || best.grand || best.use === 'stand' || best.use === 'parking' || (best.use === 'small' && best.h <= 6)) continue;
     best.shop = true; p.house = best; (best.shops ??= []).push({ x: p.x, z: p.z });
   }
   for (const l of lines) if (l.rank > 1 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 3) {
@@ -630,6 +632,15 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
   for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'public' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.42 : 0.25) * smooth(0.6, 4.5, many.get(b) ?? 0)))) b.shop = true;
   // Keep public buildings clear. A named landmark may also be a block of shops.
   for (const p of pois) if (!p.shop && p.kind !== 'Stage') for (const b of at(p.x, p.z, 0)) if ((!b.shops || b.use === 'public') && inRing(b.rings[0], p.x, p.z)) b.shop = false;
+  // An address that is in no house hangs its sign on the nearest one with shop windows.
+  for (const p of pois) if ((p.shop || p.kind === 'Stage') && !p.house?.shop) {
+    let best: House | undefined, far = 26;
+    for (const key of new Set([-far, far].flatMap((i) => [-far, far].map((j) => id(p.x + i, p.z + j))))) for (const b of cells.get(key) ?? []) if (b.shop && !b.min && !b.grand) {
+      const r = b.rings[0];
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const d = gap(p.x, p.z, r[j], r[j + 1], r[i], r[i + 1]); if (d < far) { best = b; far = d; } }
+    }
+    if (best) { p.house = best; (best.shops ??= []).push({ x: p.x, z: p.z }); }
+  }
 }
 
 /** On the map a small shop looks like a small house. This finds those that are no homes: with a shop or a surgery in them, or between other shops with asphalt all around where a home would have a lawn. */

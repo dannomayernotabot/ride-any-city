@@ -372,7 +372,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       const foot = ground && (style !== BLANK || b.style === BLANK) ? baseSkin ?? style : style;
       const ordinary = (foot >= BRICK && foot < SHED) || (foot >= PIERS && foot < SHINGLED);
       const convert = b.shops && b.use !== 'house' && (foot < BRICK || foot === SHED || foot >= SHINGLED || (b.lettered && b.book?.windows === 'none'));
-      const shop = b.shop && street && len >= 1.2 && p.outer && !b.min && !b.grand && !b.cover && b.use !== 'parking' && b.use !== 'small' && (ordinary || !!convert);
+      const shop = b.shop && street && len >= 1.2 && p.outer && !b.min && !b.grand && !b.cover && b.use !== 'parking' && (b.use !== 'small' || b.h > 6) && (ordinary || !!convert);
       const here = door?.part === p, fh = storey, floors = levels;
       const threshold = here && lobby ? door.ground : Infinity;
       const y0 = b.min ? base : Math.min(ga, threshold) - 0.7, y1 = b.min ? base : Math.min(gb, threshold) - 0.7;
@@ -566,6 +566,16 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
       if (score >= best || up > 0.46 || (up > 0.07 && onRoad(x + nx, z + nz))) continue;
       door = k; floor = level; ground = y; foot = Math.min(left, right); best = score;
     }
+    // On a steep street, or under low eaves, the floor goes by the door alone. Uphill the pavement hides the foot of the glass.
+    if (door < 0 || top - floor < 2.9) {
+      best = Infinity;
+      for (let k = c; k < end; k++) {
+        const t = (k + 0.5) * bay, x = ax + tx * t, z = az + tz * t, y = at(t, 0.42), left = at(t - half), right = at(t + half);
+        const level = Math.max(left, right, centres[k - c], at(t - half, 0.42), at(t + half, 0.42), y) + 0.01;
+        const score = (mask.at(x + nx * 1.4, z + nz * 1.4) & HOUSE ? 20 : 0) + Math.max(0, 2.9 + level - top) * 10 + high - level + Math.abs(t - (a + d) / 2) * 0.01;
+        if (score < best) { door = k; floor = level; ground = y; foot = Math.min(left, right); best = score; }
+      }
+    }
     // Lower the fascia a little when that saves a whole row of upstairs windows.
     const room = Math.min(top - floor, clamp(fh, 3.2, SHOP_HEIGHT)), above = Math.floor((floor + room - ref - ledge) / fh), fit = ref + above * fh + ledge - floor;
     const h = fit >= 3 && fit > room - 0.35 ? fit : room, ceiling = floor + h, t = (door + 0.5) * bay;
@@ -576,7 +586,7 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
       start = from; bottom = ceiling; skip = first;
     }
     for (let k = from; k < to; k++) (p.first ??= [])[k] = Math.ceil((ceiling - ref) / fh - 1e-6);
-    if (h < 2.9 || door < 0) {
+    if (h < SHOP_HEAD + 0.13) {
       panel(wall, p, from, to, low - 0.65, low - 0.65, ceiling, ref, fh, b.rgb, p.style, b.seed, floors, -floors);
       units.push(null); continue;
     }
@@ -630,6 +640,7 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
     if (score > longest) { front = p; longest = score; }
   }
   if (!front) return null;
+  let spare: { part: Part; bay: number; ground: number } | null = null, worst = 1e9;
   const door = bayOf(front);
   if (door || lobby) return door;
   // A wing may hide the whole front. Try another street face.
@@ -637,7 +648,8 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
     const other = bayOf(p);
     if (other) return other;
   }
-  return null;
+  // No level place with paving in reach: better a door in the grass than none.
+  return spare;
 
   function bayOf(front: Part) {
     let best: { part: Part; bay: number; ground: number; path?: Path } | null = null, least = 1e9;
@@ -655,16 +667,24 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
       const penalty = i * .04;
       if (penalty >= least) break;
       const { nx, nz } = front, half = b.style === HOME ? .8 : .2 * front.len / front.bays + .25;
-      const ground = landing(g, { x, z, tx: -nz, tz: nx, nx, nz }, ref, pavement, walk, half);
-      const up = ref - ground, reach = up > .1 ? flight(up).reach : 0;
-      if (up > 2.1 || up < -.4 || onRoad(x + nx * (reach + .5), z + nz * (reach + .5))) continue;
+      const clear = landing(g, { x, z, tx: -nz, tz: nx, nx, nz }, ref, pavement, walk, half);
+      // Right beside the pavement the steps have to stand on it. That is the last choice, and there must be room to walk past.
+      const over = clear === -Infinity, ground = over ? walk(x + nx * .5, z + nz * .5) : clear;
+      const up = ref - ground, reach = up > .1 ? flight(up).reach : 0, uneven = over || up > 2.1 || up < -.4, spot = reach + (over ? 1.4 : .5);
+      if (onRoad(x + nx * spot, z + nz * spot)) continue;
+      // Too high or too low for the whole landing, yet it may do in the middle.
+      if (uneven) { const middle = ref - g.height(x + nx * .5, z + nz * .5); if (middle > 2.1 || middle < -.4) continue; }
       const far = Math.abs(up - .4) + penalty;
       if (far >= least) continue;
       let blocked = false;
       for (let d = .75; d < reach; d += .6) if (mask.at(x + nx * d, z + nz * d) & (HOUSE | WATER)) { blocked = true; break; }
       if (blocked) continue;
-      const path = pathOf(x, z, nx, nz, reach, mask, pavement);
-      if (!path) continue;
+      const path = uneven ? undefined : pathOf(x, z, nx, nz, reach, mask, pavement);
+      if (!path) {
+        const poor = far + (over ? 4 : uneven ? 2 : 0);
+        if (poor + (front === spare?.part ? 0 : 1) < worst) { worst = poor; spare = { part: front, bay, ground }; }
+        continue;
+      }
       least = far; best = { part: front, bay, ground, path };
     }
     return best;
