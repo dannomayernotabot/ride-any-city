@@ -15,7 +15,7 @@ type Sign = Partial<Omit<Emblem, 'x' | 'y' | 'z' | 'nx' | 'nz'>> & { shape: Embl
 export interface Entry extends Front { at: [number, number]; name?: string; signs?: Sign[] }
 export interface Page {
   outline: Raw; built: House[]; front?: Front; high: number;
-  signs: { x: number; z: number; name?: string; sign: Sign }[];
+  signs: { x: number; z: number; name?: string; sign: Sign; across?: boolean }[];
 }
 
 const inside = (o: Raw, x: number, z: number) => inRing(o.rings[0], x, z) && !o.rings.some((r, i) => i && inRing(r, x, z));
@@ -218,7 +218,7 @@ export function emblemsOf<T extends Shop>(pages: Page[], streets: Named[], pois:
   const emblems: Emblem[] = [], signed = new Set<T>();
   for (const page of pages) {
     const taken: Emblem[] = [];
-    for (const { x, z, sign, name } of page.signs) {
+    for (const { x, z, sign, name, across } of page.signs) {
       const shop = shopAt(page.outline, pois, x, z, name, sign.text), { shape, text = '', board = '#252525', ink = '#ffffff', light = 'none', thing } = sign;
       const [width, height] = sizes[shape], h = sign.h ?? height, w = sign.w ?? (width || clamp(text.length * h * 0.52, 2, shape === 'roof' ? 12 : 6));
       if (shop) {
@@ -226,10 +226,11 @@ export function emblemsOf<T extends Shop>(pages: Page[], streets: Named[], pois:
         const key = shopOf(shop.name);
         for (const p of pois) if (Math.hypot(p.x - shop.x, p.z - shop.z) < 18 && shopOf(p.name) === key) signed.add(p);
       }
-      // At a tile edge the shop containing the address can be built by the next square.
-      if (x < 0 || z < 0 || x >= g.size || z >= g.size) {
-        if (!onBoard(shape) || !page.built.some((b) => b.shops?.some((s) => s.listed && s.x === x && s.z === z))) continue;
-      }
+      // The board goes with the shop. Don't also hang it on the empty outline in the address tile.
+      const outside = x < 0 || z < 0 || x >= g.size || z >= g.size;
+      if (onBoard(shape) && (outside || across)) {
+        if ((outside && across) || !page.built.some((b) => b.shops?.some((s) => s.listed && s.x === x && s.z === z))) continue;
+      } else if (outside) continue;
       const spot = facing(page, streets, shop?.x ?? x, shop?.z ?? z, sign, w, h, g, taken);
       if (!spot) continue;
       const emblem = { ...spot, shape, text, h, board, ink, light, thing };

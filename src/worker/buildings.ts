@@ -72,13 +72,17 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       // A house on the edge is in both tiles; the one that holds its middle draws it. Large ones are cut off instead, and both draw their part.
       const torn = x0 <= -edge || z0 <= -edge || x1 >= size + edge || z1 >= size + edge, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       if (keepOut(mx, mz, rings)) continue;
-      if (!torn && (mx < 0 || mz < 0 || mx >= size || mz >= size)) continue;
+      const page = o.book, book = page?.front;
+      const grand = book?.top || book?.windows ? undefined : kinds.get(o), cover = o.use === 'cover' && !grand, plain = !grand && !min && !cover;
+      const signs = near && plain && page?.signs.length && !['parking', 'stand', 'small', 'house', 'public'].includes(o.use) ? page.signs : undefined;
+      if (!torn && (mx < 0 || mz < 0 || mx >= size || mz >= size)) {
+        if (signs) for (const p of signs) if (inRing(rings[0], p.x, p.z)) p.across = true;
+        continue;
+      }
       const use = torn ? rings.map((o) => trim(o, size)).filter((o) => o.length > 5) : rings;
       if (!use.length) continue;
       const area = Math.abs(areaOf(use[0])), at = Math.round(mx * grid), up = Math.round(mz * grid), s = hash(seed, at, up), r2 = hash(seed + 9, at, up);
       if (area < 6) continue;
-      const page = o.book, book = page?.front;
-      const grand = book?.top || book?.windows ? undefined : kinds.get(o), cover = o.use === 'cover' && !grand, plain = !grand && !min && !cover;
       // A steep attic: where the map has one, or where most town houses have one.
       const steep = plain && area > 70 && area < 3000 && (['mansard', 'gambrel'].includes(o.shape) || (!['flat', 'gabled', 'hipped', 'skillion', 'dome', 'pyramidal'].includes(o.shape) && !['works', 'parking', 'small'].includes(o.use) && (s * 53.1) % 1 < region.attic));
       let h = o.hi || (o.floors ? o.floors * (o.use === 'office' ? 3.6 : 3.15) + (steep && o.floors > 2 ? 2.8 : 0.6) : min ? min + 3 : cover ? 3.6 : o.use === 'small' ? 2.8 + s * 0.6 : (o.use === 'house' && area < 260 ? 0 : likely(o, area, s)) || guess(area, s));
@@ -119,10 +123,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       if (near && page?.signs.length && !min) {
         house.fronts = [];
         house.lettered = page.signs.some(({ sign }) => ['band', 'letters', 'awning', 'marquee'].includes(sign.shape));
-        if (!grand && !cover && !['parking', 'stand', 'small', 'house', 'public'].includes(o.use)) {
-          for (const p of page.signs) if (p.sign.shape !== 'roof' && p.sign.shape !== 'pole' && inRing(use[0], p.x, p.z)) {
-            house.shop = true; (house.shops ??= []).push({ x: p.x, z: p.z, listed: true });
-          }
+        if (signs) for (const p of signs) if (p.sign.shape !== 'roof' && p.sign.shape !== 'pole' && inRing(use[0], p.x, p.z)) {
+          house.shop = true; (house.shops ??= []).push({ x: p.x, z: p.z, listed: true });
         }
       }
       page?.built.push(house);
