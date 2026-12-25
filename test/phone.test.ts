@@ -1,5 +1,7 @@
+import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { after } from '../src/machine';
+import { slim } from '../src/scene/lean';
 import { Thumb } from '../src/thumb';
 
 const hand = () => {
@@ -50,4 +52,19 @@ it('starts lighter after a death, and only then, and gets more after a good ride
   expect(after({ step: 1, stage: 'riding', at: 60, away: true }, false).step).toBe(1);
   expect(after({ step: 0, stage: 'the hills', at: 6, away: true }, true).step).toBe(0);
   expect(after({ step: 0, stage: 'the hills', at: 50, away: true }, true).step).toBe(1); // had enough of waiting
+});
+
+it('gives the arrays of a model back, but not those of a flag that waves', () => {
+  const of = (m: THREE.Mesh) => m.geometry.attributes.normal as THREE.BufferAttribute;
+  const made = () => new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 4, 2)), wave = (m: THREE.Mesh) => { m.geometry.attributes.position.needsUpdate = true; m.geometry.computeVertexNormals(); };
+  const sent = (m: THREE.Mesh) => of(m).onUploadCallback(), size = 15 * 3;
+  const wall = made(), flag = made(), clock = made();
+  for (const m of [wall, flag, clock]) slim(m);
+  wave(flag);
+  for (const m of [wall, flag, clock]) sent(m);
+  expect(of(wall).array.length).toBe(0); expect(of(flag).array.length).toBe(size);
+  // The hands of a clock move much later. The card must never get fewer numbers than it has room for.
+  const had = of(clock).version;
+  wave(clock); expect(of(clock).version).toBe(had); expect(of(clock).array.length).toBe(size);
+  wave(clock); expect(of(clock).version).toBe(had + 1); expect(of(clock).getZ(0)).toBeCloseTo(1);
 });

@@ -4,6 +4,18 @@ import * as THREE from 'three';
 // If the card loses its copy, a phone starts anew anyway (see main.ts).
 
 const NOTHING = new Float32Array(0), SHADED = ['normal', 'color', 'uv'];
+/** Takes our copy of a shape away once the card has its own. Points that are moved before the first picture are moved in every one, like a flag, and stay. */
+function lend(a: THREE.BufferAttribute, points: THREE.BufferAttribute) {
+  const still = points.version;
+  a.onUpload(() => {
+    a.onUpload(() => {});
+    if (points.version !== still) return;
+    const { length } = a.array, Kind = a.array.constructor as new (n: number) => THREE.TypedArray;
+    a.array = NOTHING;
+    // Whoever moves them later after all, like the hands of a clock, gets an array again. What was written into the empty one is lost, so it goes to the card only the next time.
+    Object.defineProperty(a, 'needsUpdate', { configurable: true, set: () => { delete (a as { needsUpdate?: boolean }).needsUpdate; a.array = new Kind(length); } });
+  });
+}
 /** For what stays as it is: only has to know where its points are, for its size and for whoever lands on it. Large painted signs get half as wide. shapes: false if somebody moves them point by point. */
 export function slim(o: THREE.Object3D, shapes = true) {
   const small = new Map<HTMLCanvasElement, HTMLCanvasElement>();
@@ -17,7 +29,8 @@ export function slim(o: THREE.Object3D, shapes = true) {
   };
   o.traverse((m) => {
     if (!(m instanceof THREE.Mesh)) return;
-    if (shapes) for (const k of SHADED) { const a = (m.geometry as THREE.BufferGeometry).getAttribute(k); if (a instanceof THREE.BufferAttribute) a.onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; }); }
+    const g = m.geometry as THREE.BufferGeometry, points = g.getAttribute('position');
+    if (shapes && points instanceof THREE.BufferAttribute) for (const k of SHADED) { const a = g.getAttribute(k); if (a instanceof THREE.BufferAttribute) lend(a, points); }
     for (const t of pictures(m)) shrink(t);
   });
   for (const c of small.keys()) c.width = c.height = 1;
