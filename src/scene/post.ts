@@ -12,6 +12,7 @@ import type { Sky } from './sky';
 import { mirror as forWater, prepareMirror, stir, water } from './water';
 
 interface Program { isReady(): boolean; getUniforms(): unknown }
+const READY: Program[] = [], kindOf = (o: THREE.Mesh) => (o instanceof THREE.InstancedMesh ? (o.instanceColor ? 2 : 1) : o instanceof THREE.SkinnedMesh ? 3 : 0);
 const only = (list: THREE.Object3D[]) => Object.assign(new THREE.Object3D(), { traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible: () => {} });
 
 /** What the camera is to film. low: the lowest ground around, where haze gathers. me: the rider. dt: seconds since the last picture. */
@@ -36,7 +37,7 @@ export class Post {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.step = small() ? 3 : 1;
-    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; });
+    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; this.needs = new WeakMap(); });
     this.clock = new Clock(renderer);
     const half = { type: THREE.HalfFloatType, depthBuffer: false };
     this.full = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
@@ -131,16 +132,17 @@ export class Post {
     const casts: THREE.Mesh[] = [], looks: THREE.Mesh['material'][] = [], fog = near.fog;
     part.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow && !Array.isArray(o.material)) casts.push(o); });
     for (const o of casts) {
-      const m = o.material as THREE.MeshStandardMaterial, side = m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side], own = o.customDepthMaterial;
-      looks.push(m);
-      if (own) own.side = side;
-      const cut = m.alphaToCoverage || m.alphaTest > 0, depth = this.dark[side + (m.map ? 3 : 0) + (cut ? 6 : 0)];
-      depth.map = m.map ?? null; depth.alphaTest = m.alphaToCoverage ? .5 : m.alphaTest; o.material = own ?? depth;
+      const m = o.material as THREE.MeshStandardMaterial, depth = this.plain(m), own = (o.customDepthMaterial ?? depth) as THREE.MeshDepthMaterial;
+      looks.push(m); o.material = own;
+      // Exactly what three.js hands over when it draws the shadow, or it would build another shader then.
+      own.side = depth.side; own.map = m.map ?? null; own.alphaMap = m.alphaMap ?? null; own.alphaTest = m.alphaToCoverage ? .5 : m.alphaTest;
     }
     near.fog = null;
     try { r.compile(only(casts), camera, near); }
     finally { near.fog = fog; casts.forEach((o, i) => { o.material = looks[i]; }); }
   }
+  /** What throws the shadow of something that has no shader of its own for it. */
+  private plain(m: THREE.MeshStandardMaterial) { const side = m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side]; return this.dark[side + (m.map ? 3 : 0) + (m.alphaToCoverage || m.alphaTest > 0 ? 6 : 0)]; }
   private nothing = new THREE.Scene(); private dark = Array.from({ length: 12 }, (_, i) => new THREE.MeshDepthMaterial({ side: (i % 3) as THREE.Side }));
 
   /** Waits until the graphics card has everything it was asked for, but not for ever. The page goes on meanwhile. */
@@ -216,45 +218,57 @@ export class Post {
   }
   private shown = new WeakSet<Program>();
   private program(m: THREE.Material) { return (this.renderer.properties.get(m) as { currentProgram?: Program }).currentProgram; }
-  /** A lot arrives while the camera comes down. Let the card build it all at once, but draw only one new shader in any one picture. */
-  private introduce(scene: THREE.Scene, camera: THREE.Camera) {
-    const fresh: THREE.Mesh[] = [], wait: THREE.Material[] = [], all = new Set<THREE.Material>();
-    const moving = new Map<THREE.Material, THREE.Material>();
+  /** The shaders that a material needs for a single thing, for a crowd, for a crowd in many colours and for something that bends. READY once all of them have been drawn. */
+  private needs = new WeakMap<THREE.Material, Program[][]>(); private known = 0;
+  /** What a mesh is drawn with. The first one throws its shadow, if it has any. */
+  private wears(o: THREE.Mesh): { m: THREE.Material; shade: boolean }[] {
+    if (Array.isArray(o.material)) return o.material.filter((m) => m.visible).map((m) => ({ m, shade: false }));
+    const m = o.material; if (!m.visible) return [];
+    return o.castShadow ? [{ m: o.customDepthMaterial ?? this.plain(m as THREE.MeshStandardMaterial), shade: true }, { m, shade: false }] : [{ m, shade: false }];
+  }
+  private lacks(m: THREE.Material, kind: number) { return m.visible && this.needs.get(m)?.[kind] !== READY; }
+  /** Whatever joins the scene stays out of the picture until its shaders are there. Otherwise the page would stand still while the card builds them.
+   * flying: a lot arrives while the camera comes down. The card builds it all at once, but only one new shader is drawn in any one picture. */
+  private introduce(scene: THREE.Scene, camera: THREE.Camera, flying: boolean) {
+    const r = this.renderer, late: THREE.Mesh[] = [], wait: THREE.Mesh[] = [], added = new Set<Program>(), sent = !!this.pending, free = !this.busy() && (flying || sent); // on a ride, only once the card has caught up
     scene.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh)) return;
-      if (o.castShadow && o.customDepthMaterial && !Array.isArray(o.material) && o.material.visible) moving.set(o.material, o.customDepthMaterial);
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.visible && !all.has(m)) {
-        all.add(m);
-        if (!this.program(m)) fresh.push(o);
-      }
+      const m = o.material as THREE.Material | THREE.Material[], kind = kindOf(o);
+      if (Array.isArray(m) ? m.some((q) => this.lacks(q, kind)) : this.lacks(m, kind) || (o.castShadow && m.visible && this.lacks(o.customDepthMaterial ?? this.plain(m as THREE.MeshStandardMaterial), kind))) late.push(o);
     });
+    if (!late.length) return { wait, added };
+    const fresh = late.filter((o) => this.wears(o).some(({ m }) => !this.needs.get(m)?.[kindOf(o)]));
     if (fresh.length) {
       const part = only(fresh);
-      this.renderer.compile(part, camera, scene);
-      this.shadows(scene, camera, part);
+      r.compile(part, camera, scene); this.shadows(scene, camera, part);
+      for (const o of fresh) for (const { m } of this.wears(o)) {
+        const all = this.needs.get(m) ?? [], { programs } = r.properties.get(m) as { programs?: Map<string, Program> };
+        all[kindOf(o)] ??= [...programs?.values() ?? []]; this.needs.set(m, all);
+      }
     }
-    // People and birds have a second program for their moving shadow. It draws before the street.
-    for (const [look, shade] of moving) {
-      const p = this.program(shade);
-      if (!p || this.shown.has(p)) continue;
-      if (!p.isReady()) wait.push(look);
-      else { p.getUniforms(); this.shown.add(p); }
+    // Asking for the result of one shader makes the page wait for everything sent before it. So never in a picture that has sent new ones.
+    const count = r.info.programs?.length ?? 0, ask = free && count === this.known, until = performance.now() + 24; this.known = count;
+    let more = false;
+    for (const o of late) {
+      const kind = kindOf(o); let ok = true;
+      for (const { m, shade } of this.wears(o)) {
+        const all = this.needs.get(m)!, left = all[kind].filter((p) => !this.shown.has(p));
+        if (!left.length) { all[kind] = READY; continue; }
+        for (const p of left) {
+          if (ask && !added.has(p) && (shade || !flying || !added.size) && p.isReady()) { p.getUniforms(); if (shade) this.shown.add(p); else added.add(p); }
+          if (!added.has(p) && !this.shown.has(p)) ok = false;
+        }
+        if (!ok || shade) continue;
+        // Each car and person has a picture. Send them before the first draw, a few at a time.
+        if (performance.now() > until) { ok = false; more = true; continue; }
+        const map = (m as THREE.MeshStandardMaterial).map;
+        if (map?.image instanceof ImageBitmap) r.initTexture(map);
+        const { uniforms } = r.properties.get(m) as { uniforms: Record<string, THREE.IUniform> };
+        for (const { value } of Object.values(uniforms ?? {})) if (value instanceof THREE.Texture && value.image instanceof ImageBitmap) r.initTexture(value);
+      }
+      if (!ok) wait.push(o);
     }
-    let added: Program | undefined, more = false;
-    const until = performance.now() + 24;
-    for (const m of all) {
-      const p = this.program(m);
-      if (!p || this.shown.has(p)) continue;
-      if (!added && p.isReady()) { p.getUniforms(); added = p; }
-      if (p !== added) { wait.push(m); continue; }
-      // Each car and person has a picture. Send them before the first draw, a few at a time.
-      if (performance.now() > until) { wait.push(m); more = true; continue; }
-      const map = (m as THREE.MeshStandardMaterial).map;
-      if (map?.image instanceof ImageBitmap) this.renderer.initTexture(map);
-      const { uniforms } = this.renderer.properties.get(m) as { uniforms: Record<string, THREE.IUniform> };
-      for (const { value } of Object.values(uniforms ?? {})) if (value instanceof THREE.Texture && value.image instanceof ImageBitmap) this.renderer.initTexture(value);
-    }
-    if (added && !more) this.shown.add(added);
+    if (!more) for (const p of added) this.shown.add(p);
     return { wait, added };
   }
 
@@ -281,7 +295,8 @@ export class Post {
   /** Films the same moment over and over, until the picture has settled. For photographs. */
   settle(s: Shot, n = 40) { this.fresh = true; for (let i = 0; i < n; i++) this.draw({ ...s, dt: 0.1 }); }
 
-  draw(s: Shot, flying = false) {
+  /** live: more may join the scene from one picture to the next. Not so for photographs, which show everything at once. */
+  draw(s: Shot, flying = false, live = flying) {
     const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, info = r.info.render, { camera, farCamera, sky } = s, u = this.common, P = camera.projectionMatrix, F = farCamera.projectionMatrix;
     const part = <T>(name: string, work: () => T): T => { if (!this.timing) return work(); this.clock.stop(); this.clock.start(name); const v = work(); this.clock.stop(); return v; };
     this.clock.read(); if (!this.timing) this.clock.start('frame');
@@ -307,8 +322,8 @@ export class Post {
     u.uLens.value.set(1 / p[0], 1 / p[5], p[10], p[14]); u.uLensFar.value.set(1 / f[0], 1 / f[5], f[10], f[14]);
     u.uJit.value.set(jx, jy); u.uTurn.value.copy(camera.matrixWorld).setPosition(0, 0, 0); u.uFrame.value = this.still ? this.n : Math.floor(Math.random() * 1024); // even steps would keep pace with a road that rushes past, and stand still on it
     u.uOdd.value.set(this.n & 1, ((this.n >> 1) ^ this.n) & 1); u.uBase.value = r.toneMappingExposure;
-    if (flying) r.setRenderTarget(this.full);
-    const first = flying ? this.introduce(s.near, camera) : null;
+    if (live) r.setRenderTarget(this.full);
+    const first = live ? this.introduce(s.near, camera, flying) : null;
     part('sky', () => this.air.ready(r, sky, s.low, at, s.dt));
 
     part('waves', () => stir(r));
@@ -324,9 +339,9 @@ export class Post {
       r.render(s.far, farCamera);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.depthRange(0, 1);
       this.calls = info.calls; this.tris = info.triangles;
-      if (first) for (const m of first.wait) m.visible = false;
+      const layers = first?.wait.map((o) => { const { mask } = o.layers; o.layers.mask = 0; return mask; });
       try { r.render(s.near, camera); }
-      finally { if (first) for (const m of first.wait) m.visible = true; }
+      finally { first?.wait.forEach((o, i) => { o.layers.mask = layers![i]; }); }
       this.calls += info.calls; this.tris += info.triangles;
     });
     P.copy(keep); F.copy(keepFar);
@@ -351,6 +366,6 @@ export class Post {
     const develop = (to: THREE.WebGLRenderTarget | null) => this.film.run(r, pic, this.eye.pair.now.texture, sun, tint, l.night, this.scale > 0.95 ? 0.55 : 0.8, to);
     if (this.timing) { const t = new THREE.WebGLRenderTarget(this.out.x, this.out.y, { depthBuffer: false }); part('film', () => develop(t)); t.dispose(); }
     develop(null);
-    if (first && (first.added || first.wait.length || fresh) && !this.pending) this.pending = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (first && (first.added.size || first.wait.length || (flying && fresh)) && !this.pending) this.pending = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
 }

@@ -589,7 +589,7 @@ function step(dt: number, real: number) {
   // Shadows are worked out where they fall: down on the ground when the flyer is far above it.
   sky.follow(v3.set(rider.x, rider.y - (rider.flight.on && rider.flight.over > 45 ? rider.flight.over : 0), rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
   if (city && mode !== 'loading') city.turf.update(dt, camera, mode === 'flying' ? fly < 0.8 : rider.flight.on && rider.flight.over > 25);
-  if (city) post.draw(shot(dt), mode === 'flying'); else { renderer.setRenderTarget(null); renderer.clear(); }
+  if (city) post.draw(shot(dt), mode === 'flying', true); else { renderer.setRenderTarget(null); renderer.clear(); }
 
   // Sharper on fast machines, smoother on slow ones.
   if (mode === 'riding' && real < 0.2) { post.pace(real); Turf.much = Turf.most * post.ease; }

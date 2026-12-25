@@ -33,6 +33,7 @@ export class Shade {
     for (const [i, l] of this.lights.entries()) {
       l.castShadow = true; l.shadow.mapSize.set(SHARP, SHARP); l.shadow.autoUpdate = false; l.shadow.bias = l.shadow.normalBias = 0;
       Object.assign(l.shadow.camera, { near: 0, far: DEEP }); l.shadow.camera.layers.enable(i === 2 ? FARTHER : NEARER); // three looks at these layers only when there is one besides the first
+      l.layers.enableAll(); // a camera that did not see the sun would have three.js build every shadow shader anew
       scene.add(l, l.target);
     }
     // The highest thing in every eight by eight points of a shadow map, measured towards the sun from the middle of the map.
