@@ -339,7 +339,7 @@ function jump(s: Stop) {
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
   if (at) { arrive(city, at); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
-/** On with the jetpack and up, or down to the nearest street and back on the bicycle. */
+/** On with the jetpack and up, or down to open ground. */
 async function pack() {
   if (!city || mode !== 'riding' || rider.keen) return;
   const w = city.world, f = rider.flight;
@@ -357,12 +357,8 @@ async function pack() {
     return;
   }
   if (f.home) { f.home = null; return; }
-  const at = w.start_at(rider.x, rider.z, rider.yaw), dry = at ?? w.dry(rider.x, rider.z);
-  // Standing on open ground one simply gets on where one is.
-  if (f.landed && f.over < 1 && !w.wet(rider.x, rider.z)) { rider.fly(false, w); landed(); return; }
-  if (!dry) { ui.say('There is no place to land here.'); return; }
-  f.home = { x: dry.x, z: dry.z, yaw: at?.yaw ?? rider.yaw }; f.long = 0;
-  ui.say('Coming down to the nearest street…', 2.4);
+  f.come(rider);
+  ui.say('Coming down…', 2.4);
 }
 /** Back on two wheels. */
 function landed() { ui.flying(false); ui.keys(rider.ridden < 60); sound.clack(); }
@@ -535,10 +531,11 @@ function step(dt: number, real: number) {
       if (fly >= 1) land();
     } else {
       rider.calm = calm.matches;
-      const was = rider.flight.on;
+      const was = rider.flight.on, coming = rider.flight.home;
       if (was) { c.world.soar(rider.x, rider.z); aloft += dt; }
       rider.update(dt, i, c.world, c.life);
       if (was && !rider.flight.on) landed();
+      else if (coming && 'roof' in coming && coming.roof && !rider.flight.home && rider.flight.landed) ui.say('On the roof. Land again to ride on.', 3);
       const f = rider.flight, above = f.on ? f.high : 0;
       clip(above > 40 ? 1 : above > 8 ? 0.5 : 0.12);
       const wide = calm.matches ? 0 : clamp((rider.v - 9) / 13, 0, 1);

@@ -213,7 +213,7 @@ export class Ui {
   view(outside: boolean) { swap('seat', outside ? 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : 'View: from the saddle'); }
   /** With the jetpack on, keys and buttons mean something else. */
   flying(on: boolean) {
-    document.body.classList.toggle('aloft', on); $('pack').setAttribute('aria-pressed', String(on)); $('pack').setAttribute('aria-label', on ? 'Land and go on by bicycle' : 'Jetpack'); $('pack').dataset.tip = on ? 'Land and ride on' : 'Jetpack';
+    document.body.classList.toggle('aloft', on); $('pack').setAttribute('aria-pressed', String(on)); $('pack').setAttribute('aria-label', on ? 'Land' : 'Jetpack'); $('pack').dataset.tip = on ? 'Land' : 'Jetpack';
     for (const [what, bike, air] of [['brake', 'Brake', 'Down'], ['hop', 'Hop', 'Up'], ['go', 'Pedal', 'Fly']]) document.querySelector(`[data-hold=${what}]`)!.textContent = on ? air : bike;
   }
   height(text: string) { const e = $('high'); if (e.textContent !== text) e.textContent = text; e.hidden = !text; }

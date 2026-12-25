@@ -89,7 +89,7 @@ export class Rider {
     this.camera.getWorldPosition(this.cut.at); this.camera.getWorldQuaternion(this.cut.turn); this.cut.t = 0;
     this.swap.was.copy(this.frame(there)).invert().multiply(this.body); this.swap.t = 0; this.swap.long = on ? (this.v < 1.5 ? 0.5 : 0.7) : 0.55; this.man?.change(on);
     if (on) { Object.assign(this.alone, { x: this.x, y: this.stands.y, z: this.z, yaw: this.yaw, pitch: this.stands.pitch, lean: this.manner.ride.lean, v: Math.max(0, this.v) }); this.flight.begin(this, Math.max(0, this.v), 9); Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
-    else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world); Object.assign(this.look, { yaw, pitch }); }
+    else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world, this.yaw, 0, 0, undefined, this.y); Object.assign(this.look, { yaw, pitch }); }
     this.seen = null; this.pose(0);
   }
   /** Where the rider is and which way they face, without any leaning. */
@@ -105,12 +105,12 @@ export class Rider {
   /** Whether nobody has to wait for the jetpack. */ get strapped() { return !this.man || !!this.man.pack; }
   /** About to take off, as soon as the jetpack is there. */ keen = false;
 
-  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0, sight?: Sight) {
+  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0, sight?: Sight, feet?: number) {
     this.struck = -Infinity;
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
     // A street pin halfway over a river starts on the span. The ground
     // underneath can be several metres below the road, under water.
-    const f = world.floor(x, z, world.wet(x, z) ? Infinity : world.land(x, z) + 0.3);
+    const f = world.floor(x, z, feet ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3));
     this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck;
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;
@@ -132,8 +132,8 @@ export class Rider {
   }
 
   /** In the air. True when it has come down by itself and the bicycle goes on. */
-  private soar(dt: number, i: Input, world: World): boolean {
-    const f = this.flight, home = f.home, done = f.update(dt, i, this, world, this.calm);
+  private soar(dt: number, i: Input, world: World, movers?: Movers): boolean {
+    const f = this.flight, done = f.update(dt, i, this, world, this.calm, movers);
     this.v = f.speed; this.rate = f.rate; this.bump = 0; this.knock = f.knock; this.deck = false; this.base = this.stands.y = this.y;
     this.move(dt); this.turning(dt);
     const a = this.alone;
@@ -142,13 +142,13 @@ export class Rider {
       const l = 0.32 + smooth(0.2, 1.2, f.high), fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), y = (x: number, z: number) => f.level(this.x + x, this.z + z, this.y, world), slope = (d: number) => clamp(Math.atan(d / (2 * l)), -0.4, 0.4);
       this.ground.slerp(q.setFromEuler(e.set(slope(y(fx * l, fz * l) - y(-fx * l, -fz * l)), 0, slope(y(-fz * l, fx * l) - y(fz * l, -fx * l)))), 1 - Math.exp(-dt * 14));
     }
-    if (done && home) { const at = Math.hypot(home.x - this.x, home.z - this.z) > 4 ? home : this; this.x = at.x; this.z = at.z; return true; }
+    if (done) return true;
     this.pose(0, dt);
     return false;
   }
 
   update(dt: number, i: Input, world: World, movers?: Movers) {
-    if (this.flight.on) { if (this.soar(dt, i, world)) this.fly(false, world); return; }
+    if (this.flight.on) { if (this.soar(dt, i, world, movers)) this.fly(false, world); return; }
     this.turning(dt);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const a = world.floor(this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5).y, b = world.floor(this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5).y;

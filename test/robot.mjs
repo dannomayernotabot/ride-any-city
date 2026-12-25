@@ -240,11 +240,18 @@ async function ride({ metres, wander, self }) {
     const f = r.flight;
     f.begin(r, 0, 0); f.landed = false; f.stand = 0;
     await pack();
-    for (let i = 0; i < 300 && f.on; i++) { w.soar(r.x, r.z); pedal(0, 0); }
-    const gap = !f.on && eyes.wheels(), surface = eyes.down(r.x, r.z, r.y)?.name;
-    const why = f.on ? 'still flying after 10 s' : r.air || Math.abs(r.y - r.base) > 0.12 ? 'off the ground'
-      : w.push({ x: r.x, z: r.z }, 0.42) > 0.01 || w.indoors(r.x, r.z) || eyes.inside() ? 'inside an obstacle'
-      : !['road', 'mark', 'deck'].includes(surface) || (!r.deck && w.wet(r.x, r.z)) ? 'off the street'
+    const life = self ? undefined : city().life;
+    for (let i = 0; i < 300 && f.on && (f.home || !f.landed); i++) {
+      w.soar(r.x, r.z);
+      r.update(DT, { go: 0, brake: 0, turn: 0, sprint: false, hop: false }, w, life);
+    }
+    // On a roof the rider stands with the pack on. Everywhere else the bicycle must have both wheels down.
+    const roof = f.on && f.landed && !f.home, gap = !f.on && eyes.wheels(), surface = roof && eyes.roof() ? 'roof' : eyes.down(r.x, r.z, r.y)?.name;
+    const p = { x: r.x, z: r.z };
+    const why = f.on && !roof ? 'still flying after 10 s' : r.air || Math.abs(r.y - r.base) > 0.12 ? 'off the ground'
+      : roof && (surface !== 'roof' || f.wet || f.high > 0.02) ? 'unsupported roof landing'
+      : w.push(p, 0.42, roof ? r.y - w.land(r.x, r.z) : 0, roof ? r.y + 0.3 : -Infinity) > 0.01 || life?.push(p, 0.42, r.y) || (!roof && w.indoors(r.x, r.z)) || eyes.inside() ? 'inside an obstacle'
+      : !surface || (!roof && !r.deck && w.wet(r.x, r.z)) ? 'no dry ground'
       : gap ? gap.kind + ' on landing' : '';
     if (why) note('jetpack', r.x, r.z, r.yaw, why, { from: where(x, z), height, surface });
     if (f.on) r.fly(false, w);
@@ -259,7 +266,7 @@ async function ride({ metres, wander, self }) {
     await nap(0);
   }
   let landings = 0;
-  for (; landings < 20; landings++) {
+  for (; landings < 40; landings++) {
     const a = chance() * Math.PI * 2, d = chance() * 500, x = home.x + Math.cos(a) * d, z = home.z + Math.sin(a) * d;
     if (!(await ready(x, z, 0))) throw Error('no city for landing');
     await land(x, z, chance() * Math.PI * 2, 12 + chance() * 30);

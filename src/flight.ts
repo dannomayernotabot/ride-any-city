@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import type { Input } from './rider';
+import type { Input, Movers } from './rider';
+import { landing, spot, type Landing } from './landing';
+import type { Start } from './shared/start';
 import { clamp, smooth } from './shared/geo';
 import type { World } from './world';
 
@@ -34,7 +36,11 @@ export class Flight {
   /** Metres above what is right below, and above the ground. */ high = 0; over = 0;
   wet = false;
   /** How hard it touched down or hit a wall just now. */ knock = 0;
-  /** On the way down to a street by itself, to go on by bicycle. */ home: { x: number; z: number; yaw: number } | null = null;
+  /** On the way down. Wait for the nearby roofs before choosing a spot. */
+  home: Start | Landing | null = null;
+  private launch!: Start;
+  private roofs = false;
+  private check = 0;
   /** The camera. */ readonly at = new THREE.Vector3(); readonly turn = new THREE.Quaternion();
   /** How long this goes on, in seconds. */ long = 0; private lift = 0; private spool = 0; private rest = 0; private ax = 0; private ay = 0; private az = 0; private time = 0; private way = 0; private free = 1; private swing = 0; private swingTo = 0; private wait = 0; private push = 0; private lag = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private down = 0;
 
@@ -44,6 +50,36 @@ export class Flight {
     const still = v < 1.5;
     Object.assign(this, { on: true, vx: Math.sin(r.yaw) * v, vz: -Math.cos(r.yaw) * v, vy: 0, rate: 0, thrust: 0, pitch: 0, bank: 0, pitchV: 0, bankV: 0, ax: 0, ay: 0, az: 0, gx: 0, gy: 0, gz: 0, crouch: 0, crouchV: 0, ready: 0, run: 0, rest: 0, landed: still, stand: still ? 1 : 0, high: 0, over: 0, knock: 0, home: null, lift: rise, spool: rise ? (still ? 0.34 : 0.16) : 0, long: 0, way: r.yaw, free: 1, swing: 0, swingTo: 0, wait: 0, push: 0, down: 0 });
     this.lag.set(0, 0, 0);
+    this.launch = { x: r.x, z: r.z, yaw: r.yaw };
+  }
+
+  /** Press again on a roof to go all the way down to the bicycle. */
+  come(r: Flyer) {
+    this.home = { x: r.x, z: r.z, yaw: r.yaw };
+    this.roofs = !this.landed;
+    this.check = this.rest = this.long = this.lift = this.spool = 0;
+  }
+
+  private approach(dt: number, r: Flyer, w: World, movers?: Movers): Start {
+    const q = this.home!;
+    this.check -= dt;
+    if ('y' in q) {
+      // A car or a pedestrian may have arrived during the descent.
+      if (this.check > 0 || r.y > q.y + 5 || Math.hypot(q.x - r.x, q.z - r.z) > 3) return q;
+      this.check = 0.1;
+      if (spot(w, q.x, q.z, q.yaw, r.y, this.roofs, movers)) return q;
+      this.come(r);
+    }
+    const from = this.home!, t = w.tile(from.x, from.z);
+    if (t?.roofs && (!t.tops || t.topped)) return from;
+    if (this.check <= 0) {
+      const hit = landing(w, from, r.y, this.roofs, movers);
+      if (hit) { this.home = hit; return hit; }
+      this.check = 0.4;
+    }
+    // Beyond sight of land, head back towards takeoff while the shore loads.
+    from.x = r.x; from.z = r.z;
+    return this.launch;
   }
 
   /** The highest thing at or below the feet: ground, bridge or roof. Over water it is a little above the waves. */
@@ -55,7 +91,7 @@ export class Flight {
   }
 
   /** Moves on. True when it has come down where the bicycle goes on. */
-  update(dt: number, i: Input, r: Flyer, w: World, calm: boolean): boolean {
+  update(dt: number, i: Input, r: Flyer, w: World, calm: boolean, movers?: Movers): boolean {
     this.time += dt; this.knock = 0;
     const land = w.land(r.x, r.z), busy = i.go || i.brake || i.turn || i.up || i.down;
     this.over = Math.max(0, r.y - land);
@@ -71,14 +107,21 @@ export class Flight {
 
     if (this.lift > 0) { up = Math.min(7, 1.5 + this.lift * 1.4); this.lift -= Math.max(0, this.vy) * dt; if (this.lift < 0.3) this.lift = 0; }
     if (this.home) {
-      const dx = this.home.x - r.x, dz = this.home.z - r.z, far = Math.hypot(dx, dz), v = this.rest ? 0 : Math.min(55, far * (far > 2.5 ? 1.1 : 1.9), Math.sqrt(36 * far));
-      let safe = -Infinity;
-      if (far > 2.5) for (let k = 0; k <= 8; k++) { const s = Math.min(1, (k * 14) / far); safe = Math.max(safe, w.top(r.x + dx * s, r.z + dz * s)); }
-      const hold = far > 2.5 && r.y < safe + 1 ? 0.15 : 1;
-      wx = far > 0.05 ? (dx / far) * v * hold : 0; wz = far > 0.05 ? (dz / far) * v * hold : 0;
-      up = far > 2.5 ? clamp((safe + 5 - r.y) * 1.6, -45, 30) : far > 0.5 && r.y < floor + 2.5 ? -0.7 : -45; // right above the spot first, then down
-      steer = clamp(wrap((far > 25 ? Math.atan2(dx, -dz) : this.home.yaw) - r.yaw) * 1.6, -1.4, 1.4);
-      if (far <= 2.5) floor = w.floor(r.x, r.z, land + 0.3).y;
+      const to = this.approach(dt, r, w, movers);
+      const dx = to.x - r.x, dz = to.z - r.z, far = Math.hypot(dx, dz);
+      let safe = floor, room = Infinity;
+      // Look far enough ahead to clear the first buildings ashore without diving towards the water first.
+      const steps = clamp(Math.ceil(far / 8), 8, 32), reach = Math.min(far, 256);
+      if (far > 0.4) for (let k = 1; k <= steps; k++) {
+        const d = k * reach / steps, h = w.top(r.x + dx * d / far, r.z + dz * d / far);
+        safe = Math.max(safe, h);
+        if (h > r.y - 0.5) room = Math.min(room, d);
+      }
+      const v = Math.min(80, far * 1.9, Math.sqrt(40 * far), Math.sqrt(40 * Math.max(0, room - 6)));
+      wx = far > 0 ? (dx / far) * v : 0; wz = far > 0 ? (dz / far) * v : 0;
+      const dy = safe + Math.min(5, far + 1) - r.y;
+      up = far > 0.4 ? clamp(dy * 1.6, -45, Math.min(30, Math.sqrt(32 * Math.max(0, dy)))) : 'y' in to ? -45 : 0;
+      steer = clamp(wrap((far > 25 ? Math.atan2(dx, -dz) : to.yaw) - r.yaw) * 1.6, -1.4, 1.4);
     } else {
       // Over rising ground it climbs by itself, and nobody drags their feet along the street.
       const s = this.speed;
@@ -94,7 +137,7 @@ export class Flight {
     this.rate = near(this.rate, steer * mix(1.7, 1.05, smooth(8, 60, this.speed)), dt, 4.5);
     r.yaw += this.rate * dt;
     // Off the saddle it goes on as fast as the bicycle went, until a key says otherwise.
-    const grip = this.home ? 2.2 : this.landed ? 4.5 : want ? 1.25 : this.lift > 0 ? 0.3 : 1.7, soft = this.landed ? 16 : 9, most = this.home ? 30 : MOST;
+    const grip = this.home ? 4.8 : this.landed ? 4.5 : want ? 1.25 : this.lift > 0 ? 0.3 : 1.7, soft = this.landed ? 16 : 9, most = this.home ? 38 : MOST;
     let ax = (wx - this.vx) * grip, az = (wz - this.vz) * grip; const pull = Math.hypot(ax, az); if (pull > most) { ax *= most / pull; az *= most / pull; }
     // Pull itself comes and goes smoothly: that is what makes it feel heavy, and not slow.
     this.ax = near(this.ax, ax, dt, soft); this.az = near(this.az, az, dt, soft); this.ay = near(this.ay, clamp((up - this.vy) * (up < this.vy ? 2.6 : 3.2), -CLIMB * 1.4, CLIMB), dt, 11);
@@ -109,22 +152,30 @@ export class Flight {
     for (let k = 0; k < n; k++) {
       const p = { x: r.x + (this.vx * dt) / n, z: r.z + (this.vz * dt) / n };
       if (!w.tile(p.x, p.z)) { this.vx = this.vz = this.ax = this.az = 0; break; }
-      if (!this.home) hit = Math.max(hit, w.push(p, 0.55, r.y - land, r.y + STEP * 0.5));
+      hit = Math.max(hit, w.push(p, 0.55, r.y - land, r.y + STEP * 0.5));
       r.x = p.x; r.z = p.z;
     }
+    // A tree can block the last few metres even when the spot itself is clear.
+    if (this.home && hit > 0.004 && r.y - floor < 6) this.come(r);
     if (hit > 0.004 && dt) { this.ax = this.az = 0; const v = this.speed; this.vx = (r.x - x0) / dt; this.vz = (r.z - z0) / dt; const lost = v - this.speed; if (lost > 2.5) this.knock = Math.min(4, lost * 0.25); }
 
     r.y += this.vy * dt;
-    floor = this.home && Math.hypot(this.home.x - r.x, this.home.z - r.z) <= 2.5 ? w.floor(r.x, r.z, land + 0.3).y : this.under(r, w);
+    floor = this.under(r, w);
     const was = this.landed;
     this.landed = false;
     if (r.y <= floor + 0.02 && up <= 0.01) {
       if (!was && !this.wet) { this.knock = Math.max(this.knock, 0.6 - this.vy * 0.4); this.crouchV += clamp(1.5 - this.vy * 1.7, 1.5, 5); }
       r.y = floor; this.vy = Math.max(0, this.vy); this.ay = Math.max(0, this.ay); this.landed = !this.wet;
       // The knees take up the landing first, then the bicycle is there.
-      done = !!this.home && (this.rest += dt) > 0.3;
+      const q = this.home;
+      if (q && 'y' in q && this.landed && Math.hypot(q.x - r.x, q.z - r.z) < 0.12 && this.speed < 0.4 && (this.rest += dt) > 0.3) {
+        const there = spot(w, r.x, r.z, r.yaw, r.y, this.roofs, movers);
+        if (there && Math.abs(there.y - r.y) < 0.09) {
+          done = !there.roof;
+          this.home = null;
+        } else this.come(r);
+      }
     } else if (r.y < floor) { r.y = floor; this.vy = Math.max(this.vy, 0); }
-    if (this.home && this.long > 25) done = true;
     this.high = Math.max(0, r.y - floor);
     if (dt > 1e-4) { this.gx = near(this.gx, clamp((this.vx - x00) / dt, -40, 40), dt, 14); this.gy = near(this.gy, clamp((this.vy - y00) / dt, -40, 40), dt, 14); this.gz = near(this.gz, clamp((this.vz - z00) / dt, -40, 40), dt, 14); }
     // Half a second before it touches down the feet go forward and the knees bend a little.

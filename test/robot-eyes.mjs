@@ -92,7 +92,8 @@ export function eyes() {
     if (d > 0.001 && d < 1 && !r.bump) return cast(['wall', 'roof', 'deck', 'curb'], from.x, from.y + 1.2, from.z, dx, dy, dz, d)?.name;
   }
   function inside() {
-    // A roof alone could be a canopy. Look for the backs of walls on both sides.
+    // Two unrelated walls can face away across open ground. Check overhead as well.
+    if (!cast(['roof'], r.x, r.y + 1.2, r.z, 0, 1, 0, Infinity, true)) return false;
     return [-1, 1].every((dx) => {
       for (let s = 0; s < 80; s += 4) {
         const hit = cast(['wall'], r.x + dx * s, r.y + 1.2, r.z, dx, 0, 0, 4, true);
@@ -101,5 +102,9 @@ export function eyes() {
       return false;
     });
   }
-  window.robot.eyes = { wheels, camera, through, down, inside };
+  function roof() {
+    const y = cast(['roof'], r.x, r.y + 0.2, r.z, 0, -1, 0, 0.4, true)?.y ?? -Infinity;
+    return Math.abs(Math.max(y, w.marks?.(r.x, r.z) ?? -Infinity) - r.y) < 0.15;
+  }
+  window.robot.eyes = { wheels, camera, through, down, inside, roof };
 }

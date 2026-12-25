@@ -474,7 +474,7 @@ export class World {
   }
   /** Closed outlines, concatenated by bodiesOf. Test each on its own so overlapping
    * parts of a building don't make a courtyard. The collision solver only sees edges. */
-  private indoors(x: number, z: number) {
+  indoors(x: number, z: number) {
     const s = this.bodies;
     let start = 0, inside = false;
     for (let i = 0; i < s.length; i += 4) {

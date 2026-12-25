@@ -17,6 +17,7 @@ export function selfTest() {
     w.dead = true; w.tiles.clear(); w.rising = false; w.update = () => {};
     w.walkways = []; w.bystanders = []; w.marks = null; w.bodies = []; w.still = new window.robot.Cells(24);
     w.put({ ...d, cells: 1, heights: new Float32Array(4), roads: [road], streets: [{ name: 'Test St', pts: new Float32Array([x,z,x,z-250]) }],
+      relief: undefined, level: undefined,
       courts: [], corners: [], posts: [x+2,z-30,0.1,3, x+2,z-45,0.1,3], solid, firm: solid.length, fixed: solid.length, meshes: { road: flat(-10, 60, 0.06) } });
     const t = w.tile(x, z), add = (name, data) => t.group.add(w.sheet(t.data, name, data));
     add('road', flat(9, 15, 0.18));
@@ -60,11 +61,11 @@ export function selfTest() {
     await land(x, z - 80, 0, 15);
     check('landing above street', has('jetpack', 'floating on landing'));
     await land(x, z - 150, 0, 15);
-    check('landing off street', has('jetpack', 'off the street'));
+    check('landing over a hole', has('jetpack', 'no dry ground'));
     t.posts.add(t.data.posts.length, x, z - 52, x, z - 52, 1);
     t.data.posts.push(x, z - 52, 0.3, 2);
     await land(x, z - 52, 0, 15);
-    check('landing in a post', has('jetpack', 'inside an obstacle'));
+    check('lands clear of a post', !has('jetpack', 'inside an obstacle') && Math.hypot(r.x - x, r.z - z + 52) > 0.62);
     w.tiles.delete(d.key); await ready(x, z, 0);
     check('missing tile', has('no city'));
     return { results, found };

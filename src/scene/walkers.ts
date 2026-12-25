@@ -246,9 +246,9 @@ export class Walkers {
   push(p: { x: number; z: number }, r: number, y: number): number {
     let hit = 0;
     for (const f of this.all) {
-      const dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz) || 1, k = 0.24 + r * 0.6 - d;
+      const dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz), k = 0.24 + r * 0.6 - d;
       if (!f.on || k <= 0 || Math.abs(f.y - y) > 1.2) continue;
-      p.x += (dx / d) * k; p.z += (dz / d) * k; hit = Math.max(hit, k);
+      p.x += d ? (dx / d) * k : k; p.z += d ? (dz / d) * k : 0; hit = Math.max(hit, k);
     }
     return hit;
   }
