@@ -203,7 +203,10 @@ vec3 store_(vec2 q, vec2 size, vec3 d, float kind, float r, float s, float aisle
 
 const FRONT = /* glsl */ `
   float sRough = .88, sMetal = 0.; vec3 sGlow = vec3(0.);
-  float code = floor(vTint.a * 255. + .5), style = floor(code / 16.), look = code - style * 16., bay = abs(vInfo.x), fh = vInfo.y, seed = fract(vInfo.z), shop = min(floor(vInfo.z), 1.), floors = mod(vInfo.w, 256.), doorBay = floor(vInfo.w / 256.) - 1.;
+  float code = floor(vTint.a * 255. + .5), style = floor(code / 16.), look = code - style * 16., bay = abs(vInfo.x), fh = vInfo.y, seed = fract(vInfo.z), shop = min(floor(vInfo.z), 1.);
+  int rooms = int(abs(vInfo.w)), garages = vInfo.w < 0. ? rooms >> 12 : 0;
+  float floors = float(rooms & 255), doorBay = float((rooms >> 8) - (garages << 4)) - 1.;
+  if (doorBay >= 32767.) doorBay -= 65536.;
   vec3 tone = pow(vTint.rgb, vec3(2.2)), wall = tone;
   vec2 cell = floor(vGrid), f = fract(vGrid), pw = fwidth(vGrid), size = vec2(bay, fh);
   float dist = length(vViewPosition), r1 = h21(cell + seed * 91.), r2 = h21(cell * 1.7 + seed * 37. + 5.);
@@ -254,7 +257,9 @@ const FRONT = /* glsl */ `
 
   // Where the street falls away the wall goes on below the ground floor: a plain foot without half a window in it.
   if (cell.y < max(0., -1. - doorBay)) { if (shop < .5 && style > 2.5 && style < 3.5) wall = vec3(.3, .29, .27); else if (style > .5) wall *= .86; style = 7.; }
-  if (style < .5) {
+  // The grid counts from the start of the wall, even on a strip halfway up the street.
+  if (cell.y == 0. && garages != 0 && ((garages >> clamp(int(cell.x), 0, 12)) & 1) != 0) {}
+  else if (style < .5) {
     float w = min(.36, .55 / bay); lo = vec2(.5 - w, .32); hi = vec2(.5 + w, .8); trim = mix(vec3(.72, .71, .67), awning(fract(seed * 53.)) + .06, step(.8, fract(seed * 5.))); frame = .11; deep = .09;
     if (slim > .5) { w = min(.4, .9 / bay); lo = vec2(.5 - w, .34); hi = vec2(.5 + w, .78); trim = fract(seed * 5.) < .5 ? vec3(.07, .06, .05) : vec3(.5, .5, .49); frame = .045; deep = .12; bars = 3.; }
     if (r1 > .74) hi = lo; if (cell.y == 0. && cell.x == doorBay && vInfo.x > 0.) { lo = vec2(.5 - w, 0.); hi = vec2(.5 + w, .72); door = 1.; frame = 0.; deep = .16; }
