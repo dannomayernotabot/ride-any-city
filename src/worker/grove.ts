@@ -2,6 +2,7 @@ import { hash, mercX, mercY, TILES } from '../shared/geo';
 import { FORM, SPECIES, speciesOf } from '../shared/species';
 import { PLOT, RISE, TREE } from '../shared/types';
 import { DIRT, Ground, HOUSE, Mask, PLAIN, ROAD, Surf, WATER, WOOD } from './geom';
+import type { Near } from './outside';
 import { clearBelow } from './spans';
 import type { Sheet } from './survey';
 
@@ -34,17 +35,18 @@ function kindOf(t: Tree, mask: Mask): number {
   return t.h > 9 && (mask.at(t.x, t.z) & WOOD || [0, 1, 2, 3].some((q) => mask.at(t.x + [1, -1, 0, 0][q] * t.r * 0.8, t.z + [0, 0, 1, -1][q] * t.r * 0.8) & (ROAD | HOUSE))) ? TREE.tall : TREE.fir;
 }
 /** Plants what the survey knows, and nothing else. forms: see TileData; onRoad: where cars drive, without the pavements. */
-export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: number[]; posts: number[] }, forms: number[], x0: number, z0: number, floor: Surf, onRoad: (x: number, z: number) => boolean, playing: (x: number, z: number) => boolean) {
+export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: number[]; posts: number[] }, forms: number[], x0: number, z0: number, floor: Surf, onRoad: (x: number, z: number) => boolean, playing: (x: number, z: number) => boolean, avoid?: Near) {
   for (const t of trees) {
     let { x, z } = t;
     if (playing(x, z)) continue;
     // From the air one sees only the crown. If its middle lies above a roof, a path or a street, the trunk stands beside that. Trees along a street are where they were measured, unless a car would hit them.
-    const e = t.trunk / 2 + 0.65, free = (px: number, pz: number) => {
+    const radius = Math.max(0.09, t.trunk / 2), e = t.trunk / 2 + 0.65, open = (px: number, pz: number) => {
       if (t.known) return !(mask.at(px, pz) & (HOUSE | WATER)) && !onRoad(px, pz);
       // At the edge a wider street on the next tile can reach beyond the mask.
       if (Math.min(px, pz, g.size - px, g.size - pz) < 11 && onRoad(px, pz)) return false;
       return ![[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => mask.at(px + a, pz + b) & (HOUSE | WATER | ROAD));
     };
+    const free = (px: number, pz: number) => open(px, pz) && !avoid?.hit(px, pz, radius);
     if (!free(x, z)) {
       let to: [number, number] | null = null;
       for (let q = 0.8; q <= t.r + 1.2 && !to; q += 0.8) for (let a = 0; a < 8 && !to; a++) { const px = x + Math.cos(a * 0.785) * q, pz = z + Math.sin(a * 0.785) * q; if (free(px, pz)) to = [px, pz]; }
@@ -56,7 +58,7 @@ export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: nu
     const kind = kindOf(t, mask), raised = t.known && (mask.at(x, z) & ROAD) !== 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((a) => onRoad(x + Math.cos(a * 0.785) * 3.5, z + Math.sin(a * 0.785) * 3.5));
     out.trees.push(x + x0, g.height(x, z) + (raised ? RISE.walk : 0), z + z0, t.h / FORM[kind][0], kind, hash(Math.round(t.x * 10), Math.round(t.z * 10), 5) * 6.28);
     forms.push(t.s, t.h, t.r, t.trunk);
-    if (t.s !== SHRUB && t.h > 2.6) out.posts.push(x + x0, z + z0, Math.max(0.09, t.trunk / 2), 9);
+    if (t.s !== SHRUB && t.h > 2.6) out.posts.push(x + x0, z + z0, radius, 9);
     if (raised) soil(x, z, g, floor, t.pit);
   }
 }

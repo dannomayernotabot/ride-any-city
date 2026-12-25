@@ -11,23 +11,37 @@ import { RAIL } from './ways';
 interface Piece { poly: number[]; f: Spot; own: number; /** What it is made of. */ of: Line }
 export interface Edge { ax: number; az: number; bx: number; bz: number; /** Away from the shape it bounds. */ nx: number; nz: number; /** The way into the roadway at both ends, so that bands along a bend join. */ ins?: number[]; of?: Line }
 
+// A pavement may already be in many pieces. Collect the next cut in one list.
+function subtract(parts: number[][], q: number[], s: number[]) {
+  const out: number[][] = [];
+  for (const p of parts) without(p, q, s, undefined, out);
+  return out;
+}
+
 /** Finds shapes near a place. */
 export class Near {
   private cells = new Map<number, number[]>(); private seen: number[] = []; private turn = 0;
-  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[][] = []; /** The sides, a centimetre further in. */ private tight: number[][] = [];
+  private last = NaN; private ids?: number[];
+  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[] = []; /** The sides, a centimetre further in. */ private tight: number[][] = [];
   add(p: Piece) {
+    this.last = NaN;
     p.poly = turned(p.poly);
-    const id = this.list.push(p) - 1, all = box(p.poly), [a, b, c, d] = all;
-    this.all.push([p, sides(p.poly), id]); this.boxes.push(all); this.tight.push(this.all[id][1].map((v, i) => (i % 3 === 2 ? v - 0.01 : v)));
+    const id = this.list.push(p) - 1, [a, b, c, d] = box(p.poly);
+    this.boxes.push(a, b, c, d); this.seen.push(0);
+    this.all.push([p, sides(p.poly), id]);
     for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) { const k = (i + 512) * 4096 + j + 512, l = this.cells.get(k); if (l) l.push(id); else this.cells.set(k, [id]); }
   }
   /** A point belongs to one cell. No list of candidates or duplicate check needed. */
   holds(x: number, z: number): boolean {
-    const ids = this.cells.get(((x >> 4) + 512) * 4096 + (z >> 4) + 512);
+    // A front path checks the same cell every forty centimetres, often an empty one.
+    const key = ((x >> 4) + 512) * 4096 + (z >> 4) + 512;
+    if (key !== this.last) { this.last = key; this.ids = this.cells.get(key); }
+    const ids = this.ids;
     if (!ids) return false;
+    const e = this.boxes;
     for (const id of ids) {
-      const e = this.boxes[id];
-      if (x < e[0] || x > e[2] || z < e[1] || z > e[3]) continue;
+      const k = id * 4;
+      if (x < e[k] || x > e[k + 2] || z < e[k + 1] || z > e[k + 3]) continue;
       const s = this.all[id][1];
       let i = 0;
       while (i < s.length && s[i] * x + s[i + 1] * z + s[i + 2] >= 0) i += 3;
@@ -38,13 +52,47 @@ export class Near {
   /** What is left of a shape beside those that go before it. They reach a centimetre under each other, so that no hairline shows between them. */
   left(p: number[], before: (o: Piece, id: number) => boolean): number[][] {
     let parts = [p];
-    for (const [o, , id] of this.at(p)) if (before(o, id)) { parts = parts.flatMap((q) => without(q, o.poly, this.tight[id])); if (!parts.length) break; }
+    for (const [o, s, id] of this.at(p)) if (before(o, id)) {
+      // Sidewalks and snow clearances never need the inset outline.
+      const tight = this.tight[id] ??= s.map((v, i) => (i % 3 === 2 ? v - 0.01 : v));
+      parts = subtract(parts, o.poly, tight);
+      if (!parts.length) break;
+    }
     return parts;
+  }
+  /** What is left of a kerb. Most short edges fit in one cell, so we can stop at the first full cover. */
+  open(e: Edge, eps: number, free: [number, number][] = [[0, 1]]) {
+    const { ax, az, bx, bz } = e, i = ax >> 4, j = az >> 4;
+    if (i === bx >> 4 && j === bz >> 4) {
+      const ids = this.cells.get((i + 512) * 4096 + j + 512);
+      if (!ids) return free;
+      const a = Math.min(ax, bx), b = Math.min(az, bz), c = Math.max(ax, bx), d = Math.max(az, bz), box = this.boxes;
+      for (const id of ids) {
+        const k = id * 4;
+        if (box[k] > c || box[k + 2] < a || box[k + 1] > d || box[k + 3] < b) continue;
+        const t = inside(e, this.all[id][1], eps);
+        if (t) free = minus(free, t);
+        if (!free.length) break;
+      }
+    } else for (const [, s] of this.at([ax, az, bx, bz])) {
+      const t = inside(e, s, eps);
+      if (t) free = minus(free, t);
+      if (!free.length) break;
+    }
+    return free;
   }
   /** All shapes that may touch the box around q, each with its sides and its number. */
   at(q: number[]): [Piece, number[], number][] {
-    const [a, b, c, d] = box(q), t = ++this.turn, out: [Piece, number[], number][] = [];
-    for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) for (const id of this.cells.get((i + 512) * 4096 + j + 512) ?? []) if (this.seen[id] !== t) { this.seen[id] = t; const e = this.boxes[id]; if (e[0] <= c && e[2] >= a && e[1] <= d && e[3] >= b) out.push(this.all[id]); }
+    const [a, b, c, d] = box(q), t = ++this.turn, e = this.boxes, out: [Piece, number[], number][] = [];
+    for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) {
+      const ids = this.cells.get((i + 512) * 4096 + j + 512);
+      if (!ids) continue;
+      for (const id of ids) if (this.seen[id] !== t) {
+        this.seen[id] = t;
+        const k = id * 4;
+        if (e[k] <= c && e[k + 2] >= a && e[k + 1] <= d && e[k + 3] >= b) out.push(this.all[id]);
+      }
+    }
     return out;
   }
 }
@@ -176,28 +224,25 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
   for (const [n, w] of plan.walks.list.entries()) {
     let parts = [w.poly];
     if (off(w.poly)) continue;
-    for (const [r, sides] of plan.roads.at(w.poly)) { parts = parts.length === 1 ? without(parts[0], r.poly, sides) : parts.flatMap((p) => without(p, r.poly, sides)); if (!parts.length) break; }
+    for (const [r, sides] of plan.roads.at(w.poly)) { parts = subtract(parts, r.poly, sides); if (!parts.length) break; }
     // Where the pavement of another street lies already there is no second one, or their joints would cross each other.
-    if (parts.length) for (const [r, sides, k] of plan.walks.at(w.poly)) if (k < n && (r.of !== w.of || Math.abs(r.f.dx * w.f.dz - r.f.dz * w.f.dx) > 0.01)) { parts = parts.length === 1 ? without(parts[0], r.poly, sides) : parts.flatMap((p) => without(p, r.poly, sides)); if (!parts.length) break; }
+    if (parts.length) for (const [r, sides, k] of plan.walks.at(w.poly)) if (k < n && (r.of !== w.of || Math.abs(r.f.dx * w.f.dz - r.f.dz * w.f.dx) > 0.01)) { parts = subtract(parts, r.poly, sides); if (!parts.length) break; }
     for (const p of parts) if (Math.abs(area2(p)) > 1.6 || belongs(plan, p.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (p.length / 2), p.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (p.length / 2))) g.drape(walk, p, pave, SLABS, RISE.walk, w.f);
   }
   /** Which parts of an edge no roadway covers, and no landmark that paves its own ground. */
   const open = (e: Edge) => {
     let l: [number, number][] = [[0, 1]];
     for (const t of g.keeps(e)) l = minus(l, t);
-    for (const [, s] of plan.roads.at([e.ax, e.az, e.bx, e.bz])) { const t = inside(e, s, 0.02); if (t) l = minus(l, t); if (!l.length) break; }
-    return l;
+    return l.length ? plan.roads.open(e, 0.02, l) : l;
   };
-  const gone = (e: Edge) => off([e.ax, e.az, e.bx, e.bz]);
+  const gone = (e: Edge) => Math.max(e.ax, e.bx) < 0 || Math.max(e.az, e.bz) < 0 || Math.min(e.ax, e.bx) > g.size || Math.min(e.az, e.bz) > g.size;
   for (const e of plan.kerbs) {
     if (gone(e)) continue;
     let free = open(e);
     if (!free.length) continue;
     // Only where a pavement lies behind it.
     const out: Edge = { ...e, ax: e.ax + e.nx * 0.08, az: e.az + e.nz * 0.08, bx: e.bx + e.nx * 0.08, bz: e.bz + e.nz * 0.08 };
-    let bare: [number, number][] = [[0, 1]];
-    for (const [, s] of plan.walks.at([out.ax, out.az, out.bx, out.bz])) { const t = inside(out, s, 0); if (t) bare = minus(bare, t); if (!bare.length) break; }
-    for (const b of bare) free = minus(free, b);
+    for (const b of plan.walks.open(out, 0)) free = minus(free, b);
     const dx = e.bx - e.ax, dz = e.bz - e.az, len = Math.hypot(dx, dz) || 1, f = { x: e.ax, z: e.az, dx: dx / len, dz: dz / len };
     for (const [a, b] of free) {
       if ((b - a) * len < 0.03 || ((b - a) * len < 1.2 && !belongs(plan, e.ax + dx * (a + b) * 0.5 + e.nx * 0.3, e.az + dz * (a + b) * 0.5 + e.nz * 0.3))) continue;
@@ -213,7 +258,7 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
   }
   for (const e of plan.rims) if (!gone(e)) {
     let free = open(e);
-    if (free.length) for (const [, s] of plan.walks.at([e.ax, e.az, e.bx, e.bz])) { const t = inside(e, s, 0.02); if (t) free = minus(free, t); if (!free.length) break; }
+    if (free.length) free = plan.walks.open(e, 0.02, free);
     for (const [a, b] of free) upright(g, walk, e, a, b, -0.05, RISE.walk, e.nx, e.nz, pave, PLAIN);
   }
 }

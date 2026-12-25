@@ -6,12 +6,12 @@ import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Or
 import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
 import { BOOK, BUSY, forFeet, LATE, RISE, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Shop, type TileData } from '../shared/types';
-import { emblemsOf, readBook } from './book';
+import { emblemsOf, gap, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
-import { buildHouses, HOME, readHouses, type Sight, trade, yards, type House, type Wall } from './buildings';
+import { buildHouses, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
@@ -20,6 +20,7 @@ import { disc } from './kerbs';
 import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
 import { sink, Terraces } from './terraces';
+import { parkLamps } from './park';
 import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
@@ -33,12 +34,12 @@ import { baysOf } from './lots';
 import { reliefOf } from './relief';
 import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
-import { gardens, inWood, undergrowth } from './gardens';
+import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
 import type { Overture } from './overture';
 import { aged, C, HARD, OTHER, soilOf, SQUARE, townAt, WILD } from './soil';
-import { kerryView, plantTrue, shade, treesOf } from './grove';
-import { later } from './late';
+import { kerryView } from './grove';
+import { type Bare, grow, later } from './late';
 import type { Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
@@ -121,7 +122,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     level(g, m, x, z, y); g.resetSlopes();
     // The map for blades of grass sees the ground layers only, not the model above them.
     const [l, w] = m.floor, a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-    g.drape(green, [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]), 0x456149, PLAIN, .04);
+    if (!region.snow) g.drape(green, [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]), 0x456149, PLAIN, .04);
     if (m.purple && x >= 0 && z >= 0 && x < size && z < size) {
       for (const u of [-72, -36, 0, 36, 72]) for (const v of [-90, 90]) floods.push(m.x + u * c - v * s, y + 19, m.z + u * s + v * c, 920, 49, 0, 0, .48, .045, 1);
     }
@@ -143,14 +144,18 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const soil = new Mask(size, 512);
   /** Lawns and squares. They can be drawn only once all are known, because a small one may lie in the middle of a large one. */
   const sheets: Sheet[] = [], plotsOfSport: Plot[] = [], sports: Sport[] = [];
+  const parks: number[][][] = [], campus: number[][][] = [], dark: number[][][] = [];
   each(layers, 'landuse', (q, geo, s) => {
     const c = String(q.class), paved = PAVED.has(c);
+    if (near && (c === 'university' || c === 'college' || c === 'school')) campus.push(...polygons(geo, size / s));
+    if (near && (c === 'park' || c === 'garden')) parks.push(...polygons(geo, size / s));
     if (!paved && !(c in GREEN)) return;
     for (const rings of polygons(geo, size / s)) {
       if (paved) soil.fill(rings, HARD);
       else {
+        if (near && (c === 'cemetery' || c === 'playground')) dark.push(rings);
         const play = c === 'pitch' || c === 'stadium' || c === 'track';
-        sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * .6), kind: play ? c === 'track' ? PLAIN : FIELD : c !== 'playground' ? GRASS : region.yellow ? MULCH : SAND, park: false });
+        if (!play || !region.snow) sheets.push({ rings, rgb: tint(GREEN[c], 0xa79d78, region.dry * .6), kind: play ? c === 'track' ? PLAIN : FIELD : c !== 'playground' ? GRASS : region.yellow ? MULCH : SAND, park: false });
         if (play) {
           fields.push([rings[0]]); soil.fill(rings, OTHER);
           plotsOfSport.push({ ring: rings[0], kind: c, tag: String(q.sport ?? q.subclass ?? '') });
@@ -159,9 +164,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       }
     }
   });
-  const [seen, fallow] = await coverMap ?? [], listed = await listing !== false, known = await grown, trees = known && treesOf(known, size), forms: number[] = [];
+  const [seen, fallow] = await coverMap ?? [], listed = await listing !== false, known = await grown;
+  let forms: number[] = [];
   for (const rings of fallow ?? []) soil.fill(rings, WILD);
-  if (trees) shade(trees, mask, size, near ? 0.6 : 0.35, near ? 2.5 : 0);
   if (!listed) for (const rings of seen ?? []) mask.fill(rings, WOOD);
   const sands: number[][] = [], shared: number[][][] = [], wild: { rings: number[][]; every: number }[] = [];
   each(layers, 'landcover', (q, geo, s) => {
@@ -170,7 +175,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const sub = String(q.subclass), tall = MEADOWS.has(sub), beds = sub === 'flowerbed' || sub === 'shrubbery';
     if (near && (beds || sub === 'scrub' || sub === 'heath' || sub === 'allotments')) for (const rings of polygons(geo, size / s)) if (sub === 'allotments') shared.push(rings); else wild.push({ rings, every: beds ? 1.6 : sub === 'scrub' ? 9 : 40 });
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? (region.pebbles ? [0xb3a68c, STRAND, 0] : [0xd9c69a, SAND, 0]) : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
-    for (const rings of polygons(geo, size / s)) { if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4'); }
+    for (const rings of polygons(geo, size / s)) {
+      if (near && (sub === 'park' || sub === 'garden')) parks.push(rings);
+      if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
+      if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
+    }
   });
   // No trees where people play, even if the lawn or the park around goes on under the field.
   for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
@@ -201,7 +210,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   const walk = new Surf(), curb = new Surf(), road = new Surf(), mark = new Surf();
   const roof = new Surf(), bits: number[] = [], trim = new Trim(roof, bits), piers: number[][][] = [];
-  const plaza = (poly: number[][], pier: boolean) => { if (pier) { const float = afloat(poly[0][0] / k + tx * EXT, poly[0][1] / k + ty * EXT, k) > 0.9; spread(walk, poly, float ? 0xa3a399 : 0x8b7a66, float ? STAND : PLAIN, 0.05, false); if (!float) piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); mask.fill(poly, WOOD, true); } mask.fill(poly, ROAD); };
+  const plazas: number[][][] = [];
+  const plaza = (poly: number[][], pier: boolean) => { if (pier) { const float = afloat(poly[0][0] / k + tx * EXT, poly[0][1] / k + ty * EXT, k) > 0.9; spread(walk, poly, float ? 0xa3a399 : 0x8b7a66, float ? STAND : PLAIN, 0.05, false); if (!float) piers.push(poly); } else { sheets.push({ rings: poly, rgb: SLAB_GREY, kind: SLABS, park: false }); soil.fill(poly, SQUARE); if (listed) plazas.push(poly); else mask.fill(poly, WOOD, true); } mask.fill(poly, ROAD); };
   each(layers, 'transportation', (q, geo, s, type) => {
     if (type !== 3 || q.brunnel === 'tunnel' || (q.class !== 'pier' && q.class !== 'path') || (q.subclass === 'platform' && Number(q.layer ?? 0) > 0)) return;
     for (const rings of polygons(geo, size / s)) { plaza(rings, q.class === 'pier'); map?.area(rings, '#e3ded2'); }
@@ -210,7 +220,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // The planting rules (including late surveys) all respect a building footprint.
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
   const playing = reserved(fields);
-  if (near) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
+  if (near && !listed) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
   const lines: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s)))) : [];
   const occupied = roadbed(lines, size);
   for (const l of lines) fitWidth(l, mask);
@@ -229,8 +239,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) for (const l of lines) if (l.rank < 3 && !l.dirt && !l.steps && l.clear < Infinity && !l.stone) { const q = spot(l, l.len / 2); l.stone = old[cellOf(q.z) * C + cellOf(q.x)] > 0; }
   const trodden = near ? lines.filter((l) => !l.rank && l.dirt).flatMap((l) => Array.from({ length: Math.ceil(l.len / 15) }, (_, i) => spot(l, i * 15))) : [];
   for (const { rings, rgb, kind, park } of sheets) {
-    // The continuous snow cover already paints the lawns, fields and sand.
-    if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === FIELD || kind === SAND || kind === STRAND))) continue;
+    // The continuous snow cover already paints the lawns and sand.
+    if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === SAND || kind === STRAND))) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
     // Nobody mows a large piece of grass that people only cross on trodden paths.
     if (near && kind === GRASS && a > 25000 && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02); continue; }
@@ -318,27 +328,37 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     mask.fill([[a.x, a.z, b.x, b.z, f.x, f.z, d.x, d.z]], ROAD);
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
-  const { onRoad: pavedRoad, plan: streetsPlan, cleared } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null);
+  const { onRoad: pavedRoad, plan: streetsPlan, paths: footways, lanes, verges, cleared } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null, mask);
   for (const f of floors) layFloor(f, g, (x, z) => (x >= 0 && z >= 0 && x < size && z < size ? g.height(x, z) : site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES)), { walk, curb, road, mark });
   const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
+  const pavement = (x: number, z: number) => {
+    if (streetsPlan?.walks.holds(x, z)) return verges.holds(x, z) ? 'grass' as const : true;
+    return pavedRoad(x, z) || footways.holds(x, z) || lanes.holds(x, z);
+  };
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
-  const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits);
+  const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
+  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt, pavement);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
-  const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
-  const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
-  if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
-  const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, occupied, under, x0, z0, seed) : { poles: [], wires: [] };
+  const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
+  const paths = near ? roadways(lines, true) : null;
+  const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, x0, z0, sizeOf);
+  const { poles, wires } = paths ? wire(lines, g, mask, names, region, walls, props.posts, occupied, paths, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
+  // Reserve the spots that must stay clear even when the survey comes late.
+  const avoid = near && listed ? new Near() : undefined;
   let plots: number[] = [], fences: number[] = [], planted = 0, flights: Flights = { ways: [], solid: [] };
   const hung: number[] = [], strew: Strew = (x, z, turn, big, kind, own, sink = 0) => { if (x >= 0 && z >= 0 && x < size && z < size) hung.push(x + x0, g.height(x, z) - 0.02 - sink, z + z0, turn, 0, big, kind, own); };
   if (near) {
     // Nothing grows on drives.
     for (const d of [...drives, ...aprons]) mask.fill([d], ROAD);
-    const held = banks(lines, houses, g, mask, region, seed, curb, green, bits, lawn, strew), steps: Line[] = [];
-    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, walk, paved, held.over, steps, cleared?.keep));
+    const steps: Line[] = [];
+    approaches(houses, g, mask, walk, steps, verges, cleared?.keep);
+    const held = banks(lines, houses, g, mask, region, seed, curb, green, bits, lawn, strew);
+    ({ out: plots, solid: fences } = gardens(houses, g, mask, region, x0, z0, green, paved, held.over));
     flights = stairs(lines, steps, g, under, curb, bits);
     fences.push(...held.solid, ...flights.solid);
     for (const [a, b, r, turn] of region.blocks ?? []) { const [x, z] = toLocal(origin, a, b); if (x > x0 - r && z > z0 - r && x < x0 + size + r && z < z0 + size + r) fences.push(...blocks([x - x0, z - z0, r, turn], g, mask, seed, curb, green, bits, strew)); }
@@ -349,7 +369,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     // mistake that patch of dark pixels for a clump of trees.
     if (region.alpine) for (const [x,z,r] of away) mask.disc(x-x0,z-z0,r,HOUSE);
     const from = props.trees.length;
-    if (trees) plantTrue(trees, g, mask, props, forms, x0, z0, walk, onRoad, playing); else if (!listed) plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use, fences);
+    if (!listed) plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use, fences);
     if (!listed) for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], trunkOf(props.trees[i + 4], props.trees[i + 3]), 9);
     undergrowth(props.trees, from, g, mask, region, x0, z0, seed, photo && !listed ? (x, z) => photo.wooded(x, z, 9) > 0.55 : inWood(mask), paved, plots);
   }
@@ -359,9 +379,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (let i = 0; i < spans.lamps.length; i += 5) props.lamps.push(spans.lamps[i] + x0, spans.lamps[i + 1], spans.lamps[i + 2] + z0, spans.lamps[i + 3], spans.lamps[i + 4]);
   for (let i = 0; i < spans.posts.length; i += 4) props.posts.push(spans.posts[i] + x0, spans.posts[i + 1] + z0, spans.posts[i + 2], spans.posts[i + 3]);
 
-  const posts = new Near();
+  const posts = new Near(), signsAt = props.posts.length;
   for (let i = 0; i < props.posts.length; i += 4) posts.add(props.posts[i] - x0, props.posts[i + 1] - z0, props.posts[i + 2]);
   if (streetsPlan && taken) namePosts(props, streetsPlan, g, mask, region, x0, z0, taken, posts, under);
+  if (avoid) for (let i = signsAt; i < props.posts.length; i += 4) avoid.add(props.posts[i] - x0, props.posts[i + 1] - z0, 1.35);
 
   // Car parks.
   if (paved) {
@@ -370,6 +391,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (cleared) for (const b of bays) cleared.keep(disc(b.x, b.z, 3.2, 8));
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
     for (const b of bays) if (b.car >= 0) {
+      if (avoid) for (const d of [-1, 1]) avoid.add(b.x + b.dx * d, b.z + b.dz * d, 1.35);
       const [y, pitch, lean] = g.stand(b.x, b.z, Math.sin(b.yaw), -Math.cos(b.yaw));
       props.cars.push(b.x + x0, y + 0.01, b.z + z0, b.yaw, pitch, b.car, lean);
     }
@@ -424,6 +446,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     };
     clear(props.cars, 7); clear(props.lamps, 5); clear(props.signals, 5); clear(props.things, 6); clear(props.posts, 4, 1); clear(plots, 8); clear(poles, 5);
   }
+  // Seats, lamps and goals share the field texture but stand above the snow.
   const ink = bowls.length ? new Surf() : undefined;
   if (ink) stands(bowls, g, roof, ink, solid, floods, x0, z0);
   solid.push(...spans.solid);
@@ -456,7 +479,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (const o of [-0.5, 0, 0.5]) solid.push(x + c * o - s * 1.85, z + s * o + c * 1.85, x + c * o + s * 1.85, z + s * o - c * 1.85);
   }
 
-  if (!near) blanket = canopy(g, mask, region, tx, ty);
+  if (near) parkLamps(lines, props, x0, z0, region.left, { parks, campus, dark, risen, away, g, mask, posts, solid, occupied, under, playing, avoid });
+  else if (!listed) blanket = canopy(g, mask, region, tx, ty);
 
   const roads: Road[] = [];
   for (const l of lines) if (l.rank !== RAIL && !l.steps) {
@@ -480,12 +504,25 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const f32 = (a: number[]) => new Float32Array(a);
   const world = (a: number[]) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = a[i] + x0; o[i + 1] = a[i + 1] + z0; } return o; };
   for (const s of streets) s.pts = world([...s.pts]);
-  if (missing & LATE) late?.(later(site.survey, { tx, ty, lod, x0, z0, size, seed, region, mask, g, fields, houses, planted, onRoad, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined, cover: photo ? cover : undefined }));
+  // Even the shade of surveyed trees would change paths, parking and lamps. Finish the square first.
+  const pavingAt = near ? (x: number, z: number) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe);
+  const pending = !known && (missing & LATE) && late;
+  if (known || pending) {
+    const bare: Bare = { tx, ty, lod, x0, z0, size, seed, region, mask, g, open: fields.concat(plazas), houses, planted, onRoad, playing, paved, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
+    if (known) {
+      const add = grow(known, bare, walk);
+      blanket = add.woods; props.trees = add.trees; forms = add.forms;
+      for (const v of add.posts) props.posts.push(v);
+      for (const v of add.yard) plots.push(v);
+    } else if (pending) pending(later(site.survey, bare));
+  }
+  // Keep the ground and paving for the late job when sending the buffers to the rider.
   return {
-    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: h, cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
+    faces: near ? f32(faces) : undefined,
+    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: pending ? h.slice() : h, cover: pending && photo ? cover?.slice() : cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
-      land: land(g, base, near ? (x, z) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe)).mesh(size), use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
-      fields: paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
+      land: land(g, base, pavingAt).mesh(size), use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
+      fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     fits: f32(fits), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
@@ -495,7 +532,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 /** A light every six metres along the windows of each shop. */
 function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
   const out: number[] = [];
-  for (const w of walls) if (w.board && w.street) for (let n = Math.max(1, Math.round(w.len / 6)), i = 0; i < n; i++) { const t = (i + 0.5) / n; out.push(w.ax + (w.bx - w.ax) * t + x0 + w.nx * 0.3, w.y + 1.9, w.az + (w.bz - w.az) * t + z0 + w.nz * 0.3, w.nx, w.nz); }
+  for (const w of walls) if (w.units && w.street) for (let n = Math.max(1, Math.round(w.len / 6)), i = 0; i < n; i++) { const t = (i + 0.5) / n, u = shopAt(w, t * w.len); if (u) out.push(w.ax + (w.bx - w.ax) * t + x0 + w.nx * 0.3, u.floor + 1.9, w.az + (w.bz - w.az) * t + z0 + w.nz * 0.3, w.nx, w.nz); }
   return out;
 }
 
@@ -580,7 +617,23 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
     }
   }
   const at = (x: number, z: number, pad: number) => (cells.get(id(x, z)) ?? []).filter((b) => { const q = box.get(b)!; return x > q[0] - pad && z > q[1] - pad && x < q[2] + pad && z < q[3] + pad; });
-  for (const p of pois) if (p.shop) for (const b of at(p.x, p.z, 1)) if (!b.grand && b.use !== 'stand') b.shop = true;
+  // On the map a shop often lies a little beside its house. Every house around it gets windows, the signs come later.
+  for (const p of pois) if (p.shop) for (const b of at(p.x, p.z, 1)) if ((b.style < SHED ? b.style > HOME : b.style >= PIERS) && !b.min && !b.grand && !b.cover && b.use !== 'stand' && b.use !== 'parking' && (b.use !== 'small' || b.h > 6)) b.shop = true;
+  // An address can be just outside its outline. Keep it in that building even if the next one has more room.
+  for (const p of pois) if (p.shop || p.kind === 'Stage') {
+    let best: House | undefined, far = 4;
+    for (const b of at(p.x, p.z, far)) {
+      if (b.min || b.cover) continue;
+      const r = b.rings[0];
+      if (inRing(r, p.x, p.z) && !b.rings.some((hole, i) => i && inRing(hole, p.x, p.z))) { best = b; break; }
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        const d = gap(p.x, p.z, r[j], r[j + 1], r[i], r[i + 1]);
+        if (d < far) { best = b; far = d; }
+      }
+    }
+    if (!best || best.grand || best.use === 'stand' || best.use === 'parking' || (best.use === 'small' && best.h <= 6)) continue;
+    best.shop = true; p.house = best; (best.shops ??= []).push({ x: p.x, z: p.z });
+  }
   for (const l of lines) if (l.rank > 1 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 3) {
     const q = spot(l, s);
     if (q.x < 0 || q.z < 0 || q.x > size || q.z > size) continue;
@@ -601,8 +654,17 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
     if (n) for (const side of [-1, 1]) for (const e of [1.5, 5]) { const q = spot(l, s, side * (l.half + l.walk + e)); for (const b of at(q.x, q.z, 0)) if (n > (many.get(b) ?? 0)) many.set(b, n); }
   }
   for (const b of houses) if (b.style && !b.grand && !b.cover && (b.use === 'shop' || (b.use !== 'works' && b.use !== 'parking' && b.use !== 'stand' && b.use !== 'public' && b.use !== 'house' && b.seed * 7.7 % 1 < (b.h > 11 ? 0.42 : 0.25) * smooth(0.6, 4.5, many.get(b) ?? 0)))) b.shop = true;
-  // The library and the town hall are no shops, even if there is a café inside.
-  for (const p of pois) if (!p.shop && p.kind !== 'Stage') for (const b of at(p.x, p.z, 0)) if (inRing(b.rings[0], p.x, p.z)) b.shop = false;
+  // Keep public buildings clear. A named landmark may also be a block of shops.
+  for (const p of pois) if (!p.shop && p.kind !== 'Stage') for (const b of at(p.x, p.z, 0)) if ((!b.shops || b.use === 'public') && inRing(b.rings[0], p.x, p.z)) b.shop = false;
+  // An address that is in no house hangs its sign on the nearest one with shop windows.
+  for (const p of pois) if ((p.shop || p.kind === 'Stage') && !p.house?.shop) {
+    let best: House | undefined, far = 26;
+    for (const key of new Set([-far, far].flatMap((i) => [-far, far].map((j) => id(p.x + i, p.z + j))))) for (const b of cells.get(key) ?? []) if (b.shop && !b.min && !b.grand) {
+      const r = b.rings[0];
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const d = gap(p.x, p.z, r[j], r[j + 1], r[i], r[i + 1]); if (d < far) { best = b; far = d; } }
+    }
+    if (best) { p.house = best; p.beside = true; (best.shops ??= []).push({ x: p.x, z: p.z }); }
+  }
 }
 
 /** On the map a small shop looks like a small house. This finds those that are no homes: with a shop or a surgery in them, or between other shops with asphalt all around where a home would have a lawn. */
@@ -624,24 +686,24 @@ export function tradesIn(houses: House[], pois: { x: number; z: number; shop: bo
   return out;
 }
 
-interface Poi { x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
-/** Tells the window under a sign what is sold there. A wall keeps the kinds of its first six shops as digits to the base of five in one of its measures. */
-export function furnishShop(w: Wall, wall: Surf, at: number, wares: number) {
-  const unit = Math.floor(((at / w.len) * w.bays) / 3), a = wall.info!.a;
-  if (!wares || unit > 5 || w.known.has(unit) || a[w.at + 2] < 1) return;
-  w.known.add(unit);
-  for (let k = 0; k < 4; k++) a[w.at + k * 4 + 2] += wares * 5 ** unit;
+interface Poi { house?: House; /** It is in no house, this is only the nearest one with shop windows. */ beside?: boolean; unit?: { wall: Wall; index: number }; x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
+/** All four vertices of the unit carry the same trade. The first sign wins. */
+export function furnishShop(u: Unit, wall: Surf, wares: number) {
+  if (!wares || u.wares) return;
+  u.wares = wares;
+  const a = wall.info!.a;
+  for (let k = 0; k < 4; k++) a[u.at + k * 4 + 2] += wares;
+}
+/** The canopy covers the door but stays inside the band of this shop, even on a steep street. */
+function marquee(w: Wall, u: Unit, width: number, height: number, bottom: number, g: Ground) {
+  if (u.cloth || width < 5 || height < 0.45 || bottom + height > u.clear) return null;
+  const room = (u.wide - width - 0.3) / 2, t = Math.max(u.mid - room, Math.min(u.mid + room, u.door));
+  if (Math.abs(t - u.door) + 0.65 > width / 2 || !clearsWalk(w, t, width + 0.3, 2.42, bottom, g, 2.5)) return null;
+  return { x: w.ax - w.nz * t, z: w.az + w.nx * t, tx: -w.nz, tz: w.nx, nx: w.nx, nz: w.nz };
 }
 /** Real shops, on the nearest wall that faces a street. */
-function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean, signed?: Set<Poi>): { shops: Shop[]; hangs: Hang[]; doors: Door[] } {
-  const C = 32, cells = new Map<number, Wall[]>(), out: Shop[] = [], doors: Door[] = [], inside = new Map<Wall, Poi[]>();
-  for (const w of walls) if (w.street && w.h > 2.6) {
-    const x1 = Math.floor(Math.max(w.ax, w.bx) / C), z1 = Math.floor(Math.max(w.az, w.bz) / C);
-    for (let i = Math.floor(Math.min(w.ax, w.bx) / C); i <= x1; i++) for (let j = Math.floor(Math.min(w.az, w.bz) / C); j <= z1; j++) {
-      const key = i * 4096 + j, c = cells.get(key);
-      if (c) c.push(w); else cells.set(key, [w]);
-    }
-  }
+function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean, signed?: Set<Poi>): { shops: Shop[]; hangs: Hang[]; doors: Door[] } {
+  const out: Shop[] = [], doors: Door[] = [], inside = new Map<Wall, Poi[]>();
   // A side wall on an alley or a car park is often nearer than the front, but signs hang where the street is.
   const E = 8, busy = new Set<number>(), fronts = new Map<Wall, boolean>();
   for (const l of lines) if (l.rank < RAIL && (l.rank > 1 || forFeet(l))) for (let s = 0; s < l.len; s += 4) { const q = spot(l, s); busy.add(Math.floor(q.x / E) * 4096 + Math.floor(q.z / E)); }
@@ -650,44 +712,72 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, lines: Line[], x0: nu
     if (f === undefined) { f = false; for (let d = 3; d < 30 && !f; d += 3) f = busy.has(Math.floor(((w.ax + w.bx) / 2 + w.nx * d) / E) * 4096 + Math.floor(((w.az + w.bz) / 2 + w.nz * d) / E)); fronts.set(w, f); }
     return f;
   };
-  // Theaters first: their canopy needs the most room.
-  for (const p of [...pois].sort((a, b) => +(b.kind === 'Stage') - +(a.kind === 'Stage'))) {
-    let best: Wall | null = null, far = p.shop ? 26 : 45, at = 0, home: Wall | null = null, least = 26;
-    const i = Math.floor(p.x / C), j = Math.floor(p.z / C), stage = p.kind === 'Stage', width = stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const w of cells.get((i + a) * 4096 + j + b) ?? []) {
-      if (w.len < width + 0.4) continue;
-      let t = Math.min(w.len - width / 2 - 0.2, Math.max(width / 2 + 0.2, ((p.x - w.ax) * (w.bx - w.ax) + (p.z - w.az) * (w.bz - w.az)) / w.len));
-      // Over the middle of one shop, not across two.
-      const bay = w.len / w.bays, unit = Math.floor(t / bay / 3), wide = Math.min(w.bays - unit * 3, 3) * bay;
-      if (w.board && !stage && wide > width) t = unit * 3 * bay + wide / 2;
-      const d = Math.hypot(w.ax + ((w.bx - w.ax) * t) / w.len - p.x, w.az + ((w.bz - w.az) * t) / w.len - p.z) + (front(w) ? 0 : stage ? 24 : 12);
-      if (d < least) { least = d; home = w; }
-      if (d < far && !w.used.some((u) => Math.abs(u - t) < width / 2 + 3)) { far = d; best = w; at = t; }
+  // A library, a museum or a practice has no shop window. Its name stands on the wall, between two rows of windows.
+  const written = new Map<Wall, number[]>();
+  const write = (p: Poi) => {
+    const w0 = Math.min(5.5, 1.1 + p.name.length * 0.27), pad = w0 / 2 + 0.2;
+    let best: Wall | undefined, at = 0, y = 0, far = p.shop ? 26 : 45;
+    for (const w of walls) {
+      if (!w.street || w.h < 2.6 || w.len < 2 * pad || w.units?.some(Boolean) || Math.min(w.ax, w.bx) > p.x + far || Math.max(w.ax, w.bx) < p.x - far || Math.min(w.az, w.bz) > p.z + far || Math.max(w.az, w.bz) < p.z - far) continue;
+      const t = Math.min(w.len - pad, Math.max(pad, (p.z - w.az) * w.nx - (p.x - w.ax) * w.nz)), x = w.ax - w.nz * t, z = w.az + w.nx * t;
+      const d = Math.hypot(x - p.x, z - p.z) + (front(w) ? 0 : 12);
+      if (d >= far || written.get(w)?.some((u) => Math.abs(u - t) < pad + 3) || mask.at(x + w.nx * 1.4, z + w.nz * 1.4) & HOUSE) continue;
+      const row = w.fh > 5 ? w.y + 3.35 : w.ref + Math.max(1, Math.ceil((w.y + 2.75 - w.ref) / w.fh)) * w.fh, high = Math.min(row, w.y + w.h - 0.35);
+      if (high < w.y + 2.1) continue;
+      far = d; best = w; at = t; y = high;
     }
-    // Those that find no room on the front are on an upper floor. Their signs stand out from the wall, where that is usual.
-    if (home && !signed?.has(p) && front(home)) { const l = inside.get(home); if (l) l.push(p); else inside.set(home, [p]); }
-    if (!best) continue;
-    best.used.push(at);
-    furnishShop(best, wall, at, p.wares);
-    doors.push({ w: best, at, wide: width, table: p.wares === WARES.table && !stage });
-    // A shop with its own sign still has a window display and tables outside.
-    if (signed?.has(p)) continue;
-    const x = best.ax + ((best.bx - best.ax) * at) / best.len, z = best.az + ((best.bz - best.az) * at) / best.len;
-    if (stage && best.h > 5) {
-      // A canopy with rows of bulbs over the doors, the name on its front, and an upright sign above it.
-      const q = { x, z, tx: (best.bx - best.ax) / best.len, tz: (best.bz - best.az) / best.len, nx: best.nx, nz: best.nz }, y = best.y + 3.1, top = Math.min(best.y + best.h + 1.6, y + 8.5), red = 0x9c2a22, gold = 0xe2b24a;
-      trim.box(q, -3.5, 3.5, y, y + 1.15, 0, 2.3, red); trim.box(q, -3.6, 3.6, y - 0.1, y, 0, 2.42, gold); trim.box(q, -3.6, 3.6, y + 1.15, y + 1.25, 0, 2.42, gold);
-      trim.box(q, -0.22, 0.22, y + 1.6, top, 0.25, 1.75, red); trim.box(q, -0.27, 0.27, y + 1.5, y + 1.62, 0.2, 1.82, gold); trim.box(q, -0.27, 0.27, top, top + 0.12, 0.2, 1.82, gold);
-      for (let t = -3.4; t < 3.5; t += 0.4) for (const v of [0.08, 1.02]) trim.box(q, t, t + 0.09, y + v, y + v + 0.09, 2.3, 2.37, 0xfff0c4);
-      out.push({ x: x + best.nx * 2.36 + x0, y: y + 0.58, z: z + best.nz * 2.36 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
+    if (!best) return;
+    const l = written.get(best);
+    if (l) l.push(at); else written.set(best, [at]);
+    out.push({ x: best.ax - best.nz * at + best.nx * 0.12 + x0, y, z: best.az + best.nx * at + best.nz * 0.12 + z0, nx: best.nx, nz: best.nz, w: w0, h: Math.min(0.5, best.fh * 0.16), name: p.name, kind: p.kind });
+  };
+  // Give the signs from the book first choice of a shop, then the theatres.
+  const order = (p: Poi) => signed?.has(p) ? 2 : p.kind === 'Stage' ? 1 : 0;
+  for (const p of [...pois].sort((a, b) => order(b) - order(a))) {
+    const stage = p.kind === 'Stage';
+    let best = p.unit?.wall, unit = p.unit?.index ?? 0, far = stage ? 45 : 26;
+    if (signed?.has(p) && !best) continue;
+    if (!best) for (const w of p.house?.fronts ?? []) {
+      if (!w.units) continue;
+      const t = (p.z - w.az) * w.nx - (p.x - w.ax) * w.nz, near = Math.max(0, Math.min(Math.floor((w.bays - 1) / 3), Math.floor(t * w.bays / w.len / 3)));
+      for (let i = Math.max(0, near - 1); i <= near + 1 && i * 3 < w.bays; i++) {
+        const u = w.units[i];
+        if (!u || u.used) continue;
+        const { door, wide } = u, x = w.ax - w.nz * door, z = w.az + w.nx * door;
+        const d = Math.hypot(x - p.x, z - p.z) + (front(w) ? 0 : 12);
+        if (d >= far || wide < 1.8 || mask.at(x + w.nx, z + w.nz) & (HOUSE | WATER)) continue;
+        if (signBand(u).h < 0.25) continue;
+        far = d; best = w; unit = i;
+      }
+    }
+    const u = best?.units?.[unit];
+    if (!best || !u) {
+      if (!signed?.has(p) && (p.beside || !p.house?.fronts?.some((w) => w.units?.some(Boolean)))) write(p);
       continue;
     }
-    // Above the awning if there is one, else on the board over the window.
-    const cloth = best.cloths.find(([a, b]) => at + width / 2 > a && at - width / 2 < b), y = cloth && cloth[2] + 0.8 < best.y + best.h ? cloth[2] + 0.42 : best.board || best.y + Math.min(3.35, best.h - 0.7);
-    out.push({ x: x + best.nx * 0.12 + x0, y, z: z + best.nz * 0.12 + z0, nx: best.nx, nz: best.nz, w: width, name: p.name, kind: p.kind });
+    const { mid, wide, door } = u;
+    u.used = true;
+    furnishShop(u, wall, p.wares);
+    const tables = p.wares === WARES.table || p.wares === WARES.cafe || p.wares === WARES.bar || p.kind === 'lodging';
+    if (tables && !stage && u.wares === p.wares && !(mask.at(best.ax - best.nz * door + best.nx, best.az + best.nx * door + best.nz) & (HOUSE | WATER))) doors.push({ w: best, u });
+    if (signed?.has(p)) continue;
+    if (front(best)) { const l = inside.get(best); if (l) l.push(p); else inside.set(best, [p]); }
+    const width = Math.min(wide - 0.4, stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27)), band = signBand(u), h = Math.min(0.66, band.h);
+    const cloth = u.cloth, bottom = band.y - h / 2;
+    const q = stage ? marquee(best, u, width, h, bottom, g) : null;
+    const reach = q ? 2.36 : cloth ? 1.18 : 0.12, x = q?.x ?? best.ax - best.nz * mid, z = q?.z ?? best.az + best.nx * mid;
+    if (q) {
+      const a = width / 2 + 0.15, y = bottom;
+      trim.box(q, -a, a, y, y + h, 0, 2.3, 0x9c2a22);
+      for (const v of [y, y + h - 0.09]) {
+        trim.box(q, -a, a, v, v + 0.09, 0, 2.36, 0xe2b24a);
+        for (let t = -a + 0.1; t < a - 0.08; t += 0.4) trim.box(q, t, t + 0.08, v + 0.01, v + 0.08, 2.36, 2.42, 0xfff0c4);
+      }
+    }
+    out.push({ x: x + best.nx * reach + x0, y: cloth ? u.board : band.y, z: z + best.nz * reach + z0, nx: best.nx, nz: best.nz, w: width, h: cloth ? Math.min(0.5, u.h * 0.115) : q ? h - 0.2 : h, name: p.name, kind: p.kind });
   }
   const names = signed?.size ? pois.filter((p) => !signed.has(p)) : pois;
-  return { shops: out, doors, hangs: [...hangMore(inside, walls, wall, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };
+  return { shops: out, doors, hangs: [...hangMore(inside, walls, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };
 }
 
 /** The little map in the corner of the screen. */

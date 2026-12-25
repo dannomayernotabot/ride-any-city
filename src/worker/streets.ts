@@ -10,16 +10,16 @@ import { lengths, Pieces, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean }
+export interface Line { p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight'] }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway };
+  return { p, s, len: s[s.length - 1], rank: w.rank, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight };
 }
 
 /** The point at s metres along, off metres to the right of it. */
-export function spot(l: Line, s: number, off = 0): Spot {
+export function spot(l: Pick<Line, 'p' | 's'>, s: number, off = 0): Spot {
   let i = 1;
   while (i < l.s.length - 1 && l.s[i] < s) i++;
   const a = i * 2 - 2, d = l.s[i] - l.s[i - 1] || 1, dx = (l.p[a + 2] - l.p[a]) / d, dz = (l.p[a + 3] - l.p[a + 1]) / d, t = s - l.s[i - 1];
@@ -254,31 +254,55 @@ export function roadbed(lines: Line[], size: number) {
 /** Whether the point off metres to the right of a street lies in the roadway of another one. Streets also run side by side, merge and part, without ever crossing. */
 export type Taken = (l: Line, s: number, off: number, pad?: number, least?: number, /** Its pavements count as well. */ walks?: boolean) => boolean;
 export function roadways(lines: Line[], paths = false): Taken {
-  const C = 14, cells = new Map<number, number[]>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
+  type Cell = { points: number[]; x0: number; z0: number; x1: number; z1: number; walk: number; only: Line | null };
+  const C = 14, cells = new Map<number, Cell>(), key = (i: number, j: number) => (i + 512) * 4096 + j + 512;
   lines.forEach((l, n) => {
     if ((!paths && !l.rank) || l.rank === RAIL) return;
     const last = paths ? Math.ceil(l.len / 1.5) : Math.floor(l.len / 1.5);
     for (let i = 0; i <= last; i++) {
-      const q = spot(l, Math.min(l.len, i * 1.5)), k = key(Math.floor(q.x / C), Math.floor(q.z / C)), c = cells.get(k);
-      if (c) c.push(q.x, q.z, q.dx, q.dz, n); else cells.set(k, [q.x, q.z, q.dx, q.dz, n]);
+      const q = spot(l, Math.min(l.len, i * 1.5)), k = key(Math.floor(q.x / C), Math.floor(q.z / C));
+      // Bound the whole cell, including the 0.8 m along the street. A zero-length segment has no direction.
+      const r = q.dx * q.dx + q.dz * q.dz > .9999 ? l.half + 1 : Infinity;
+      let c = cells.get(k);
+      if (!c) cells.set(k, c = { points: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, walk: 0, only: l });
+      else if (c.only !== l) c.only = null;
+      c.x0 = Math.min(c.x0, q.x - r); c.z0 = Math.min(c.z0, q.z - r);
+      c.x1 = Math.max(c.x1, q.x + r); c.z1 = Math.max(c.z1, q.z + r);
+      c.walk = Math.max(c.walk, l.walk);
+      c.points.push(q.x, q.z, q.dx, q.dz, n);
     }
   });
+  // Successive checks along a verge usually have the same nine neighbours.
+  const near: Cell[] = [];
+  let last = NaN, count = 0;
   return (l, s, off, pad = 0, least = 1, walks = false) => {
     const outside = paths && Math.abs(off) > l.half;
-    const q = spot(l, s, off), m = spot(l, s), u = Math.floor(q.x / C), v = Math.floor(q.z / C);
-    for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
-      const c = cells.get(key(i, j));
-      if (c) for (let k = 0; k < c.length; k += 5) {
-        const ex = q.x - c[k], ez = q.z - c[k + 1], dx = c[k + 2], dz = c[k + 3];
+    const m = spot(l, s), x = m.x - m.dz * off, z = m.z + m.dx * off, u = Math.floor(x / C), v = Math.floor(z / C);
+    const id = key(u, v);
+    if (id !== last) {
+      last = id; count = 0;
+      for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
+        const cell = cells.get(key(i, j));
+        if (cell) near[count++] = cell;
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const cell = near[i];
+      if (!outside && cell.only === l) continue;
+      const reach = Math.max(0, pad) + (walks ? cell.walk : 0);
+      if (x < cell.x0 - reach || x > cell.x1 + reach || z < cell.z0 - reach || z > cell.z1 + reach) continue;
+      const c = cell.points;
+      for (let k = 0; k < c.length; k += 5) {
+        const ex = x - c[k], ez = z - c[k + 1], dx = c[k + 2], dz = c[k + 3];
         const o = lines[c[k + 4]];
         // A post can stand in the rounded end of a street, or on the next bend of its own.
         if (outside && o.rank >= 2 && ex * ex + ez * ez < (o.half + 0.18) ** 2) return true;
         if (Math.abs(ex * dx + ez * dz) > 0.8) continue;
         if (o === l || o.rank < least || Math.abs(ex * dz - ez * dx) > o.half + pad + (walks ? o.walk : 0)) continue;
         // A path along the street is mostly its own sidewalk. There only the middle has to stay free.
-        if (!o.rank && Math.abs(q.dx * dx + q.dz * dz) > 0.9 && Math.abs(ex * dz - ez * dx) > pad + 0.45) continue;
+        if (!o.rank && Math.abs(m.dx * dx + m.dz * dz) > 0.9 && Math.abs(ex * dz - ez * dx) > pad + 0.45) continue;
         // The same street going on under another number is no other street.
-        if (Math.abs(q.dx * dx + q.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
+        if (Math.abs(m.dx * dx + m.dz * dz) > 0.94 && Math.abs((c[k] - m.x) * m.dz - (c[k + 1] - m.z) * m.dx) < 0.8) continue;
         return true;
       }
     }
@@ -323,11 +347,11 @@ const wide = (l: Line) => Math.min(255, Math.round(l.half * 8)) << 8;
 
 export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf; /** The colour of lawns. */ lawn: number }
 
-export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null) {
+export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null, mask?: Mask) {
   // Far away the cards of streets that overlap lie a few millimetres apart: at exactly the same height they would flicker. Close by they are cut.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
-  const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015), grass: Put = (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f);
+  const walk = into(s.walk, 0.038), curb = into(s.curb, 0.045), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015);
   let nth = 0;
   const plan = near ? planStreets(lines, courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
   if (plan) {
@@ -341,7 +365,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
   const all = () => true, once = (seen: Near, lay: Put): Put => (poly, rgb, kind, f) => { for (const q of seen.left(poly, all)) lay(q, rgb, kind, f); seen.add({ poly, f, own: 0, of: lines[0] }); };
-  const paths = new Near(), lanes = new Near();
+  const paths = new Near(), lanes = new Near(), verges = new Near();
   const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, 0.046, f), foot = once(paths, (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(lanes, (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
   if (near) for (const l of lines.filter((l) => l.rank === 0).sort((a, b) => +a.dirt - +b.dirt || b.half - a.half)) {
     // Ways for bicycles have a line along their middle, but not where a street crosses them.
@@ -371,21 +395,26 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? setts : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
     if (taken && l.rank > 1) paint(l, mark, region, taken);
-    if (taken && l.verge) lawns(l, grass, s.lawn, taken);
+    if (taken && l.verge) lawns(l, (poly, rgb, kind, f) => { g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f); verges.add({ poly, f, own: 0, of: l }); }, s.lawn, taken, mask);
   }
   // Keep both ends of each crosswalk open, even on the closed side of a T. The stripes reach 4.3 m past the side street.
-  const cleared = region.snow && plan ? { areas: [paths, lanes], keep: (poly: number[]) => paths.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
+  const kept = new Near(), cleared = region.snow && plan ? { areas: [paths, lanes, kept], keep: (poly: number[]) => kept.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
   if (cleared) for (const l of lines) for (const c of l.cross) strip(l, c.s - c.half - 4.5, c.s + c.half + 4.5, 0, 2 * (l.half + 1.5), cleared.keep, 0, 0);
-  return { onRoad: inside(plan?.roads), plan, cleared };
+  return { onRoad: inside(plan?.roads), plan, paths, lanes, verges, cleared };
 }
 /** Out here, so that whoever keeps it for later does not keep all that was built as well. */
 const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);
 
 /** The strips of lawn between kerb and sidewalk. They end before other streets, lanes and corners. */
-function lawns(l: Line, put: Put, rgb: number, taken: Taken) {
+function lawns(l: Line, put: Put, rgb: number, taken: Taken, mask?: Mask) {
   const w = l.verge - 0.2, free = (s: number, side: number) => ![0, 0.5, 1].some((k) => [-1.4, 0, 1.4].some((e) => taken(l, Math.min(l.len, Math.max(0, s + e)), side * (l.half + 0.2 + w * k), 0.3, 1, true)));
   for (const side of [-1, 1]) for (let s = 0, from = -1; ; s += 1.5) {
-    const ok = s < l.len && free(s, side);
+    // Keep a full slab clear on this side, even where the opposite garden is deep.
+    let ok = s < l.len && free(s, side);
+    if (ok && mask) {
+      const q = spot(l, s, side * (l.half + l.verge + SLAB));
+      for (let e = -1.5; e <= 1.5; e += .75) if (mask.at(q.x + q.dx * e, q.z + q.dz * e) & HOUSE) { ok = false; break; }
+    }
     if (ok && from < 0) from = s;
     if (!ok && from >= 0) { const to = Math.min(s, l.len); if (to - from > 2) strip(l, from, to, side * (l.half + 0.2 + w / 2), w, put, rgb, GRASS); from = -1; }
     if (s >= l.len) break;
@@ -508,12 +537,11 @@ export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kin
 const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, held: Taken, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size && !(mask.at(q.x, q.z) & HOUSE);
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + RISE.walk, q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
-  const held = roadways(lines, true);
   const near = (l: Line, s: number, pad: number) => l.cross.some((c) => Math.abs(c.s - s) < c.half + pad);
   const drive = region.left ? -1 : 1;
   // Where a bend takes the spot, try a little farther along the same kerb.
