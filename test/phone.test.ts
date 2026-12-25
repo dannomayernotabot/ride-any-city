@@ -43,9 +43,10 @@ it('pedals, steers and brakes from where the thumb came down', () => {
 });
 
 it('starts lighter after a death, and only then, and gets more after a good ride', () => {
-  expect(after(null, false).step).toBe(1);
+  expect(after(null, false).step).toBe(3); // nobody knows this phone yet
   const well = { stage: 'riding', at: 90, away: true, well: true };
-  expect(after({ step: 1, ...well }, false).step).toBe(0);
+  expect(after({ step: 3, ...well }, false).step).toBe(2); expect(after({ step: 2, ...well }, false).step).toBe(1);
+  expect(after({ step: 1, ...well }, false).step).toBe(1); // the first one of all only for those who ask for it
   expect(after({ step: 0, stage: 'the hills', at: 9 }, false)).toMatchObject({ step: 1, stage: '', died: { stage: 'the hills', at: 9, step: 0 } });
   // Where it died it goes again after two good rides, and never after a second death.
   let n = after({ step: 1, stage: 'the hills', at: 9 }, false);
