@@ -78,6 +78,13 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
       clearTimeout(timer);
       if (turn === generation && spare.length < 2 && !phone) rest(w); else w.terminate();
       if (turn !== generation || size < into.c.value.image.width) return ok();
+      if (m.at !== undefined) {
+        if (size === into.c.value.image.width) {
+          for (const [t, data] of [[into.c.value, colour], [into.n.value, bumps]] as const) { (t.image.data as Uint8Array).set(data, m.at * data.length); t.addLayerUpdate(m.at); t.needsUpdate = true; }
+          into.mean.value[m.at] = mean[0];
+        }
+        return ok();
+      }
       const c = stack(size, colour, true), n = stack(size, bumps, false);
       const show = () => {
         into.c.value.dispose(); into.n.value.dispose();
@@ -98,11 +105,21 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
     w.postMessage(m);
   });
 }
-let generation = 0, small: Promise<void> | null = null, sharp: Promise<void> | null = null;
+let generation = 0, small: Promise<void> | null = null, sharp: Promise<void> | null = null, walls: Promise<void> | null = null;
+const both = (dir: string, names: readonly string[]) => names.map((n) => [`${n}-c`, `${n}-n`].map((f) => n && href(FILES[`../assets/${dir}/${f}.webp`])) as [string, string]);
+/** What many rides never come near: slabs, slate and clay tiles, which are for the old world and a few landmarks, and the bark of trees that nobody has scanned. These stay as soft as at the start until somebody wants them. */
+export const SLABS = 2, SLATE = 11, TILES = 12, BARK = 13;
+const RARE = new Set<number>(phone ? [] : [SLABS, SLATE, TILES, BARK]);
+/** Something made of these is close, or will be. */
+export function want(...layers: number[]) {
+  const turn = generation;
+  // Before the walls are asked for they come together with all others.
+  for (const at of layers) if (RARE.delete(at)) walls?.then(() => unpack(WALLS, { size: plan.wall, urls: both('mat', [LAYERS[at]]), at }, turn)).catch((e) => console.warn('sharp material', e));
+}
 /** Loads the pictures once for all cities: first all of them small on one sheet, and once the ride has begun the sharp ones. Without them the ride still works, only plainer. Done when the small ones are there. */
 export function loadMaterials(again = false): Promise<void> {
-  if (again) { generation++; small = sharp = null; send = undefined; }
-  const turn = generation, both = (dir: string, names: readonly string[]) => names.map((n) => [`${n}-c`, `${n}-n`].map((f) => n && href(FILES[`../assets/${dir}/${f}.webp`])) as [string, string]);
+  if (again) { generation++; small = sharp = walls = null; send = undefined; }
+  const turn = generation;
   soils.uFine.value = plan.ground < 1024 ? 0 : 1;
   small ??= Promise.all([unpack(WALLS, { size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }, turn), unpack(GROUND, { size: 256, sheet: SOILS.length, high: true, urls: both('ground', ['small']) }, turn)]).then(() => undefined, (e) => { console.warn('materials', e); if (turn === generation) small = null; });
   // The ground comes first: it fills half of what a rider sees. On a phone people, cars and trees go before both.
@@ -110,7 +127,9 @@ export function loadMaterials(again = false): Promise<void> {
     let failed = false;
     const fail = (e: unknown) => { console.warn('sharp materials', e); failed = true; };
     await unpack(GROUND, { size: plan.ground, high: true, urls: both('ground', SOILS) }, turn).catch(fail);
-    await unpack(WALLS, { size: plan.wall, urls: both('mat', LAYERS) }, turn).catch(fail);
+    if (turn !== generation) return;
+    walls = unpack(WALLS, { size: plan.wall, urls: both('mat', LAYERS).map((u, k) => (RARE.has(k) ? [`${href(firstC)}#${k}`, `${href(firstN)}#${k}`] : u)) }, turn);
+    await walls.catch(fail);
     if (failed && turn === generation) sharp = null;
   };
   sharp ??= settled.then(() => phone ? new Promise((ok) => setTimeout(ok, 15000)).then(() => next(get)) : get());

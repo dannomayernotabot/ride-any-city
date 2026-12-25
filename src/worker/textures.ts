@@ -4,10 +4,11 @@ import { ask } from '../shared/ask';
 export interface Unpacked { layer: number; colour: Uint8Array; bumps: Uint8Array; /** Mean colour, linear. */ mean: [number, number, number] }
 
 async function pixels(url: string, w: number, h: number): Promise<Uint8ClampedArray> {
-  const blob = await ask(url, (r) => r.blob());
-  const b = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  // A number after the address: only this one of the small pictures that lie below each other on a sheet.
+  const blob = await ask(url, (r) => r.blob()), part = Number(url.split('#')[1]), high = 256 * h / w, fit: ImageBitmapOptions = part >= 0 ? {} : { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' };
+  const b = await createImageBitmap(blob, { ...fit, colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const g = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(b, 0, 0);
+  if (part >= 0) g.drawImage(b, 0, part * high, 256, high, 0, 0, w, h); else g.drawImage(b, 0, 0);
   b.close();
   return g.getImageData(0, 0, w, h).data;
 }
@@ -35,7 +36,7 @@ function meanOf(colour: Uint8Array, n: number): [number, number, number] {
 }
 
 /** Either a pair of pictures for every material, or one pair of sheets on which all of them (so many) lie below each other. */
-export interface Unpack { size: number; urls: [string, string][]; sheet?: number; /** With heights. */ high?: boolean }
+export interface Unpack { size: number; urls: [string, string][]; sheet?: number; /** With heights. */ high?: boolean; /** One more for the sharp pictures that are there already, and its place among them. */ at?: number }
 
 self.onmessage = async ({ data }: MessageEvent<Unpack>) => {
   const { size, urls, sheet, high } = data, n = size * size, tall = size * (high ? 2.5 : 3), slopes = (s: Uint8ClampedArray, k = 0) => (high ? raised(s, size, k * size * tall) : bumped(s, n, k * size * tall)), send = (layer: number, colour: Uint8Array, bumps: Uint8Array) => {

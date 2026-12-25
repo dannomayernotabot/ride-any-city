@@ -28,7 +28,7 @@ import { Tips } from './tips';
 import { ashore, footing, ground, type Spot } from './drop';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
-import { loadMaterials, sendLayers } from './scene/textures';
+import { loadMaterials, sendLayers, SLABS, SLATE, TILES, want } from './scene/textures';
 import { settle, turn as inTurn } from './shared/ask';
 import { FARTHER } from './scene/shade';
 import { lightFor, LIGHTS, Sky } from './scene/sky';
@@ -279,6 +279,7 @@ async function load(place: Place) {
     near.add(props.group, now.trim.group, now.turf.group, now.strewn.group, now.life.group, now.signs.group, now.marks.group);
     city = now; shownVersion = -1;
     if (world.region.alpine || wasAlpine) { low = 1e4; lowWait = 0; }
+    if (world.region.old) want(SLABS, SLATE, TILES);
     shared.old.value = world.region.old ? 1 : 0; shared.stone.value.set(world.region.setts?.[3] ?? 0x7a7772);
     shared.snow.value = world.region.snow;
     shared.fall.value = world.region.snow ? 0 : world.region.fall ? 0.45 : 0.08;

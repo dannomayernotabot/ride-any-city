@@ -9,6 +9,7 @@ import { back, moving } from './film/marks';
 import { Flora } from './flora';
 import { type Eye, Many } from './many';
 import { bark } from './materials';
+import { BARK, want } from './textures';
 import { GROWN, sprout } from './sprout';
 import { lamp, lantern, signal, signalLights } from './models';
 import { plotShapes, type Plant } from './garden';
@@ -97,7 +98,7 @@ export class Props {
     this.group.add(this.middle.mesh, this.blossoms.mesh, ...this.plots.flatMap((p) => (p.far ? [p.near.mesh, p.far.mesh] : [p.near.mesh])));
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.fleet = new Fleet(this.group, eye, () => { world.parked = true; this.seen = -1; }, !!region.snow);
-    if (region.snow) { frost(rough); frost(iron); frost(wood); }
+    if (region.snow) { frost(rough); frost(iron); frost(wood); want(BARK); }
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     // Only the glass of a lamp has so much red.
     shining.onBeforeCompile = (s) => {
@@ -231,6 +232,7 @@ export class Props {
       const id = palm ? leaf.add(x + Math.cos(turn) * palm.lean, y + palm.h * size, z + Math.sin(turn) * palm.lean, turn * 7, 0, 0.85 + size * 0.15) : leaf.add(x, y, z, turn, 0, size, 0, tall);
       leaf.tint(id, green[Math.floor(hue) % green.length], 0.84 + ((turn * 37) % 1) * 0.28);
       if (stem.full) return;
+      if (near && flora.there) want(BARK);
       if (palm) stem.add(x, y, z, turn, 0, 1, 0, size); else if (d < FROM_AFAR && !low) stem.add(x, y, z, turn, 0, size, 0, tall);
     };
     // The closest get the full shape. So these wait until all are known.
