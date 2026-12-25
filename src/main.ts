@@ -594,7 +594,7 @@ function step(dt: number, real: number) {
   if (city) post.draw(shot(dt), mode === 'flying', true); else { renderer.setRenderTarget(null); renderer.clear(); }
 
   // Sharper on fast machines, smoother on slow ones.
-  if (mode === 'riding' && real < 0.2) { post.pace(real); Turf.much = Turf.most * post.ease; }
+  if (mode === 'riding') { post.pace(Math.min(real, 0.2)); Turf.much = Turf.most * post.ease; }
 }
 /** What the camera films now. Haze gathers over the lowest ground around, which is looked for again every so often. */
 const shot = (dt: number): Shot => {
