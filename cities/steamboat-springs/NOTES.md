@@ -32,6 +32,7 @@
 - The Steamboat barn, photographs on Wikimedia Commons, visual reference only: Murray Foubister (CC BY-SA 2.0), Nathan Anderson (CC0), Jeffrey Beall, 'Mount Werner' (CC BY 4.0).
 - Ice rinks elsewhere, on Wikimedia Commons, for boards, glass and lamps: Ciara Ni Riain, Aarhus (CC BY-SA 4.0) and Accuruss, Kelowna (CC BY-SA 3.0).
 - City of Steamboat Springs, public GIS layers (building outlines, year built and the aerial of 2016, offered for reference) and the Historic Preservation Design Guidelines of 2025 (facts only). Roof coverings, drives, walks and fences on Aspen Street, and the house types of Old Town. No map, photo or text from the city is in the game.
+- City of Steamboat Springs, 2003 building layer and OpenStreetMap for Aspen Street outlines. The city's 2016 aerial (10 cm, reference only) guided roof coverings, drives, walks, fences, poles and tree types. The Routt County and City parcel layer supplied only the year built. The city's 2025 Historic Preservation Design Guidelines informed Old Town house types, fences and porch lamps. No city map, photo or text is reproduced.
 
 ## How to read the book
 
@@ -57,6 +58,8 @@ At Howelsen compare the tree line around the jumps with the winter photo. From T
 
 From the Depot to the two channels near Weiss Park a sloped gravel bank follows the OSM river outline. It covers the generic quay and leaves the mapped paths and bridge decks in place. The hidden collision edge remains, and short seams can show near bridges. Willow clumps, water levels, broken winter shelves, the summer tubing loop and the split rails beside the Core Trail are estimates.
 
-Aspen Street between Ninth and Sixth: roof shapes, heights and tree positions are measured, usually to within ten centimetres. Roof coverings and drives were read from an aerial of 2016, so later work may be missing. Wall materials, colours, doors, windows, porch details and everything in the yards are typical for Old Town and not records of the real houses.
+On Aspen Street between Ninth and Sixth the house roofs and trees were measured, usually to within ten centimetres. Roof coverings and drives were read from an aerial of 2016, so later work may be missing. The street has no sidewalk on either side. House colours, wall materials, doors, windows, porch details and yard furnishings are typical for Old Town.
+
+The 1940s brick school follows OpenStreetMap way 234309727. Heights sampled every two metres from the laser scan give the two gables, low wings and tall gym. The split between gravel and black sheet on the flat roofs, the roof equipment, windows, entrances, walks and winter shortcuts are estimates.
 
 Everyday stops use OSM points or building centres. For Lincoln, one mapped stop represents each cross street, from Third to Thirteenth. The shelters and benches use the downtown photo as a reference. Their dimensions and fittings are estimates. Use these as landmarks. The ride does not track schedules or direction of service.
