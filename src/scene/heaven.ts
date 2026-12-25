@@ -111,6 +111,7 @@ export class Heaven {
   private piece = -1; private rest = 0; private fade = FADE; private clock = 300; private shown = 0;
 
   constructor(private renderer: THREE.WebGLRenderer) {
+    if (W > renderer.capabilities.maxTextureSize) for (const sky of this.skies) sky.setSize(W / 2, H / 2);
     this.u = { uSun: { value: new THREE.Vector3() }, uLight: { value: new THREE.Color() }, uAir: { value: new THREE.Vector4() }, uCloud: { value: new THREE.Vector4() }, uMore: { value: new THREE.Vector4() }, uTime: { value: 0 }, uFine: { value: 0 }, uPhoto: { value: null }, uTurn: { value: new THREE.Vector2() } };
     this.quad = pass(this.u, SKY);
     this.copy = pass({ tPic: { value: this.rough.texture } }, 'varying vec2 vUv; uniform sampler2D tPic; void main(){ gl_FragColor = texture2D(tPic, vUv); }');
@@ -151,7 +152,7 @@ export class Heaven {
     this.clock += dt;
     if (!this.ready) return null;
     if (this.piece >= 0) {
-      const to = this.skies[1 - this.shown], w = W / COLUMNS, h = H / ROWS;
+      const to = this.skies[1 - this.shown], w = to.width / COLUMNS, h = to.height / ROWS;
       this.u.uFine.value = 1; if (!this.piece) this.u.uTime.value = this.clock;
       // The first good one is wanted soon.
       to.scissorTest = true;

@@ -241,7 +241,7 @@ async function load(place: Place) {
     const search = place.exact ? 175 : 900;
     if (town) world.update(to.x, to.z, { reach });
     // Ask for the ridges alongside the hills so their materials can be rehearsed together.
-    const ranges = rangesFor(origin).catch((e) => { console.warn('mountains', e); return null; });
+    const ranges = rangesFor(origin, renderer.capabilities.maxTextureSize).catch((e) => { console.warn('mountains', e); return null; });
     const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
     const hills = Promise.all([world.horizon(), forest]).then(([d, cover]) => {
       if (turn !== turnOfCity) { cover?.map.dispose(); return; }

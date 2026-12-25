@@ -66,6 +66,7 @@ export class Far {
   }
 
   prepare(r: THREE.WebGLRenderer, g: THREE.BufferGeometry) {
+    if (H > r.capabilities.maxTextureSize) this.all.setSize(W / 2, H / 2);
     const was = r.getRenderTarget(), cam = new THREE.Camera();
     r.setRenderTarget(this.big);
     const shot = r.compileAsync(new THREE.Mesh(g, this.shot), cam);
@@ -94,7 +95,8 @@ export class Far {
     for (let i = 0; i < SIDES * RISES.length; i++) {
       const n = k * SIDES * RISES.length + i, x = n % ACROSS, y = Math.floor(n / ACROSS);
       q.uniforms.uFrom.value.set((i % SIDES) / SIDES, Math.floor(i / SIDES) / RISES.length, 1 / SIDES, 1 / RISES.length);
-      this.all.viewport.set(x * CELL, y * CELL, CELL, CELL); r.setRenderTarget(this.all); this.copy.render(r);
+      const cell = this.all.width / ACROSS;
+      this.all.viewport.set(x * cell, y * cell, cell, cell); r.setRenderTarget(this.all); this.copy.render(r);
     }
     r.setRenderTarget(was.to); r.autoClear = was.auto; r.setClearColor(was.colour, was.alpha); r.shadowMap.autoUpdate = was.shadow;
   }
@@ -130,7 +132,7 @@ export class Far {
   // Between two pictures some points take one and some the other, so that none is seen twice.
   { vec2 u = cell_(fract(grain2_() * 7.13 + .37) < smoothstep(.3, .7, vMix.x) ? vCells.y : vCells.x), gx = dFdx(vShot) / vec2(${ACROSS}., ${ROWS}.), gy = dFdy(vShot) / vec2(${ACROSS}., ${ROWS}.);
     vec4 c = textureGrad(uShots, u, gx, gy), t = textureGrad(uTurns, u, gx, gy); if (c.a < .05) discard;
-    float lod = log2(max(max(length(gx * vec2(${W}., ${H}.)), length(gy * vec2(${W}., ${H}.))), 1.)); c.rgb /= c.a; t /= c.a;
+    vec2 size_ = vec2(textureSize(uShots, 0)); float lod = log2(max(max(length(gx * size_), length(gy * size_)), 1.)); c.rgb /= c.a; t /= c.a;
     vShade = clamp(t.a * 2. - 1., 0., 1.); vec3 n = t.xyz * 2. - 1.; turn_ = vec3(n.x * vYaw.x - n.z * vYaw.y, n.y, n.x * vYaw.y + n.z * vYaw.x);
     float wood = 1. - smoothstep(.25, .5, t.a);
     diffuseColor = vec4(c.rgb * c.rgb * 2.5 * mix(vColor.rgb * mix(.22, 1.12, smoothstep(.2, .95, vShade)), vec3(${GREY}), wood), min(1., c.a * (1. + .22 * lod)));

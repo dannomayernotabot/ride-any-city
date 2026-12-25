@@ -80,7 +80,7 @@ export class Post {
   /** Fits the picture to the window, and what is drawn to what the computer can do. */
   size() {
     const r = this.renderer, page = innerWidth * innerHeight / 1e6, best = Math.min(devicePixelRatio || 1, 1.75), points = STEPS[this.step];
-    this.ratio = Math.min(best, Math.sqrt(points / page) / LEAST);
+    this.ratio = Math.min(best, Math.sqrt(points / page) / LEAST, r.capabilities.maxTextureSize / Math.max(innerWidth, innerHeight));
     r.setPixelRatio(this.ratio); r.setSize(innerWidth, innerHeight);
     r.getDrawingBufferSize(this.out); this.out.set(Math.max(4, this.out.x), Math.max(4, this.out.y));
     this.scale = Math.min(1, Math.sqrt(points / (page * this.ratio * this.ratio)));

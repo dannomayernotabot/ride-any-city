@@ -10,11 +10,11 @@ const TOWNS: { lat: number; lon: number; file: string; closer: [number, number][
 /** A wide lens makes far things small, and this game looks through a very wide one. So mountains are drawn as large as a usual camera would show them. */
 const TALL = 1.45, CLOSER = 1.85;
 
-export async function rangesFor(o: Origin): Promise<Ranges | null> {
+export async function rangesFor(o: Origin, limit: number): Promise<Ranges | null> {
   const t = TOWNS.find((t) => Math.hypot(...toLocal(o, t.lat, t.lon)) < 25000);
   if (!t) return null;
   const { head, view } = await unpack<Head>(import.meta.env.BASE_URL + t.file);
-  return new Ranges(head, view(Uint8Array, head.map), o, t.closer);
+  return new Ranges(head, view(Uint8Array, head.map), o, t.closer, limit);
 }
 
 /**
@@ -24,13 +24,19 @@ export async function rangesFor(o: Origin): Promise<Ranges | null> {
 export class Ranges {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private maps: THREE.DataTexture[];
-  constructor(d: Head, packed: Uint8Array, o: Origin, closer: [number, number][]) {
+  constructor(d: Head, packed: Uint8Array, o: Origin, closer: [number, number][], limit: number) {
     const { n, h } = d, all = n * h, face = new Uint8Array(all * 4), cover = new Uint8Array(all);
     for (let k = 0; k < 5; k++) for (let r = 0; r < h; r++) for (let x = 0, v = 0; x < n; x++) { const i = r * n + x; v = (v + packed[k * all + i]) & 255; if (k) face[i * 4 + k - 1] = v; else cover[i] = v; }
     // Above the ridge goes on what lies below it, so that its edge does not mix with nothing.
     for (let x = 0; x < n; x++) for (let r = 1; r < h; r++) { const i = r * n + x; if (cover[i] < 8) for (let c = 0; c < 4; c++) face[i * 4 + c] = face[(i - n) * 4 + c]; }
-    const map = (a: Uint8Array<ArrayBuffer>, f: THREE.PixelFormat) => { const t = new THREE.DataTexture(a, n, h, f); t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
-    this.maps = [map(face, THREE.RGBAFormat), map(cover, THREE.RedFormat)];
+    // The panorama can be wider than the card allows. Keep the same bearings on both sheets.
+    const width = Math.min(n, limit);
+    if (width < n) for (let y = 0; y < h; y++) for (let x = 0; x < width; x++) {
+      const from = y * n + Math.floor((x + 0.5) * n / width), to = y * width + x;
+      cover[to] = cover[from]; face.copyWithin(to * 4, from * 4, from * 4 + 4);
+    }
+    const map = (a: Uint8Array<ArrayBuffer>, f: THREE.PixelFormat) => { const t = new THREE.DataTexture(a, width, h, f); t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+    this.maps = [map(face.subarray(0, width * h * 4), THREE.RGBAFormat), map(cover.subarray(0, width * h), THREE.RedFormat)];
 
     // Around such a mountain the sheet is stretched, and a little farther out, where only foothills are, drawn together again.
     const near = (a: number, c: number) => ((a - c + 540) % 360) - 180, S = d.hang.length, pos: number[] = [], uv: number[] = [], idx: number[] = [], [ox, oz] = toLocal(o, d.lat, d.lon);
