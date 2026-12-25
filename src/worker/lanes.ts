@@ -55,7 +55,7 @@ export async function roadsNear(tile: VectorTile | null, { lat, lon }: { lat: nu
   let any = false;
   for (let i = 0; map && !any && i < map.length; i++) { const c = map.feature(i).properties.class; any = c === 'motorway' || c === 'trunk'; }
   if (!any) return [];
-  list ??= again(() => pull({ url: new URL(`${import.meta.env.BASE_URL}seattle/lanes.bin`, self.location.origin).href, ms: 20000 }), 3).then(async (r) => { if (!r.body) throw new Error(`lanes: ${r.status}`); return readRoads(await unpack(r.body)); });
+  list ??= again(() => pull({ url: `${import.meta.env.BASE_URL}seattle/lanes.bin`, ms: 20000 }), 3).then(async (r) => { if (!r.body) throw new Error(`lanes: ${r.status}`); return readRoads(await unpack(r.body)); });
   list.catch(() => { list = null; });
   return nearSquare(await list, tx, ty, size);
 }
