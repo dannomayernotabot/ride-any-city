@@ -20,8 +20,8 @@ const TIPS: Tip[] = [
   // Whoever has missed it gets a second chance.
   { id: 'pack', button: 'pack', key: 'J', before: 'You can fly! Press', after: 'for jetpack mode', touch: 'You can fly! Just double-tap', at: 165, stay: 12, loud: true },
 ];
-/** Seconds between two hints. */
-const PAUSE = 2;
+/** Seconds between hints, and enough time to see the finger slide both ways. */
+const PAUSE = 2, SWEEP = 4;
 
 export class Tips {
   private time = 0; private next = 0; private aloft = 0; private flying = false; private now: Tip | null = null; private left = 0; private quiet = PAUSE;
@@ -57,15 +57,22 @@ export class Tips {
     if (flying) this.aloft += dt;
     if (this.now) { if (this.now === BIKE) this.pedaling -= dt; if ((this.left -= dt) <= 0) this.hide(); return; }
     this.quiet += dt;
-    if (flying && this.needsFlight && this.aloft < FLY.at + FLY.stay) {
-      if (this.aloft >= FLY.at) this.show(FLY, FLY.at + FLY.stay - this.aloft);
+    const map = !this.told && !this.known.has(MAP.id);
+    const room = map ? Math.max(SWEEP, MAP.at - this.time - PAUSE) : Infinity;
+    const left = FLY.at + FLY.stay - this.aloft;
+    const steer = flying && this.needsFlight && left > 0;
+    // Give a new flyer at least one full sweep of the finger, then let the map in.
+    if (steer && this.aloft < FLY.at + SWEEP) {
+      if (this.aloft >= FLY.at) this.show(FLY, Math.min(left, room));
       return;
     }
     if (this.quiet < PAUSE) return;
-    if (flying && !this.known.has(AIR.id)) { if (this.aloft >= AIR.at) this.show(AIR); return; }
-    const map = !this.told && !this.known.has(MAP.id);
     if (map && this.time >= MAP.at) { this.show(MAP); return; }
-    if (flying) return;
+    if (flying) {
+      if (steer) { if (!map && left >= SWEEP) this.show(FLY, left); }
+      else if (!this.known.has(AIR.id) && this.aloft >= AIR.at) this.show(AIR, Math.min(AIR.stay, room));
+      return;
+    }
     const t = TIPS[this.next];
     if (t && this.time >= t.at) {
       this.next++;
@@ -74,8 +81,8 @@ export class Tips {
     }
     // Even someone who has not moved yet should find the map. Resume the drawing when there is room.
     if (phone && this.time >= BIKE.at && this.pedaling > 0 && !this.known.has(BIKE.id)) {
-      const room = (map ? MAP.at : t?.at ?? Infinity) - this.time - PAUSE;
-      if (room > 3) this.show(BIKE, Math.min(this.pedaling, room));
+      const gap = (map ? MAP.at : t?.at ?? Infinity) - this.time - PAUSE;
+      if (gap > 3) this.show(BIKE, Math.min(this.pedaling, gap));
     }
   }
 
