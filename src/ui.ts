@@ -17,6 +17,7 @@ const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night':
 
 export interface Actions {
   at(): MapRide | null;
+  firstMap(): boolean;
   go(p: Place): void; jump(s: Stop): void; /** Right to a point of the city, in metres. */ drop(x: number, z: number): void; light(): void; season(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
   /** Where the rider is, and whether distances are in miles. */ here(): { lat: number; lon: number; miles: boolean } | null;
   /** Looks for places again after it did not work. */ guide(): void;
@@ -234,7 +235,7 @@ export class Ui {
     $('again').hidden = !failed; $('track').hidden = failed;
     document.body.classList.toggle('stuck', failed);
   }
-  riding(on: boolean) { if (!on) this.big?.close(true); document.body.classList.toggle('riding', on); }
+  riding(on: boolean) { if (!on) this.big?.close(true); else $('note').classList.remove('on'); document.body.classList.toggle('riding', on); }
   names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); $('tags').setAttribute('aria-checked', String(on)); }
   view(outside: boolean) { swap('seat', outside ? 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : 'View: from the saddle'); }
   /** With the jetpack on, keys and buttons mean something else. */

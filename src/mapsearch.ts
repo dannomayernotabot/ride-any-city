@@ -37,7 +37,7 @@ export class MapSearch {
   constructor(private act: SearchActs, private reach: number) {
     const { box, input, clear, list, rows, note } = this;
     box.setAttribute('role', 'search');
-    Object.assign(input, { type: 'search', placeholder: 'Search a place or address', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go' });
+    Object.assign(input, { type: 'search', placeholder: 'Your old street, school, favorite place…', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go' });
     input.setAttribute('aria-label', 'Search a place or address in this city');
     clear.type = 'button'; clear.setAttribute('aria-label', 'Clear the search'); clear.append(icon('close')); clear.hidden = list.hidden = true;
     note.setAttribute('role', 'status');

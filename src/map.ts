@@ -10,7 +10,7 @@ import type { World } from './world';
 // It is made of whole pictures, painted by a worker for one piece of the city at one scale. Until the right one is there, the last ones are stretched.
 
 export interface MapRide { world: World; x: number; z: number; yaw: number; find(name: string): { x: number; z: number } | undefined }
-export interface MapActs { at(): MapRide | null; sights(): Stop[] | null; here(): { lat: number; lon: number; miles: boolean } | null; opened(open: boolean): void; drop(x: number, z: number): void; jump(s: Stop): void; /** Looks for a text among all the cities. */ world(text: string): void }
+export interface MapActs { at(): MapRide | null; sights(): Stop[] | null; here(): { lat: number; lon: number; miles: boolean } | null; opened(open: boolean): void; firstMap(): boolean; drop(x: number, z: number): void; jump(s: Stop): void; /** Looks for a text among all the cities. */ world(text: string): void }
 /** The middle in metres, and CSS pixels for each metre. */
 interface View { x: number; z: number; k: number }
 /** far: the whole surroundings, always at the bottom. rough: a quick picture for while the map moves. sharp: what one looks at. */
@@ -41,7 +41,7 @@ function build(map: BigMap, find: HTMLElement) {
   land.tabIndex = -1; land.setAttribute('aria-label', 'Map. The arrow keys move it, plus and minus zoom, Enter drops you in.');
   const point = svg('polygon', { points: '0,-11.25 7.65,9 0,4.5 -7.65,9' }), arrow = svg('svg', { viewBox: '-22 -22 44 44', 'aria-hidden': 'true' }, point);
   drift.append(arrow); land.append(drift);
-  const say = el('p', 'say', touch ? 'or tap the map to drop in' : 'or click anywhere to drop in'), close = button('Close the map', 'close', () => map.close()), tools = el('div', 'tools'), zoom = el('div'), foot = el('footer'), scale = el('span', 'scale');
+  const say = el('p', 'say'), close = button('Close the map', 'close', () => map.close()), tools = el('div', 'tools'), zoom = el('div'), foot = el('footer'), scale = el('span', 'scale');
   close.className = 'shut';
   zoom.append(button('Zoom in', 'plus', () => map.zoom(1.7)), button('Zoom out', 'minus', () => map.zoom(1 / 1.7)));
   tools.append(button('Back to me', 'here', () => map.home()), zoom);
@@ -50,7 +50,7 @@ function build(map: BigMap, find: HTMLElement) {
   about.append(el('strong'), el('span')); about.hidden = pin.hidden = true;
   card.append(land, say, find, close, tools, foot, about); box.append(dim, lift, card, pin); document.body.append(box);
   dim.onclick = () => map.close();
-  return { box, dim, lift, card, land, drift, arrow, point, about, pin, scale, rest: [find, say, close, tools, foot] };
+  return { box, dim, lift, card, land, drift, arrow, point, about, pin, scale, say, rest: [find, say, close, tools, foot] };
 }
 
 function scaleBar(bar: HTMLElement, px: number, miles: boolean) {
@@ -80,7 +80,10 @@ export class BigMap {
   constructor(private act: MapActs) {
     this.search = new MapSearch({ ...act, visit: (s) => this.visit(s) }, REACH);
     this.ui = build(this, this.search.box);
-    const { land } = this.ui;
+    const { land, box, say } = this.ui;
+    const read = () => { if (!say.hidden) { say.hidden = true; this.cover(); } };
+    box.addEventListener('pointerdown', read);
+    box.addEventListener('input', read);
     land.onpointerdown = this.down; land.onpointermove = this.move; land.onpointerup = land.onpointercancel = this.up;
     land.onpointerleave = () => { if (!this.press) this.look(null); };
     land.oncontextmenu = (e) => e.preventDefault();
@@ -106,6 +109,9 @@ export class BigMap {
     if (this.motion.length) this.finish();
     this.open = true; this.world = r.world; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.ui.box.hidden = false; this.outside(true);
+    const { say } = this.ui;
+    say.hidden = false;
+    say.textContent = this.act.firstMap() ? 'Search for a street, a school or a place you love, or tap anywhere to drop in' : touch ? 'or tap the map to drop in' : 'or click anywhere to drop in';
     this.search.reset(); this.measure();
     this.middle = { x: r.x, z: r.z }; this.aim = this.glide = this.roll = null; this.retry = 0; this.pending = new Set(); this.ready = performance.now() + 350;
     this.view = { x: r.x, z: r.z, k: this.usual() }; this.moved = 0;

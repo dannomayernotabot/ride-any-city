@@ -8,7 +8,7 @@
 
 export interface Grip { go: number; brake: number; turn: number }
 interface Finger { id: number; x0: number; y0: number; x: number; y: number; since: number; moved: boolean }
-interface Told { /** Two taps. */ twice(): void; look(dx: number, dy: number): void; /** The thumb rests on the picture: is it on the left half? */ rests(left: boolean): void }
+interface Told { /** Two taps. */ twice(): void; look(dx: number, dy: number): void; /** The thumb rests on the picture: on the left half? Holding and steering? */ rests(left: boolean, steering: boolean): void }
 const NONE: Grip = { go: 0, brake: 0, turn: 0 };
 
 export class Thumb {
@@ -45,7 +45,6 @@ export class Thumb {
   read(now: number, v: number, wide = innerWidth): Grip {
     const f = this.first;
     if (!f || !this.holds(f, now)) return NONE;
-    if (now - f.since > 0.6) this.told.rests(f.x0 < wide / 2);
     const full = 62 + 3.2 * Math.min(15, Math.abs(v)), dx = f.x - f.x0, far = Math.abs(dx), dy = f.y - f.y0;
     const turn = Math.sign(dx) * Math.min(1, Math.max(0, (far - DEAD) / (full - DEAD))) ** 1.3;
     // A thumb that has gone too far takes the middle along, so that the way back begins at once.
@@ -53,6 +52,7 @@ export class Thumb {
     if (dy < -60) f.y0 = f.y + 60;
     // A thumb goes to the side in a bow. That is not meant as a brake.
     const brake = dy > DOWN && dy > far * 0.8 ? Math.min(1, 0.25 + (dy - DOWN) / 55) : 0;
+    if (now - f.since > 0.6) this.told.rests(f.x0 < wide / 2, !brake && far > SLIP);
     return { go: brake ? 0 : 1, brake, turn };
   }
 

@@ -175,12 +175,11 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 .riding #mapopen { pointer-events: auto; }
 #mapopen:focus-visible { outline: 2px solid white; outline-offset: 1px; box-shadow: 0 0 0 5px var(--ink); }
 #mapopen::before { content: ""; position: absolute; inset: 0 0 auto; margin: auto; aspect-ratio: 1; border-radius: 50%; pointer-events: none; opacity: 0; box-shadow: 0 0 0 4px #ffb21f, 0 0 34px 10px rgb(255 178 31 / .6); }
-.maptip #mapopen::before { opacity: 1; animation: ring 1.1s ease-in-out infinite alternate; }
-/* On a phone the hint would lie on the map that it speaks of, or on the name of the street. And no tag covers the map then. */
+.maptip #mapopen::before { opacity: 1; animation: ring 1.6s ease-out 3; }
+.maptip #spot > div { opacity: 0; }
 @media (pointer: coarse) { .maptip #labels { opacity: 0; } }
-
-@media (pointer: coarse) and (max-height: 480px) { .maptip #spot > div { opacity: 0; } }
-@keyframes ring { from { opacity: .35; transform: scale(.985); } to { opacity: 1; transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .maptip #mapopen::before { animation: none; } }
+@keyframes ring { 0%, 100% { opacity: 1; transform: none; } 85% { opacity: 0; transform: scale(1.24); } 86% { opacity: 0; transform: none; } }
 /* What the round map does is written below it, for everybody to see. The street beside it keeps the height of the map. */
 #mapopen > span { z-index: 1; display: flex; align-items: center; gap: 5px; height: 27px; margin-top: -2px; padding: 0 9px 0 12px; border-radius: 14px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: -.005em; white-space: nowrap; box-shadow: var(--raise); transition: background .14s, color .14s; }
 #mapopen > span svg { width: 15px; height: 15px; transition: transform .2s var(--ease); }
@@ -201,6 +200,8 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 /* What one can do here. It takes the place of the line with the keys while it is there. */
 #tip { position: fixed; z-index: 3; left: 50%; top: calc(var(--edge) + 54px); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 18px; border-radius: 22px; background: #181d26; color: #fff; font-size: 15px; font-weight: 560; letter-spacing: -.005em; white-space: nowrap; box-shadow: var(--float); animation: tip .4s var(--ease); }
 #tip kbd { min-width: 26px; height: 26px; border-radius: 7px; font-size: 14px; color: #181d26; box-shadow: none; }
+#tip > span { display: contents; }
+#tip > svg { display: none; }
 #tip.loud { height: 54px; padding: 0 24px; border-radius: 27px; font-size: 18px; animation: tip .4s var(--ease), glow 1.1s ease-in-out .4s infinite alternate; }
 #tip.loud kbd { min-width: 32px; height: 32px; border-radius: 8px; font-size: 17px; background: #ffb21f; animation: press 1.1s ease-in-out .4s infinite alternate; }
 @media (max-width: 760px) { #tip.loud { gap: 6px; padding: 0 16px; font-size: 14.5px; } #tip.loud kbd { min-width: 26px; height: 26px; font-size: 13.5px; } }
@@ -338,4 +339,44 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
   #pads { display: grid; gap: 8px; bottom: max(10px, env(safe-area-inset-bottom)); justify-items: center; } #pads button { width: 52px; height: 52px; } #pads .big { width: 66px; height: 66px; }
   .lefty #pads { direction: rtl; } .lefty #credit { right: auto; left: calc(var(--left) + 4px); }
   #pads [data-hold=hop], #pads [data-hold=up] { grid-area: 1 / 1; } #pads #ring, #pads [data-hold=down] { grid-area: 2 / 1; } #pads #fly { grid-area: 2 / 2; }
+}
+
+/* The drawing itself is a good place to put a thumb. Leave the whole gesture to the street underneath. */
+#tip.gesture {
+  top: auto; bottom: max(9dvh, calc(env(safe-area-inset-bottom) + 22px)); pointer-events: none;
+  width: min(194px, 100vw - 2 * (max(var(--left), var(--right)) + 84px)); height: auto;
+  flex-direction: column; gap: 6px; padding: 12px 10px 9px; border-radius: 18px; background: rgb(20 26 36 / .92);
+  font-size: 16px; line-height: 1.3; text-wrap: balance; animation: tip .3s var(--ease);
+}
+#tip.gesture svg { display: block; width: 132px; max-width: 100%; height: 48px; }
+#tip.gesture g { transform-origin: 66px 16px; animation: slide 3.8s ease-in-out infinite; }
+@keyframes slide {
+  0%, 100% { transform: scale(1.12); }
+  12%, 87% { transform: none; }
+  35% { transform: translateX(-26px); }
+  68% { transform: translateX(26px); }
+}
+
+/* The map moves up on a phone. The point of the bubble stays by its rim. */
+.maptip #tip {
+  top: auto; left: calc(max(var(--edge), env(safe-area-inset-left)) + 160px);
+  bottom: calc(var(--edge) + env(safe-area-inset-bottom) + 97px); transform: translateY(50%);
+  width: max-content; max-width: calc(100vw - 286px); height: auto; padding: 13px 18px;
+  border-radius: 15px; text-wrap: balance; line-height: 1.3; animation: rise .25s var(--ease);
+}
+.maptip #tip::before { content: ""; position: absolute; left: -6px; top: calc(50% - 7px); width: 14px; height: 14px; border-radius: 2px; background: inherit; transform: rotate(45deg); }
+@media (max-width: 720px) {
+  .maptip #tip { left: calc(var(--edge) + 116px); bottom: calc(var(--edge) + env(safe-area-inset-bottom) + 70px); max-width: calc(100vw - 232px); font-size: 15px; padding: 10px 12px; }
+}
+@media (pointer: coarse) {
+  .maptip #tip { left: calc(var(--left) + 160px); top: calc(var(--top) + 132px); bottom: auto; transform: translateY(-50%); max-width: calc(100vw - 300px); }
+}
+@media (pointer: coarse) and (max-width: 720px) {
+  .maptip #tip { left: calc(var(--left) + 112px); top: calc(var(--top) + 108px); transform: none; max-width: calc(100vw - var(--left) - var(--right) - 112px); }
+  .maptip #tip::before { top: 12px; }
+  .aloft.maptip #tip { top: calc(var(--top) + 130px); }
+}
+@media (pointer: coarse) and (max-height: 480px) {
+  .maptip #tip { left: calc(var(--left) + 86px); top: calc(var(--top) + 95px); transform: translateY(-50%); max-width: calc(100vw - var(--left) - var(--right) - 198px); }
+  .maptip #tip::before { top: calc(50% - 7px); }
 }
