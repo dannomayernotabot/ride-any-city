@@ -2,10 +2,10 @@ import { hash } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { forFeet, RISE, THING } from '../shared/types';
 import { shopAt, type Unit, type Wall } from './buildings';
-import { type Ground, HOUSE, type Mask, WATER } from './geom';
+import { type Ground, HOUSE, type Mask, ROAD, WATER } from './geom';
 import { type Line, type Props, spot, yawOf } from './streets';
 
-// What stands before the houses: the tables of cafés, lamps on the walls of lanes that have no sidewalk, and parked bikes.
+// What stands before the houses: the tables of cafés (benches in the snow), lamps on the walls of lanes that have no sidewalk, and parked bikes.
 
 /** A café entrance and the span of its windows, in metres along the wall. */
 export interface Door { w: Wall; u: Unit }
@@ -36,10 +36,25 @@ export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, 
   if (doors.length) for (const l of lines) if (l.rank === 1) for (let s = 0; s < l.len + 1; s++) {
     const q = spot(l, Math.min(s, l.len)); service.add(q.x, q.z, l.half);
   }
+  /** Whether a pavement lies here, also where it goes on to the wall beyond the width of its street. For the benches that stand there in winter. */
+  const paved = (x: number, z: number) => (mask.at(x, z) & ROAD) !== 0;
   const blocked = (x: number, z: number) => !inside(x, z) || mask.at(x, z) & (HOUSE | WATER) || onRoad(x, z) || service.hit(x, z, 0.65);
   // Tables. Those along the wall have none but the awning over them, the next rows have parasols. Who walks by still has room.
   for (const { w, u: { door: at, wide, mid } } of doors) {
     const r = (k: number) => hash(Math.round((w.ax + x0) * 10) + k, Math.round((w.az + z0) * 10), Math.round(at * 10)), tx = (w.bx - w.ax) / w.len, tz = (w.bz - w.az) / w.len, p = (t: number, o: number) => ({ x: w.ax + tx * t + w.nx * o, z: w.az + tz * t + w.nz * o });
+    if (region.snow) {
+      // Nobody eats outside in the snow. The tables are put away, and one door in three has a bench by the wall, its back to the shop and clear of every door.
+      // All its feet stand on the pavement or none does, and it does not reach past the corner of the house.
+      if (r(1) > 1 / 3) continue;
+      const t = [1.95, -1.95, 2.6, -2.6, 3.4, -3.4].map((d) => at + d).find((t) => t > 1.5 && t < w.len - 1.5 && !(w.units ?? []).some((u) => u && Math.abs(t - u.door) < 1.75)
+        && [-0.8, 0, 0.8].every((e) => { const q = p(t + e, 0.5), step = p(t + e, 1.9); return !full.hit(q.x, q.z, 0.35) && !feet.hit(q.x, q.z, 1.7) && !blocked(q.x, q.z) && !blocked(step.x, step.z); })
+        && [-0.9, 0.9].every((e) => [0.2, 0.8].every((o) => paved(p(t + e, o).x, p(t + e, o).z) === paved(p(t, 0.5).x, p(t, 0.5).z))));
+      if (t === undefined) continue;
+      const q = p(t, 0.5);
+      put(THING.bench, q.x, q.z, yawOf(w.nx, w.nz), r(9), paved(q.x, q.z) ? RISE.walk : walk(q.x, q.z));
+      for (const e of [-0.6, 0, 0.6]) { const o = p(t + e, 0.5); block(o.x, o.z, THING.bench.r, THING.bench.h); }
+      continue;
+    }
     if (r(1) > terrace) continue;
     let room = 0; for (let o = 0.6; o < 12; o += 0.4) { const q = p(at, o); if (blocked(q.x, q.z)) break; room = o; }
     if (room < 2.7) continue;

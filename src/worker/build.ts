@@ -29,10 +29,11 @@ import { areaOf, inRing, polygons } from './rings';
 import type { Floor } from '../shared/floor';
 import { floorsIn, layBed, layFloor } from './floor';
 import type { Elevation, MapTiles } from './sources';
+import { along, BRICKS, LANTERN, LIGHTS, NINTH, STOPS, TRUNKS } from '../../cities/steamboat-springs/lincoln';
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
-import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
+import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -53,6 +54,8 @@ export const CELLS = 128;
 const GREEN: Record<string, number> = { cemetery: 0x7f9460, stadium: 0x8a9a72, pitch: 0x7fa05a, playground: 0xb59a72, zoo: 0x839a63, track: 0xa8694f };
 const MEADOWS = new Set(['meadow', 'grassland', 'heath', 'scrub', 'tundra', 'fell']);
 const PAVED = new Set(['commercial', 'retail', 'industrial', 'railway', 'bus_station', 'garages', 'dam', 'quarry']);
+/** The rank of the great roads between towns. */
+const TRUNK = 6;
 
 /** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it, 2 is only the towers, seen from far away. */
 export async function buildTile(site: Site, tx: number, ty: number, lod: number, first = false, /** Gets what plants the trees later, if they did not come in time. */ late?: (job: () => Promise<Late>) => void, patient = false): Promise<TileData> {
@@ -151,7 +154,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (let i = 0; i < t.length; i += 3) g.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift, undefined, ashore);
   };
   let blanket: Surf | null = null;
-  const map = near ? new Map2(size) : null, fields: number[][][] = footprints.slice();
+  const map = near ? new Map2(size, region.alpine ? TRUNK - 1 : TRUNK) : null, fields: number[][][] = footprints.slice();
   /** What helps to guess where the bare ground is paved, for where no photo shows it. */
   const soil = new Mask(size, 512);
   /** Lawns and squares. They can be drawn only once all are known, because a small one may lie in the middle of a large one. */
@@ -233,7 +236,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
   const playing = reserved(fields), closed = free.length ? (x: number, z: number) => keptOpen(x, z) || playing(x, z) : playing;
   if (near && !listed) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
-  const lines: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s)))) : [];
+  const drawn: Line[] = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s)))) : [];
+  const lincoln = () => {
+    const [x, z] = toLocal(origin, NINTH.lat, NINTH.lon), at = (a: number, c = 0): [number, number] => { const [u, v] = along(a, c); return [x + u - x0, z + v - z0]; };
+    return { lights: LIGHTS.map((a) => at(a)), stops: STOPS.map(([a, c]) => at(a, c)), trunks: TRUNKS.flatMap((row, i) => row.map((a) => at(a, i ? 10.5 : -10.5))), bricks: { from: at(BRICKS.from), to: at(BRICKS.to), by: at((BRICKS.from + BRICKS.to) / 2, BRICKS.side * 12) } };
+  };
+  // A town in the mountains lies along its highway, and that is its main street: with pavements, shops and people, and without walls against the noise.
+  const lines = region.alpine ? drawn.flatMap((l) => (l.rank === TRUNK ? mainStreet({ ...l, rank: TRUNK - 1 }, drawn, mask, lincoln()) : [l])) : drawn;
   const occupied = roadbed(lines, size);
   for (const l of lines) fitWidth(l, mask);
   if (near && ['us', 'ca', 'au', 'nz'].includes(region.cc)) onlyGrass(lines, mask);
@@ -303,7 +312,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const name = String(q.name).split(';')[0];
     for (const r of geo) if (r.length > 1) {
       const pts = r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s]);
-      if (q.class !== 'motorway' && q.class !== 'trunk') { streets.push({ name, pts: new Float32Array(pts) }); continue; }
+      if (q.class !== 'motorway' && (q.class !== 'trunk' || region.alpine)) { streets.push({ name, pts: new Float32Array(pts) }); continue; }
       let run: number[] = [];
       const end = () => { if (run.length > 2) streets.push({ name, pts: new Float32Array(run) }); run = []; };
       const f = finer(pts, 12);
@@ -465,6 +474,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // Seats, lamps and goals share the field texture but stand above the snow.
   const ink = bowls.length ? new Surf() : undefined;
   if (ink) stands(bowls, g, roof, ink, solid, floods, x0, z0);
+  // The city draws the lanterns of its main street. Here is the light they throw.
+  if (near && region.alpine) for (let i = 0, p = props.posts; i < p.length; i += 4) if (p[i + 3] === LANTERN.low || p[i + 3] === LANTERN.tall) {
+    const tall = p[i + 3] === LANTERN.tall;
+    floods.push(p[i], g.height(p[i] - x0, p[i + 1] - z0) + p[i + 3] - 0.4, p[i + 1], tall ? 140 : 54, tall ? 26 : 18, 0, 0, 1, 0.7, 0.4);
+  }
   solid.push(...spans.solid);
   for (const v of rims) solid.push(v);
   const firm = solid.length;
@@ -807,7 +821,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
 class Map2 {
   private c: OffscreenCanvas;
   private g: OffscreenCanvasRenderingContext2D;
-  constructor(private size: number) {
+  constructor(private size: number, /** The least of the roads drawn in yellow. */ private major: number) {
     this.c = new OffscreenCanvas(768, 768);
     this.g = this.c.getContext('2d')!;
     this.g.fillStyle = '#ece8df';
@@ -827,7 +841,7 @@ class Map2 {
     this.g.beginPath();
     for (let i = 0; i < r.pts.length; i += 3) this.g.lineTo((r.pts[i] - x0) * k, (r.pts[i + 2] - z0) * k);
     this.g.lineWidth = Math.max(r.rank < 2 ? 1 : 2.4, r.half * 2 * k) + (pass ? 0 : 1.4);
-    this.g.strokeStyle = pass ? (r.rank > 5 ? '#f3c37a' : '#ffffff') : '#c9c2b4';
+    this.g.strokeStyle = pass ? (r.rank >= this.major ? '#f3c37a' : '#ffffff') : '#c9c2b4';
     this.g.stroke();
   }
   done() { return this.c.transferToImageBitmap(); }
