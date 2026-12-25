@@ -1,6 +1,6 @@
 import { clamp, mercX, mercY, TILES } from '../shared/geo';
 import { RISE, type Emblem, type Named } from '../shared/types';
-import { clearsWalk, openDoor, shopBay, signBand, type House, type Wall } from './buildings';
+import { clearsWalk, signBand, type House, type Wall } from './buildings';
 import type { Raw } from './facts';
 import type { Ground } from './geom';
 import { areaOf, inRing } from './rings';
@@ -151,33 +151,57 @@ function facing(page: Page, streets: Named[], x: number, z: number, s: Sign, wid
 const onBoard = (shape: Emblem['shape']) => shape === 'band' || shape === 'letters' || shape === 'marquee' || shape === 'awning';
 /** Prefer the street from the book. At a corner only the return may have glass. */
 function fit(e: Emblem, page: Page, shop: Shop | undefined, g: Ground, taken: Emblem[]) {
-  const flat = onBoard(e.shape), retail = flat && (shop?.shop ?? page.built.some((b) => b.shop));
-  if (!flat && e.shape !== 'blade' && e.shape !== 'hanging' && e.shape !== 'round') return true;
+  const flat = onBoard(e.shape), pane = e.shape === 'window', retail = pane || (flat && (shop?.shop ?? page.built.some((b) => b.shop)));
+  if (!flat && !pane && e.shape !== 'blade' && e.shape !== 'hanging' && e.shape !== 'round') return true;
   let best: Wall | undefined, unit = 0, least = Infinity;
   for (const b of page.built) for (const w of b.fronts ?? []) {
     const turn = w.nx * e.nx + w.nz * e.nz < 0.95;
-    if (retail ? !w.board : turn) continue;
-    for (let i = 0; i * 3 < w.bays; i++) {
-      const { door, mid } = shopBay(w, i), d = Math.hypot(w.ax - w.nz * mid - e.x, w.az + w.nx * mid - e.z);
-      if (d > (retail ? 30 : 18) || d > least || (flat && w.board && signBand(w, door, g).h < 0.25)) continue;
-      const cost = d + (turn ? 20 : 0) + (!w.board ? 45 : !openDoor(w, door, g) ? 24 : w.used.includes(i) ? 8 : 0);
+    if (retail ? !w.units : turn) continue;
+    for (let i = 0; i < (w.units?.length ?? 1); i++) {
+      const u = w.units?.[i];
+      if (w.units && (!u || (pane && u.wide < 1.5 * w.len / w.bays))) continue;
+      const mid = u?.mid ?? w.len / 2, d = Math.hypot(w.ax - w.nz * mid - e.x, w.az + w.nx * mid - e.z);
+      if (d > (retail ? 30 : 18) || d > least || (flat && u && signBand(u).h < 0.25)) continue;
+      const cost = d + (turn ? 20 : 0) + (!u ? 45 : flat && u.used ? 8 : 0);
       // Where two building parts share an edge, respect the lower of their two boards.
-      if (cost < least || (cost === least && best && w.board < best.board)) { best = w; unit = i; least = cost; }
+      if (cost < least || (cost === least && u && u.board < (best?.units?.[unit]?.board ?? Infinity))) { best = w; unit = i; least = cost; }
     }
   }
   if (!best) return !retail;
-  const bay = shopBay(best, unit), open = best.board && openDoor(best, bay.door, g);
-  if (shop && open && !best.used.includes(unit) && (flat || !shop.unit)) shop.unit = { wall: best, index: unit };
-  if (!flat) return true;
+  const bay = best.units?.[unit];
+  if (shop && bay && !bay.used && (flat || !shop.unit)) shop.unit = { wall: best, index: unit };
+  if (!flat) {
+    if (!bay) return !pane;
+    const width = best.len / best.bays, start = bay.mid - bay.wide / 2;
+    let t = start;
+    if (pane) {
+      // Keep lettering on a display pane, leaving the entrance and other decals clear.
+      let far = Infinity;
+      for (let a = start + width / 2; a < start + bay.wide; a += width) {
+        const x = best.ax - best.nz * a, z = best.az + best.nx * a, d = Math.hypot(x - e.x, z - e.z);
+        if (d >= far || Math.abs(a - bay.door) < 0.1 || taken.some((q) => q.shape === 'window' && Math.hypot(x - q.x, z - q.z) < 0.1)) continue;
+        t = a; far = d;
+      }
+      if (far === Infinity) return false;
+      e.w = Math.min(e.w, width * 0.85); e.h = Math.min(e.h, bay.h * 0.4); e.y = bay.floor + bay.h * 0.425 - e.h / 2;
+    } else {
+      // Brackets sit on the upright between bays.
+      const at = (e.z - best.az) * best.nx - (e.x - best.ax) * best.nz;
+      t = clamp(Math.round(at / width) * width, start, start + bay.wide);
+      e.y = Math.max(bay.board - 0.1, bay.high + 2.35, e.y);
+    }
+    e.x = best.ax - best.nz * t; e.z = best.az + best.nx * t; e.nx = best.nx; e.nz = best.nz;
+    return true;
+  }
   // A museum or a public hall has its own lettering but no shop. Keep the name below the floor line.
-  const { y: centre, h } = best.board ? signBand(best, bay.door, g) : { y: best.ref + best.fh * 0.94, h: best.fh * 0.1 };
+  const { y: centre, h } = bay ? signBand(bay) : { y: best.ref + best.fh * 0.94, h: best.fh * 0.1 };
   e.h = Math.min(e.h, h); e.y = centre - e.h / 2;
-  if (!best.board && (e.shape === 'marquee' || e.shape === 'awning')) e.shape = 'band';
+  if (!bay && (e.shape === 'marquee' || e.shape === 'awning')) e.shape = 'band';
   // Two names can share a short board. Make room sideways instead of stacking them up the wall.
-  const mid = best.board ? bay.mid : best.len / 2, wide = best.board ? bay.wide : best.len;
+  const mid = bay?.mid ?? best.len / 2, wide = bay?.wide ?? best.len;
   const along = (q: Emblem) => (q.z - best.az) * best.nx - (q.x - best.ax) * best.nz;
-  const row = taken.filter((q) => Math.abs(q.y + q.h / 2 - centre) < 0.01 && Math.abs(along(q) - mid) < wide / 2 && Math.abs((q.x - best.ax) * best.nx + (q.z - best.az) * best.nz) < 0.05);
-  if (!best.board && !row.length) return true;
+  const row = taken.filter((q) => onBoard(q.shape) && Math.abs(q.y + q.h / 2 - centre) < 0.01 && Math.abs(along(q) - mid) < wide / 2 && Math.abs((q.x - best.ax) * best.nx + (q.z - best.az) * best.nz) < 0.05);
+  if (!bay && !row.length) return true;
   e.nx = best.nx; e.nz = best.nz;
   row.push(e); row.sort((a, b) => along(a) - along(b));
   for (const [i, q] of row.entries()) {
@@ -185,10 +209,10 @@ function fit(e: Emblem, page: Page, shop: Shop | undefined, g: Ground, taken: Em
     q.x = best.ax - best.nz * t; q.z = best.az + best.nx * t; q.w = Math.min(q.w, wide / row.length - 0.3);
     if (q.shape === 'marquee' || q.shape === 'awning') {
       const out = q.shape === 'marquee' ? Math.min(3.6, q.w * 0.46) : Math.min(2.2, q.h * 1.15, q.w * 0.5);
-      if (!open || best.cloths.includes(unit) || !clearsWalk(best, t, q.w + 0.1, out + 0.05, q.y - 0.08, g)) q.shape = 'band';
+      if (!bay || bay.cloth || !clearsWalk(best, t, q.w + 0.1, out + 0.05, q.y - 0.08, g)) q.shape = 'band';
     }
   }
-  if (!best.used.includes(unit)) best.used.push(unit);
+  if (bay) bay.used = true;
   return true;
 }
 

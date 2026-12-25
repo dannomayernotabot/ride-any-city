@@ -29,26 +29,17 @@ export interface House {
   /** What closes the top of a part that nothing else stands on. */ cap?: Cap;
   /** The front door, or the middle of the porch before it: how far that reaches to both sides and out, steps included. */ front?: { x: number; z: number; nx: number; nz: number; wide: number; out: number };
 }
-export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; used: number[]; /** Glass doors, in metres along the wall. */ entries?: number[]; /** Centre of the painted board, or 0 without a shop. */ board: number; ref: number; fh: number; lit: boolean; /** Where the four corners of the wall stand in the list of its measures, and its window bays. */ at: number; bays: number; /** Shops, each three bays wide, whose kind is known. */ known: Set<number>; cloths: number[] }
+/** One level shop. Distances run along the wall, clear is the first sill above it. */
+export interface Unit { at: number; mid: number; wide: number; floor: number; h: number; high: number; clear: number; board: number; door: number; cloth?: boolean; used?: boolean; wares?: number }
+export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; ref: number; fh: number; bays: number; /** A gap where a full shop would not fit. */ units?: (Unit | null)[] }
 
-/** The sign spans the unit. Its door can be in any one of its bays. */
-export function shopBay(w: Wall, unit: number) {
-  const bay = w.len / w.bays, n = Math.min(3, w.bays - unit * 3), mid = (unit * 3 + n / 2) * bay;
-  return { mid, wide: n * bay, door: w.entries?.[unit] ?? -1 };
-}
+export const shopAt = (w: Wall, t: number) => w.units?.[Math.floor(t * w.bays / w.len / 3)];
 
-/** Leave room for the frame even where the shader raises the glass uphill. */
-export function signBand(w: Wall, door: number, g: Ground) {
-  const step = g.height(w.ax - w.nz * door, w.az + w.nx * door) + RISE.walk;
-  const head = Math.max(w.ref + w.fh * 0.7, step + SHOP_HEAD);
-  const top = w.ref + w.fh * 0.94, h = Math.min(w.fh * 0.21, top - head - 0.12);
+/** Leave room above the recessed door frame and below the upstairs sill. */
+export function signBand(u: Unit) {
+  const head = u.floor + Math.max(u.h * 0.7, SHOP_HEAD);
+  const top = Math.min(u.floor + u.h * 0.94, u.clear - 0.06), h = Math.min(u.h * 0.21, top - Math.max(head + 0.12, u.high + 2.2));
   return { y: top - h / 2, h };
-}
-
-export function openDoor(w: Wall, door: number, g: Ground) {
-  if (!w.board || !w.entries?.includes(door)) return false;
-  const walk = g.height(w.ax - w.nz * door + w.nx * 0.5, w.az + w.nx * door + w.nz * 0.5) + RISE.walk;
-  return w.ref <= walk + 0.2 && w.ref + w.fh * 0.7 >= walk + 1.9;
 }
 
 /** Check the entire footprint, including the uphill corners of the projecting rim. */
@@ -319,7 +310,7 @@ export function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = [], flues?: number[], fits?: number[]): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: (x: number, z: number) => number = (x, z) => g.height(x, z) + RISE.walk): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
@@ -370,49 +361,25 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       const foot = ground && (style !== BLANK || b.style === BLANK) ? baseSkin ?? style : style;
       const ordinary = (foot >= BRICK && foot < SHED) || (foot >= PIERS && foot < SHINGLED);
       const convert = b.shops && b.use !== 'house' && (foot < BRICK || foot === SHED || foot >= SHINGLED || (b.lettered && b.book?.windows === 'none'));
-      const shop = b.shop && street && len >= 1.2 && p.outer && !b.min && !b.grand && !b.cover && b.use !== 'parking' && b.use !== 'small' && (ordinary || convert) ? 1 : 0;
-      const here = door?.part === p, entry = shop ? shopDoors(p, g, mask, b.seed, b.ref, Math.min(storey, SHOP_HEIGHT)) : here && lobby ? { bits: door.bay + 1, a: door.ground, b: door.ground, entries: [(door.bay + .5) * len / bays], drop: Math.max(0, ga + (gb - ga) * (door.bay + .5) / bays - door.ground - .45) } : null;
-      // On a hill the far side of a block may be a whole storey higher. Start this face at its shop door.
-      let ref = b.ref, floors = levels;
-      if (shop && entry && b.shops) {
-        const bay = len / bays;
-        let at = len / 2, least = Infinity;
-        for (const s of b.shops) {
-          const t = clamp((s.z - az) * nx - (s.x - ax) * nz, 0, len), d = Math.hypot(ax - nz * t - s.x, az + nx * t - s.z) - (s.listed ? 20 : 0);
-          if (d < least) { least = d; at = t; }
-        }
-        const t = entry.entries[Math.floor(Math.min(bays - 1, at / bay) / 3)];
-        ref = Math.min(top - 0.5, g.height(ax - nz * t + nx * 0.5, az + nx * t + nz * 0.5) + RISE.walk - 0.02);
-        if (!b.book?.floors) floors = Math.max(1, levels - Math.round((ref - b.ref) / storey));
+      const shop = b.shop && street && len >= 1.2 && p.outer && !b.min && !b.grand && !b.cover && b.use !== 'parking' && b.use !== 'small' && (ordinary || !!convert);
+      const here = door?.part === p, fh = storey, floors = levels;
+      const y0 = b.min ? base : ga - 0.7, y1 = b.min ? base : gb - 0.7;
+      const shopsHere = shop ? shops(wall, p, b, top, ref, fh, floors, baseRGB ?? b.rgb, foot, trim, onRoad, walk, mask) : null;
+      // Only a lobby needs a pavement offset. A shop has its own floor.
+      if (here && lobby) p.lobby = door.ground - ref;
+      if (!shop) for (let upper = ground && floors > 1 ? 1 : 0; upper >= 0; upper--) {
+        const split = ground && !upper, high = split ? ref + fh : top, skin = split ? foot : style, rgb = split ? baseRGB ?? b.rgb : b.rgb;
+        const entry = here && (!upper || lobby) ? door.bay : -1, a = upper ? ref + fh : y0, c = upper ? ref + fh : y1;
+        if (near && (p.lobby !== undefined || (skin !== BLANK && skin !== GLASS && skin !== DECKS && (len > g.cell / 2 || Math.max(ga, gb) + RISE.walk > ref + 0.2)))) {
+          windows(wall, p, g, walk, upper || b.min ? a : undefined, high, ref, fh, floors, rgb, skin, b.seed, entry);
+        } else panel(wall, p, 0, bays, a, c, high, ref, fh, rgb, skin, b.seed, floors, entry + 1);
       }
-      // Even in a ten-metre lobby the shader draws a street-height shop.
-      const fh = (top - ref) / floors, shopHeight = shop ? Math.min(SHOP_HEIGHT, fh) : fh;
-      // In a dip the straight bottom edge can otherwise run across the doorway.
-      const skirt = .7 + (entry?.drop ?? 0), y0 = b.min ? base : ga - skirt, y1 = b.min ? base : gb - skirt;
       let front: Wall | null = null;
-      // Keep the ground floor last. Its four vertices carry the shop and door numbers.
-      for (let upper = ground && floors > 1 ? 1 : 0; upper >= 0; upper--) {
-        const split = ground && !upper, high = split ? ref + fh : top, count = split ? 1 : floors;
-        const a = upper ? ref + fh : y0, c = upper ? ref + fh : y1, rgb = split ? baseRGB ?? b.rgb : b.rgb, skin = split ? foot : style;
-        const i = wall.vert(bx, c, bz, nx, 0, nz, bays, (c - ref) / fh, rgb, skin);
-        wall.vert(ax, a, az, nx, 0, nz, 0, (a - ref) / fh, rgb, skin);
-        wall.vert(ax, high, az, nx, 0, nz, 0, count, rgb, skin);
-        wall.vert(bx, high, bz, nx, 0, nz, bays, count, rgb, skin);
-        // A negative width carries the pavement height at each end. The vertex shader separates them.
-        const glass = !upper && entry, openings = upper ? 0 : entry ? entry.bits : here ? door.bay + 1 : 0;
-        for (let q = 0; q < 4; q++) {
-          const width = glass ? -len / bays - 16 * Math.max(0, Math.round(((q === 0 || q === 3 ? glass.b : glass.a) - ref + 4) * 64)) : len / bays;
-          wall.more(width, fh, b.seed + (upper ? 0 : shop), floors + 256 * openings);
-        }
-        wall.quad(i, i + 1, i + 2, i + 3);
-      }
       if (near && b.min < 2.4 && !b.ghost) {
         solid.push(ax, az, bx, bz);
-        const board = shop ? ref + shopHeight * 0.835 : 0, high = Math.max(ga, gb) + RISE.walk;
-        const lit = !!board && ordinary && b.ref + storey * 0.835 > high + 2.2;
-        if (len > 2.4) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, used: [], entries: entry?.entries, at: wall.info!.n - 16, bays, known: new Set(), board, ref, fh: shopHeight, lit, cloths: [] }));
-        if (front && (b.fronts || (board && b.shops))) (b.fronts ??= []).push(front);
-        if (front && board && !b.lettered && b.ref + storey * 0.96 > high + 2.6 && len > 3 && (b.seed * 59) % 1 < 0.75) awnings(front, b.seed, trim, g);
+        if (len > 2.4 || shopsHere) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, ref, fh, bays: shopsHere?.bays ?? bays, units: shopsHere?.units }));
+        if (front && (b.fronts || (shopsHere && b.shops))) (b.fronts ??= []).push(front);
+        if (front && shopsHere && !b.lettered && len > 3 && (b.seed * 59) % 1 < 0.75) awnings(front, b.seed, trim, g);
       }
       if (near && b.grand && p.outer && !b.min && len > 2.6) {
         const q: Spot = { x: ax, z: az, tx: (bx - ax) / len, tz: (bz - az) / len, nx, nz }, ground = Math.min(ga, gb), free = !(mask.at((ax + bx) / 2 + nx * 1.7, (az + bz) / 2 + nz * 1.7) & HOUSE);
@@ -422,10 +389,17 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       }
       const rises = shaped && Math.hypot((ax + bx) / 2 - shaped.x, (az + bz) / 2 - shaped.z) < 0.01;
       if (rises) crest(shaped, top, bays, fh, floors, b, b.style === BRICK ? 0xcfc7b4 : lighter(b.rgb), region.cc === 'nl', wall, roof, trim);
-      if (fits && near && street && p.outer && style !== BLANK && style !== GLASS && !b.ghost && !b.min && !b.grand && !b.cover && b.use !== 'small') fits.push(ax, az, bx, bz, ga, gb, ref, top, floors, bays, here ? door.bay : -1, here && lobby ? 4 : shop + (b.style === HOME ? 2 : 0), b.seed);
-      if (near && street && p.outer && (foot !== BLANK || b.book?.top)) dress(trim, b, p, parts, region, ref, top, fh, floors, !!shop && b.style !== HOME, !!pitched || !!rises, here ? door.bay : -1, wall, onRoad);
+      if (fits && near && street && p.outer && style !== BLANK && style !== GLASS && !b.ghost && !b.min && !b.grand && !b.cover && b.use !== 'small') {
+        if (!shopsHere) fits.push(ax, az, bx, bz, ga, gb, ref, top, floors, bays, here ? door.bay : -1, here && lobby ? 4 : b.style === HOME ? 2 : 0, b.seed);
+        // The lamps and cables above the glass belong to one shop at a time.
+        else for (let c = 0; c < shopsHere.bays; c += 3) {
+          const u = shopsHere.units[c / 3], n = Math.min(3, shopsHere.bays - c), a = c * len / shopsHere.bays, d = (c + n) * len / shopsHere.bays;
+          if (u) fits.push(ax - nz * a, az + nx * a, ax - nz * d, az + nx * d, g.height(ax - nz * a, az + nx * a), g.height(ax - nz * d, az + nx * d), u.floor, top, (top - u.floor) / u.h, n, -1, 1, b.seed);
+        }
+      }
+      if (near && street && p.outer && (foot !== BLANK || b.book?.top)) dress(trim, b, p, parts, region, ref, top, fh, floors, shop, !!pitched || !!rises, here ? door.bay : -1, front, wall, onRoad);
     }
-    const car = homely && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, trim, walls, mask, drives, aprons, onRoad) : false;
+    const car = homely && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, trim, mask, drives, aprons, onRoad) : false;
     if (door && !lobby) {
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
       const home = b.style === HOME, wide = home ? Math.min(0.72, 1.1 / w) * w : 0.4 * w, high = storey * (home ? 0.72 : 0.74), stone = home ? 0xa39e94 : [0x7d5a47, 0xa79f92, 0x8c867c][Math.floor(b.seed * 57) % 3];
@@ -498,27 +472,97 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
   }
   return { solid, walls, bits, drives, aprons };
 }
-interface Part { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; ga: number; gb: number; street: boolean; style: number; bays: number; outer: boolean; prev: number; next: number }
+interface Part { lobby?: number; first?: number[]; ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; ga: number; gb: number; street: boolean; style: number; bays: number; outer: boolean; prev: number; next: number }
 
-/** The same groups of three as the awnings and signs, including the short last shop.
- * Two bits per shop fit above the floor count. Beyond eight shops the first bay is always the door. */
-function shopDoors(p: Part, g: Ground, mask: Mask, seed: number, ref: number, fh: number) {
-  const entries: number[] = [], w = p.len / p.bays, id = Math.floor(seed * 1e6);
-  let bits = 0, a = 0, b = 0, drop = 0;
-  for (let c = 0; c < p.bays; c += 3) {
-    const n = c < 24 ? Math.min(3, p.bays - c) : 1;
-    let pick = 0, best = Infinity;
-    for (let j = 0; j < n; j++) {
-      const t = (c + j + .5) / p.bays, x = p.ax + (p.bx - p.ax) * t, z = p.az + (p.bz - p.az) * t, y = g.height(x, z);
-      const cost = n === 1 ? 0 : (mask.at(x + p.nx * 1.4, z + p.nz * 1.4) & HOUSE ? 20 : 0) + Math.max(0, y + 2.35 - ref - fh) + hash(id, c + j, p.bays) * .35;
-      if (cost < best) { best = cost; pick = j; b = y + RISE.walk; }
+/** A vertical strip of a wall, measured in bays. Positive numbers above the floor count mark the door, negative ones count rows buried in the hill. */
+function panel(wall: Surf, p: Part, a: number, b: number, low: number, end: number, top: number, ref: number, fh: number, rgb: number, skin: number, seed: number, floors: number, doors = 0) {
+  const { ax, az, bx, bz, nx, nz, len, bays } = p, x = ax + (bx - ax) * (a / bays), z = az + (bz - az) * (a / bays), u = ax + (bx - ax) * (b / bays), v = az + (bz - az) * (b / bays);
+  const i = wall.vert(u, end, v, nx, 0, nz, b, (end - ref) / fh, rgb, skin);
+  wall.vert(x, low, z, nx, 0, nz, a, (low - ref) / fh, rgb, skin);
+  wall.vert(x, top, z, nx, 0, nz, a, (top - ref) / fh, rgb, skin);
+  wall.vert(u, top, v, nx, 0, nz, b, (top - ref) / fh, rgb, skin);
+  const width = p.lobby !== undefined && doors > 0 ? -len / bays - 16 * Math.max(0, Math.round((p.lobby + 4) * 64)) : len / bays;
+  for (let q = 0; q < 4; q++) wall.more(width, fh, seed, floors + 256 * doors);
+  wall.quad(i, i + 1, i + 2, i + 3);
+  return i * 4;
+}
+
+/** Height of the bottom of a complete window, frame included. */
+function sill(skin: number, fh: number, seed: number) {
+  const style = Math.floor(skin), look = Math.round((skin - style) * 16);
+  if (style === HOME || style >= SHINGLED) return 0.32 * fh - 0.11;
+  if (style === BRICK) return 0.2 * fh - 0.13;
+  if (style === PLASTER) return (look & 3) === BARE ? 0.3 * fh : ((seed * 3.1) % 1 < 0.5 ? 0.13 : 0.23) * fh - 0.13;
+  if (style === MODERN) return (look & 3) ? 0.32 * fh - 0.035 : 0.12 * fh - 0.05;
+  if (style === GLASS) return 0;
+  return (style === BANDS || style === PIERS ? 0.3 : 0.2) * fh;
+}
+
+/** Keep adjacent bays together until the hill covers another row of windows. */
+function windows(wall: Surf, p: Part, g: Ground, walk: (x: number, z: number) => number, base: number | undefined, top: number, ref: number, fh: number, floors: number, rgb: number, skin: number, seed: number, door: number) {
+  const { ax, az, bx, bz, bays } = p, ledge = ref + sill(skin, fh, seed) - 0.035, dx = (bx - ax) / bays, dz = (bz - az) / bays;
+  let start = 0, first = 0, low = p.ga, left = p.ga;
+  for (let c = 0; c < bays; c++) {
+    const x = ax + dx * c, z = az + dz * c;
+    const y = g.height(x + dx / 2, z + dz / 2), right = c + 1 === bays ? p.gb : g.height(x + dx, z + dz);
+    const high = Math.max(left, y, right), up = high + RISE.walk - ledge;
+    let skip = up > 0 && c !== door ? Math.ceil(up / fh) : 0;
+    // Ask which paving reaches the wall only when the height of the kerb makes a difference.
+    if (skip && up - (skip - 1) * fh < RISE.walk) {
+      const limit = ledge + (skip - 1) * fh;
+      if (walk(x, z) <= limit && walk(x + dx / 2, z + dz / 2) <= limit && walk(x + dx, z + dz) <= limit && walk(x + dx * 0.12, z + dz * 0.12) <= limit && walk(x + dx * 0.88, z + dz * 0.88) <= limit) skip--;
     }
-    if (!c) a = b;
-    if (c < 24) bits |= pick << (2 * c / 3);
-    entries.push((c + pick + .5) * w);
-    drop = Math.max(drop, p.ga + (p.gb - p.ga) * (c + pick + .5) / p.bays - b - .45);
+    if (c && first !== skip) {
+      const bottom = base ?? low - 0.7;
+      panel(wall, p, start, c, bottom, bottom, top, ref, fh, rgb, skin, seed, floors, first ? -first : door + 1);
+      start = c; low = left;
+    }
+    first = skip; low = Math.min(low, y, right); left = right;
+    // Leave room to walk under a balcony even where its window still fits.
+    if (p.street && high + RISE.walk + 2.45 > ref + fh) (p.first ??= [])[c] = Math.ceil((high + RISE.walk + 2.45 - ref) / fh);
   }
-  return { bits, entries, a, b, drop };
+  const bottom = base ?? low - 0.7;
+  panel(wall, p, start, bays, bottom, bottom, top, ref, fh, rgb, skin, seed, floors, first ? -first : door + 1);
+}
+
+/** Each shop has one level room, with the entrance in the bay closest to the walk. The windows above still line up across the house. */
+function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: number, floors: number, rgb: number, skin: number, trim: Trim, onRoad: (x: number, z: number) => boolean, walk: (x: number, z: number) => number, mask: Mask) {
+  const { ax, az, nx, nz, len, bays } = p, units: (Unit | null)[] = [], tx = -nz, tz = nx;
+  // A single wide office window can span a whole shop.
+  const front = len / bays > 3.6 ? { ...p, bays: bays * 3 } : p, bay = len / front.bays, half = Math.min(0.46 * bay, 0.65);
+  const at = (t: number, out = 0) => walk(ax + tx * t + nx * out, az + tz * t + nz * out);
+  const ledge = p.style === GLASS ? fh : sill(p.style, fh, b.seed) - 0.04;
+  for (let c = 0; c < front.bays; c += 3) {
+    const end = Math.min(c + 3, front.bays), a = c * bay, d = end * bay;
+    let high = -Infinity, low = Infinity;
+    for (let j = 0; j <= 2 * (end - c); j++) { const y = at(a + j * bay / 2); high = Math.max(high, y); low = Math.min(low, y); }
+    let door = -1, floor = high, ground = 0, best = Infinity;
+    for (let k = c; k < end; k++) {
+      const t = (k + 0.5) * bay, x = ax + tx * t, z = az + tz * t, y = at(t, 0.42);
+      const level = Math.max(high - 0.34, at(t - half), at(t + half), at(t), at(t - half, 0.42), at(t + half, 0.42), y) + 0.01, up = level - y;
+      const score = (mask.at(x + nx * 1.4, z + nz * 1.4) & HOUSE ? 20 : 0) + up + Math.abs(level - (high + low) / 2) * 0.2 + Math.abs(t - (a + d) / 2) * 0.01;
+      if (score >= best || up > 0.46 || (up > 0.07 && onRoad(x + nx, z + nz))) continue;
+      door = k; floor = level; ground = y; best = score;
+    }
+    // Lower the fascia a little when that saves a whole row of upstairs windows.
+    const room = Math.min(top - floor, clamp(fh, 3.2, SHOP_HEIGHT)), above = Math.floor((floor + room - ref - ledge) / fh), fit = ref + above * fh + ledge - floor;
+    const h = fit >= 3 && fit > room - 0.35 ? fit : room, ceiling = floor + h, t = (door + 0.5) * bay;
+    const from = c * bays / front.bays, to = end * bays / front.bays, first = Math.max(0, Math.ceil((ceiling - ref - ledge) / fh - 1e-6));
+    if (ceiling < top) panel(wall, p, from, to, ceiling, ceiling, top, ref, fh, b.rgb, p.style, b.seed, floors, -first);
+    for (let k = from; k < to; k++) (p.first ??= [])[k] = Math.ceil((ceiling - ref) / fh - 1e-6);
+    if (h < 2.9 || door < 0) {
+      panel(wall, p, from, to, low - 0.65, low - 0.65, ceiling, ref, fh, b.rgb, p.style, b.seed, floors, -floors);
+      units.push(null); continue;
+    }
+    // Adding the wares later must never round a seed up into the next trade.
+    const i = panel(wall, front, c, end, low - 0.65, low - 0.65, ceiling, floor, h, rgb, skin, 1 + Math.min(b.seed, 0.999999), 1, door + 1);
+    units.push({ at: i, mid: (a + d) / 2, wide: d - a, floor, board: floor + h * 0.835, door: t, high, h, clear: p.style === GLASS ? ceiling : Math.min(top, ref + first * fh + ledge) });
+    if (floor - ground > 0.045 || floor - Math.min(at(t - half), at(t + half)) > 0.05) {
+      const q = { x: ax + tx * t, z: az + tz * t, tx, tz, nx, nz };
+      trim.stoop(q, floor, ground, 2 * half + 0.22, 0x978d80);
+    }
+  }
+  return { units, bays: front.bays };
 }
 
 /** Where the front door is: on the longest side that faces a street, in the bay where the fewest steps lead up to it. */
@@ -553,14 +597,14 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: (x: num
 
 const DOORS = [0xe6e4dc, 0xe6e4dc, 0xd8d3c6, 0x8d7a66, 0x4b4038, 0x5d6468, 0xb9b2a4];
 /** A garage door on the front, away from the front door, and the drive that leads to it. Gives back the side that it is on. */
-function garage(b: House, parts: Part[], door: { part: Part; bay: number } | null, g: Ground, ref: number, trim: Trim, walls: Wall[], mask: Mask, drives: number[][], aprons: number[][], onRoad: (x: number, z: number) => boolean): Part | false {
+function garage(b: House, parts: Part[], door: { part: Part; bay: number } | null, g: Ground, ref: number, trim: Trim, mask: Mask, drives: number[][], aprons: number[][], onRoad: (x: number, z: number) => boolean): Part | false {
   const wide = b.area > 165 ? 4.9 : 2.75, fits = parts.filter((p) => p.outer && p.street && p.style !== BLANK && p.len > (door?.part === p ? wide + 4.5 : wide + 0.7));
   // On a wing of its own if there is one.
   const p = fits.sort((o, q) => +(o === door?.part) - +(q === door?.part) || Math.abs(o.len - wide - 1.6) - Math.abs(q.len - wide - 1.6))[0];
   if (!p) return false;
   const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, left = door?.part === p ? (door.bay + 0.5) / p.bays > 0.5 : p.len < wide + 3 ? null : b.seed * 13 % 1 < 0.5, t = left === null ? p.len / 2 : left ? wide / 2 + 0.6 : p.len - wide / 2 - 0.6;
   const x = p.ax + tx * t, z = p.az + tz * t, y = g.height(x + p.nx * 0.6, z + p.nz * 0.6);
-  if (Math.abs(y - ref) > 1.3 || walls.some((w) => w.used.length && Math.hypot((w.ax + w.bx) / 2 - x, (w.az + w.bz) / 2 - z) < 2)) return false;
+  if (Math.abs(y - ref) > 1.3) return false;
   // How far is it to the street? Nothing may stand in the way.
   let far = 0;
   for (let d = 1; d < 30 && !far; d += 0.5) { const m = mask.at(x + p.nx * d, z + p.nz * d); if (m & HOUSE) return false; if (m & ROAD) far = d; }
@@ -622,22 +666,23 @@ const LEDGES = [0x8f867a, 0x5d4334, 0x2f3b38, 0xb5ada0, 0x3a3634];
 const CLOTHS = [0x1f4a38, 0x2a3a5e, 0x8a2a22, 0x33363a, 0xa9702a, 0x1f5f66, 0x6d1f33];
 /** The valance takes the place of the painted board. Both have the same centre. */
 function awnings(w: Wall, seed: number, trim: Trim, g: Ground) {
-  const key = Math.floor(seed * 1e6), hem = Math.min(0.56, w.fh * 0.13), drop = Math.min(0.5, w.fh * 0.11 - hem / 2);
+  const key = Math.floor(seed * 1e6);
   for (let c = 0; c < w.bays; c += 3) {
-    if (hash(key, c) >= 0.62) continue;
-    const { mid, wide, door } = shopBay(w, c / 3), band = signBand(w, door, g);
-    if (wide < 2 || !openDoor(w, door, g) || band.y - band.h / 2 > w.board - hem / 2 || !clearsWalk(w, mid, wide, 1.15, w.board - hem / 2, g)) continue;
+    const u = w.units?.[c / 3];
+    if (!u || hash(key, c) >= 0.62) continue;
+    const { mid, wide, board, h } = u, band = signBand(u), hem = Math.min(0.56, h * 0.13), drop = Math.min(0.5, h * 0.11 - hem / 2);
+    if (wide < 2 || band.y - band.h / 2 > board - hem / 2 || board + hem / 2 + drop > u.clear || !clearsWalk(w, mid, wide, 1.15, board - hem / 2, g)) continue;
     const q = { x: w.ax - w.nz * mid, z: w.az + w.nx * mid, tx: -w.nz, tz: w.nx, nx: w.nx, nz: w.nz };
-    w.cloths.push(c / 3);
-    trim.awning(q, wide - 0.35, w.board + hem / 2 + drop, CLOTHS[Math.floor(hash(key, c + 7) * CLOTHS.length)], hash(key, c + 3) < 0.5, drop, hem);
+    u.cloth = true;
+    trim.awning(q, wide - 0.35, board + hem / 2 + drop, CLOTHS[Math.floor(hash(key, c + 7) * CLOTHS.length)], hash(key, c + 3) < 0.5, drop, hem);
   }
 }
 /** Cornices, bay windows, balconies and fire escapes on a side that faces the street. */
-function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number, wall: Surf, onRoad: (x: number, z: number) => boolean) {
+function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number, front: Wall | null, wall: Surf, onRoad: (x: number, z: number) => boolean) {
   const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, q: Spot = { x: p.ax, z: p.az, tx, tz, nx: p.nx, nz: p.nz }, on = (t: number): Spot => ({ ...q, x: q.x + tx * t, z: q.z + tz * t }), pick = (k: number) => (b.seed * k) % 1;
   const look = Math.round((b.skin % 1) * 16), american = !region.old, raw = b.style === BRICK && look >= RAW, bare = b.style === PLASTER && (look & 3) === BARE;
   const end = b.book?.top, edge = b.book?.trim ? colour(b.book.trim) : undefined;
-  if (edge !== undefined && !b.min && floors > 1) trim.box(q, 0, p.len, ref + fh - 0.09, ref + fh + 0.1, -0.03, 0.12, edge);
+  if (edge !== undefined && !b.min && floors > 1 && !shop) trim.box(q, 0, p.len, ref + fh - 0.09, ref + fh + 0.1, -0.03, 0.12, edge);
   // Around a corner the ledge of the next side joins on.
   const meets = (o: Part | undefined, s: number) => (o && o.street && o.style !== BLANK && o.outer && (tx * o.nx + tz * o.nz) * s > 0.3 ? 1 : 0), ledge = end ? end === 'cornice' : (b.style === BRICK || b.style === PLASTER || b.style === LOFT || b.style === PIERS) && !raw && !bare && pick(67) < region.cornices;
   if (p.len > 2.5 && (end ? ledge || end === 'parapet' : !pitched && !raw && b.style !== HOME && b.h > 5.5 && b.h < (b.style === PIERS ? 140 : 60))) {
@@ -649,25 +694,28 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
   const bays = b.book?.windows ? b.book.windows === 'bay' && floors > 1 && p.len > 3.4 : b.h > 6 && b.h < 17 && b.area < 420 && (b.style === PLASTER || b.style === BRICK) && !raw && !bare && p.len > 3.4 && pick(97) < region.bays;
   if (bays) for (let c = door === 0 || (door < 0 && pick(11) < 0.5 && p.bays > 1) ? 1 : 0; c < p.bays; c += 3) if (c !== door) {
     const m = on((c + 0.5) * bay), wide = Math.min(bay * 0.98, 3), ground = p.ga + ((p.gb - p.ga) * (c + 0.5)) / p.bays;
-    if (!onRoad(m.x + p.nx * 1.5, m.z + p.nz * 1.5)) bayWindow(trim, wall, b, m, wide, ref + fh, fh, floors, top - (ledge ? 0.5 : 0.12));
+    if ((p.first?.[c] ?? 0) <= 1 && !onRoad(m.x + p.nx * 1.5, m.z + p.nz * 1.5)) bayWindow(trim, wall, b, m, wide, ref + fh, fh, floors, top - (ledge ? 0.5 : 0.12));
     if (american && !shop && pick(89) < region.garages && Math.abs(ground - ref) < 1 && ref + fh - ground > 2.4) roller(trim, m, Math.min(wide, 2.5), ground, DOORS[Math.floor(pick(91) * DOORS.length)]);
   }
   // Small houses in Japan and Korea dry their washing on one upstairs.
   if (region.tiled && b.style === HOME && floors > 1 && p.len > 4.4 && pick(97) < 0.6) { const w = Math.min(p.len * 0.3, 1.9), m = on(pick(31) < 0.5 ? w + 0.4 : p.len - w - 0.4); if (!onRoad(m.x + p.nx * 1.4, m.z + p.nz * 1.4)) parapet(trim, m, w, ref + fh * 1.02, lighter(b.rgb)); }
   // Where the wall is of tiles or concrete, the shader draws the balconies. Boxes of air conditioners hang on it.
   if (region.tiled && b.style === MODERN && b.h > 5 && p.len < 80) for (let f = 1; f < Math.min(floors, 9); f++) for (let c = 0; c < p.bays; c++) {
-    const k = hash(Math.floor(b.seed * 1e6) + f * 7, c + 40); if (k > 0.3) continue;
+    const k = hash(Math.floor(b.seed * 1e6) + f * 7, c + 40); if (k > 0.3 || f < (p.first?.[c] ?? 0)) continue;
     const t = (c + 0.3 + k * 1.3) * bay, y = ref + f * fh + 0.16; trim.box(on(t), -0.4, 0.4, y, y + 0.56, 0.02, 0.34, 0xc9c9c4); trim.box(on(t), -0.33, 0.13, y + 0.06, y + 0.5, 0.34, 0.355, 0x5d6062);
   }
   if (!b.book?.windows && !bays && !raw && !(region.tiled && b.style === MODERN) && (b.style === PLASTER || b.style === BRICK || (b.style === MODERN && b.use === 'flats')) && b.h > 8 && b.h < 45 && p.len > 3 && p.len < 60 && pick(79) < Math.max(region.balconies, b.style === MODERN ? 0.45 : 0)) {
     const stone = lighter(b.rgb), solid = bare && pick(73) < 0.7;
     // In Paris they run along the whole front, on the second and the fifth floor. Elsewhere each window has its own.
-    if (region.cc === 'fr') { for (const f of [2, 5]) if (f < floors) trim.balcony(on(p.len / 2), p.len - 0.5, ref + f * fh + fh * 0.13, 0.72, stone); }
+    if (region.cc === 'fr') { for (const f of [2, 5]) if (f < floors && !p.first?.some((n) => n > f)) trim.balcony(on(p.len / 2), p.len - 0.5, ref + f * fh + fh * 0.13, 0.72, stone); }
     // None right above a shop, where they would hide its sign.
-    else for (let f = shop ? 2 : 1; f < Math.min(floors, 6); f++) for (let c = 0; c < p.bays; c++) if (hash(Math.floor(b.seed * 1e6) + (solid ? 0 : f % 2), c) < 0.4) {
+    else for (let f = shop ? 2 : 1; f < Math.min(floors, 6); f++) for (let c = 0; c < p.bays; c++) if (f >= (p.first?.[c] ?? 0) && hash(Math.floor(b.seed * 1e6) + (solid ? 0 : f % 2), c) < 0.4) {
       const m = on((c + 0.5) * bay), y = ref + f * fh + fh * 0.13, w = bay * 0.47;
       if (solid) parapet(trim, m, w, y, stone); else trim.balcony(m, bay * 0.78, y, 0.85, stone);
     }
+  }
+  if (edge !== undefined && floors > 1 && front?.units) for (const u of front.units) {
+    if (u) trim.box(q, u.mid - u.wide / 2, u.mid + u.wide / 2, u.floor + u.h - 0.09, Math.min(u.clear, u.floor + u.h + 0.1), -0.03, 0.12, edge);
   }
   if (region.tanks && b.style === BRICK && b.h > 12 && b.h < 26 && p.bays >= 3 && pick(71) < 0.42) {
     const c = door === 0 ? p.bays - 1 : Math.floor(p.bays / 2);

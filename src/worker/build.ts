@@ -11,7 +11,7 @@ import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
-import { buildHouses, clearsWalk, HOME, openDoor, readHouses, shopBay, signBand, type Sight, trade, yards, type House, type Wall } from './buildings';
+import { buildHouses, clearsWalk, HOME, readHouses, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
@@ -316,12 +316,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
-  const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits);
+  const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
+  const { solid, walls, drives, aprons } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
   const props = near ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, photo, (x, z, grass) => onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
-  if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, wall, x0, z0, sizeOf);
+  if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, x0, z0, sizeOf);
   const { poles, wires } = near ? wire(lines, g, mask, names, region, walls, props.posts, occupied, under, x0, z0, seed) : { poles: [], wires: [] };
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
   if (near) outside(lines, doors, walls, g, mask, region, onRoad, props, x0, z0, seed);
@@ -488,7 +489,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 /** A light every six metres along the windows of each shop. */
 function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
   const out: number[] = [];
-  for (const w of walls) if (w.lit) for (let n = Math.max(1, Math.round(w.len / 6)), i = 0; i < n; i++) { const t = (i + 0.5) / n; out.push(w.ax + (w.bx - w.ax) * t + x0 + w.nx * 0.3, w.y + 1.9, w.az + (w.bz - w.az) * t + z0 + w.nz * 0.3, w.nx, w.nz); }
+  for (const w of walls) if (w.units && w.street) for (let n = Math.max(1, Math.round(w.len / 6)), i = 0; i < n; i++) { const t = (i + 0.5) / n, u = shopAt(w, t * w.len); if (u) out.push(w.ax + (w.bx - w.ax) * t + x0 + w.nx * 0.3, u.floor + 1.9, w.az + (w.bz - w.az) * t + z0 + w.nz * 0.3, w.nx, w.nz); }
   return out;
 }
 
@@ -632,12 +633,12 @@ export function tradesIn(houses: House[], pois: { x: number; z: number; shop: bo
 }
 
 interface Poi { house?: House; unit?: { wall: Wall; index: number }; x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
-/** Tells the window under a sign what is sold there. A wall keeps the kinds of its first six shops as digits to the base of five in one of its measures. */
-export function furnishShop(w: Wall, wall: Surf, at: number, wares: number) {
-  const unit = Math.floor(((at / w.len) * w.bays) / 3), a = wall.info!.a;
-  if (!wares || unit > 5 || w.known.has(unit) || a[w.at + 2] < 1) return;
-  w.known.add(unit);
-  for (let k = 0; k < 4; k++) a[w.at + k * 4 + 2] += wares * 5 ** unit;
+/** All four vertices of the unit carry the same trade. The first sign wins. */
+export function furnishShop(u: Unit, wall: Surf, wares: number) {
+  if (!wares || u.wares) return;
+  u.wares = wares;
+  const a = wall.info!.a;
+  for (let k = 0; k < 4; k++) a[u.at + k * 4 + 2] += wares;
 }
 /** Real shops, on the nearest wall that faces a street. */
 function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean, signed?: Set<Poi>): { shops: Shop[]; hangs: Hang[]; doors: Door[] } {
@@ -657,26 +658,28 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
     let best = p.unit?.wall, unit = p.unit?.index ?? 0, far = stage ? 45 : 26;
     if (signed?.has(p) && !best) continue;
     if (!best) for (const w of p.house?.fronts ?? []) {
-      if (!w.board) continue;
+      if (!w.units) continue;
       const t = (p.z - w.az) * w.nx - (p.x - w.ax) * w.nz, near = Math.max(0, Math.min(Math.floor((w.bays - 1) / 3), Math.floor(t * w.bays / w.len / 3)));
       for (let i = Math.max(0, near - 1); i <= near + 1 && i * 3 < w.bays; i++) {
-        if (w.used.includes(i)) continue;
-        const { door, wide } = shopBay(w, i), x = w.ax - w.nz * door, z = w.az + w.nx * door;
+        const u = w.units[i];
+        if (!u || u.used) continue;
+        const { door, wide } = u, x = w.ax - w.nz * door, z = w.az + w.nx * door;
         const d = Math.hypot(x - p.x, z - p.z) + (front(w) ? 0 : 12);
         if (d >= far || wide < 1.8 || mask.at(x + w.nx, z + w.nz) & (HOUSE | WATER)) continue;
-        if (!openDoor(w, door, g) || signBand(w, door, g).h < 0.25) continue;
+        if (signBand(u).h < 0.25) continue;
         far = d; best = w; unit = i;
       }
     }
-    if (!best) continue;
-    const { mid, wide, door } = shopBay(best, unit), x = best.ax - best.nz * mid, z = best.az + best.nx * mid;
-    if (!best.used.includes(unit)) best.used.push(unit);
-    furnishShop(best, wall, mid, p.wares);
-    if (p.wares === WARES.table && !stage && best.known.has(unit) && !(mask.at(best.ax - best.nz * door + best.nx, best.az + best.nx * door + best.nz) & (HOUSE | WATER))) doors.push({ w: best, at: door, wide, mid });
+    const u = best?.units?.[unit];
+    if (!best || !u) continue;
+    const { mid, wide, door } = u, x = best.ax - best.nz * mid, z = best.az + best.nx * mid;
+    u.used = true;
+    furnishShop(u, wall, p.wares);
+    if (p.wares === WARES.table && !stage && u.wares === WARES.table && !(mask.at(best.ax - best.nz * door + best.nx, best.az + best.nx * door + best.nz) & (HOUSE | WATER))) doors.push({ w: best, u });
     if (signed?.has(p)) continue;
     if (front(best)) { const l = inside.get(best); if (l) l.push(p); else inside.set(best, [p]); }
-    const width = Math.min(wide - 0.4, stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27)), band = signBand(best, door, g), h = Math.min(0.66, band.h);
-    const cloth = best.cloths.includes(unit), bottom = band.y - h / 2;
+    const width = Math.min(wide - 0.4, stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27)), band = signBand(u), h = Math.min(0.66, band.h);
+    const cloth = u.cloth, bottom = band.y - h / 2;
     let reach = cloth ? 1.18 : 0.12;
     if (stage && width >= 5 && h >= 0.45 && mid === door && !cloth && clearsWalk(best, mid, width + 0.3, 2.42, bottom, g)) {
       const q = { x, z, tx: -best.nz, tz: best.nx, nx: best.nx, nz: best.nz }, a = width / 2 + 0.15, y = bottom;
@@ -687,10 +690,10 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
       }
       reach = 2.36;
     }
-    out.push({ x: x + best.nx * reach + x0, y: cloth ? best.board : band.y, z: z + best.nz * reach + z0, nx: best.nx, nz: best.nz, w: width, h: cloth ? Math.min(0.5, best.fh * 0.115) : reach > 1 ? h - 0.2 : h, name: p.name, kind: p.kind });
+    out.push({ x: x + best.nx * reach + x0, y: cloth ? u.board : band.y, z: z + best.nz * reach + z0, nx: best.nx, nz: best.nz, w: width, h: cloth ? Math.min(0.5, u.h * 0.115) : reach > 1 ? h - 0.2 : h, name: p.name, kind: p.kind });
   }
   const names = signed?.size ? pois.filter((p) => !signed.has(p)) : pois;
-  return { shops: out, doors, hangs: [...hangMore(inside, walls, wall, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };
+  return { shops: out, doors, hangs: [...hangMore(inside, walls, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };
 }
 
 /** The little map in the corner of the screen. */

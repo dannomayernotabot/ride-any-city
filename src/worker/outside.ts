@@ -1,14 +1,14 @@
 import { hash } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { forFeet, RISE, THING } from '../shared/types';
-import type { Wall } from './buildings';
+import { shopAt, type Unit, type Wall } from './buildings';
 import { type Ground, HOUSE, type Mask, WATER } from './geom';
 import { type Line, type Props, spot, yawOf } from './streets';
 
 // What stands before the houses: the tables of cafés, lamps on the walls of lanes that have no sidewalk, and parked bikes.
 
 /** A café entrance and the span of its windows, in metres along the wall. */
-export interface Door { w: Wall; at: number; wide: number; mid: number }
+export interface Door { w: Wall; u: Unit }
 
 /** Points in the plane, to ask quickly what is near. */
 export class Near {
@@ -38,7 +38,7 @@ export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, 
   }
   const blocked = (x: number, z: number) => !inside(x, z) || mask.at(x, z) & (HOUSE | WATER) || onRoad(x, z) || service.hit(x, z, 0.65);
   // Tables. Those along the wall have none but the awning over them, the next rows have parasols. Who walks by still has room.
-  for (const { w, at, wide, mid } of doors) {
+  for (const { w, u: { door: at, wide, mid } } of doors) {
     const r = (k: number) => hash(Math.round((w.ax + x0) * 10) + k, Math.round((w.az + z0) * 10), Math.round(at * 10)), tx = (w.bx - w.ax) / w.len, tz = (w.bz - w.az) / w.len, p = (t: number, o: number) => ({ x: w.ax + tx * t + w.nx * o, z: w.az + tz * t + w.nz * o });
     if (r(1) > terrace) continue;
     let room = 0; for (let o = 0.6; o < 12; o += 0.4) { const q = p(at, o); if (blocked(q.x, q.z)) break; room = o; }
@@ -46,7 +46,7 @@ export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, 
     const half = Math.min(3.6, wide / 2 - 0.65), rows = [0.72, ...(room > 5 ? [2.5] : []), ...(room > 8.5 ? [5.1] : [])], up = walk(p(at, 1).x, p(at, 1).z);
     rows.forEach((o, row) => { for (let t = mid - half; t <= mid + half; t += row ? 2.5 : 1.9) {
       // The door stays free.
-      if (t < 0.7 || t > w.len - 0.7 || w.entries?.some((u) => Math.abs(t - u) < 1.65)) continue;
+      if (t < 0.7 || t > w.len - 0.7 || w.units?.some((u) => u && Math.abs(t - u.door) < 1.65)) continue;
       const q = p(t, o); if (full.hit(q.x, q.z, row ? 0.75 : 0.55) || feet.hit(q.x, q.z, row ? 2.3 : 1.7) || blocked(q.x, q.z)) continue;
       put(row ? THING.cafe : THING.table, q.x, q.z, yawOf(w.nx, w.nz) + (r(5 + Math.round(t * 3)) - 0.5) * 0.25, r(9), up);
       block(q.x, q.z, 0.62, 1);
@@ -67,7 +67,8 @@ export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, 
     }
     if (best) {
       const x = best.ax + ((best.bx - best.ax) * at) / best.len, z = best.az + ((best.bz - best.az) * at) / best.len;
-      out.lamps.push(x + best.nx * 0.02 + x0, best.board ? Math.min(best.board + 0.7, best.y + best.h - 0.5) : best.y + Math.min(3.9, best.h - 0.5), z + best.nz * 0.02 + z0, yawOf(best.nx, best.nz), 1);
+      const u = shopAt(best, at);
+      out.lamps.push(x + best.nx * 0.02 + x0, u ? Math.min(u.board + 0.7, u.clear - 0.15) : best.y + Math.min(3.9, best.h - 0.5), z + best.nz * 0.02 + z0, yawOf(best.nx, best.nz), 1);
       lit.add(q.x, q.z, 0);
     } else if (!l.rank) {
       // On a square: a post at the edge of the way. There are none in parks, where no house is near.
