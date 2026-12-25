@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, type Origin, toLocal } from '../shared/geo';
 import type { Region } from '../shared/region';
+import { LOOK, type Mark, POLE } from '../shared/roadside';
 import type { TileData } from '../shared/types';
 import { gridHeight } from '../worker/geom';
 import { ALOFT, BEAMS, BEAM, kept, LAMP_AT, LIT, lit, POINTS } from './light';
@@ -43,6 +44,7 @@ export function lightsOf(d: TileData): Float32Array {
     if (kind === 2) y = Math.min(y, gridHeight(d.heights, d.cells, (x - d.x) * d.cells / d.size, (z - d.z) * d.cells / d.size) + LAMP_AT[1]);
     out.push(x, y + b.up, z, kind < -1 && ALOFT ? -b.power : b.power, b.reach, 0, 0, ...(hued(kind, l[i], l[i + 2]) ? street.hue! : [1, 0.62, 0.3]));
   }
+  for (const b of d.boards as Mark[]) if (b.look >= LOOK.pole) out.push(b.x + b.nx * POLE.out, b.y + POLE.up, b.z + b.nz * POLE.out, b.look === LOOK.aloft && ALOFT ? -400 : 400, 40, 0, 0, 1, 0.62, 0.3);
   // Bright, but not as far as the lamps out in the street, or both would mix there.
   if (g && street.hue) for (let i = 0; i < g.length; i += 5) out.push(g[i], g[i + 1], g[i + 2], 44, 11, g[i + 3], g[i + 4], ...street.shops);
   else if (g) for (let i = 0; i < g.length; i += 5) { const cool = (Math.abs(g[i] * 7.3 + g[i + 2] * 3.1) % 1) > 0.6; out.push(g[i], g[i + 1], g[i + 2], 17, 14, g[i + 3], g[i + 4], ...(cool ? [0.8, 0.92, 1] : [1, 0.74, 0.45])); }
@@ -65,10 +67,10 @@ export class Lamps {
   private still = spots(/* glsl */ `
     varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform sampler2D tHigh; uniform vec4 uFrame; uniform float uUp, uBase, uWay, uAloft;
     void main(){
-      // The road of a bridge lies 7.9 m below its lamps. What it crosses gets nothing from them.
-      vec3 L = vLamp - vec3(vAt.x, uAloft > .5 ? vLamp.y - 7.6 : texture2D(tHigh, (vAt - uFrame.xy) / uFrame.z).r + uBase + uUp, vAt.y); float r2 = dot(L, L), r = sqrt(r2), w = max(1. - pow(r / vKind.y, 4.), 0.);
+      // The road of a bridge lies 7.9 m below its lamps, that of a freeway, whose lamps reach farther, 12.9 m. What it crosses gets nothing from them.
+      float up = vKind.y > 35. ? 12.9 : 7.9; vec3 L = vLamp - vec3(vAt.x, uAloft > .5 ? vLamp.y - up + .3 : texture2D(tHigh, (vAt - uFrame.xy) / uFrame.z).r + uBase + uUp, vAt.y); float r2 = dot(L, L), r = sqrt(r2), w = max(1. - pow(r / vKind.y, 4.), 0.);
       float aim = dot(vKind.zw, vKind.zw) > .1 ? .12 + .88 * max(dot(-L.xz, vKind.zw) / r, 0.) : smoothstep(-.25, .3, L.y / r), I = abs(vKind.x) * aim * w * w / (r2 + 1.);
-      gl_FragColor = uWay > .5 ? vec4(L / r, 1.) * I : vec4(vHue * I, uAloft > .5 ? (vLamp.y - 7.9 - uBase) * I : 1.);
+      gl_FragColor = uWay > .5 ? vec4(L / r, 1.) * I : vec4(vHue * I, uAloft > .5 ? (vLamp.y - up - uBase) * I : 1.);
     }`, /* glsl */ `
     attribute vec3 aLamp, aHue; attribute vec4 aKind; varying vec2 vAt; flat varying vec3 vLamp, vHue; flat varying vec4 vKind; uniform vec4 uFrame; uniform float uAloft;
     void main(){ vAt = aLamp.xz + position.xy * aKind.y; vLamp = aLamp; vHue = aHue; vKind = aKind; gl_Position = (aKind.x < 0.) == (uAloft > .5) ? vec4((vAt - uFrame.xy) / uFrame.z * 2. - 1., 0., 1.) : vec4(2., 2., 2., 1.); }`,
