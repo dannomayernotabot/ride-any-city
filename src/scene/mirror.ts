@@ -6,7 +6,9 @@ import type { TileData } from '../shared/types';
 // and how high it reaches. Put the lines directly under their cells so the card
 // can read them together without waiting for another lookup to find the address.
 const SIDE = 96, STEP = 4, WIDTH = SIDE * STEP, CELLS = SIDE * SIDE;
-const STRIDE = 11.25, STEPS = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 5 : 8;
+const STRIDE = 11.25, STEPS = 8;
+/** Phones keep the sky and the broad light in their panes until somebody has measured there what the opposite street costs. */
+const little = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const data = new Uint16Array(CELLS * 4), distances = new Float32Array(CELLS * 4);
 const keys = new Uint8Array(CELLS), records = new Uint16Array(CELLS * 4), seeds = new Float32Array(records.buffer);
 // A wall may be out of view for the whole rebuild. Keep the previous upload intact until both buffers are ready.
@@ -21,10 +23,11 @@ const map = new THREE.DataTexture(current.pixels, SIDE, SIDE * 10, THREE.RGBAInt
 heads.source.dataReady = map.source.dataReady = false;
 heads.needsUpdate = map.needsUpdate = true;
 const box = new THREE.Vector4(0, 0, 0, 0);
-export const mirrors = { uGlass: { value: map }, uGlassHeads: { value: heads }, uGlassBox: { value: box } };
+export const mirrors = little ? {} : { uGlass: { value: map }, uGlassHeads: { value: heads }, uGlassBox: { value: box } };
 type Block = Pick<TileData, 'x' | 'z' | 'size' | 'faces' | 'trees' | 'forms'>;
 let last = -1, job: Generator | undefined;
 export function reflectTown(blocks: Iterable<Block>, version: number, x: number, z: number, ground: number, fade: number) {
+  if (little) return;
   if (version < 0) { job = undefined; last = -1; box.w = 0; return; }
   if (!job && (last !== version || Math.max(Math.abs(x - box.x - WIDTH / 2), Math.abs(z - box.y - WIDTH / 2)) >= 36)) {
     job = index([...blocks], version, x, z, ground);
@@ -142,11 +145,33 @@ function copy(start: number) {
   }
 }
 
-export const MIRROR = /* glsl */ `
+const BROAD = /* glsl */ `
+vec4 lxAcross(vec3 p, vec3 n, vec3 r);
+// Sky alpha tells how much sun gets through the clouds.
+vec3 openSky(vec3 r) {
+  vec4 sky = textureLod(uLxSky, lxDomeAt(r), .6);
+  return sky.rgb + uSunColour * sky.a * pow(max(dot(r, uSun), 0.), 1800.) * 18.;
+}
+// In the distance keep the broad light and roof angle from the lighting grid.
+vec3 broad(vec3 p, vec3 r, float slope, float dist, vec3 sky) {
+  vec3 n = r + (cameraPosition - p) / max(dist, .001);
+  vec4 far_ = lxAcross(p, n / max(length(n), .001), r);
+  vec3 town = mix(uLow * .105, far_.rgb, smoothstep(-.12, .02, slope));
+  return mix(town, sky, smoothstep(far_.w - .06, far_.w + .06, slope));
+}
+`;
+
+const PLAIN = /* glsl */ `${BROAD}
+vec3 mirrored(vec3 r, float up, float dull) {
+  vec3 p = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz;
+  return broad(p, r, r.y / max(length(r.xz), .001), length(vViewPosition), openSky(r));
+}
+`;
+
+export const MIRROR = little ? PLAIN : /* glsl */ `${BROAD}
 uniform highp usampler2D uGlass, uGlassHeads;
 uniform vec4 uGlassBox;
 float lxShaded(vec2 p);
-vec4 lxAcross(vec3 p, vec3 n, vec3 r);
 uvec4 mirrorAt(ivec2 cell, int slot) { return texelFetch(uGlass, cell + ivec2(0, slot * ${SIDE}), 0); }
 
 // A side is three texels: the line on the ground, the floors and the finish.
@@ -177,12 +202,14 @@ vec3 opposite(vec3 hit, vec2 n, vec2 grid, vec4 coat, float high, float blur) {
   return mix(uLow * .105, wall, smoothstep(-.2, 1., high));
 }
 
-vec3 mirrored(vec3 r, float up) {
+// dull: small panes lose their picture this many times sooner than shop windows and towers.
+vec3 mirrored(vec3 r, float up, float dull) {
   vec3 p = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz;
   float flat_ = max(length(r.xz), .001), slope = r.y / flat_, dist = length(vViewPosition);
   vec2 d = r.xz / flat_, start = p.xz - uGlassBox.xy;
-  const float reach = ${(STEPS * STRIDE).toFixed(2)}, stride = ${STRIDE};
-  float local = uGlassBox.w * (1. - smoothstep(reach * .58, reach, dist)), best = reach, tree = reach, high = 0.;
+  // From farther away the search is shorter: nobody can make out there what is missing.
+  const float most = ${(STEPS * STRIDE).toFixed(2)}, stride = ${STRIDE};
+  float reach = most * mix(1., .625, smoothstep(18., 45., dist)), local = uGlassBox.w * (1. - smoothstep(most * .47, most * .8, dist * dull)), best = reach, tree = reach, high = 0.;
   vec2 normal_ = vec2(0.), grid = vec2(0.); vec3 leaf = vec3(0.); ivec3 face = ivec3(-1); float bays = 0.;
   if (local > 0.) {
     // Allow a half sector of rounding on both the ray and the wall normal.
@@ -190,7 +217,7 @@ vec3 mirrored(vec3 r, float up) {
     float baseY = p.y - uGlassBox.z, rise = slope * stride, low = baseY + min(0., rise);
     vec2 across = vec2(d.y, -d.x);
     for (int i = 0; i < ${STEPS}; i++, low += rise) {
-      if (best <= stride * float(i)) break;
+      if (best <= stride * float(i)) break; // also at the end of the search
       float t = stride * (.5 + float(i));
       vec2 at = (start + t * d) / ${STEP}.;
       if (any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(${SIDE}.)))) break;
@@ -226,18 +253,9 @@ vec3 mirrored(vec3 r, float up) {
   float covered = 1. - smoothstep(reach * .76, reach, best);
   vec3 colour = vec3(0.), distant = vec3(0.);
   if (covered < 1. || local < 1.) {
-    // Sky alpha tells how much sun gets through the clouds.
-    vec4 sky = textureLod(uLxSky, lxDomeAt(r), .6);
-    sky.rgb += uSunColour * sky.a * pow(max(dot(r, uSun), 0.), 1800.) * 18.;
-    vec3 road = uLow * .105, haze = mix(road, uLow * .42, smoothstep(-.14, .02, slope));
-    colour = mix(haze, sky.rgb, smoothstep(-.01, .09, slope + smoothstep(8., 45., up) * .06));
-    if (local < 1.) {
-      // In the distance keep the broad light and roof angle from the lighting grid.
-      vec3 n = r + (cameraPosition - p) / max(dist, .001);
-      vec4 far_ = lxAcross(p, n / max(length(n), .001), r);
-      vec3 town = mix(road, far_.rgb, smoothstep(-.12, .02, slope));
-      distant = mix(town, sky.rgb, smoothstep(far_.w - .06, far_.w + .06, slope));
-    }
+    vec3 sky = openSky(r), road = uLow * .105, haze = mix(road, uLow * .42, smoothstep(-.14, .02, slope));
+    colour = mix(haze, sky, smoothstep(-.01, .09, slope + smoothstep(8., 45., up) * .06));
+    if (local < 1.) distant = broad(p, r, slope, dist, sky);
   }
   if (face.z >= 0) {
     vec3 hit = p + r * (best / flat_);

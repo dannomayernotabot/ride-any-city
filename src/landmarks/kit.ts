@@ -84,7 +84,7 @@ const SHAPED = /* glsl */ `
   else {
     vec3 V = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz), N = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); if (dot(N, V) < 0.) N = -N;
     float fres = mix(.2, 1., pow(1. - clamp(dot(N, V), 0., 1.), 4.)); vec2 c = floor(mUv / vec2(3., 3.7)); float on = step(.62, h21(c)) * uNight;
-    sGlow = mirrored(reflect(-V, N), 3.) * mix(vec3(1.), tone * 1.7 + .1, .75) * fres * 1.6 + vec3(1., .72, .4) * on * .5 * (1. - fres); tone *= .16; sRough = .22;
+    sGlow = mirrored(reflect(-V, N), 3., 1.) * mix(vec3(1.), tone * 1.7 + .1, .75) * fres * 1.6 + vec3(1., .72, .4) * on * .5 * (1. - fres); tone *= .16; sRough = .22;
   }
   diffuseColor.rgb = tone;
   { float up = max(vAt.y, 0.); sGlow += tone * uFlood.rgb * (.22 + .78 * exp(-up / uFlood.w)) * (1. - .5 * step(.8, w.y)); }
