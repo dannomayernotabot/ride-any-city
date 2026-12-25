@@ -33,12 +33,15 @@ export class Surf {
 
   vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, rgb: number, kind: number): number {
     const { pos, nor, uv, col } = this;
-    pos.room(3); nor.room(4); uv.room(2); col.room(4);
-    pos.a[pos.n++] = x; pos.a[pos.n++] = y; pos.a[pos.n++] = z;
-    nor.a[nor.n++] = nx * 127; nor.a[nor.n++] = ny * 127; nor.a[nor.n++] = nz * 127; nor.a[nor.n++] = 0;
-    uv.a[uv.n++] = u; uv.a[uv.n++] = v;
-    col.a[col.n++] = rgb >> 16; col.a[col.n++] = (rgb >> 8) & 255; col.a[col.n++] = rgb & 255; col.a[col.n++] = Math.min(255, kind * 16);
-    return this.count++;
+    // All four arrays start with room for 1024 vertices and double together.
+    if (pos.n === pos.a.length) { pos.room(3); nor.room(4); uv.room(2); col.room(4); }
+    const i = this.count++, p = i * 3, n = i * 4, t = i * 2;
+    pos.a[p] = x; pos.a[p + 1] = y; pos.a[p + 2] = z;
+    nor.a[n] = nx * 127; nor.a[n + 1] = ny * 127; nor.a[n + 2] = nz * 127;
+    uv.a[t] = u; uv.a[t + 1] = v;
+    col.a[n] = rgb >> 16; col.a[n + 1] = (rgb >> 8) & 255; col.a[n + 2] = rgb & 255; col.a[n + 3] = Math.min(255, kind * 16);
+    pos.n = p + 3; nor.n = col.n = n + 4; uv.n = t + 2;
+    return i;
   }
   more(a: number, b: number, c: number, d: number) {
     const i = this.info!;
