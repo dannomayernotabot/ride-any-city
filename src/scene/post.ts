@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Air, COVER } from './film/air';
-import { Clock, HALF, Pass, SHEET, SPLIT, steps, WHERE } from './film/kit';
+import { Clock, HALF, Pass, SHEET, SOUND, SPLIT, steps, WHERE } from './film/kit';
 import { Eye, Film } from './film/lens';
 import { Body } from './film/marks';
 import { SHINE } from './film/mirror';
@@ -51,10 +51,10 @@ export class Post {
     this.air = new Air(this.common, this.sunlit);
     this.touch = new Touch(this.common, this.sunlit, this.air.on.uOpen, mark);
     this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.touch.out.textures[0] }, uWarm: { value: new THREE.Color() }, tMark: { value: mark }, tMirror: { value: this.touch.out.textures[1] } }, /* glsl */ `
-      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec3 uWarm; ${WHERE} ${HALF} ${COVER} ${SHINE}
+      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec3 uWarm; ${WHERE} ${SOUND} ${HALF} ${COVER} ${SHINE}
       void main() {
         ivec2 p = ivec2(gl_FragCoord.xy), last = ivec2(uIn) - 1; vec2 uv = gl_FragCoord.xy / uIn; vec3 c = texelFetch(tPic, p, 0).rgb; float d = texelFetch(tDepth, p, 0).x;
-        if (!(c.r + c.g + c.b >= 0.)) c = vec3(.1); c = min(c, 400.); // one broken point must not spoil the picture
+        if (!sound(c) || c.r + c.g + c.b < 0.) c = vec3(.1); c = min(c, 400.); // one broken point must not spoil the picture
         if (d < ${SPLIT}) { // smooth the shading, but not across edges, and small shadows less than the rest
           float z = away(d), all = 0., all2 = 0.; vec2 sum = vec2(0.); float small_ = 0., metres = 2. * z * z / abs(uLens.w) / ${SPLIT}; ivec2 end = textureSize(tShade, 0) - 1;
           float r = texelFetch(tDepth, min(p + ivec2(1, 0), last), 0).x - d, l = d - texelFetch(tDepth, max(p - ivec2(1, 0), ivec2(0)), 0).x, t = texelFetch(tDepth, min(p + ivec2(0, 1), last), 0).x - d, b = d - texelFetch(tDepth, max(p - ivec2(0, 1), ivec2(0)), 0).x;
@@ -69,7 +69,7 @@ export class Post {
           // Corners lose light of the sky. Small shadows lose that of the sun, which is warmer, so what is left is blue. What shines by itself loses nothing.
           c *= mix(mix(vec3(ao), vec3(1.), .55 * smoothstep(.35, 1.6, light)) * mix(vec3(1.06, 1., .95), vec3(1.), ao), vec3(1.), got.y) * mix(vec3(1.), 1. / (1. + uWarm * got.y / max(1. - got.y, .02)), 1. - small_ / all2); c += more;
         }
-        gl_FragColor = vec4(cover(c, place(uv, d), d, uv), 1.);
+        c = cover(c, place(uv, d), d, uv); gl_FragColor = vec4(sound(c) ? c : vec3(.1), 1.);
       }`);
     this.steady = new Steady(this.common, this.whole.texture, mark);
     this.eye = new Eye(this.common);
@@ -288,7 +288,7 @@ export class Post {
 
     // A jump or another light: nothing from before fits any more.
     const at = camera.getWorldPosition(new THREE.Vector3()), ahead = camera.getWorldDirection(new THREE.Vector3());
-    if (at.distanceTo(this.place) > 60 || ahead.dot(this.ahead) < 0.8 || this.light !== sky.light) this.fresh = true;
+    if (!(at.distanceTo(this.place) <= 60 && ahead.dot(this.ahead) >= 0.8) || this.light !== sky.light) this.fresh = true; // written so that a broken place counts as a jump
     const go = at.clone().sub(this.place); this.place.copy(at); this.ahead.copy(ahead); this.light = sky.light;
     const fresh = this.fresh; this.fresh = false;
 

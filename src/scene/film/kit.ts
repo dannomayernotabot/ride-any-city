@@ -33,6 +33,9 @@ export class Pair {
   size(w: number, h: number) { this.now.setSize(w, h); this.was.setSize(w, h); }
 }
 
+/** Whether x is a number that can be kept: neither broken (NaN) nor endless. Whatever the next frame reads again has to pass this when it is written, for a broken point never heals: even none of it, 0 * NaN, is broken, and each blur spreads it. It looks at the bits, because compilers take it for granted that x >= 0. or x < 0. */
+export const SOUND = 'bool sound(float x) { return (floatBitsToUint(x) & 0x7f800000u) != 0x7f800000u; } bool sound(vec3 c) { return sound(c.r + c.g + c.b); }';
+
 /** Where a point of the picture lies in front of the camera, from its depth. */
 export const WHERE = /* glsl */ `
 uniform highp sampler2D tDepth; uniform vec4 uLens, uLensFar; // 1 / P00, 1 / P11, P22, P32

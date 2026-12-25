@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Pair, Pass, WHERE } from './kit';
+import { Pair, Pass, SOUND, WHERE } from './kit';
 
 /** What the eye keeps in mind is one pixel. x: how much brighter or darker than the light asks for, y: how much of the sun is to be seen. */
 const EYE = 'uniform highp sampler2D tEye;';
@@ -29,7 +29,7 @@ export class Eye {
     Object.assign(this.larger.look, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor });
 
     this.adapt = new Pass({ ...common, tSmall: { value: null }, tWas: { value: null }, tPic: { value: null }, uSun: { value: new THREE.Vector4() }, uEase: { value: new THREE.Vector2() }, uSpan: { value: new THREE.Vector2(0.6, 1.8) }, uFresh: { value: 1 } }, /* glsl */ `
-      uniform sampler2D tSmall, tPic; uniform highp sampler2D tWas; uniform vec4 uSun; uniform vec2 uEase, uSpan; uniform float uFresh, uBase; ${WHERE}
+      uniform sampler2D tSmall, tPic; uniform highp sampler2D tWas; uniform vec4 uSun; uniform vec2 uEase, uSpan; uniform float uFresh, uBase; ${WHERE} ${SOUND}
       void main() {
         // The street in the middle counts most; the rider's own dark gloves at the bottom hardly do.
         float sum = 0., all = 0.;
@@ -39,7 +39,8 @@ export class Eye {
         float free_ = 0.;
         if (uSun.z > 0.) { for (int i = 0; i < 24; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + .5) / 24.) * .011; vec2 uv = uSun.xy + vec2(cos(a) * r * uSun.w, sin(a) * r); vec3 c = texture2D(tPic, uv).rgb; free_ += step(.99999, texture2D(tDepth, uv).x) * smoothstep(.6, 2.2, max(c.r, c.g) * uBase); } free_ *= uSun.z / 24.; }
         vec2 old = texelFetch(tWas, ivec2(0), 0).xy;
-        gl_FragColor = uFresh > .5 ? vec4(want, free_, 0., 1.) : vec4(mix(old.x, want, want < old.x ? uEase.x : uEase.x * .6), mix(old.y, free_, uEase.y), 0., 1.);
+        if (!sound(want)) want = 1.; if (!sound(free_)) free_ = 0.;
+        gl_FragColor = uFresh > .5 || !sound(old.x + old.y) ? vec4(want, free_, 0., 1.) : vec4(mix(old.x, want, want < old.x ? uEase.x : uEase.x * .6), mix(old.y, free_, uEase.y), 0., 1.);
       }`);
   }
   size(w: number, h: number) { this.glow.forEach((g, i) => g.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)))); }

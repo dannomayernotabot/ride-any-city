@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Pair, Pass, WHERE } from './kit';
+import { Pair, Pass, SOUND, WHERE } from './kit';
 
 /** Where the camera trembles to within a pixel, frame after frame: spots that fill it evenly. */
 export function tremble(n: number, of: number): [number, number] {
@@ -18,7 +18,7 @@ export class Steady {
   constructor(common: Record<string, THREE.IUniform>, pic: THREE.Texture, mark: THREE.Texture) {
     this.pass = new Pass({ ...common, tPic: { value: pic }, tMark: { value: mark }, tWas: { value: null }, uOut: { value: new THREE.Vector2() }, uStill: { value: 0 }, uFresh: { value: 1 }, uScale: { value: 1 } }, /* glsl */ `
       varying vec2 vUv; uniform sampler2D tPic; uniform highp sampler2D tMark, tWas; uniform vec2 uIn, uOut, uJit; uniform mat4 uPast; uniform float uStill, uFresh, uScale, uBase;
-      ${WHERE}
+      ${WHERE} ${SOUND}
       // Brightness and two colour differences, squeezed so that a lamp does not outweigh everything around it.
       vec3 pack(vec3 c) { c *= uBase; c /= 1. + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(.25, .5, .25)), .5 * (c.r - c.b), dot(c, vec3(-.25, .5, -.25))); }
       vec3 unpack(vec3 y) { float t = y.x - y.z; vec3 c = max(vec3(t + y.y, y.x + y.z, t - y.y), 0.); return c / (uBase * max(1. - max(c.r, max(c.g, c.b)), 2e-3)); }
@@ -38,7 +38,7 @@ export class Steady {
           vec4 k = texelFetch(tMark, q, 0); if (k.z > 2.5) wire = k;
         }
         // The way of the nearest thing around counts, or edges would be torn off what they belong to.
-        vec2 uv = (vec2(at) + .5 - uJit) / uIn; vec4 mark = wire.z > .5 && texelFetch(tMark, at, 0).z < .5 ? wire : texelFetch(tMark, at, 0), then_ = uPast * vec4(place(uv, near_), 1.); float far_ = away(near_);
+        vec2 uv = (vec2(at) + .5 - uJit) / uIn; vec4 mark = wire.z > .5 && texelFetch(tMark, at, 0).z < .5 ? wire : texelFetch(tMark, at, 0), then_ = uPast * vec4(place(uv, near_), 1.); float far_ = away(near_); far_ = sound(far_) ? min(far_, 6e4) : 6e4; // what is kept has room for no more, and the far mountains would become endless
         vec2 way = mark.z > .5 ? mark.xy : uv - (then_.xy / then_.w * .5 + .5), was = vUv - way; float moved = length(way * uOut), move = clamp(moved * 1.5 - .1, 0., 1.);
         vec3 now = sum / all, mean = m1 / 9., wide = sqrt(max(m2 / 9. - mean * mean, 0.));
         if (uFresh > .5 || any(lessThan(was, vec2(0.))) || any(greaterThan(was, vec2(1.)))) { gl_FragColor = vec4(unpack(now), far_); return; }
@@ -47,10 +47,9 @@ export class Steady {
         // Standing still, an old picture may differ more: wires and far windows are there in one frame and gone in the next.
         vec3 room = min(wide * mix(2.4, 1.05, move), max(hi - mean, mean - lo)) + 2e-4, o = old - mean, k3 = abs(o / room); float k = max(k3.x, max(k3.y, k3.z)); if (k > 1.) old = mean + o / k;
         // What was hidden behind something nearer has no past worth keeping.
-        float hidden = move * smoothstep(.12, .4, 1. - textureLod(tWas, was, 0.).a / (mark.z > .5 ? far_ : then_.w)), share = mix(max(1. / (uStill + 2.), .045), .1, move) * mix(1., .35 + .65 * most, step(uScale, 1.7));
+        float hidden = move * smoothstep(.12, .4, 1. - textureLod(tWas, was, 0.).a / (mark.z > .5 ? far_ : min(then_.w, 6e4))), share = mix(max(1. / (uStill + 2.), .045), .1, move) * mix(1., .35 + .65 * most, step(uScale, 1.7));
         old = mix(old, now, max(share, hidden * .45));
-        vec3 r = unpack(old); if (!(r.r + r.g + r.b >= 0.)) r = vec3(0.);
-        gl_FragColor = vec4(r, far_);
+        vec3 r = unpack(old); gl_FragColor = vec4(sound(r) ? r : unpack(now), far_);
       }`);
   }
   /** still: for how many frames the camera has not moved. */
