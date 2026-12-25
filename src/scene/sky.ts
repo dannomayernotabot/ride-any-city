@@ -12,6 +12,7 @@ export interface Light {
   /** How much wider the soft edge of a shadow gets with each metre between a thing and its shadow. */ soft: number;
   /** What the sky looks like. */ sky: Weather;
   /** Colour of the light that comes from overhead and from the horizon, and how much of it. Shade gets its light from there. */ top: number; low: number; give: number;
+  /** The same three for water and far mountains, where the glow of the town does not reach. */ apart?: [number, number, number];
   /** Colour of the ground on average, for what it throws back where nothing better is known. */ ground: number;
   /** How fast things fade with distance, one over metres. */ air: number;
   night: number; wet: number; exposure: number; lamps?: number;
@@ -20,7 +21,8 @@ export interface Light {
 export const LIGHTS: Light[] = [
   { name: 'October afternoon', sun: [17, 234], sunColour: 0xffc184, sunPower: 19, soft: 0.009, top: 0x2f69b0, low: 0xc6cfd6, give: 1.3, ground: 0x77736c, air: 1 / 14000, night: 0, wet: 0.35, exposure: 0.74,
     sky: { rise: 17, sky: 13, haze: 1, pale: 0.03, cover: 0.38, thick: 1100, dense: 0.016, soft: 0.2, cirrus: 0.45, glow: 0.5, town: 0 } },
-  { name: 'Wet night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.1, soft: 0.02, top: 0x060b18, low: 0x26304a, give: 3.2, ground: 0x2c2d33, air: 1 / 9000, night: 1, wet: 1, exposure: 1.7,
+  // The clouds over a town hang in the glow of its lamps, and that is what falls on its walls. Blue light from a sky that is not blue looks like paint.
+  { name: 'Wet night', sun: [38, 205], sunColour: 0x9db7e8, sunPower: 0.1, soft: 0.02, top: 0x2b2726, low: 0x342c25, give: 2, apart: [0x060b18, 0x26304a, 3.2], ground: 0x2c2d33, air: 1 / 9000, night: 1, wet: 1, exposure: 1.7,
     sky: { rise: 38, sky: 0.16, haze: 1.2, pale: 0.1, cover: 0.5, thick: 900, dense: 0.014, soft: 0.25, cirrus: 0.3, glow: 1, town: 0.045 } },
 ];
 
@@ -31,7 +33,7 @@ const WINTER: Light[] = [
     ground: 0xbacfe8, air: 1 / 48000, wet: 0.06, exposure: 0.77,
     sky: { ...LIGHTS[0].sky, rise: 29, sky: 11, haze: 0.58, cover: 0.29, cirrus: 0.54, glow: 0.74 } },
   // White ground shows every tint of the sky. A greyer and weaker sky leaves the colour to lamps, windows and headlights, on snow, river banks and roofs alike.
-  { ...LIGHTS[1], name: 'Snowy night', top: 0x04050d, low: 0x20242d, ground: 0x9aa0bc, wet: 0.13, air: 1 / 24500, lamps: 0.7, exposure: 1.48 },
+  { ...LIGHTS[1], name: 'Snowy night', top: 0x04050d, low: 0x20242d, give: 3.2, apart: undefined, ground: 0x9aa0bc, wet: 0.13, air: 1 / 24500, lamps: 0.7, exposure: 1.48 },
 ];
 const SUMMER: Light = { ...LIGHTS[0], name: 'Summer sun', sun: [47, 137], sunColour: 0xffebd2, sunPower: 12, air: 1 / 34000,
   sky: { ...LIGHTS[0].sky, rise: 47, haze: 0.75, glow: 0.72 } };
@@ -105,6 +107,8 @@ export class Sky {
     // What the ground throws back on average: half of it lies in the sun.
     const g = new THREE.Color(l.ground), back = (c: 'r' | 'g' | 'b') => (g[c] * (power[c] * this.towards.y * 0.5 + (top[c] + low[c]) * 1.57 * 0.7)) / Math.PI;
     lit.set(LIT.power, power.r, power.g, power.b, 1); lit.set(LIT.top, top.r, top.g, top.b); lit.set(LIT.low, low.r, low.g, low.b); lit.set(LIT.ground, back('r'), back('g'), back('b'));
+    // How many times the light of the sky in town that is, under an open sky as in lxSkyOf.
+    const open = ([t, w, k]: number[]) => new THREE.Color(t).lerp(new THREE.Color(w), 0.6).multiplyScalar(k), here = open([l.top, l.low, l.give]), away = l.apart ? open(l.apart) : here; lit.set(LIT.apart, away.r / here.r, away.g / here.g, away.b / here.b);
     this.shade.aim(this.towards); lit.all[LIT.sun * 4 + 3] = l.soft; lit.all[LIT.lamps * 4 + 3] = (l.lamps ?? 1) * THREE.MathUtils.smoothstep(l.night, 0.3, 0.8);
     this.around.glow = 1.2; this.around.relight();
 

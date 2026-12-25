@@ -8,7 +8,7 @@ import * as THREE from 'three';
 // or a glow. No sky reaches it, only sun through its doors. FLAT, together with LEAF: a picture of leaves. SHEET: flat, but it stands for something solid, like far mountains; light goes by its drawn normal alone.
 
 /** So many numbers in fours that all materials share. */
-const N = 23;
+const N = 24;
 const all = new Float32Array(N * 4);
 /** Names for them. at[k] is where each four begins. */
 export const LIT = {
@@ -26,6 +26,7 @@ export const LIT = {
   /** The square with moving headlights: its corner, one over its side, how much it counts. */ beams: 16,
   /** The five nearest lamps, whose gleam lies on wet ground and varnish: where they are, how strong. Below zero if it has the colour in hue. */ gleam: 17,
   /** Colour of street lamps where they are not orange. */ hue: 22,
+  /** Light of the sky on water and far mountains, as a multiple of that in town. */ apart: 23,
 };
 export const lit = {
   all,

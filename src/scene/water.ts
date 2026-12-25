@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { hash } from '../shared/geo';
 import { Pass, steps, WHERE } from './film/kit';
+import { LIT } from './light';
 import { Many } from './many';
 import { patch, world } from './materials';
 
@@ -170,7 +171,7 @@ export function waterMaterial() {
   ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55;', ''],
   (s) => s.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}`).replace('#include <opaque_fragment>', /* glsl */ `
     { float away_ = length(vViewPosition); vec3 v = normalize(cameraPosition - vAt), s = wavesAt(vAt.xz, mix(1., .12, vTint.a * 255. / 64.));
-      vec3 under = totalDiffuse, white = totalDiffuse / max(diffuseColor.rgb, vec3(1e-3)), l = vec3(0., 1., 0.), sun = vec3(0.);
+      vec3 under = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse * uLxAll[${LIT.apart}].rgb, white = under / max(diffuseColor.rgb, vec3(1e-3)), l = vec3(0., 1., 0.), sun = vec3(0.);
       #if NUM_DIR_LIGHTS > 0
         l = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix); sun = directionalLights[0].color;
         // No glitter in the shade of a house: how much of the sun reached the water says so.

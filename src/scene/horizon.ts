@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Region } from '../shared/region';
 import { clamp, smooth } from '../shared/geo';
 import type { HorizonData } from '../shared/types';
+import { LIT } from './light';
 import { NOISE, world } from './materials';
 import type { Ranges } from './ranges';
 import { shores } from './shores';
@@ -96,7 +97,7 @@ export class Horizon {
             #endif
             #endif
             if (wet > 0.) {
-              vec3 l = vec3(0., 1., 0.), sun = vec3(0.), under = totalDiffuse / max(diffuseColor.rgb, vec3(1e-3)) * sampledDiffuseColor.rgb * .55;
+              vec3 l = vec3(0., 1., 0.), sun = vec3(0.), under = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse * uLxAll[${LIT.apart}].rgb) / max(diffuseColor.rgb, vec3(1e-3)) * sampledDiffuseColor.rgb * .55;
               #if NUM_DIR_LIGHTS > 0
                 l = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix); sun = directionalLights[0].color;
               #endif

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mix, smooth, toLocal, type Origin } from '../shared/geo';
+import { LIT } from './light';
 import { world } from './materials';
 import { unpack, type Piece } from './pack';
 
@@ -54,6 +55,7 @@ export class Ranges {
           float kind = f.b, far_ = ${d.from.toFixed(1)} * exp(f.a * ${Math.log(d.to / d.from).toFixed(5)}), up = ${d.eye.toFixed(1)} + far_ * tan((${d.low.toFixed(4)} + vAt.y * ${(h * d.step).toFixed(4)}) * .0174533) + far_ * far_ / 14.8e6;
           diffuseColor.rgb = kind < .5 ? mix(vec3(.018, .03, .022), vec3(.13, .12, .115), kind * 2.) : mix(vec3(.13, .12, .115), vec3(.8, .84, .9), smoothstep(.5, .85, kind));`)
         .replace('#include <normal_fragment_maps>', 'vec2 lie = (f.rg * 255. - 128.) / 127.; normal = normalize((viewMatrix * vec4(lie.x, sqrt(max(.02, 1. - dot(lie, lie))), lie.y, 0.)).xyz);')
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= uLxAll[${LIT.apart}].rgb;`)
         // When the sun has set in town, the summits still see it.
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .47, .38) * 5. * uNight * (1. - uNight) * smoothstep(1100., 2600., up) * max(dot(normal, (viewMatrix * vec4(uSun, 0.)).xyz) + .15, 0.);')
         // The sheet hangs in one place, but every ridge on it says how far away it really is. So the camera puts the right air in front of it: less before a summit than before its foot.
