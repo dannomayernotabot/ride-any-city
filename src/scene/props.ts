@@ -17,7 +17,7 @@ import { LIT, lit } from './light';
 import { FARTHER } from './shade';
 import { farShapes, shrub, thingShapes } from './things';
 import { pole, Wires } from './wires';
-import { BOUGH, CLUMP, clumps, leafPicture, speciesOf, SPRAY } from './trees';
+import { BOUGH, CLUMP, clumps, leafless, leafPicture, speciesOf, SPRAY } from './trees';
 
 const mixed = (l: number[][]) => l.map((k) => k.map((c) => new THREE.Color(c)));
 const FIRS = [0x435d36, 0x4b663b, 0x3d5635, 0x546e3f, 0x465f3f];
@@ -79,7 +79,7 @@ export class Props {
     const date = region.europe || (region.dry > 0.6 && region.cc !== 'us');
     for (const kind of Object.values(TREE)) {
       const k = speciesOf(kind, date), many = kind === TREE.leaf ? 110 : kind === TREE.tall ? 170 : 150;
-      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, true, true), farTrunk: new Many(k.far.wood, wood, kind === TREE.leaf ? 9900 : 9000, false) };
+      const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, true, true), farTrunk: new Many(region.snow && kind === TREE.leaf ? leafless() : k.far.wood, wood, kind === TREE.leaf ? 9900 : 9000, false) };
       set.far.mesh.layers.set(FARTHER);
       this.crowns.push(set);
       this.group.add(...set.near.map((m) => m.mesh), ...set.nearTrunk.map((m) => m.mesh), set.far.mesh, set.farTrunk.mesh);

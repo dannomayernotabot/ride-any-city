@@ -264,6 +264,21 @@ function trunk(kind: number, near: boolean, date = false): THREE.BufferGeometry 
   return skinned(dye(rod(0.13, 0.07, 4.4, 0, 0, 0, n), 0x5f5448));
 }
 
+/** A broadleaf tree in winter, from afar: with a trunk alone it would be a post in the snow. Limbs and twigs are slim spikes with three sides, as high and wide together as the trees from grow(). */
+export function leafless(): THREE.BufferGeometry {
+  const spike = (from: THREE.Vector3, to: THREE.Vector3, r: number) => { const d = to.clone().sub(from), l = d.length(); return new THREE.ConeGeometry(r, l, 3, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1), d.divideScalar(l))).translate(from.x, from.y, from.z); };
+  const parts = [new THREE.CylinderGeometry(0.045, 0.14, 4.6, 4, 1, true).translate(0, 2.2, 0), spike(V(0, 4.4), V(0.12, 6.7, -0.08), 0.045)], n = 11;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), a = i * 2.39996 + hash(i, 101) * 0.6, out = V(Math.cos(a), 0, Math.sin(a)), foot = V(0, 2.2 + t * 2.5), l = 2.7 * (1 - t * 0.4) * (0.85 + hash(i, 102) * 0.3), along = out.clone().multiplyScalar(0.8 - t * 0.3).setY(0.75).normalize().multiplyScalar(l);
+    parts.push(spike(foot, foot.clone().add(along), 0.055 - t * 0.02));
+    for (let k = 0; k < 4; k++) {
+      const at = foot.clone().addScaledVector(along, 0.3 + k * 0.19), turn = a + (k % 2 ? 1 : -1) * (0.6 + hash(i * 4 + k, 103) * 0.7);
+      parts.push(spike(at, at.clone().add(V(Math.cos(turn), 0.75 + hash(i * 4 + k, 104) * 0.5, Math.sin(turn)).normalize().multiplyScalar(l * (0.5 - k * 0.06))), 0.022));
+    }
+  }
+  return skinned(dye(join(parts), 0x665b4f));
+}
+
 interface Shape { leaves: THREE.BufferGeometry; wood: THREE.BufferGeometry }
 /** A kind of tree: its shapes from close by, what is left of it from afar, and which picture is on the leaves of either. */
 export interface Species { near: Shape[]; far: Shape; close: number; away: number }
