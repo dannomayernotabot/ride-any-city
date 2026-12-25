@@ -288,3 +288,9 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 /* Most phones: the word says more than the pin. The narrowest ones have room for the pin only. */
 @media (min-width: 381px) and (max-width: 400px) { #see svg { display: none; } #see { padding: 0 10px; } }
 @media (max-width: 340px) { #tools button { min-width: 30px; padding: 0 5px; } }
+#machine, #eased { display: none; }
+@media (pointer: coarse) {
+  #machine { display: block; padding: 0 16px 12px; font-size: 12px; line-height: 1.45; color: var(--faint); user-select: text; -webkit-user-select: text; }
+  #machine button { min-height: 44px; color: var(--accent); font-weight: 550; }
+  #eased { display: block; margin-top: 26px; max-width: 30em; font-size: 12.5px; opacity: .8; }
+}

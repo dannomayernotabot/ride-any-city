@@ -134,6 +134,15 @@ export class Ui {
     if (this.open) return;
     this.guide(false); this.big.show();
   }
+  /** The address of the spot where the rider is. */
+  spot() { return this.act.share(); }
+  /** How much of the city this phone gets, for people who tell us about it. more: starts with everything again. */
+  machine(text: string, eased: boolean, less: boolean, more: () => void) {
+    $('machine').hidden = $('eased').hidden = !text;
+    $('machine').querySelector('span')!.textContent = text;
+    const b = $('machine').querySelector('button')!; b.hidden = !less; b.onclick = more;
+    $('eased').textContent = eased ? text : '';
+  }
   toggle(open: boolean, why = '') {
     if (open) { this.big?.close(); this.adding(false); }
     this.open = open;

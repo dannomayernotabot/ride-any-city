@@ -3,7 +3,7 @@ import { begin, takeCrew } from './crew';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
-import { phone } from './machine';
+import { anew, eased, less, lighter, phone, plan, stage, tells } from './machine';
 import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, Landmarks, landmarksNear, railsOf, stadiumsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
@@ -28,7 +28,7 @@ import { ashore, footing, ground, type Spot } from './drop';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
 import { loadMaterials, sendLayers } from './scene/textures';
-import { settle } from './shared/ask';
+import { settle, turn as inTurn } from './shared/ask';
 import { FARTHER } from './scene/shade';
 import { lightFor, LIGHTS, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
@@ -41,13 +41,22 @@ import { within } from './worker/pull';
 
 let renderer: THREE.WebGLRenderer;
 try {
+  if (phone && (typeof OffscreenCanvas === 'undefined' || typeof DecompressionStream === 'undefined')) throw new Error('old');
   renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: false, powerPreference: 'high-performance' });
   // The sky, shadows and film all draw into 16-bit floating-point textures.
   if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('No floating-point color buffers.');
 } catch (e) {
   dispatchEvent(new CustomEvent('city:started', { detail: 'unsupported' }));
   takeCrew().stop();
-  document.getElementById('status')!.textContent = 'This ride needs WebGL 2 with floating-point color buffers. Turn on graphics acceleration or try another browser or device.';
+  const e_ = document.getElementById('status')!;
+  if (phone) {
+    // Nothing of the page is there yet, so the button is made to work by hand.
+    stage('');
+    e_.textContent = (e as Error).message === 'old' ? 'This browser is too old for the city. An iPhone needs iOS 16.4 or later.' : 'The phone gave this page no graphics. Close other tabs and apps, then try again.';
+    document.getElementById('track')!.hidden = true;
+    const b = document.getElementById('again')!; b.hidden = false; b.onclick = () => location.reload();
+    document.body.classList.add('stuck');
+  } else e_.textContent = 'This ride needs WebGL 2 with floating-point color buffers. Turn on graphics acceleration or try another browser or device.';
   throw e;
 }
 renderer.autoClear = false;
@@ -210,7 +219,7 @@ async function load(place: Place) {
   const wasAlpine = city?.world.region.alpine;
   closeCity();
   const turn = turnOfCity, began = performance.now();
-  passed('asked for');
+  passed('asked for'); stage('fetching the map');
   mode = 'loading';
   ui.riding(false); ui.city(place); ui.cover(true, 'Looking up the streets…');
   // A page that has been open for a while may be an old one: see index.html.
@@ -221,9 +230,11 @@ async function load(place: Place) {
     begin(place);
     void loadMaterials().then(() => passed('materials'));
     const skyReady = post.finished(2000);
+    // A phone gets all the time it needs. It must arrive, and then be quick.
+    const slow = phone ? 8 : 1, tell = (text: string, from: number, to: number) => (share: number) => { if (phone) ui.status(text, from + (to - from) * share); };
     const marks = await landmarksNear(place.lat, place.lon, 1200), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
-    passed('landmarks');
+    passed('landmarks'); stage('building the first streets');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = marks.flatMap(({ mark, x, z }) => mark.frontage ? [{ x, z, ...mark.frontage }] : []);
     const world = new World(place.lat, place.lon, place.cc, clearingsOf(marks), known(place), centres, bodiesOf(marks), frontages, summer, floorsOf(marks));
@@ -265,7 +276,7 @@ async function load(place: Place) {
     // Build the handlebars while waiting for the first streets. Even an idle callback can
     // hold the next picture up for a tenth of a second once the bicycle is moving.
     setTimeout(() => {
-      if (turn !== turnOfCity || (mode !== 'loading' && rider.outside)) return;
+      if (turn !== turnOfCity || ((phone || mode !== 'loading') && rider.outside)) return;
       rider.equip();
       if (!rider.outside) post.prepare(far, farCamera, near, camera, rider.rig);
     }, 40);
@@ -289,28 +300,30 @@ async function load(place: Place) {
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
     while (turn === turnOfCity) {
       const waited = performance.now() - began, here = world.tile(to.x, to.z)?.data.lod === 0;
-      if (here && (world.stands(to.x, to.z, reach) || waited >= 3000)) {
+      if (here && (world.stands(to.x, to.z, reach) || waited >= 3000 * slow)) {
         if (tried !== world.version) {
           tried = world.version;
           s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, bound?.kind, place.exact, place.top);
         }
         if (s) {
-          if (!stood) { stood = waited; passed('streets'); }
-          if (now.horizon || waited > stood + 250 || waited >= 3000) break;
+          if (!stood) { stood = waited; passed('streets'); stage('the hills'); }
+          if (now.horizon || waited > stood + (phone ? 12000 : 250) || waited >= 3000 * slow) break;
         } else {
           radius = search;
           if (world.stands(to.x, to.z, search)) break;
         }
       }
       // A short failure heals by itself. After nine seconds without a single street, or at once without any connection, say so instead of making people wait.
-      const lost = !here && world.failed > 3 && (waited > 9000 || !navigator.onLine);
-      if (!world.alive || lost || waited > 45000) throw new Error('The map service is not answering.');
+      const lost = !here && world.failed > 3 && (waited > 9000 * slow || !navigator.onLine);
+      if (!world.alive || lost || waited > 45000 * (phone ? 5 : 1)) throw new Error('The map service is not answering.');
       world.update(to.x, to.z, { reach: radius, look: waited > 650 && !calm.matches ? place.look : undefined });
-      ui.status(here ? 'Filling in the neighborhood…' : '', 0.2 + 0.75 * Math.min(1, waited / 3500));
+      if (phone) ui.status(stood ? 'Drawing the hills…' : here ? 'Filling in the neighborhood…' : '', stood ? 0.6 : 0.2 + 0.38 * (1 - Math.exp(-waited / 7000)));
+      else ui.status(here ? 'Filling in the neighborhood…' : '', 0.2 + 0.75 * Math.min(1, waited / 3500));
       await new Promise((ok) => setTimeout(ok, 40));
     }
     if (turn !== turnOfCity) return;
-    if (!s) { closeCity(); bound = null; ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
+    if (!s) { closeCity(); bound = null; stage(''); ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
+    stage('getting the picture ready');
     // The first picture needs dozens of shaders. A card that has never seen them takes seconds, so they are all asked for before, and side by side.
     await drawn;
     // If the hills arrive during the first draw their three shaders stop it. Give them what remains of the first three seconds.
@@ -318,8 +331,9 @@ async function load(place: Place) {
     if (turn !== turnOfCity) return;
     now.horizon?.cut(world.solidSquare());
     post.prepare(far, farCamera, near, camera, rider.rig, !calm.matches);
-    await post.finished(4000);
+    await post.finished(4000 * slow, tell('Getting the picture ready…', 0.65, 0.95));
     if (turn !== turnOfCity) return;
+    stage('the first picture'); tell('Almost there…', 0.95, 0.95)(1);
     await post.distance(far, farCamera);
     if (turn !== turnOfCity) return;
     passed('shaders');
@@ -328,7 +342,8 @@ async function load(place: Place) {
     void board(turn);
     soon(2500, () => { if (turn === turnOfCity) now.turf.prepare(); });
     // Ships, birds and the like come once one is riding.
-    setTimeout(() => { if (turn === turnOfCity) extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); }, 2500);
+    const more = () => { if (turn === turnOfCity) extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); };
+    if (!phone) setTimeout(more, 2500); else if (plan.extras) void inTurn(async () => more());
     if (!town) void lookUp().then(async (all) => {
       const h = heartOf(all, 0, 0) ?? to, since = performance.now();
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
@@ -340,7 +355,7 @@ async function load(place: Place) {
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
-    passed('ready');
+    passed('ready'); stage('flying in');
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) land();
   } catch (e) {
     if (turn !== turnOfCity) return;
@@ -353,7 +368,7 @@ function failed() {
   closeCity();
   ui.status('The city could not be loaded. Check your connection, or try again.', 0, true);
 }
-function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(4500, strap); }
+function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(phone ? 9000 : 4500, strap); stage('riding'); if (phone) setTimeout(settle, 1500); }
 /** Does something a while later, when there is a moment for it. */
 function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(() => f(), { timeout: 1500 }); else f(); }, ms); } // Safari does not know it
 /** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
@@ -515,13 +530,32 @@ function size() {
   for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = fov(); c.updateProjectionMatrix(); }
 }
 addEventListener('resize', size);
-let lost = false, rebuilding = false;
+let lost = false, rebuilding = false, seen = -1e9;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) seen = performance.now(); });
 view.addEventListener('webglcontextlost', () => {
   lost = true;
+  if (phone) { again(); return; }
   ui.say('Graphics paused. If the ride doesn’t return, reload the page.', 30);
 });
+/** Says that it cannot go on, with a button that begins anew at the same spot. */
+function stopped(why: string) {
+  keepSpot(); ui.riding(false); ui.cover(true, why); ui.status(why, 0, true);
+  $('again').onclick = () => location.reload();
+}
+function keepSpot() { if (city && mode !== 'loading') history.replaceState(null, '', ui.spot()); }
+/** A phone takes the graphics away from a page that needs too much, or from one that nobody looks at. Then everything begins anew at the same spot, with less of it in the first case. */
+function again() {
+  keepSpot();
+  if (document.hidden) { stage(''); document.addEventListener('visibilitychange', () => location.reload(), { once: true }); return; }
+  if (performance.now() - seen < 4000) { stage(''); location.reload(); return; }
+  const more = lighter('graphics lost');
+  if (!more) { stopped('This phone has no room for the city right now. Close other pages and try again.'); return; }
+  ui.riding(false); ui.cover(true, 'Starting again with less detail…');
+  setTimeout(() => location.reload(), 700);
+}
 view.addEventListener('webglcontextrestored', () => {
   lost = false;
+  if (phone) return;
   city?.world.clearMeshes();
   rebuilding = !!city; blank = true;
   setLight(lightNo);
@@ -606,7 +640,8 @@ function frame(now: number) {
   if (!pictured && city) requestAnimationFrame(() => {
     if (pictured) return;
     pictured = true;
-    settle(); // Leave the first picture clear of the sharp textures, trees, people and cars.
+    // Leave the first picture clear of the sharp textures, trees, people and cars. On a phone all of that waits until somebody rides, and then comes one after the other.
+    if (!phone) settle();
     if (heard) sound.wake();
     else soon(3500, () => { sound.open(); soon(0, () => sound.build()); });
   });
@@ -735,6 +770,7 @@ addEventListener('city:leave', closeCity);
 addEventListener('hashchange', () => { dropped = false; const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
 size();
 ui.lightName(LIGHTS[0].name);
+ui.machine(tells(), eased, less, () => { anew(); location.reload(); });
 // Let the test rider keep the street triangles before the first tile arrives.
 if ('rideRobot' in window && typeof window.rideRobot === 'function') window.rideRobot({ World, Cells, WHEELS, Ray: THREE.Ray, pack });
 dispatchEvent(new Event('city:started'));
