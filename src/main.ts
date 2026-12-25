@@ -47,6 +47,8 @@ try {
   renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: false, powerPreference: 'high-performance' });
   // The sky, shadows and film all draw into 16-bit floating-point textures.
   if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('No floating-point color buffers.');
+  // Pictures in the vertex shader have places of their own. three.js counts them with the others and would warn in every picture near the streetcar.
+  { const gl = renderer.getContext(); renderer.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS); }
   if (phone) try { sessionStorage.removeItem(BLIND); } catch { /* not allowed here */ }
 } catch (e) {
   dispatchEvent(new CustomEvent('city:started', { detail: 'unsupported' }));
