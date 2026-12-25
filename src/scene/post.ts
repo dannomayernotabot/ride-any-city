@@ -28,7 +28,7 @@ const STEPS = [3.4, 2.2, 1.5, 1.05, 0.75, 0.52, 0.36];
  */
 export class Post {
   calls = 0; tris = 0; /** Points of the finished picture for one point of the page. */ ratio = 1; /** Width that is drawn, as a part of the finished width. */ scale = 1;
-  readonly clock: Clock; /** Times each part by itself, for shots/views.mjs. */ timing = false;
+  clock: Clock; /** Times each part by itself, for shots/views.mjs. */ timing = false;
   private full: THREE.WebGLRenderTarget; private whole: THREE.WebGLRenderTarget;
   private sunlit = new Sunlit(); private touch: Touch; private compose: Pass; private air: Air; private steady: Steady; private eye: Eye; private film: Film; private body = new Body();
   private in = new THREE.Vector2(1, 1); private out = new THREE.Vector2(1, 1); private common: Record<string, THREE.IUniform>;
@@ -38,6 +38,8 @@ export class Post {
   constructor(private renderer: THREE.WebGLRenderer) {
     this.step = small() ? 3 : 1;
     renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; this.needs = new WeakMap(); });
+    // The timer extension, its queries and the previous frame belong to the old context.
+    renderer.domElement.addEventListener('webglcontextrestored', () => { this.clock = new Clock(renderer); this.fresh = true; });
     this.clock = new Clock(renderer);
     const half = { type: THREE.HalfFloatType, depthBuffer: false };
     this.full = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });

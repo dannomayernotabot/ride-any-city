@@ -447,7 +447,7 @@ addEventListener('resize', size);
 let lost = false, rebuilding = false;
 view.addEventListener('webglcontextlost', () => {
   lost = true;
-  ui.say('The graphics card took a break. One moment…', 8);
+  ui.say('Graphics paused. If the ride doesn’t return, reload the page.', 30);
 });
 view.addEventListener('webglcontextrestored', () => {
   lost = false;

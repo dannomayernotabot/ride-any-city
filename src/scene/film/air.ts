@@ -71,7 +71,7 @@ export class Air {
   /** Before the picture is drawn: how clear the day is, and what the sky looks like, whose clouds drift. low: the lowest ground around. */
   ready(r: THREE.WebGLRenderer, sky: Sky, low: number, eye: THREE.Vector3, dt: number) {
     const l = sky.light, u = this.on;
-    if ((this.age += dt) > 6 || this.lit !== l) {
+    if ((this.age += dt) > 6 || this.lit !== l || !r.properties.has(this.sky)) {
       this.age = 0; this.lit = l;
       const dome = sky.dome.clone();
       dome.position.set(0, 0, 0);

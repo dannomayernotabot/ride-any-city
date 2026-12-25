@@ -176,6 +176,12 @@ export class Flora {
   frame(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, dt: number) {
     const s = this.s;
     if (!s) return;
+    // The cards are pictures drawn on the GPU. After context loss use the simple trees until they are drawn again.
+    if (s.taken > 0 && !r.properties.has(s.far.all)) {
+      s.taken = -1; s.warm = undefined; s.ready = this.there = false;
+      shared.come.value = 0; this.again();
+    }
+    this.group.visible = s.ready;
     if (!s.ready) return this.prepare(r, camera, s);
     if (shared.come.value < 2) { shared.come.value += dt / 1.4; if (shared.come.value >= 1) { shared.come.value = 2; this.there = true; this.again(); } }
     else if (!this.there) { this.there = true; this.again(); }
@@ -231,7 +237,7 @@ export class Flora {
         if (shade === s.shade) { shade.alphaTest = 0; r.compile(sample, camera, scene); }
       }
     } finally { scene.fog = fog; }
-    s.warm = r.compileAsync(some, camera, scene).catch(() => {}).then(() => { to.dispose(); s.ready = true; this.again(); });
+    s.warm = r.compileAsync(some, camera, scene).catch(() => {}).then(() => { to.dispose(); if (s.taken === NAMES.length) { s.ready = true; this.again(); } });
     r.setRenderTarget(was);
   }
   close() { this.stop(); for (const h of [...this.levels, ...this.casters].flat()) h.close(); if (this.s) { this.cards.close(); this.near.close(); this.dark.close(); } this.group.removeFromParent(); }
