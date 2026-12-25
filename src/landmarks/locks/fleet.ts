@@ -489,17 +489,6 @@ function* hull(kind: Kind) {
 export function* vessel(kind: Kind) {
   const boat = yield* hull(kind), m = boat.material as THREE.MeshStandardMaterial;
   yield;
-  // The skiff has fewer faces than the inflatable. Pad it with zero-area triangles so they can share a draw.
-  if (kind === 'rubber') {
-    const skiff = yield* hull('skiff');
-    for (const key of ['position','normal','color'] as const) {
-      const data = new Float32Array(boat.geometry.attributes[key].count * 3);
-      data.set(skiff.geometry.attributes[key].array);
-      boat.geometry.morphAttributes[key] = [new THREE.BufferAttribute(data, 3)];
-    }
-    boat.updateMorphTargets();
-    yield;
-  }
   const before = m.onBeforeCompile, code = (c: number) => new THREE.Color(c).toArray().map((v) => v.toFixed(6)).join(','), line = code(stripe);
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
@@ -512,18 +501,5 @@ export function* vessel(kind: Kind) {
   m.customProgramCacheKey = () => 'locks-painted';
   const many = new Many(boat.geometry, m, kind === 'tug' ? 1 : 36, true, false, 'stripeInk');
   many.mesh.name = kind;
-  if (kind !== 'rubber') return { many };
-  const slots = new Int8Array(many.max).fill(-1);
-  const shape = (slot: number, skiff: boolean) => {
-    const type = skiff ? 1 : 0;
-    if (slots[slot] === type) return;
-    boat.morphTargetInfluences![0] = slots[slot] = type;
-    many.mesh.setMorphAt(slot, boat);
-    many.mesh.morphTexture!.needsUpdate = true;
-  };
-  // Three sizes the morph texture from the visible count on first use.
-  many.mesh.count = many.max;
-  shape(0, false);
-  many.mesh.count = 0;
-  return { many, shape };
+  return many;
 }

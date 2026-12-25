@@ -223,12 +223,9 @@ const cleat = (kind: Kind, end: number) => kind === 'tow' ? (end < 0 ? -28 : 29)
 const fairlead = (kind: Kind, end: number) => kind === 'tug' ? tugPost(end) : kind === 'tow' ? (end < 0 ? 2.75 : 5.3) : fleet[kind].beam * (end < 0 ? 0.35 : 0.27);
 
 export const boats: Builder = function* (place) {
-  const object = new THREE.Group(), models = {} as Record<Kind, Many>, kinds = (Object.keys(fleet) as Kind[]).filter(k => k !== 'skiff');
-  let openShape: (slot: number, skiff: boolean) => void;
+  const object = new THREE.Group(), models = {} as Record<Kind, Many>, kinds = Object.keys(fleet) as Kind[];
   for (const kind of kinds) {
-    const { many, shape } = yield* vessel(kind);
-    models[kind] = many;
-    if (shape) { models.skiff = many; openShape = shape; }
+    const many = models[kind] = yield* vessel(kind);
     object.add(many.mesh); yield;
   }
   const { bars, fit } = fittings(); object.add(bars.mesh);
@@ -307,7 +304,6 @@ export const boats: Builder = function* (place) {
     for (let i = 0; i < n; i++) {
       const b = boats[i], model = models[b.kind];
       const slot = model.add(b.u, b.y, b.v, b.yaw);
-      if (model === models.rubber) openShape(slot, b.kind === 'skiff');
       colour.setHex(paint[Math.floor(b.seed * paint.length)]);
       model.own!.setXYZ(slot, colour.r, colour.g, colour.b);
       b.hands = 0;
