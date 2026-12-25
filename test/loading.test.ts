@@ -47,7 +47,7 @@ it('bounds a silent builder and cancels active and queued jobs on a switch', asy
   vi.stubGlobal('Worker', Hand);
   for (const stop of [true, false]) {
     const crew = new Crew(1), jobs = Promise.allSettled([1, 2, 3].map(() => crew.do({ do: 'locals' }, () => 1)));
-    if (stop) crew.stop(); else vi.advanceTimersByTime(30000);
+    if (stop) crew.stop(); else vi.advanceTimersByTime(600000); // three tries for each of them
     for (const r of await jobs) expect(r).toMatchObject({ status: 'rejected', reason: { name: stop ? 'AbortError' : 'Error' } });
     expect(vi.getTimerCount()).toBe(0);
     crew.stop();

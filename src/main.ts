@@ -336,10 +336,13 @@ async function load(place: Place) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) land();
   } catch (e) {
     if (turn !== turnOfCity) return;
-    closeCity();
     console.error(e);
-    ui.status('The map could not be loaded. Check your connection.', 0, true);
+    failed();
   }
+}
+function failed() {
+  closeCity();
+  ui.status('The map could not be loaded. Check your connection.', 0, true);
 }
 function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(4500, strap); }
 /** Does something a while later, when there is a moment for it. */
@@ -561,6 +564,15 @@ function frame(now: number) {
   const real = (now - last) / 1000, dt = Math.min(0.05, real);
   last = now;
   if (document.hidden || mode === 'loading') return;
+  if (city && !city.world.alive) {
+    try { history.replaceState(null, '', writeHash(spot(city))); } catch (e) { console.warn('spot', e); }
+    bound = null; dropped = false; mode = 'loading';
+    // As on a change of city, keep the jetpack on if it was on.
+    ui.riding(false); ui.guide(false); ui.cover(true);
+    if (ui.open) ui.toggle(false);
+    labels.clear(); pins = [];
+    return failed();
+  }
   if (rebuilding && city) {
     // Keep the wheels still until the street under them is back.
     if (!city.world.tile(rider.x, rider.z)) {
