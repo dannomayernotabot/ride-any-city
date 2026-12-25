@@ -42,9 +42,15 @@ export function signBand(u: Unit) {
   return { y: top - h / 2, h };
 }
 
+const HEADROOM = 2.45;
+/** Leave room under the lowest bracket, including at the outer corners. */
+function clears(g: Ground, q: Spot, wide: number, out: number, y: number) {
+  return clearsWalk({ ax: q.x, az: q.z, nx: q.nx, nz: q.nz }, 0, wide, out, y, g, HEADROOM, .6);
+}
+
 /** Check the entire footprint, including the uphill corners of the projecting rim. */
-export function clearsWalk(w: Wall, mid: number, width: number, out: number, bottom: number, g: Ground, clearance = 2.2) {
-  const n = Math.ceil(width), m = Math.ceil(out);
+export function clearsWalk(w: Pick<Wall, 'ax' | 'az' | 'nx' | 'nz'>, mid: number, width: number, out: number, bottom: number, g: Ground, clearance = 2.2, step = 1) {
+  const n = Math.ceil(width / step), m = Math.ceil(out);
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = mid + (i / n - 0.5) * width, d = j / m * out;
     if (bottom < g.height(w.ax - w.nz * t + w.nx * d, w.az + w.nx * t + w.nz * d) + RISE.walk + clearance) return false;
@@ -401,7 +407,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
           if (u) fits.push(ax - nz * a, az + nx * a, ax - nz * d, az + nx * d, g.height(ax - nz * a, az + nx * a), g.height(ax - nz * d, az + nx * d), u.floor, top, (top - u.floor) / u.h, n, -1, 1, b.seed);
         }
       }
-      if (dressed) dress(trim, b, p, parts, region, ref, top, fh, floors, shop, !!pitched || !!rises, here ? door.bay : -1, front, wall, onRoad, start);
+      if (dressed) dress(trim, b, p, parts, region, ref, top, fh, floors, shop, !!pitched || !!rises, here ? door.bay : -1, front, wall, onRoad, start, g);
     }
     if (door && !lobby) {
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
@@ -528,7 +534,7 @@ function windows(wall: Surf, p: Part, g: Ground, walk: (x: number, z: number) =>
     }
     first = skip; low = Math.min(low, y, right); left = right;
     // Leave room to walk under a balcony even where its window still fits.
-    if (p.street && high + RISE.walk + 2.45 > ref + fh) (p.first ??= [])[c] = Math.ceil((high + RISE.walk + 2.45 - ref) / fh);
+    if (p.street && high + RISE.walk + HEADROOM > ref + fh) (p.first ??= [])[c] = Math.ceil((high + RISE.walk + HEADROOM - ref) / fh);
   }
   const bottom = base ?? low - 0.7;
   panel(wall, p, start, bays, bottom, bottom, top, ref, fh, rgb, skin, seed, floors, first ? -first : door + 1);
@@ -717,7 +723,7 @@ function projections(b: House, p: Part, region: Region, floors: number, door: nu
   return start;
 }
 /** Cornices, bay windows, balconies and fire escapes on a side that faces the street. */
-function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number, front: Wall | null, wall: Surf, onRoad: (x: number, z: number) => boolean, start: number) {
+function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number, front: Wall | null, wall: Surf, onRoad: (x: number, z: number) => boolean, start: number, g: Ground) {
   const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, q: Spot = { x: p.ax, z: p.az, tx, tz, nx: p.nx, nz: p.nz }, on = (t: number): Spot => ({ ...q, x: q.x + tx * t, z: q.z + tz * t }), pick = (k: number) => (b.seed * k) % 1;
   const look = Math.round((b.skin % 1) * 16), american = !region.old, raw = b.style === BRICK && look >= RAW, bare = b.style === PLASTER && (look & 3) === BARE;
   const end = b.book?.top, edge = b.book?.trim ? colour(b.book.trim) : undefined;
@@ -736,7 +742,7 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
     if (p.rollers && (p.rollers & (1 << c))) roller(trim, m, Math.min(wide, 2.5), p.ga + (p.gb - p.ga) * (c + .5) / p.bays, DOORS[Math.floor(pick(91) * DOORS.length)]);
   }
   // Small houses in Japan and Korea dry their washing on one upstairs.
-  if (region.tiled && b.style === HOME && floors > 1 && p.len > 4.4 && pick(97) < 0.6) { const w = Math.min(p.len * 0.3, 1.9), m = on(pick(31) < 0.5 ? w + 0.4 : p.len - w - 0.4); if (!onRoad(m.x + p.nx * 1.4, m.z + p.nz * 1.4)) parapet(trim, m, w, ref + fh * 1.02, lighter(b.rgb)); }
+  if (region.tiled && b.style === HOME && floors > 1 && p.len > 4.4 && pick(97) < 0.6) { const w = Math.min(p.len * 0.3, 1.9), m = on(pick(31) < 0.5 ? w + 0.4 : p.len - w - 0.4); if (!onRoad(m.x + p.nx * 1.4, m.z + p.nz * 1.4) && clears(g, m, w * 2 + .1, 1, ref + fh * 1.02 - .16)) parapet(trim, m, w, ref + fh * 1.02, lighter(b.rgb)); }
   // Where the wall is of tiles or concrete, the shader draws the balconies. Boxes of air conditioners hang on it.
   if (region.tiled && b.style === MODERN && b.h > 5 && p.len < 80) for (let f = 1; f < Math.min(floors, 9); f++) for (let c = 0; c < p.bays; c++) {
     const k = hash(Math.floor(b.seed * 1e6) + f * 7, c + 40); if (k > 0.3 || f < (p.first?.[c] ?? 0)) continue;
@@ -745,10 +751,11 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
   if (!b.book?.windows && start < 0 && !raw && !(region.tiled && b.style === MODERN) && (b.style === PLASTER || b.style === BRICK || (b.style === MODERN && b.use === 'flats')) && b.h > 8 && b.h < 45 && p.len > 3 && p.len < 60 && pick(79) < Math.max(region.balconies, b.style === MODERN ? 0.45 : 0)) {
     const stone = lighter(b.rgb), solid = bare && pick(73) < 0.7;
     // In Paris they run along the whole front, on the second and the fifth floor. Elsewhere each window has its own.
-    if (region.cc === 'fr') { for (const f of [2, 5]) if (f < floors && !p.first?.some((n) => n > f)) trim.balcony(on(p.len / 2), p.len - 0.5, ref + f * fh + fh * 0.13, 0.72, stone); }
+    if (region.cc === 'fr') { for (const f of [2, 5]) if (f < floors && !p.first?.some((n) => n > f)) { const m = on(p.len / 2), y = ref + f * fh + fh * .13; if (clears(g, m, p.len - .5, .72, y - .42)) trim.balcony(m, p.len - .5, y, .72, stone); } }
     // None right above a shop, where they would hide its sign.
     else for (let f = shop ? 2 : 1; f < Math.min(floors, 6); f++) for (let c = 0; c < p.bays; c++) if (f >= (p.first?.[c] ?? 0) && hash(Math.floor(b.seed * 1e6) + (solid ? 0 : f % 2), c) < 0.4) {
       const m = on((c + 0.5) * bay), y = ref + f * fh + fh * 0.13, w = bay * 0.47;
+      if (!clears(g, m, solid ? w * 2 + .1 : bay * .78, solid ? 1 : .85, y - .16)) continue;
       if (solid) parapet(trim, m, w, y, stone); else trim.balcony(m, bay * 0.78, y, 0.85, stone);
     }
   }
@@ -757,7 +764,8 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
   }
   if (region.tanks && b.style === BRICK && b.h > 12 && b.h < 26 && p.bays >= 3 && pick(71) < 0.42) {
     const c = door === 0 ? p.bays - 1 : Math.floor(p.bays / 2);
-    trim.escape(on(c * bay), Math.min(bay * 1.9, p.len - 0.6), ref, fh, floors);
+    const m = on(c * bay), wide = Math.min(bay * 1.9, p.len - 0.6);
+    if (clears(g, m, wide, .95, ref + fh + .07)) trim.escape(m, wide, ref, fh, floors);
   }
 }
 /** A balcony with a solid front. */
