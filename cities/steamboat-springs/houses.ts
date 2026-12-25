@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { made, Facade, STYLE, type P2, type P3 } from '../../src/landmarks/kit';
 import { hash, vapour } from '../../src/landmarks/outdoors';
 import type { World } from '../../src/world';
+import type { Figure } from '../../src/landmarks/greeters';
+import { plan } from '../../src/machine';
+import { settled } from '../../src/shared/ask';
 import { walls } from './lots';
 
 type Side='up'|'down'|'town'|'hill';
@@ -27,6 +30,7 @@ export interface House {
 }
 export interface Street {
   name:string; lat:number; lon:number; look:number; length:number; houses:House[];
+  greeters?:Figure[];
   ways:['drive'|'walk'|'plough'|'trail'|'heap',number,number[],'open'?][]; fences:['picket'|'rail'|'plank',number[]][];
 }
 
@@ -1360,6 +1364,7 @@ export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:numbe
     return {change,glow};
   }
   const init=setup();
+  let greeting=false;
   let ready:ReturnType<typeof init.next>['value'],work:Generator|undefined;
   return {
     fit(){
@@ -1380,6 +1385,14 @@ export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:numbe
         if(Math.abs(v)>240||u< -220||u>data.length+240)return;
         ready=init.next().value;
         return;
+      }
+      const list=data.greeters;
+      // A phone at its lightest has no people at all, so it does not load them either.
+      if(world&&plan.folk&&list&&!greeting&&list.some(({at:[i,j]})=>(u-i)**2+(v-j)**2<90**2)){
+        greeting=true;
+        void settled.then(()=>import('../../src/landmarks/greeters')).then(m=>{
+          if(o.parent?.parent)m.greeters(list,o,world,(i,j)=>pavement(i,j)+cleared+.02);
+        }).catch(()=>setTimeout(()=>{greeting=false;},8000));
       }
       const {change,glow}=ready;
       glow.opacity=night*1.3;

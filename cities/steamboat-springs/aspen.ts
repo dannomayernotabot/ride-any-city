@@ -126,5 +126,12 @@ export const TREES: Tree[] = [
 ];
 
 // Hair: short, chin, long. Jackets: down, shell, fleece. Hats: beanie, cap, none. scan picks one of the figures by name instead of by hair.
+const greeters: Street['greeters'] = [
+  { body: 'woman', height: 1.68, hair: 'chin', hairColour: 0x743c27, jacket: ['down', 0xc34b31], trousers: 0x263649,
+    hat: ['none', 0x48322b], scarf: 0x2b6266, gloves: 0x3c4650, wave: 'arm', at: [28.9, -16.4], look: 23 },
+  { body: 'man', height: 1.84, hair: 'short', hairColour: 0x38291f, jacket: ['down', 0x1d5c63], trousers: 0x54483b,
+    hat: ['beanie', 0x2c3a4c], gloves: 0x54402e, wave: 'hand', at: [29.95, -16], look: -35, scan: 'm013' },
+];
+
 export const frame = { name: 'Aspen Street', lat: 40.4893471, lon: -106.8331238, look: 37.4, length: 347.6 };
-export const ASPEN: Street = { ...frame, houses, ways, fences };
+export const ASPEN: Street = { ...frame, houses, ways, fences, greeters };

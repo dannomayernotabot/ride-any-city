@@ -13,15 +13,15 @@ const ABOVE = BONES.map((b) => {
 });
 /** Each bone with all that hang on it. */
 const BELOW = BONES.map((_, b) => BONES.map((_, i) => i).filter((i) => { for (let k = i; k >= 0; k = ABOVE[k]) if (k === b) return true; return false; }));
-const PELVIS = 0, SPINE = 1, CHEST = 3, NECK = 4, HEAD = 5;
+export const PELVIS = 0, SPINE = 1, CHEST = 3, NECK = 4, HEAD = 5;
 /** The bones of one side: 0 left, 1 right. */
 export const LIMB = ['L', 'R'].map((s) => { const b = (k: string) => bone(`${s}_${k}`); return { collar: b('Clavicle'), arm: b('UpperArm'), fore: b('Forearm'), hand: b('Hand'), thigh: b('Thigh'), calf: b('Calf'), foot: b('Foot'), toe: b('Toe0'), fingers: [1, 2, 3, 4].map((f) => [b(`Finger${f}`), b(`Finger${f}1`), b(`Finger${f}2`)]), thumb: [b('Finger0'), b('Finger01'), b('Finger02')] }; });
 
-type V = [number, number, number];
-const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a: V) => Math.hypot(...a);
-const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V): V => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const mix = (a: number, b: number, k: number) => a + (b - a) * k, blend = (a: V, b: V, k: number): V => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)], ease = (k: number) => k * k * (3 - 2 * k);
-const RAD = Math.PI / 180, TURN = Math.PI * 2;
+export type V = [number, number, number];
+export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a: V) => Math.hypot(...a);
+export const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V): V => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k, blend = (a: V, b: V, k: number): V => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)], ease = (k: number) => k * k * (3 - 2 * k);
+export const RAD = Math.PI / 180, TURN = Math.PI * 2;
 
 /** The points of a hand: which way the fingers and the thumb's side point, and what the palm looks at. */
 export interface Hand { at: V; fingers: V; thumb: V; palm: V }
@@ -111,14 +111,14 @@ export interface Clip { n: number; secs: number; make: (b: Body, t: number, m: M
 interface Moves { /** Someone who walks, at a moment from 0 to 1. */ walk(t: number): Body; stand(): Body; /** How large this person is. */ k: number; ankle: number; foot: [V, V] }
 
 /** Stands with the weight on one leg and breathes. */
-const lean = (m: Moves, t: number, side: number) => {
+export const lean = (m: Pick<Moves, 'stand' | 'ankle' | 'k'>, t: number, side: number) => {
   const b = m.stand(), { k } = m, s = side ? 1 : -1, wave = Math.sin(t * TURN), sway = Math.sin(t * TURN + 1.3);
   b.shift(s * (0.05 + 0.006 * sway) * k, (-0.018 + 0.001 * wave) * k, 0.006 * sway * k); b.tip(PELVIS, -s * 3.5); b.tip(SPINE, s * 3); b.tip(CHEST, s * 1.8); b.tip(NECK, -s * 1.2);
   b.leg(side, [s * 0.095 * k, m.ankle, 0.02], 9); b.leg(1 - side, [-s * 0.15 * k, m.ankle, -0.07 * k], 20);
   b.bow(CHEST, -0.9 * wave); b.bow(NECK, 0.8 * wave); for (const l of LIMB) b.shift(0, 0, 0), b.tip(l.collar, (l === LIMB[1] ? -1 : 1) * 0.7 * wave);
   return b;
 };
-const shoulder = (b: Body, side: number) => b.at(LIMB[side].arm), out = (side: number) => (side ? 1 : -1);
+export const shoulder = (b: Body, side: number) => b.at(LIMB[side].arm), out = (side: number) => (side ? 1 : -1);
 /** A point seen from a shoulder: to the outside, up and to the back. */
 const from = (b: Body, side: number, k: number, x: number, y: number, z: number): V => { const s = shoulder(b, side); return [s[0] + out(side) * x * k, s[1] + y * k, s[2] + z * k]; };
 /** A hand in the pocket of a jacket. */
@@ -255,19 +255,23 @@ export function poses(joints: ArrayLike<number>, walk: ArrayLike<number>, frames
 /** A visitor can add clips to the right of the old ones. After startup yield at every column, even in a long clip. */
 export function* bake<K extends string>(joints: ArrayLike<number>, walk: ArrayLike<number>, frames: number, clips: Record<K, Clip>, width: number, put: (i: number, v: number) => void, each = true): Generator<K> {
   let first = 0;
-  const body = new Body(joints), J = joints, L = LIMB[0], k = joints[L.thigh * 3 + 1] / 0.93;
+  const body = new Body(joints), L = LIMB[0], k = joints[L.thigh * 3 + 1] / 0.93;
   const m: Moves = { k, ankle: joints[L.foot * 3 + 1], foot: [body.at(L.foot), body.at(LIMB[1].foot)], walk: (t) => { const f = (t % 1) * frames, i = Math.floor(f); return body.load(walk, i, (i + 1) % frames, f - i); }, stand: () => body.load(walk, frames) };
   for (const what of Object.keys(clips) as K[]) {
     const clip = clips[what];
     for (let c = 0; c <= clip.n; c++) {
       clip.make(body, (c % clip.n) / clip.n, m);
-      const { q, p } = body;
-      for (let b = 0; b < N; b++) {
-        const o = b * 4, x = q[o], y = q[o + 1], z = q[o + 2], w = q[o + 3], r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
-        for (let i = 0; i < 3; i++) { const at = ((b * 3 + i) * width + first + c) * 4; for (let j = 0; j < 3; j++) put(at + j, r[i * 3 + j]); put(at + 3, p[b * 3 + i] - r[i * 3] * J[b * 3] - r[i * 3 + 1] * J[b * 3 + 1] - r[i * 3 + 2] * J[b * 3 + 2]); }
-      }
+      write(body, width, first + c, put);
       if (each || c === clip.n) yield what;
     }
     first += clip.n + 1;
+  }
+}
+
+export function write(body: Body, width: number, col: number, put: (i: number, v: number) => void) {
+  const { q, p, joints: J } = body;
+  for (let b = 0; b < N; b++) {
+    const o = b * 4, x = q[o], y = q[o + 1], z = q[o + 2], w = q[o + 3], r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+    for (let i = 0; i < 3; i++) { const at = ((b * 3 + i) * width + col) * 4; for (let j = 0; j < 3; j++) put(at + j, r[i * 3 + j]); put(at + 3, p[b * 3 + i] - r[i * 3] * J[b * 3] - r[i * 3 + 1] * J[b * 3 + 1] - r[i * 3 + 2] * J[b * 3 + 2]); }
   }
 }

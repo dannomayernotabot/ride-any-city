@@ -46,7 +46,7 @@ void hill_(inout vec3 p) { vec2 h = me_(4).xy; p.y += (p.x * h.y - p.z * h.x) * 
 vec3 hex_(float v) { vec3 c = vec3(floor(v / 65536.), mod(floor(v / 256.), 256.), mod(v, 256.)) / 255.; return c * c * (c * .305 + .682) + c * .0125; }
 `;
 
-function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
+export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
   const m = moving(new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.6, alphaToCoverage: true, side: THREE.DoubleSide }));
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, back);
@@ -157,7 +157,7 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
   return m;
 }
 /** For shadows, which must move along. */
-function shade(uniforms: Record<string, THREE.IUniform>): THREE.MeshDepthMaterial {
+export function shade(uniforms: Record<string, THREE.IUniform>): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial();
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', 'vec4 own_ = me_(3); vec3 transformed = has_(floor(wear / 16. + .01), own_.z) ? (bend_(me_(0), own_.w) * vec4(position, 1.)).xyz : vec3(0.); hill_(transformed);'); };
   m.customProgramCacheKey = () => 'folk-shade';
@@ -269,17 +269,17 @@ export class Crowd {
   /** Props brought by visitors, hidden again each frame just like their owners. */
   readonly props = new Map<string, Many>();
   cast: Person[] = [];
-  private sets: { lods: Batch[]; /** What throws its shadow, close by and farther off. */ dark: Batch[] }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
+  /** One for each person, and after them the figures that a place has added. */ readonly sets: { p: Person; extra?: Dress; lods: Batch[]; /** What throws its shadow, close by and farther off. */ dark: Batch[] }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
   constructor(private most: number, private eye: Eye, ready?: () => void) {
     this.data = new Float32Array(most * WIDE * 4); this.table = new THREE.DataTexture(this.data, WIDE, most, THREE.RGBAFormat, THREE.FloatType); this.feet = new Under(Math.min(most, 260)); this.group.add(this.feet.mesh);
     this.cancel = folk((all) => {
       this.cast = all;
       const max = Math.ceil(most / 3);
-      this.sets = all.map((p) => ({ lods: p.shapes.map((s, i) => this.batch(p, s, i ? max : 12, false)), dark: [this.batch(p, p.shapes[2], 16, true), this.batch(p, p.shapes[3], 40, true)] }));
+      this.sets.push(...all.map((p) => ({ p, lods: p.shapes.map((s, i) => this.batch(p, s, i ? max : 12, false)), dark: [this.batch(p, p.shapes[2], 16, true), this.batch(p, p.shapes[3], 40, true)] })));
       ready?.();
     });
   }
-  private batch(p: Person, s: Shape, max: number, dark: boolean): Batch {
+  batch(p: Person, s: Shape, max: number, dark: boolean): Batch {
     const g = new THREE.BufferGeometry(), row = new THREE.InstancedBufferAttribute(new Float32Array(max), 1), mesh = new THREE.InstancedMesh(g, dark ? p.blank : p.look, max);
     for (const [k, a] of Object.entries(s.g.attributes)) g.setAttribute(k, a);
     g.setIndex(s.g.index); row.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('row', row);
@@ -318,13 +318,13 @@ export class Crowd {
     for (let i = 0; i < 3; i++) { a[o + 24 + i] = was[i]; was[i] = a[o + i]; } a[o + 27] = had && away < 24 ? 1 : 0;
     if (away < 9) this.gaze(d, kit, x, y, z, yaw, away, look, a, o + 28); else a[o + 28] = a[o + 29] = a[o + 30] = 0;
     const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };
-    if (seen) { const lod = away < this.reach ? 0 : away < 17 ? 1 : away < 46 ? 2 : 3; if (!lod) this.close++; add(s.lods[lod]); if (away < 45 && !pitch) this.feet.put(0.8, 0.8, 0.5, x, y, z, yaw); }
+    if (seen) { const lod = away < (s.extra ? 17 : this.reach) ? 0 : away < 17 ? 1 : away < 46 ? 2 : 3; if (!lod && !s.extra) this.close++; add(s.lods[lod]); if (away < 45 && !pitch) this.feet.put(0.8, 0.8, 0.5, x, y, z, yaw); }
     if (dark) add(s.dark[away < 11 && s.dark[0].mesh.count < 16 ? 0 : 1]);
   }
   done() {
     this.feet.done(); this.table.needsUpdate = true;
-    this.sets.forEach((s, i) => {
-      this.cast[i].uniforms.uFolk.value = this.table;
+    this.sets.forEach((s) => {
+      s.p.uniforms.uFolk.value = this.table;
       for (const { mesh, row, ends, last } of [...s.lods, ...s.dark]) if ((mesh.visible = mesh.count > 0)) { mesh.geometry.setDrawRange(0, ends[last]); send(mesh.instanceMatrix, mesh.count); send(row, mesh.count); }
     });
   }
@@ -332,5 +332,6 @@ export class Crowd {
   close_() {
     for (const { mesh } of this.props.values()) { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); mesh.dispose(); }
     this.cancel(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.table.dispose(); this.group.removeFromParent(); for (const s of this.sets) for (const { mesh } of [...s.lods, ...s.dark]) { mesh.geometry.dispose(); mesh.dispose(); }
+    this.sets.length = 0;
   }
 }
