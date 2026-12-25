@@ -416,8 +416,9 @@ export class World {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
       const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l;
       if (k < -0.05 || k > 1.05) continue;
-      const q = Math.min(1, Math.max(0, k));
-      if (Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z) > road.half + 0.2) continue;
+      const q = Math.min(1, Math.max(0, k)), off = Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z);
+      // Built land lifts nobody from the street beside it: for those below, it only counts where it really lies.
+      if (off > road.half + 0.2 || (road.raised && (q !== k || off > road.half) && p[i + 1] + (p[i + 4] - p[i + 1]) * q > y + 1.2)) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
       if (h > best && (h < y + 1.3 || road.raised)) { best = h; deck = true; rise = 0; }
       // At the join the bank can be a little higher than the span between
