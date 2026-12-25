@@ -1,7 +1,7 @@
 import earcut from 'earcut';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { RISE, SHOP_HEIGHT } from '../shared/types';
+import { RISE, SHOP_HEAD, SHOP_HEIGHT } from '../shared/types';
 import { GRAVEL, Ground, HOUSE, Mask, ROAD, SHINGLE, Surf, YARD } from './geom';
 import type { Front } from './book';
 import { neighbours, type Raw, type Use } from './facts';
@@ -37,11 +37,18 @@ export function shopBay(w: Wall, unit: number) {
   return { mid, wide: n * bay, door: w.entries?.[unit] ?? -1 };
 }
 
+/** Leave room for the frame even where the shader raises the glass uphill. */
+export function signBand(w: Wall, door: number, g: Ground) {
+  const step = g.height(w.ax - w.nz * door, w.az + w.nx * door) + RISE.walk;
+  const head = Math.max(w.ref + w.fh * 0.7, step + SHOP_HEAD);
+  const top = w.ref + w.fh * 0.94, h = Math.min(w.fh * 0.21, top - head - 0.12);
+  return { y: top - h / 2, h };
+}
+
 export function openDoor(w: Wall, door: number, g: Ground) {
   if (!w.board || !w.entries?.includes(door)) return false;
-  const x = w.ax - w.nz * door, z = w.az + w.nx * door, walk = g.height(x + w.nx * 0.5, z + w.nz * 0.5) + RISE.walk;
-  // The shader raises the glass to clear a standing person on the uphill side.
-  return w.ref <= walk + 0.2 && w.ref + w.fh * 0.7 >= Math.max(walk + 1.9, g.height(x, z) + RISE.walk + 2.12);
+  const walk = g.height(w.ax - w.nz * door + w.nx * 0.5, w.az + w.nx * door + w.nz * 0.5) + RISE.walk;
+  return w.ref <= walk + 0.2 && w.ref + w.fh * 0.7 >= walk + 1.9;
 }
 
 /** Check the entire footprint, including the uphill corners of the projecting rim. */
@@ -618,8 +625,8 @@ function awnings(w: Wall, seed: number, trim: Trim, g: Ground) {
   const key = Math.floor(seed * 1e6), hem = Math.min(0.56, w.fh * 0.13), drop = Math.min(0.5, w.fh * 0.11 - hem / 2);
   for (let c = 0; c < w.bays; c += 3) {
     if (hash(key, c) >= 0.62) continue;
-    const { mid, wide, door } = shopBay(w, c / 3);
-    if (wide < 2 || !openDoor(w, door, g) || !clearsWalk(w, mid, wide, 1.15, w.board - hem / 2, g)) continue;
+    const { mid, wide, door } = shopBay(w, c / 3), band = signBand(w, door, g);
+    if (wide < 2 || !openDoor(w, door, g) || band.y - band.h / 2 > w.board - hem / 2 || !clearsWalk(w, mid, wide, 1.15, w.board - hem / 2, g)) continue;
     const q = { x: w.ax - w.nz * mid, z: w.az + w.nx * mid, tx: -w.nz, tz: w.nx, nx: w.nx, nz: w.nz };
     w.cloths.push(c / 3);
     trim.awning(q, wide - 0.35, w.board + hem / 2 + drop, CLOTHS[Math.floor(hash(key, c + 7) * CLOTHS.length)], hash(key, c + 3) < 0.5, drop, hem);

@@ -1,6 +1,6 @@
 import { clamp, mercX, mercY, TILES } from '../shared/geo';
 import { RISE, type Emblem, type Named } from '../shared/types';
-import { clearsWalk, openDoor, shopBay, type House, type Wall } from './buildings';
+import { clearsWalk, openDoor, shopBay, signBand, type House, type Wall } from './buildings';
 import type { Raw } from './facts';
 import type { Ground } from './geom';
 import { areaOf, inRing } from './rings';
@@ -75,7 +75,7 @@ export function readBook(raw: Raw[], list: Entry[], tx: number, ty: number, size
 const short: Record<string, string> = { avenue: 'ave', street: 'st', boulevard: 'blvd', road: 'rd', place: 'pl', way: 'wy', west: 'w', east: 'e', north: 'n', south: 's', northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw', first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th' };
 const streetOf = (s: string) => s.toLowerCase().replace(/\./g, '').trim().split(/\s+/).map((w) => short[w] ?? w).join(' ');
 const shopOf = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/theatre/g, 'theater').replace(/^the /, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]/gu, '');
-interface Shop { name: string; x: number; z: number; unit?: { wall: Wall; index: number } }
+interface Shop { name: string; x: number; z: number; shop?: boolean; unit?: { wall: Wall; index: number } }
 
 /** Match the shop before hanging anything. The theatre and the café next door may share a name and a building. */
 function shopAt(o: Raw, pois: Shop[], x: number, z: number, name = '', text = '') {
@@ -148,34 +148,36 @@ function facing(page: Page, streets: Named[], x: number, z: number, s: Sign, wid
   return best;
 }
 
-/** Keep the street and artwork from the book. Its usual height is only a guess. */
+const onBoard = (shape: Emblem['shape']) => shape === 'band' || shape === 'letters' || shape === 'marquee' || shape === 'awning';
+/** Prefer the street from the book. At a corner only the return may have glass. */
 function fit(e: Emblem, page: Page, shop: Shop | undefined, g: Ground, taken: Emblem[]) {
-  const flat = e.shape === 'band' || e.shape === 'letters' || e.shape === 'marquee' || e.shape === 'awning';
-  if (!flat && e.shape !== 'blade' && e.shape !== 'hanging' && e.shape !== 'round') return;
+  const flat = onBoard(e.shape), retail = flat && (shop?.shop ?? page.built.some((b) => b.shop));
+  if (!flat && e.shape !== 'blade' && e.shape !== 'hanging' && e.shape !== 'round') return true;
   let best: Wall | undefined, unit = 0, least = Infinity;
   for (const b of page.built) for (const w of b.fronts ?? []) {
-    if (w.nx * e.nx + w.nz * e.nz < 0.95) continue;
+    const turn = w.nx * e.nx + w.nz * e.nz < 0.95;
+    if (retail ? !w.board : turn) continue;
     for (let i = 0; i * 3 < w.bays; i++) {
       const { door, mid } = shopBay(w, i), d = Math.hypot(w.ax - w.nz * mid - e.x, w.az + w.nx * mid - e.z);
-      if (d > 18 || d > least) continue;
-      const cost = d + (!w.board ? 45 : !openDoor(w, door, g) ? 24 : w.used.includes(i) ? 8 : 0);
+      if (d > (retail ? 30 : 18) || d > least || (flat && w.board && signBand(w, door, g).h < 0.25)) continue;
+      const cost = d + (turn ? 20 : 0) + (!w.board ? 45 : !openDoor(w, door, g) ? 24 : w.used.includes(i) ? 8 : 0);
       // Where two building parts share an edge, respect the lower of their two boards.
       if (cost < least || (cost === least && best && w.board < best.board)) { best = w; unit = i; least = cost; }
     }
   }
-  if (!best) return;
+  if (!best) return !retail;
   const bay = shopBay(best, unit), open = best.board && openDoor(best, bay.door, g);
   if (shop && open && !best.used.includes(unit) && (flat || !shop.unit)) shop.unit = { wall: best, index: unit };
-  if (!flat) return;
+  if (!flat) return true;
   // A museum or a public hall has its own lettering but no shop. Keep the name below the floor line.
-  const centre = best.board || best.ref + best.fh * 0.94;
-  e.h = Math.min(e.h, best.fh * (best.board ? 0.21 : 0.1)); e.y = centre - e.h / 2;
+  const { y: centre, h } = best.board ? signBand(best, bay.door, g) : { y: best.ref + best.fh * 0.94, h: best.fh * 0.1 };
+  e.h = Math.min(e.h, h); e.y = centre - e.h / 2;
   if (!best.board && (e.shape === 'marquee' || e.shape === 'awning')) e.shape = 'band';
   // Two names can share a short board. Make room sideways instead of stacking them up the wall.
   const mid = best.board ? bay.mid : best.len / 2, wide = best.board ? bay.wide : best.len;
   const along = (q: Emblem) => (q.z - best.az) * best.nx - (q.x - best.ax) * best.nz;
   const row = taken.filter((q) => Math.abs(q.y + q.h / 2 - centre) < 0.01 && Math.abs(along(q) - mid) < wide / 2 && Math.abs((q.x - best.ax) * best.nx + (q.z - best.az) * best.nz) < 0.05);
-  if (!best.board && !row.length) return;
+  if (!best.board && !row.length) return true;
   e.nx = best.nx; e.nz = best.nz;
   row.push(e); row.sort((a, b) => along(a) - along(b));
   for (const [i, q] of row.entries()) {
@@ -187,6 +189,7 @@ function fit(e: Emblem, page: Page, shop: Shop | undefined, g: Ground, taken: Em
     }
   }
   if (!best.used.includes(unit)) best.used.push(unit);
+  return true;
 }
 
 export function emblemsOf<T extends Shop>(pages: Page[], streets: Named[], pois: T[], g: Ground, x0: number, z0: number) {
@@ -201,13 +204,14 @@ export function emblemsOf<T extends Shop>(pages: Page[], streets: Named[], pois:
         const key = shopOf(shop.name);
         for (const p of pois) if (Math.hypot(p.x - shop.x, p.z - shop.z) < 18 && shopOf(p.name) === key) signed.add(p);
       }
-      // Both squares may know the front. Only the square with the address puts up the sign.
-      if (x < 0 || z < 0 || x >= g.size || z >= g.size) continue;
+      // At a tile edge the shop containing the address can be built by the next square.
+      if (x < 0 || z < 0 || x >= g.size || z >= g.size) {
+        if (!onBoard(shape) || !page.built.some((b) => b.shops?.some((s) => s.listed && s.x === x && s.z === z))) continue;
+      }
       const spot = facing(page, streets, shop?.x ?? x, shop?.z ?? z, sign, w, h, g, taken);
       if (!spot) continue;
       const emblem = { ...spot, shape, text, h, board, ink, light, thing };
-      fit(emblem, page, shop, g, taken);
-      taken.push(emblem);
+      if (fit(emblem, page, shop, g, taken)) taken.push(emblem);
     }
     for (const e of taken) { e.x += x0; e.z += z0; emblems.push(e); }
   }

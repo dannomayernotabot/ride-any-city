@@ -11,7 +11,7 @@ import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
-import { buildHouses, clearsWalk, HOME, openDoor, readHouses, shopBay, type Sight, trade, yards, type House, type Wall } from './buildings';
+import { buildHouses, clearsWalk, HOME, openDoor, readHouses, shopBay, signBand, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { banks } from './banks';
@@ -664,7 +664,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
         const { door, wide } = shopBay(w, i), x = w.ax - w.nz * door, z = w.az + w.nx * door;
         const d = Math.hypot(x - p.x, z - p.z) + (front(w) ? 0 : 12);
         if (d >= far || wide < 1.8 || mask.at(x + w.nx, z + w.nz) & (HOUSE | WATER)) continue;
-        if (!openDoor(w, door, g)) continue;
+        if (!openDoor(w, door, g) || signBand(w, door, g).h < 0.25) continue;
         far = d; best = w; unit = i;
       }
     }
@@ -675,11 +675,11 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
     if (p.wares === WARES.table && !stage && best.known.has(unit) && !(mask.at(best.ax - best.nz * door + best.nx, best.az + best.nx * door + best.nz) & (HOUSE | WATER))) doors.push({ w: best, at: door, wide, mid });
     if (signed?.has(p)) continue;
     if (front(best)) { const l = inside.get(best); if (l) l.push(p); else inside.set(best, [p]); }
-    const width = Math.min(wide - 0.4, stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27)), h = Math.min(0.66, best.fh * 0.21);
-    const cloth = best.cloths.includes(unit);
+    const width = Math.min(wide - 0.4, stage ? 6.4 : Math.min(5.5, 1.1 + p.name.length * 0.27)), band = signBand(best, door, g), h = Math.min(0.66, band.h);
+    const cloth = best.cloths.includes(unit), bottom = band.y - h / 2;
     let reach = cloth ? 1.18 : 0.12;
-    if (stage && width >= 5 && mid === door && !cloth && clearsWalk(best, mid, width + 0.3, 2.42, best.board - h / 2, g)) {
-      const q = { x, z, tx: -best.nz, tz: best.nx, nx: best.nx, nz: best.nz }, a = width / 2 + 0.15, y = best.board - h / 2;
+    if (stage && width >= 5 && h >= 0.45 && mid === door && !cloth && clearsWalk(best, mid, width + 0.3, 2.42, bottom, g)) {
+      const q = { x, z, tx: -best.nz, tz: best.nx, nx: best.nx, nz: best.nz }, a = width / 2 + 0.15, y = bottom;
       trim.box(q, -a, a, y, y + h, 0, 2.3, 0x9c2a22);
       for (const v of [y, y + h - 0.09]) {
         trim.box(q, -a, a, v, v + 0.09, 0, 2.36, 0xe2b24a);
@@ -687,7 +687,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
       }
       reach = 2.36;
     }
-    out.push({ x: x + best.nx * reach + x0, y: best.board, z: z + best.nz * reach + z0, nx: best.nx, nz: best.nz, w: width, h: cloth ? Math.min(0.5, best.fh * 0.115) : reach > 1 ? h - 0.2 : h, name: p.name, kind: p.kind });
+    out.push({ x: x + best.nx * reach + x0, y: cloth ? best.board : band.y, z: z + best.nz * reach + z0, nx: best.nx, nz: best.nz, w: width, h: cloth ? Math.min(0.5, best.fh * 0.115) : reach > 1 ? h - 0.2 : h, name: p.name, kind: p.kind });
   }
   const names = signed?.size ? pois.filter((p) => !signed.has(p)) : pois;
   return { shops: out, doors, hangs: [...hangMore(inside, walls, wall, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };

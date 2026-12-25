@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHOP_HEIGHT } from '../shared/types';
+import { SHOP_HEAD, SHOP_HEIGHT } from '../shared/types';
 import { cover } from './cover';
 import { DOME } from './heaven';
 import { mats } from './textures';
@@ -331,7 +331,7 @@ const FRONT = /* glsl */ `
   if ((shop > .5 || lobby) && height < max(fh, pavement + 2.35) && (vInfo.x < 0. || ground > .5)) {
     if (!lobby && fh > ${SHOP_HEIGHT.toFixed(1)}) { size.y = ${SHOP_HEIGHT.toFixed(1)}; pw.y *= fh / size.y; fh = size.y; }
     f.y = height / fh; ground = 1.; bars = 0.; arch = 1.; frame = 0.; door = 0.;
-    float head = max(fh * .7, pavement + 2.12), dx = abs(f.x - .5) * bay;
+    float head = max(fh * .7, pavement + ${SHOP_HEAD}), dx = abs(f.x - .5) * bay;
     if (!lobby) {
       trim = awning(h21(vec2(unit, seed)));
       lo = vec2(.03, max(.15, (pavement + .28) / fh)); hi = vec2(.97, head / fh); deep = .1;
