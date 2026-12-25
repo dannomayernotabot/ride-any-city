@@ -27,6 +27,7 @@
   <symbol id="i-more" viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/></symbol>
   <symbol id="i-left" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></symbol>
   <symbol id="i-right" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 20 20"><path d="M11.75 4h4.25v4.25M15.75 4.25 11.25 8.75M8.25 16H4v-4.25M4.25 15.75l4.5-4.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></symbol>
   <symbol id="i-minus" viewBox="0 0 20 20"><path d="M4.5 10h11"/></symbol>
   <symbol id="i-here" viewBox="0 0 20 20"><path d="M16.5 3.5 3.25 8.75 9 11l2.25 5.75Z"/></symbol>
@@ -146,7 +147,7 @@
 
 <div id="hud">
   <div id="spot">
-    <button id="mapopen" type="button" aria-label="Open the map" aria-expanded="false" aria-controls="bigmap"><canvas id="map" aria-hidden="true"></canvas></button>
+    <button id="mapopen" type="button" aria-label="Expand map" aria-expanded="false" aria-controls="bigmap"><canvas id="map" aria-hidden="true"></canvas><span>Expand<i> map</i><svg><use href="#i-expand"/></svg></span></button>
     <div>
       <p id="street" hidden></p>
       <p id="detail"></p>

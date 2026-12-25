@@ -19,7 +19,7 @@ const PACK = TIPS.findIndex((t) => t.id === 'pack');
 /** On the first flight ever, once one hangs in the air. What stands in brackets is a key. */
 const AIR: Tip = { id: 'air', button: null, key: '', before: 'Hold the [space bar] to climb higher and hold [Shift] to move faster', after: '', touch: 'Hold Up to climb higher', at: 5, stay: 9, loud: true };
 /** Comes after the jetpack, also in the air, on every visit until the large map was opened once. */
-const MAP: Tip = { id: 'mapopen', button: 'mapopen', key: '', before: 'Click the map to drop in anywhere', after: '', touch: 'Tap the map to drop in anywhere', at: 0, stay: 12, loud: true };
+const MAP: Tip = { id: 'mapopen', button: 'mapopen', key: '', before: 'Expand the map to go anywhere', after: '', touch: 'Tap the map to go anywhere', at: 0, stay: 12, loud: true };
 /** Seconds between two hints. One that is held up by another comes later. */
 const PAUSE = 4;
 

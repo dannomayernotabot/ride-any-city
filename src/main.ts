@@ -190,7 +190,7 @@ function heart(w: World, begin: boolean): { x: number; z: number; yaw: number; l
 }
 /** Kinds that you ride into. Everything else you want to see from a little way off, and from how far is here. */
 const INSIDE: Kind[] = ['Neighborhood', 'Street', 'Square', 'Beach', 'Viewpoint'];
-const FROM: Partial<Record<Kind, number>> = { Tower: 190, Bridge: 130, Stadium: 150, Church: 75, Monument: 65, Palace: 90 };
+const FROM: Partial<Record<Kind, number>> = { Tower: 190, Bridge: 130, Stadium: 150, Church: 75, Monument: 65, Palace: 90, Address: 30 };
 /** What the map would call the sights of a hand-made list. */
 const CALLED: Partial<Record<Kind, [string, string]>> = { Church: ['place_of_worship', 'christian'], Mosque: ['place_of_worship', 'muslim'], Temple: ['place_of_worship', 'buddhist'], Palace: ['castle', 'castle'], Castle: ['castle', 'castle'] };
 const known = (p: Place): Known[] => stopsNear(p.lat, p.lon).flatMap((s) => { const c = CALLED[s.kind], [x, z] = toLocal(originAt(p.lat, p.lon), s.lat, s.lon); return c ? [[x, z, ...c, s.yard ?? 0] as Known] : []; });
@@ -502,8 +502,8 @@ addEventListener('keydown', (e) => {
   // Keep the steering keys together. Shortcuts follow the letters on the keyboard.
   const move = /^Key[WASDQEX]$/.test(e.code);
   const c = move ? e.code : e.key === '/' ? 'Slash' : /^[a-z]$/i.test(e.key) ? 'Key' + e.key.toUpperCase() : e.code;
-  // Nobody rides behind the large map. Only the search, the landmarks and the sound still listen.
-  if (ui.mapped && !/^(Key[CLMP]|Slash)$/.test(c)) return;
+  // Nobody rides behind the large map. Only the cities, the landmarks and the sound still listen.
+  if (ui.mapped && !/^Key[CLMP]$/.test(c)) return;
   if (/Space|Enter/.test(c) && (e.target as Element).closest?.('button, a')) return; // that key presses the button
   if (move || /^(Arrow|Space$|Slash$|Key[BRTNVJMCLP]$)/.test(c)) e.preventDefault(); // also before a repeat starts Firefox's Quick Find
   if (e.repeat) return;

@@ -1,5 +1,6 @@
 import './map.css';
 import { say } from './guide';
+import { MapSearch } from './mapsearch';
 import type { Stop } from './places';
 import { clamp, tileSize, toLocal } from './shared/geo';
 import type { MapAsk, MapPlace, MapSheet } from './shared/types';
@@ -9,7 +10,7 @@ import type { World } from './world';
 // It is made of whole pictures, painted by a worker for one piece of the city at one scale. Until the right one is there, the last ones are stretched.
 
 export interface MapRide { world: World; x: number; z: number; yaw: number; find(name: string): { x: number; z: number } | undefined }
-export interface MapActs { at(): MapRide | null; sights(): Stop[] | null; opened(open: boolean): void; drop(x: number, z: number): void; jump(s: Stop): void }
+export interface MapActs { at(): MapRide | null; sights(): Stop[] | null; here(): { lat: number; lon: number; miles: boolean } | null; opened(open: boolean): void; drop(x: number, z: number): void; jump(s: Stop): void; /** Looks for a text among all the cities. */ world(text: string): void }
 /** The middle in metres, and CSS pixels for each metre. */
 interface View { x: number; z: number; k: number }
 /** far: the whole surroundings, always at the bottom. rough: a quick picture for while the map moves. sharp: what one looks at. */
@@ -34,22 +35,22 @@ function button(name: string, icon: string, press: () => void) {
   b.onmousedown = (e) => e.preventDefault();
   return b;
 }
-function build(map: BigMap) {
+function build(map: BigMap, find: HTMLElement) {
   const box = el('section'), dim = el('div', 'dim'), lift = el('div', 'lift'), card = el('div', 'card'), land = el('div', 'land'), drift = el('div', 'drift'), about = el('div', 'about'), pin = el('div', 'pin');
   box.id = 'bigmap'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Map');
   land.tabIndex = -1; land.setAttribute('aria-label', 'Map. The arrow keys move it, plus and minus zoom, Enter drops you in.');
   const point = svg('polygon', { points: '0,-11.25 7.65,9 0,4.5 -7.65,9' }), arrow = svg('svg', { viewBox: '-22 -22 44 44', 'aria-hidden': 'true' }, point);
   drift.append(arrow); land.append(drift);
-  const say = el('p', 'say', touch ? 'Tap anywhere to drop in' : 'Click anywhere to drop in'), close = button('Close the map', 'close', () => map.close()), tools = el('div', 'tools'), zoom = el('div'), foot = el('footer'), scale = el('span', 'scale');
+  const say = el('p', 'say', touch ? 'or tap the map to drop in' : 'or click anywhere to drop in'), close = button('Close the map', 'close', () => map.close()), tools = el('div', 'tools'), zoom = el('div'), foot = el('footer'), scale = el('span', 'scale');
   close.className = 'shut';
   zoom.append(button('Zoom in', 'plus', () => map.zoom(1.7)), button('Zoom out', 'minus', () => map.zoom(1 / 1.7)));
   tools.append(button('Back to me', 'here', () => map.home()), zoom);
   for (const [name, href] of [['© OpenStreetMap', 'https://www.openstreetmap.org/copyright'], ['© OpenMapTiles', 'https://openmaptiles.org']]) { const a = el('a', '', name); a.href = href; a.target = '_blank'; a.rel = 'noopener'; foot.append(a); }
   foot.prepend(scale);
   about.append(el('strong'), el('span')); about.hidden = pin.hidden = true;
-  card.append(land, say, close, tools, foot, about); box.append(dim, lift, card, pin); document.body.append(box);
+  card.append(land, say, find, close, tools, foot, about); box.append(dim, lift, card, pin); document.body.append(box);
   dim.onclick = () => map.close();
-  return { box, dim, lift, card, land, drift, arrow, point, about, pin, scale, rest: [say, close, tools, foot] };
+  return { box, dim, lift, card, land, drift, arrow, point, about, pin, scale, rest: [find, say, close, tools, foot] };
 }
 
 function scaleBar(bar: HTMLElement, px: number, miles: boolean) {
@@ -61,13 +62,13 @@ function scaleBar(bar: HTMLElement, px: number, miles: boolean) {
 
 export class BigMap {
   open = false;
-  private ui = build(this); private world: World | null = null;
+  private search: MapSearch; private ui: ReturnType<typeof build>; private world: World | null = null;
   private view: View = { x: 0, z: 0, k: 1 }; private wide = 1; private high = 1; private left = 0; private top = 0;
   /** Where the rider stood when the map was opened: the middle of all that can be reached. */ private middle = { x: 0, z: 0 };
   private sheets: Sheet[] = []; private motion: Animation[] = [];
   private tick = 0; private time = 0; private moved = 0; private dirty = true;
   /** The scale it is on the way to, and the point of the window that stays where it is. */ private aim: { k: number; x: number; y: number } | null = null;
-  /** The way to the rider. */ private glide: { from: View; t: number } | null = null;
+  /** The way to the rider, or to a place that was looked up. */ private glide: { from: View; to?: View; t: number; /** What comes after it. */ then?: () => void } | null = null;
   /** How fast it rolls on after it was let go, in pixels per second. */ private roll: [number, number] | null = null;
   private fingers = new Map<number, { x: number; y: number }>(); private press: { x: number; y: number; time: number; moved: boolean; /** There was a second finger. */ two: boolean } | null = null; /** Of one finger alone. */ private trail: { x: number; y: number; time: number }[] = [];
   private keys = new Set<string>();
@@ -77,6 +78,8 @@ export class BigMap {
   /** What lies on top of the map: the buttons and the lines of text. */ private covers: { x: number; y: number; w: number; h: number }[] = [];
 
   constructor(private act: MapActs) {
+    this.search = new MapSearch({ ...act, visit: (s) => this.visit(s) }, REACH);
+    this.ui = build(this, this.search.box);
     const { land } = this.ui;
     land.onpointerdown = this.down; land.onpointermove = this.move; land.onpointerup = land.onpointercancel = this.up;
     land.onpointerleave = () => { if (!this.press) this.look(null); };
@@ -103,7 +106,7 @@ export class BigMap {
     if (this.motion.length) this.finish();
     this.open = true; this.world = r.world; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.ui.box.hidden = false; this.outside(true);
-    this.measure();
+    this.search.reset(); this.measure();
     this.middle = { x: r.x, z: r.z }; this.aim = this.glide = this.roll = null; this.retry = 0; this.pending = new Set(); this.ready = performance.now() + 350;
     this.view = { x: r.x, z: r.z, k: this.usual() }; this.moved = 0;
     this.first(r);
@@ -120,7 +123,7 @@ export class BigMap {
     if (!now && r?.world === this.world) this.animate(r); else this.finish();
   }
   private leave() {
-    this.open = false; this.outside(false); this.release(); this.look(null);
+    this.open = false; this.outside(false); this.release(); this.look(null); this.search.rest();
     cancelAnimationFrame(this.tick);
     removeEventListener('keydown', this.down_); removeEventListener('keyup', this.up_); removeEventListener('blur', this.release); removeEventListener('resize', this.measure);
     this.act.opened(false);
@@ -169,12 +172,15 @@ export class BigMap {
     for (const a of this.motion) { a.onfinish = null; a.cancel(); }
     const { dim, lift, card, pin } = this.ui, away = [{ transform: 'scale(1)', opacity: 1 }, { opacity: 1, offset: .55 }, { transform: 'scale(.02)', opacity: 0 }];
     card.style.transformOrigin = lift.style.transformOrigin = `${x}px ${y}px`;
-    pin.hidden = false; pin.style.left = `${this.left + x}px`; pin.style.top = `${this.top + y}px`;
+    const there = !pin.hidden;
+    this.mark(x, y);
     this.motions([
       [card, away, 'cubic-bezier(.5,.05,.3,1)'], [lift, away, 'cubic-bezier(.5,.05,.3,1)'], [dim, [{ opacity: 1 }, { opacity: 0 }], 'ease-out'],
-      [pin, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .25 }, { transform: 'scale(1)', opacity: 1, offset: .75 }, { transform: 'scale(1.8)', opacity: 0 }]],
+      [pin, [there ? { transform: 'scale(1)', opacity: 1 } : { transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .25 }, { transform: 'scale(1)', opacity: 1, offset: .75 }, { transform: 'scale(1.8)', opacity: 0 }]],
     ], 520);
   }
+
+  private mark(x: number, y: number) { const { pin } = this.ui; pin.hidden = false; pin.style.left = `${this.left + x}px`; pin.style.top = `${this.top + y}px`; }
 
   private measure = () => {
     const c = this.ui.card, b = this.ui.box.getBoundingClientRect(), across = this.wide / this.view.k;
@@ -211,10 +217,25 @@ export class BigMap {
     const across = Math.hypot(r.x - this.view.x, r.z - this.view.z) * this.view.k;
     if (this.still || across > 3 * this.wide) { this.view = { x: r.x, z: r.z, k: this.usual() }; this.limit(); this.moved = performance.now(); } else this.glide = { from: { ...this.view }, t: 0 };
   }
+  /** Over to a place that was looked up, and down into it. */
+  private visit(s: Stop) {
+    const r = this.act.at();
+    if (!this.open || !r) return;
+    const mark = r.find(s.name), [x, z] = mark ? [mark.x, mark.z] : toLocal(r.world.origin, s.lat, s.lon), v = this.view, k = Math.max(v.k, this.usual() * 1.6);
+    // Into a park or onto a beach, and in front of everything else. A landmark has its own best place to look from.
+    const into = /^(Park|Water|Beach)$/.test(s.kind) && !this.act.sights()?.some((q) => q.name === s.name);
+    const then = () => this.land((x - this.view.x) * this.view.k + this.wide / 2, (z - this.view.z) * this.view.k + this.high / 2, () => { if (into) this.act.drop(x, z); else this.act.jump(s); });
+    this.aim = this.roll = null; this.look(null);
+    // Far away there is nothing to see on the way there: then only the last bit.
+    if (this.still || Math.hypot(x - v.x, z - v.z) * v.k > 3 * this.wide) { this.view = { x, z, k: this.still ? k : k * .55 }; this.limit(); this.moved = performance.now(); }
+    this.glide = { from: { ...this.view }, to: { x, z, k }, t: 0, then };
+  }
 
   private down = (e: PointerEvent) => {
     // The second click of a double click comes when the map is on its way already, or still grows and shows nobody what lies there.
     if (e.button || !this.open || this.motion.length || performance.now() < this.ready) return;
+    // Whoever taps beside the search only wants to see the map again.
+    if (this.search.open) { this.search.rest(); return; }
     const p = this.spot(e);
     this.ui.land.setPointerCapture(e.pointerId);
     this.fingers.set(e.pointerId, p); this.aim = this.glide = this.roll = null; this.trail = [];
@@ -253,6 +274,7 @@ export class BigMap {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const { over, wide, high } = this, button = (e.target as Element).closest?.('button, a');
     if (e.key === 'Escape') this.close();
+    else if (e.key === '/') this.search.focus();
     else if (/^Arrow/.test(e.key)) { this.aim = this.glide = this.roll = null; this.keys.add(e.key); this.look({ x: wide / 2, y: high / 2, middle: true }); }
     else if (e.key === '+' || e.key === '=') this.zoom(1.7, over?.x, over?.y);
     else if (e.key === '-' || e.key === '_') this.zoom(1 / 1.7, over?.x, over?.y);
@@ -280,9 +302,12 @@ export class BigMap {
   }
   private pick(x: number, y: number) {
     const s = this.sight(x, y), [a, b] = this.metres(x, y);
+    this.land(x, y, () => { if (s) this.act.jump(s); else this.act.drop(a, b); });
+  }
+  private land(x: number, y: number, go: () => void) {
     this.leave(); this.dive(x, y);
     // The first picture of the map on its way goes out before the city has work to do.
-    requestAnimationFrame(() => setTimeout(() => { if (s) this.act.jump(s); else this.act.drop(a, b); }));
+    requestAnimationFrame(() => setTimeout(go));
   }
 
   private look(at: typeof this.over) {
@@ -328,16 +353,21 @@ export class BigMap {
     const r = this.act.at(), dt = clamp((now - this.time) / 1000, 0, .05), v = this.view;
     if (!r || r.world !== this.world) return this.close(true);
     this.tick = requestAnimationFrame(this.frame); this.time = now;
+    // Somebody changed their mind on the way to a place.
+    if (!this.glide?.then) this.ui.pin.hidden = true;
     if (this.aim) {
       const { k, x, y } = this.aim, left = Math.log(k / v.k), on = Math.abs(left) < .004;
       this.scale(on ? k : v.k * Math.exp(left * (1 - Math.exp(-dt * 13))), x, y);
       if (on) this.aim = null;
       this.moved = now;
     } else if (this.glide) {
-      const { from } = this.glide, t = this.glide.t = Math.min(1, this.glide.t + dt / .55), e = 1 - (1 - t) ** 4, k = this.usual();
-      this.view = { x: from.x + (r.x - from.x) * e, z: from.z + (r.z - from.z) * e, k: from.k * (k / from.k) ** e };
-      this.limit(); this.moved = now;
-      if (t === 1) this.glide = null;
+      const { from, then } = this.glide, { x, z, k } = this.glide.to ?? { x: r.x, z: r.z, k: this.usual() }, t = this.glide.t += dt / .55, e = 1 - (1 - Math.min(1, t)) ** 4;
+      if (t < 1 || !then) this.moved = now;
+      this.view = { x: from.x + (x - from.x) * e, z: from.z + (z - from.z) * e, k: from.k * (k / from.k) ** e };
+      this.limit();
+      // A moment to see where it is, before it goes down.
+      if (then && t >= 1 && this.ui.pin.hidden) this.mark((x - this.view.x) * this.view.k + this.wide / 2, (z - this.view.z) * this.view.k + this.high / 2);
+      if (t >= (then ? 2 : 1)) { this.glide = null; if (then) { this.draw(r); then(); return; } }
     } else if (this.roll) {
       v.x -= this.roll[0] * dt / v.k; v.z -= this.roll[1] * dt / v.k;
       this.roll = this.roll.map((q) => q * Math.exp(-dt * 4.2)) as [number, number];

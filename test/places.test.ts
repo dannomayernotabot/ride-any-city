@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { choose, kindOf } from '../src/guide';
-import { CITIES, readHash, STOPS, stopsNear, writeHash } from '../src/places';
+import { CITIES, readHash, sift, STOPS, stopsNear, writeHash } from '../src/places';
 import { distance } from '../src/shared/geo';
 import { regionFor } from '../src/shared/region';
 import { BIT, BITS_ACROSS } from '../src/shared/types';
@@ -51,6 +51,21 @@ describe('places to see', () => {
   it('keeps in a link that a place is to be looked at', () => {
     const p = { name: 'Eiffel Tower', lat: 48.85822, lon: 2.2945, cc: 'fr', look: undefined, see: true };
     expect(readHash(writeHash(p))).toEqual(p);
+  });
+});
+
+describe('the search on the map', () => {
+  it('knows how to get to what it finds, and lists nothing twice', () => {
+    const found = (properties: Record<string, string>, lat = 47.6, lon = -122.3) => ({ properties, geometry: { coordinates: [lon, lat] as [number, number] } });
+    const list = sift([
+      found({ name: 'Molly', osm_key: 'amenity', osm_value: 'ice_cream', housenumber: '917', street: 'East Pine Street', district: 'First Hill', city: 'Seattle' }),
+      found({ name: 'Long Avenue', osm_key: 'highway', osm_value: 'tertiary', district: 'Ballard', city: 'Seattle' }), found({ name: 'Long Avenue', osm_key: 'highway', osm_value: 'tertiary', district: 'Ballard', city: 'Seattle' }, 47.63),
+      found({ osm_key: 'building', osm_value: 'yes', housenumber: '12', street: 'Oak Street', city: 'Seattle' }), found({ name: 'Green Lake', osm_key: 'water', osm_value: 'lake', city: 'Seattle' }),
+      found({ name: 'Green Lake', osm_key: 'place', osm_value: 'suburb', city: 'Seattle' }, 47.6001), found({ name: 'Kerry Park', osm_key: 'leisure', osm_value: 'park', city: 'Seattle' }),
+    ]);
+    expect(list.map((p) => [p.name, p.kind, p.detail])).toEqual([
+      ['Molly', 'Address', '917 East Pine Street, First Hill, Seattle'], ['Long Avenue', 'Street', 'Ballard, Seattle'], ['12 Oak Street', 'Address', 'Seattle'], ['Green Lake', 'Water', 'Seattle'], ['Kerry Park', 'Park', 'Seattle'],
+    ]);
   });
 });
 

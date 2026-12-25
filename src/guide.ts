@@ -2,9 +2,14 @@ import { distance } from './shared/geo';
 
 // What is worth seeing around a point, for any city: the best-known places that Wikipedia has an article and a position for.
 
-export type Kind = 'Museum' | 'Park' | 'Tower' | 'Bridge' | 'Market' | 'Church' | 'Temple' | 'Mosque' | 'Palace' | 'Castle' | 'Stage' | 'Stadium' | 'Beach' | 'Water' | 'Square' | 'Street' | 'Monument' | 'Library' | 'Neighborhood' | 'Viewpoint' | 'Zoo' | 'Landmark';
+export type Kind = 'Museum' | 'Park' | 'Tower' | 'Bridge' | 'Market' | 'Church' | 'Temple' | 'Mosque' | 'Palace' | 'Castle' | 'Stage' | 'Stadium' | 'Beach' | 'Water' | 'Square' | 'Street' | 'Monument' | 'Library' | 'Neighborhood' | 'Viewpoint' | 'Zoo' | 'Landmark' | 'Address';
 /** How a kind is written in the list. */
 export const say = (k: Kind): string => (k === 'Stage' ? 'Music & theater' : k === 'Water' ? 'Waterfront' : k);
+/** The little picture that goes with each kind. */
+export const ICONS: Record<Kind, string> = {
+  Museum: 'museum', Park: 'park', Tower: 'tower', Bridge: 'bridge', Market: 'market', Church: 'church', Temple: 'temple', Mosque: 'mosque', Palace: 'castle', Castle: 'castle', Stage: 'stage', Stadium: 'stadium',
+  Beach: 'water', Water: 'water', Square: 'square', Street: 'street', Monument: 'monument', Library: 'library', Neighborhood: 'homes', Viewpoint: 'hill', Zoo: 'zoo', Landmark: 'star', Address: 'pin',
+};
 export interface Sight { name: string; lat: number; lon: number; kind: Kind }
 
 /** The first match says what it is. The words come from the one-line description that every article has. */

@@ -1,4 +1,4 @@
-import { say, type Kind } from './guide';
+import { ICONS, say, type Kind } from './guide';
 import { phone } from './machine';
 import { fits, join, suggest, type Found } from './cities';
 import { READY, search, SOON, type Place, type Stop } from './places';
@@ -11,10 +11,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 const SVG = 'http://www.w3.org/2000/svg';
 const icon = (name: string) => { const s = document.createElementNS(SVG, 'svg'), u = document.createElementNS(SVG, 'use'); u.setAttribute('href', `#i-${name}`); s.append(u); return s; };
 const swap = (id: string, name: string) => $(id).querySelector('use')!.setAttribute('href', `#i-${name}`);
-const ICONS: Record<Kind, string> = {
-  Museum: 'museum', Park: 'park', Tower: 'tower', Bridge: 'bridge', Market: 'market', Church: 'church', Temple: 'temple', Mosque: 'mosque', Palace: 'castle', Castle: 'castle', Stage: 'stage', Stadium: 'stadium',
-  Beach: 'water', Water: 'water', Square: 'square', Street: 'street', Monument: 'monument', Library: 'library', Neighborhood: 'homes', Viewpoint: 'hill', Zoo: 'zoo', Landmark: 'star',
-};
 /** The little picture that goes with a kind of place. */
 export const symbol = (k: Kind | ''): SVGElement | null => (k ? icon(ICONS[k]) : null);
 const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night': 'moon', 'Winter sun': 'sun', 'Snowy night': 'moon', 'Summer sun': 'sun' };
@@ -133,7 +129,7 @@ export class Ui {
   private async enlarge() {
     try {
       const { BigMap } = await import('./map');
-      this.big ??= new BigMap({ ...this.act, sights: () => (Array.isArray(this.sights) ? this.sights : null) });
+      this.big ??= new BigMap({ ...this.act, sights: () => (Array.isArray(this.sights) ? this.sights : null), world: (text) => { this.toggle(true); $<HTMLInputElement>('search').value = text; this.look(text, 0); } });
     } catch (e) { console.warn('map', e); this.say('The map could not be loaded.'); return; }
     if (this.open) return;
     this.guide(false); this.menu(false); this.big.show();

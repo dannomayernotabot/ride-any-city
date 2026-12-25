@@ -1,6 +1,6 @@
 import { readCities, type City } from './city';
 import { distance } from './shared/geo';
-import type { Sight } from './guide';
+import type { Kind, Sight } from './guide';
 
 export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. Without a bearing the spot may be in a house or on water, and the nearest open ground is meant. */ exact?: boolean; /** Up on the bridge there, not below it. */ top?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean }
 
@@ -323,6 +323,35 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
     out.push({ name, detail, lat, lon, cc: (p.countrycode ?? '').toLowerCase(), ...(town(f) ? { town: true } : {}) });
   }
   return out;
+}
+
+/** Something that was looked up around the rider. detail: the street or the neighbourhood, to tell two of a name apart. */
+export interface Nearby extends Stop { detail: string }
+/** What it is decides how one gets there: onto the street, right into the park, or in front of the house. */
+function kindOf({ osm_key: k, osm_value: v }: Record<string, string>): Kind {
+  if (k === 'highway') return /stop|platform/.test(v) ? 'Address' : 'Street';
+  if (k === 'boundary' || (k === 'place' && !/house|square/.test(v))) return 'Neighborhood';
+  if (/^(park|garden|nature_reserve|common|golf_course|recreation_ground|playground|cemetery|wood|forest)$/.test(v)) return 'Park';
+  return v === 'beach' ? 'Beach' : k === 'water' || k === 'waterway' || /^(water|bay|strait)$/.test(v) ? 'Water' : 'Address';
+}
+/** Sorts what the search has answered: no place twice, and not every piece of the same street. */
+export function sift(features: Photon['features']): Nearby[] {
+  const out: Nearby[] = [];
+  for (const { properties: p, geometry: { coordinates: [lon, lat] } } of features) {
+    const address = [p.housenumber, p.street].filter(Boolean).join(' '), name = p.name ?? address, kind = kindOf(p);
+    const parts = [p.name && kind === 'Address' && address, p.district, p.city].filter((s): s is string => !!s && s !== name), detail = parts.join(', ');
+    if (!name || out.some((o) => o.name === name && (o.detail === detail || distance(o, { lat, lon }) < 700))) continue;
+    out.push({ name, kind, lat, lon, detail, everyday: parts[0] ?? '' });
+  }
+  return out;
+}
+/** Looks up a place around a point by its name: a shop, a park, a street or an address, up to so many metres away. */
+export async function around(text: string, at: { lat: number; lon: number }, reach: number, signal: AbortSignal): Promise<Nearby[]> {
+  const n = reach / 111320, e = n / Math.cos((at.lat * Math.PI) / 180), box = [at.lon - e, at.lat - n, at.lon + e, at.lat + n].map((v) => v.toFixed(4)).join();
+  // Roughly where the city is will do.
+  const r = await fetch(`https://photon.komoot.io/api/?limit=12&lang=en&zoom=12&lat=${at.lat.toFixed(2)}&lon=${at.lon.toFixed(2)}&bbox=${box}&q=${encodeURIComponent(text)}`, { signal });
+  if (!r.ok) throw new Error(`search ${r.status}`);
+  return sift(((await r.json()) as Photon).features);
 }
 
 /** The address of the page says where you are: #47.61055,-122.33735,239,us,Seattle. With "to" as the bearing it names something to look at, with 239! the very spot to stand on, and with 239!top that spot up on a bridge. */
