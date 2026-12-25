@@ -10,5 +10,7 @@ export const districts = [
   () => import('./pioneer'),
   () => import('./fremont'),
   () => import('./capitol'),
+  () => import('./guitarist'),
+  () => import('./dicks'),
   () => import('./campus'),
 ].map((load) => ({ at: [[47.61, -122.34] as [number, number]], load }));
