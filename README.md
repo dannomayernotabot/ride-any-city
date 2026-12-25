@@ -2,9 +2,9 @@
 
 Ride a bike through a real city, right in your browser. Start in Seattle, or search for any other city or address and ride there. Nothing to install, no account. It works on computers and phones, and looks best on a computer.
 
-**[Start riding in Seattle](https://pedaljetcity.com)** &nbsp;·&nbsp; **[Add your own city](#add-your-own-city)**
+**[Start riding in Seattle](https://jetpackcity.com)** &nbsp;·&nbsp; **[Add your own city](#add-your-own-city)**
 
-https://github.com/user-attachments/assets/06ecda45-1b8f-47de-aac6-aa33fa1b3e4c
+https://github.com/user-attachments/assets/680404b1-f46d-4607-a99d-ca63190c331c
 
 ## Add your own city
 
