@@ -151,7 +151,10 @@ export class Ground {
   /** Squares with water in them: what is left of each as flat shapes, none if it is all water. */ readonly dry = new Map<number, number[][]>();
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
-  height(x: number, z: number) { return gridHeight(this.h, this.n, x / this.cell, z / this.cell); }
+  /** The measured hills, and what a landmark has filled up there. */
+  bare(x: number, z: number) { return gridHeight(this.h, this.n, x / this.cell, z / this.cell); }
+  fill?: (x: number, z: number, y: number) => number;
+  height(x: number, z: number) { const y = this.bare(x, z); return this.fill ? y + this.fill(x, z, y) : y; }
 
   /** How a car stands on its four wheels, heading (dx, dz): its height, its pitch and its lean. */
   stand(x: number, z: number, dx: number, dz: number): [number, number, number] { return standing((a, b) => this.height(x + dx * a - dz * b, z + dz * a + dx * b)); }
@@ -235,7 +238,7 @@ export class Ground {
               let [nx, ny, nz] = this.normal(x, z), up = lift as number; const ex = x - F.x, ez = z - F.z;
               if (high) {
                 // What rises or falls by itself leans that much more than the hills.
-                up = high(x, z, y); const e = 0.05, a = nx / ny - (high(x + e, z, this.height(x + e, z)) - up) / e, b = nz / ny - (high(x, z + e, this.height(x, z + e)) - up) / e, l = Math.hypot(a, 1, b);
+                up = high(x, z, y); const e = 0.05, a = nx / ny - (high(x + e, z, this.bare(x + e, z)) - up) / e, b = nz / ny - (high(x, z + e, this.bare(x, z + e)) - up) / e, l = Math.hypot(a, 1, b);
                 nx = a / l; ny = 1 / l; nz = b / l;
               }
               const [u, v] = grid ? grid(x, z) : [ex * F.dx + ez * F.dz, ez * F.dx - ex * F.dz], id = out.vert(x, y + up, z, nx, ny, nz, u, v, rgb, kind);

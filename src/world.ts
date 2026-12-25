@@ -1,7 +1,7 @@
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
 import * as THREE from 'three';
-import { type Floor, Floors } from './shared/floor';
+import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
@@ -81,7 +81,7 @@ export class World {
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
   constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = [], summer = false, private paved: Floor[] = []) {
-    this.floors = new Floors(paved, (x, z) => this.land(x, z));
+    this.floors = new Floors(paved, (x, z) => this.land(x, z)); this.beds = paved.flatMap((f) => (f.bed ? [{ x: f.x, z: f.z, fill: filling(f.bed) }] : []));
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
@@ -277,6 +277,8 @@ export class World {
       laneSegs.push({ road, i });
     }
     for (let i = 0, c = d.courts; i < c.length; i += 5) {
+      // What a landmark paves itself is not drawn, and its round end must not reach out from there.
+      if (this.floors.find(c[i], c[i + 1]) && this.floors.find(c[i + 2], c[i + 3])) continue;
       lanes.add(laneSegs.length, c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4]);
       laneSegs.push({ road: { pts: new Float32Array([c[i], 0, c[i + 1], c[i + 2], 0, c[i + 3]]), rank: 1, half: 0, walk: c[i + 4], verge: 0, oneway: 0, bridge: false }, i: 0 });
     }
@@ -373,7 +375,14 @@ export class World {
     if (!test) this.fields.set(d, test = reserved(d.fields));
     return test(x - d.x, z - d.z);
   }
+  /** What landmarks have filled up between the hills and their streets. */
+  private beds: { x: number; z: number; fill: ReturnType<typeof filling> }[];
   land(x: number, z: number): number {
+    let y = this.bare(x, z);
+    for (const b of this.beds) y += b.fill(x, z, y, () => this.bare(b.x, b.z));
+    return y;
+  }
+  private bare(x: number, z: number): number {
     const t = this.tile(x, z);
     if (!t) return 0;
     const d = t.data, c = d.size / d.cells;
@@ -463,7 +472,7 @@ export class World {
   floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; snow?: number } {
     const own = this.floors.find(x, z);
     // A floor high above the hill is like a bridge: nothing down there is in the way.
-    if (own) { const h = this.floors.rise(x, z)!; return { y: this.land(x, z) + h, deck: h > 0.6, rise: own.up }; }
+    if (own) { const h = this.floors.rise(x, z)!; return { y: this.land(x, z) + h, deck: h > 0.6, rise: own.up(x, z) }; }
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false;
     for (const t of this.around(x, z, 1)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
