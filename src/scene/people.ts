@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { hash, smooth } from '../shared/geo';
+import { clamp, hash, smooth } from '../shared/geo';
 import { back, DRIFTED, moving } from './film/marks';
 import { Eye, place, send, since, Under } from './many';
 import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 import { CLIPS, COLUMNS, column, type Doing, poses, ROWS } from './poses';
 import { NEARER } from './shade';
+import { turnTo, yawTo } from './streets';
 import { bit, type Extra, type Item, kit, KIT, skullOf } from './wear';
 
 // The people are scans from the Microsoft Rocketbox library, made small by tools/people.mjs. Each has a skeleton, and a walk
@@ -21,9 +22,9 @@ interface Shape { g: THREE.BufferGeometry; ends: number[] }
 export interface Person { shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; /** Has a face that also suits a child. */ young: boolean; uniforms: Record<string, THREE.IUniform> }
 
 /** How many points of the texture belong to each person. */
-const WIDE = 7;
+const WIDE = 8;
 const BEND = /* glsl */ `
-attribute vec4 joint, weight; attribute float wear, row; uniform sampler2D uMove, uFolk; uniform vec2 uSize; uniform vec3 uNeck;
+attribute vec4 joint, weight; attribute float wear, row; uniform sampler2D uMove, uFolk; uniform vec2 uSize; uniform vec3 uNeck, uSkull;
 vec4 me_(int k) { return texelFetch(uFolk, ivec2(k, int(row + .5)), 0); }
 void at_(float u, float k, inout vec4 a, inout vec4 b, inout vec4 c) {
   for (int i = 0; i < 4; i++) { float w = weight[i] * k; if (w <= 0.) continue; float y = joint[i] * 3.;
@@ -48,12 +49,15 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
   const m = moving(new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.6, alphaToCoverage: true, side: THREE.DoubleSide }));
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, back);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying float vLamp;`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying vec4 vMe;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        vec4 now_ = me_(0), top_ = me_(1), legs_ = me_(2), own_ = me_(3); mat4 pose = bend_(now_, own_.w); objectNormal = mat3(pose) * objectNormal;`)
+        vec4 now_ = me_(0), top_ = me_(1), legs_ = me_(2), own_ = me_(3); mat4 pose = bend_(now_, own_.w);
+        // Loose hair takes the light like the round head it lies on, or every strand would shine on its own.
+        if (wear < 47.5 && mod(floor(wear / 4. + .01), 4.) > 1.5) objectNormal = normalize(objectNormal * .25 + normalize(position - vec3(uSkull.x, min(uSkull.y, position.y), uSkull.z)));
+        objectNormal = mat3(pose) * objectNormal;`)
       .replace('#include <begin_vertex>', /* glsl */ `
         vec3 bind = position; float cloth_ = mod(wear, 4.), part_ = mod(floor(wear / 4. + .01), 4.), zone_ = floor(wear / 16. + .01), style_ = floor(top_.a * .5 + .01), long_ = step(1.5, legs_.a);
-        vBind = position; vLamp = me_(4).w; vKind = vec4(cloth_, part_, zone_, 0.); vDye = vec4(0.);
+        vBind = position; vMe = vec4(me_(4).w, me_(7).xyz); vKind = vec4(cloth_, part_, zone_, 0.); vDye = vec4(0.);
         if (zone_ > 2.5) {
           // A thing: its picture place says which colour it has and how bright.
           float ink = floor(uv.x * 16. + .5), k = uv.y * 2.; vec3 c = ink < .5 ? hex_(own_.x) : ink < 1.5 ? hex_(own_.y) : ink < 2.5 ? top_.rgb : ink < 3.5 ? vec3(.012) : ink < 4.5 ? vec3(.8, .78, .72) : ink < 5.5 ? vec3(.33, .19, .09) : ink < 6.5 ? vec3(.3) : ink < 7.5 ? vec3(.3, .12, .04) : vec3(.55, .75, 1.);
@@ -67,13 +71,17 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
         // How far they have come since the last frame, and close by also how far each limb has.
         vec4 drift = me_(5), was_ = me_(6); ${DRIFTED} if (was_.w > .5) { vec3 old_ = (bend_(was_, own_.w) * vec4(bind, 1.)).xyz; hill_(old_); moved_ += mat3(instanceMatrix) * (transformed - old_); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
-        flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying float vLamp; uniform vec2 uLight; uniform vec4 uArm; uniform float uWetness;
+        flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying vec4 vMe; uniform vec2 uLight; uniform vec4 uArm; uniform float uWetness;
         float lum_(vec3 c) { return dot(c, vec3(.3, .59, .11)); } float n_(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
         float noise_(vec2 p) { vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(n_(p), n_(p + vec2(1., 0.)), f.x), mix(n_(p + vec2(0., 1.)), n_(p + 1.), f.x), f.y); }`)
       .replace('#include <map_fragment>', /* glsl */ `
-        vec4 texel = texture2D(map, vMapUv); float part = vKind.y, cloth_ = vKind.x, zone_ = vKind.z, style_ = vKind.w, away = length(vViewPosition), near_ = clamp(1.4 - away / 9., 0., 1.), rise_ = 0., sheen_ = .9;
+        // All eyes have the same place in the picture. x: from one corner to the other, y: from the brow down. The iris slides to where they look.
+        float part = vKind.y; vec2 eye_ = (vMapUv - vec2(.7544, .4662)) / vec2(.0188, .0292); bool eyes = part > .5 && part < 1.5 && max(abs(eye_.x), abs(eye_.y)) < 1.05;
+        vec4 texel = texture2D(map, eyes ? vec2(.7544, .4662) + clamp(eye_ - vec2(.95, -.92) * vMe.yz, -1., 1.) * vec2(.0188, .0292) : vMapUv); float cloth_ = vKind.x, zone_ = vKind.z, style_ = vKind.w, away = length(vViewPosition), near_ = clamp(1.4 - away / 9., 0., 1.), rise_ = 0., sheen_ = .9, hair_ = 0.;
         diffuseColor.rgb = texel.rgb; diffuseColor.a = 1.; float grain = sqrt(lum_(texel.rgb)) * (part > .5 ? .0025 : .006);
-        if (part > 1.5) { float a = texel.a * (1. + min(away * .03, .6)); diffuseColor.a = clamp((a - .45) / max(fwidth(a), .08) + .5, 0., 1.); if (diffuseColor.a < .02) discard; sheen_ = .72; grain = 0.; diffuseColor.rgb *= .92; }
+        if (part > 1.5) { float a = texel.a * (1. + min(away * .03, .6)); diffuseColor.a = clamp((a - .45) / max(fwidth(a), .08) + .5, 0., 1.); if (diffuseColor.a < .02) discard; sheen_ = .75; grain = 0.;
+          // It takes over how bright the painted hair under it is, or a head of curls looks like patches.
+          diffuseColor.rgb *= .92 * mix(1., clamp(lum_(textureLod(map, vec2(.748, .073), 4.).rgb) / max(lum_(textureLod(map, vMapUv, 5.).rgb), .002), .35, 1.5), .8 * near_); }
         else if (cloth_ > 8.) {
           diffuseColor.rgb = vDye.rgb; grain = 0.; float ink = floor(vDye.a + .5); sheen_ = ink < 1.5 ? .85 : ink < 2.5 ? .7 : ink < 3.5 ? .4 : ink < 5.5 ? .75 : .42;
           vec2 p = vec2(atan(vBind.x, vBind.z - uArm.z) * .1, vBind.y);
@@ -81,7 +89,18 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
           else if (zone_ > 11.5 && zone_ < 12.5 && ink < .5) sheen_ = .28;
           else if (zone_ > 4.5 && zone_ < 5.5 || zone_ > 10.5 && zone_ < 11.5) { diffuseColor.rgb *= .9 + .2 * noise_(vBind.xy * 300.); }
         }
-        else if (part > .5) sheen_ = .5;
+        else if (eyes) {
+          // Wet, in the shade of the lids, and now and then shut for a moment.
+          grain = 0.; sheen_ = .16; diffuseColor.rgb *= .92 * (.48 + .52 * smoothstep(-.62, -.16, eye_.y)) * (.55 + .45 * smoothstep(.95, .5, abs(eye_.x)));
+          float lid = mix(-1.3, .55, vMe.w) - eye_.y; if (vMe.w > .01 && lid > 0.) { diffuseColor.rgb = texture2D(map, vec2(.8105, .13)).rgb * (.35 + .6 * smoothstep(0., .16, lid)); sheen_ = .5; }
+        }
+        else if (part > .5) {
+          // Outside of the face, what is much darker than a cheek is hair that is painted on: dull and in strands, like the loose hair that lies over it.
+          hair_ = smoothstep(.85, 1.1, length((vMapUv - vec2(.8327, .151)) / vec2(.065, .112))) * (1. - smoothstep(.195, .225, vMapUv.y)) * (1. - smoothstep(.32, .62, lum_(texel.rgb) / max(lum_(textureLod(map, vec2(.804, .172), 2.).rgb), .01)));
+          float strand = .6 * noise_(vBind.xz * 520. + vBind.y * 210.) + .4 * noise_(vBind.zy * 330. + vBind.x * 90.), blush = noise_(vBind.xy * 95. + vBind.z * 60.), pore = noise_(vBind.xy * 820. + vBind.z * 500.) * near_;
+          diffuseColor.rgb *= mix(mix(vec3(.95, 1.02, 1.03), vec3(1.07, .965, .95), blush) * (1. - .05 * pore), vec3(.8 + .3 * strand), hair_);
+          sheen_ = mix(.5 + .08 * pore, .8, hair_); rise_ = mix(.00008 * pore, .0008 * strand * near_, hair_);
+        }
         else if (cloth_ > .5 && cloth_ < 1.5 && style_ > .5) {
           // A jacket of its own: the scan only gives the broad folds. The rest is sewn here, along the body or along the arm.
           float side = abs(vBind.x), down = dot(vec2(side, vBind.y) - uArm.xy, vec2(.707, -.707)), arm = smoothstep(.02, .06, down) * step(uArm.x - .02, side), y = mix(vBind.y, uArm.y - down, arm), front = step(vBind.z, uArm.z - .03) * (1. - arm);
@@ -90,8 +109,9 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
           else if (style_ < 2.5) { // A shell: matt, with taped seams over the shoulders and down the sleeves.
             sheen_ = .66; rise_ = .005 * noise_(vec2(side * 13., y * 8.) + 7.) + .0022 * noise_(vec2(side * 34., y * 27.)); float seam = 1. - smoothstep(.0015, .004, abs(y - uArm.y + .1 + side * .25) * (1. - arm) + arm * abs(down - .31)); rise_ -= .002 * seam; diffuseColor.rgb *= 1. - .3 * seam; }
           else { sheen_ = 1.; rise_ = .0016 * noise_(vBind.xy * 420.) * near_; diffuseColor.rgb *= .86 + .28 * noise_(vBind.xy * 210.); }
-          float zip = front * (1. - smoothstep(.003, .006, side)), flap = front * smoothstep(.013, .011, abs(side - .004)) * .5, pocket = front * (1. - smoothstep(.0018, .0042, abs(side - .125 + (vBind.y - uArm.w) * .32))) * step(abs(vBind.y - uArm.w), .075);
-          diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * flap) * (1. - .7 * pocket), vec3(.05) + .3 * step(.5, fract(vBind.y * 170.)) * near_, zip); rise_ -= .002 * pocket;
+          // Where the jacket is open one sees what the scan wears under it.
+          float under = front * (1. - smoothstep(.085, .125, side)) * (1. - smoothstep(.72, .95, texel.a)), zip = (1. - under) * front * (1. - smoothstep(.003, .006, side)), flap = front * smoothstep(.013, .011, abs(side - .004)) * .5, pocket = front * (1. - smoothstep(.0018, .0042, abs(side - .125 + (vBind.y - uArm.w) * .32))) * step(abs(vBind.y - uArm.w), .075);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * flap) * (1. - .7 * pocket), vec3(.05) + .3 * step(.5, fract(vBind.y * 170.)) * near_, zip); rise_ = (rise_ - .002 * pocket) * (1. - under); diffuseColor.rgb = mix(diffuseColor.rgb, texel.rgb, under); sheen_ = mix(sheen_, .9, under);
           sheen_ *= 1. - .45 * uWetness;
         }
         else if (cloth_ > .5) {
@@ -99,18 +119,23 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
           sheen_ = .9 - .3 * uWetness * step(1.5, cloth_); rise_ = .0006 * n_(vBind.xy * 900.) * near_;
         } else sheen_ = .6;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sheen_;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n if (hair_ > .5 || (part > 1.5 && cloth_ < 8.)) { material.specularColor *= .35; material.specularColorBlended *= .35; }')
       // Folds, seams and pores: where the picture is darker, the cloth lies a little deeper.
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (part > 1.5 && cloth_ < 8.) normal = normalize(vNormal);
         if (away < 16.) { vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv), d = vec2(dFdx(rise_), dFdy(rise_));
           if (cloth_ < 8. && part < 1.5) { float b = style_ > .5 && cloth_ < 1.5 ? 1.5 : 0., k = part > .5 ? .0025 : style_ > .5 ? .008 : .006; d += vec2(sqrt(lum_(texture2D(map, vMapUv + dx, b).rgb)) * k - grain, sqrt(lum_(texture2D(map, vMapUv + dy, b).rgb)) * k - grain) * (1. - away / 16.); }
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }`)
       .replace('#include <emissivemap_fragment>', 'if (cloth_ > 8. && vDye.a > 7.5) totalEmissiveRadiance += vDye.rgb * .35;')
       // Under a roof no sky reaches them, only the lamps above and what sun comes in at the side: INSIDE in light.ts, but for one person at a time.
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/#ifdef INSIDE\s+(litAround = [^\n]+)\s+#endif/, 'if (vLamp > .5) $1').replace('irradiance += lxLamps', 'if (vLamp < .5) irradiance += lxLamps'))
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/#ifdef INSIDE\s+(litAround = [^\n]+)\s+#endif/, 'if (vMe.x > .5) $1').replace('irradiance += lxLamps', 'if (vMe.x < .5) irradiance += lxLamps'))
       // Light gets a little way into skin and comes out red.
-      .replace('#include <opaque_fragment>', `if (vLamp > .5) outgoingLight = outgoingLight * .47 + (diffuseColor.rgb * vec3(.5, .39, .31) + vec3(.011, .0085, .0065)) * (.75 + .45 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz));
- if (part > .5 && part < 1.5) outgoingLight += diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `if (vMe.x > .5) outgoingLight = outgoingLight * .47 + (diffuseColor.rgb * vec3(.5, .39, .31) + vec3(.011, .0085, .0065)) * (.75 + .45 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+ // The spark that makes an eye alive: whatever is bright above.
+ if (eyes) outgoingLight += (lum_(outgoingLight) / max(lum_(diffuseColor.rgb), .012)) * .8 * pow(max(0., dot(reflect(-normalize(vViewPosition), normal), normalize(vec3(.3, 0., .75) + .8 * (viewMatrix * vec4(0., 1., 0., 0.)).xyz))), 26.) * step(vMe.w, .3);
+ // In the shade skin glows red from within instead of taking on the grey of the sky.
+ else if (part > .5 && part < 1.5) outgoingLight = outgoingLight * mix(vec3(1.), vec3(1.1, .985, .93), (1. - hair_) * clamp(lum_(reflectedLight.indirectDiffuse) / max(lum_(reflectedLight.indirectDiffuse + reflectedLight.directDiffuse), 1e-4), 0., 1.)) + (1. - hair_) * diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'folk';
   return m;
@@ -151,7 +176,7 @@ async function load(): Promise<Person[]> {
       const g = new THREE.BufferGeometry(); for (const [k, a] of whole) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(index, 1)); return { g, ends };
     });
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
-    const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(COLUMNS, ROWS) }, uNeck: { value: neck }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
+    const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(COLUMNS, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
     out.push({ shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011', young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
@@ -246,10 +271,22 @@ export class Crowd {
   }
   begin() {
     // Whoever is drawn finest is few. In a throng that begins closer.
-    this.reach = Math.max(2.5, Math.min(8, this.reach + (this.close > 8 ? -0.12 : 0.05))); this.close = 0; this.n = 0; this.feet.n = 0;
+    this.reach = Math.max(2.5, Math.min(8, this.reach + (this.close > 8 ? -0.12 : 0.05))); this.close = 0; this.n = 0; this.feet.n = 0; const t = performance.now() / 1000; this.dt = Math.min(0.1, t - this.now); this.now = t;
     for (const s of this.sets) for (const m of [...s.lods, ...s.dark]) { m.mesh.count = 0; m.last = 0; }
   }
   /** Whether somebody at this place can be seen. */ sees(x: number, y: number, z: number) { return this.eye.in(x, y + 0.9, z, 1.5); }
+  /** What the eyes of those close by do: how far to the left and up they look, where they want to look, until when, whether they look at you, and when they blink next. */
+  private eyes = new WeakMap<Dress, Float32Array>(); private now = 0; private dt = 0;
+  private gaze(d: Dress, kit: number, x: number, y: number, z: number, yaw: number, away: number, look: number, a: Float32Array, at: number) {
+    let e = this.eyes.get(d); const t = this.now; if (!e) { this.eyes.set(d, (e = new Float32Array(7))); e[6] = t + Math.random() * 4; }
+    const dx = this.eye.at.x - x, dz = this.eye.at.z - z, side = -turnTo(yaw, yawTo(dx, dz)) - look, reads = (kit & bit('phone')) !== 0;
+    if (t > e[4]) { const k = Math.random(); e[5] = !reads && away < 6 && Math.abs(side) < 0.65 && k < 0.7 ? 1 : 0; e[4] = t + (e[5] ? 1.2 + 2.6 * Math.random() : 0.4 + 1.7 * Math.random()); e[2] = (Math.random() - 0.5) * (reads ? 0.16 : 0.75); e[3] = reads ? -0.34 : 0.06 - 0.26 * Math.random(); }
+    // Eyes stay on you while you move.
+    if (e[5]) { e[2] = side; e[3] = Math.atan2(this.eye.at.y - y - 1.62 * d.size, Math.max(0.5, Math.hypot(dx, dz))); }
+    const k = Math.min(1, this.dt * 22); e[0] += (clamp(e[2], -0.6, 0.6) - e[0]) * k; e[1] += (clamp(e[3], -0.38, 0.3) - e[1]) * k;
+    if (t > e[6] + 0.2) e[6] = t + 1.4 + 4.5 * Math.random();
+    a[at] = Math.sin(e[0]); a[at + 1] = Math.sin(e[1]); a[at + 2] = t < e[6] ? 0 : Math.sin(((t - e[6]) / 0.2) * Math.PI);
+  }
   /** How everybody stood in the last frame. */ private acts = new WeakMap<Dress, Float32Array>();
   /** look: how far they turn their head to the left. more: what they carry besides. */
   put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT, /** 1 under a roof, in the light of lamps. */ lamp = 0) {
@@ -259,6 +296,7 @@ export class Crowd {
     act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1]; a[o + 18] = d.head ?? 0; a[o + 19] = lamp;
     const had = since(d, x, y, z, yaw, a, o + 20); let was = this.acts.get(d); if (!was) this.acts.set(d, (was = new Float32Array(3)));
     for (let i = 0; i < 3; i++) { a[o + 24 + i] = was[i]; was[i] = a[o + i]; } a[o + 27] = had && away < 24 ? 1 : 0;
+    if (away < 9) this.gaze(d, kit, x, y, z, yaw, away, look, a, o + 28); else a[o + 28] = a[o + 29] = a[o + 30] = 0;
     const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };
     if (seen) { const lod = away < this.reach ? 0 : away < 17 ? 1 : away < 46 ? 2 : 3; if (!lod) this.close++; add(s.lods[lod]); if (away < 45 && !pitch) this.feet.put(0.8, 0.8, 0.5, x, y, z, yaw); }
     if (dark) add(s.dark[away < 11 && s.dark[0].mesh.count < 16 ? 0 : 1]);

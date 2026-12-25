@@ -98,26 +98,31 @@ export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: r
     const back = chest(neck[1] - 0.03, 1);
     w.tube(Array.from({ length: fine ? 11 : 6 }, (_, i) => { const t = i / (fine ? 10 : 5), a = (0.16 + 0.68 * t) * Math.PI * 2; return [neck[0] + Math.sin(a) * 0.092, neck[1] - 0.012 - 0.03 * Math.cos(a) ** 2 * (Math.cos(a) > 0 ? 1 : 0.2) - 0.028 * Math.sin(t * Math.PI), Math.max(neck[2] - Math.cos(a) * 0.082, -0.09) + 0.01 + Math.max(0, back - neck[2] - 0.05) * Math.sin(t * Math.PI) * 0.6] as V; }), (i) => 0.016 + 0.034 * Math.sin((i / (fine ? 10 : 5)) * Math.PI) ** 0.8, TOP, fine ? 8 : 5, 0.72);
   }
-  if (start('scarf', 'Neck')) for (const [y, r, t] of fine ? [[0.0, 0.086, 0.031], [0.042, 0.077, 0.026]] : [[0.02, 0.083, 0.035]]) w.tube(Array.from({ length: fine ? 15 : 9 }, (_, i) => { const a = (i / (fine ? 14 : 8)) * Math.PI * 2; return [neck[0] + Math.sin(a) * r, neck[1] + y + 0.012 * Math.sin(a * 2 + y * 60) - 0.018 * Math.cos(a), neck[2] - 0.012 - Math.cos(a) * r * 0.98] as V; }), t, HAT, fine ? 7 : 4);
+  if (start('scarf', 'Neck')) for (const [y, r, t] of fine ? [[0.0, 0.086, 0.031], [0.042, 0.077, 0.026]] : [[0.02, 0.083, 0.035]]) w.tube(Array.from({ length: fine ? 15 : 9 }, (_, i) => { const a = ((i / (fine ? 14 : 8)) * 1.06 + 0.47) * Math.PI * 2; return [neck[0] + Math.sin(a) * r, neck[1] + y + 0.012 * Math.sin(a * 2 + y * 60) - 0.018 * Math.cos(a), neck[2] - 0.012 - Math.cos(a) * r * 0.98] as V; }), t, HAT, fine ? 7 : 4);
+  // The body without the arms: how far it reaches at a height, in a direction seen from the spine (0 is the front), and how high the shoulders are.
+  const limb = new Set(BONES.map((n, i) => (/Arm|Forearm|Hand|Finger|Head/.test(n) ? i : -1)));
+  const reach = (y: number, a: number) => { let far = 0; for (let i = 0; i < s.wear.length; i++) { if ((s.wear[i] >> 2) & 3 || limb.has(s.joint[i * 4]) || Math.abs(s.pos[i * 3 + 1] - y) > 0.03) continue; const x = Math.abs(s.pos[i * 3]), z = s.pos[i * 3 + 2] - neck[2]; if (Math.abs(Math.atan2(x, -z) - a) < 0.2) far = Math.max(far, Math.hypot(x, z)); } return far || 0.16; };
+  const girth = (e: number, y: number, a: number, off: number): V => { const r = reach(y, a) + off; return [e * Math.sin(a) * r, y, neck[2] - Math.cos(a) * r]; };
+  const shoulder = (x: number) => { let high = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(Math.abs(s.pos[i * 3]) - x) < 0.018 && s.pos[i * 3 + 1] > neck[1] - 0.16 && s.pos[i * 3 + 1] < neck[1] + 0.05) high = Math.max(high, s.pos[i * 3 + 1]); return high || neck[1] - 0.03; };
   if (start('pack', 'Spine2')) {
     const y = j('Spine2')[1] - 0.02 * size, z = chest(y, 1) + 0.012, h = 0.215 * size;
     w.lump([0, y - 0.03, z + 0.075], [0.145 * size, h, 0.078], BAG, 0.62, fine ? 14 : 6, fine ? 8 : 3, [1, 0, 0], [0, 1, 0], (r) => (r < 2 ? 0.8 : 1));
     if (fine) {
       w.lump([0, y - 0.11, z + 0.152], [0.105 * size, 0.1 * size, 0.03], BAG, 0.6, 10, 5, [1, 0, 0], [0, 1, 0], 0.86); w.tube([[-0.03, y + h - 0.035, z + 0.05], [-0.02, y + h - 0.002, z + 0.05], [0.02, y + h - 0.002, z + 0.05], [0.03, y + h - 0.035, z + 0.05]], 0.007, DARK, 5);
       // The straps lie on the chest and go under the arms to the back.
-      const torso = (y0: number) => { let far = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(s.pos[i * 3 + 1] - y0) < 0.025 && Math.abs(s.pos[i * 3]) < 0.215 * size && Math.abs(s.pos[i * 3 + 2] - neck[2]) < 0.07) far = Math.max(far, Math.abs(s.pos[i * 3])); return far || 0.17; };
-      const x = 0.105 * size; let over = 0; for (let i = 0; i < s.wear.length; i++) if (!((s.wear[i] >> 2) & 3) && Math.abs(Math.abs(s.pos[i * 3]) - x) < 0.018 && s.pos[i * 3 + 1] > neck[1] - 0.16 && s.pos[i * 3 + 1] < neck[1] + 0.05) over = Math.max(over, s.pos[i * 3 + 1]);
-      over ||= neck[1] - 0.03; const wide = torso(over - 0.3) + 0.022, low = over - 0.31, front = chest(low, -1, 0, 0.12);
+      const x = 0.105 * size, over = shoulder(x), mid = j('L_UpperArm')[2];
       for (const e of [-1, 1]) {
-        const at = (dy: number, dx = 0): V => [e * (x + dx), over - dy, chest(over - dy, -1, e * (x + dx)) - 0.026];
-        w.tube([[e * x * 0.8, y + h * 0.55, z + 0.02], [e * x * 0.95, over - 0.02, chest(over - 0.06, 1, e * x) * 0.8 + 0.012], [e * x, over + 0.026, j('L_UpperArm')[2] + 0.01], [e * x, over - 0.008, chest(over - 0.05, -1, e * x) * 0.75 - 0.012], at(0.09), at(0.17, 0.008), at(0.24, 0.025), [e * (wide - 0.022), low, front * 0.55], [e * wide, low - 0.02, neck[2] - 0.02], [e * (wide - 0.03), low - 0.03, z]], 0.02, BAG, 5, 0.32, [0, 0.4, -1]);
+        const at = (dy: number): V => [e * x, over - dy, Math.min(chest(over - dy, -1, e * x, 0.036), chest(over - dy - 0.02, -1, e * x, 0.036)) - 0.011];
+        w.tube([[e * x * 0.8, y + h * 0.55, z + 0.02], [e * x * 0.95, over - 0.02, chest(over - 0.06, 1, e * x) * 0.8 + 0.008], [e * x, over + 0.012, mid + 0.01], [e * x, over - 0.012, chest(over - 0.05, -1, e * x) * 0.8 - 0.004], at(0.08), at(0.14), at(0.2), at(0.235),
+          ...[0.8, 1.1, 1.45, 1.8, 2.15].map((a, i) => girth(e, over - 0.268 - 0.02 * i, a, 0.011)), [e * 0.1 * size, over - 0.36, z + 0.01]], (i) => (i < 8 ? 0.02 : 0.013), BAG, 5, 0.32, [0, 0.4, -1]);
       }
     }
   }
   if (start('purse', 'Pelvis')) {
     const hip = j('L_Thigh'), y = hip[1] + 0.02, x = -(Math.abs(hip[0]) + 0.135 * size), z = 0.02;
     w.lump([x, y, z], [0.045, 0.11, 0.14], BAG, 0.55, fine ? 12 : 6, fine ? 6 : 3);
-    if (fine) for (const e of [-0.09, 0.09]) w.tube([[x, y + 0.09, z + e], [x + 0.02, y + 0.26, z + e * 0.7], [-0.17 * size, j('L_UpperArm')[1] - 0.02, z + e * 0.35], [-0.15 * size, j('L_UpperArm')[1] + 0.052, 0.0]], 0.008, BAG, 4);
+    // The strap goes up between the arm and the body and lies over the shoulder.
+    if (fine) { const u = 0.118 * size, over = shoulder(u), mid = j('L_UpperArm')[2]; w.tube([-1, 1].flatMap((e) => { const side = [[x, y + 0.09, z + e * 0.09], [x + 0.025, y + 0.19, z + e * 0.075], girth(-1, over - 0.24, e < 0 ? 1.25 : 1.9, 0.009), girth(-1, over - 0.14, e < 0 ? 0.95 : 2.2, 0.009), [-u, over - 0.05, chest(over - 0.05, e, -u, 0.02) + e * 0.007]] as V[]; return e < 0 ? [...side, [-u, over + 0.007, mid] as V] : side.reverse(); }), 0.011, BAG, 4, 0.4, [1, 0, 0]); }
   }
   // In the right hand, as the scan holds it: the fingers' way, the thumb's side and the palm.
   const h = b.rest().hand(1), grip = (f: number, p: number, t = 0): V => add(add(add(h.at, h.fingers, f), h.palm, p), h.thumb, t);
