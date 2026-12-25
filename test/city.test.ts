@@ -15,9 +15,9 @@ it('offers Steamboat after Seattle and keeps addresses after its landmarks', () 
   const city = FOLDERS.get('steamboat-springs')!;
   expect(READY[1]).toBe(city.start);
   const stops = stopsOf(city.start);
-  expect(stops.findIndex((s) => s.everyday)).toBe(12);
-  expect(stops.slice(12)).toHaveLength(32);
-  expect(stops.slice(12).every((s) => s.everyday)).toBe(true);
+  expect(stops.findIndex((s) => s.everyday)).toBe(15);
+  expect(stops.slice(15)).toHaveLength(32);
+  expect(stops.slice(15).every((s) => s.everyday)).toBe(true);
 });
 
 it('catches a slug already on the menu and a misplaced sight before showing a ride', () => {

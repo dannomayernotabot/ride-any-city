@@ -550,5 +550,127 @@
     "source": "https://www.openstreetmap.org/way/237730141", "sure": 0.65,
     "wall": "wood", "color": "#775138", "trim": "#f3c780", "floors": 3, "windows": "punched", "top": "gable",
     "signs": [{"text": "MOUNTAINSIDE LODGE", "shape": "hanging", "street": "Ski Trail Lane", "board": "#66342a", "ink": "#f3c780", "light": "spots"}]
+  },
+  {
+    "at": [40.4627303, -106.8214948], "name": "City Market",
+    "source": "https://www.openstreetmap.org/way/236588719", "sure": 0.7,
+    "wall": "stucco", "color": "#c8b18f", "trim": "#7b3a2c", "floors": 1, "windows": "none", "top": "flat"
+  },
+  {
+    "at": [40.4662024, -106.8244349], "name": "Safeway",
+    "source": "https://www.openstreetmap.org/way/236573684 · https://local.safeway.com/safeway/co/steamboat-springs/37500-e-us-hwy-40.html", "sure": 0.7,
+    "wall": "stucco", "color": "#c9b492", "trim": "#6d5441", "floors": 1, "windows": "none", "top": "flat"
+  },
+  {
+    "at": [40.46569, -106.82657], "name": "Walgreens",
+    "source": "https://www.openstreetmap.org/way/238463851", "sure": 0.7,
+    "wall": "brick", "color": "#c8a688", "trim": "#d9c8ab", "floors": 1, "windows": "none", "top": "flat",
+    "signs": [{"text": "PHARMACY", "shape": "letters", "street": "Pine Grove Road", "board": "#7d1a20", "ink": "#d3242c", "light": "lit", "h": 0.6, "up": 4.95, "w": 4}]
+  },
+  {
+    "at": [40.4832928, -106.8282466], "name": "Steamboat Springs Post Office",
+    "source": "https://www.openstreetmap.org/way/153023729", "sure": 0.65,
+    "wall": "brick", "color": "#c4a384", "trim": "#d8c8ac", "floors": 1, "windows": "none", "top": "flat"
+  },
+  {
+    "at": [40.46494, -106.825122], "name": "Ski Haus",
+    "source": "https://www.openstreetmap.org/way/236573668 · https://www.skihaussteamboat.com/", "sure": 0.7,
+    "wall": "wood", "color": "#8a5b3c", "trim": "#5b3a28", "floors": 1, "windows": "none", "top": "flat",
+    "signs": [{"text": "SKI HAUS", "shape": "letters", "street": "Yampa River Core Trail", "board": "#f1e6d2", "ink": "#f4ead6", "light": "lit", "h": 1.3, "up": 4.35, "w": 8}]
+  },
+  {
+    "at": [40.4616713, -106.8232662], "name": "Walmart",
+    "source": "https://www.openstreetmap.org/way/236588710", "sure": 0.65,
+    "wall": "stucco", "color": "#b9a488", "trim": "#6d5a49", "floors": 1, "windows": "none", "top": "flat"
+  },
+  {
+    "at": [40.4632266, -106.8144663], "name": "UCHealth Yampa Valley Medical Center",
+    "source": "https://www.uchealth.org/locations/uchealth-yampa-valley-medical-center/ · https://commons.wikimedia.org/wiki/File:UCHealth_Yampa_Valley_Medical_Center.jpg · https://www.openstreetmap.org/way/236588708", "sure": 0.85,
+    "wall": "brick", "color": "#b5876f", "trim": "#4e4a46", "floors": 2, "windows": "punched", "top": "parapet", "ground": {"wall": "shingle", "color": "#a8745c"}
+  },
+  {
+    "at": [40.4633884, -106.8149387], "name": "UCHealth Emergency Care",
+    "source": "https://www.uchealth.org/locations/uchealth-emergency-care-yampa-valley-medical-center-steamboat-springs/ · https://www.openstreetmap.org/way/236588708", "sure": 0.7,
+    "wall": "brick", "color": "#b5876f", "trim": "#4e4a46", "floors": 2, "windows": "punched", "top": "parapet", "ground": {"wall": "shingle", "color": "#a8745c"}
+  },
+  {
+    "at": [40.4631439, -106.8155], "name": "UCHealth Emergency Care, ambulance canopy",
+    "source": "https://www.uchealth.org/locations/uchealth-emergency-care-yampa-valley-medical-center-steamboat-springs/ · https://www.openstreetmap.org/way/236588731", "sure": 0.8,
+    "signs": [{"text": "EMERGENCY", "shape": "band", "board": "#a3182f", "ink": "#ffffff", "light": "lit", "h": 0.7, "w": 4}]
+  },
+  {
+    "at": [40.46183, -106.82169], "name": "Christy Sports",
+    "source": "https://www.openstreetmap.org/way/236588721", "sure": 0.65,
+    "wall": "stucco", "color": "#b89f7e", "trim": "#7b3a2c", "floors": 1, "windows": "none", "top": "flat"
+  },
+  {
+    "at": [40.4587948, -106.8197086], "name": "Wildhorse Cinema + Arts",
+    "source": "https://www.steamboatpilot.com/news/wildhorse-cinema-reopens-doors-offering-new-release-movies-while-serving-the-nonprofit-arts-community · https://www.openstreetmap.org/way/236588713", "sure": 0.7,
+    "wall": "stucco", "color": "#bd9f7a", "trim": "#8b3a2b", "floors": 2, "windows": "none", "top": "parapet", "ground": {"wall": "stone", "color": "#8f7c69"},
+    "signs": [{"text": "WILDHORSE CINEMA + ARTS", "shape": "letters", "board": "#6d1f1c", "ink": "#ffe2ac", "light": "lit", "h": 0.9, "up": 5, "w": 9}]
+  },
+  {
+    "at": [40.4585395, -106.820062], "name": "Wildhorse Stadium Cinema",
+    "source": "https://www.steamboatpilot.com/news/wildhorse-cinema-reopens-doors-offering-new-release-movies-while-serving-the-nonprofit-arts-community · https://www.openstreetmap.org/way/236588713", "sure": 0.65,
+    "signs": [{"text": "WILDHORSE", "shape": "letters", "board": "#6d1f1c", "ink": "#ffe2ac", "light": "lit", "h": 0.8, "up": 5.6, "w": 4.8}]
+  },
+  {
+    "at": [40.501771, -106.8589009], "name": "Laundromat",
+    "source": "https://www.openstreetmap.org/node/9951494919", "sure": 0.65,
+    "wall": "stucco", "color": "#b8a68c", "trim": "#5f5247", "floors": 2, "windows": "none", "top": "parapet", "ground": {"wall": "stucco", "color": "#a08c70"},
+    "signs": [{"text": "LAUNDROMAT", "shape": "letters", "board": "#1f3f63", "ink": "#24486f", "light": "lit", "h": 0.85, "up": 3.75, "w": 5.6}]
+  },
+  {
+    "at": [40.50094, -106.85649], "name": "Orange Peel Bikes",
+    "source": "https://www.openstreetmap.org/node/12101468379 · https://www.orangepeelbikes.com/", "sure": 0.7,
+    "wall": "wood", "color": "#9b7a5a", "trim": "#3b4f42", "floors": 2, "windows": "punched", "top": "flat", "ground": {"wall": "brick", "color": "#85604b"},
+    "signs": [{"text": "ORANGE PEEL BIKES", "shape": "band", "street": "Curve Plaza", "board": "#f3e9da", "ink": "#c9571a", "light": "lit", "h": 0.8, "up": 2.9, "w": 6.4}]
+  },
+  {
+    "at": [40.5019378, -106.8585203], "name": "ACE Hardware",
+    "source": "https://www.openstreetmap.org/node/9951494918", "sure": 0.75,
+    "signs": [{"text": "ACE HARDWARE", "shape": "letters", "board": "#7d1a20", "ink": "#d3242c", "light": "lit", "h": 0.95, "up": 4.6, "w": 6.3}]
+  },
+  {
+    "at": [40.465556, -106.825398], "name": "Conoco, Pine Grove",
+    "source": "https://www.openstreetmap.org/way/236573714", "sure": 0.8,
+    "signs": [{"text": "CONOCO", "shape": "band", "street": "South Lincoln Avenue", "board": "#f1efe9", "ink": "#c3202a", "light": "lit", "h": 0.7, "w": 3.6}]
+  },
+  {
+    "at": [40.465586, -106.825214], "name": "Conoco, Pine Grove, shop",
+    "source": "https://www.openstreetmap.org/way/236573756", "sure": 0.6,
+    "wall": "stucco", "color": "#c3b293", "trim": "#6d5441", "floors": 2, "windows": "punched", "top": "parapet", "ground": {"wall": "brick", "color": "#8d6c55"}
+  },
+  {
+    "at": [40.467337, -106.825455], "name": "Starbucks",
+    "source": "https://www.openstreetmap.org/way/236573671", "sure": 0.65,
+    "wall": "stucco", "color": "#b79c79", "trim": "#4f4338", "floors": 1, "windows": "none", "top": "flat",
+    "signs": [{"text": "STARBUCKS", "shape": "hanging", "street": "Anglers Drive", "board": "#2f4a3c", "ink": "#f2f5f1", "light": "spots", "h": 0.55, "up": 2.45, "w": 1.5}]
+  },
+  {
+    "at": [40.461929, -106.820383], "name": "Alpine Bank",
+    "source": "https://www.openstreetmap.org/way/236588712", "sure": 0.65,
+    "wall": "stone", "color": "#a98d6f", "trim": "#4b5a3c", "floors": 1, "windows": "none", "top": "flat"
+  },
+  {
+    "at": [40.4620634, -106.8205351], "name": "Alpine Bank, canopy",
+    "source": "https://www.openstreetmap.org/way/236588712", "sure": 0.75,
+    "signs": [{"text": "ALPINE BANK", "shape": "band", "street": "Central Park Drive", "board": "#f1efe9", "ink": "#234a33", "light": "lit", "h": 0.7, "w": 5}]
+  },
+  {
+    "at": [40.464247, -106.823625], "name": "Ore House at Pine Grove",
+    "source": "https://www.openstreetmap.org/way/236573673", "sure": 0.7,
+    "wall": "wood", "color": "#7d4a34", "trim": "#e0d2b8", "floors": 1, "windows": "none", "top": "flat",
+    "signs": [{"text": "ORE HOUSE", "shape": "painted", "board": "#e6d8bd", "ink": "#efe2c8", "light": "spots", "h": 1.1, "up": 2.34, "w": 10}]
+  },
+  {
+    "at": [40.462793, -106.821088], "name": "Central Park Plaza, east wing",
+    "source": "https://www.openstreetmap.org/way/236588709", "sure": 0.6,
+    "wall": "stucco", "color": "#c8b18f", "trim": "#7b3a2c", "floors": 1, "windows": "punched", "top": "parapet"
+  },
+  {
+    "at": [40.462863, -106.822276], "name": "Central Park Plaza, west wing",
+    "source": "https://www.openstreetmap.org/way/236588738", "sure": 0.6,
+    "wall": "stucco", "color": "#c8b18f", "trim": "#7b3a2c", "floors": 1, "windows": "punched", "top": "parapet"
   }
 ]

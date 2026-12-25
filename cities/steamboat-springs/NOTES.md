@@ -21,6 +21,16 @@
 - katkimchee, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_C-Hole.jpg (CC BY 2.0). Exposed gravel and bank vegetation, visual reference only.
 - Dicklyon, https://commons.wikimedia.org/wiki/File:Soda_Creek_at_Yampa_River_confluence.jpg and Ranugad, https://commons.wikimedia.org/wiki/File:Richieweiss.jpg (CC BY-SA 4.0). Reference for rocks, railings and vegetation along the river.
 - USGS 3D Elevation Program, https://www.usgs.gov/3d-elevation-program, laser scan CO_CONMGaps_D24, tile 13TCE4483 (public domain). Roofs, porches and trees along Aspen Street.
+- USGS 3D Elevation Program, the same laser scan, tiles 13TCE4483 and 13TCE4580, and the aerials of The National Map (public domain). Street trees on Lincoln, the wood around the jumps, the outlines and roofs of the barn and of the everyday shops.
+- National Register of Historic Places, form 14000387 (as above), for the courthouse, the depot and the shops around them.
+- Jeffrey Beall, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_Depot.JPG and, on Wikimedia Commons under the same name of the place, the Chamber of Commerce Building, the Routt County National Bank Building, the First National Bank Building and the Maxwell Building (CC BY-SA 3.0). Visual reference only.
+- Rory Clow, 'Winter Carnival in Steamboat Springs.jpg' on Wikimedia Commons (CC BY-SA 4.0). Lanterns and lit trees on Lincoln, visual reference only.
+- Carol M. Highsmith, Library of Congress, LCCN2015633731, LCCN2015633755, LCCN2015633756 and LCCN2015632925 (public domain). Old town fronts, the rodeo grounds and the barn.
+- sherrymain, 'Howelsen Hill 01' on Wikimedia Commons (CC BY-SA 2.0). The lifts at the foot of the hill.
+- Lift facts only: https://liftblog.com/ (Steamboat Gondola, Wild Blue Gondola I, Christie Peak Express), https://www.steamboatpilot.com/ (the Wild Blue cabins, the rodeo grounds) and https://www.steamboatradio.com/ (January 23, 2022, the Barrows chairlift).
+- Fish Creek Falls, photographs on Wikimedia Commons, visual reference only: Mike Lewinski, pdsphil and Heath Cajandig (CC BY 2.0), KimonBerlin (CC BY-SA 2.0), Roy Brumback (CC BY-SA 3.0), Paulmcdonald (CC BY-SA 4.0).
+- The Steamboat barn, photographs on Wikimedia Commons, visual reference only: Murray Foubister (CC BY-SA 2.0), Nathan Anderson (CC0), Jeffrey Beall, 'Mount Werner' (CC BY 4.0).
+- Ice rinks elsewhere, on Wikimedia Commons, for boards, glass and lamps: Ciara Ni Riain, Aarhus (CC BY-SA 4.0) and Accuruss, Kelowna (CC BY-SA 3.0).
 - City of Steamboat Springs, public GIS layers (building outlines, year built and the aerial of 2016, offered for reference) and the Historic Preservation Design Guidelines of 2025 (facts only). Roof coverings, drives, walks and fences on Aspen Street, and the house types of Old Town. No map, photo or text from the city is in the game.
 
 ## How to read the book
@@ -31,7 +41,15 @@ Each point picks a building or one tenant on a shared wall. NRHP numbers refer t
 
 From Ninth and Lincoln look straight down Ninth for the jumps across the river. Check their run-outs from Howelsen, the moving cabins from Steamboat Square, the valley from Thunderhead, steam at Old Town Hot Springs and the Core Trail near Fifth. Switch seasons and check the same views at night. See docs/steamboat-springs.md for directions around town.
 
+The lanterns, the lit trees, the wood, skiers and jumpers, the lamps over the runs, the rink, the barn, the falls and the everyday shops are in places/. The ride fetches each of them only when the rider comes near. later.ts holds what the streets have to know before that.
+
 ## Limits
+
+Along Lincoln the traffic lights, the bus stops and the surfaces are mapped. The lanterns, their spacing, the benches, the forks of the trees, the colour of the bulbs and their number are estimates. At the courthouse, the museums, the depot, the rodeo arena and the ice arena the outlines and heights are mapped or measured. No open photograph shows the History Museum, the rodeo stands or the ice arena closely enough, so their fronts are guesses in the style of the place.
+
+The stations, towers and cabins of the lifts follow the mapped lines. Their fittings, the exact blue and the number of people are estimates. Night skiing: which runs are lit comes from OpenStreetMap (lit=yes). The place, number and height of every mast, the lamp heads, the direction of the light and the lamps along the in-runs are estimates. Skiers and jumpers follow invented lines within the mapped runs and jumps, all day and in the evening. The real hours are not kept.
+
+At Steamboat Square only the outlines are mapped. Boards, glass, fire pits, lamps and skaters are estimates. At the barn the outlines, roofs and trees are measured, and the doors, windows, boards, corral, gate and lamp are estimates. The shape of the falls was judged from the photographs and set on the mapped point, path and bridge. The amount of ice is a mild midwinter. Doors, colours and canopies of the everyday shops are estimates, and none of them shows a real logo.
 
 Lift tower spacing, jump profiles, building heights and colours are estimates. The runs follow gaps in mapped woods. The Old Town outline predates parts of the renovation. The tower follows the city elevations. The two flume routes, colours, low service roof, entrance, deck heights and swimmers are estimates. The lap pool is squared off for eight lanes. The plan places the climbing wall inside. No open photo confirmed one over the water. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
 
