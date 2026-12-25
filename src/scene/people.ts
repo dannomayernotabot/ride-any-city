@@ -76,7 +76,8 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
         float noise_(vec2 p) { vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(n_(p), n_(p + vec2(1., 0.)), f.x), mix(n_(p + vec2(0., 1.)), n_(p + 1.), f.x), f.y); }`)
       .replace('#include <map_fragment>', /* glsl */ `
         // All eyes have the same place in the picture. x: from one corner to the other, y: from the brow down. The iris slides to where they look.
-        float part = vKind.y; vec2 eye_ = (vMapUv - vec2(.7544, .4662)) / vec2(.0188, .0292); bool eyes = part > .5 && part < 1.5 && max(abs(eye_.x), abs(eye_.y)) < 1.05;
+        // Some hair at the back of the head uses the edge of that place too, so an eye must also lie in front.
+        float part = vKind.y; vec2 eye_ = (vMapUv - vec2(.7544, .4662)) / vec2(.0188, .0292); bool eyes = part > .5 && part < 1.5 && max(abs(eye_.x), abs(eye_.y)) < 1.05 && vBind.z < uArm.z - .05;
         vec4 texel = texture2D(map, eyes ? vec2(.7544, .4662) + clamp(eye_ - vec2(.95, -.92) * vMe.yz, -1., 1.) * vec2(.0188, .0292) : vMapUv); float cloth_ = vKind.x, zone_ = vKind.z, style_ = vKind.w, away = length(vViewPosition), near_ = clamp(1.4 - away / 9., 0., 1.), rise_ = 0., sheen_ = .9, hair_ = 0.;
         diffuseColor.rgb = texel.rgb; diffuseColor.a = 1.; float grain = sqrt(lum_(texel.rgb)) * (part > .5 ? .0025 : .006);
         if (part > 1.5) { float a = texel.a * (1. + min(away * .03, .6)); diffuseColor.a = clamp((a - .45) / max(fwidth(a), .08) + .5, 0., 1.); if (diffuseColor.a < .02) discard; sheen_ = .75; grain = 0.;
