@@ -195,14 +195,16 @@ export class Ground {
     }
     return out;
   }
-  normal(x: number, z: number): [number, number, number] {
+  private slope: [number, number, number] = [0, 0, 0];
+  normal(x: number, z: number, out: [number, number, number] = [0, 0, 0]) {
     const n = this.n, u = Math.max(0, Math.min(n, x / this.cell)), v = Math.max(0, Math.min(n, z / this.cell));
     const i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), a = u - i, b = v - j;
     const g = this.slopes ??= this.gradients(), p = (j * (n + 1) + i) * 2, q = p + 2 * (n + 1);
     const sx = (g[p] * (1 - a) + g[p + 2] * a) * (1 - b) + (g[q] * (1 - a) + g[q + 2] * a) * b;
     const sz = (g[p + 1] * (1 - a) + g[p + 3] * a) * (1 - b) + (g[q + 1] * (1 - a) + g[q + 3] * a) * b;
     const ny = 2 * this.cell, l = Math.sqrt(sx * sx + ny * ny + sz * sz);
-    return [-sx / l, ny / l, -sz / l];
+    out[0] = -sx / l; out[1] = ny / l; out[2] = -sz / l;
+    return out;
   }
 
   /**
@@ -237,7 +239,8 @@ export class Ground {
         for (let s = 1; s >= (flat ? 1 : -1); s -= 2) {
           const whole = flat ? box : cut(box, -s, -s, s * c), parts = ashore ? dry.get(j * n + i) : undefined;
           if (whole.length < 6) continue;
-          for (const half of parts ? parts.map((p) => within(whole, p)) : [whole]) {
+          for (let part = 0; part < (parts ? parts.length : 1); part++) {
+            const half = parts ? within(whole, parts[part]) : whole;
             if (half.length < 6) continue;
             let first = -1, last = -1;
             for (let k = 0; k < half.length; k += 2) {
@@ -245,13 +248,17 @@ export class Ground {
               const y = s > 0
                 ? h[o] + a * (h[o + 1] - h[o]) + b * (h[o + w] - h[o])
                 : h[o + w + 1] + (1 - a) * (h[o + w] - h[o + w + 1]) + (1 - b) * (h[o + 1] - h[o + w + 1]);
-              let [nx, ny, nz] = this.normal(x, z), up = lift as number; const ex = x - F.x, ez = z - F.z;
+              const normal = this.normal(x, z, this.slope);
+              let nx = normal[0], ny = normal[1], nz = normal[2], up = lift as number;
               if (high) {
                 // What rises or falls by itself leans that much more than the hills.
                 up = high(x, z, y); const e = 0.05, a = nx / ny - (high(x + e, z, this.bare(x + e, z)) - up) / e, b = nz / ny - (high(x, z + e, this.bare(x, z + e)) - up) / e, l = Math.hypot(a, 1, b);
                 nx = a / l; ny = 1 / l; nz = b / l;
               }
-              const [u, v] = grid ? grid(x, z) : [ex * F.dx + ez * F.dz, ez * F.dx - ex * F.dz], id = out.vert(x, y + up, z, nx, ny, nz, u, v, rgb, kind);
+              let u: number, v: number;
+              if (grid) [u, v] = grid(x, z);
+              else { const ex = x - F.x, ez = z - F.z; u = ex * F.dx + ez * F.dz; v = ez * F.dx - ex * F.dz; }
+              const id = out.vert(x, y + up, z, nx, ny, nz, u, v, rgb, kind);
               if (first < 0) first = id;
               else if (last < 0) last = id;
               else {
