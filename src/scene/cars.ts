@@ -182,7 +182,9 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
   ], [`varying vec4 vFeel; varying float vPart, vCab; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
-    float near_ = 1. - smoothstep(3., 4., away), beyond = 0.;
+    float near_ = 1. - smoothstep(3., 4., away), through = 0.;
+    // Width of a pixel in normalized device coordinates, before any discard.
+    float pixel_ = dFdx(vNow.x * gl_FragCoord.w);
     vec2 picStep = fwidth(vPic) * vec2(1280., 1024.);
     // Both pickup lenses have their own island on the sheet. The cover stays put as the bowls behind it shift.
     bool pickup = uPickup > .5 && away < 70.;
@@ -247,11 +249,9 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       if (pane > .01) {
         vec3 inside_ = vec3(.016, .018, .02);
         if (away < 26.) {
-          float through, fade = 1. - smoothstep(18., 26., away);
+          float fade = 1. - smoothstep(18., 26., away);
           vec3 room = cabin_(vAt, normalize(vRay), through);
-          // Up close, fill only the openings beyond the seats with light from the street.
-          beyond = through * pane * near_;
-          if (near_ < 1. && through * pane * fade * (1. - near_) > sift_()) discard;
+          if (away >= 4. && through * pane * fade > sift_()) discard;
           inside_ = mix(inside_, room * vec3(.62, .68, .66), fade);
         }
         c = mix(c, inside_, pane);
@@ -269,16 +269,22 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     else { c = registration_(vPic); sRough = .45; }
     diffuseColor.rgb = c;`,
   // Varnish and glass mirror the street, more so at a low angle.
-  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), at_ = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, nw = normalize((vec4(normal, 0.) * viewMatrix).xyz);
-    vec4 other = lxAcross(at_, nw, rw); vec3 lamps = lxLamps(at_, nw, normalize(vec3(rw.x, .15, rw.z)));
-    if (beyond > 0.) {
-      // Reuse the colours of the reflection, but put the horizon on the straight ray.
-      float rise = (at_.y - cameraPosition.y) / away;
-      vec3 street = mix(vec3(grey(other.rgb) * .36), other.rgb + lamps * .35, smoothstep(-.15, -.035, rise));
-      sGlow += mix(street, uLow, smoothstep(other.a - .06, other.a + .06, rise)) * vec3(.72, .86, .83) * beyond;
+  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), at_ = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), mi = gloss_(rw, clamp(away / 90., 0., .8), lxAcross(at_, nw, rw), lxLamps(at_, nw, normalize(vec3(rw.x, .15, rw.z)))); float to = 1. - max(dot(vw, normal), 0.);
+    sGlow += mix(mi, vec3(grey(mi)), .25 * pane) * mix(lack * mix(.075, .95, pow(to, 3.6)), mix(.08, .95, pow(to, 3.6)), pane); }`], (s) => s.replace('#include <opaque_fragment>', /* glsl */ `
+    // Wait for the lamp glints as well as the sky. Only rays that cleared the seats and far frame can open.
+    if (through > 0. && away < 4.) {
+      float glare_ = grey(sGlow + totalSpecular) * mix(1., 2.5, uNight);
+      float clear_ = smoothstep(.14, .22, dot(geometryNormal, geometryViewDir)) * (1. - smoothstep(.2, .27, glare_));
+      float cut_ = pane * mix(clear_, through, smoothstep(3.6, 4., away));
+      if (cut_ >= 1.) discard;
+      if (cut_ > 0.) {
+        // Use Steady's horizontal jitter in pixels. Scramble the diagonal bands a little.
+        float jitter_ = projectionMatrix[2].x / max(pixel_, 1e-6);
+        float grain_ = fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)));
+        if (cut_ > fract(52.9829189 * grain_ + .32 * h21(gl_FragCoord.xy) + jitter_)) discard;
+      }
     }
-    vec3 mi = gloss_(rw, clamp(away / 90., 0., .8), other, lamps); float to = 1. - max(dot(vw, normal), 0.);
-    sGlow += mix(mi, vec3(grey(mi)), .25 * pane) * mix(lack * mix(.075, .95, pow(to, 3.6)), mix(.08, .95, pow(to, 3.6)), pane); }`], undefined, own);
+    #include <opaque_fragment>`), own);
 }
 
 interface Car { shapes: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]; look: THREE.Material; /** The middle of its roof. */ roof: [y: number, z: number] }
