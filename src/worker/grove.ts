@@ -11,7 +11,8 @@ export interface Tree { x: number; z: number; h: number; r: number; trunk: numbe
 
 export function treesOf(sheet: Sheet, size: number): Tree[] {
   const at = sheet.spots('tree', size, 8), h = sheet.list('tree.h'), r = sheet.list('tree.r'), s = sheet.list('tree.s'), t = sheet.list('tree.t'), p = sheet.list('tree.p');
-  return Array.from(h, (_, i) => { const high = h[i] / 4, k = SPECIES[s[i]] ? s[i] : 0; return { x: at[i * 2], z: at[i * 2 + 1], h: high, r: r[i] / 10, trunk: t[i] ? t[i] / 50 : Math.max(0.06, high * SPECIES[k].trunk), s: k, known: t[i] > 0, pit: p[i] === 1 }; });
+  // Measured from the air, a bridge or a crane above a small tree looks like the top of that tree. No broad crown is as slim as that.
+  return Array.from(h, (_, i) => { const k = SPECIES[s[i]] ? s[i] : 0, high = Math.min(h[i] / 4, SPECIES[k].kind ? Infinity : Math.min(35, 6 + r[i] * 0.5)); return { x: at[i * 2], z: at[i * 2 + 1], h: high, r: r[i] / 10, trunk: t[i] ? t[i] / 50 : Math.max(0.06, high * SPECIES[k].trunk), s: k, known: t[i] > 0, pit: p[i] === 1 }; });
 }
 
 /** Keeps street trees out of the house behind them: a gardener cuts the crown back, and a trunk that stands too close moves up to 65 cm towards the kerb. */
