@@ -20,8 +20,17 @@ export default defineConfig({
   worker: { format: 'es' },
   // A busy computer needs longer than five seconds for the tests that build a piece of a city.
   test: { testTimeout: 30000 },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 1200, rolldownOptions: { input: ['index.html', 'src/first.ts'] } },
   plugins: [{
+    name: 'early-map',
+    // Both scripts download together. The small one can start the workers before Three.js arrives.
+    transformIndexHtml(_, { bundle }) {
+      if (!bundle) return;
+      for (const entry of Object.values(bundle)) if (entry.type === 'chunk' && entry.facadeModuleId?.endsWith('/src/first.ts')) {
+        return [{ tag: 'script', attrs: { type: 'module', crossorigin: true, src: './' + entry.fileName }, injectTo: 'head-prepend' }];
+      }
+    },
+  }, {
     name: 'city-credits',
     configureServer(server) {
       server.middlewares.use('/licenses.txt', (_, res) => {

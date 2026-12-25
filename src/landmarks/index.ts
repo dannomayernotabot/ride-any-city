@@ -7,6 +7,7 @@ import { type Floor, placed } from '../shared/floor';
 import { originAt, toLocal } from '../shared/geo';
 import { type Tops, topsOf } from '../tops';
 import { within } from '../worker/pull';
+import { districts } from './districts';
 
 /**
  * Something the map cannot describe well enough, modelled by hand.
@@ -42,22 +43,12 @@ export interface Landmark {
 /** Each file is fetched only by those who ride near one of its places. */
 export const FILES: { at: [number, number][]; load(): Promise<Record<string, unknown>> }[] = [
   { at: [[40.48, -106.83]], load: () => import('./lifts').then(m => m.lifts()) },
-  { at: [[47.61, -122.34]], load: () => import('./seattle') },
+  ...districts,
   { at: [[40.75, -73.98]], load: () => import('./newyork') },
   { at: [[41.88, -87.63]], load: () => import('./chicago') },
   { at: [[38.89, -77.03]], load: () => import('./capital') },
   { at: [[34.09, -118.3], [34.05, -118.25], [34.01, -118.49]], load: () => import('./losangeles') },
   { at: [[41.4, 2.18], [40.42, -3.69], [38.7, -9.17]], load: () => import('./spain') },
-  { at: [[47.61, -122.34]], load: () => import('./puget') },
-  { at: [[47.61, -122.34]], load: () => import('./pikeplace') },
-  { at: [[47.61, -122.34]], load: () => import('./center') },
-  { at: [[47.61, -122.34]], load: () => import('./waterfront') },
-  { at: [[47.61, -122.34]], load: () => import('./terrace') },
-  { at: [[47.61, -122.34]], load: () => import('./downtown') },
-  { at: [[47.61, -122.34]], load: () => import('./pioneer') },
-  { at: [[47.61, -122.34]], load: () => import('./fremont') },
-  { at: [[47.61, -122.34]], load: () => import('./capitol') },
-  { at: [[47.61, -122.34]], load: () => import('./campus') },
   { at: [[-22.912157, -43.230187]], load: async () => ({ stadium: [(await import('./rio')).MARACANA] }) },
   { at: [[48.86, 2.3], [51.5, -0.1], [35.66, 139.75], [37.82, -122.48]], load: () => import('./famous') },
   { at: [[51.5, -0.1], [-22.95, -43.21], [40.71, -74.0], [41.89, 12.49], [37.795, -122.4], [48.87, 2.34], [52.37, 4.93], [35.71, 139.81], [38.89, -77.04], [-33.86, 151.22]], load: () => import('./more') },
