@@ -6,7 +6,7 @@ import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
-import { forFeet, LATE, RISE, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
+import { forFeet, LATE, RISE, SURVEY, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type Setup, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -79,7 +79,7 @@ export class World {
   readonly skyline = new THREE.Group();
   private towers = new Map<string, THREE.Group | null>();
   private still = new Cells(24);
-  /** Never swap a street under the bicycle or in front of the camera. */
+  /** Ordinary repairs wait until the street is out of sight. */
   private outOfSight(d: TileData, camera: THREE.Camera) {
     const box = new THREE.Box3(new THREE.Vector3(d.x - 60, -500, d.z - 60), new THREE.Vector3(d.x + d.size + 60, 9000, d.z + d.size + 60));
     return !new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsBox(box);
@@ -107,9 +107,10 @@ export class World {
     this.bodies.push(...bodies);
     for (let i = from; i < this.bodies.length; i += 4) this.still.add(i, this.bodies[i], this.bodies[i + 1], this.bodies[i + 2], this.bodies[i + 3], 2);
   }
+  /** Streets that are known to have no sidewalk. */ plain: Setup['plain'];
   start(rails: number[][], stadiums?: Stadium[]) {
     const { lat, lon } = this.origin;
-    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, stadiums, floors: this.paved, snow: this.region.snow, rails, lean: phone });
+    this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, stadiums, floors: this.paved, snow: this.region.snow, rails, plain: this.plain, lean: phone });
   }
   /** The shops, parks and so on around a point, long before the houses there are built. */
   async places(x: number, z: number): Promise<Local[]> {
@@ -167,19 +168,21 @@ export class World {
       // A phone has room for the kerbs of one to four squares, those that the rider is close to. The others keep their houses and streets.
       const first = i < required, away = phone ? this.away(tx, ty, x, z) : 0, lod = first || (phone ? away < plan.near : range(tx, ty) < 2) ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
       if ((this.asked.get(key) ?? 0) > now) continue;
-      const repair = old && old.data.lod === lod;
+      const repair = old && old.data.lod === lod, survey = (old?.data.missing ?? 0) & SURVEY;
       let soon = false;
       if (repair) {
         if (!old.data.missing || !camera) continue;
         // The first squares wait only a moment for their houses and trees. What came too late is made up for while the camera still flies in.
         soon = now < this.settled && !old.mended && (old.data.missing & ~LATE) !== 0;
-        if (!soon && (old.retry > now || !this.outOfSight(old.data, camera))) continue;
+        if (!soon && (old.retry > now || (!survey && !this.outOfSight(old.data, camera)))) continue;
         old.mended = true; old.retry = now + 30000;
       } else if (old && old.data.lod < lod && !(phone && away > plan.near + 450)) continue;
       this.asked.set(key, Infinity);
       this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first: first && !phone, patient: soon || phone }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair && !soon ? 5 : 0)).then((d) => {
         this.asked.delete(key);
-        if (this.dead || (repair && (old !== this.tiles.get(key) || (performance.now() > this.settled && !this.outOfSight(d, camera!))))) { d.map?.close(); return; }
+        // A rider can stay on this street long after the flight ends.
+        const measured = survey && !((d.missing ?? 0) & SURVEY);
+        if (this.dead || (repair && (old !== this.tiles.get(key) || (!measured && performance.now() > this.settled && !this.outOfSight(d, camera!))))) { d.map?.close(); return; }
         this.put(d);
       }).catch((e) => {
         if (this.dead) return;
@@ -298,8 +301,9 @@ export class World {
       }
     }
     for (let i = 0; i < d.posts.length; i += 4) posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
-    if (!d.lod) for (const road of d.roads) if (!road.bridge && (road.rank > 1 || forFeet(road))) for (let i = 0; i + 5 < road.pts.length; i += 3) {
-      lanes.add(laneSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + road.walk);
+    if (!d.lod) for (const road of d.roads) if (!road.bridge && (road.rank > 1 || forFeet(road) || road.drive)) for (let i = 0; i + 5 < road.pts.length; i += 3) {
+      if (road.drive && !road.drive.includes(i)) continue;
+      lanes.add(laneSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + Math.max(road.gravel ? .75 : 0, road.walk));
       laneSegs.push({ road, i });
     }
     for (let i = 0, c = d.courts; i < c.length; i += 5) {
@@ -432,6 +436,7 @@ export class World {
     let up = 0;
     for (const [road, d, half] of this.lanesAt(x, z)) {
       if (road.rank && d < half) return RISE.road;
+      if (road.gravel && d < half + .75) up = Math.max(up, road.gravel);
       if (d < half + road.walk) up = Math.max(up, road.rank ? RISE.walk : RISE.foot);
     }
     return up;
@@ -466,7 +471,7 @@ export class World {
   }
   /** Whether a street is closed here for a while, as on a game day. No car stands or drives there. */ shut: ((x: number, z: number) => boolean) | null = null;
   /** `cut` says that a floor counts even where the land of the map lies higher, because the model has dug into it. */
-  readonly walkways: (((x: number, z: number, ground: number, height: number) => number | undefined) & { cut?: boolean })[] = [];
+  readonly walkways: (((x: number, z: number, ground: number, height: number) => number | { bare: number; y: number } | undefined) & { cut?: boolean })[] = [];
   /** Walls of models beside their high decks: how much of the way from the rider to the camera is free, from 0 to 1. */
   readonly screens: ((x: number, z: number, a: number, b: number) => number)[] = [];
   /** Whether a model has a floor here where the map has water. Whoever comes by the menu may arrive on it. */
@@ -477,7 +482,7 @@ export class World {
     if (own !== undefined) return this.land(x, z) + own;
     for (const floor of this.walkways) {
       const h = floor(x, z, ground, height);
-      if (h !== undefined && (h >= ground || floor.cut)) return h;
+      if (h !== undefined && ((typeof h === 'number' ? h : h.y) >= ground || floor.cut)) return h;
     }
   }
   /** A model's walkway replaces the map's parking spaces. Test the same car
@@ -531,7 +536,11 @@ export class World {
     // On the outside of a bend two pieces of a deck leave a wedge between them, which only the end of one of them covers.
     if (end > best + (deck ? 0.35 : 0) || (!deck && end > best - 1.5 && this.wet(x, z))) { best = Math.max(best, end); deck = true; rise = 0; }
     const h = this.walkways.length ? this.walkway(x, z, best, y) : undefined;
-    if (h !== undefined) return { y: h, deck: true, rise: RISE.road };
+    if (typeof h === 'number') return { y: h, deck: true, rise: RISE.road };
+    if (h) {
+      const snow = !deck && this.region.snow && Math.max(h.y - h.bare, this.snowAt(x, z, h.bare));
+      return { y: snow ? h.bare + snow : h.y, deck, rise, snow: snow || 0 };
+    }
     if (!deck && this.region.snow) {
       const snow = this.snowAt(x, z, best);
       if (snow) return { y: best + snow, deck, rise, snow };

@@ -75,7 +75,7 @@ const town: Landmark[] = [
         if(!o.userData.waited&&Math.hypot(x,z)>300){o.userData.waited=true;return false;}
         o.userData.loading=true;
         void Promise.all([import('./houses'),import('./aspen')]).then(([m,{ASPEN}])=>{
-          if(o.parent)o.userData.street=m.street(o,ASPEN,!!world.region.snow,o.userData.land,(a,b)=>world.rise(a,b));
+          if(o.parent)o.userData.street=m.street(o,ASPEN,!!world.region.snow,o.userData.land,(a,b)=>world.rise(a,b),world);
         }).catch(()=>setTimeout(()=>{o.userData.loading=false;},8000));
       }
       return false;

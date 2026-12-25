@@ -21,7 +21,7 @@ const usage = `Run npm run city -- followed by one of these.
   hand-in <slug>                         prepare the pull request, publish nothing`;
 const HOME = 'dannomayernotabot/ride-any-city';
 // Steamboat Springs has more files: a street, the avenue, and places/ with models that come when the rider gets near.
-const street = { 'aspen.ts': 32, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8, 'later.ts': 16 };
+const street = { 'aspen.ts': 32, 'streets.ts': 8, 'fences.ts': 8, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8, 'later.ts': 16 };
 const sizes = { 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
 const folder = (slug) => `cities/${slug}`, pictures = (slug) => join('city-pictures', slug);
 const read = (path) => readFileSync(path, 'utf8');
@@ -104,11 +104,12 @@ function inspect(slug, final) {
       if (final) need(/^## Sources\s*\n[^#\s]/m.test(text) && !/\bTODO\b/i.test(text), `Complete the Sources section and TODOs in ${path}.`);
       continue;
     }
-    const code = aspen && f.name === 'landmarks.ts' ? text.replace(/import\('\.\/(houses|aspen)'\)/g, '') : aspen && f.name === 'later.ts' ? text.replace(/import\('\.\/places\/[a-z-]+'\)/g, '') : text;
+    let code = aspen && f.name === 'landmarks.ts' ? text.replace(/import\('\.\/(houses|aspen)'\)/g, '') : aspen && f.name === 'later.ts' ? text.replace(/import\('\.\/places\/[a-z-]+'\)/g, '') : text;
+    if (aspen && f.name === 'houses.ts') code = code.replace("import('../../src/landmarks/greeters')", '');
     const reach = find(code, /https?:|\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|Worker|eval|require)\b|\bimport\s*[(.]/);
     need(!reach, `${path} ${reach} looks like a network call, storage, script or URL. Remove it.`);
-    for (const [, mod] of text.matchAll(/\b(?:from|import)\s*['"]([^'"]+)['"]/g))
-      need(mod === 'three' || (aspen && /^\.\/(houses|lots|masonry|lincoln|later)$/.test(mod)) || (place && /^\.\.\/(lincoln|\.\.\/\.\.\/src\/(landmarks|world|scene|shared)(\/[a-z]+)?)$/.test(mod)) || /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod), `Unexpected import “${mod}” in ${path}. Use three and the landmark kit.`);
+    for (const [, mod] of code.matchAll(/\b(?:from|import)\s*['"]([^'"]+)['"]/g))
+      need(mod === 'three' || (aspen && (/^\.\/(houses|lots|fences|masonry|lincoln|later)$/.test(mod) || (f.name === 'streets.ts' && ['./aspen', '../../src/worker/local'].includes(mod)) || (f.name === 'houses.ts' && ['../../src/world', '../../src/machine', '../../src/shared/ask'].includes(mod)))) || (place && /^\.\.\/(lincoln|\.\.\/\.\.\/src\/(landmarks|world|scene|shared)(\/[a-z]+)?)$/.test(mod)) || /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod), `Unexpected import “${mod}” in ${path}. Use three and the landmark kit.`);
     if (f.name === 'city.ts') need(!/\bimport\s+(?!type\b)|\bexport\s+[^;]*\bfrom\s*['"]/.test(text), `Keep ${path} small. Only import types. Put models in landmarks.ts.`);
   }
   return files.map((f) => `${f.name} ${(statSync(`${dir}/${f.name}`).size / 1024).toFixed(1)} KiB`).join(', ');

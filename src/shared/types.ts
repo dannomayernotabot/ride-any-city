@@ -7,8 +7,9 @@ export interface Road {
   /** x, y, z of every bend, in metres around the origin. */
   pts: Float32Array;
   rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean; /** Not a bridge but land that was built: nobody can be below it. */ raised?: boolean;
+  /** Segments of an alley under a measured drive. */ drive?: number[];
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
-  /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean;
+  /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean; /** Height of the gravel shoulder. */ gravel?: number;
   /** Only on freeways and their ramps. half is then the widest place, shoulders included. */ lanes?: Laid;
 }
 /** What lies side by side on a freeway, measured in metres to the right of the middle line, pts. */
@@ -117,7 +118,7 @@ export interface Frontage {
   /** The house stands on level ground on a sloping lot: its middle and half sizes. */ level?: Pick<Stadium, 'x' | 'z' | 'look' | 'floor'>;
 }
 export interface Stadium { x: number; z: number; look: number; outline: number[]; floor: [number, number]; purple?: boolean }
-export interface Setup { /** For a phone: every block of memory goes back at once. */ lean?: boolean; snow?: number; stadiums?: Stadium[]; /** Ground that landmarks pave themselves. */ floors?: Floor[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
+export interface Setup { /** For a phone: every block of memory goes back at once. */ lean?: boolean; snow?: number; stadiums?: Stadium[]; /** Ground that landmarks pave themselves. */ floors?: Floor[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][]; /** x0, z0, x1, z1: streets without a sidewalk */ plain?: [number, number, number, number][] }
 
 export interface MapName { text: string; kind: 'sight' | 'stop' | 'area' | 'park' | 'water' | 'street' | 'ref'; x: number; z: number; turn: number; rank?: number; /** 1 stands to the right of its dot, -1 to the left. */ side?: number }
 export interface MapAsk { /** x, z and a radius in pixels, kept free of names. */ free: [number, number, number][]; x: number; z: number; w: number; h: number; k: number; dpr: number; sights: { name: string; x: number; z: number; small?: boolean }[]; keep: MapName[]; /** Without names and dots. */ bare?: boolean }
@@ -151,7 +152,9 @@ export type Ask =
 export type Answer = { id: number; ok?: unknown; error?: string; /** The trees of this square follow by themselves. */ owes?: boolean; /** Not an answer: something that comes by itself. */ late?: Late };
 /** Bit of TileData.missing: this square has surveyed trees, and they did not come in time. */
 export const LATE = 8192;
-/** The same for the page of the book of fronts: its real walls and signs. 32768 belongs to the streets. */
+/** A measured street changes the ground under the wheels, even after the first view. */
+export const SURVEY = 32768;
+/** The same for the page of the book of fronts: its real walls and signs. */
 export const BOOK = 65536;
 /** The trees of a square that was built without them. grown: as in TileData, posts and yard are only what is new. None if there are no trees to be had. */
 export interface Late { key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }

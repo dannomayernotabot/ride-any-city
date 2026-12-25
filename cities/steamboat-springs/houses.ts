@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { made, Facade, type P2, type P3 } from '../../src/landmarks/kit';
+import { made, Facade, STYLE, type P2, type P3 } from '../../src/landmarks/kit';
 import { hash, vapour } from '../../src/landmarks/outdoors';
+import type { World } from '../../src/world';
 import { walls } from './lots';
 
 type Side='up'|'down'|'town'|'hill';
-type Roof=[number,number,number,number,'x'|'z'|'hip'|'flat'|'X'|'Z',number,...(number|'open')[]];
-type Skin=['lap'|'batten'|'plank'|'shake'|'log'|'stucco'|'iron'|'timber',number];
+type Roof=[number,number,number,number,'x'|'z'|'hip'|'flat'|'rim'|'X'|'Z',number,...(number|'open')[]];
+type Skin=['lap'|'batten'|'plank'|'shake'|'log'|'stucco'|'iron'|'timber'|'brick',number];
 type Bay=[Side,number,number];
 export type Tree=[number,number,number,number,'s'|'c'|'a'];
 export interface House {
@@ -26,7 +27,7 @@ export interface House {
 }
 export interface Street {
   name:string; lat:number; lon:number; look:number; length:number; houses:House[];
-  ways:['drive'|'walk',number,number[]][]; fences:['picket'|'rail'|'plank',number[]][];
+  ways:['drive'|'walk'|'plough'|'trail'|'heap',number,number[],'open'?][]; fences:['picket'|'rail'|'plank',number[]][];
 }
 
 const snow=0xdce7f6, iron=0x2c3032, oak=0x825434, glass=0x30414b;
@@ -53,7 +54,7 @@ function span(h:House,r:Roof,s:Side){
 }
 function level(r:Roof,x:number,z:number){
   const [a,b,c,d,k,h]=r, m=+r[6], top=+r[7];
-  if(k==='flat')return h;
+  if(k==='flat'||k==='rim')return h;
   if(k==='X')return mix(h,m,(x-a)/(b-a));
   if(k==='Z')return mix(h,m,(z-c)/(d-c));
   const u=k==='z'?x:z, y=u<m?mix(h,top,(u-(k==='z'?a:c))/(m-(k==='z'?a:c))):mix(top,+r[8],(u-m)/((k==='z'?b:d)-m));
@@ -92,13 +93,15 @@ class Faces {
     }
   }
   // One step of a soft strip of ground or snow, between rows 1 and 2 of four. share: how much of colour `to` a point takes.
-  strip(rows:P3[][],from:THREE.Color,to:THREE.Color,share:(row:number,k:number)=>number){
+  strip(rows:P3[][],from:THREE.Color,to:THREE.Color,share:(row:number,k:number)=>number,fade?:(row:number,p:P3)=>number){
     const at=(r:number,k:number,j:number)=>{
       const q=rows[r],a=q[Math.max(0,k-1)],b=q[Math.min(q.length-1,k+1)],c=rows[r-1][k],d=rows[r+1][k];
       const x=(d[1]-c[1])*(b[2]-a[2])-(d[2]-c[2])*(b[1]-a[1]),y=(d[2]-c[2])*(b[0]-a[0])-(d[0]-c[0])*(b[2]-a[2]),z=(d[0]-c[0])*(b[1]-a[1])-(d[1]-c[1])*(b[0]-a[0]);
       const n=(y<0?-1:1)/(Math.hypot(x,y,z)||1),t=share(r,k);
       this.p.set(q[k],j);this.n[j]=x*n;this.n[j+1]=y*n;this.n[j+2]=z*n;
       this.c[j]=mix(from.r,to.r,t);this.c[j+1]=mix(from.g,to.g,t);this.c[j+2]=mix(from.b,to.b,t);
+      const f=fade?.(r,q[k]);
+      if(f){this.n[j]*=1-f;this.n[j+2]*=1-f;this.c[j]=mix(this.c[j],pure.r,f);this.c[j+1]=mix(this.c[j+1],pure.g,f);this.c[j+2]=mix(this.c[j+2],pure.b,f);}
     };
     const [a,b]=rows[1],c=rows[2][0],up=(c[2]-a[2])*(b[0]-a[0])-(c[0]-a[0])*(b[2]-a[2])>0;
     for(let k=1;k<rows[1].length;k++){
@@ -117,16 +120,27 @@ class Faces {
   panel(f:At,col:number,x:number,y:number,z:number,w:number,h:number){
     this.quad(col,f(x-w/2,y-h/2,z),f(x+w/2,y-h/2,z),f(x+w/2,y+h/2,z),f(x-w/2,y+h/2,z));
   }
-  pane(f:At,s:Side,x:number,y:number,z:number,w:number,h:number,seed:number,modern=false){
-    // FRONT's tangent runs to the left when looking out. Use a plaster cell
-    // above the shop floor, cropped to the glass, with a distinct room per bay.
-    const half=modern?.22+.14*(seed*5.3%1):.17+.08*(seed*5.3%1), low=modern?.3:seed*3.1%1<.5?.13:.23,high=modern?.78:.82;
+  // Zero window floors leave the brick continuous behind the separate openings.
+  brick(f:At,s:Side,col:number,l:number,r:number,lo:number,a:number,b=a){
+    const dir=sign(s)*(along(s)?-1:1),v=f(0,0,1),o=f(0,0,0);
+    let j=this.reserve();
+    for(const [x,y] of [[l,lo],[r,lo],[r,b],[l,a]]){
+      this.p.set(f(x,y,0),j);this.n.set([v[0]-o[0],0,v[2]-o[2]],j);j+=3;
+      this.grid.push((80+dir*x)/3,y/3);this.info.push(3,3,.39,0);
+      this.tint.push((col>>16)/255,((col>>8)&255)/255,(col&255)/255,STYLE.brick*16/255);
+    }
+  }
+  pane(f:At,s:Side,x:number,y:number,z:number,w:number,h:number,seed:number,modern:boolean|'loft'=false){
+    // FRONT's tangent runs to the left when looking out. Crop one cell to
+    // the glass, with a distinct room per bay and loft bars at the school.
+    const loft=modern==='loft',half=loft?.4:modern?.22+.14*(seed*5.3%1):.17+.08*(seed*5.3%1);
+    const low=loft?.2:modern?.3:seed*3.1%1<.5?.13:.23,high=loft?.86:modern?.78:.82;
     const dir=sign(s)*(along(s)?-1:1), v=f(x,y,z+1),o=f(x,y,z);
     let j=this.reserve();
     for(const [u,t] of [[-1,0],[1,0],[1,1],[-1,1]]){
       this.p.set(f(x+u*dir*w/2,y+t*h,z),j);this.n.set([v[0]-o[0],0,v[2]-o[2]],j);j+=3;
       this.grid.push(.5+u*half,1+(t?high:low));this.info.push(w/(2*half),h/(high-low),seed,3);
-      this.tint.push(.45,.42,.38,(modern?35:32)/255);
+      this.tint.push(.45,.42,.38,(loft?STYLE.loft*16:modern?35:32)/255);
     }
   }
   pack(){
@@ -157,6 +171,21 @@ function pitches(r:Roof,put:(a:P3,b:P3,c:P3,d:P3,eave:boolean)=>void){
     if(k==='X')y<m?put(d,a,b,c,true):put(b,c,d,a,true);
     else y>m?put(c,d,a,b,true):put(a,b,c,d,k!=='flat');
   }
+}
+// Put two cuts close together at each break. A thin tongue sometimes holds on between slabs.
+function slide(n:number,w:number,seed:number){
+  const widths=Array.from({length:Math.ceil(n/2)},(_,i)=>hash(i,seed,1)<.17?.24:.85+hash(i,seed,2));
+  const total=widths.reduce((a,b)=>a+b,0),wide=widths.indexOf(Math.max(...widths)),edge:P2[]=[];
+  let x=0;
+  for(const [i,width] of widths.entries()){
+    const k=hash(i,seed,3),t=width<.3||k<.25?0:.06+.29*(k-.25)/.75;
+    const a=x/total,b=(x+width)/total;
+    edge.push([i?a+.03/w:0,t]);
+    if(n%2===0&&i===wide)edge.push([(a+b)/2,t]);
+    edge.push([i===widths.length-1?1:b-.03/w,t]);
+    x+=width;
+  }
+  return edge;
 }
 function* roof(p:Parts,at:At,h:House,r:Roof,winter:boolean,seed:number){
   const [cover,colour]=h.cover, metal=cover==='seam'||cover==='iron', slab=cover==='shingle'?p.stone:p.paint, trim=h.fascia??h.trim;
@@ -190,14 +219,15 @@ function* roof(p:Parts,at:At,h:House,r:Roof,winter:boolean,seed:number){
     }
     if(r[4]!=='flat'&&c!==d)p.paint.box(f,colour,.5,.022,1,1,.075,.16/depth);
     if(!winter)continue;
-    // A wind-scoured lip, with sections of metal exposed below the slide.
-    const n=Math.ceil(w/.64),thick=.16+.15*hash(seed), slip=metal&&d[1]-a[1]>.7;
+    const n=Math.ceil(w/.64),thick=.16+.15*hash(seed);
+    const lip=metal&&d[1]-a[1]>.7?slide(n,w,hash(seed,a[0]*10,a[2]*10)*1e6):null;
     let prev:P3[]=[];
     for(let j=0;j<=n;j++){
       if(j%16===15)yield;
-      const u=j/n,k=hash(seed,j,3), y=thick+.035*k;
-      const t=(slip?Math.max(0,Math.sin(u*9+seed)*.28+.065*k):0)-(.025+.05*k)/depth;
-      const line=[f(u,.015,t),f(u,y*.52,t-.026/depth),f(u,y*.88,t+.024/depth),f(u,y,t+.12/depth),f(u,thick,1)];
+      const k=hash(seed,j,3),y=thick+.035*k,u=lip?lip[j][0]:j/n,t=lip?lip[j][1]:metal?0:-(.025+.05*k)/depth;
+      // Seat the broken face on the metal, even where it reaches the eave.
+      const line=metal?[f(u,0,t),f(u,y*.59,Math.max(0,t-(.012+.04*k)/depth)),f(u,y*.9,t+.018/depth),f(u,y,t+(.07+.07*k)/depth),f(u,thick,1)]:
+        [f(u,.015,t),f(u,y*.52,t-.026/depth),f(u,y*.88,t+.024/depth),f(u,y,t+.12/depth),f(u,thick,1)];
       if(j)for(let i=0;i<4;i++)p.white.quad(i===0?0xb4c6dc:snow,prev[i],line[i],line[i+1],prev[i+1]);
       if(!j||j===n){
         p.white.quad(snow,line[0],line[1],line[2],line[3]);
@@ -205,8 +235,9 @@ function* roof(p:Parts,at:At,h:House,r:Roof,winter:boolean,seed:number){
       }
       if(eave&&t<=0&&k<.21){
         for(let i=0;i<3;i++){
-          const x=u+i*.066/w, tip=f(x,-.17-.38*hash(i,j,seed),t);
-          p.white.quad(0xbed5e4,f(x-.025/w,.08,t),f(x+.025/w,.08,t),tip,tip);
+          const x=metal?Math.max(.1/w,Math.min(1-.1/w,u))+(i-1)*.066/w:u+i*.066/w;
+          const root=metal?.012/depth:t,tip=f(x,-.17-.38*hash(i,j,seed),root);
+          p.white.quad(0xbed5e4,f(x-.025/w,.08,root),f(x+.025/w,.08,root),tip,tip);
         }
       }
       prev=line;
@@ -293,7 +324,7 @@ function windowAt(p:Parts,f:At,s:Side,h:House,x:number,y:number,w:number,t:numbe
     if(seed%3!==0)m.panel(f,sash,x,y+t/2,a+.048,.03,t);
   }
 }
-function lamp(p:Parts,f:At,x:number,y:number,floor:number,z:number){
+function lamp(p:Parts,f:At,x:number,y:number,floor:number,z:number,top=99){
   const m=p.paint,g=p.glow;
   m.box(f,iron,x,y,z,.15,.32,.1);
   m.box(f,iron,x,y+.155,z+.14,.25,.07,.27);
@@ -303,7 +334,7 @@ function lamp(p:Parts,f:At,x:number,y:number,floor:number,z:number){
   for(const j of [-1,1])m.box(f,iron,x+j*.078,y,z+.219,.018,.28,.018);
   // Interpolate the falloff between rings. The floor pool stops at the wall.
   for(const ground of [false,true]){
-    const point=(t:number,r:number)=>ground?f(x+1.26*r*Math.cos(t),floor+.016,.03+1.6*r*Math.sin(t)):f(x+1.35*r*Math.cos(t),y+1.37*r*Math.sin(t),z+.033);
+    const point=(t:number,r:number)=>ground?f(x+1.26*r*Math.cos(t),floor+.016,.03+1.6*r*Math.sin(t)):f(x+1.35*r*Math.cos(t),Math.min(top,y+1.37*r*Math.sin(t)),z+.033);
     for(let i=0;i<12;i++){
       const a=i*Math.PI/(ground?12:6),b=a+Math.PI/(ground?12:6);
       for(const [u,v,inner,outer] of [[0,.19,1,.41],[.19,.44,.41,.086],[.44,.7,.086,.012],[.7,1,.012,0]]){
@@ -347,7 +378,8 @@ function garage(p:Parts,f:At,h:House,x:number,w:number,y:number,cellar:boolean){
   for(const j of [-1,1])m.box(f,c,x+j*(w/2+.063),y+t/2,.089,.129,t,.21,false);
   m.box(f,c,x,y+t+.08,.089,w+.26,.16,.21,false);
   m.box(f,iron,x,y+.74,.176,.28,.055,.065);
-  lamp(p,f,x+w/2+.26,y+t-.2,y+.055,.068);
+  // A ledge above the door keeps the light below it.
+  lamp(p,f,x+w/2+.26,y+t-.2,y+.055,.068,h.ledges?.find(l=>l[1]>y+t)?.[1]);
 }
 
 // On a compound house choose the outermost wall that actually spans the door.
@@ -389,7 +421,7 @@ function* wall(p:Parts,at:At,h:House,r:Roof,s:Side,door:boolean,seed:number,grou
   m.quad(bg,f(l,base,0),f(b,base,0),f(b,R,0),f(l,L,0));
   if(g)m.quad(bg,f(l,L,0),f(b,R,0),f(peak,H,0),f(peak,H,0));
   const split=h.lower?Math.min(h.split??3.02,H):base, end=g&&h.gable?e:H;
-  if(h.lower?.[0]==='stucco')p.stone.panel(f,h.lower[1],(l+b)/2,(split+base)/2,.018,b-l,split-base);
+  if(h.lower?.[0]==='stucco')p.wood.panel(f,h.lower[1],(l+b)/2,(split+base)/2,.018,b-l,split-base);
   if(h.lower)yield* siding(p,f,h.lower,l,b,base,split,top,peak,seed);
   yield* siding(p,f,h.wall,l,b,split,end,top,peak,seed);
   if(g&&h.gable){
@@ -558,7 +590,7 @@ function* porch(p:Parts,at:At,h:House,r:Roof,winter:boolean,seed:number,ground:G
         const taper:At=(x,t,z)=>f(v+x*(1-.34*t),y+.58+t,depth+z*(1-.34*t));
         m.box(taper,c,0,(top-y-.58)/2,0,.278,top-y-.58,.278);
       }
-      for(const t of [y+.61,top-.2])m.box(f,c,v,t,depth,.225,.087,.225);
+      for(const t of own?.rail===false?[top-.2]:[y+.61,top-.2])m.box(f,c,v,t,depth,.225,.087,.225);
     };
     for(const [a,b] of end?[[left,right]]:[[left,x-.81],[x+.81,right]]){
       if(b-a<.56){post(a===left?left:right);continue;}
@@ -624,8 +656,178 @@ function* dormer(p:Parts,h:House,at:At,s:Side,x:number,w:number,winter:boolean,s
   const A=Math.min(end,z+n*.25),B=Math.max(end,z+n*.25);
   yield* roof(p,at,h,along(s)?[l-.14,b+.14,A,B,'z',e,x,peak,e]:[A,B,l-.14,b+.14,'x',e,x,peak,e],winter,seed);
 }
+// The long walls cross roof joins. Space the windows along the whole run.
+// Side, wall, ends, groups of lights. Only the gym has a high sill.
+const classrooms:[Side,number,number,number,number,boolean?][]=[
+  ['hill',0,-12.25,-7.25,1],['hill',0,-6.85,-2.55,1],['hill',0,2.55,14.3,3],
+  ['up',-15.9,3.2,19.3,4],['town',19.7,-15.4,12,6],['down',14.6,.3,14.4,3],
+  ['hill',14.7,15,41.5,6],['hill',10.2,42.1,46.8,1],['hill',10.2,51.7,56.6,1],
+  ['down',56.8,10.6,28.8,4],['hill',25.1,-14.7,12.1,5],['up',-18.6,25.6,56.6,7],
+  ['town',57.1,-18,15.4,7],['town',65.6,20.9,53.2,7],['down',53.7,53.7,65.1,3],
+  ['hill',27.9,36,53.3,3,true],['down',56.35,33,52.9,3,true],
+  ['town',53.2,36,55.9,3,true],['up',35.6,28.4,52.7,4,true],
+];
+const doors:P2[]=[[0,0],[49.25,10.2]];
+function* schoolWindows(p:Parts,at:At,h:House,winter:boolean){
+  const m=p.paint,c=h.trim,frame=0x515955;
+  for(const [s,d,l,r,n,high] of classrooms){
+    const f=face(at,s,d),y=high?8.26:1.03,t=high?1.56:2.08,bay=(r-l)/n;
+    // Match the .46 by .52 panes of the loft glass. A deep post divides each bank.
+    const w=.46*Math.min(high?6:10,2*Math.floor((bay-.54)/.92));
+    for(const b of [y-.085,y+t+.105])p.stone.box(f,c,(l+r)/2,b,.066,r-l,.18,.25,false);
+    if(winter)p.white.box(f,snow,(l+r)/2,y+t+.225,.094,r-l,.073,.21,false);
+    for(let i=0;i<n;i++){
+      const x=l+(i+.5)*bay,b=y+t/2;
+      m.panel(f,iron,x,b,.019,w+.2,t+.04);
+      p.windows.pane(f,s,x,y,.048,w,t,hash(i,d*10,l*10),'loft');
+      for(const j of [-1,1]){
+        const u=x+j*w/2;
+        m.quad(frame,f(u,y,.024),f(u,y,.131),f(u,y+t,.131),f(u,y+t,.024));
+        m.panel(f,shade(c,.74),u+j*.041,b,.131,.082,t);
+        m.quad(frame,f(u+j*.082,y,.131),f(u+j*.082,y,0),f(u+j*.082,y+t,0),f(u+j*.082,y+t,.131));
+        m.panel(f,frame,x,b+j*(t-.058)/2,.081,w,.058);
+      }
+      m.box(f,frame,x,b,.089,.082,t,.107,false);
+      m.panel(f,frame,x,y+t-.52,.084,w,.062);
+      if(!high){
+        m.panel(f,shade(c,.76),x,b,.088,w,.039);
+        if(winter){
+          const a=x-w/2-.06,b=x+w/2+.06;
+          p.white.quad(snow,f(a,y+.058,.084),f(b,y+.058,.084),f(b,y+.006,.2),f(a,y+.006,.2));
+        }
+      }
+      yield;
+    }
+  }
+}
+
+function* schoolDoor(p:Parts,at:At,h:House,x:number,z:number,ground:Ground,winter:boolean){
+  const f=face(at,'hill',z),m=p.paint,k=p.stone,c=h.trim,bronze=0x394644,metal=0xb9ad90;
+  const [u,v,w]=f(x,0,2.1),grade=ground(u,w)-v+cleared,step=.16,y=grade+3*step;
+  // Keep three equal rises even where the terrain under the landing has changed.
+  for(let i=0;i<3;i++){
+    const top=y-step*i,d=i?1.29+.32*i:.73,t=i?.32:1.46;
+    k.box(f,0x8f8980,x,(top+grade-.4)/2,d,4,top-grade+.3,t);
+    k.box(f,0xb9b3a5,x,top-.035,d,4.04,.07,t+.038);
+    m.panel(f,0x645f58,x,top-.08,d+t/2+.004,4,.022);
+  }
+  m.box(f,bronze,x,y+1.26,.049,3.24,2.52,.17,false);
+  m.box(f,metal,x,y+.028,.139,2.12,.056,.24,false);
+  for(const j of [-1,1]){
+    const a=x+j*.51;
+    p.windows.pane(f,'hill',a,y+.28,.144,.86,1.82,hash(x,j),true);
+    p.windows.pane(f,'hill',x+j*1.316,y+.28,.144,.43,1.82,hash(x,j,1),true);
+    p.windows.pane(f,'hill',x+j*.78,y+2.19,.144,1.47,.26,hash(x,j,2),true);
+    m.panel(f,metal,a,y+.152,.148,.88,.17);
+    m.box(f,bronze,a,y+1.06,.16,.92,.084,.055,false);
+    m.box(f,metal,x+j*.135,y+1.08,.24,.04,.52,.045);
+    for(const b of [.86,1.3])m.box(f,metal,x+j*.135,y+b,.19,.05,.042,.13);
+    k.box(f,c,x+j*1.74,y+1.29,.136,.26,2.58,.32,false);
+    m.box(f,bronze,x+j*1.83,y+1.28,1.27,.119,2.56,.119);
+    k.box(f,c,x+j*1.83,y+.21,1.27,.23,.42,.23);
+    const slope:At=(u,b,d)=>f(u,b-(d-1.27)*.5,d);
+    m.box(f,bronze,x+j*1.83,y+.11,1.98,.05,.91,.05);
+    m.box(slope,bronze,x+j*1.83,y+.9,1.69,.067,.064,.89);
+    yield;
+  }
+  m.box(f,bronze,x,y+1.08,.16,.052,2.16,.064,false);
+  k.box(f,c,x,y+2.65,1.18,4.64,.22,2.45);
+  m.box(f,bronze,x,y+2.78,1.18,4.73,.091,2.52);
+  m.box(f,iron,x,y+2.505,.91,1.62,.08,.28);
+  p.glow.box(f,0xffdc9e,x,y+2.455,.91,1.51,.042,.22);
+  if(winter)p.white.box(f,snow,x,y+2.91,1.18,4.71,.19,2.49);
+}
+
+// The yard slopes across the long wings. Keep the footing just under it.
+function footing(p:Faces,f:At,l:number,r:number,top:number,col:number,ground:Ground){
+  const foot=(a:number):P3=>{
+    const [u,y,v]=f(a,top,0);
+    return [u,Math.min(y,ground(u,v)-.16),v];
+  };
+  const n=Math.ceil((r-l)/4);
+  let a=l,A=foot(l);
+  for(let i=1;i<=n;i++){
+    const b=mix(l,r,i/n),B=foot(b);
+    p.quad(col,A,B,f(b,top,0),f(a,top,0));
+    a=b;A=B;
+  }
+}
+
+// Each flat roof runs to the brick. Where two meet, build only the exposed step.
+function* schoolRoof(p:Parts,at:At,h:House,r:Roof,winter:boolean,seed:number,ground:Ground){
+  const [a,b,c,d,k,y]=r,brick=h.wall[1];
+  if(k==='x'){
+    yield* roof(p,at,h,r,winter,seed);
+    const peak=+r[6],top=+r[7]-.15,lo=y-.4;
+    for(const s of sides){
+      const [l,u,v]=span(h,r,s),f=face(at,s,v-sign(s)*.03);
+      if(along(s))p.windows.brick(f,s,brick,l+.03,u-.03,lo,level(r,a,v-sign(s)*.03)-.15);
+      else{
+        p.windows.brick(f,s,brick,l+.03,peak,lo,level(r,a,l+.03)-.15,top);
+        p.windows.brick(f,s,brick,peak,u-.03,lo,top,level(r,a,u-.03)-.15);
+      }
+    }
+    return;
+  }
+  const t=y+(winter?.2:0),gravel=y<4;
+  (winter?p.white:gravel?p.stone:p.paint).quad(winter?snow:gravel?0x928a7d:0x37393b,at(a,t,c),at(a,t,d),at(b,t,d),at(b,t,c));
+  for(const s of sides){
+    const [l,u,v]=span(h,r,s),f=face(at,s,v);
+    let runs=[[l,u,-3]];
+    for(const q of h.roofs){
+      if(q[4]!=='rim'||q===r)continue;
+      const [i,j,w]=span(h,q,sides[sides.indexOf(s)^1]);
+      if(w!==v||j<=l||i>=u)continue;
+      runs=runs.flatMap(([x,z,lo])=>j<=x||i>=z?[[x,z,lo]]:
+        [[x,i,lo],[Math.max(x,i),Math.min(z,j),q[5]],[j,z,lo]].filter(([a,b])=>b>a));
+    }
+    for(const [x,z,lo] of runs){
+      if(lo>=y)continue;
+      const mid=(x+z)/2,w=z-x;
+      if(lo<0)footing(p.stone,f,x,z,h.base[1],0x978d80,ground);
+      p.windows.brick(f,s,brick,x,z,Math.max(h.base[1],lo),y+.23);
+      p.stone.panel(f,0x705848,mid,y+.09,-.2,w,.27);
+      p.paint.box(f,0x605d55,mid,y+.256,-.09,w,.065,.29);
+      if(winter)p.white.box(f,snow,mid,y+.323,-.09,w,.08,.275);
+    }
+    yield;
+  }
+}
+
+// The front ridge has a long vent. The flat tops either side of the back hall
+// and just in front of the gym stand well above the rest of the roof.
+const vents:number[][]=[[6,7.6,6.6,8,6.6,1.6],[-16.8,35,3.6,5.7,2.7,8],[15,35,4.7,6.1,3.9,11],[48,25,3.6,6.6,4.3,3.7]];
+function* school(p:Parts,at:At,h:House,winter:boolean,seed:number,ground:Ground){
+  for(const [i,r] of h.roofs.entries())yield* schoolRoof(p,at,h,r,winter,seed+i,ground);
+  yield* schoolWindows(p,at,h,winter);
+  for(const [x,z] of doors)yield* schoolDoor(p,at,h,x,z,ground,winter);
+  for(const [x,z,y,top,w,d] of vents){
+    p.paint.box(at,0x797974,x,(top+y-.53)/2,z,w,top-y+.37,d);
+    p.paint.box(at,iron,x,y+.11,z,w+.24,.26,d+.24);
+    for(const s of sides){
+      const a=along(s)?x:z,b=along(s)?w:d,f=face(at,s,(along(s)?z:x)+sign(s)*(along(s)?d:w)/2);
+      p.paint.panel(f,iron,a,top-.61,.01,b-.26,.8);
+      for(let j=0;j<7;j++){
+        const l=a-b/2+.13,r=a+b/2-.13,t=top-.25-j*.109;
+        p.paint.quad(0x92948c,f(l,t,.014),f(r,t,.014),f(r,t-.069,.11),f(l,t-.069,.11));
+      }
+      yield;
+    }
+    p.paint.box(at,h.trim,x,top-.08,z,w+.19,.16,d+.19);
+    if(winter)p.white.box(at,snow,x,top+.095,z,w+.22,.2,d+.22);
+  }
+  // A single stack rises above the link.
+  const x=28,z=33;
+  for(const s of sides)p.windows.brick(face(at,s,(along(s)?z:x)+sign(s)*.61),s,h.wall[1],(along(s)?x:z)-.61,(along(s)?x:z)+.61,3.7,9.8);
+  p.paint.box(at,iron,x,3.89,z,1.43,.4,1.43);
+  p.stone.box(at,h.trim,x,9.8,z,1.46,.19,1.46);
+  p.paint.box(at,iron,x,9.96,z,.75,.16,.75);
+  if(winter)p.smoke.push(at(x,10.05,z));
+}
+
 function* build(p:Parts,h:House,ground:Ground,y:number,winter:boolean,seed:number){
   const at=frame(h,y),door=entry(h);
+  if(h.id==='school')return yield* school(p,at,h,winter,seed,ground);
   for(const [i,r] of h.roofs.entries()){
     yield* roof(p,at,h,r,winter,seed);
     if(open(r)){
@@ -667,51 +869,155 @@ function* build(p:Parts,h:House,ground:Ground,y:number,winter:boolean,seed:numbe
   chimney(p,h,at,winter,seed);
 }
 
-const pure=new THREE.Color(snow),grit=new THREE.Color(0xa3a9b5);
+const pure=new THREE.Color(snow),grit=new THREE.Color(0xa3a9b5),packed=new THREE.Color(0xc9d1dc),slush=new THREE.Color(0x7f8389);
 /** Soft noise from 0 to 1. */
 function cloud(x:number,z:number){
   const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j,a=u*u*(3-2*u),b=v*v*(3-2*v);
   return mix(mix(hash(i,j),hash(i+1,j),a),mix(hash(i,j+1),hash(i+1,j+1),a),b);
 }
 /** Points along a line, close enough to bend with it: x, z, what lies to the side, metres from the start. */
-function course(line:number[]):number[][]{
+function course(line:number[],run=false):number[][]{
   const q:number[][]=[];
   let d=0;
   for(let i=2;i<line.length;i+=2){
     const x=line[i-2],z=line[i-1],a=line[i]-x,b=line[i+1]-z,l=Math.hypot(a,b),n=Math.ceil(l/.62);
-    for(let k=i>2?1:0;k<=n;k++)q.push([x+a*k/n,z+b*k/n,0,0,d+l*k/n]);
+    // Leave room to run down into the yard, away from steps and doors.
+    for(let k=i>2?1:0;k<=n;k++){
+      if(run&&i===line.length-2&&k===n-1&&l>.8)q.push([x+a*(1-.8/l),z+b*(1-.8/l),0,0,d+l-.8]);
+      else q.push([x+a*k/n,z+b*k/n,0,0,d+l*k/n]);
+    }
     d+=l;
   }
   q.forEach((v,i)=>{const a=q[Math.max(0,i-1)],b=q[Math.min(q.length-1,i+1)],x=b[0]-a[0],z=b[1]-a[1],l=Math.hypot(x,z)||1;v[2]=z/l;v[3]=-x/l;});
   return q;
 }
-function* yard(p:Parts,street:Street,ground:Ground,winter:boolean,home:(line:number[])=>boolean){
-  for(const [kind,w,line] of street.ways){
+const cleared=.062;
+function* yard(p:Parts,street:Street,ground:Ground,soil:Ground,winter:boolean,home:(line:number[])=>boolean){
+  for(const [kind,w,line,tip] of street.ways){
     if(!home(line))continue;
-    const drive=kind==='drive',r=w/2,m=Math.ceil(w/(drive?.42:.4)),lanes=Math.max(1,Math.round(w/3.4));
-    const [bare,worn]=(drive?winter?[0x3b3d42,0xb9c1cd]:[0x716f6f,0x86827c]:winter?[0x74777b,0xcdd5e0]:[0xb3aea4,0x9d978b]).map(c=>new THREE.Color(c));
-    const mid=course(line),end=mid.at(-1)![4],row=(q:number[],u:number,h:number):P3=>{const X=q[0]+q[2]*u,Z=q[1]+q[3]*u;return [X,ground(X,Z)+h,Z];};
-    // Tyres keep two tracks open in each lane. Between them and along the edge the snow is trodden hard.
-    const left=(q:number[],u:number)=>{
-      const n=cloud(q[4]*.7+line[0],u*1.3+line[1]);
-      if(!winter)return n*.7;
-      if(!drive)return Math.min(1,.15+n*.75*(.4+Math.abs(u)/r));
-      const lane=w/lanes,v=Math.abs((u+r)%lane-lane/2);
-      return Math.min(1,Math.max(0,Math.abs(v-.78)-.16)*(1.1+2.2*n)+.5*Math.max(0,n-.62));
-    };
-    const top=mid.map(q=>Array.from({length:m+1},(_,k)=>row(q,w*(k/m-.5),.062)));
-    yield;
+    if(!winter&&(kind==='trail'||kind==='heap'))continue;
+    const school=winter&&kind!=='drive'&&kind!=='walk';
+    const drive=kind==='drive',r=w/2,m=Math.ceil(w/(drive?.42:.4));
+    const [bare,worn]=(drive?winter?[0x3b3d42,0xc9d1dc]:[0x716f6f,0x86827c]:winter?[0x6b6e73,0xcdd5e0]:[0xb3aea4,0x9d978b]).map(c=>new THREE.Color(c));
+    const mid=course(line,!!tip),end=mid.at(-1)![4],road=line[1]===-7.5||line[1]===3.5;
+    const flare=(d:number)=>road?Math.max(0,1-d/1.35)**2:0;
+    const rim=(d:number)=>r+(drive?.06:0)+(drive?.39:.25)*flare(d);
+    const base=cleared+(kind==='plough'&&w<2&&!winter?.016:0);
     const four=<T>(a:T[],i:number)=>[a[Math.max(0,i-1)],a[i],a[i+1],a[Math.min(a.length-1,i+2)]];
-    for(let i=0;i+1<mid.length;i++){
-      p.road.strip(four(top,i),bare,worn,(q,k)=>left(mid[i+q-1],w*(k/m-.5)));
-      if(i%4===3)yield;
+    const open=(x:number,z:number)=>{
+      let d=1;
+      for(const [,b,l] of street.ways)if(l!==line)for(let i=2;i<l.length;i+=2){
+        const X=l[i-2],Z=l[i-1],a=l[i]-X,c=l[i+1]-Z,t=Math.max(0,Math.min(1,((x-X)*a+(z-Z)*c)/(a*a+c*c)));
+        d=Math.min(d,(Math.hypot(x-X-t*a,z-Z-t*c)-b/2-.1)/.8);
+      }
+      return Math.max(0,d);
+    };
+    // Keep the top level across a join. Bury the end a little way into the next path or alley.
+    const first=mid[0],last=mid.at(-1)!;
+    const more=([x,z,a,b,d]:number[],v:number,at=d)=>[x-b*v,z+a*v,a,b,at];
+    const meets=([x,z]:number[])=>drive&&ground(x,z)>soil(x,z)+.02||
+      street.ways.some(([k,,l])=>k===kind&&l!==line&&(x===l[0]&&z===l[1]||x===l.at(-2)&&z===l.at(-1)));
+    if(!road&&meets(first))mid.unshift(more(first,-.32));
+    if(meets(last))mid.push(more(last,.32));
+    // Two close cuts turn the shoulder into the lip left by the street plough.
+    if(road)mid.splice(1,0,...[.16,.36].filter(d=>d<mid[1][4]).map(d=>more(first,d,d)));
+    // Even on a slant the first row lies along the street. The snow wears away over the gravel.
+    const thin=(d:number)=>road?Math.min(1,d/.75):1;
+    const drift=(x:number)=>.18*cloud(x*2.6,line[1]);
+    const row=(q:number[],u:number,h:number,bank=false):P3=>{
+      const [x,z,a,b,d]=q,t=road&&a?Math.max(0,1-d/1.8):0;
+      const X=x+u*(t?mix(a,1/a,t):a),Z=z+u*b*(1-t);
+      if(q===mid[0]||q===mid.at(-1)||h<0)return [X,soil(X,Z)-.03,Z];
+      if(drive&&d===end&&!bank)return [X,soil(X,Z)+.066,Z];
+      const wear=road&&drive&&winter&&!bank&&d<1?Math.max(0,d-drift(X)):d;
+      return [X,ground(X,Z)+h*(bank?1:thin(wear)),Z];
+    };
+    if(school){
+      const heap=kind==='heap',trail=kind==='trail',face=heap||trail?p.white:p.road;
+      const top:P3[][]=[];
+      for(const [i,q] of mid.entries()){
+        if(i%8===7)yield;
+        const d=q[4],n=cloud(d*1.3,line[0]),k=hash(i,line[0]);
+        if(heap){
+          // The plough pushes against the back of the bays. The far side crumbles away.
+          const e=Math.min(1,d/1.4,(end-d)/1.7),h=e*(.46+.22*n+.06*k),a=r*(.72+.28*e);
+          top.push([[-a,-.03],[-a*.72,h*.58],[-a*.42,h],[-a*.14,h*(.69+.25*k)],[a*.34,h*.5],[a*.72,h*.16],[a,-.03]].map(([u,y])=>row(q,u,y-.04*(1-e))));
+          continue;
+        }
+        // Feet leave a winding trough. The wide cut has a straight edge and a thin ridge of spoil.
+        const a=trail?r*(.78+.35*k):r,b=trail?.12*(n-.5):0,y=base+(trail?-.022:w<2?.016:0);
+        const lip=(side:number)=>trail?.026*k:(.038+.055*n)*open(q[0]+q[2]*a*side,q[1]+q[3]*a*side);
+        top.push([[-a,-.03],[-a*.85,y+lip(-1)],[-a*.69,y],[0,y],[a*.69,y],[a*.85,y+lip(1)],[a,-.03]].map(([u,h])=>row(q,u+b,h)));
+      }
+      yield;
+      for(let i=0;i+1<top.length;i++){
+        face.strip(four(top,i),heap||trail?pure:bare,heap?grit:trail?packed:worn,(j,k)=>{
+          const n=hash(i+j,line[0],k);
+          if(heap)return k<2?.58+.35*n:.24*n;
+          if(!k||k===6)return trail?0:1;
+          if(k===1||k===5)return trail?.2:.91;
+          return .36+.6*n;
+        });
+        if(i%5===4)yield;
+      }
+      continue;
+    }
+    if(drive&&winter){
+      // Both wheels turn together. An older pass shows beside them where the driver took a different line.
+      const lanes=Math.max(1,Math.round(w/3.2)),lane=w/lanes,tyres=Array.from({length:lanes*2},(_,k)=>((k>>1)+.5)*lane-r+(k%2?.78:-.78));
+      const centre=(q:number[],k:number)=>tyres[k]+.24*(cloud(q[4]*.32+line[0],(k>>1)*7+line[1])-.5);
+      for(let k=0;k<=tyres.length;k++){
+        const a0=k?tyres[k-1]:-r,b0=k<tyres.length?tyres[k]:r,n=Math.max(1,Math.round((b0-a0-.7)/.4));
+        const snowy=mid.map(q=>{
+          const a=k?centre(q,k-1)+.33:-rim(q[4]),b=k<tyres.length?centre(q,k)-.33:rim(q[4]),e=Math.min(.07,(b-a)*.3);
+          return [[a,.022],...Array.from({length:n+1},(_,i)=>[mix(a+e,b-e,i/n),.022+.026*cloud(q[4]*1.1+i*3,k*5+line[0])]),[b,.022]].map(([u,h])=>row(q,u,base+h));
+        });
+        yield;
+        const tracks:P3[][]=[],tint:number[][]=[],seed=hash(line[0],line[1],k>>1);
+        if(k<tyres.length)for(const q of mid){
+          const d=q[4],x=centre(q,k),half=.066+.042*cloud(d*1.3+line[0],k*7+line[1]);
+          const spread=Math.min(1,d/1.1,(end-d)/1.1),old=(seed<.5?-1:1)*spread*(.1+.15*cloud(d*.44,seed*51));
+          const shades:number[]=[];
+          tint.push(shades);
+          tracks.push([-.33,-.245,-.17,-half-.035,-half,0,half,half+.035,.17,.245,.33].map(u=>{
+            // A patch of crushed snow fills the rut. Grit darkens its shoulders even where the asphalt is hidden.
+            const patch=Math.max(0,Math.min(1,(cloud(d*.83+line[1]+u*1.6,k*9+line[0])-.51)*7));
+            const edge=Math.min(1,Math.max(0,(Math.abs(u)-half)/.094)),faint=spread*Math.max(0,1-Math.abs(u-old)/.08);
+            shades.push(mix(.035+.84*patch,.84-.44*faint,edge));
+            const h=mix(.017*patch,.022-.012*faint,edge);
+            return row(q,x+u,base+h);
+          }));
+          if(tracks.length%8===0)yield;
+        }
+        for(let i=0;i+1<mid.length;i++){
+          // The same tongues of fresh snow cover the ruts and the ice between them.
+          const fade=road&&mid[i][4]<1.45?(q:number,[x]:P3)=>Math.min(1,Math.max(0,(1.26+drift(x)-mid[i+q-1][4])/.9)):undefined;
+          p.white.strip(four(snowy,i),packed,slush,(q,j)=>{const d=mid[i+q-1][4];return (j||!k)&&(j<n+2||k===tyres.length)?.5*cloud(d*.8+j*2,k*3+line[1])**2:.28;},fade);
+          if(tracks.length)p.road.strip(four(tracks,i),bare,worn,(q,j)=>tint[i+q-1][j],fade);
+          if(i%5===4)yield;
+        }
+      }
+    }else{
+      // A shoveled path is bare in the middle, and snow lies along its edges.
+      const at=winter?[-r,.2-r,0,r-.2,r]:[-r-.15,...Array.from({length:m+1},(_,k)=>w*(k/m-.5)),r+.15];
+      const left=(q:number[],k:number)=>{const n=cloud(q[4]*.7+line[0],at[k]*1.3+line[1]);return !winter?n*.7:k%4?.6*Math.max(0,n-.35):.9;};
+      const top=mid.map(q=>at.map(u=>row(q,winter?u/r*rim(q[4]):u,Math.abs(u)>r?-.03:base)));
+      yield;
+      for(let i=0;i+1<mid.length;i++){
+        p.road.strip(four(top,i),bare,worn,(q,k)=>left(mid[i+q-1],k));
+        if(i%4===3)yield;
+      }
     }
     if(!winter)continue;
-    // What the shovel threw aside. It runs out before the steps and the street.
+    // Start on the very edge of the packed snow. Run the crest under the street bank and the far side into the yard.
     for(const s of [-1,1]){
       const bank=mid.map(q=>{
-        const d=q[4],e=Math.max(0,Math.min(1,d/1.3,(end-d)/1.3)),n=cloud(d*.8,s*9+line[1]),out=.2*cloud(d*.55+40,s*5+line[0]),h=e*(drive?.2+.27*n:.12+.17*n);
-        return [[-.11,.066],[.04,.1],[.17+out*.5,h*.72],[.34+out,h],[.52+out,h*.78],[.86+out,-.05]].map(([u,y],k)=>row(q,s*(r+u),k<2?mix(.02,y,e):y-.04*(1-e)));
+        const d=q[4],a=rim(d),t=flare(d)*(drive?.3:1),u=s*(a+.4),n=cloud(d*.8,s*9+line[1]);
+        const k=Math.min(1,road&&!drive?1:d/1.3,(end-d)/1.3,open(q[0]+q[2]*u,q[1]+q[3]*u)),e=k*k*(3-2*k);
+        const out=.2*cloud(d*.55+40,s*5+line[0])+.24*t,h=e*mix(drive?.2+.27*n:.12+.17*n,.37,t);
+        const y=base+(drive?.022:0);
+        return [[0,y],[.09,y*.82*thin(d)+.14*h],[.22+out*.5,h*.76],[.35+out,h],[.51+out+1.55*t,h*.83],[.89+out+2.2*t,-.03]]
+          .map(([v,b])=>row(q,s*(a+v),b,!!v));
       });
       yield;
       for(let i=0;i+1<bank.length;i++){
@@ -720,6 +1026,7 @@ function* yard(p:Parts,street:Street,ground:Ground,winter:boolean,home:(line:num
       }
     }
   }
+  const end=p.white.length;
   for(const [kind,line] of street.fences){
     if(!home(line))continue;
     const c=kind==='picket'?0xece7db:0x805e42;
@@ -752,6 +1059,82 @@ function* yard(p:Parts,street:Street,ground:Ground,winter:boolean,home:(line:num
           }
         }
         yield;
+      }
+    }
+  }
+  return end;
+}
+
+// Keep only the shovel cuts, tracks and banks. The same buffers also hold fences and roofs.
+class WayGrid {
+  road?:Float32Array;
+  cells=new Map<number,{p:Float32Array;i:number}[]>();
+  *add(p:Float32Array,start:number,end=p.length){
+    for(let i=start;i<end;i+=12){
+      if(i>start&&(i-start)%(64*12)===0)yield;
+      const l=Math.floor(2*Math.min(p[i],p[i+3],p[i+6],p[i+9])),r=Math.floor(2*Math.max(p[i],p[i+3],p[i+6],p[i+9]));
+      const a=Math.floor(2*Math.min(p[i+2],p[i+5],p[i+8],p[i+11])),b=Math.floor(2*Math.max(p[i+2],p[i+5],p[i+8],p[i+11]));
+      const quad={p,i};
+      for(let x=l;x<=r;x++)for(let z=a;z<=b;z++){
+        const key=x*65536+z,cell=this.cells.get(key);
+        if(cell)cell.push(quad);else this.cells.set(key,[quad]);
+      }
+    }
+  }
+  // Use the same diagonal as geometry(). At a crossing the higher face wins.
+  top(key:number,x:number,z:number,y:number,bare?:boolean){
+    const cell=this.cells.get(key);
+    if(!cell)return y;
+    for(const {p,i} of cell){
+      if(bare!==undefined&&bare!==(p===this.road))continue;
+      const dx=x-p[i],dz=z-p[i+2];
+      for(let j=i+3;j<=i+6;j+=3){
+        const bx=p[j]-p[i],bz=p[j+2]-p[i+2],cx=p[j+3]-p[i],cz=p[j+5]-p[i+2],det=bx*cz-bz*cx;
+        if(!det)continue;
+        const u=(dx*cz-dz*cx)/det,v=(dz*bx-dx*bz)/det;
+        if(u>=0&&v>=0&&u+v<=1)y=Math.max(y,p[i+1]+u*(p[j+1]-p[i+1])+v*(p[j+4]-p[i+1]));
+      }
+    }
+    return y;
+  }
+}
+
+// Sample the finished strips, including the uneven snow between the ruts.
+// Keep the soles out of the grid so the wheels never feel them.
+function* boots(p:Faces,grid:WayGrid,ways:Street['ways'],home:(line:number[])=>boolean){
+  for(const [kind,w,line] of ways){
+    if(!home(line)||kind!=='walk'&&kind!=='drive'||hash(line[0],line[1],1)>=.5)continue;
+    const mid=course(line),end=mid.at(-1)![4],drive=kind==='drive';
+    const lanes=Math.max(1,Math.round(w/3.2)),lane=drive?w/2-w/(2*lanes):0;
+    for(const dir of [1,-1]){
+      let i=1,step=0;
+      // Not on the thin end by the road: there the snow slopes away and a print would catch the sun.
+      for(let d=1.15+.16*hash(line[0],dir);d<end-.37;d+=.65+.08*hash(line[0],dir,++step)){
+        while(mid[i][4]<d)i++;
+        const a=mid[i-1],b=mid[i],t=(d-a[4])/(b[4]-a[4]),foot=step%2?1:-1;
+        const angle=Math.atan2(mix(a[3],b[3],t),mix(a[2],b[2],t)),u=lane+dir*(.15+foot*.08);
+        const x=mix(a[0],b[0],t)+u*Math.cos(angle),z=mix(a[1],b[1],t)+u*Math.sin(angle);
+        const turn=angle-foot*(.06+.11*hash(step,dir,line[1])),c=dir*Math.cos(turn),s=dir*Math.sin(turn);
+        const at=(v:number,f:number):P3=>{
+          const X=x+c*v-s*f,Z=z+s*v+c*f,key=Math.floor(X*2)*65536+Math.floor(Z*2);
+          return [X,grid.top(key,X,Z,-Infinity)+.01,Z];
+        };
+        // Only the middle of the heel and the ball of the foot press deep into the snow.
+        const wear=Math.max(0,cloud(d*.7+line[0],line[1])-.35);
+        const col=drive?shade(0x8898ae,.91+.11*hash(step,dir)):shade(0x36465e,1+.41*wear);
+        const rim=drive?packed.clone().lerp(slush,.28):new THREE.Color(0x6b6e73).lerp(new THREE.Color(0xcdd5e0),.6*wear);
+        const press=(f:number,t:number,edge:number[][])=>{
+          const back=at(0,f),toe=t===f?back:at(0,t),ring=edge.map(([v,h])=>at(v,h));
+          if(!Number.isFinite(back[1]+toe[1])||!ring.every(q=>Number.isFinite(q[1])))return;
+          for(let j=0;j<ring.length;j+=2){
+            p.quad(col,j<4?toe:back,ring[j],ring[j+1],ring[(j+2)%ring.length]);
+            for(let k=p.length-9;k<p.length;k+=3)rim.toArray(p.c,k);
+          }
+          if(t!==f){p.quad(col,back,ring[0],toe,ring[4]);rim.toArray(p.c,p.length-9);rim.toArray(p.c,p.length-3);}
+        };
+        press(-.102,-.102,[[0,-.153],[-.039,-.143],[-.052,-.11],[-.05,-.062],[0,-.055],[.05,-.062],[.052,-.11],[.039,-.143]]);
+        press(.003,.099,[[-.064,.054],[-.052,.131],[0,.155],[.052,.131],[.064,.054],[.047,-.032],[0,-.04],[-.047,-.032]]);
+        if(step%6===5)yield;
       }
     }
   }
@@ -791,25 +1174,35 @@ function model(g:THREE.BufferGeometry,m:THREE.Material){
   return o;
 }
 function centre(h:House):P2 {
-  const [l,r,a,b]=h.roofs[0],[x,,z]=frame(h,0)((l+r)/2,0,(a+b)/2);
+  const [l,r,a,b]=h.id==='school'?[-18.6,56.8,0,65.6]:h.roofs[0],[x,,z]=frame(h,0)((l+r)/2,0,(a+b)/2);
   return [x,z];
 }
 interface Lot {
   h:House; x:number; z:number; y:number; seed:number; first:number; last:number; block:number;
-  detail?:Detail; smoke?:P3[]; distance:number; dirty?:boolean;
+  detail?:Detail; grid?:WayGrid; smoke?:P3[]; distance:number; dirty?:boolean;
 }
 // The distant street occupies a single buffer. Swap only its index when a
 // house arrives. Keep the roof vertices in place for the jetpack height grid.
-function distant(lots:Lot[],winter:boolean){
+function distant(lots:Lot[],winter:boolean,ground:Ground){
   const p=new Faces(lots.length*384);
   for(const lot of lots){
     const {h,y}=lot,at=frame(h,y);
     lot.first=p.length/2;
     for(const r of h.roofs){
-      pitches(r,(a,b,c,d)=>p.quad(winter?snow:h.cover[1],at(...a),at(...b),at(...c),at(...d)));
+      const cover=r[4]==='rim'?r[5]<4?0x928a7d:0x37393b:h.cover[1];
+      pitches(r,(a,b,c,d)=>p.quad(winter?snow:cover,at(...a),at(...b),at(...c),at(...d)));
       if(open(r))continue;
       const [l,b,u,v]=walls(r,h.roofs),k=h.wall[1];
-      const L=at(l,-3,u),R=at(b,-3,u),B=at(b,-3,v),A=at(l,-3,v);
+      if(r[4]==='rim'){
+        for(const s of sides){
+          const [a,b,d]=span(h,r,s);
+          footing(p,face(at,s,d),a,b,r[5],k,ground);
+        }
+        continue;
+      }
+      // The school gables rest on the halls.
+      const lo=h.id==='school'?r[5]-.4:-3;
+      const L=at(l,lo,u),R=at(b,lo,u),B=at(b,lo,v),A=at(l,lo,v);
       const a=at(l,level(r,l,u),u),d=at(b,level(r,b,u),u),e=at(b,level(r,b,v),v),f=at(l,level(r,l,v),v);
       p.quad(k,L,R,d,a);p.quad(k,R,B,e,d);p.quad(k,B,A,f,e);p.quad(k,A,L,a,f);
       if(r[4]==='z'){
@@ -819,7 +1212,7 @@ function distant(lots:Lot[],winter:boolean){
         const t=at(l,+r[7],+r[6]),q=at(b,+r[7],+r[6]);
         p.quad(k,f,a,t,t);p.quad(k,d,e,q,q);
       }
-      if(r!==h.roofs[0])continue;
+      if(r!==h.roofs[0]||h.id==='school')continue;
       for(const s of sides){
         const lo=along(s)?l:u,hi=along(s)?b:v;
         const wall=face(at,s,s==='hill'?u:s==='town'?v:s==='up'?l:b);
@@ -829,6 +1222,19 @@ function distant(lots:Lot[],winter:boolean){
           if(r[5]>5)p.panel(wall,glass,x,4.34,.05,1.15,1.16);
         }
       }
+    }
+    if(h.id==='school'){
+      for(const [s,d,l,r,n,high] of classrooms){
+        const f=face(at,s,d),bay=(r-l)/n;
+        for(let i=0;i<n;i++)p.panel(f,glass,l+(i+.5)*bay,high?9.04:2.07,.08,high?2.76:bay-.85,high?1.56:2.08);
+      }
+      for(const [x,z] of doors){
+        const f=face(at,'hill',z);
+        p.panel(f,glass,x,1.79,.12,3.24,2.52);
+        p.box(f,winter?snow:h.trim,x,3.2,1.18,4.7,.32,2.5);
+      }
+      for(const [x,z,y,top,w,d] of vents)p.box(at,0x797974,x,(top+y-.5)/2,z,w,top-y+.5,d);
+      p.box(at,h.wall[1],28,6.85,33,1.22,6.3,1.22);
     }
     lot.last=p.length/2;
   }
@@ -846,15 +1252,20 @@ function distant(lots:Lot[],winter:boolean){
   return {o,refresh};
 }
 
-export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:number,z:number)=>number|null,rise:Ground=()=>0){
+export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:number,z:number)=>number|null,rise:Ground=()=>0,world?:World){
+  const ways=world?.walkways,tile=world&&((x:number,z:number)=>world.tile(x,z));
   const a=data.look*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  // A repair in either square can lift the paving without moving a house.
+  const ends=()=>[0,data.length].map(x=>tile?.(o.position.x+c*x,o.position.z+s*x));
+  let under=ends();
   const ground=(x:number,z:number)=>(land(o.position.x+c*x-s*z,o.position.z+s*x+c*z)??o.position.y)-o.position.y;
   const pavement=(x:number,z:number)=>ground(x,z)+Math.max(0,rise(o.position.x+c*x-s*z,o.position.z+s*x+c*z)-.03);
   const lots:Lot[]=data.houses.map((h,seed)=>{
     const [x,z]=centre(h);
-    return {h,x,z,y:ground(x,z),seed,block:Math.max(0,Math.floor(x/58)),distance:Infinity,first:0,last:0};
+    // The school spans three batches. Swap it on its own, including its paths.
+    return {h,x,z,y:ground(x,z),seed,block:h.id==='school'?-1:Math.max(0,Math.floor(x/58)),distance:Infinity,first:0,last:0};
   });
-  const far=distant(lots,winter);
+  const far=distant(lots,winter,ground);
   o.add(far.o);
   // Defer even the material setup until someone needs the near houses.
   function* setup(){
@@ -870,19 +1281,47 @@ export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:numbe
     const puff=winter?vapour(lots.length):null;
     if(puff){puff.visible=false;o.add(puff);}
     const owners=new Map<number[],Lot>();
-    for(const [, ,line] of data.ways)owners.set(line,nearest(line));
+    const school=lots.find(q=>q.block<0);
+    for(const [kind,,line] of data.ways)owners.set(line,school&&kind!=='drive'&&kind!=='walk'?school:nearest(line));
     for(const [,line] of data.fences)owners.set(line,nearest(line));
     function nearest([x,z]:number[]){
       const d=(q:Lot)=>(x-q.x)**2+(z-q.z)**2;
       return lots.reduce((q,b)=>d(q)<d(b)?q:b);
     }
-    const parts=new Parts();
+    const parts=new Parts(),grids=new Set<WayGrid>();
+    const floor=(x:number,z:number,base:number)=>{
+      if(base===-Infinity)return; // A drive still has room for its parked car.
+      const p=o.position,dx=x-p.x,dz=z-p.z,u=dx*c+dz*s,v=dz*c-dx*s,key=Math.floor(u*2)*65536+Math.floor(v*2);
+      // Only snow above the paving slows the wheels.
+      let road=-Infinity,snow=-Infinity;
+      for(const grid of grids){
+        road=grid.top(key,u,v,road,true);
+        if(winter)snow=grid.top(key,u,v,snow,false);
+      }
+      const y=Math.max(road,snow)+p.y;
+      if(y>base)return {bare:Math.max(base,road+p.y),y};
+    };
+    function remove(){
+      if(!ways)return;
+      const i=ways.indexOf(floor);
+      if(i>=0)ways.splice(i,1);
+    }
+    if(ways)far.o.geometry.addEventListener('dispose',remove);
     function* change(q:Lot,drop:boolean){
       parts.smoke=[];
       const detail:Detail|undefined=drop?undefined:{};
+      let grid:WayGrid|undefined;
       if(detail){
         yield* build(parts,q.h,ground,q.y,winter,q.seed);
-        yield* yard(parts,data,pavement,winter,line=>owners.get(line)===q);
+        const road=parts.road.length,white=parts.white.length;
+        const home=(line:number[])=>owners.get(line)===q;
+        const end=yield* yard(parts,data,pavement,ground,winter,home);
+        if(end>white||parts.road.length>road){
+          grid=new WayGrid();
+          if(parts.road.length>road){detail.road=parts.road.pack();grid.road=detail.road.position;yield* grid.add(grid.road,road);}
+          if(end>white){detail.white=parts.white.pack();yield* grid.add(detail.white.position,white,end);}
+          if(winter)yield* boots(parts.paint,grid,data.ways,home);
+        }
         for(const name of finishes)if(parts[name].length){
           detail[name]=parts[name].pack();yield;
         }
@@ -895,14 +1334,18 @@ export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:numbe
         const packs=batch.map(b=>(b===q?detail:b.detail)?.[name]).filter((v):v is Pack=>!!v);
         if(!packs.length)continue;
         const g=geometry(packs);
-        g.boundingSphere=new THREE.Sphere(new THREE.Vector3(58*q.block+29,q.y,0),77);
+        g.boundingSphere=new THREE.Sphere(q.block<0?new THREE.Vector3(q.x,q.y,q.z):new THREE.Vector3(58*q.block+29,q.y,0),77);
         group.add(model(g,materials[name]));yield;
       }
       if(old){
         old.removeFromParent();
         for(const child of old.children)(child as THREE.Mesh).geometry.dispose();
       }
-      q.detail=detail;q.smoke=parts.smoke;
+      if(grid&&!grids.size)ways?.push(floor);
+      if(q.grid)grids.delete(q.grid);
+      if(grid)grids.add(grid);
+      else if(q.grid&&!grids.size)remove();
+      q.grid=grid;q.detail=detail;q.smoke=parts.smoke;
       if(group.children.length){blocks.set(q.block,group);o.add(group);}
       else blocks.delete(q.block);
       if(!blocks.size)for(const m of Object.values(materials))m.dispose();
@@ -921,7 +1364,10 @@ export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:numbe
   return {
     fit(){
       const pos=far.o.geometry.getAttribute('position');
+      const next=ends(),changed=next.some((t,i)=>t!==under[i]);
+      under=next;
       for(const q of lots){
+        if(changed&&(q.grid||!q.detail))q.dirty=true;
         const y=ground(q.x,q.z);
         if(Math.abs(y-q.y)<.005)continue;
         for(let j=q.first*2/3;j<q.last*2/3;j++)pos.setY(j,pos.getY(j)+y-q.y);
@@ -940,7 +1386,8 @@ export function street(o:THREE.Object3D,data:Street,winter:boolean,land:(x:numbe
       if(!work){
         let best:Lot|undefined,drop:Lot|undefined;
         for(const q of lots){
-          q.distance=(q.x-u)**2+(q.z-v)**2;
+          // Measure from the nearest edge of the turned school, even at its far corners.
+          q.distance=q.block<0?Math.max(0,Math.abs(q.x-u)-39)**2+Math.max(0,Math.abs(q.z-v)-34)**2:(q.x-u)**2+(q.z-v)**2;
           if(q.detail&&q.distance>200**2&&(!drop||q.distance>drop.distance))drop=q;
           if((!q.detail||q.dirty)&&q.distance<170**2&&(!best||q.distance<best.distance))best=q;
         }
