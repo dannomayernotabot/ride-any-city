@@ -41,8 +41,9 @@ vec3 shine(vec3 c, vec4 m, ivec2 p, float d, vec2 slope, float metres, vec3 dir,
     // Single bright points count less, or they would sparkle.
     float w = exp(-dot(o, o) * mix(.55, .02, min(rough * 6., 1.)) - abs(texelFetch(tDepth, q, 0).x - d - dot(slope, o)) * metres * 9.) / (1. + rough * 3. * dot(s.rgb, vec3(.3, .59, .11))); sum += s * w; all += w;
   }
-  sum /= all; vec3 n = vec3(m.x, sqrt(max(1. - dot(m.xy, m.xy), 0.)), m.y), r = reflect(dir, n), sky = texture2D(tAround, vec2(atan(r.x, -r.z) * .159155 + .5, sqrt(clamp(max(r.y, 0.) + .05, 0., 1.)))).rgb;
-  more = sum.rgb * much; return max(c - sky / max(dot(sky, vec3(.3, .59, .11)), 1e-4) * own / max(1. - own, .02) * sum.a, c * .08);
+  sum /= all; more = sum.rgb * much;
+  // What the surface was drawn with, sky or houses, has to go. How bright that was is known, but not its colour, so red, green and blue go down alike. Taking away the blue of the sky where it was a brown house left yellow, and then red.
+  return c * max(1. - own / max(1. - own, .02) * sum.a / max(dot(c, vec3(.3, .59, .11)), 1e-4), .08);
 }`;
 
 /** What a material puts into define MIRROR: how bright the light is that comes from the sky, and how much of it the surface throws back. */
