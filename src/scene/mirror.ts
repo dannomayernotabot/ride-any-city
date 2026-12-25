@@ -5,10 +5,11 @@ import type { TileData } from '../shared/types';
 // Each cell has three walls and one tree. A byte per slot says which way it faces
 // and how high it reaches. Put the lines directly under their cells so the card
 // can read them together without waiting for another lookup to find the address.
-const SIDE = 96, STEP = 4, WIDTH = SIDE * STEP, CELLS = SIDE * SIDE;
+const SIDE = 96, STEP = 4, WIDTH = SIDE * STEP;
 const STRIDE = 11.25, STEPS = 8;
 /** Phones keep the sky and the broad light in their panes until somebody has measured there what the opposite street costs. */
 const little = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const CELLS = little ? 0 : SIDE * SIDE;
 const data = new Uint16Array(CELLS * 4), distances = new Float32Array(CELLS * 4);
 const keys = new Uint8Array(CELLS), records = new Uint16Array(CELLS * 4), seeds = new Float32Array(records.buffer);
 // A wall may be out of view for the whole rebuild. Keep the previous upload intact until both buffers are ready.
