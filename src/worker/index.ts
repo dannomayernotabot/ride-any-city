@@ -3,6 +3,7 @@ import { regionFor } from '../shared/region';
 import type { Answer, Ask, Late } from '../shared/types';
 import { Aerial } from './aerial';
 import { buildTile, fetchFor, localsAround, type Site } from './build';
+import { thrifty } from './geom';
 import { buildHorizon } from './horizon';
 import { Overture } from './overture';
 import { through } from './pull';
@@ -30,6 +31,7 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
   try {
     if (data.do === 'setup') {
       const { lat, lon, cc, clear, known, frontages, stadiums, floors, rails = [] } = data.setup, origin = originAt(lat, lon), region = regionFor(lat, lon, cc);
+      thrifty(!!data.setup.lean);
       if (data.setup.snow !== undefined) region.snow = data.setup.snow;
       // The same place again, now with what has to stay free around the landmarks. What was fetched for it is kept.
       if (site && site.origin.lat === lat && site.origin.lon === lon && site.region.cc === region.cc) { Object.assign(site, { clear, known, frontages, stadiums, floors, rails, region }); post({ id: data.id, ok: true }); return; }

@@ -41,11 +41,13 @@ import type { Known } from './shared/types';
 import { within } from './worker/pull';
 
 let renderer: THREE.WebGLRenderer;
+const BLIND = 'blind';
 try {
   if (phone && (typeof OffscreenCanvas === 'undefined' || typeof DecompressionStream === 'undefined')) throw new Error('old');
   renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: false, powerPreference: 'high-performance' });
   // The sky, shadows and film all draw into 16-bit floating-point textures.
   if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('No floating-point color buffers.');
+  if (phone) try { sessionStorage.removeItem(BLIND); } catch { /* not allowed here */ }
 } catch (e) {
   dispatchEvent(new CustomEvent('city:started', { detail: 'unsupported' }));
   if (!stuck) takeCrew().stop();
@@ -53,10 +55,16 @@ try {
   if (phone) {
     // Nothing of the page is there yet, so the button is made to work by hand.
     stage('');
-    says.textContent = (e as Error).message === 'old' ? 'This browser is too old for the city. An iPhone needs iOS 16.4 or later.' : 'The phone gave this page no graphics. Close other tabs and apps, then try again.';
-    document.getElementById('track')!.hidden = true;
-    const b = document.getElementById('again')!; b.hidden = false; b.onclick = () => location.reload();
-    document.body.classList.add('stuck');
+    // Right after Safari has closed a page there can be no graphics for a moment. So it tries once more by itself.
+    const old = (e as Error).message === 'old';
+    let tried = true; try { tried = !!sessionStorage.getItem(BLIND); sessionStorage.setItem(BLIND, '1'); } catch { /* not allowed here */ }
+    if (!old && !tried) setTimeout(() => location.reload(), 1500);
+    else {
+      says.textContent = old ? 'This browser is too old for the city. An iPhone needs iOS 16.4 or later.' : 'The phone gave this page no graphics. Close other tabs and apps, then try again.';
+      document.getElementById('track')!.hidden = true;
+      const b = document.getElementById('again')!; b.hidden = false; b.onclick = () => location.reload();
+      document.body.classList.add('stuck');
+    }
   } else says.textContent = 'This ride needs WebGL 2 with floating-point color buffers. Turn on graphics acceleration or try another browser or device.';
   throw e;
 }
@@ -332,7 +340,7 @@ async function load(place: Place) {
     if (turn !== turnOfCity) return;
     now.horizon?.cut(world.solidSquare());
     post.prepare(far, farCamera, near, camera, rider.rig, !calm.matches);
-    await post.finished(4000 * slow, tell('Getting the picture ready…', 0.65, 0.95));
+    await post.finished(4000 * slow, phone ? tell('Getting the picture ready…', 0.65, 0.95) : undefined);
     if (turn !== turnOfCity) return;
     stage('the first picture'); tell('Almost there…', 0.95, 0.95)(1);
     await post.distance(far, farCamera);

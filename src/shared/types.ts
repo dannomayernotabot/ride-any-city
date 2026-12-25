@@ -101,7 +101,7 @@ export type Known = [number, number, string, string, number];
 /** A modelled shop supplies its own signs. Leave space at the kerb for its queue. */
 export interface Frontage { x: number; z: number; width: number; noParking: number }
 export interface Stadium { x: number; z: number; look: number; outline: number[]; floor: [number, number]; purple?: boolean }
-export interface Setup { snow?: number; stadiums?: Stadium[]; /** Ground that landmarks pave themselves. */ floors?: Floor[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
+export interface Setup { /** For a phone: every block of memory goes back at once. */ lean?: boolean; snow?: number; stadiums?: Stadium[]; /** Ground that landmarks pave themselves. */ floors?: Floor[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
 
 export interface MapName { text: string; kind: 'sight' | 'stop' | 'area' | 'park' | 'water' | 'street' | 'ref'; x: number; z: number; turn: number; rank?: number; /** 1 stands to the right of its dot, -1 to the left. */ side?: number }
 export interface MapAsk { /** x, z and a radius in pixels, kept free of names. */ free: [number, number, number][]; x: number; z: number; w: number; h: number; k: number; dpr: number; sights: { name: string; x: number; z: number; small?: boolean }[]; keep: MapName[]; /** Without names and dots. */ bare?: boolean }

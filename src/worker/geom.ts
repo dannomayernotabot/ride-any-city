@@ -2,6 +2,9 @@ import { standing } from '../shared/geo';
 import { blocks } from '../shared/blocks';
 import type { Mesh } from '../shared/types';
 
+let lean = false;
+/** Phones have no room for blocks that nobody has tidied up yet. */
+export const thrifty = (on: boolean) => { lean = on; };
 class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
   n = 0;
   constructor(public a: T) {}
@@ -9,7 +12,7 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
     if (this.n + k <= this.a.length) return;
     const Kind = this.a.constructor as new (n: number | ArrayBuffer) => T, n = Math.max(this.a.length * 2, this.n + k), old = this.a.buffer as ArrayBuffer & { transfer?(bytes: number): ArrayBuffer };
     // Handed over where the browser can, so that the old block is free at once. Left behind, they add up to as much again as the whole list.
-    if (old.transfer) { this.a = new Kind(old.transfer(n * this.a.BYTES_PER_ELEMENT)); return; }
+    if (lean && old.transfer) { this.a = new Kind(old.transfer(n * this.a.BYTES_PER_ELEMENT)); return; }
     const b = new Kind(n);
     b.set(this.a as never);
     this.a = b;

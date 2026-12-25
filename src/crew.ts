@@ -104,7 +104,7 @@ export class Crew {
   /** A builder keeps hundreds of megabytes of what it has read. A phone needs them for something else. */
   private rest() {
     clearTimeout(this.quiet);
-    if (this.idle && !this.closed) this.quiet = setTimeout(() => { if (!this.queue.length && [...this.workers].every((m) => !m.jobs.size && m.owes < 1)) for (const m of this.workers) this.remove(m, new Error('Nothing to do.'), true); }, this.idle);
+    if (this.idle && this.workers.size) this.quiet = setTimeout(() => { if (!this.queue.length && [...this.workers].every((m) => !m.jobs.size && m.owes < 1)) for (const m of this.workers) this.remove(m, new Error('Nothing to do.'), true); }, this.idle);
   }
   setup(setup: Setup) {
     this.last = setup;
@@ -169,6 +169,6 @@ export function begin(p: Place) {
   crew.net.focus = [mercX(lon), mercY(lat)];
   void crew.net.get({ url: PLANET, ms: 3000 }).catch(() => {});
   void askEarly(crew.net, lat, lon, tx, ty).catch(() => {});
-  crew.setup({ lat, lon, cc, clear: [], known: [] });
+  crew.setup({ lat, lon, cc, clear: [], known: [], lean: phone });
   void crew.warm(tx, ty, !!p.town && p.look === undefined);
 }
