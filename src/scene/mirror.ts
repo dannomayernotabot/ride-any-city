@@ -116,7 +116,7 @@ function crowns(b: Block, start: number, left: number, back: number, base: numbe
     if (h < 3) continue;
     // Ten bits for height, nine for radius and thirteen for ground level.
     const id = at / 4 + 1, radius = Math.min(511, Math.round(r * 16));
-    keys[id - 1] = Math.min(255, Math.max(1, Math.ceil((trees[k + 1] + h - base) / 2)));
+    keys[id - 1] = Math.min(255, Math.max(1, Math.ceil((trees[k + 1] + h * 1.16 - base) / 2)));
     records[at] = coord(u, 128); records[at + 1] = coord(v, 128);
     records[at + 2] = Math.min(8191, Math.max(0, Math.round((trees[k + 1] - base) * 8))) | (radius << 13);
     records[at + 3] = Math.min(1023, Math.round(h * 10)) * 64 + (radius >> 3);
@@ -211,7 +211,7 @@ vec3 mirrored(vec3 r, float up, float dull) {
   vec2 d = r.xz / flat_, start = p.xz - uGlassBox.xy;
   // From farther away the search is shorter: nobody can make out there what is missing.
   const float most = ${(STEPS * STRIDE).toFixed(2)}, stride = ${STRIDE};
-  float reach = most * mix(1., .625, smoothstep(18., 45., dist)), local = uGlassBox.w * (1. - smoothstep(most * .47, most * .8, dist * dull)), best = reach, tree = reach, high = 0.;
+  float reach = most * mix(1., .625, smoothstep(18., 45., dist)), local = uGlassBox.w * (1. - smoothstep(most * .47, most * .8, dist * dull)), best = reach, tree = reach, airy = 2.6, high = 0.;
   vec2 normal_ = vec2(0.), grid = vec2(0.); vec3 leaf = vec3(0.); ivec3 face = ivec3(-1); float bays = 0.;
   if (local > 0.) {
     // Allow a half sector of rounding on both the ray and the wall normal.
@@ -228,12 +228,15 @@ vec3 mirrored(vec3 r, float up, float dull) {
       ivec3 turn = (info.xyz - sector - 8) & 31;
       ivec3 bands = (info.xyz >> 5) * ivec3(lessThanEqual(turn, ivec3(16)));
       int limit = clamp(int(ceil((low - 128.) * .125)), 1, 6);
-      if (info.w > 0 && (info.w == 255 || float(info.w) * 2. >= low) && tree > t - stride) {
+      if (info.w > 0 && (info.w == 255 || float(info.w) * 2. >= low) && (airy > .53 || tree > t - stride)) {
         uvec4 crown = mirrorAt(cell, 3); vec2 delta = vec2(crown.xy) / 128. - 64. - start;
         float along = dot(delta, d), h = float(crown.w >> 6) * .1;
         float radius = float(((crown.w & 63u) << 3) | (crown.z >> 13)) / 16.;
         vec2 q = vec2(dot(delta, across) / max(radius, .3), (baseY + slope * along - float(crown.z & 8191u) / 8.) / h);
-        if (along > .6 && along < tree && abs(q.x) < 1.1 && q.y > 0. && q.y < 1.1) { leaf = vec3(q, float(crown.x) / 128. - 64. + uGlassBox.x); tree = along; }
+        // Of two trees in a line the denser one counts here, or the nearer one if both are dense. The air beside a crown hides nothing.
+        vec2 c = (q - vec2(0., .65)) * vec2(1., 2.65);
+        float thin = (abs(q.x) < .075 && q.y < .65 && q.y > -.6 ? .53 : max(dot(c, c), .53)) + .79 * smoothstep(reach * .45, reach, along);
+        if (along > .6 && along < best && (thin < airy || (thin == airy && along < tree))) { leaf = vec3(q, float(crown.x) / 128. - 64. + uGlassBox.x); tree = along; airy = thin; }
       }
       if (all(lessThan(bands, ivec3(limit)))) continue;
       for (int j = 0; j < 3; j++) {
@@ -271,6 +274,8 @@ vec3 mirrored(vec3 r, float up, float dull) {
     float tufts = vnoise(q * 4. + leaf.z) * .6 + vnoise(q * 17. + leaf.z) * .4;
     float shade = 1. - smoothstep(.53, 1.32, dot(q, q) + .85 * (tufts - .5));
     float trunk = (1. - smoothstep(.025, .075, abs(q.x))) * step(leaf.y, .65);
+    // On a hill the wall behind is drawn down to its lowest corner. Let the trunk go on to where the street begins in the picture.
+    if (leaf.y < 0.) trunk *= step(-.6, leaf.y) * mix(smoothstep(-.02, 0., slope), smoothstep(-.2, 0., high), covered);
     vec3 green = mix(vec3(.075, .12, .047), vec3(.32, .12, .025), uFall * smoothstep(.6, .95, fract(leaf.z))) * (uLow + uSunColour * .6) * (.38 + tufts);
     colour = mix(colour, green, max(trunk, shade * .85) * (1. - smoothstep(reach * .45, reach, tree)));
   }
