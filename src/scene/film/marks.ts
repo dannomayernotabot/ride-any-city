@@ -59,7 +59,7 @@ chunk.fog_fragment = /* glsl */ `
 #ifdef MOVES
   gMark = vec4((vNow.xy / vNow.z - vThen.xy / vThen.z) * .5, MOVES, 1.);
   #ifdef CROWN
-    gMark.zw = vec2(1.25, 2.); // both, because snow and smoke mix their own mark with that of what is behind them
+    gMark.zw = vec2(1.25, 2.); // both, to tell them from the rider and from wet ground
   #endif
 #elif defined(MIRROR)
   { // Of a rough surface not the slope of each grain counts, but that of the whole.

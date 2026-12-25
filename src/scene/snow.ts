@@ -107,7 +107,8 @@ function particles(path: string, size: string, fade: string, colour: string) {
       void main() {
         gl_FragColor = vec4(${colour}, opacity_ * (1. - smoothstep(.0,.5,length(gl_PointCoord - .5))));
         #include <fog_fragment>
-        gMark.a = gl_FragColor.a;
+        // A thin puff leaves the mark of what is behind it alone. Half of either would read as wet ground, which mirrors.
+        gMark.a = step(.5, gl_FragColor.a);
       }`,
   }));
   const puff = new THREE.Points(new THREE.BufferGeometry(), m);
