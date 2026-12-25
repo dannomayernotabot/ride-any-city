@@ -43,7 +43,7 @@ async function ride({ metres, wander, self }) {
   const ready = async (x, z, yaw) => {
     const until = performance.now() + (self ? 50 : 15000);
     do {
-      if ([[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]].every(([i, j]) => w.tile(x + i, z + j)?.data.lod === 0)) return true;
+      if ([[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]].every(([i, j]) => w.tile(x + i, z + j)?.data.lod === 0)) { while (w.hidden.length) w.grow(0.1); return true; } // a better square stays hidden until it is drawn
       w.update(x, z, {}); w.grow(0.1); await nap(50);
     } while (performance.now() < until);
     note('no city', x, z, yaw, 'tile did not arrive');
