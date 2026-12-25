@@ -56,9 +56,9 @@ export function gardens(list: House[], g: Ground, mask: Mask, region: Region, x0
       for (let s = 0.5; ; s += 0.95 + r(3, s + i) * 0.5) {
         let grows = s < len - 0.3 && r(4 + i, Math.floor(s / 3.1)) < share, x = ax + tx * s + nx * (0.62 + r(5, s + i) * 0.22), z = az + tz * s + nz * (0.62 + r(5, s + i) * 0.22), out_ = 0;
         if (grows && f && facing > 0.7) {
-          const t = Math.abs(across(x, z)), d = ahead(x, z);
+          const t = across(x, z), d = ahead(x, z);
           // Before a porch they stand at its foot, but not where the steps are.
-          if (t < f.wide + 0.4 && d < f.out + 0.6) { if (f.wide > 2 && t > 1.35) { out_ = f.out + 0.55 - d; x += nx * out_; z += nz * out_; } else grows = false; }
+          if (Math.abs(t + f.mid) < f.wide + .4 && d < Math.max(1.5, f.out) + .6) { if (f.wide > 2 && Math.abs(t) > 1.35) { out_ = f.out + .55 - d; x += nx * out_; z += nz * out_; } else grows = false; }
         }
         grows &&= inside(x, z) && !(mask.at(x, z) & (ROAD | WATER)) && !((mask.at(x + nx * 0.8, z + nz * 0.8) | mask.at(x + nx * 0.8 + tx * 0.5, z + nz * 0.8 + tz * 0.5) | mask.at(x + nx * 0.8 - tx * 0.5, z + nz * 0.8 - tz * 0.5)) & (ROAD | HOUSE | WATER)) && !inRing(ring, x, z) && !paved?.(x + nx, z + nz);
         if (facing > 0.7 && !out_) { // a bed of bark and soil under them

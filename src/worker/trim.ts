@@ -8,6 +8,11 @@ type V = [number, number, number];
 /** A place on a wall: a point on the ground plan, the way along the wall and the way out of it. */
 export interface Spot { x: number; z: number; tx: number; tz: number; nx: number; nz: number }
 
+export function flight(rise: number) {
+  const n = Math.max(1, Math.round(rise / .175)), top = n > 2 ? .75 : .42;
+  return { n, top, reach: top + (n - 1) * .28 };
+}
+
 export class Trim {
   /** out takes the faces, bits the boxes and bars, nine numbers each: both ends, half the width, half the height, colour. */
   constructor(private out: Surf, private bits: number[]) {}
@@ -29,9 +34,9 @@ export class Trim {
 
   /** Steps from the street up to a door, with iron railings when there are more than two. Returns how far they reach. */
   stoop(q: Spot, y: number, ground: number, wide: number, rgb: number): number {
-    const n = Math.max(1, Math.round((y - ground) / 0.175)), h = (y - ground) / n, top = n > 2 ? 0.75 : 0.42, w = wide / 2, iron = 0x17191b;
+    const { n, top, reach } = flight(y - ground), h = (y - ground) / n, w = wide / 2, iron = 0x17191b;
     for (let i = 0; i < n; i++) this.box(q, -w, w, ground - 0.4, y - i * h - 0.004, i ? top + (i - 1) * 0.28 : 0, top + i * 0.28, rgb);
-    const p = (t: number, yy: number, o: number): V => [q.x + q.tx * t + q.nx * o, yy, q.z + q.tz * t + q.nz * o], reach = top + (n - 1) * 0.28;
+    const p = (t: number, yy: number, o: number): V => [q.x + q.tx * t + q.nx * o, yy, q.z + q.tz * t + q.nz * o];
     if (n > 2) for (const s of [-1, 1]) {
       const t = s * (w - 0.05), foot = p(t, ground + 0.95, reach + 0.02), head = p(t, y + 0.95, top - 0.05), wall = p(t, y + 0.95, 0.03);
       this.bar(foot, head, 0.022, iron); this.bar(head, wall, 0.022, iron); this.bar(p(t, ground - 0.1, reach + 0.02), [foot[0], foot[1] + 0.12, foot[2]], 0.032, iron);

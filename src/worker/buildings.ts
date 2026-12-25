@@ -9,7 +9,7 @@ import { areaOf, inRing } from './rings';
 import { bulb, columns, dome, door as portal, type Grand, grandOf, nave, pagoda, type Plan, point, type Site, steeple, stoneOf, sweep, timber } from './grand';
 import { crest, crestOf } from './crest';
 import { attic, hipped, wings } from './roofs';
-import { type Spot, Trim } from './trim';
+import { flight, type Spot, Trim } from './trim';
 import { EXT } from './ways';
 
 /** Kinds of front, drawn by the shader in scene/materials.ts. */
@@ -27,7 +27,7 @@ export interface House {
   use: Use; /** What the shader draws on its walls: a style, and in sixteenths of it the details that differ from country to country (see skinOf). */ skin: number;
   /** A roof on posts. */ cover: boolean; /** The upper floor is a steep roof. */ attic: boolean; /** Its front may rise above the roof in steps or a curve, if it is narrow (see crest.ts). */ crest: boolean; /** Its roof as the map has it, or nothing. */ shape: string;
   /** What closes the top of a part that nothing else stands on. */ cap?: Cap;
-  /** The front door, or the middle of the porch before it: how far that reaches to both sides and out, steps included. */ front?: { x: number; z: number; nx: number; nz: number; wide: number; out: number };
+  /** From the wall to the foot of the steps. mid is the offset of the opening from the porch centre. */ front?: { x: number; z: number; nx: number; nz: number; wide: number; out: number; mid: number };
 }
 /** One level shop. Distances run along the wall, clear is the first sill above it. */
 export interface Unit { at: number; mid: number; wide: number; floor: number; h: number; high: number; clear: number; board: number; door: number; cloth?: boolean; used?: boolean; wares?: number }
@@ -316,7 +316,8 @@ export function trim(r: number[], size: number): number[] {
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: (x: number, z: number) => boolean = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: (x: number, z: number) => number = (x, z) => g.height(x, z) + RISE.walk): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
+type Paved = (x: number, z: number) => boolean;
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Paved = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: (x: number, z: number) => number = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad): { solid: number[]; walls: Wall[]; bits: number[]; drives: number[][]; aprons: number[][] } {
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
@@ -360,7 +361,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const solidShop = b.style === BLANK && b.book?.windows === 'none' && b.use === 'shop' && !ground;
     const block = !b.use && (b.style === GLASS || b.style === BANDS || b.style >= PIERS || (b.style <= PLASTER && b.area > 420));
     const lobby = solidShop || (b.style !== HOME && (b.use === 'flats' || b.use === 'office' || b.style === LOFT || block || (b.use === 'small' && b.area > 900 && levels > 1)));
-    const door = near && !b.ghost && !b.min && (!b.shop || solidShop) && !b.grand && (lobby || (b.use !== 'small' && b.style <= PLASTER)) ? doorOf(b, parts, g, ref, onRoad, lobby, mask) : null;
+    const door = near && !b.ghost && !b.min && (!b.shop || solidShop) && !b.grand && (lobby || (b.use !== 'small' && b.style <= PLASTER)) ? doorOf(b, parts, g, ref, onRoad, lobby, mask, pavement) : null;
     const car = homely && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, Math.min(top, ref + storey * 1.32 - .15), trim, mask, drives, aprons, onRoad) : false;
     const main = near && b.grand && !b.min ? parts.filter((p) => p.outer && p.street && p.style !== BLANK).sort((p, q) => q.len - p.len)[0] : null;
     for (const p of parts) {
@@ -412,20 +413,14 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     if (door && !lobby) {
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
       const home = b.style === HOME, wide = home ? Math.min(0.72, 1.1 / w) * w : 0.4 * w, high = storey * (home ? 0.72 : 0.74), stone = home ? 0xa39e94 : [0x7d5a47, 0xa79f92, 0x8c867c][Math.floor(b.seed * 57) % 3];
-      let reach = 0;
-      if (ref - ground > 0.1) reach = trim.stoop(q, ref, ground, wide + 0.5, stone);
-      const free = car && car === p ? 0 : Math.min(p.len - 0.3, 9.5), broad = home && region.porch >= 0.5 && free > 5 && (b.seed * 53) % 1 < region.porch * 0.55;
-      b.front = broad ? { x: (p.ax + p.bx) / 2, z: (p.az + p.bz) / 2, nx: p.nx, nz: p.nz, wide: free / 2 + 0.2, out: 2 + (ref - ground) * 1.4 } : { x: q.x, z: q.z, nx: p.nx, nz: p.nz, wide: 1.5, out: Math.max(1.5, reach + 0.2) };
-      if (broad) veranda(trim, b, p, free, ref, ref + high + 0.35, g, onRoad);
-      else if (home && region.tiled) trim.box(q, -wide / 2 - 0.3, wide / 2 + 0.3, ref + high + 0.12, ref + high + 0.2, 0, 0.85, 0x5c5f61);
-      else if (!home || region.porch < 0.5 || (b.seed * 67) % 1 > region.porch) trim.hood(q, ref, high, wide + (home ? 0.2 : 0.24), home ? 0xe4e1d8 : stone, (b.seed * 43) % 1 < 0.6);
-      else { // a small porch
-        const out = Math.max(1.3, reach), white = 0xe6e3da, y = ref + high + 0.25;
-        trim.box(q, -1.35, 1.35, y, y + 0.16, 0, out + 0.15, white); trim.box(q, -1.25, 1.25, y + 0.16, y + 0.28, 0, out, b.roof);
-        for (const s of [-1, 1]) trim.box(q, s * 1.2 - 0.06, s * 1.2 + 0.06, ground - 0.3, y, out - 0.06, out + 0.06, white);
+      const free = car === p ? 0 : Math.min(p.len - .3, 9.5), broad = home && region.porch >= .5 && free > 5 && (b.seed * 53) % 1 < region.porch * .55;
+      if (!broad || !veranda(trim, b, p, free, t, ref, ref + high + .35, g, pavement, solid)) {
+        const reach = stoop(trim, solid, q, ref, ground, wide + .5, stone);
+        b.front = { x: q.x, z: q.z, nx: p.nx, nz: p.nz, wide: 1.5, out: reach, mid: 0 };
+        if (home && region.tiled) trim.box(q, -wide / 2 - .3, wide / 2 + .3, ref + high + .12, ref + high + .2, 0, .85, 0x5c5f61);
+        else if (!home || region.porch < .5 || (b.seed * 67) % 1 > region.porch || !porch(trim, b, q, ref + high + .25, g, pavement, solid))
+          trim.hood(q, ref, high, wide + (home ? .2 : .24), home ? 0xe4e1d8 : stone, (b.seed * 43) % 1 < .6);
       }
-      for (let o = 0.2; o < reach; o += 0.4) for (const s of [-1, 1]) solid.push(q.x + q.tx * s * wide * 0.6 + q.nx * o, q.z + q.tz * s * wide * 0.6 + q.nz * o, q.x + q.tx * s * wide * 0.6 + q.nx * reach, q.z + q.tz * s * wide * 0.6 + q.nz * reach);
-      if (reach) solid.push(q.x - q.tx * wide * 0.6 + q.nx * reach, q.z - q.tz * wide * 0.6 + q.nz * reach, q.x + q.tx * wide * 0.6 + q.nx * reach, q.z + q.tz * wide * 0.6 + q.nz * reach);
     }
     if (pitched) {
       if (hip) hipped(pitched, top, rise, b.roof, roof); else { pitch(pitched, top, rise, b, roof, wall); if (homely) for (const s of [-1, 1]) loftWindow(trim, pitched, s, top, rise); }
@@ -592,7 +587,7 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
 }
 
 /** Where the front door is: on the longest side that faces a street, in the bay where the fewest steps lead up to it. */
-function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: (x: number, z: number) => boolean, lobby: boolean, mask: Mask): { part: Part; bay: number; ground: number } | null {
+function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Paved, lobby: boolean, mask: Mask, pavement: Paved): { part: Part; bay: number; ground: number } | null {
   let front: Part | undefined, longest = 0;
   for (const p of parts) {
     if (!p.street || !p.outer || (p.style === BLANK && b.style !== BLANK) || (lobby && p.len < 1.7)) continue;
@@ -613,9 +608,11 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: (x: num
       if (cost < least) { least = cost; best = { part: front, bay, ground }; }
       continue;
     }
-    const ground = g.height(x + front.nx * 0.5, z + front.nz * 0.5) + (onRoad(x + front.nx * 5, z + front.nz * 5) ? RISE.walk : 0), up = ref - ground, reach = up > 0.45 ? 0.6 + (up / 0.175) * 0.28 : 0.5;
-    if (up > 2.1 || up < -0.4 || onRoad(x + front.nx * (reach + 0.5), z + front.nz * (reach + 0.5))) continue;
-    const far = Math.abs(up - 0.4) + Math.abs(bay - (b.seed * 7 % 1 < 0.5 ? 0 : front.bays - 1)) * 0.04;
+    const { nx, nz } = front, home = b.style === HOME;
+    const ground = home ? landing(g, { x, z, tx: -nz, tz: nx, nx, nz }, ref, pavement) : g.height(x + nx * .5, z + nz * .5) + (onRoad(x + nx * 5, z + nz * 5) ? RISE.walk : 0);
+    const up = ref - ground, reach = up > .45 ? .6 + (up / .175) * .28 : .5;
+    if (up > 2.1 || up < -.4 || onRoad(x + nx * (reach + .5), z + nz * (reach + .5))) continue;
+    const far = Math.abs(up - .4) + Math.abs(bay - (b.seed * 7 % 1 < .5 ? 0 : front.bays - 1)) * .04 + (home && mask.at(x + nx * 1.4, z + nz * 1.4) & HOUSE ? 5 : 0);
     if (far < least) { least = far; best = { part: front, bay, ground }; }
   }
   return best;
@@ -653,22 +650,86 @@ function garage(b: House, parts: Part[], door: { part: Part; bay: number } | nul
   for (let d = 0; d < a; d += 4) { const d1 = Math.min(a, d + 4); drives.push([x - tx * e + p.nx * d, z - tz * e + p.nz * d, x + tx * e + p.nx * d, z + tz * e + p.nz * d, x + tx * e + p.nx * d1, z + tz * e + p.nz * d1, x - tx * e + p.nx * d1, z - tz * e + p.nz * d1]); }
   return p;
 }
-/** A porch along the front, with a deck, posts, a railing and a roof of its own. */
-function veranda(trim: Trim, b: House, p: Part, wide: number, ref: number, y: number, g: Ground, onRoad: (x: number, z: number) => boolean) {
-  const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, x = (p.ax + p.bx) / 2, z = (p.az + p.bz) / 2, out = 2, w = wide / 2, white = 0xe6e3da, q: Spot = { x, z, tx, tz, nx: p.nx, nz: p.nz }, low = Math.min(p.ga, p.gb) - 0.4;
-  if (onRoad(x + p.nx * 2.6, z + p.nz * 2.6)) return;
-  trim.box(q, -w, w, low, ref - 0.02, 0, out, 0x8f877b); trim.box(q, -w - 0.2, w + 0.2, y, y + 0.17, 0, out + 0.2, white);
+/** Height at the bottom tread. On a slope its distance from the door changes with the step count. */
+function landing(g: Ground, q: Spot, y: number, paved: Paved) {
+  let ground = g.height(q.x, q.z) + RISE.foot;
+  for (let i = 0; i < 3 && y - ground > .1; i++) {
+    const d = flight(y - ground).reach, x = q.x + q.nx * d, z = q.z + q.nz * d;
+    const h = Math.max(g.height(x, z), g.height(x + q.tx * .7, z + q.tz * .7), g.height(x - q.tx * .7, z - q.tz * .7)) + RISE.foot;
+    if (Math.abs(h - ground) < .02) break;
+    ground = h;
+  }
+  if (y - ground > .1) {
+    const reach = flight(y - ground).reach + .1;
+    for (const t of [-.8, 0, .8]) {
+      const x = q.x + q.tx * t + q.nx * reach, z = q.z + q.tz * t + q.nz * reach;
+      if (paved(x, z)) return y - g.height(x, z) < RISE.walk + .16 ? y : -Infinity;
+    }
+  }
+  return ground;
+}
+function stoop(trim: Trim, solid: number[], q: Spot, y: number, ground: number, wide: number, stone: number) {
+  if (y - ground <= .1) return 0;
+  const reach = trim.stoop(q, y, ground, wide, stone), w = wide / 2, x = q.x + q.nx * reach, z = q.z + q.nz * reach;
+  for (const t of [-w, w]) solid.push(q.x + q.tx * t, q.z + q.tz * t, x + q.tx * t, z + q.tz * t);
+  solid.push(x - q.tx * w, z - q.tz * w, x + q.tx * w, z + q.tz * w);
+  return reach;
+}
+/** A small roof on posts. Where even a short one won't fit, use a hood. */
+function porch(trim: Trim, b: House, q: Spot, y: number, g: Ground, paved: Paved, solid: number[]) {
+  const white = 0xe6e3da;
+  for (const out of [1.3, .95]) {
+    if (!clearsWalk({ ax: q.x, az: q.z, nx: q.nx, nz: q.nz }, 0, 2.7, out, y, g, 2.12, .6)) continue;
+    const taken = (t: number, d: number) => paved(q.x + q.tx * t + q.nx * d, q.z + q.tz * t + q.nz * d);
+    if (taken(0, out) || [-1.26, -1.14, 1.14, 1.26].some((t) => taken(t, out + .12) || taken(t, out) || taken(t, out - .06))) continue;
+    trim.box(q, -1.35, 1.35, y, y + .16, 0, out + .15, white); trim.box(q, -1.25, 1.25, y + .16, y + .28, 0, out, b.roof);
+    for (const t of [-1.2, 1.2]) {
+      const x = q.x + q.tx * t + q.nx * out, z = q.z + q.tz * t + q.nz * out;
+      trim.box(q, t - .06, t + .06, g.height(x, z) - .15, y, out - .06, out + .06, white);
+      solid.push(x - q.tx * .06, z - q.tz * .06, x + q.tx * .06, z + q.tz * .06);
+    }
+    return true;
+  }
+  return false;
+}
+/** A porch along the front. Put the opening in the span closest to the door. */
+function veranda(trim: Trim, b: House, p: Part, wide: number, door: number, ref: number, y: number, g: Ground, paved: Paved, solid: number[]) {
+  const tx = -p.nz, tz = p.nx, w = wide / 2, centre = clamp(door, w + .15, p.len - w - .15), x = p.ax + tx * centre, z = p.az + tz * centre;
+  const white = 0xe6e3da, q: Spot = { x, z, tx, tz, nx: p.nx, nz: p.nz }, n = Math.max(2, Math.round(wide / 2.5));
+  const gap = Math.floor((door - centre + w) * n / wide), mid = -w + wide * (gap + .5) / n, ax = x + tx * mid, az = z + tz * mid;
+  let out = 2, low = Infinity, deck = ref - .02, ground = 0;
+  for (; out >= 1; out -= .5) {
+    let high = -Infinity;
+    for (let i = 0; i <= n * 5; i++) {
+      const t = wide * (i / (n * 5) - .5), a = x + tx * t, c = z + tz * t;
+      if (paved(a + p.nx * (out + .15), c + p.nz * (out + .15)) || paved(a, c) || paved(a + p.nx * out, c + p.nz * out)) { high = Infinity; break; }
+      const h = g.height(a, c), e = g.height(a + p.nx * out, c + p.nz * out), m = g.height(a + p.nx * out / 2, c + p.nz * out / 2);
+      low = Math.min(low, h, e, m); high = Math.max(high, h, e, m);
+    }
+    deck = Math.max(ref - .02, high + .08);
+    if (deck > ref + .12 || y - deck < 2.05) continue;
+    ground = landing(g, { ...q, x: ax + p.nx * out, z: az + p.nz * out }, deck, paved);
+    if (deck - ground <= 2.1) break;
+  }
+  if (out < 1) return false;
+  trim.box(q, -w, w, low - .25, deck, 0, out, 0x8f877b); trim.box(q, -w - .2, w + .2, y, y + .17, 0, out + .2, white);
   // The roof slopes away from the wall.
   const at = (t: number, h: number, o: number): [number, number, number] => [x + tx * t + p.nx * o, h, z + tz * t + p.nz * o], e = w + 0.25, l = Math.hypot(out + 0.3, 0.75);
   trim.face(at(-e, y + 0.17, out + 0.3), at(e, y + 0.17, out + 0.3), at(e, y + 0.92, 0), at(-e, y + 0.92, 0), [(p.nx * 0.75) / l, (out + 0.3) / l, (p.nz * 0.75) / l], b.roof, SHINGLE);
   for (const s of [-1, 1]) trim.face(at(s * e, y + 0.17, out + 0.3), at(s * e, y + 0.17, 0), at(s * e, y + 0.92, 0), at(s * e, y + 0.92, 0), [tx * s, 0, tz * s], white);
-  const n = Math.max(2, Math.round(wide / 2.5));
-  for (let i = 0; i <= n; i++) { const t = -w + 0.09 + ((wide - 0.18) * i) / n; trim.box(q, t - 0.075, t + 0.075, ref - 0.02, y, out - 0.16, out - 0.01, white); }
-  // An opening in the railing where the steps are.
-  const gap = Math.floor(n / 2);
-  for (let i = 0; i < n; i++) if (i !== gap) { const t0 = -w + ((wide) * i) / n, t1 = t0 + wide / n; for (const h of [0.12, 0.85]) trim.box(q, t0, t1, ref + h, ref + h + 0.06, out - 0.11, out - 0.06, white); for (let t = t0 + 0.2; t < t1 - 0.1; t += 0.2) trim.bar(at(t, ref + 0.12, out - 0.085), at(t, ref + 0.86, out - 0.085), 0.014, white); }
-  const mid = -w + (wide * (gap + 0.5)) / n, sx = x + tx * mid + p.nx * out, sz = z + tz * mid + p.nz * out, ground = g.height(sx + p.nx * 0.4, sz + p.nz * 0.4);
-  if (ref - ground > 0.12) trim.stoop({ ...q, x: sx, z: sz }, ref - 0.02, ground, 1.5, 0x9a9388);
+  for (let i = 0; i <= n; i++) { const t = -w + .09 + ((wide - .18) * i) / n; trim.box(q, t - .075, t + .075, deck, y, out - .16, out - .01, white); }
+  for (let i = 0; i < n; i++) if (i !== gap) {
+    const t0 = -w + (wide * i) / n, t1 = t0 + wide / n;
+    for (const h of [.12, .85]) trim.box(q, t0, t1, deck + h, deck + h + .06, out - .11, out - .06, white);
+    for (let t = t0 + .2; t < t1 - .1; t += .2) trim.bar(at(t, deck + .12, out - .085), at(t, deck + .86, out - .085), .014, white);
+  }
+  for (const s of [-1, 1]) {
+    const a = x + tx * w * s, c = z + tz * w * s, t = mid + s * wide / (2 * n);
+    solid.push(a, c, a + p.nx * out, c + p.nz * out, a + p.nx * out, c + p.nz * out, x + tx * t + p.nx * out, z + tz * t + p.nz * out);
+  }
+  const reach = stoop(trim, solid, { ...q, x: ax + p.nx * out, z: az + p.nz * out }, deck, ground, 1.5, 0x9a9388);
+  b.front = { x: ax, z: az, nx: p.nx, nz: p.nz, wide: w + .2, mid, out: out + reach };
+  return true;
 }
 /** A window or a louvre under the point of a gable. */
 function loftWindow(trim: Trim, p: Pitch, s: number, y: number, rise: number) {
