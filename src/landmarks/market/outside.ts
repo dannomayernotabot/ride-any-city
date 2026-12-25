@@ -363,17 +363,8 @@ function* sidewalk(m: Market, land: Land) {
     paint.box(f,0x96643e,x,y+0.89,-2.23,4.05,0.12,1.12);
     paint.box(f,i%2?0x44615b:0xa05e32,x,y+0.54,-2.78,3.95,0.66,0.056);
     signs.put(f,i%2?'FLOWERS':'HANDMADE',x,y+0.57,-2.82,2.1,0.36);
-    for(let j=0;j<11;j++){
-      const u=x+(j-5)*0.35, h=m.rand()*0.29;
-      if(i%2) {
-        paint.box(f,0x64706a,u,y+1.1,-2.24,0.28,0.36,0.33);
-        for(let a=0;a<8;a++) {
-          const v=u+(m.rand()-0.5)*0.46, top=y+1.5+h+m.rand()*0.18;
-          paint.tri(0x315438,f.pt(u-0.14,y+1.18,-2.26),f.pt(u+0.14,y+1.18,-2.26),f.pt(v,top,-2.24));
-          paint.tri([0xc7645d,0xf5dfaf,0xde9455,0x775387][(a+j+i)%4],f.pt(v,top-0.21,-2.34),f.pt(v-0.13,top,-2.34),f.pt(v+0.084,top+0.04,-2.32));
-        }
-      } else paint.box(f,[0xe6bd7c,0xb66642,0x7e4630,0xc5beb4][j%4],u,y+1.07+h/2,-2.33,0.29,0.26+h,0.42);
-    }
+    // The displays build separately. Keep the same seed for the terrace planters.
+    for(let j=0;j<(i%2?187:11);j++)m.rand();
     if (i%4===0) yield;
   }
   // The street pitches across the entrance. Blend the foot of the ramp into both levels.

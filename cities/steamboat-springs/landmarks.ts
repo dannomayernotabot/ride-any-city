@@ -17,7 +17,7 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
       if(o.children.length)return;
       const theta = look*Math.PI/180, c = Math.cos(theta), s = Math.sin(theta);
       const ground = (x:number,z:number) => (land(o.position.x+c*x-s*z,o.position.z+s*x+c*z) ?? o.position.y)-o.position.y;
-      const p:Parts=[], track:Parts=[], half=hs>50?1.65:1.14, len=.89*k, h=Math.max(1.3,k*.036);
+      const p:Parts=[], painted:Parts=[], half=hs>50?1.65:1.14, len=.89*k, h=Math.max(1.3,k*.036);
       // The DEM rounds off the knoll. Raise the track just enough to clear it.
       const curve=(z:number)=>h+z*(.18+.54*Math.min(1,z/(len*.6))) - .54*Math.min(z,len*.6)*.5*Math.min(1,z/(len*.6));
       let lift=0;
@@ -29,9 +29,9 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
       for(let i=0;i<18;i++){
         const a=i*len/18, b=(i+1)*len/18, u=height(a), v=height(b), l=Math.hypot(b-a,v-u), r=-Math.atan2(v-u,b-a);
         const beam=(width:number,deep:number,x:number,y:number,colour:number)=>block(colour,width,deep,l+.03).rotateX(r).translate(x,(u+v)/2+y,(a+b)/2);
-        track.push(beam(2*half,.23,0,-.1,0xb3b5a8));
+        painted.push(beam(2*half,.23,0,-.1,0xb3b5a8));
         for(const s of [-1,1]){
-          p.push(beam(.12,.63,s*half,.19,timber),beam(.16,.09,s*half,.52,iron));
+          p.push(beam(.12,.63,s*half,.19,timber)); painted.push(beam(.16,.09,s*half,.52,iron));
           if(!(i%2)){
             const foot=ground(s*half,a)-.6;
             p.push(dye(rod(.135,.12,u-foot,s*(half-.14),foot,a,5),timber));
@@ -39,7 +39,7 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
         }
       }
       const top=height(len);
-      p.push(block(timber,2*half+2,.6,4,0,top-.25,len+1.96),block(red,2*half+2.3,.27,4.7,0,top+2.7,len+1.8));
+      p.push(block(timber,2*half+2,.6,4,0,top-.25,len+1.96)); painted.push(block(red,2*half+2.3,.27,4.7,0,top+2.7,len+1.8));
       for(const s of [-1,1])p.push(block(timber,.2,3.1,3.9,s*(half+.75),top+1.2,len+1.88));
       // Flared edges of the landing hill follow the ground to the run-out.
       for(const side of [-1,1]){
@@ -47,14 +47,14 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
         for(let j=0;distance<hs*1.25 && j<80;j++){
           const x=side*(half+1+Math.min(k,distance)*.066), z=-j*2.4, point:P3=[x,ground(x,z)+.38,z];
           if (end) {
-            p.push(dye(bar(end,point,.14,.14,4),distance>k && distance<hs ? red : iron));
+            painted.push(dye(bar(end,point,.14,.14,4),distance>k && distance<hs ? red : iron));
             distance+=Math.hypot(point[1]-end[1],2.4);
           }
-          if(!(j%3))p.push(block(iron,.14,1.26,.14,x,point[1]-.35,z));
+          if(!(j%3))painted.push(block(iron,.14,1.26,.14,x,point[1]-.35,z));
           end=point;
         }
       }
-      o.add(made(p,'wood'),made(track,'paint'));
+      o.add(made(p,'wood'),made(painted,'paint'));
     }
   };
 }

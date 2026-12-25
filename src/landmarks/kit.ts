@@ -66,7 +66,14 @@ const SHAPED = /* glsl */ `
   if (what < 6. || what > 10.5) {
     if (close_ > 0.) {
       if (what == 0.) s = skinOf(7, mUv, 3.4); else if (what == 1.) s = skinFree(8, mUv, 3.); else if (what == 2.) s = skinFree(3, mUv, 3.2); else if (what == 3.) s = skinOf(4, mUv, 1.3);
-      else if (what == 4.) s = skinOf(12, mUv, 2.4); else if (what == 5.) s = skinOf(11, mUv, 2.4); else if (what == 11.) s = skinOf(14, mUv, 1.6); else s.rel = vec3(.55 + .5 * vnoise(mUv * 2.3) + .4 * vnoise(mUv * 19.));
+      else if (what == 4.) s = skinOf(12, mUv, 2.4); else if (what == 5.) s = skinOf(11, mUv, 2.4);
+      else if (what == 11.) {
+        // Long fibres along upright timbers. Fade the fine grain before it shimmers.
+        vec2 fibre = mUv * vec2(19., .48);
+        fibre.x += .6 * vnoise(fibre * vec2(.28, .72));
+        float fine = 1. - smoothstep(10., 38., dist);
+        s.rel = vec3(.97 + .34 * (vnoise(fibre) - .5) + .28 * fine * (vnoise(fibre * 3.7) - .5));
+      } else s.rel = vec3(.55 + .5 * vnoise(mUv * 2.3) + .4 * vnoise(mUv * 19.));
     }
     float soft = what == 0. ? .75 : what == 1. ? .5 : .9; vec3 rel = mix(vec3(1.), mix(vec3(grey(s.rel)), s.rel, .35), soft * close_);
     tone *= rel * (.84 + .26 * big) * (1. - .2 * smoothstep(.45, .95, streak)); mBump = s.n * close_ * (what == 1. ? .5 : 1.); sRough = clamp(s.r, .55, 1.); if (what == 12.) sRough = 1.;
@@ -77,7 +84,7 @@ const SHAPED = /* glsl */ `
   else {
     vec3 V = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz), N = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); if (dot(N, V) < 0.) N = -N;
     float fres = mix(.2, 1., pow(1. - clamp(dot(N, V), 0., 1.), 4.)); vec2 c = floor(mUv / vec2(3., 3.7)); float on = step(.62, h21(c)) * uNight;
-    sGlow = mirrored(reflect(-V, N), 3.) * mix(vec3(1.), tone * 1.7 + .1, .75) * fres * 1.6 + vec3(1., .72, .4) * on * .5 * (1. - fres); tone *= .16; sRough = .22;
+    sGlow = mirrored(reflect(-V, N), 3., 1.) * mix(vec3(1.), tone * 1.7 + .1, .75) * fres * 1.6 + vec3(1., .72, .4) * on * .5 * (1. - fres); tone *= .16; sRough = .22;
   }
   diffuseColor.rgb = tone;
   { float up = max(vAt.y, 0.); sGlow += tone * uFlood.rgb * (.22 + .78 * exp(-up / uFlood.w)) * (1. - .5 * step(.8, w.y)); }

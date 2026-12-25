@@ -190,6 +190,13 @@ describe('streets', () => {
     expect(taken(a, 50, 5) || taken(a, 50, -5)).toBe(true);
     expect(taken(a, 50, 5, 0, 2) || taken(a, 50, -5, 0, 2)).toBe(false);
   });
+  it('finds the far edge of a wide sidewalk in the next cell', () => {
+    const a = lineOf(way([0, 50, 100, 50]), 1), b = lineOf(way([0, 61, 100, 61]), 1);
+    b.walk = 6;
+    const taken = roadways([a, b]);
+    expect(taken(a, 45, 0, 1)).toBe(false);
+    expect(taken(a, 45, 0, 1, 1, true)).toBe(true);
+  });
 });
 
 describe('bridges', () => {

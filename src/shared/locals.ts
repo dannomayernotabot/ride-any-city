@@ -10,23 +10,35 @@ const KINDS: Record<string, Kind> = {
   christian: 'Church', muslim: 'Mosque', jewish: 'Temple', buddhist: 'Temple', hindu: 'Temple', sikh: 'Temple', shinto: 'Temple', marina: 'Water', beach: 'Beach', lighthouse: 'Tower',
 };
 const PLAIN = new Set('station halt college university school hospital post_office fire_station police ice_rink community_centre'.split(' '));
-/** What one sees through a shop window: not known, tables and lamps, shelves full of goods, clothes and other fine things, or a counter where something is done for you. */
-export const WARES = { any: 0, table: 1, goods: 2, dress: 3, desk: 4 } as const;
-const INSIDE: [number, Set<string>][] = [
-  [WARES.table, new Set('restaurant fast_food cafe bar pub beer biergarten bakery ice_cream coffee tea confectionery pastry deli chocolate food_court lodging hotel'.split(' '))],
-  [WARES.dress, new Set('clothing_store clothes shoes boutique fashion fashion_accessories jewelry watches bag leather fabric gift art_gallery art furniture interior_decoration antiques florist cosmetics perfumery second_hand wedding baby_goods'.split(' '))],
-  [WARES.desk, new Set('bank hairdresser beauty massage tattoo laundry dry_cleaning travel_agency estate_agent insurance optician copyshop bicycle_rental car_repair tailor nail_salon funeral_directors ticket telecommunication mobile_phone'.split(' '))],
-  [WARES.goods, new Set('grocery supermarket convenience alcohol_shop alcohol wine beverages butcher greengrocer seafood books stationery newsagent kiosk toys hardware doityourself pharmacy chemist drugstore electronics computer sports outdoor pet variety_store department_store bicycle music video_games tobacco cannabis variety general'.split(' '))],
-];
+/** Room numbers in the shop window shader. The point's own trade comes before its wider class. */
+export const WARES = { any: 0, table: 1, goods: 2, dress: 3, desk: 4, cafe: 5, bar: 6, books: 7, salon: 8, gallery: 9, market: 10 } as const;
+const INSIDE = new Map<string, number>();
+function sells(kind: number, names: string) { for (const key of names.split(' ')) INSIDE.set(key, kind); }
+sells(WARES.table, 'restaurant fast_food deli food_court');
+sells(WARES.cafe, 'cafe bakery ice_cream coffee tea confectionery pastry chocolate');
+sells(WARES.bar, 'bar pub beer biergarten nightclub');
+sells(WARES.books, 'books stationery newsagent');
+sells(WARES.salon, 'hairdresser beauty nail_salon barber');
+sells(WARES.gallery, 'art_gallery art gallery gift jewelry watches furniture interior_decoration antiques florist');
+sells(WARES.dress, 'clothing_store clothes shoes boutique fashion fashion_accessories bag leather fabric cosmetics perfumery second_hand wedding baby_goods');
+sells(WARES.desk, 'lodging hotel bank cinema theatre massage tattoo laundry dry_cleaning travel_agency estate_agent insurance optician copyshop bicycle_rental car_repair tailor funeral_directors ticket telecommunication mobile_phone locksmith hearing_aids');
+sells(WARES.market, 'grocery supermarket greengrocer');
+sells(WARES.goods, 'convenience alcohol_shop alcohol wine beverages butcher seafood frozen_food kiosk paint photo camera hifi garden_centre wholesale toys hardware doityourself pharmacy chemist drugstore electronics computer sports outdoor pet variety_store department_store bicycle music video_games tobacco cannabis variety general');
 /** The same by name, for the many that the map only calls a shop. */
 const NAMED: [number, RegExp][] = [
-  [WARES.table, /\b(coffee|caf[eéè]|espresso|pizza|pizzeria|grill|kitchen|sushi|pho|bagels?|tea|donuts?|bakery|burgers?|tacos?|taqueria|bistro|brewing|creamery|gelato|chocolates?|juice)\b/i],
-  [WARES.desk, /\b(nails?|spa|salon|hair|barber|clinic|dental|bank|credit union|tattoo|optical|vision|massage|cleaners|repair|insurance|realty|studio)\b/i],
-  [WARES.dress, /\b(boutique|vintage|consignment|shoes|apparel|jewel(l?ery|ers?)|clothing|fashion|gifts?|flowers?|florist|antiques?|furniture|interiors|gallery)\b/i],
-  [WARES.goods, /\b(market|grocery|foods?|books?|hardware|pharmacy|drugs?|toys?|liquor|wines?|music|games?|bikes?|sports?|mart|supply|store)\b/i],
+  [WARES.cafe, /\b(coffee|caf[eéè]|espresso|bagels?|tea|donuts?|bakery|creamery|gelato|chocolates?|juice)(?!\p{L})/iu],
+  [WARES.salon, /\b(nails?|salon|hair|barber(shop)?)\b/i],
+  [WARES.bar, /\b(bar|pub|tavern|taproom|brewery|brewing)\b/i],
+  [WARES.table, /\b(restaurant|pizza|pizzeria|grill|kitchen|sushi|pho|burgers?|tacos?|taqueria|bistro)\b/i],
+  [WARES.books, /\b(books?|bookstore|bookshop|stationery)\b/i],
+  [WARES.desk, /\b(spa|clinic|dental|bank|credit union|tattoo|optical|vision|massage|cleaners|repair|insurance|realty|studio|hotel)\b/i],
+  [WARES.dress, /\b(boutique|vintage|consignment|shoes|apparel|clothing|fashion)\b/i],
+  [WARES.gallery, /\b(jewel(l?ery|ers?)|gifts?|flowers?|florist|antiques?|furniture|interiors|gallery)\b/i],
+  [WARES.market, /\b(market|grocery|foods?)\b/i],
+  [WARES.goods, /\b(hardware|pharmacy|drugs?|toys?|liquor|wines?|music|games?|bikes?|sports?|mart|supply|store)\b/i],
 ];
 export function waresOf(cls: string, sub: string, name = ''): number {
-  return (INSIDE.find(([, s]) => s.has(sub)) ?? INSIDE.find(([, s]) => s.has(cls)))?.[0] ?? NAMED.find(([, r]) => r.test(name))?.[0] ?? WARES.any;
+  return INSIDE.get(sub) ?? INSIDE.get(cls) ?? NAMED.find(([, r]) => r.test(name))?.[0] ?? WARES.any;
 }
 /** What a point on the street map is to somebody who rides by, or null when it says nothing about where one is. */
 export function localOf(cls: string, sub: string): { kind: Kind | ''; shop: boolean } | null {

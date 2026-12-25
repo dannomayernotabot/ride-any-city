@@ -8,6 +8,7 @@ import { HOLDS } from '../../scene/walkers';
 import { bit } from '../../scene/wear';
 import { bay, footing, grade, vans } from '../pikeplace';
 import { Batch, finish, type Land, type Tick } from './batch';
+import { footway, sellers } from './bouquets';
 import { Shape } from './shape';
 import { skin } from './stock';
 import { marketNoise } from './noise';
@@ -68,6 +69,7 @@ export type Folk = World['bystanders'][number];
 interface One { dress: Dress; act: Act; yaw: number; z: number; look: number }
 
 const TURN = 42 * Math.PI / 180, C = Math.cos(TURN), S = Math.sin(TURN);
+const OUTDOOR = 160;
 const APRONS = [0x24402f, 0x1f2c44, 0xd9d3c3, 0x5e2327, 0x1d1e20, 0x7a6a4a], BIB = 0xf2600c, ORANGE = [1, 0.168, 0.009, 3];
 /** What one does in front of a stall, and behind it. */
 const LOOKS: Doing[] = ['clasp', 'hip', 'read', 'standR', 'sell', 'pockets', 'folded', 'snap', 'drink', 'standL'], SELLS: Doing[] = ['sell', 'sell', 'talk', 'sell', 'folded', 'standR', 'hip', 'sell'];
@@ -109,7 +111,9 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
       let g=all.get(i);
       if(!g){
         // The guitar lies best on the man with the open jacket.
-        const d=o.job==='busk' ? dress(0.31,crowd.cast[8],8,0):unlike(lately,crowd.cast,chill,o.job ? ['apron']:[]);
+        const who=i%crowd.cast.length;
+        const d=o.job==='busk' ? dress(0.31,crowd.cast[8],8,0):
+          sellers[i-OUTDOOR] ? dress(hash(i,56),crowd.cast[who],who,chill,false,['apron']):unlike(lately,crowd.cast,chill,o.job ? ['apron']:[]);
         if(o.job){
           d.kit&=~(bit('pack')|bit('purse')|bit('scarf'));
           if(o.job==='busk')d.kit|=bit('guitar');
@@ -140,8 +144,14 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
       const w= -3.96 + dir*0.52 - Math.max(0,Math.min(1,(-a-102)/8))*0.25;
       if(vans.some(([u,v])=>Math.abs(a-u)<3.6 && Math.abs(w-v)<1.4))continue;
       const way: Doing=(['walk','stroll','sip','walk','text'] as const)[i%5];
-      const v=pass(a,w,-5.2,-2.9);
+      const edge=footway(a), v=pass(a,Math.min(w,edge),-5.2,edge);
       person(111+i,a,walk(a,v),v,dir*Math.PI/2,way,{speed});
+    }
+    if(land && Math.abs(z+2)<24)for(let i=0;i<sellers.length;i++){
+      const {stand:[a,w],height}=sellers[i];
+      if(Math.abs(a-x)>24)continue;
+      const pose=SELLS[Math.floor(hash(i,Math.floor(t/13+i*0.47))*SELLS.length)];
+      person(OUTDOOR+i,a,height(land),w,0.24*Math.sin(i*7),pose,{job:'trade'});
     }
     // Nobody sees far into the hall from the street.
     const reach=inside ? 40:z>-14 ? 22:0;

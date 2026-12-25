@@ -14,20 +14,27 @@ export interface Edge { ax: number; az: number; bx: number; bz: number; /** Away
 /** Finds shapes near a place. */
 export class Near {
   private cells = new Map<number, number[]>(); private seen: number[] = []; private turn = 0;
-  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[][] = []; /** The sides, a centimetre further in. */ private tight: number[][] = [];
+  private last = NaN; private ids?: number[];
+  readonly list: Piece[] = []; private all: [Piece, number[], number][] = []; private boxes: number[] = []; /** The sides, a centimetre further in. */ private tight: number[][] = [];
   add(p: Piece) {
+    this.last = NaN;
     p.poly = turned(p.poly);
-    const id = this.list.push(p) - 1, all = box(p.poly), [a, b, c, d] = all;
-    this.all.push([p, sides(p.poly), id]); this.boxes.push(all); this.tight.push(this.all[id][1].map((v, i) => (i % 3 === 2 ? v - 0.01 : v)));
+    const id = this.list.push(p) - 1, [a, b, c, d] = box(p.poly);
+    this.boxes.push(a, b, c, d); this.seen.push(0);
+    this.all.push([p, sides(p.poly), id]); this.tight.push(this.all[id][1].map((v, i) => (i % 3 === 2 ? v - 0.01 : v)));
     for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) { const k = (i + 512) * 4096 + j + 512, l = this.cells.get(k); if (l) l.push(id); else this.cells.set(k, [id]); }
   }
   /** A point belongs to one cell. No list of candidates or duplicate check needed. */
   holds(x: number, z: number): boolean {
-    const ids = this.cells.get(((x >> 4) + 512) * 4096 + (z >> 4) + 512);
+    // A front path checks the same cell every forty centimetres, often an empty one.
+    const key = ((x >> 4) + 512) * 4096 + (z >> 4) + 512;
+    if (key !== this.last) { this.last = key; this.ids = this.cells.get(key); }
+    const ids = this.ids;
     if (!ids) return false;
+    const e = this.boxes;
     for (const id of ids) {
-      const e = this.boxes[id];
-      if (x < e[0] || x > e[2] || z < e[1] || z > e[3]) continue;
+      const k = id * 4;
+      if (x < e[k] || x > e[k + 2] || z < e[k + 1] || z > e[k + 3]) continue;
       const s = this.all[id][1];
       let i = 0;
       while (i < s.length && s[i] * x + s[i + 1] * z + s[i + 2] >= 0) i += 3;
@@ -43,8 +50,16 @@ export class Near {
   }
   /** All shapes that may touch the box around q, each with its sides and its number. */
   at(q: number[]): [Piece, number[], number][] {
-    const [a, b, c, d] = box(q), t = ++this.turn, out: [Piece, number[], number][] = [];
-    for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) for (const id of this.cells.get((i + 512) * 4096 + j + 512) ?? []) if (this.seen[id] !== t) { this.seen[id] = t; const e = this.boxes[id]; if (e[0] <= c && e[2] >= a && e[1] <= d && e[3] >= b) out.push(this.all[id]); }
+    const [a, b, c, d] = box(q), t = ++this.turn, e = this.boxes, out: [Piece, number[], number][] = [];
+    for (let i = a >> 4; i <= c >> 4; i++) for (let j = b >> 4; j <= d >> 4; j++) {
+      const ids = this.cells.get((i + 512) * 4096 + j + 512);
+      if (!ids) continue;
+      for (const id of ids) if (this.seen[id] !== t) {
+        this.seen[id] = t;
+        const k = id * 4;
+        if (e[k] <= c && e[k + 2] >= a && e[k + 1] <= d && e[k + 3] >= b) out.push(this.all[id]);
+      }
+    }
     return out;
   }
 }

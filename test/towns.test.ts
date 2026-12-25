@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { blend, type Sight } from '../src/guide';
 import { readHash, stopsOf, writeHash } from '../src/places';
 import { bestLocals, heartOf, livelier, type Local, localOf, WARES } from '../src/shared/locals';
+import { regionFor } from '../src/shared/region';
 import { furnishShop } from '../src/worker/build';
-import type { Wall } from '../src/worker/buildings';
+import { buildHouses, clearsWalk, shopAt, type House, type Wall } from '../src/worker/buildings';
 import { Photo } from '../src/worker/aerial';
-import { BLOCK, HOUSE, Mask, Surf } from '../src/worker/geom';
+import { BLOCK, Ground, HOUSE, Mask, ROAD, Surf } from '../src/worker/geom';
 import { wings } from '../src/worker/roofs';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
@@ -87,6 +88,19 @@ describe('the photo from above', () => {
 });
 
 describe('houses with corners', () => {
+  it('keeps the front door and garage in their bays across a buried strip', () => {
+    const wall = new Surf(true), mask = new Mask(50), g = new Ground(2, 50, new Float32Array([0, 2, 0, 0, 2, 0, 0, 2, 0]));
+    mask.fill([[0, 0, 50, 0, 50, 4, 0, 4]], ROAD);
+    const b = { rings: [[6, 10, 43, 10, 43, 20, 6, 20]], h: 6, min: 0, style: 0, skin: 0, area: 370, seed: .02, shape: 'flat' } as House;
+    buildHouses([b], g, mask, wall, new Surf(), regionFor(47.6, -122.33, 'us'), true, (_, z) => z < 4);
+    const strips = [];
+    for (let i = 0; i < wall.count; i += 4) if (wall.nor.a[i * 4 + 2] === -127) {
+      strips.push([wall.uv.a[i * 2 + 2], wall.uv.a[i * 2], wall.info!.a[i * 4 + 3]]);
+    }
+    // Two floors, door in bay zero, garage in bays ten and eleven. The hill hides one row.
+    const open = -(2 + 256 + 4096 * (3 << 10));
+    expect(strips).toEqual([[0, 2, open], [2, 10, 2 + 256 * 65535], [10, 12, open]]);
+  });
   const box = (l: number, w: number, x = 0, z = 0) => ({ x, z, ux: 1, uz: 0, l, w, fill: 1 });
   it('puts one roof on a plain house', () => {
     const w = wings([-6, -4, 6, -4, 6, 4, -6, 4], 96, box(6, 4));
@@ -111,16 +125,31 @@ describe('houses with corners', () => {
 });
 
 describe('shop windows', () => {
-  it('keep the kinds of several shops in one number', () => {
-    const wall = new Surf(true), w = { len: 54, bays: 18, at: 0, known: new Set<number>() } as Wall;
-    for (let i = 0; i < 4; i++) wall.more(3, 4, 1.37, 2);
-    [4, 0, 2, 1, 3, 4].forEach((k, i) => furnishShop(w, wall, i * 9 + 4.5, k));
-    // Only the first sign over a window counts.
-    furnishShop(w, wall, 5, WARES.table);
-    const v = wall.info!.a[2], all = Math.floor(v) - 1;
-    expect([0, 1, 2, 3, 4, 5].map((i) => Math.floor(all / 5 ** i) % 5)).toEqual([4, 0, 2, 1, 3, 4]);
-    expect(v % 1).toBeCloseTo(0.37, 2);
-    expect([wall.info!.a[6], wall.info!.a[10], wall.info!.a[14]]).toEqual([v, v, v]);
+  it('keeps the door and wares on their own strip, including the short last shop', () => {
+    const wall = new Surf(true), mask = new Mask(100), g = new Ground(1, 100, new Float32Array([0, 10, 0, 10]));
+    mask.fill([[0, 0, 100, 0, 100, 4, 0, 4]], ROAD);
+    const b = { rings: [[5, 5, 66, 5, 66, 20, 5, 20]], h: 14, min: 0, style: 1, skin: 1, shop: true, seed: 0.37, shape: 'flat' } as House;
+    const { walls } = buildHouses([b], g, mask, wall, new Surf(), regionFor(47.6, -122.33, 'us'), true);
+    const w = walls.find((w) => w.len === 61)!;
+    expect(w.units).toHaveLength(9);
+    const last = shopAt(w, 60)!;
+    expect(last.wide).toBeCloseTo(2 * w.len / w.bays);
+    expect(last.floor).toBeGreaterThan(w.units![0]!.floor + 4);
+    furnishShop(last, wall, WARES.table);
+    furnishShop(last, wall, 4);
+    const a = wall.info!.a;
+    for (let i = last.at; i < last.at + 16; i += 4) {
+      expect(a[i + 2]).toBeCloseTo(1.37 + WARES.table);
+      expect(a[i + 3] % 256).toBe(2);
+      expect(Math.floor(a[i + 3] / 256)).toBe(1 + Math.floor(last.door / a[i]));
+    }
+    expect(a[w.units![0]!.at + 2]).toBeCloseTo(1.37);
+  });
+  it('checks the uphill corner of a canopy', () => {
+    const w = { ax: 10, az: 0, nx: 0, nz: 1 } as Wall;
+    const g = new Ground(1, 10, new Float32Array([0, -1, 2, 1]));
+    expect(clearsWalk(w, 8, 4, 2.4, 2.7, g)).toBe(false);
+    expect(clearsWalk(w, 8, 4, 2.4, 3, g)).toBe(true);
   });
 });
 

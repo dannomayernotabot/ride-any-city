@@ -10,6 +10,7 @@ import { shops } from './shops';
 import type { Sound } from '../../audio';
 import { Stock } from './stock';
 import { street } from './street';
+import { displays } from './bouquets';
 import { outside } from './outside';
 import type { P3 } from '../kit';
 
@@ -195,7 +196,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, folk?: Fo
   root.add(hall, shell, road);
   let walk: Tick | undefined, bulbs: Tick | undefined;
   let stores: Tick | undefined, visit: Tick | undefined;
-  let produce: Tick | undefined;
+  let produce: Tick | undefined, goods: Tick | undefined;
   let fish: Tick | undefined;
   let pig: ((x: number,z: number) => void) | undefined;
   let light: ((n: number, far: boolean) => void) | undefined;
@@ -211,10 +212,17 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, folk?: Fo
     yield;
     visit = people(road,root.position,night,sound,land,folk);
   }
-  const jobs = prepare();
+  const jobs = prepare(), outdoor = displays(shell, land);
   let done = false;
   return (x, z, time, n) => {
-    if (!done) {
+    // Leave the far counters until the rider approaches. Share the hall's frame budget.
+    if (light && !goods && x < -45 && Math.abs(z) < 70) {
+      const start = performance.now();
+      do {
+        const part = outdoor.next();
+        if (part.done) { goods = part.value; break; }
+      } while (performance.now() - start < 1);
+    } else if (!done) {
       const start = performance.now();
       do { done = !!jobs.next().done; } while (!done && performance.now() - start < 2);
     }
@@ -223,6 +231,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, folk?: Fo
     road.visible = !far;
     // From the gate of Post Alley one still looks at the pig.
     hall.visible = near && x < 18;
+    goods?.(x,z,time,n);
     walk?.(x,z,time,n);
     bulbs?.(x,z,time,n);
     pig?.(x,z);

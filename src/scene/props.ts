@@ -12,7 +12,7 @@ import { bark } from './materials';
 import { GROWN, sprout } from './sprout';
 import { lamp, lantern, signal, signalLights } from './models';
 import { plotShapes, type Plant } from './garden';
-import { street, warmAt } from './lamps';
+import { bulb, hued, street, warmAt } from './lamps';
 import { LIT, lit } from './light';
 import { FARTHER } from './shade';
 import { farShapes, shrub, thingShapes } from './things';
@@ -242,9 +242,9 @@ export class Props {
     this.lit = [];
     if (!high) {
       this.each('lamps', 5, p.x, p.z, region.alpine ? 170 : 420, (a, i, d) => {
-        const wall = a[i + 4] > 0, m = this.lamps[wall ? 1 : 0], out = wall ? 0.95 : 2.1;
-        if (!m.full && (!wall || d < 200)) m.add(a[i], a[i + 1], a[i + 2], a[i + 3]);
-        if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * out, y: a[i + 1] + (wall ? -0.45 : 7.2), z: a[i + 2] - Math.cos(a[i + 3]) * out, power: wall ? 13 : street.hue && !a[i + 4] && !warmAt(a[i], a[i + 2]) ? -26 : 26, d });
+        const kind = a[i + 4], wall = kind === 1, m = this.lamps[wall ? 1 : 0], b = bulb(kind);
+        if (!m.full && (!wall || d < 200)) m.add(a[i], a[i + 1], a[i + 2], a[i + 3], 0, b.size, 0, b.tall);
+        if (d < 90) this.lit.push({ x: a[i] + Math.sin(a[i + 3]) * b.out, y: a[i + 1] + b.up, z: a[i + 2] - Math.cos(a[i + 3]) * b.out, power: hued(kind, a[i], a[i + 2]) ? -b.gleam : b.gleam, d });
       });
       this.each('signals', 5, p.x, p.z, region.alpine ? 190 : 330, (a, i) => { if (!this.signals.full) { this.signals.add(a[i], a[i + 1], a[i + 2], a[i + 3]); this.lights.add(a[i], a[i + 1], a[i + 2], a[i + 3]); if (!this.aligned) { this.axis.value = Math.atan2(-Math.cos(a[i + 3]), Math.sin(a[i + 3])); this.aligned = true; } } });
     }
@@ -269,7 +269,7 @@ export class Props {
   /** Benches and tables, for whoever wants to sit down. */
   seatsNear(x: number, z: number, reach: number, fn: (kind: number, x: number, y: number, z: number, yaw: number, seed: number) => void) { this.each('things', 6, x, z, reach, (a, i) => { const k = a[i + 4]; if (k === THING.bench.id || k === THING.cafe.id || k === THING.table.id) fn(k, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 5]); }); }
   /** Where a bird can sit, and the trees that a squirrel can run up. */
-  perches(x: number, z: number, reach: number, lamp: (x: number, y: number, z: number) => void, tree: (x: number, z: number) => void) { this.each('lamps', 5, x, z, reach, (a, i) => { if (!(a[i + 4] > 0)) lamp(a[i] + Math.sin(a[i + 3]) * 2.1, a[i + 1] + 7.63, a[i + 2] - Math.cos(a[i + 3]) * 2.1); }); this.each('trees', WOODY, x, z, Math.min(reach, 80), (a, i) => { if (a[i + 4] === TREE.leaf || a[i + 4] === TREE.tall) tree(a[i], a[i + 2]); }); }
+  perches(x: number, z: number, reach: number, lamp: (x: number, y: number, z: number) => void, tree: (x: number, z: number) => void) { this.each('lamps', 5, x, z, reach, (a, i) => { if (a[i + 4] <= 0) lamp(a[i] + Math.sin(a[i + 3]) * 2.1, a[i + 1] + 7.63, a[i + 2] - Math.cos(a[i + 3]) * 2.1); }); this.each('trees', WOODY, x, z, Math.min(reach, 80), (a, i) => { if (a[i + 4] === TREE.leaf || a[i + 4] === TREE.tall) tree(a[i], a[i + 2]); }); }
   /** back: how many metres before it the cars wait. */
   signalsNear(x: number, z: number, reach: number, fn: (x: number, z: number, yaw: number, back: number) => void) { this.each('signals', 5, x, z, reach, (a, i) => fn(a[i], a[i + 2], a[i + 3], a[i + 4])); }
   close() { this.flora.close(); this.fleet.close(); this.wires.close(); this.group.removeFromParent(); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }); }

@@ -1,6 +1,7 @@
 import { clamp, hash, mix, smooth, tint } from '../shared/geo';
 import type { Terraced } from '../shared/region';
 import { type Ground, GRASS, LAWN, type Mask, MEADOW, PEBBLES, PLAIN, ROAD, type Surf } from './geom';
+import { lengths } from './ways';
 import { Trim } from './trim';
 
 // Land that was built: long strips of lawn and meadow between leaning walls of concrete slabs, that run on over a street
@@ -33,6 +34,9 @@ export function sink(t: Terraced, g: Ground, x: number, z: number) {
 
 export class Terraces {
   private strips: Strip[]; /** Around all of it, with room to spare: most of the tile lies outside, and whoever asks for that gets a quick answer. */ private box: number[];
+  /** The same rounded bends as the paving, for the lamps along it. */
+  readonly paths: { p: number[]; s: number[]; half: number }[] = [];
+  readonly bases: number[][][] = [];
   /** What nobody can pass, in the tile. */ readonly solid: number[] = [];
   constructor(private t: Terraced, private x: number, private z: number) {
     this.strips = t.strips.map(([a, b, ya, c, d, yb, half, what = 0]) => { const len = Math.hypot(c - a, d - b); return { ax: a + x, az: b + z, ya, bx: c + x, bz: d + z, yb, half, len, dx: (c - a) / len, dz: (d - b) / len, meadow: what === 1, over: what === 2 }; });
@@ -141,6 +145,8 @@ export class Terraces {
     }
     const fine: [number, number][] = [line[0]];
     for (const q of line.slice(1)) { const [x, z] = fine[fine.length - 1], d = Math.hypot(q[0] - x, q[1] - z), m = Math.ceil(d / 1.2); if (d > 0.05) for (let k = 1; k <= m; k++) fine.push([mix(x, q[0], k / m), mix(z, q[1], k / m)]); }
+    const points = fine.flat();
+    this.paths.push({ p: points, s: lengths(points), half });
     // Where one strip lies a little higher than the next the path lies on the higher one.
     const lie = (x: number, z: number, dx: number, dz: number, on: Strip[]) => Math.max(...(on.length ? [this.high(x, z, undefined, on)[0], this.high(x + dx, z + dz, undefined, on)[0], this.high(x - dx, z - dz, undefined, on)[0]] : []), g.height(clamp(x, 0, g.size), clamp(z, 0, g.size)) + 0.06);
     const here = fine.map(([x, z]) => this.strips.filter((s) => this.at(s, x, z, half + 1.5) > -Infinity));
@@ -160,6 +166,7 @@ export class Terraces {
   /** An empty base of concrete, or a low wall to sit on. */
   private plinth(x: number, z: number, w: number, d: number, h: number, turn: number, g: Ground, trim: Trim) {
     const c = Math.cos(turn), s = Math.sin(turn), at = (u: number, v: number) => [x + u * c - v * s, z + u * s + v * c], ends = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => at(u, v)), lie = ends.map(([u, v]) => Math.max(this.top(u, v), g.height(u, v)));
+    this.bases.push([ends.flat()]);
     const top = Math.max(...lie) + h, foot = Math.min(...lie) - 0.2;
     for (const [i, [u, v]] of ends.entries()) { const [p, q] = ends[(i + 1) % 4], l = Math.hypot(p - u, q - v); trim.face([u, foot, v], [p, foot, q], [p, top, q], [u, top, v], [(q - v) / l, 0, -(p - u) / l], STONE, PLAIN, i * 3); this.solid.push(u, v, p, q); }
     trim.face([ends[0][0], top, ends[0][1]], [ends[1][0], top, ends[1][1]], [ends[2][0], top, ends[2][1]], [ends[3][0], top, ends[3][1]], [0, 1, 0], 0xb4b0a6, PLAIN);
