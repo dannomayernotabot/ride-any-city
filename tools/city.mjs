@@ -1,9 +1,9 @@
-// Run from a checkout with npm run city -- new|photos|outline|look|check. Only look and check need Chrome.
+// Run from a checkout with npm run city -- new|photos|outline|look|check|hand-in. Only look and check need Chrome.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { build, createServer, preview } from 'vite';
 import { entry } from './book-rules.mjs';
@@ -17,7 +17,9 @@ const usage = `Run npm run city -- followed by one of these.
   photos <slug>                          fetch free photos of every sight
   look <slug> [night|both]               photograph the whole ride
   look <slug> "Sight" [--at lat,lon,look[,up]]...   try standing points, up to 12 at once
-  check <slug>                           test everything`;
+  check <slug>                           test everything
+  hand-in <slug>                         prepare the pull request, publish nothing`;
+const HOME = 'dannomayernotabot/ride-any-city';
 const street = { 'aspen.ts': 32, 'houses.ts': 96, 'lots.ts': 8 };
 const sizes = { 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
 const folder = (slug) => `cities/${slug}`, pictures = (slug) => join('city-pictures', slug);
@@ -31,7 +33,7 @@ function scaffold(name, slug) {
 
 export default {
   state: 'soon',
-  author: '', // Public name or handle
+  author: 'TODO', // Public name. Ask for it at the very end.
   start: { name: ${JSON.stringify(name)}, cc: '', lat: NaN, lon: NaN, look: 0 },
   stops: [
     // { name: 'Town Hall', kind: 'Landmark', lat: 0, lon: 0, look: 0, exact: true, up: 8 },
@@ -46,13 +48,13 @@ export default {
 
 ## Work list
 
-- [ ] Fill in the author, country, start and bearing. Check the opening view.
+- [ ] Fill in the country, start and bearing. Check the opening view.
 - [ ] Find standing points and bearings for 10–15 sights. Fetch photos of them.
 - [ ] Model 5–10 landmarks in landmarks.ts. Check scale, footprints and night lighting.
 - [ ] Set storeys, colours and signs of the houses around the start in book.json.
 - [ ] Look, compare with the photos and fix, until the bar in cities/README.md is met.
 - [ ] Show blind.jpg to a fresh agent. Write down what it did not recognise.
-- [ ] Run npm run city -- check ${slug}. Review the changes and account with the contributor.
+- [ ] Run check, then hand-in.
 
 ## What I checked
 
@@ -336,6 +338,12 @@ function wanted(city) {
   return { all: at.length ? at : [one], lights, whole: false };
 }
 
+/** Which city files these pictures or this check belong to. The author can still be filled in later. */
+const stamp = (slug) => {
+  const sum = createHash('sha1');
+  for (const name of Object.keys({ ...sizes, ...street })) if (existsSync(`${folder(slug)}/${name}`) && name !== 'NOTES.md') sum.update(name + read(`${folder(slug)}/${name}`).replace(/^\s*author:.*$/m, ''));
+  return sum.digest('hex');
+};
 const rounds = (slug) => existsSync(pictures(slug)) ? readdirSync(pictures(slug)).filter((f) => /^round-\d+$/.test(f)).sort() : [];
 
 async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slugOf }) {
@@ -429,8 +437,10 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
   if (looking) {
     const open = [];
     for (const light of lights) for (let i = 0; i < rows[light].length; i += 5) {
-      const some = rows[light].slice(i, i + 5), page = `${i / 5 + 1}.jpg`;
+      const some = rows[light].slice(i, i + 5), page = `${i / 5 + 1}.jpg`, own = some.map((r) => ({ ...r, images: r.images.slice(0, 2) }));
       open.push(await sheet(browser, join(dir, light, `sheet-${page}`), some, { note: `Bike / From above${some.some((r) => r.images.length > 2) ? ' / Photo' : ''}` }));
+      // The photos belong to other people. The pages for the pull request do without them.
+      if (whole) await sheet(browser, join(dir, light, `share-${page}`), own, { note: 'Bike / From above' });
     }
     if (whole && rows.day?.length) {
       // Without names and in another order, for somebody who does not know what to see.
@@ -438,6 +448,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       await sheet(browser, join(dir, 'blind.jpg'), mixed, { columns: 3 });
       writeFileSync(join(dir, 'blind-answers.txt'), mixed.map((r) => `${r.title}. ${r.name}\n`).join(''));
     }
+    if (whole && !broken) writeFileSync(join(dir, 'stamp.txt'), stamp(slug));
     console.log(`Open every page and review every row, especially amber headings:\n${open.map((p) => `  ${p}`).join('\n')}`);
   }
   if (broken) throw new Error(`Stopped early. The pages show what was done until then.\n${broken.message.split('\n')[0]}`);
@@ -481,8 +492,61 @@ async function visit(slug, city, tools) {
   }
 }
 
+const run = (bin, args, input) => execFileSync(bin, args, { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+/** Writes the pull request and prints what to ask and what to run. Publishes nothing. */
+function handIn(slug, city) {
+  const dir = folder(slug), name = city.start.name, checked = join(pictures(slug), 'check.md'), body = join(pictures(slug), 'pull-request.md');
+  need(existsSync(checked) && read(checked).startsWith(stamp(slug)), `Run npm run city -- check ${slug} first. The files have changed since the last one.`);
+  const result = read(checked).split('\n').slice(1).join('\n').trim(), bad = result.split('\n').filter((l) => l.includes('FAIL'));
+  need(bad.every((l) => l.startsWith('| Tests')), `Fix what check found first.\n${bad.join('\n')}`);
+  const round = rounds(slug).findLast((r) => ['day', 'night', 'stamp.txt'].every((f) => existsSync(join(pictures(slug), r, f))) && read(join(pictures(slug), r, 'stamp.txt')) === stamp(slug));
+  need(round, `Run npm run city -- look ${slug} both, so that the pictures show the city as it is now.`);
+  need(!run('git', ['status', '--porcelain', '--', dir]), `Commit your changes in ${dir} first.`);
+  const branch = run('git', ['branch', '--show-current']), strange = run('git', ['diff', '--name-only', 'origin/main...HEAD']).split('\n').filter((f) => f && !f.startsWith(dir + '/'));
+  need(branch && branch !== 'main', `Work on a branch of your own: git switch -c city/${slug}`);
+  need(!strange.length, `Only ${dir} may change. Take these out: ${strange.join(', ')}`);
+  let login = '';
+  try { login = run('gh', ['api', 'user', '--jq', '.login']); } catch { /* not signed in, or no gh */ }
+
+  // The pictures go into a commit of their own, beside the branch and not in it. Nothing in the working copy changes.
+  const sheets = ['day', 'night'].flatMap((l) => readdirSync(join(pictures(slug), round, l)).filter((f) => f.startsWith('share-')).sort().map((f) => ({ path: join(pictures(slug), round, l, f), as: f.replace('share', l) })));
+  const tree = run('git', ['mktree'], sheets.map((s) => `100644 blob ${run('git', ['hash-object', '-w', s.path])}\t${s.as}\n`).join(''));
+  const shots = run('git', ['commit-tree', tree, '-m', `Pictures of ${name}`]);
+  const { lat, lon, look, cc } = city.start, old = existsSync(body) ? read(body) : '';
+  const part = (title, text) => { const [before, after] = form.split(`## ${title}\n`), next = after.indexOf('\n## '); form = `${before}## ${title}\n\n${text.trim()}\n${next < 0 ? '' : after.slice(next)}`; };
+  let form = read('.github/pull_request_template.md').replace(/^<!--.*-->\n/, '');
+  part('The first view', `${name} (${cc}). The ride starts at ${lat}, ${lon} and looks towards ${look}°.`);
+  part('City check', result + (bad.length ? '\n\nA test outside this folder fails. I left it alone.' : ''));
+  part('Pictures', sheets.map((s) => `![${s.as}](https://raw.githubusercontent.com/${login || 'LOGIN'}/ride-any-city/${shots}/${s.as})`).join('\n'));
+  part('What is still missing', read(`${dir}/NOTES.md`).split(/^## What is missing\s*$/m)[1]?.split(/^## /m)[0] || 'Nothing that I know of.');
+  // Keep the boxes that were ticked in an earlier version.
+  form = form.replace(/^- \[ \] (.*)$/gm, (line, text) => old.includes(`- [x] ${text}`) ? `- [x] ${text}` : line);
+  writeFileSync(body, form);
+
+  const author = city.author === 'TODO' ? '' : city.author, own = login && HOME.startsWith(login + '/'), to = own ? 'origin' : 'fork';
+  console.log(`Wrote ${resolve(body)}. Read it, tick what is true and correct the rest.
+
+Nothing has been published. Ask your person this, in plain words and in one message:
+${[
+    !login && 'Sign in to GitHub with gh auth login. A free account is made at https://github.com/signup.',
+    !author && `Which public name should be credited for the city?${login ? ` “${login}” would do.` : ' The GitHub name would do.'}`,
+    `Your ride through ${name} is ready. I would publish ${dir}, the credits, the text and these pictures from the account ${login || 'you sign in with'} to github.com/${HOME}. Everybody can see them there. Is that OK?`,
+  ].filter(Boolean).map((q, i) => `  ${i + 1}. ${q}`).join('\n')}
+${[body, ...sheets.map((s) => s.path)].map((p) => `     ${resolve(p)}`).join('\n')}
+`);
+  if (!login || !author) return console.log(`Then ${author ? '' : 'put the name into city.ts, commit, and '}run hand-in again. It prints the last commands.`);
+  console.log(`After a clear yes, run these one by one:
+${[
+    !own && `gh repo fork ${HOME} --clone=false --remote=false`,
+    !own && `git remote add fork https://github.com/${login}/ride-any-city.git`,
+    `git push -u ${to} ${branch}`,
+    `git push -f ${to} ${shots}:refs/heads/pictures-${slug}`,
+    `gh pr create --repo ${HOME} --base main --head ${own ? '' : login + ':'}${branch} --title ${JSON.stringify(`Ride through ${name}`)} --body-file ${body}`,
+  ].filter(Boolean).map((c) => `  ${c}`).join('\n')}`);
+}
+
 async function main() {
-  const commands = ['new', 'outline', 'photos', 'look', 'check'];
+  const commands = ['new', 'outline', 'photos', 'look', 'check', 'hand-in'];
   need(command === 'lint' || (commands.includes(command) && arg?.trim() && (['new', 'outline', 'look'].includes(command) || !rest.length)), usage);
   // Let Vite discover the very same folders as the menu, without starting a dev server.
   const vite = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
@@ -497,7 +561,7 @@ async function main() {
     slug = command === 'new' ? rest[0] ?? slugOf(arg) : arg;
     if (command !== 'lint') need(slug && slug === slugOf(slug) && !/^(con|prn|aux|nul|com\d|lpt\d)$/.test(slug), 'Use a slug like sao-paulo. For a name in another script add a Latin slug after the name.');
     if (command === 'new') need(!existsSync(folder(slug)), `${folder(slug)} already exists. Keep working there or choose another slug.`);
-    const slugs = command === 'lint' ? readdirSync('cities', { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name) : command === 'new' ? [] : [slug], final = ['lint', 'check'].includes(command);
+    const slugs = command === 'lint' ? readdirSync('cities', { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name) : command === 'new' ? [] : [slug], final = ['lint', 'check', 'hand-in'].includes(command);
     for (const id of slugs) row('Files and source scan', inspect(id, final));
     const places = await vite.ssrLoadModule('/src/places.ts');
     if (command === 'new') {
@@ -509,10 +573,12 @@ async function main() {
       need(city, `No city found in ${folder(id)}.`);
       const sights = city.stops.filter((s) => !s.everyday).length;
       if (final) need(sights >= 10 && sights <= 15, `${id} needs 10–15 sights. Found ${sights}.`);
+      if (command === 'lint') need(city.author !== 'TODO', `${id} needs the public name of its author in city.ts.`);
     }
     if (command === 'lint') return console.log(`Checked ${slugs.length} city folders.`);
     if (looking) wanted(city);
     if (command === 'photos') return await photos(join(pictures(slug), 'photos'), slugOf, city);
+    if (command === 'hand-in') return handIn(slug, city);
     tools = { writeHash: places.writeHash, toLocal: geo.toLocal, slugOf };
   } finally { await vite.close(); }
   if (command === 'check') {
@@ -529,5 +595,9 @@ try { await main(); } catch (e) {
   console.error(`City — ${e.message}`);
   row('Stopped', 'See error above', false);
 } finally {
-  if (command === 'check') console.log(['\n| Check | Result |', '| --- | --- |', ...table].join('\n'));
+  if (command === 'check') {
+    const text = ['| Check | Result |', '| --- | --- |', ...table].join('\n');
+    console.log('\n' + text);
+    if (existsSync(folder(arg ?? ''))) { mkdirSync(pictures(arg), { recursive: true }); writeFileSync(join(pictures(arg), 'check.md'), `${stamp(arg)}\n${text}\n`); }
+  }
 }
