@@ -13,9 +13,13 @@ const TIPS: Tip[] = [
 ];
 /** On the first flight ever, once one hangs in the air. What stands in brackets is a key. */
 const AIR: Tip = { id: 'air', button: null, key: '', before: 'Hold the [space bar] to climb higher and hold [Shift] to move faster', after: '', touch: 'Hold Up to climb higher', at: 5, stay: 9, loud: true };
+/** Comes after the jetpack, also in the air, on every visit until the large map was opened once. */
+const MAP: Tip = { id: 'mapopen', button: 'mapopen', key: '', before: 'Click the map to drop in anywhere', after: '', touch: 'Tap the map to drop in anywhere', at: 0, stay: 12, loud: true };
+/** Seconds between two hints. One that is held up by another comes later. */
+const PAUSE = 4;
 
 export class Tips {
-  private time = 0; private next = 0; /** Seconds since take-off. */ private aloft = 0; private flying = false; private now: Tip | null = null; private left = 0;
+  private time = 0; private next = 0; /** Seconds since take-off. */ private aloft = 0; private flying = false; private now: Tip | null = null; private left = 0; /** Seconds without a hint. */ private quiet = PAUSE; /** The one about the map has been read. */ private told = false;
   /** What this person knows already, also from earlier visits. */ private known = new Set<string>();
   private touch = matchMedia('(pointer: coarse)').matches;
 
@@ -26,14 +30,20 @@ export class Tips {
     box.onclick = () => { const b = this.now?.button; this.hide(); if (b) document.getElementById(b)?.click(); };
   }
 
+  private get mapped() { return document.body.classList.contains('mapped'); }
   /** free: on the way, with nothing open. flying: with the jetpack on. */
   update(dt: number, free: boolean, flying: boolean) {
     if (flying !== this.flying) { this.flying = flying; this.aloft = 0; if (this.now) this.hide(); }
-    if (!free) { if (this.now) this.hide(); return; }
+    if (this.mapped) this.learn(MAP.id);
+    // Not at once after something was open, and not on top of the name of a place.
+    if (!free) { if (this.now) this.hide(); this.quiet = 0; return; }
     if (flying) this.aloft += dt; else this.time += dt;
     if (this.now) { if ((this.left -= dt) < 0) this.hide(); return; }
-    if (flying) { if (this.aloft >= AIR.at && !this.known.has(AIR.id)) this.show(AIR); return; }
-    const t = TIPS[this.next];
+    if ((this.quiet += dt) < PAUSE) return;
+    if (flying && !this.known.has(AIR.id)) { if (this.aloft >= AIR.at) this.show(AIR); return; }
+    const t = TIPS[this.next], packed = this.next > 0 || (this.known.has('pack') && (flying || this.time >= t.at));
+    if (packed && !this.told && !this.known.has(MAP.id) && (!flying || this.aloft >= PAUSE)) { this.show(MAP); return; }
+    if (flying) return;
     if (!t || this.time < t.at) return;
     this.next++;
     if (!this.known.has(t.id) && (t.touch || !this.touch)) this.show(t);
@@ -44,11 +54,15 @@ export class Tips {
     const part = (tag: string, text: string) => { const e = document.createElement(tag); e.textContent = text; return e; };
     this.box.replaceChildren(...(this.touch ? [part('span', t.touch)] : [...t.before.split(/\[(.+?)\]/).map((s, i) => part(i % 2 ? 'kbd' : 'span', s)), ...(t.key ? [part('kbd', t.key), part('span', t.after)] : [])]));
     this.box.classList.toggle('loud', !!t.loud);
-    this.box.hidden = false; document.body.classList.add('tipped');
+    this.box.hidden = false; document.body.classList.add('tipped'); document.body.classList.toggle('maptip', t === MAP);
     // The quiet ones are said once. The jetpack is offered on every visit until somebody has flown.
     if (!t.loud || t === AIR) this.keep(t.id);
   }
-  private hide() { this.now = null; this.box.hidden = true; document.body.classList.remove('tipped'); }
+  private hide() {
+    // Whoever had no time to read it gets it once more.
+    if (this.now === MAP && this.left < MAP.stay - PAUSE) this.told = true;
+    this.now = null; this.quiet = 0; this.box.hidden = true; document.body.classList.remove('tipped', 'maptip');
+  }
   private learn(id: string) { this.keep(id); if (this.now?.id === id) this.hide(); }
   private keep(id: string) {
     if (this.known.has(id)) return;

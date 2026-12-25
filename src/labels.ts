@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Kind } from './guide';
 import type { World } from './world';
-import { covered } from './map';
 
 // Small name tags over the places around the rider: the park, the theater, the café on the corner. They are part of the page, not of the picture, so they stay sharp.
 
@@ -23,7 +22,6 @@ export class Labels {
     if ((this.wait -= dt) < 0) { this.wait = 0.4; this.pick(world, camera, at, pins); }
     // Near ones first: a tag that would cover another one goes away.
     const w = innerWidth, h = innerHeight, taken: [number, number, number, number][] = hide ? [[hide[0] * w, hide[1] * h, hide[2] * w, hide[3] * h]] : [];
-    if (covered.at) taken.push(covered.at);
     for (const s of [...this.shown.values()].sort((a, b) => a.d - b.d)) {
       const v = this.p.set(s.x, s.y, s.z).project(camera), px = ((v.x + 1) / 2) * w, py = Math.max(74, ((1 - v.y) / 2 - (s.far ? (at.lift ?? 0) * 0.06 : 0)) * h), half = s.wide / 2 + 5;
       const free = v.z < 1 && px > half && px < w - half && py < h * (this.high ? 0.8 : 0.62) && !taken.some(([a, b, c, d]) => px - half < c && px + half > a && py - 32 < d && py + 4 > b);

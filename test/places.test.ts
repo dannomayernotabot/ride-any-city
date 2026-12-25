@@ -60,6 +60,10 @@ describe('viewpoints', () => {
     expect(writeHash(p)).toContain(',1!,');
     expect(readHash(writeHash(p))).toEqual(p);
   });
+  it('keeps in a link that you are up on a bridge, or that nobody knows yet where you will look', () => {
+    const p = { name: 'Seattle', lat: 47.647553, lon: -122.349721, cc: 'us', exact: true };
+    for (const q of [{ ...p, look: 180, top: true }, { ...p, look: undefined }]) expect(readHash(writeHash(q))).toEqual(q);
+  });
   it('looks somewhere whenever the spot was picked by hand', () => {
     for (const s of STOPS.flatMap((c) => c.list)) if (s.exact) expect(s.look, s.name).toBeTypeOf('number');
   });

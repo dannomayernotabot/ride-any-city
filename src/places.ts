@@ -2,7 +2,7 @@ import { readCities, type City } from './city';
 import { distance } from './shared/geo';
 import type { Sight } from './guide';
 
-export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. */ exact?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean }
+export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. Without a bearing the spot may be in a house or on water, and the nearest open ground is meant. */ exact?: boolean; /** Up on the bridge there, not below it. */ top?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean }
 
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
@@ -323,13 +323,17 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
   return out;
 }
 
-/** The address of the page says where you are: #47.61055,-122.33735,239,us,Seattle. With "to" as the bearing it names something to look at. */
+/** The address of the page says where you are: #47.61055,-122.33735,239,us,Seattle. With "to" as the bearing it names something to look at, with 239! the very spot to stand on, and with 239!top that spot up on a bridge. */
 export function readHash(hash: string): Place | null {
   let text: string;
   try { text = decodeURIComponent(hash.replace(/^#/, '')); } catch { return null; } // a link that was cut off or mangled
   const [lat, lon, look, cc, ...name] = text.split(',');
   const a = parseFloat(lat), b = parseFloat(lon), c = parseFloat(look);
   if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 85 || Math.abs(b) > 180) return null;
-  return { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : look === 'town' ? { town: true } : /^-?[\d.]+!$/.test(look ?? '') ? { exact: true } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
+  return { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : look === 'town' ? { town: true } : /^(-?[\d.]+)?!(top)?$/.test(look ?? '') ? { exact: true, ...(look.endsWith('top') ? { top: true } : {}) } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
 }
-export const writeHash = (p: Place) => `#${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.look === undefined ? (p.see ? 'to' : p.town ? 'town' : '') : `${Math.round(p.look)}${p.exact ? '!' : ''}`},${p.cc},${encodeURIComponent(p.name)}`;
+export function writeHash(p: Place): string {
+  // A metre more or less puts somebody on the wrong side of a wall.
+  const at = (v: number) => v.toFixed(p.exact ? 6 : 5), exact = p.exact ? `!${p.top ? 'top' : ''}` : '';
+  return `#${at(p.lat)},${at(p.lon)},${p.look !== undefined ? Math.round(p.look) + exact : p.see ? 'to' : p.town ? 'town' : exact},${p.cc},${encodeURIComponent(p.name)}`;
+}

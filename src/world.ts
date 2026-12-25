@@ -5,7 +5,7 @@ import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
-import { forFeet, LATE, RISE, WET, type HorizonData, type MapAsk, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
+import { forFeet, LATE, RISE, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -118,6 +118,8 @@ export class World {
   }
   horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 2); }
   mapSheet(ask: MapAsk): Promise<MapSheet> { return this.crew.do<MapSheet>({ do: 'map', ask }, () => -1); }
+  /** What the map knows about a point. k: at so many pixels per metre, or else as exactly as it can. rest: somebody waits for the exact answer. */
+  mapPlace(x: number, z: number, k?: number, rest?: boolean): Promise<MapPlace> { return this.crew.do<MapPlace>({ do: 'place', x, z, k, rest }, () => -1); }
 
   /** The squares for placement first. The one under the approaching camera can start next without holding up the ride. */
   update(x: number, z: number, { reach, look, camera }: { reach?: number; look?: number; camera?: THREE.Camera } = {}) {

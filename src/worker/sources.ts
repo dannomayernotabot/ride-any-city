@@ -17,8 +17,8 @@ export function template(b: ArrayBuffer | null): string {
   return url.href.replace(/%7B([xyz])%7D/gi, '{$1}');
 }
 
-async function get(url: string, at?: [number, number], ms = 20000): Promise<ArrayBuffer | null> {
-  const r = await pull({ url, ms, at });
+async function get(url: string, at?: [number, number], ms = 20000, extra = false): Promise<ArrayBuffer | null> {
+  const r = await pull({ url, ms, at, extra });
   if (r.body) return r.body;
   if (r.status === 404 || r.status === 204) return null;
   throw new Error(`${r.status} for ${url}`);
@@ -34,6 +34,8 @@ const wrap = (x: number, n: number) => ((x % n) + n) % n;
 export class MapTiles {
   private kept = new Map<string, Promise<VectorTile | null>>();
   private url: Promise<string> | null = null;
+  /** most: so many are kept. extra: the streets go first. */
+  constructor(private most = 60, private extra = false) {}
   /** Every edition of the map has an address of its own. */
   where(): Promise<string> {
     const catalog = () => get(PLANET, undefined, 3000).then(template);
@@ -42,17 +44,17 @@ export class MapTiles {
 
   get(z: number, x: number, y: number): Promise<VectorTile | null> {
     const key = `${z}/${x}/${y}`, have = this.kept.get(key);
-    if (have) return have;
+    if (have) { this.kept.delete(key); this.kept.set(key, have); return have; } // now the last one to go
     const tile = this.where().then(async (path) => {
       const u = wrap(x, 2 ** z), url = path.replace('{z}', `${z}`).replace('{x}', `${u}`).replace('{y}', `${y}`);
-      const b = await get(url, middle(z, u, y));
+      const b = await get(url, middle(z, u, y), 20000, this.extra);
       if (!b?.byteLength) return null;
       try { return new VectorTile(new PbfReader(new Uint8Array(b))); }
       catch (e) { unreadable(url); throw e; }
     });
     tile.catch(() => this.kept.delete(key));
     this.kept.set(key, tile);
-    if (this.kept.size > 60) this.kept.delete(this.kept.keys().next().value!);
+    if (this.kept.size > this.most) this.kept.delete(this.kept.keys().next().value!);
     return tile;
   }
 }

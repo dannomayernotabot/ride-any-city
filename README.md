@@ -53,6 +53,8 @@ New York and Detroit have early versions. Everywhere else, the game builds the s
 | `N` `B` `M` `R` | Name tags, bell, sound, back to the street |
 | Drag | Look around |
 
+Click the round map to open a large one, and click any point on it to drop in right there.
+
 The link button copies a link to where you are.
 
 ## Run it yourself

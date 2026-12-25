@@ -3,7 +3,7 @@ import { begin, takeCrew } from './crew';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
-import { Sound } from './audio';
+import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, Landmarks, landmarksNear, railsOf, stadiumsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
@@ -22,6 +22,7 @@ import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
 import { Turf } from './scene/turf';
 import { Tips } from './tips';
+import { ashore, footing, ground, type Spot } from './drop';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
 import { loadMaterials, sendLayers } from './scene/textures';
@@ -34,6 +35,7 @@ import { symbol, Ui } from './ui';
 import { Cells, World } from './world';
 import { WHEELS } from './manner';
 import type { Known } from './shared/types';
+import { within } from './worker/pull';
 
 let renderer: THREE.WebGLRenderer;
 try {
@@ -64,17 +66,17 @@ const ui = new Ui({
   at: () => city && mode === 'riding' ? { world: city.world, x: rider.x, z: rider.z, yaw: rider.yaw, find: (name) => city!.marks.find(name) } : null,
   go,
   jump,
+  drop: (x, z) => void drop(x, z),
   season: () => {
     if (!city || mode !== 'riding') return;
     summer = !summer;
-    const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z);
-    void load({ ...city.place, lat, lon, exact: true, look: rider.yaw * 180 / Math.PI });
+    void load(spot(city));
   },
   light: () => setLight((lightNo + 1) % LIGHTS.length),
   mute: () => { sound.mute(); return sound.muted; },
-  share: () => { const u = new URL(location.href); if (city) { const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); u.hash = writeHash({ ...city.place, lat, lon, look: ((rider.yaw * 180) / Math.PI + 3600) % 360 }); } return u.href; },
+  share: () => { const u = new URL(location.href); if (city) u.hash = writeHash(spot(city)); return u.href; },
   reset,
-  opened: (open) => { if (open) held.clear(); },
+  opened: (open) => { if (open) letGo(); },
   again: () => void load(readHash(location.hash) ?? HOME),
   here: () => { if (!city) return null; const [lat, lon] = toLatLon(city.world.origin, rider.x, rider.z); return { lat, lon, miles: city.world.region.mph }; },
   guide: () => void findPlaces(asked()),
@@ -84,8 +86,14 @@ const ui = new Ui({
 });
 /** The city on show, or the one that could not be shown. */
 function asked(): Place { return city?.place ?? readHash(location.hash) ?? HOME; }
+/** The very spot where the rider is now, up on a bridge or below it. */
+function spot({ place, world: w }: City): Place {
+  const { x, y, z, yaw } = rider, [lat, lon] = toLatLon(w.origin, x, z), f = w.floor(x, z, Infinity);
+  return { ...place, lat, lon, look: ((yaw * 180) / Math.PI + 3600) % 360, exact: true, top: (f.deck && f.y > w.land(x, z) + 1 && y > f.y - 1) || undefined };
+}
 /** Goes to a place. The address of the page changes with it; when it is the same as before, the browser would say nothing. */
 function go(p: Place) {
+  dropped = false;
   if (bound && (bound.lat !== p.lat || bound.lon !== p.lon)) bound = null;
   const to = writeHash(p);
   if (to === location.hash) void load(p); else location.hash = to;
@@ -164,7 +172,18 @@ const known = (p: Place): Known[] => stopsNear(p.lat, p.lon).flatMap((s) => { co
 let bound: Stop | null = null;
 /** How far to look up there, in degrees. */
 const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
-function arrived() { if (bound) ui.arrive(bound.name, bound.everyday ?? say(bound.kind)); bound = null; }
+function arrived() { if (bound) ui.arrive(bound.name, bound.everyday ?? say(bound.kind)); else if (dropped) void welcome(); bound = null; dropped = false; }
+/** On the way to a point of the map. */
+let dropped = false;
+/** Says where one has come down: the street, the park or the sight, and the neighbourhood. */
+async function welcome() {
+  const c = city!, w = c.world, { x, z, yaw } = rider, street = w.street(x, z, Math.sin(yaw), -Math.cos(yaw)), sight = pins.find((p) => Math.hypot(p.x - x, p.z - z) < 60)?.name;
+  // Only the map knows the parks, and the neighbourhoods whose squares are not here yet.
+  const p = await within(w.mapPlace(x, z).catch(() => null), 2500);
+  if (c !== city) return;
+  const quarter = p?.area || findArea(w), name = (/#/.test(street) && p?.park) || street || p?.park || sight || p?.street || quarter || c.place.name;
+  ui.arrive(name, quarter !== name ? quarter : '');
+}
 
 function setLight(n: number) {
   lightNo = n;
@@ -246,7 +265,7 @@ async function load(place: Place) {
     // In a town the ride begins in its middle, wherever the map has put its name.
     let to = { x: 0, z: 0 };
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
-    const search = place.exact ? 175 : 900;
+    const search = place.exact && place.look !== undefined ? 175 : 900;
     if (town) world.update(to.x, to.z, { reach });
     const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
     const hills = Promise.all([distant ?? hillsFor(), forest]).then(([d, cover]) => {
@@ -265,7 +284,7 @@ async function load(place: Place) {
       if (here && (world.stands(to.x, to.z, reach) || waited >= 3000)) {
         if (tried !== world.version) {
           tried = world.version;
-          s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, bound?.kind, place.exact);
+          s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, bound?.kind, place.exact, place.top);
         }
         if (s) {
           if (!stood) { stood = waited; passed('streets'); }
@@ -308,6 +327,8 @@ async function load(place: Place) {
       if (turn === turnOfCity) { heart(world, false); showPlaces(place); }
     });
     arrive(now, s);
+    // Whoever loads the page again comes back to the point that was picked on the map.
+    if (dropped) history.replaceState(null, '', writeHash(spot(now)));
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
@@ -325,25 +346,52 @@ function land() { mode = 'riding'; if (city) city.world.rising = false; rider.sh
 function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(() => f(), { timeout: 1500 }); else f(); }, ms); } // Safari does not know it
 /** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
 async function strap() { try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
-/** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. */
-function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false): { x: number; z: number; yaw: number; look: number } | null {
-  if (exact && look !== undefined) { const to = (look * Math.PI) / 180, p = w.dry(x, z, to); if (!p) return null; w.push(p, 0.5); return { ...p, yaw: to, look: to }; }
+/** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. A point of the map, which is exact but looks nowhere, is taken as it is. */
+function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false, top = false): Spot | null {
+  if (exact && look === undefined) return ground(w, x, z);
+  if (exact && look !== undefined) {
+    const to = (look * Math.PI) / 180, f = bound ? false : footing(w, x, z);
+    if (f === null) return null;
+    // Where somebody has stood one can stand again, on a bridge and at the very shore. A landmark keeps off the water and off its own walls.
+    const p = f && !(w.region.alpine && w.indoors(x + 7 * Math.sin(to), z - 7 * Math.cos(to))) ? { x, z } : w.dry(x, z, to);
+    if (!p) return null;
+    w.push(p, 0.5, f && (top || w.wet(x, z)) ? f.over : 0);
+    return { ...p, yaw: to, look: to, feet: top ? Infinity : undefined };
+  }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
   return s && { look: s.yaw, ...s };
 }
 
-function arrive(c: City, at: { x: number; z: number; yaw: number; look: number }) {
+function arrive(c: City, at: Spot) {
   const target = bound && c.marks.find(bound.name);
   const [x, z] = bound && bound.look === undefined ? toLocal(c.world.origin, bound.lat, bound.lon) : [at.x, at.z];
   // Overlooks with a raised camera already show the view over the rider's head.
-  rider.put(at.x, at.z, at.yaw, c.world, at.look, up(), bound?.lift, bound && !bound.lift ? { x: target?.x ?? x, z: target?.z ?? z, movers: c.life } : undefined);
+  rider.put(at.x, at.z, at.yaw, c.world, at.look, up(), bound?.lift, bound && !bound.lift ? { x: target?.x ?? x, z: target?.z ?? z, movers: c.life } : undefined, at.feet);
+}
+/** Down to a point that was picked on the map: right there, see drop.ts. */
+async function drop(x: number, z: number) {
+  const c = city;
+  if (!c) return;
+  const w = c.world, at = Math.hypot(x, z) > 12000 ? null : ground(w, x, z), turn = turnOfCity;
+  bound = null; dropped = true;
+  // Down to the ground, also for whoever hangs in the air.
+  if (rider.flight.on) { rider.fly(false, w); landed(); }
+  if (at) { arrive(c, at); history.pushState(null, '', writeHash(spot(c))); fly = 0.45; mode = 'flying'; ui.riding(false); return; }
+  // There are no streets yet, so the city begins anew at that point.
+  mode = 'loading'; ui.riding(false); ui.cover(true, 'Looking up the streets…');
+  const wet = await w.mapPlace(x, z).then((p) => p.wet, () => false), [a, b] = wet ? await ashore(w, x, z).catch(() => [x, z]) : [x, z];
+  if (turn !== turnOfCity) return;
+  const [lat, lon] = toLatLon(w.origin, a, b), to: Place = { ...c.place, lat, lon, look: undefined, see: undefined, town: undefined, exact: true, top: undefined };
+  history.pushState(null, '', writeHash(to));
+  void load(to);
 }
 function jump(s: Stop) {
+  dropped = false;
   const p = asked(), [x, z] = toLocal(city?.world.origin ?? originAt(p.lat, p.lon), s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
   bound = s;
   // Far from where the city was started the plane map gets less exact, so begin anew there. After a failed start there is no city at all.
-  if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, town: undefined }); return; }
+  if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, top: undefined, town: undefined }); return; }
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
   if (at) { arrive(city, at); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
@@ -398,6 +446,8 @@ addEventListener('keydown', (e) => {
   // Keep the steering keys together. Shortcuts follow the letters on the keyboard.
   const move = /^Key[WASDQEX]$/.test(e.code);
   const c = move ? e.code : e.key === '/' ? 'Slash' : /^[a-z]$/i.test(e.key) ? 'Key' + e.key.toUpperCase() : e.code;
+  // Nobody rides behind the large map. Only the search, the landmarks and the sound still listen.
+  if (ui.mapped && !/^(Key[CLMP]|Slash)$/.test(c)) return;
   if (/Space|Enter/.test(c) && (e.target as Element).closest?.('button, a')) return; // that key presses the button
   if (move || /^(Arrow|Space$|Slash$|Key[BRTNVJMCLP]$)/.test(c)) e.preventDefault(); // also before a repeat starts Firefox's Quick Find
   if (e.repeat) return;
@@ -444,8 +494,10 @@ let rush = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** The faster the ride, the wider the view. */
 const fov = () => { const tall = innerWidth < innerHeight, k = smooth(0, 1, rider.out); return (tall ? 82 : 70) * (1 - k) + (tall ? 72 : 55) * k + rush * 11; };
+/** The picture is gone, and has to be made anew even while the city rests. */
+let blank = false;
 function size() {
-  post.size();
+  post.size(); blank = true;
   for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = fov(); c.updateProjectionMatrix(); }
 }
 addEventListener('resize', size);
@@ -457,7 +509,7 @@ view.addEventListener('webglcontextlost', () => {
 view.addEventListener('webglcontextrestored', () => {
   lost = false;
   city?.world.clearMeshes();
-  rebuilding = !!city;
+  rebuilding = !!city; blank = true;
   setLight(lightNo);
   void loadMaterials(true);
 });
@@ -519,6 +571,13 @@ function frame(now: number) {
     ui.say('Back again.');
   }
   sendLayers(renderer);
+  if (ui.mapped) {
+    // The ride stands still and its picture stays, so that the graphics card can rest. The town goes on to hum.
+    tips.update(0, false, rider.flight.on);
+    if (noise) sound.update(dt, { ...noise, v: 0, push: 0, pace: 0, brake: 0, effort: 0, jet: Math.min(noise.jet, 0) });
+    if (blank) step(0, 1);
+    return;
+  }
   step(dt, real);
   if (!pictured && city) requestAnimationFrame(() => {
     if (pictured) return;
@@ -528,7 +587,10 @@ function frame(now: number) {
     else soon(3500, () => { sound.open(); soon(0, () => sound.build()); });
   });
 }
+/** What there was to hear last. */
+let noise: Heard | null = null;
 function step(dt: number, real: number) {
+  blank = false;
   shared.was.value = shared.time.value;
   shared.time.value += dt;
   const time = shared.time.value;
@@ -561,7 +623,7 @@ function step(dt: number, real: number) {
     }
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     const m = rider.manner;
-    sound.update(dt, { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
+    sound.update(dt, noise = { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
     tips.update(dt, mode === 'riding' && !ui.busy, rider.flight.on);
     c.world.update(rider.x, rider.z, { camera });
     c.world.grow(dt);
@@ -598,10 +660,9 @@ function step(dt: number, real: number) {
   // Shadows are worked out where they fall: down on the ground when the flyer is far above it.
   sky.follow(v3.set(rider.x, rider.y - (rider.flight.on && rider.flight.over > 45 ? rider.flight.over : 0), rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
   if (city && mode !== 'loading') city.turf.update(dt, camera, mode === 'flying' ? fly < 0.8 : rider.flight.on && rider.flight.over > 25);
+  // Sharper on fast machines, smoother on slow ones. Another size empties the picture, so this comes before it is drawn.
+  if (mode === 'riding' && !ui.mapped) { post.pace(Math.min(real, 0.2)); Turf.much = Turf.most * post.ease; }
   if (city) post.draw(shot(dt), mode === 'flying', true); else { renderer.setRenderTarget(null); renderer.clear(); }
-
-  // Sharper on fast machines, smoother on slow ones.
-  if (mode === 'riding') { post.pace(Math.min(real, 0.2)); Turf.much = Turf.most * post.ease; }
 }
 /** What the camera films now. Haze gathers over the lowest ground around, which is looked for again every so often. */
 const shot = (dt: number): Shot => {
@@ -642,7 +703,7 @@ function showHud(c: City) {
   ui.drawMap(w, rider.x, rider.z, rider.yaw);
 }
 
-addEventListener('hashchange', () => { const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
+addEventListener('hashchange', () => { dropped = false; const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
 size();
 ui.lightName(LIGHTS[0].name);
 // Let the test rider keep the street triangles before the first tile arrives.
@@ -651,4 +712,4 @@ void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
-Object.assign(window, { ride: { rider, held, tips, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, camera, sound } });
+Object.assign(window, { ride: { rider, held, tips, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, drop, ui, camera, sound } });

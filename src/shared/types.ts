@@ -104,11 +104,27 @@ export interface Stadium { x: number; z: number; look: number; outline: number[]
 export interface Setup { snow?: number; stadiums?: Stadium[]; /** Ground that landmarks pave themselves. */ floors?: Floor[]; frontages?: Frontage[]; lat: number; lon: number; cc: string; /** x, z, radius: ground kept free for landmarks */ clear: [number, number, number][]; /** x, z and what the map would call it */ known: Known[]; rails?: number[][] }
 
 export interface MapName { text: string; kind: 'sight' | 'stop' | 'area' | 'park' | 'water' | 'street' | 'ref'; x: number; z: number; turn: number; rank?: number; /** 1 stands to the right of its dot, -1 to the left. */ side?: number }
-export interface MapAsk { /** x, z and a radius in pixels, kept free of names. */ free: [number, number, number][]; x: number; z: number; w: number; h: number; k: number; dpr: number; sights: { name: string; x: number; z: number; small?: boolean }[]; keep: MapName[] }
-export interface MapSheet { picture: ImageBitmap; names: MapName[]; whole: boolean }
+export interface MapAsk { /** x, z and a radius in pixels, kept free of names. */ free: [number, number, number][]; x: number; z: number; w: number; h: number; k: number; dpr: number; sights: { name: string; x: number; z: number; small?: boolean }[]; keep: MapName[]; /** Without names and dots. */ bare?: boolean }
+export interface MapSheet {
+  /** Clear where a square of the map did not arrive, so that an older picture below shows through. */ picture: ImageBitmap; names: MapName[]; /** Whether every square arrived. */ whole: boolean;
+  /** Where the dots of the sights were painted, in metres. From afar only those whose name found room are there. */ dots: { name: string; x: number; z: number }[];
+}
+/**
+ * What lies at a point of the map: World.mapPlace(x, z, k), in metres from the start. k: pixels of the page per metre, the scale at which the map is shown.
+ * With k it is read from the squares that the sheet of this scale is painted from, close up or with rest also from the finest, which alone knows every street,
+ * park and house. Without k always from the finest: ask so once somebody has clicked. What the map has no name for is left out.
+ */
+export interface MapPlace {
+  /** The nearest street with a name, within 30 m, or 12 pixels up to 90 m. From afar only a large one. */ street?: string;
+  /** Neighbourhood, or the town or island where there is none. */ area?: string;
+  /** Park, garden or cemetery, only if the point lies in it. */ park?: string;
+  /** Lake, bay or river, only if the point is wet. */ water?: string;
+  wet: boolean; /** In a building. The coarse tiles of the far scales have none, so there it is always false. */ inside: boolean;
+}
 
 export type Ask =
   | { id: number; do: 'map'; ask: MapAsk }
+  | { id: number; do: 'place'; x: number; z: number; k?: number; rest?: boolean }
   | { do: 'net'; port: MessagePort }
   | { do: 'floor'; floor: number }
   | { id: number; do: 'setup'; setup: Setup }
