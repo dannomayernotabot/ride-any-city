@@ -639,7 +639,7 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
       const r = b.rings[0];
       for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const d = gap(p.x, p.z, r[j], r[j + 1], r[i], r[i + 1]); if (d < far) { best = b; far = d; } }
     }
-    if (best) { p.house = best; (best.shops ??= []).push({ x: p.x, z: p.z }); }
+    if (best) { p.house = best; p.beside = true; (best.shops ??= []).push({ x: p.x, z: p.z }); }
   }
 }
 
@@ -662,7 +662,7 @@ export function tradesIn(houses: House[], pois: { x: number; z: number; shop: bo
   return out;
 }
 
-interface Poi { house?: House; unit?: { wall: Wall; index: number }; x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
+interface Poi { house?: House; /** It is in no house, this is only the nearest one with shop windows. */ beside?: boolean; unit?: { wall: Wall; index: number }; x: number; z: number; name: string; kind: string; shop: boolean; wares: number }
 /** All four vertices of the unit carry the same trade. The first sign wins. */
 export function furnishShop(u: Unit, wall: Surf, wares: number) {
   if (!wares || u.wares) return;
@@ -688,6 +688,25 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
     if (f === undefined) { f = false; for (let d = 3; d < 30 && !f; d += 3) f = busy.has(Math.floor(((w.ax + w.bx) / 2 + w.nx * d) / E) * 4096 + Math.floor(((w.az + w.bz) / 2 + w.nz * d) / E)); fronts.set(w, f); }
     return f;
   };
+  // A library, a museum or a practice has no shop window. Its name stands on the wall, between two rows of windows.
+  const written = new Map<Wall, number[]>();
+  const write = (p: Poi) => {
+    const w0 = Math.min(5.5, 1.1 + p.name.length * 0.27), pad = w0 / 2 + 0.2;
+    let best: Wall | undefined, at = 0, y = 0, far = p.shop ? 26 : 45;
+    for (const w of walls) {
+      if (!w.street || w.h < 2.6 || w.len < 2 * pad || w.units?.some(Boolean) || Math.min(w.ax, w.bx) > p.x + far || Math.max(w.ax, w.bx) < p.x - far || Math.min(w.az, w.bz) > p.z + far || Math.max(w.az, w.bz) < p.z - far) continue;
+      const t = Math.min(w.len - pad, Math.max(pad, (p.z - w.az) * w.nx - (p.x - w.ax) * w.nz)), x = w.ax - w.nz * t, z = w.az + w.nx * t;
+      const d = Math.hypot(x - p.x, z - p.z) + (front(w) ? 0 : 12);
+      if (d >= far || written.get(w)?.some((u) => Math.abs(u - t) < pad + 3) || mask.at(x + w.nx * 1.4, z + w.nz * 1.4) & HOUSE) continue;
+      const row = w.fh > 5 ? w.y + 3.35 : w.ref + Math.max(1, Math.ceil((w.y + 2.75 - w.ref) / w.fh)) * w.fh, high = Math.min(row, w.y + w.h - 0.35);
+      if (high < w.y + 2.1) continue;
+      far = d; best = w; at = t; y = high;
+    }
+    if (!best) return;
+    const l = written.get(best);
+    if (l) l.push(at); else written.set(best, [at]);
+    out.push({ x: best.ax - best.nz * at + best.nx * 0.12 + x0, y, z: best.az + best.nx * at + best.nz * 0.12 + z0, nx: best.nx, nz: best.nz, w: w0, h: Math.min(0.5, best.fh * 0.16), name: p.name, kind: p.kind });
+  };
   // Give the signs from the book first choice of a shop, then the theatres.
   const order = (p: Poi) => signed?.has(p) ? 2 : p.kind === 'Stage' ? 1 : 0;
   for (const p of [...pois].sort((a, b) => order(b) - order(a))) {
@@ -708,7 +727,10 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
       }
     }
     const u = best?.units?.[unit];
-    if (!best || !u) continue;
+    if (!best || !u) {
+      if (!signed?.has(p) && (p.beside || !p.house?.fronts?.some((w) => w.units?.some(Boolean)))) write(p);
+      continue;
+    }
     const { mid, wide, door } = u;
     u.used = true;
     furnishShop(u, wall, p.wares);
