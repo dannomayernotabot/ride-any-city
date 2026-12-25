@@ -31,6 +31,7 @@ export class Wake {
     if (shared.wet.value < 0.6 || v < 3.5) return;
     const k = Math.min(1, (v - 3.5) / 9) * shared.wet.value; for (const [b, w, e] of [[0.35, 1, 0], [1.6, 1.5, 3], [3.2, 2, 6]]) if (!m.full) m.own!.setXYZ(m.add(x - s * b, y, z - c * b, 0), wide * (0.75 + w * 0.35), (0.5 + 0.35 * w) * (0.6 + 0.6 * k), Math.floor(id * 7 + e) + (0.95 * k) / w);
   }
-  done() { this.lights.done(); this.spray.done(); }
+  /** By day one beam without any size stays in the scene. It covers no point of the picture, but its program is ready when night falls. */
+  done() { const l = this.lights; if (!l.n) l.own!.setXYZ(l.add(0, 0, 0, 0), 0, 0, 0); l.done(); this.spray.done(); }
   close() { this.group.removeFromParent(); for (const m of [this.lights, this.spray]) { m.mesh.geometry.dispose(); (m.mesh.material as THREE.Material).dispose(); m.mesh.dispose(); } }
 }
