@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { bodiesOf, type Landmark, landmarksNear } from '../src/landmarks';
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { bodiesOf, type Landmark, Landmarks, landmarksNear, modelsOf, planOf } from '../src/landmarks';
+import { PLACES } from '../src/landmarks/places';
+import type { World } from '../src/world';
 
 const mark = (more: Partial<Landmark>): Landmark => ({ name: 'x', lat: 0, lon: 0, build: () => { throw new Error('not here'); }, ...more });
 
@@ -17,5 +20,34 @@ describe('landmarks', () => {
     expect(paris).toContain('Eiffel Tower');
     expect(paris).not.toContain('Big Ben');
     expect(await names(45, -40)).toEqual([]); // Open Atlantic. No city can ever stand here.
+  });
+  it('in places/ are what the short list says that the map gets at the start', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false })); // some files look at the window while they are read
+    const files = import.meta.glob<Record<string, unknown>>(['../src/landmarks/places/*.ts', '!**/index.ts']);
+    expect(PLACES).toHaveLength(Object.keys(files).length);
+    for (const { load, marks } of PLACES) expect(marks, 'run node tools/places.mjs').toEqual(modelsOf(await load()).map(planOf));
+  });
+  it('in places/ come when the rider is near, the tall ones earlier, and take everything with them when they go', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const walkways: World['walkways'] = [], load = vi.fn(async () => ({ A: [
+      mark({ name: 'house', build: () => new THREE.Group(), visit: (o, _t, _n, _x, _z, world) => { if (!o.userData.world) (o.userData.world = world).walkways.push(() => 1); return false; } }),
+      mark({ name: 'tower', near: 9000, build: () => new THREE.Group() }),
+      mark({ name: 'broken', build: () => { throw new Error('no roof'); } })] })), warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const from = { load, marks: [{ name: 'house', lat: 0, lon: 0 }, { name: 'tower', lat: 0, lon: 0, near: 9000 }, { name: 'broken', lat: 0, lon: 0 }] }, rider = { x: 0, z: 0 };
+    const world = { tile: () => true, bed: () => 7, version: 0, walkways, bystanders: [] } as unknown as World;
+    const marks = new Landmarks(from.marks.map((m) => ({ mark: m as Landmark, x: 20000, z: 0, from }))), at = (name: string) => marks.find(name) as unknown as { o: THREE.Object3D | null };
+    const ride = async (x: number) => { rider.x = x; world.version++; for (let i = 0; i < 12; i++) { marks.update(i, 0, world, rider); await new Promise((ok) => setTimeout(ok, 2)); } };
+    await ride(0);
+    expect(load).not.toHaveBeenCalled();
+    await ride(16500);
+    expect([at('house').o, at('tower').o?.visible, at('tower').o?.position.y]).toEqual([null, true, 7]);
+    await ride(19000);
+    expect([at('house').o?.visible, walkways.length]).toEqual([true, 1]);
+    await ride(15500);
+    expect([at('house').o, at('tower').o?.visible, walkways.length, load.mock.calls.length]).toEqual([null, true, 0, 1]);
+    await ride(0);
+    expect(marks.group.children).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    marks.close();
   });
 });

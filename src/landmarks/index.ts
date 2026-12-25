@@ -40,6 +40,8 @@ export interface Landmark {
   rail?: [number, number][];
   /** The model comes only when the rider is this near (metres), and rests when he is far away again. What the streets have to know before it is there stands beside this: clear, spots, stadium, body. */
   late?: { near: number; load(): Promise<Landmark> };
+  /** Only for the files in places/: from how many metres on it is fetched and built, if not from 1500. Say more for what is seen from far away, about forty times its height. */
+  near?: number;
   build(): THREE.Object3D;
   /** Called once for a new city, before its first street is there. x, z: where the model will stand. Floors over water belong here, so that the menu can put somebody on them. */
   arrive?(world: World, x: number, z: number): void;
@@ -79,12 +81,27 @@ for (const [path, load] of Object.entries(models)) {
 const REACH = 12000;
 /** A phone only has room for the landmarks nearby, and for the towers that one sees from everywhere. */
 const within_ = (m: Landmark) => (m.high ? Math.max(plan.marks, 4500) : plan.marks);
-export interface Placed { mark: Landmark; x: number; z: number }
+/** What the map has to know about a model whose file is not here yet. */
+export type Plan = Omit<Landmark, 'floor' | 'build' | 'visit' | 'fit' | 'move' | 'late' | 'arrive'>;
+/** A file of which only the plans are here. The rest is fetched when somebody comes near one of its models. */
+export interface Source { load(): Promise<Record<string, unknown>>; marks: Plan[] }
+export interface Placed { mark: Landmark; x: number; z: number; /** Set if the mark is only a plan until its file is here. */ from?: Source }
+
+/** All models of a file, always in the same order. */
+export const modelsOf = (file: Record<string, unknown>) => Object.values(file).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat();
+/** The plan of a model as tools/places.mjs writes it down, to ten centimetres. */
+export function planOf({ floor: _f, build: _b, visit: _v, fit: _i, move: _m, late: _l, arrive: _a, ...plan }: Landmark): Plan {
+  return JSON.parse(JSON.stringify(plan, (k, v) => typeof v === 'number' && k !== 'lat' && k !== 'lon' ? Math.round(v * 10) / 10 : v));
+}
+
 // Start a little before the three by three squares of nearby streets reach the model.
 const close = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < 3800;
-const placedIn = (files: Record<string, unknown>[], o: Origin) => {
-  const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
-  return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; });
+const placedIn = (files: Record<string, unknown>[], o: Origin): Placed[] => {
+  const all: { mark: Landmark; from?: Source }[] = files.flatMap((f) => [
+    ...modelsOf(f).map((mark) => ({ mark })),
+    ...((f.PLACES as Source[] | undefined) ?? []).flatMap((from) => from.marks.map((mark) => ({ mark: mark as Landmark, from }))),
+  ]);
+  return all.map((m) => { const [x, z] = toLocal(o, m.mark.lat, m.mark.lon); return { ...m, x, z }; });
 };
 export interface Waiting { at: [number, number][]; load: File['load']; retry?: number }
 /** Files that take longer than ms are left out, the others count. */
@@ -148,24 +165,74 @@ export function bodiesOf(list: Placed[]): number[] {
   return out;
 }
 
+/** From how many metres on a place is wanted, and how much farther away it is let go again. On a phone the limit above comes first. */
+const NEAR = 1500, MORE = 1000;
+/** What fails in one place stays there. It stands still or is left out, and the ride goes on. Also remembers what it gives to the world. */
+function careful(mark: Landmark, given: Set<unknown>): Landmark {
+  let well = true;
+  const failed = (e: unknown) => { well = false; console.warn('landmarks', mark.name, e); };
+  return {
+    ...mark,
+    build() { if (well) try { return mark.build(); } catch (e) { failed(e); } return new THREE.Group(); },
+    fit: mark.fit && ((o, land) => { if (well) try { mark.fit!(o, land); } catch (e) { failed(e); } }),
+    move: mark.move && ((o, time, night) => { if (well) try { mark.move!(o, time, night); } catch (e) { failed(e); } }),
+    visit: mark.visit && ((o, time, night, x, z, world, sound) => {
+      const { walkways, bystanders } = world, w = walkways.length, b = bystanders.length;
+      let inside = false;
+      if (well) try { inside = mark.visit!(o, time, night, x, z, world, sound); } catch (e) { failed(e); }
+      for (let i = w; i < walkways.length; i++) given.add(walkways[i]);
+      for (let i = b; i < bystanders.length; i++) given.add(bystanders[i]);
+      return inside;
+    }),
+  };
+}
+
 export class Landmarks {
   indoors = false;
   readonly group = new THREE.Group();
   private version = -1;
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf>;
-    /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ asked?: boolean; came?: boolean; rests?: boolean; wait?: number }[]; private body = new Body(1);
+    /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ asked?: boolean; came?: boolean; rests?: boolean; wait?: number;
+    /** For places: the file it is in, what it has given to the world, and its own moving parts. */ from?: Source; given?: Set<unknown>; body?: Body }[]; private body = new Body(1);
+  /** The files that were asked for, and when the next place may be built. */
+  private asked = new Set<Source>(); private next = 0;
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
   constructor(list: Placed[], private sound?: Sound, private finish?: (o: THREE.Object3D) => void, private waiting: Waiting[] = []) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const until = performance.now() + 60;
-    for (const m of this.all) { if (performance.now() > until) break; if (m.mark.late || Math.hypot(m.x, m.z) > within_(m.mark)) continue; m.o = this.make(m); }
+    for (const m of this.all) { if (performance.now() > until) break; if (m.from || m.mark.late || Math.hypot(m.x, m.z) > within_(m.mark)) continue; m.o = this.make(m); }
   }
-  private make({ mark, x, z }: Placed): THREE.Object3D {
+  /** Fetches the file of a place once the rider is near and has landed, lets the place go far away, and says whether it is there or may be built now. */
+  private wanted(m: Landmarks['all'][number], rider: { x: number; z: number }, world: World): boolean {
+    const d = Math.hypot(m.x - rider.x, m.z - rider.z), near = m.mark.near ?? NEAR;
+    if (m.o) { if (d < near + MORE) return true; this.leave(m, world); return false; }
+    if (d > near || world.rising || !world.tile(m.x, m.z)) return false;
+    if (m.given) return performance.now() > this.next; // the file is here
+    this.fetch(m.from!);
+    return false;
+  }
+  /** Takes a model away, together with what it has given to the world. */
+  private leave(m: Landmarks['all'][number], world: World) {
+    if (m.given?.size) for (const all of [world.walkways, world.bystanders] as unknown[][]) for (let i = all.length; i--;) if (m.given.has(all[i])) all.splice(i, 1);
+    m.given?.clear(); this.bury(m.o!);
+    Object.assign(m, { o: null, placed: false, reach: undefined, tops: undefined, work: undefined, body: undefined });
+  }
+  private fetch(from: Source) {
+    if (this.asked.has(from)) return;
+    this.asked.add(from);
+    void from.load().then((file) => {
+      const models = modelsOf(file);
+      for (const m of this.all) { const i = from.marks.indexOf(m.mark); if (models[i]) m.mark = careful(models[i], m.given = new Set()); }
+    }).catch((e) => { console.warn('landmarks', e); setTimeout(() => this.asked.delete(from), 15000); });
+  }
+  private make({ mark, x, z, from }: Placed): THREE.Object3D {
     const o = mark.build();
     o.position.set(x, 0, z);
     o.rotation.y = -((mark.look ?? 0) * Math.PI) / 180;
     o.visible = false;
     if (phone && !mark.fit) slim(o);
+    // A phone empties large canvases once the card has their pictures, and the places paint each only once.
+    if (phone && from) o.traverse((q) => { q.userData.painted = true; });
     this.group.add(o);
     return o;
   }
@@ -205,7 +272,8 @@ export class Landmarks {
     let built = false, busy = false, changed = false;
     for (const m of this.all) {
       const past = Math.hypot(m.x - rider.x, m.z - rider.z) - within_(m.mark);
-      if (past > 0) { if (m.o && past > 400) { this.bury(m.o); Object.assign(m, { o: null, placed: false, reach: undefined, tops: undefined, work: undefined }); } if (!m.placed) continue; }
+      if (past > 0) { if (m.o && past > 400) this.leave(m, world); if (!m.placed) continue; }
+      if (m.from && !this.wanted(m, rider, world)) continue;
       // The model itself has come and taken the place of a plain block.
       if (m.o?.userData.fresh) { m.o.userData.fresh = false; m.reach = undefined; m.tops = undefined; m.work = undefined; }
       const slept = m.rests;
@@ -220,7 +288,8 @@ export class Landmarks {
       if (first) {
         const y = land(m.x, m.z);
         if (y === null || (!m.o && built)) continue;
-        if (!m.o) { m.o = this.make(m); built = true; }
+        // Places come while somebody is riding, so there is a rest after each.
+        if (!m.o) { const t = performance.now(); m.o = this.make(m); built = true; if (m.from) { m.body = new Body(1); this.next = performance.now() + (performance.now() - t) * 8; } }
         m.o.position.y = y; m.o.visible = m.placed = true;
         // Its shaders are made while one cannot see it yet. Otherwise the ride would stop for them.
         if (m.mark.late) { m.wait = 20; changed = true; }
@@ -231,7 +300,7 @@ export class Landmarks {
         if (!first) { m.reach = undefined; m.tops = undefined; m.work = undefined; }
         this.finish?.(m.o!);
       }
-      if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); if (this.body.update(m.o!)) changed = true; }
+      if (m.mark.move) { m.mark.move(m.o!, time, night); m.o!.updateMatrixWorld(); if ((m.body ?? this.body).update(m.o!)) changed = true; }
       if (m.mark.visit?.(m.o!, time, night, rider.x - m.x, rider.z - m.z, world, this.sound)) this.indoors = true;
     }
     this.version = world.version;
@@ -300,7 +369,7 @@ export class Landmarks {
       o.geometry.dispose();
       if (o.userData.shared) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (m.map) maps.add(m.map);
+        if (m.map && !o.userData.painted) maps.add(m.map);
         m.dispose();
       }
     });

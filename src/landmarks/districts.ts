@@ -13,4 +13,6 @@ export const districts = [
   () => import('./guitarist'),
   () => import('./dicks'),
   () => import('./campus'),
+  // Only a short list of the many places all over the city. Each is fetched on the way there.
+  () => import('./places'),
 ].map((load) => ({ at: [[47.61, -122.34] as [number, number]], load }));

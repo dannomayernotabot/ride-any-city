@@ -101,6 +101,12 @@ export default [
 | `stadium` | `{ outline, floor }`, the outer wall and half the size of the level ground inside. |
 | `move` | Runs every frame, for light at night. Never build geometry in it. |
 
+### Places of Seattle
+
+Seattle has so many models that a ride there begins without most of them. Each place is a file `src/landmarks/places/<name>.ts` that exports one array of `Landmark`. Run `node tools/places.mjs` after adding a file, and again whenever a name, position, bearing, clearing or outline has changed. It writes `src/landmarks/places/index.ts`, the short list the map needs at the start. A test compares both.
+
+The file itself is fetched and built once somebody comes within 1.5 km, on phones nearer, and let go 1 km farther out. Set `near`, in metres, for what is seen from farther away: about forty times its height. What its `visit` has added to the walkways and bystanders of the world goes with it. Add them at once, not after waiting for a file.
+
 ## Look, fix, repeat
 
 ```sh
