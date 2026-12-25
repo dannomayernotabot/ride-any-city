@@ -1,6 +1,6 @@
 # Add your own city
 
-Give a coding agent this prompt. Replace `<city>` with a city, region and country.
+Copy this prompt, replace `<city>` with a city, region and country, and paste it into your AI coding agent. Any agent works if it can run commands on your computer: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or another one.
 
 ```text
 Clone https://github.com/dannomayernotabot/ride-any-city, read cities/README.md and do what it says. The city I want: <city>. Keep going until it passes the checklist there, then open a pull request.

@@ -123,11 +123,17 @@ npm run dev
 
 ## Add your own city
 
-Follow the [city guide](cities/README.md) or give a coding agent this prompt. Replace `<city>` with the city, region and country.
+An AI coding agent can build it for you. You only copy and paste:
+
+1. Copy the prompt below.
+2. Replace `<city>` with the city, region and country.
+3. Paste it into your AI coding agent. Any agent works if it can run commands on your computer: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or another one.
 
 ```text
 Clone https://github.com/dannomayernotabot/ride-any-city, read cities/README.md and do what it says. The city I want: <city>. Keep going until it passes the checklist there, then open a pull request.
 ```
+
+The agent opens a pull request, so you need a GitHub account. We review it, then the city joins the menu. To build one by hand, follow the [city guide](cities/README.md).
 
 ## Privacy
 

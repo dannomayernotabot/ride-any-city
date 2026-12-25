@@ -28,11 +28,11 @@ export interface Actions {
 
 /** Where the project lives, and what an agent needs to know to add a city to it. */
 const REPO = 'https://github.com/dannomayernotabot/ride-any-city';
-const promptFor = (city: string) => `Clone ${REPO}, read cities/README.md and do what it says. The city I want: ${city || 'Portland, Oregon'}. Keep going until it passes the checklist there, then open a pull request.`;
+const promptFor = (city: string) => `Clone ${REPO}, read cities/README.md and do what it says. The city I want: ${city || '<your city>'}. Keep going until it passes the checklist there, then open a pull request.`;
 
 export class Ui {
   open = false;
-  private map = $<HTMLCanvasElement>('map'); private note = 0; private wait = 0; private hello = 0; private seek: AbortController | null = null; private picks: Place[] = []; private at = -1;
+  private map = $<HTMLCanvasElement>('map'); private note = 0; private copied = 0; private wait = 0; private hello = 0; private seek: AbortController | null = null; private picks: Place[] = []; private at = -1;
   /** What the results on show belong to, and whether Enter was pressed before they came. */
   private found = ''; private eager = false;
   /** Everything the search has answered so far. */ private heard: Found[] = [];
@@ -74,13 +74,16 @@ export class Ui {
     $('ready').append(...READY.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
     $('cities').append(...SOON.map((c) => this.row(c.name, '', '', () => this.choose(c))));
     const wish = $<HTMLInputElement>('addcity'), tell = () => { $('prompt').textContent = promptFor(wish.value.trim()); };
-    $('add').onclick = () => { wish.value = ''; tell(); this.adding(true); wish.focus(); };
+    // What was typed into the search is most likely the city that is missing. On a phone the keyboard would hide the steps.
+    $('add').onclick = () => { wish.value = input.value.trim(); tell(); this.adding(true); if (matchMedia('(pointer: fine)').matches) wish.focus(); };
     $('addback').onclick = () => { this.adding(false); $('add').focus(); };
     wish.oninput = tell;
     ($('addguide') as HTMLElement as HTMLAnchorElement).href = `${REPO}/blob/main/cities/README.md`;
-    $('addcopy').onclick = () => {
+    const copy = $('addcopy'), answer = (t: string) => { copy.textContent = t; clearTimeout(this.copied); this.copied = window.setTimeout(() => { copy.textContent = 'Copy prompt'; }, 5000); };
+    copy.onclick = () => {
+      if (!wish.value.trim()) { answer('Type your city first'); wish.focus(); return; }
       // Some browsers have no clipboard here, or do not allow it: then select the text, so that it can be copied by hand.
-      (navigator.clipboard?.writeText($('prompt').textContent ?? '') ?? Promise.reject()).then(() => { $('addcopy').textContent = 'Copied'; setTimeout(() => { $('addcopy').textContent = 'Copy prompt'; }, 2000); }, () => getSelection()?.selectAllChildren($('prompt')));
+      (navigator.clipboard?.writeText($('prompt').textContent ?? '') ?? Promise.reject()).then(() => answer('Copied. Now paste it into your agent'), () => { getSelection()?.selectAllChildren($('prompt')); answer('Selected. Now copy it by hand'); });
     };
     addEventListener('pointermove', (e) => this.wave(e));
   }
@@ -100,7 +103,7 @@ export class Ui {
   }
 
   /** The page of the panel that says how to add a city. */
-  private adding(on: boolean) { $('adding').hidden = !on; $('popular').hidden = on; $('form').hidden = on; this.hint(''); }
+  private adding(on: boolean) { $('adding').hidden = !on; $('popular').hidden = on || this.picks.length > 0; $('form').hidden = $('add').hidden = $('results').hidden = on; this.hint(''); }
   /** Whoever waves the mouse about looks for something: then the line comes back that says which key does what. */
   private wave(e: PointerEvent) {
     const w = this.waved;
