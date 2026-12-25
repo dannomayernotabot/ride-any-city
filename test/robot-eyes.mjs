@@ -40,7 +40,8 @@ export function eyes() {
     let hit;
     ray.direction.set(dx, dy, dz).normalize();
     for (const t of w.around(x, z, 5)) for (const mesh of t.group.children) {
-      if (!names.includes(mesh.name) || !mesh.visible) continue;
+      // The robot rides with rendering paused. Alpine tiles still have the last camera's visibility.
+      if (!names.includes(mesh.name) || (!mesh.visible && !w.region.alpine)) continue;
       const g = mesh.geometry, p = g.attributes.position, idx = g.index.array;
       ray.origin.set(x - t.data.x, y - mesh.position.y, z - t.data.z);
       for (const i of nearby(mesh, ray.origin.x, ray.origin.z)) {
