@@ -6,12 +6,13 @@ import type { World } from './world';
 
 // Small name tags over the places around the rider: the park, the theater, the café on the corner. They are part of the page, not of the picture, so they stay sharp.
 
-interface Tag { id: string; name: string; kind: Kind | ''; group: string; x: number; y: number; z: number; d: number; far: boolean }
+interface Tag { id: string; name: string; kind: Kind | ''; group: string; x: number; y: number; z: number; d: number; far: boolean; guide?: number }
 interface Shown extends Tag { e?: HTMLElement; wide: number; on: boolean }
 export interface Pin { name: string; kind: Kind; x: number; z: number; small?: boolean }
 
 const MOST = 11;
-const priority = (a: Tag, b: Tag) => +(a.group === 'food') - +(b.group === 'food') || a.d - b.d;
+// Nearby sights get first choice in guide order. Farther out, distance matters more.
+const priority = (a: Tag, b: Tag) => (a.guide ?? Number.MAX_VALUE) - (b.guide ?? Number.MAX_VALUE) || +(a.group === 'food') - +(b.group === 'food') || a.d - b.d;
 export class Labels {
   private shown = new Map<string, Shown>(); private wait = 0; private p = new THREE.Vector3();
   on = true; private high = false; private words: [number, number, number, number][] = [];
@@ -60,7 +61,7 @@ export class Labels {
     }
   }
   private *pick(world: World, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number }, pins: Pin[]): Generator<Shown> {
-    const ahead = camera.getWorldDirection(new THREE.Vector3()), all: Tag[] = [], names = new Set<string>();
+    const ahead = camera.getWorldDirection(new THREE.Vector3()), all: Tag[] = [], names = new Set<string>(), blocked = new Set<Pin>();
     // From above one sees over the roofs.
     const over = Math.max(0, at.y - world.land(at.x, at.z)), high = over > 25, far = high ? Math.min(1100, 330 + over * 3) : 330;
     this.high = high;
@@ -71,16 +72,20 @@ export class Labels {
         const d = Math.hypot(l.x - at.x, l.z - at.z);
         if (d > far || d < 9 || !front(l.x, l.z)) continue;
         // A guide can have a different name for the same building.
-        const listed = pins.some(p => !p.small && (p.name === l.name || p.kind === l.kind) && Math.hypot(p.x - l.x, p.z - l.z) < (p.name === l.name ? 400 : 40));
-        const sight = listed || destination(l), group = !sight && worship(l.kind) ? 'worship' : l.group || l.kind;
+        const guide = pins.findIndex(p => !p.small && (p.name === l.name || p.kind === l.kind) && Math.hypot(p.x - l.x, p.z - l.z) < (p.name === l.name ? 400 : 40));
+        const sight = guide >= 0 || destination(l), group = !sight && worship(l.kind) ? 'worship' : l.group || l.kind;
         if (!sight && (d > 170 || (high && !l.kind))) continue;
         // Only what can be seen, apart from the walls of the place itself.
-        if (d > 30 && !high && world.between(at.x, at.z, l.x, l.z, Math.min(55, d * 0.55)) > 0) continue;
+        if (d > 30 && !high && world.between(at.x, at.z, l.x, l.z, Math.min(55, d * 0.55)) > 0) {
+          // A large building's own walls can hide its centre. Keep the guide's distance marker.
+          if (guide >= 0 && d > 170 && destination(l)) blocked.add(pins[guide]);
+          continue;
+        }
         const y = world.land(l.x, l.z) + (l.up ?? 6) + d * 0.035;
         // When looking down, the closest buildings can already be below the frame.
         const v = high && this.p.set(l.x, y, l.z).project(camera);
         const edge = v && (Math.abs(v.x) > 1.1 || v.y < -0.7);
-        all.push({ id: `${l.name}${l.x.toFixed(0)}`, name: l.name, kind: l.kind, group, x: l.x, z: l.z, y, d: d * (listed ? 0.25 : sight ? 0.5 : 1) * (edge ? 1.25 : 1), far: false });
+        all.push({ id: `${l.name}${l.x.toFixed(0)}`, name: l.name, kind: l.kind, group, x: l.x, z: l.z, y, guide: guide >= 0 ? guide : undefined, d: d * (sight ? 0.5 : 1) * (edge ? 1.25 : 1), far: false });
       }
       // Shops have their names where the sign hangs. From above, a place to eat can fill a gap.
       for (const s of t.data.shops) {
@@ -96,11 +101,11 @@ export class Labels {
         all.push({ id, name: s.name, kind: '', group: high ? 'food' : s.kind, x: s.x, z: s.z, y: s.y + 0.9, d: d + (food(s.kind) ? 8 : 20), far: false });
       }
     }
-    for (const p of pins) {
+    for (const [i, p] of pins.entries()) {
       const d = Math.hypot(p.x - at.x, p.z - at.z);
-      if (d < far || d > (high ? 7000 : 2600) || !front(p.x, p.z)) continue;
+      if ((d < far && !blocked.has(p)) || d > (high ? 7000 : 2600) || !front(p.x, p.z)) continue;
       if (p.small && (worship(p.kind) || p.kind === 'Address')) continue;
-      all.push({ id: `far ${p.name}`, name: p.name, kind: p.kind, group: p.kind, x: p.x, z: p.z, y: high ? world.top(p.x, p.z) + 25 : at.y + 9 + d * 0.05, d: 400 + d * (p.small ? 2 : 1), far: true });
+      all.push({ id: `far ${p.name}`, name: p.name, kind: p.kind, group: p.kind, guide: !p.small && !high && d < far * 2 ? i : undefined, x: p.x, z: p.z, y: high ? world.top(p.x, p.z) + 25 : at.y + 9 + d * 0.05, d: 400 + d * (p.small ? 2 : 1), far: true });
     }
     // Keep a name already in view until another is decisively closer.
     for (const t of all) if (this.shown.get(t.id)?.on) t.d *= 0.9;
