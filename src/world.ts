@@ -16,6 +16,7 @@ import { lay, lift } from './scene/cover';
 import { front, surface, treetops } from './scene/materials';
 import { fieldPaint } from './scene/fields';
 import { waterMaterial } from './scene/water';
+import { KNEE, Perch, REACH, type Sheet } from './perch';
 import { Tops } from './tops';
 import { FLOOR } from './scene/turf';
 import { reserved } from './worker/grounds';
@@ -500,6 +501,27 @@ export class World {
     }
     return { y: best, deck, rise };
   }
+  /** For whoever has landed on a roof or a model: what they are made of around there, and where the models are. */
+  readonly perch = new Perch(); models: ((x: number, z: number, r: number, now: boolean) => Sheet[] | null) | null = null;
+  /** Gets the exact roofs and models around a point ready, a little with each picture. True once they are there. now: without models that are still on their way. */
+  gather(x: number, z: number, now = false): boolean {
+    return this.perch.gather(x, z, () => {
+      const out: Sheet[] = [], seen = new Set<Loaded>();
+      for (let k = 0; k < 9; k++) {
+        const t = this.tile(x + (k % 3 - 1) * REACH, z + (Math.floor(k / 3) - 1) * REACH);
+        if (t?.data.lod !== 0) return null;
+        if (t.roofs && !seen.has(t)) out.push({ pos: t.roofs.pos, idx: t.roofs.idx, at: new THREE.Matrix4().makeTranslation(t.data.x, 0, t.data.z), house: true });
+        seen.add(t);
+      }
+      const models = this.models ? this.models(x, z, REACH, now) : [];
+      return models && [...out, ...models];
+    });
+  }
+  /** Like floor, but roofs and models count too. */
+  under(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; snow?: number; roof?: boolean } {
+    const f = this.floor(x, z, y), h = this.perch.under(x, z, y + KNEE);
+    return h > f.y + 0.03 ? { y: h, deck: true, rise: 0, roof: true } : f;
+  }
   wet(x: number, z: number): boolean {
     const t = this.tile(x, z);
     if (!t) return false;
@@ -539,8 +561,10 @@ export class World {
   }
   /** Small groups of people attached to landmarks, in triples of x, z and radius, and who draws them together with everybody else in the city. */
   readonly bystanders: { x: number; z: number; bodies: number[]; show?: (dt: number, walkers: Walkers, me: Me) => void }[] = [];
+  /** The same as push for somebody on a roof, or falling from one, with the feet at y. */
+  shove(p: { x: number; z: number }, r: number, y: number) { return Math.max(this.push(p, r, Math.max(0, y - this.land(p.x, p.z)), Infinity), this.perch.push(p, r, y)); }
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
-  push(p: { x: number; z: number }, r: number, clear = 0, /** Walls that end below this height do not count. */ above = -Infinity): number {
+  push(p: { x: number; z: number }, r: number, clear = 0, /** Walls that end below this height do not count. With Infinity those of houses never do. */ above = -Infinity): number {
     let hit = 0;
     for (let go = 0; go < 3; go++) {
       let deep = 0, nx = 0, nz = 0;
@@ -562,18 +586,18 @@ export class World {
         const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], l = dx * dx + dz * dz || 1;
         const k = Math.min(1, Math.max(0, ((p.x - s[i]) * dx + (p.z - s[i + 1]) * dz) / l)), ex = p.x - s[i] - dx * k, ez = p.z - s[i + 1] - dz * k, d = Math.hypot(ex, ez);
         if (r - d > deep) {
-          if (above > -1e6) { const q = Math.sqrt(l), sx = (-dz / q) * 1.6, sz = (dx / q) * 1.6, mx = s[i] + dx * k, mz = s[i + 1] + dz * k; if (this.top(mx + sx, mz + sz) < above && this.top(mx - sx, mz - sz) < above) return; }
+          if (above > -1e6 && above < Infinity) { const q = Math.sqrt(l), sx = (-dz / q) * 1.6, sz = (dx / q) * 1.6, mx = s[i] + dx * k, mz = s[i + 1] + dz * k; if (this.top(mx + sx, mz + sz) < above && this.top(mx - sx, mz - sz) < above) return; }
           deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
       for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
         const { solid, fixed, cars } = t.data;
         // Whoever rides on a deck is above fences and cars.
-        if (i >= t.data.firm && clear >= 1.6) continue;
+        if (i >= t.data.firm ? clear >= 1.6 : above === Infinity) continue;
         // Three lines for each parked car follow after the fences: see build.ts.
         if (i >= fixed && (!this.parked || !this.canPark(cars, Math.floor((i - fixed) / 12) * 7))) continue;
         touch(solid, i);
       }
-      for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
+      if (above < Infinity) for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
       if (deep <= 0) break;
       p.x += nx * deep; p.z += nz * deep; hit = Math.max(hit, deep);
     }

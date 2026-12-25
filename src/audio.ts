@@ -197,5 +197,6 @@ export class Sound {
 
   bell() { for (const at of [0, 0.17]) for (const [hz, long, loud] of [[2093, 1.7, 0.13], [2101, 1.5, 0.07], [4180, 1.0, 0.05], [5630, 0.6, 0.04], [8120, 0.3, 0.025]]) this.blip(hz, long, loud, 'sine', at); }
   honk() { for (const hz of [392, 494]) this.blip(hz, 0.45, 0.05, 'sawtooth'); }
-  thud(k: number) { if (!this.ac) return; const loud = clamp(0.08 + k * 0.05, 0, 0.5); this.knock(loud, 105 + Math.random() * 25, 0.13); this.rattle(Math.min(1, k * 0.35)); }
+  /** deep: from 0 to 1, a heavy blow under it, after a long fall. */
+  thud(k: number, deep = 0) { if (!this.ac) return; const loud = clamp(0.08 + k * 0.05, 0, 0.5); this.knock(loud, 105 + Math.random() * 25, 0.13); this.rattle(Math.min(1, k * 0.35)); if (deep) this.knock(0.25 + deep * 0.4, 58, 0.3 + deep * 0.25); }
 }

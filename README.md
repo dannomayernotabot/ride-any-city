@@ -45,7 +45,7 @@ New York and Detroit have early versions. Everywhere else, the game builds the s
 | `W` `A` `S` `D` or arrows | Pedal, steer, brake |
 | `Shift` | Sprint |
 | `Space` | Hop |
-| `J` | Jetpack on, and again to land on the nearest clear spot. `Space` climbs, `Q` sinks, `Shift` flies faster |
+| `J` | Jetpack on, and again to come straight down onto whatever is below: a street, a field, a roof. `Space` climbs, `Q` sinks, `Shift` flies faster |
 | `L` | Jump to a landmark |
 | `T` | Day or night |
 | `V` | See the rider, or ride from the saddle |

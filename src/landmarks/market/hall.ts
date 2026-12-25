@@ -225,6 +225,7 @@ export function build(root: THREE.Object3D, land: Land, sound?: Sound, folk?: Fo
     } else if (!done) {
       const start = performance.now();
       do { done = !!jobs.next().done; } while (!done && performance.now() - start < 2);
+      root.userData.busy = !done;
     }
     const near = Math.hypot(Math.max(0,x,-x-100),z-mid) < 52;
     const far = Math.hypot(Math.max(0,x-25,-x-210), Math.max(0,z-42,-z-19)) > 85;

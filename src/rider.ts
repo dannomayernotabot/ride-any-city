@@ -22,6 +22,9 @@ export class Rider {
   steer = 0; lean = 0; slope = 0; phase = 0; ridden = 0; deck = false; bump = 0;
   /** In the air, how fast upwards, and how hard the last landing or kerb was. */
   air = false; vy = 0; knock = 0;
+  /** On a roof or a model, or falling from one: from landing there until the wheels touch the ground again. Only then roofs count as ground. */ roof = false;
+  /** How hard the landing after a long fall was just now, from 0 to 1, and what is left of its dust. */ hard = 0; private puff = 0;
+  /** How far the leaves in front of the camera have made room, from 0 to 1, and the odometer at the last landing with the jetpack. */ private clear = 0; private fresh = -Infinity;
   /** The ground below, how high the pavement stands there, how fast the street climbs under the wheels. */
   private base = 0; private step = 0; private climb = 0;
   /** Odometer at the last bump, and the heading straight into the wall. */
@@ -43,7 +46,7 @@ export class Rider {
   /** The jetpack, for as long as it is on. */ readonly flight = new Flight();
   /** The camera glides from where it was when bicycle and jetpack change places. */ private cut = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), t: 1 };
   /** The body goes from one posture to the other: how far it is, how long it takes, and how it was held before, measured from the rider. */ private swap = { t: 1, long: 0.6, was: new THREE.Matrix4() }; private body = new THREE.Matrix4();
-  /** The bicycle that rolls on alone after the take-off. */ private alone = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lean: 0, v: 0 };
+  /** The bicycle that rolls on alone after the take-off. */ private alone = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lean: 0, v: 0, vy: 0 };
   /** How the ground lies under the feet. */ private ground = new THREE.Quaternion();
   /** The person and the bicycle, as soon as they are loaded, and how far the camera has moved out to look at them, from 0 to 1. */
   private man: Cyclist | null = null; out = 0; private shown_ = true; private seen: boolean | null = null;
@@ -83,13 +86,13 @@ export class Rider {
     this.front.traverse((o) => { o.frustumCulled = false; });
   }
 
-  /** Changes to the jetpack, or back to the bicycle right where one stands. */
-  fly(on: boolean, world: World) {
+  /** Changes to the jetpack, or back to the bicycle right where one stands. rise: how far it takes off by itself. */
+  fly(on: boolean, world: World, rise = 9) {
     if (on === this.flight.on) return;
     this.camera.getWorldPosition(this.cut.at); this.camera.getWorldQuaternion(this.cut.turn); this.cut.t = 0;
     this.swap.was.copy(this.frame(there)).invert().multiply(this.body); this.swap.t = 0; this.swap.long = on ? (this.v < 1.5 ? 0.5 : 0.7) : 0.55; this.man?.change(on);
-    if (on) { Object.assign(this.alone, { x: this.x, y: this.stands.y, z: this.z, yaw: this.yaw, pitch: this.stands.pitch, lean: this.manner.ride.lean, v: Math.max(0, this.v) }); this.flight.begin(this, Math.max(0, this.v), 9); Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
-    else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world, this.yaw, 0, 0, undefined, this.y); Object.assign(this.look, { yaw, pitch }); }
+    if (on) { Object.assign(this.alone, { x: this.x, y: this.stands.y, z: this.z, yaw: this.yaw, pitch: this.stands.pitch, lean: this.manner.ride.lean, v: Math.max(0, this.v), vy: this.vy }); this.flight.begin(this, Math.max(0, this.v), rise); if (this.roof && this.air) { this.alone.y = this.y; Object.assign(this.flight, { vy: this.vy, landed: false, stand: 0 }); } Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
+    else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world, this.yaw, 0, 0, undefined, this.y); Object.assign(this.look, { yaw, pitch }); this.fresh = this.ridden; }
     this.seen = null; this.pose(0);
   }
   /** Where the rider is and which way they face, without any leaning. */
@@ -106,27 +109,36 @@ export class Rider {
   /** About to take off, as soon as the jetpack is there. */ keen = false;
 
   put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0, sight?: Sight, feet?: number) {
-    this.struck = -Infinity;
-    Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0 });
+    this.struck = this.fresh = -Infinity;
+    Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0, hard: 0, puff: 0 });
     // A street pin halfway over a river starts on the span. The ground
     // underneath can be several metres below the road, under water.
-    const f = world.floor(x, z, feet ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3));
-    this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck;
+    // Out of the air it goes on right where the feet are, on a roof too. From the map it goes onto the highest deck, and not onto what stands on it.
+    const f: ReturnType<World['under']> = feet !== undefined && feet < Infinity ? world.under(x, z, feet) : world.floor(x, z, feet ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3));
+    this.roof = !!f.roof; this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck;
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;
     this.gazing = this.waiting = true; this.lift = lift;
     this.side = world.region.left ? -1 : 1; keepLeft(world.region.left);
-    this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.surface = this.deck ? 'deck' : world.surface(x, z);
+    this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.feel(world);
     this.manner.still(this.stands.y); this.chase.put(this, world, this.outside && !this.flight.on ? sight : undefined);
     // Whoever comes with the jetpack on hangs in the air there.
     if (this.flight.on) { this.y += 14; this.flight.begin(this, 0, 0); this.flight.landed = false; this.flight.stand = 0; this.flight.film(1, this, world, true); this.man?.change(true, true); this.swap.t = 1; }
     this.pose(0);
   }
 
+  /** What is below. Past the edge of a roof a wheel that is still held by the other one hangs where it was. */
+  private below(world: World, x: number, z: number, y: number, held = -Infinity) {
+    if (!this.roof) return world.floor(x, z, y).y;
+    const h = world.under(x, z, y - 0.2).y;
+    return h < held - 0.9 ? held : h;
+  }
+  /** What the wheels roll on. */
+  private feel(world: World) { this.surface = this.roof && this.y > world.land(this.x, this.z) + 0.6 ? 'walk' : this.deck && !this.roof ? 'deck' : world.surface(this.x, this.z); }
   /** Sets both wheels on the ground. Each one rolls over an edge as a wheel does: it goes up before its axle is there. */
   private touch(world: World, at: { x: number; y: number; z: number; yaw: number } = this, to: { y: number; pitch: number } = this.stands) {
     const fx = Math.sin(at.yaw), fz = -Math.cos(at.yaw), R = WHEELS.wheel;
-    const wheel = (far: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, world.floor(at.x + fx * (far + s), at.z + fz * (far + s), at.y + 0.5).y + Math.sqrt(R * R - s * s) - R); return y; };
+    const wheel = (far: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, this.below(world, at.x + fx * (far + s), at.z + fz * (far + s), at.y + 0.5, at.y) + Math.sqrt(R * R - s * s) - R); return y; };
     const back = wheel(-WHEELS.rear), front = wheel(-WHEELS.front), long = WHEELS.rear - WHEELS.front, up = clamp(front - back, -0.75, 0.75);
     to.pitch = Math.asin(up / long); to.y = back + (up * WHEELS.rear) / long;
   }
@@ -134,24 +146,31 @@ export class Rider {
   /** In the air. True when it has come down by itself and the bicycle goes on. */
   private soar(dt: number, i: Input, world: World, movers?: Movers): boolean {
     const f = this.flight, done = f.update(dt, i, this, world, this.calm, movers);
-    this.v = f.speed; this.rate = f.rate; this.bump = 0; this.knock = f.knock; this.deck = false; this.base = this.stands.y = this.y;
+    this.v = f.speed; this.rate = f.rate; this.bump = this.hard = 0; this.knock = f.knock; this.deck = false; this.base = this.stands.y = this.y;
     this.move(dt); this.turning(dt);
     const a = this.alone;
-    if (this.man?.left) { a.x += Math.sin(a.yaw) * a.v * dt; a.z -= Math.cos(a.yaw) * a.v * dt; a.v *= Math.exp(-dt * 0.8); a.lean *= Math.exp(-dt * 6); this.touch(world, a, a); }
+    if (this.man?.left) { a.x += Math.sin(a.yaw) * a.v * dt; a.z -= Math.cos(a.yaw) * a.v * dt; a.v *= Math.exp(-dt * 0.8); a.lean *= Math.exp(-dt * 6); const y = a.y; this.touch(world, a, a); if (this.roof) { a.vy -= G * dt; const h = this.below(world, a.x, a.z, y); if (y + a.vy * dt > h + 0.1) a.y = y + a.vy * dt; else a.vy = 0; } }
     if (f.high < 6) {
       const l = 0.32 + smooth(0.2, 1.2, f.high), fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), y = (x: number, z: number) => f.level(this.x + x, this.z + z, this.y, world), slope = (d: number) => clamp(Math.atan(d / (2 * l)), -0.4, 0.4);
       this.ground.slerp(q.setFromEuler(e.set(slope(y(fx * l, fz * l) - y(-fx * l, -fz * l)), 0, slope(y(-fz * l, fx * l) - y(fz * l, -fx * l)))), 1 - Math.exp(-dt * 14));
     }
     if (done) return true;
+    this.part(dt, !!f.home && f.high < 9);
     this.pose(0, dt);
     return false;
+  }
+  /** Down in a wood one wants to see oneself land: leaves between the camera and the rider make room until the ride goes on. */
+  private part(dt: number, on: boolean) {
+    this.clear += ((on ? 1 : 0) - this.clear) * (1 - Math.exp(-dt * 4));
+    shared.clear.value = this.clear < 0.01 ? 0 : this.clear * (this.camera.getWorldPosition(p).distanceTo(up.set(this.x, this.y + 1, this.z)) + 0.4);
   }
 
   update(dt: number, i: Input, world: World, movers?: Movers) {
     if (this.flight.on) { if (this.soar(dt, i, world, movers)) this.fly(false, world); return; }
-    this.turning(dt);
+    this.turning(dt); this.part(dt, this.ridden - this.fresh < 5);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    const a = world.floor(this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5).y, b = world.floor(this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5).y;
+    if (this.roof) world.gather(this.x, this.z, true);
+    const a = this.below(world, this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5, this.y), b = this.below(world, this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5, this.y);
     const slope = clamp(Math.atan2(a - b, 1.6), -0.45, 0.45);
     this.slope += (slope - this.slope) * Math.min(1, dt * 6);
 
@@ -184,8 +203,8 @@ export class Rider {
     this.lean += (clamp((this.rate * this.v) / G, -0.5, 0.5) - this.lean) * Math.min(1, dt * 7);
 
     // Off the ground with a hop, or by itself where the street falls away faster than the bike does.
-    const climb = this.deck ? 0 : this.v * (world.land(this.x + fx * 0.5, this.z + fz * 0.5) - world.land(this.x - fx * 0.5, this.z - fz * 0.5));
-    if (!this.air && (i.hop || (!this.deck && this.v > 6 && this.climb - climb > 1.3))) {
+    const climb = this.roof ? (this.v * (a - b)) / 1.6 : this.deck ? 0 : this.v * (world.land(this.x + fx * 0.5, this.z + fz * 0.5) - world.land(this.x - fx * 0.5, this.z - fz * 0.5));
+    if (!this.air && (i.hop || ((this.roof || !this.deck) && this.v > 6 && this.climb - climb > 1.3))) {
       this.air = true;
       this.vy = i.hop ? 3.1 + clamp(this.v, 0, 12) * 0.08 + clamp(climb, -1, 2) : this.climb;
       if (i.hop) this.dipV -= 0.5;
@@ -193,22 +212,23 @@ export class Rider {
     this.climb = climb;
 
     // Even in a tight turn the front wheel must not step right through a wall.
-    const steps = Math.max(1, Math.ceil((speed + 0.66 * Math.abs(this.rate)) * dt / 0.2)), h = dt / steps, clear = Math.max(0, this.air ? this.y - this.base : 0, this.deck ? this.y - world.land(this.x, this.z) : 0);
-    this.bump = this.knock = 0;
+    const steps = Math.max(1, Math.ceil((speed + 0.66 * Math.abs(this.rate)) * dt / 0.2)), h = dt / steps, roof = this.roof, clear = Math.max(0, this.air ? this.y - this.base : 0, this.deck ? this.y - world.land(this.x, this.z) : 0);
+    this.bump = this.knock = this.hard = 0;
     for (let k = 0; k < steps; k++) {
       this.yaw += this.rate * h;
       const x = Math.sin(this.yaw), z = -Math.cos(this.yaw), far = this.v * h;
       const p = { x: this.x + x * far, z: this.z + z * far };
       // A shop floor over a hillside still has walls at the rider's height.
       const high = this.deck && this.y > world.land(this.x, this.z) + 2.2 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
-      let hit = Math.max(high ? 0 : world.push(p, 0.42, clear), movers?.push(p, 0.42, this.y) ?? 0);
+      const push = (p: { x: number; z: number }, r: number) => roof ? world.shove(p, r, this.y) : high ? 0 : world.push(p, r, clear);
+      let hit = Math.max(push(p, 0.42), movers?.push(p, 0.42, this.y) ?? 0);
       // The front wheel touches things long before the saddle does.
       const nx = p.x + x * 0.66, nz = p.z + z * 0.66, nose = { x: nx, z: nz };
-      hit = Math.max(hit, high ? 0 : world.push(nose, 0.28, clear), movers?.push(nose, 0.28, this.y) ?? 0);
+      hit = Math.max(hit, push(nose, 0.28), movers?.push(nose, 0.28, this.y) ?? 0);
       p.x += nose.x - nx; p.z += nose.z - nz;
-      const f = world.floor(p.x, p.z, this.y);
-      // Not off the side of a bridge, and not into the water.
-      if ((!f.deck && world.wet(p.x, p.z)) || this.base - f.y > 1.6) { this.bump = speed; this.v = 0; this.struck = this.ridden; this.wall = this.yaw; break; }
+      const f: ReturnType<World['under']> = roof ? world.under(p.x, p.z, this.y) : world.floor(p.x, p.z, this.y);
+      // Not off the side of a bridge, and not into the water. Only from a roof it goes over every edge.
+      if (!roof && ((!f.deck && world.wet(p.x, p.z)) || this.base - f.y > 1.6)) { this.bump = speed; this.v = 0; this.struck = this.ridden; this.wall = this.yaw; break; }
       const dx = p.x - this.x, dz = p.z - this.z, moved = Math.hypot(dx, dz);
       this.ridden += moved;
       if (hit > 1e-7 && h > 0) {
@@ -219,35 +239,52 @@ export class Rider {
         const side = dz * x - dx * z, lost = far - dx * x - dz * z;
         this.wall = far >= 0 && lost > 0 ? this.yaw - Math.atan2(side, lost) : this.yaw + Math.PI;
       }
-      this.x = p.x; this.z = p.z; this.deck = f.deck; this.base = f.y;
+      // Over the edge of a roof it falls, as fast as it went.
+      if (roof && !this.air && this.y - f.y > 0.5) { this.air = true; this.vy = clamp(this.climb, -4, 5); }
+      const ledge = f.y - this.base;
+      this.x = p.x; this.z = p.z; this.deck = f.deck; this.base = f.y; this.roof = !!f.roof;
       if (!this.air && f.snow) this.v *= Math.exp(-h * f.snow * 3);
       // Up or down a kerb.
-      const up = f.rise - this.step;
+      const up = roof ? (Math.abs(ledge) > 0.08 + moved ? ledge : 0) : f.rise - this.step;
       this.step = f.rise;
       if (!this.air && Math.abs(up) > 0.08 && speed > 0.8) { const k = Math.min(1, speed / 7); this.knock = Math.max(this.knock, 0.5 + k * 1.6); this.dipV += up > 0 ? 0.55 * k : -0.5 * k; if (up > 0) this.v *= 0.95; }
     }
     if (this.air) {
-      this.vy -= G * dt;
+      this.vy = Math.max(this.vy - G * dt, -42);
       this.y += this.vy * dt;
-      if (this.y <= this.base) { const fell = Math.max(0, climb - this.vy); Object.assign(this, { air: false, y: this.base }); this.knock = Math.max(this.knock, fell); this.dipV -= Math.min(1.9, fell * 0.4); }
+      if (this.y > this.base) this.roof = roof;
+      else {
+        const all = Math.max(0, climb - this.vy), fell = roof ? Math.min(9, all) : all;
+        // From more than one floor up the landing is felt more and more.
+        if (roof) this.hard = this.puff = smooth(9, 28, all);
+        Object.assign(this, { air: false, y: this.base, vy: 0 }); this.knock = Math.max(this.knock, fell); this.dipV -= Math.min(1.9, fell * 0.4) + this.hard * 2.4;
+      }
     } else this.y += (this.base - this.y) * (Math.abs(this.base - this.y) > 2.5 ? 1 : Math.min(1, dt * 18));
+    // Whoever falls from a roof towards the water is caught by the jetpack just above it.
+    if (roof && !this.deck && world.wet(this.x, this.z) && this.y - Math.max(this.base, world.bed(this.x, this.z)) < 1.6 + this.vy * this.vy / 30) { this.roof = this.air = true; this.fly(true, world, 3); return; }
     if (this.bump > 1.5) this.dipV += Math.min(0.6, this.bump * 0.05) * (Math.random() - 0.3);
     this.dipV += (-this.dip * 260 - this.dipV * 20) * dt;
     this.dip = clamp(this.dip + this.dipV * dt, -0.16, 0.12);
     this.tilt += ((this.air ? clamp(this.vy * 0.035, -0.1, 0.13) : 0) - this.tilt) * Math.min(1, dt * 9);
     if (i.go || i.turn) this.gazing = false;
     if (this.lift && (!this.gazing || !this.waiting)) this.lift = Math.max(0, this.lift - dt * 1.8);
-    this.touch(world); this.surface = this.deck ? 'deck' : world.surface(this.x, this.z);
-    this.manner.update(dt, { v: this.v, steer: this.steer, rate: this.rate, slope: this.slope, air: this.air, ground: this.stands.y + this.height, rough: ROUGH[this.surface], look: this.look, gazing: this.gazing, keen: this.keen, wet: shared.wet.value > 0.6, still: this.still }, i);
+    // In a fall from a roof there is nothing for the wheels to touch.
+    if (this.air && this.roof) { this.stands.y = this.base; this.stands.pitch *= Math.exp(-dt * 4); } else this.touch(world);
+    this.feel(world);
+    this.manner.update(dt, { v: this.v, steer: this.steer, rate: this.rate, slope: this.slope, air: this.air, ground: this.stands.y + this.height, rough: ROUGH[this.surface], look: this.look, gazing: this.gazing, keen: this.keen, wet: shared.wet.value > 0.6, still: this.still, fall: this.roof && this.air ? smooth(3, 11, -this.vy) : 0, hard: this.hard }, i);
     this.phase = this.manner.ride.phase;
     this.chase.update(dt, this, world, movers, this.calm);
     this.move(dt);
     this.pose(i.go ? 1 : 0);
+    if (this.puff && this.man?.pack) {
+      this.puff = Math.max(0, this.puff - dt / 0.9); this.man.pack.puff(dt, this.puff);
+      e.set(this.stands.pitch, -this.yaw, 0); this.man.pack.dust.matrix.multiplyMatrices(back, there.compose(p.set(this.x, this.stands.y, this.z), q.setFromEuler(e), one));
+    }
   }
   /** While nobody rides: breathing, looking about, and the camera on its way. */
   idle(dt: number) { if (this.flight.on) { this.out = this.outside && this.man ? 1 : 0; return; } this.manner.update(dt, { v: 0, steer: 0, rate: 0, slope: this.slope, air: false, ground: this.stands.y, rough: 0, look: this.look, gazing: true, wet: shared.wet.value > 0.6, still: this.still }, { go: 0, brake: 0, turn: 0, sprint: false, hop: false }); this.out = this.outside && this.man ? 1 : 0; }
   /** Above the ground, in a jump. */
-  private get height() { return this.air ? Math.max(0, this.y - this.base) : 0; }
+  get height() { return this.air ? Math.max(0, this.y - this.base) : 0; }
   private move(dt: number) { const to = this.outside && this.man ? 1 : 0; this.out = to > this.out ? Math.min(1, this.out + dt / 0.75) : Math.max(to, this.out - dt / 0.55); }
 
   /** The body under the jetpack, and the camera behind it. */
@@ -291,7 +328,7 @@ export class Rider {
     this.front.rotation.set(0.05 + this.dip * 0.9, -this.steer * 0.3 / (1 + Math.abs(this.v) * 0.12) - this.steer * 0.05, -roll * 0.25);
     this.rig.updateMatrix(); back.copy(this.rig.matrix).invert();
     if (this.man) {
-      const r = this.manner.ride, high = this.height, pitch = this.stands.pitch * (1 - clamp(high * 3, 0, 1)) + this.tilt * 1.3, shiver = r.shake * 0.35;
+      const r = this.manner.ride, high = this.height, pitch = this.stands.pitch * (this.roof ? 1 : 1 - clamp(high * 3, 0, 1)) + this.tilt * 1.3, shiver = r.shake * 0.35;
       e.set(pitch, -this.yaw, -r.lean, 'YXZ'); there.compose(p.set(this.x, this.stands.y + high + shiver, this.z), q.setFromEuler(e), one);
       this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
       const red = this.man.light(there); this.red!.visible = red > 0; (this.red!.material as THREE.MeshBasicMaterial).color.setScalar(red / (1 + high * 2));

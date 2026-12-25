@@ -520,6 +520,8 @@ export class Jetpack {
     u.amount.value = s.thrust * (1 - THREE.MathUtils.smoothstep(s.height, 0, 6));
     u.wet.value = s.wet ? 1 : 0; this.dust.visible = u.amount.value > 0;
   }
+  /** Dust alone, where a bicycle has come down hard. */
+  puff(dt: number, amount: number) { const u = this.wash.material.uniforms; this.time.value += dt; u.amount.value = amount; u.wet.value = 0; this.dust.visible = amount > 0; }
 }
 
 export async function jetpack(rest: () => Promise<void>): Promise<Jetpack> {

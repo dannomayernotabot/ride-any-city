@@ -5,8 +5,10 @@ import { Body } from '../scene/film/marks';
 import { FOLDERS } from '../places';
 import { type Floor, placed } from '../shared/floor';
 import { originAt, toLocal } from '../shared/geo';
+import type { Sheet } from '../perch';
 import { type Tops, topsOf } from '../tops';
 import { within } from '../worker/pull';
+import { inRing } from '../worker/rings';
 import { districts } from './districts';
 
 /**
@@ -179,6 +181,39 @@ export class Landmarks {
     }
     return y;
   };
+  /** All one can stand on or bump into within r of a point, or null while a model that belongs there is still missing. now: do not wait for it. */
+  near = (x: number, z: number, r: number, now = false): Sheet[] | null => {
+    const out: Sheet[] = [], box = new THREE.Box3(), one = new THREE.Matrix4(), away = () => box.min.x > x + r || box.max.x < x - r || box.min.z > z + r || box.max.z < z - r;
+    for (const m of this.all) {
+      // Models that follow the land are empty until it is there. The market is hidden until somebody comes near, and then it is built bit by bit.
+      const there = !!m.o && m.placed && m.o.visible && !m.o.userData.busy && !box.setFromObject(m.o).isEmpty();
+      if (!there && !now && (!m.placed || m.mark.fit || m.mark.visit) && Math.hypot(m.x - x, m.z - z) < 200) return null;
+      if (!there || away()) continue;
+      m.o!.traverseVisible((o) => {
+        // Not light, foam and lettering, which are painted over things.
+        if (!(o instanceof THREE.Mesh) || o.geometry.attributes.position?.itemSize !== 3) return;
+        const paint = [o.material].flat()[0];
+        if (!paint.depthWrite && !paint.isMeshStandardMaterial) return;
+        const g = o.geometry as THREE.BufferGeometry, pos = g.attributes.position.array, idx = g.index?.array ?? null;
+        if (!g.boundingBox) g.computeBoundingBox();
+        for (let i = 0; i < (o instanceof THREE.InstancedMesh ? o.count : 1); i++) {
+          const at = o instanceof THREE.InstancedMesh ? (o.getMatrixAt(i, one), new THREE.Matrix4().multiplyMatrices(o.matrixWorld, one)) : o.matrixWorld;
+          box.copy(g.boundingBox!).applyMatrix4(at);
+          if (!away()) out.push({ pos, idx, at: at.clone() });
+        }
+      });
+    }
+    return out;
+  };
+  /** The name of the model one stands on, or of the stadium one is in. */
+  called(x: number, z: number, on: boolean): string {
+    for (const m of this.all) {
+      const a = (m.mark.look ?? 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), u = (x - m.x) * c + (z - m.z) * s, v = (z - m.z) * c - (x - m.x) * s;
+      if (Math.hypot(u, v) > 300) continue;
+      if ((on && ((m.tops?.get(x, z) ?? -Infinity) > -Infinity || m.mark.body?.some((r) => inRing(r.flat(), u, v)))) || (m.mark.stadium && inRing(m.mark.stadium.outline.flat(), u, v))) return m.mark.name;
+    }
+    return '';
+  }
   close() {
     this.group.removeFromParent();
     const maps = new Set<THREE.Texture>();

@@ -66,6 +66,8 @@ export const SWAP = /* glsl */ `
   void swap_(float f) { if (f >= 0.) f = min(f, uCome); if (f < 1.5) { float g = grain2_(); if (f >= 0. ? g >= f : g < -f) discard; } }
   /** For leaves: one bough after the other changes, so that dots are seen only on the one that is changing. beat: another number for each. */
   void swap_(float f, float beat) { if (f >= 0.) f = min(f, uCome); if (f < 1.5) { float b = fract(beat * 7.31) * .8, g = clamp((abs(f) - b) * 5., 0., 1.), d = grain2_(); if (f >= 0. ? d >= g : d < g) discard; } }`;
+/** Right before the camera a plant can make room, point by point. */
+const ROOM = 'if (uClear > 0. && sift_() > smoothstep(uClear - 1.3, uClear, length(vViewPosition))) discard;';
 /** The two directions of the picture on this surface, to the right and up. */
 const WAYS = /* glsl */ `
   vec3 px_ = dFdx(vViewPosition), py_ = dFdy(vViewPosition); vec2 ux_ = dFdx(vCard), uy_ = dFdy(vCard); float turned_ = sign(ux_.x * uy_.y - uy_.x * ux_.y);
@@ -76,13 +78,13 @@ export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
   Object.assign(moving(m).defines!, { LEAF: '', CROWN: '' });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCome: shared.come, uSnow: shared.snow });
+    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCome: shared.come, uSnow: shared.snow, uClear: shared.clear });
     vertex(s);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; float vShade; vec3 bent_;${TONE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; uniform float uClear; float vShade; vec3 bent_;${TONE}`)
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}${AGAINST}`)
       .replace('#include <color_fragment>', /* glsl */ `
-  swap_(vOwn.x, vLeaf.z); ${WAYS}
+  ${ROOM} swap_(vOwn.x, vLeaf.z); ${WAYS}
   { vec4 c = texture2D(uCards, vCard), s = texture2D(uSlopes, vCard); vec2 step_ = fwidth(vCard) * ${p.size}.; float lod = log2(max(max(step_.x, step_.y), 1.)), green = smoothstep(.04, .16, s.b); vec3 flat_ = normalize(cross(px_, py_));
     // Farther away single leaves melt into each other and would vanish. A card seen from its edge would be a streak.
     diffuseColor.a = min(1., c.a * (1. + .13 * lod)) * smoothstep(.03, .16, abs(dot(flat_, normalize(vViewPosition))));
@@ -101,13 +103,13 @@ export function barkSkin(p: Pictures, look: Look): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), tone = new THREE.Color(look.wood ?? 0xffffff), peel = new THREE.Vector4(...(look.peel ?? [0, 0, 0, 0]));
   moving(m);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uBark: { value: p.bark }, uWood: { value: tone }, uPeel: { value: peel }, uCome: shared.come, uSnow: shared.snow });
+    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uBark: { value: p.bark }, uWood: { value: tone }, uPeel: { value: peel }, uCome: shared.come, uSnow: shared.snow, uClear: shared.clear });
     vertex(s);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform mediump sampler2DArray uBark; uniform vec3 uWood; uniform vec4 uPeel; vec3 bent_;${WOOD}`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform mediump sampler2DArray uBark; uniform vec3 uWood; uniform vec4 uPeel; uniform float uClear; vec3 bent_;${WOOD}`)
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}`)
       .replace('#include <color_fragment>', /* glsl */ `
-  swap_(vOwn.x); ${WAYS}
+  ${ROOM} swap_(vOwn.x); ${WAYS}
   { float k = floor(vLeaf.w * 8. + .5) - 1.; vec3 at = vec3(k == 1. ? vCard * vec2(1., .5) : vCard, k), c = texture(uBark, at).rgb, n = texture(uBark, at + vec3(0., 0., ${BARKS}.)).rgb;
     // Moss grows out of the grooves, on what faces up or north.
     vec3 turn = (vec4(normalize(vNormal), 0.) * viewMatrix).xyz;

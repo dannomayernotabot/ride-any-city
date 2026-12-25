@@ -15,7 +15,7 @@ export function selfTest() {
     const flat = (a, b, y, l = -4, h = 4) => quad([l,y,-a, h,y,-a, h,y,-b, l,y,-b]);
     Object.assign(home, { x, z });
     w.dead = true; w.tiles.clear(); w.rising = false; w.update = () => {};
-    w.walkways = []; w.bystanders = []; w.marks = null; w.bodies = []; w.still = new window.robot.Cells(24);
+    w.walkways = []; w.bystanders = []; w.marks = w.models = null; w.bodies = []; w.still = new window.robot.Cells(24);
     w.put({ ...d, cells: 1, heights: new Float32Array(4), roads: [road], streets: [{ name: 'Test St', pts: new Float32Array([x,z,x,z-250]) }],
       relief: undefined, level: undefined,
       courts: [], corners: [], posts: [x+2,z-30,0.1,3, x+2,z-45,0.1,3], solid, firm: solid.length, fixed: solid.length, meshes: { road: flat(-10, 60, 0.06) } });

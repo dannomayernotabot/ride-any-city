@@ -233,6 +233,7 @@ async function ride({ metres, wander, self }) {
     }
   };
 
+  let fell = 0;
   const land = async (x, z, yaw, height) => {
     r.put(x, z, yaw, w);
     r.fly(true, w);
@@ -241,23 +242,33 @@ async function ride({ metres, wander, self }) {
     f.begin(r, 0, 0); f.landed = false; f.stand = 0;
     await pack();
     const life = self ? undefined : city().life;
+    // The models nearby arrive while the game goes on, and it stands still.
+    for (let i = 0; !self && i < 100 && !w.gather(x, z); i++) { city().marks.update(0, 0, w, r); await nap(50); }
     // Ten seconds, and from far out on the water the time that the way ashore takes at 20 m a second.
     let most = 300, i = 0, home = null;
-    for (; i < most && f.on && (f.home || !f.landed); i++) {
+    for (; i < most && f.on; i++) {
       w.soar(r.x, r.z);
       r.update(DT, { go: 0, brake: 0, turn: 0, sprint: false, hop: false }, w, life);
-      if (f.home && !home) { home = f.home; most += Math.hypot(home.x - r.x, home.z - r.z) * 1.5; }
+      if (f.home?.far && !home) { home = f.home; most += Math.hypot(home.x - r.x, home.z - r.z) * 1.5; }
     }
-    // On a roof the rider stands with the pack on. Everywhere else the bicycle must have both wheels down.
-    const roof = f.on && f.landed && !f.home, gap = !f.on && eyes.wheels(), surface = roof && eyes.roof() ? 'roof' : eyes.down(r.x, r.z, r.y)?.name;
+    // On the ground the bicycle must have both wheels down.
+    const roof = r.roof, gap = !f.on && !roof && eyes.wheels(), surface = roof && eyes.roof() ? 'roof' : eyes.down(r.x, r.z, r.y)?.name;
     const p = { x: r.x, z: r.z };
-    const why = f.on && !roof ? `still flying after ${Math.round(i * DT)} s` : r.air || Math.abs(r.y - r.base) > 0.12 ? 'off the ground'
+    const why = f.on ? `still flying after ${Math.round(i * DT)} s` : r.air || Math.abs(r.y - r.base) > 0.12 ? 'off the ground'
       : roof && (surface !== 'roof' || f.wet || f.high > 0.02) ? 'unsupported roof landing'
-      : w.push(p, 0.42, roof ? r.y - w.land(r.x, r.z) : 0, roof ? r.y + 0.3 : -Infinity) > 0.01 || life?.push(p, 0.42, r.y) || (!roof && w.indoors(r.x, r.z)) || eyes.inside() ? 'inside an obstacle'
+      : (roof ? w.shove(p, 0.42, r.y) : w.push(p, 0.42)) > 0.01 || life?.push(p, 0.42, r.y) || (!roof && (w.indoors(r.x, r.z) || eyes.inside())) ? 'inside an obstacle'
       : !surface || (!roof && !r.deck && w.wet(r.x, r.z)) ? 'no dry ground'
       : gap ? gap.kind + ' on landing' : '';
     if (why) note('jetpack', r.x, r.z, r.yaw, why, { from: where(x, z), height, surface });
-    if (f.on) r.fly(false, w);
+    if (f.on) { r.fly(false, w); return; }
+    if (!roof) return;
+    // Off the roof: ride on until the wheels are on the ground, and look whether they got into a house.
+    for (let i = 0, turn = 0; i < 900 && (r.roof || r.air); i++) {
+      if (i % 45 === 0) turn = r.bump || r.v < 1 ? 1 : (chance() - 0.5) * 0.6;
+      r.update(DT, { go: i < 600 ? 1 : 0, brake: 0, turn, sprint: false, hop: i < 600 && r.v > 5 && i % 20 === 0 }, w, life);
+    }
+    if (r.air || r.y < w.land(r.x, r.z) - 0.3 || (!r.roof && eyes.inside())) note('jetpack', r.x, r.z, r.yaw, r.air ? 'still falling' : 'inside a house after riding off its roof', { from: where(x, z) });
+    if (!r.roof) fell++;
   };
   if (self) return window.robot.prove({ home, passage, survey, follow, explore, land, look, ready, found });
   await follow(false, metres);
@@ -275,7 +286,7 @@ async function ride({ metres, wander, self }) {
     await land(x, z, chance() * Math.PI * 2, 12 + chance() * 30);
   }
   for (const n of own) delete r[n];
-  return { rode: Math.round(went), seconds: Math.round((performance.now() - from) / 1000), sidewalk: Math.round(sidewalk), checks, landings, tiles: checked, trips, found, path };
+  return { rode: Math.round(went), seconds: Math.round((performance.now() - from) / 1000), sidewalk: Math.round(sidewalk), checks, landings, fell, tiles: checked, trips, found, path };
 }
 
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -337,7 +348,7 @@ for (const place of places) {
     for (const f of got.found) count[f.kind] = (count[f.kind] ?? 0) + 1;
     got.totalSeconds = Math.round((Date.now() - began) / 1000);
     writeFileSync(`${dir}/report.json`, JSON.stringify({ name, at, ...got, path: undefined, count, errors, stops }, null, 1));
-    console.log(`${name}: ${(got.rode / 1000).toFixed(1)} km in ${got.seconds} s, ${got.sidewalk} m on sidewalks, ${got.checks} wheel checks, ${got.landings} landings, ${got.trips} trips off the streets, ${got.tiles} tiles. ${got.totalSeconds} s including pictures.`, Object.entries(count).map(([k, n]) => `${n} × ${k}`).join(', ') || 'nothing found', errors.length ? `ERRORS ${errors.join(' | ')}` : '');
+    console.log(`${name}: ${(got.rode / 1000).toFixed(1)} km in ${got.seconds} s, ${got.sidewalk} m on sidewalks, ${got.checks} wheel checks, ${got.landings} landings, ${got.fell} rides off a roof, ${got.trips} trips off the streets, ${got.tiles} tiles. ${got.totalSeconds} s including pictures.`, Object.entries(count).map(([k, n]) => `${n} × ${k}`).join(', ') || 'nothing found', errors.length ? `ERRORS ${errors.join(' | ')}` : '');
     for (const f of got.found.slice(0, 8)) console.log(`  ${f.count} × ${f.kind.padEnd(8)} ${f.at.padEnd(26)} ${f.street || '(no name)'}: ${f.why}`);
     worst = Math.max(worst, got.found.filter((x) => bad.indexOf(x.kind) < 2).length);
   } catch (e) { console.log(`${name}: the robot failed. ${e.message.slice(0, 300)}`); worst = 99; }

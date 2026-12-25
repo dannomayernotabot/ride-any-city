@@ -76,7 +76,7 @@ const visit: NonNullable<Landmark['visit']> = (o, time, night, east, south, worl
   o.visible = true;
   const state = o.userData;
   if (!state.loading) {
-    state.loading = true;
+    state.loading = state.busy = true;
     const p = o.position;
     const land = (l: number, w: number) => world.land(p.x + c * l - s * w, p.z + s * l + c * w) - p.y;
     world.walkways.push((u, v, _ground, height) => {

@@ -236,7 +236,7 @@ async function load(place: Place) {
     const flakes = world.region.snow ? new Flurries() : undefined;
     const drawn = post.rehearse(near, camera, world.samples, flakes ? [flakes.cloud, flakes.smoke, flakes.breath] : []);
     const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined), horizon: null, extras: [] };
-    world.marks = now.marks.top;
+    world.marks = now.marks.top; world.models = now.marks.near;
     if (flakes) {
       now.flakes = flakes;
       near.add(now.flakes.cloud, now.flakes.smoke);
@@ -398,7 +398,7 @@ function jump(s: Stop) {
   const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
   if (at) { arrive(city, at); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
-/** On with the jetpack and up, or down to open ground. */
+/** On with the jetpack and up, or straight down onto whatever is below. */
 async function pack() {
   if (!city || mode !== 'riding' || rider.keen) return;
   const w = city.world, f = rider.flight;
@@ -415,9 +415,11 @@ async function pack() {
     rider.fly(true, w);
     return;
   }
-  if (f.home) { f.home = null; return; }
+  // A key pressed twice by mistake still means down.
+  if (f.home) { if (f.long > 0.5) { f.home = null; ui.say('Staying up.', 1.5); } return; }
   f.come(rider);
-  ui.say('Coming down…', 2.4);
+  // Gone before the feet touch down.
+  ui.say('Coming down…', clamp(f.high / 22, 0.7, 2.4));
 }
 /** Back on two wheels. */
 function landed() { ui.flying(false); ui.keys(rider.ridden < 60); sound.clack(); }
@@ -617,11 +619,12 @@ function step(dt: number, real: number) {
       if (fly >= 1) land();
     } else {
       rider.calm = calm.matches;
-      const was = rider.flight.on, coming = rider.flight.home;
+      const was = rider.flight.on;
       if (was) { c.world.soar(rider.x, rider.z); aloft += dt; }
       rider.update(dt, i, c.world, c.life);
       if (was && !rider.flight.on) landed();
-      else if (coming && 'roof' in coming && coming.roof && !rider.flight.home && rider.flight.landed) ui.say('On the roof. Land again to ride on.', 3);
+      // Off a roof and over the water it comes on by itself.
+      if (!was && rider.flight.on) { aloft = 0; ui.flying(true); ui.keys(true); sound.ignite(); }
       const f = rider.flight, above = f.on ? f.high : 0;
       clip(above > 40 ? 1 : above > 8 ? 0.5 : 0.12);
       const wide = calm.matches ? 0 : clamp((rider.v - 9) / 13, 0, 1);
@@ -631,11 +634,11 @@ function step(dt: number, real: number) {
       if (!drag && !rider.gazing && (looked -= dt) < 0 && (!f.on || (i.go && f.speed > 4))) admire(dt);
       if (rider.bump > 1.5 && wasBump <= 1.5) sound.thud(rider.bump);
       wasBump = rider.bump;
-      if (rider.knock > 0.8) sound.thud(rider.knock * 1.4);
+      if (rider.knock > 0.8) sound.thud(rider.knock * 1.4, rider.hard);
     }
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     const m = rider.manner;
-    sound.update(dt, noise = { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : 0 });
+    sound.update(dt, noise = { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
     tips.update(dt, mode === 'riding' && !ui.busy, rider.flight.on);
     c.world.update(rider.x, rider.z, { camera });
     c.world.grow(dt);
@@ -706,11 +709,13 @@ function showHud(c: City) {
   let best = 160, cross = '';
   if (areaWait-- <= 0) { areaWait = 8; area = findArea(w); }
   for (const k of t?.corners ?? []) { const d = Math.hypot(k.x - rider.x, k.z - rider.z); if (d < best && (k.a === street || k.b === street)) { best = d; cross = k.a === street ? k.b : k.a; } }
-  const f = rider.flight, mph = w.region.mph, up = f.on && f.over > 3 ? f.over : 0;
+  const f = rider.flight, mph = w.region.mph, high = f.on ? f.over : rider.roof ? rider.y - w.land(rider.x, rider.z) : 0, up = high > 3 ? high : 0;
   ui.height(up ? `${Math.round(up * (mph ? 3.281 : 1)).toLocaleString('en-US')} ${mph ? 'ft' : 'm'} up` : '');
   const speed = `${Math.round(Math.abs(rider.v) * (w.region.mph ? 2.237 : 3.6))}`, unit = w.region.mph ? 'mph' : 'km/h';
   // High up the neighbourhood says more than the street right below.
-  if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross && `at ${cross}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
+  const here = f.on && !f.landed ? '' : c.marks.called(rider.x, rider.z, rider.roof && rider.vy > -5);
+  if (here) ui.hud(here, area || c.place.name, speed, unit);
+  else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross && `at ${cross}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
   rider.screenText(speed, unit);
   ui.drawMap(w, rider.x, rider.z, rider.yaw);
 }

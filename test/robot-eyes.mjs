@@ -104,7 +104,7 @@ export function eyes() {
   }
   function roof() {
     const y = cast(['roof'], r.x, r.y + 0.2, r.z, 0, -1, 0, 0.4, true)?.y ?? -Infinity;
-    return Math.abs(Math.max(y, w.marks?.(r.x, r.z) ?? -Infinity) - r.y) < 0.15;
+    return Math.abs(Math.max(y, w.perch.under(r.x, r.z, r.y + 0.2)) - r.y) < 0.15;
   }
   window.robot.eyes = { wheels, camera, through, down, inside, roof };
 }

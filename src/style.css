@@ -244,7 +244,7 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
   #spot { bottom: auto; top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); align-items: flex-start; }
   #spot > div { padding-top: 6px; }
   #pace { bottom: calc(116px + env(safe-area-inset-bottom)); }
-  #note { bottom: calc(124px + env(safe-area-inset-bottom)); }
+  #note { bottom: calc(164px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 720px) {
   :root { --edge: 12px; }
@@ -281,7 +281,7 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 }
 @media (max-width: 440px) { #bar { gap: 8px; } #names, #bell { display: none; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } #pads { inset-inline: 14px !important; } #pads div { gap: 8px; } #pads button { width: 56px; height: 56px; } #pads .big { width: 66px; height: 66px; } }
 @media (max-width: 380px) { #pads { bottom: calc(38px + env(safe-area-inset-bottom)); } #pads div { gap: 7px; } #pads button { width: 50px; height: 50px; font-size: 12px; } #pads .big { width: 60px; height: 60px; } .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
-@media (max-height: 480px) { #spot { top: auto; } #guide { max-height: calc(100dvh - 76px); } #map { width: 92px; height: 92px; } @media (pointer: coarse) { #spot { top: calc(var(--edge) + 52px); } #tip { top: calc(var(--edge) + 54px); } #pace { bottom: 22px; right: 50%; transform: translateX(50%); } } }
+@media (max-height: 480px) { #spot { top: auto; } #guide { max-height: calc(100dvh - 76px); } #map { width: 92px; height: 92px; } @media (pointer: coarse) { #note { bottom: calc(80px + env(safe-area-inset-bottom)); } #spot { top: calc(var(--edge) + 52px); } #tip { top: calc(var(--edge) + 54px); } #pace { bottom: 22px; right: 50%; transform: translateX(50%); } } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* Most phones: the word says more than the pin. The narrowest ones have room for the pin only. */
 @media (min-width: 381px) and (max-width: 400px) { #see svg { display: none; } #see { padding: 0 10px; } }
