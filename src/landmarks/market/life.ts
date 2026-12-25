@@ -99,6 +99,8 @@ export function people(hall: THREE.Group, origin: THREE.Vector3, night: THREE.IU
     folk.bodies.length=0;
     if(!here || !crowd.cast.length)return;
     const {x,z,t,inside}=here; here=null;
+    // Only people within five metres of the rider go into this group, even at the far end of the market.
+    folk.x=me.x; folk.z=me.z;
     // How far the bike reaches along the hall and across it, and where people walk who pass it: on their own side if there is room, else on the other.
     const along=0.62+0.75*Math.abs(Math.sin(me.yaw-TURN)), across=0.62+0.72*Math.abs(Math.cos(me.yaw-TURN));
     const pass=(a:number,w:number,low:number,high:number)=>{
