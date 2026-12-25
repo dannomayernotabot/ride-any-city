@@ -59,8 +59,14 @@ export class Many {
   /** Tells the picture whose place number i is now, so that it knows from where they came. Nobody: it stands still. */
   follow(i: number, who: object | null, yaw: number, part = 0) { if (i < 0) return false; const m = this.mesh.instanceMatrix.array, o = i * 16 + 12; return since(who, m[o], m[o + 1], m[o + 2], yaw, this.drift!.array as Float32Array, i * 4, part); }
   tint(i: number, c: THREE.Color, k = 1) { if (i < 0) return; const a = this.mesh.instanceColor!.array as Float32Array; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; }
-  done() {
+  /** reach: how far one of them stretches from its middle. With it, the camera and the maps of the sun leave them out when none is in sight; without, they are always drawn. */
+  done(reach = 0) {
     this.mesh.count = this.n = Math.min(this.n, this.max);
+    if (reach && this.n) {
+      const a = this.mesh.instanceMatrix.array; let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let i = 12; i < this.n * 16; i += 16) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); z0 = Math.min(z0, a[i + 2]); z1 = Math.max(z1, a[i + 2]); }
+      const s = (this.mesh.boundingSphere ??= new THREE.Sphere()); s.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); s.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + reach; this.mesh.frustumCulled = true;
+    }
     if (this.n) {
       send(this.mesh.instanceMatrix, this.n);
       if (this.mesh.instanceColor) send(this.mesh.instanceColor, this.n);

@@ -61,7 +61,12 @@ export class Chase {
     const fx = Math.sin(way), fz = -Math.cos(way), d = far * Math.cos(high);
     return { way: way + this.pan * this.frame, dx: -fx * d - fz * aside, dz: -fz * d + fx * aside, up: far * Math.sin(high) + this.frame * this.lift, far };
   }
-  private room(r: Lead, world: World, swing: number) { const p = this.place(r, swing), y = this.y + 1.4; return r.roof ? Math.max(0, world.perch.sight(r.x, y, r.z, r.x + p.dx, y + p.up, r.z + p.dz) - 0.08) : r.deck && r.y > world.land(r.x, r.z) + 3 ? 1 : world.reach(r.x, r.z, r.x + p.dx, r.z + p.dz, 0.27); }
+  private room(r: Lead, world: World, swing: number) {
+    const p = this.place(r, swing), y = this.y + 1.4, x = r.x + p.dx, z = r.z + p.dz;
+    if (r.roof) return Math.max(0, world.perch.sight(r.x, y, r.z, x, y + p.up, z) - 0.08);
+    const free = r.deck && r.y > world.land(r.x, r.z) + 3 ? 1 : world.reach(r.x, r.z, x, z, 0.27);
+    return r.deck ? world.screens.reduce((least, wall) => Math.min(least, wall(r.x, r.z, x, z)), free) : free;
+  }
   /** Straight behind if there is room, or else from where most of the rider can be seen. */
   private pick(r: Lead, world: World) {
     let best = -9;

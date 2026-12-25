@@ -660,6 +660,15 @@ export async function placeAt(site: Site, x: number, z: number, k?: number, rest
   // Nobody gets wet on a bridge or a pier.
   out.wet = !!pool && !shapes('transportation').some(s => has(s, u, v));
   if (out.wet) each('transportation', 2, (q, d) => { const way = ways.get(String(q.class)); if (way && way[0] >= 0 && (q.brunnel === 'bridge' || q.class === 'pier') && d < way[1]) out.wet = false; });
+  // A drop on a lock wall must stay there even before the ride has loaded its floors.
+  if (out.wet) {
+    const [i, j] = squareAt(site, x, z, 14);
+    if (i === 2621 && (j === 5717 || j === 5718)) {
+      const { LAT, LON, inward, gateAt, floorAt } = await import('../landmarks/locks/plan');
+      const [a, b] = toLocal(site.origin, LAT, LON), [u, v] = inward(x - a, z - b);
+      if (!gateAt(u, v) && floorAt(u, v, Infinity, () => false, 0) !== undefined) out.wet = false;
+    }
+  }
   out.inside = shapes('building').some(s => !below(s.q) && has(s, u, v));
 
   let best = k ? clamp(12/k, 30, 90) : 30;

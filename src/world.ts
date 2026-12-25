@@ -97,6 +97,13 @@ export class World {
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.frustumCulled = false; this.samples.add(o); }
     this.samples.visible = false; this.group.add(this.samples);
   }
+  /** A district reached on the ride reserves its ground before the nearby streets are built. */
+  reserve(clear: [number, number, number][], bodies: number[]) {
+    this.clear.push(...clear);
+    const from = this.bodies.length;
+    this.bodies.push(...bodies);
+    for (let i = from; i < this.bodies.length; i += 4) this.still.add(i, this.bodies[i], this.bodies[i + 1], this.bodies[i + 2], this.bodies[i + 3], 2);
+  }
   start(rails: number[][], stadiums?: Stadium[]) {
     const { lat, lon } = this.origin;
     this.crew.setup({ lat, lon, cc: this.region.cc, clear: this.clear, known: this.known, frontages: this.frontages, stadiums, floors: this.paved, snow: this.region.snow, rails, lean: phone });
@@ -455,13 +462,19 @@ export class World {
     return on;
   }
   /** Whether a street is closed here for a while, as on a game day. No car stands or drives there. */ shut: ((x: number, z: number) => boolean) | null = null;
-  readonly walkways: ((x: number, z: number, ground: number, height: number) => number | undefined)[] = [];
+  /** `cut` says that a floor counts even where the land of the map lies higher, because the model has dug into it. */
+  readonly walkways: (((x: number, z: number, ground: number, height: number) => number | undefined) & { cut?: boolean })[] = [];
+  /** Walls of models beside their high decks: how much of the way from the rider to the camera is free, from 0 to 1. */
+  readonly screens: ((x: number, z: number, a: number, b: number) => number)[] = [];
+  /** Whether a model has a floor here where the map has water. Whoever comes by the menu may arrive on it. */
+  readonly piers: ((x: number, z: number) => boolean)[] = [];
+  onPier(x: number, z: number) { return this.piers.some((on) => on(x, z)); }
   walkway(x: number, z: number, ground: number, height = ground) {
     const own = this.floors.rise(x, z);
     if (own !== undefined) return this.land(x, z) + own;
     for (const floor of this.walkways) {
       const h = floor(x, z, ground, height);
-      if (h !== undefined && h >= ground) return h;
+      if (h !== undefined && (h >= ground || floor.cut)) return h;
     }
   }
   /** A model's walkway replaces the map's parking spaces. Test the same car
@@ -563,6 +576,7 @@ export class World {
   }
   /** The closest point that is neither in the water nor inside a landmark. */
   dry(x: number, z: number, look?: number): { x: number; z: number } | null {
+    if (this.onPier(x, z)) return { x, z };
     // A pin can be inside a building or facing a wall in its service yard.
     // Move to the street in that case, preserving the requested view.
     if (this.region.alpine && look !== undefined && (this.indoors(x, z) || this.indoors(x + 7 * Math.sin(look), z - 7 * Math.cos(look)))) {

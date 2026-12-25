@@ -19,6 +19,7 @@ export interface Site {
   at(): { x: number; y: number; z: number; turn: number };
   far(x: number, z: number): { x: number; y: number; z: number };
   near(x: number, z: number): { x: number; z: number };
+  map?(lat: number, lon: number): [number, number];
 }
 export type Model = Generator<void, { object: THREE.Object3D; move: Tick }>;
 type Builder = (site: Site) => Model;

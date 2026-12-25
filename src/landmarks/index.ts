@@ -7,7 +7,7 @@ import { phone, plan } from '../machine';
 import { slim } from '../scene/lean';
 import { FOLDERS } from '../places';
 import { type Floor, placed } from '../shared/floor';
-import { originAt, toLocal } from '../shared/geo';
+import { type Origin, originAt, toLocal } from '../shared/geo';
 import type { Sheet } from '../perch';
 import { type Tops, topsOf } from '../tops';
 import { within } from '../worker/pull';
@@ -41,6 +41,8 @@ export interface Landmark {
   /** The model comes only when the rider is this near (metres), and rests when he is far away again. What the streets have to know before it is there stands beside this: clear, spots, stadium, body. */
   late?: { near: number; load(): Promise<Landmark> };
   build(): THREE.Object3D;
+  /** Called once for a new city, before its first street is there. x, z: where the model will stand. Floors over water belong here, so that the menu can put somebody on them. */
+  arrive?(world: World, x: number, z: number): void;
   /** Offset from the landmark in world metres, for details that appear on approach. A walkable interior can supply its own floor, and says true while the rider is inside. */
   visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World, sound?: Sound): boolean;
   /** For structures spanning several tiles, refit when the land changes. */
@@ -50,9 +52,11 @@ export interface Landmark {
 }
 
 /** Each file is fetched only by those who ride near one of its places. */
-export const FILES: { at: [number, number][]; load(): Promise<Record<string, unknown>> }[] = [
+interface File { at: [number, number][]; local?: boolean; load(): Promise<Record<string, unknown>> }
+export const FILES: File[] = [
   { at: [[40.48, -106.83]], load: () => import('./lifts').then(m => m.lifts()) },
   ...districts,
+  { at: [[47.66565, -122.3977]], local: true, load: () => import('./locks') },
   { at: [[40.75, -73.98]], load: () => import('./newyork') },
   { at: [[41.88, -87.63]], load: () => import('./chicago') },
   { at: [[38.89, -77.03]], load: () => import('./capital') },
@@ -75,12 +79,23 @@ const REACH = 12000;
 /** A phone only has room for the landmarks nearby, and for the towers that one sees from everywhere. */
 const within_ = (m: Landmark) => (m.high ? Math.max(plan.marks, 4500) : plan.marks);
 export interface Placed { mark: Landmark; x: number; z: number }
-/** Files that take longer than ms are left out, the others count. */
-export async function landmarksNear(lat: number, lon: number, ms: number): Promise<Placed[]> {
-  const o = originAt(lat, lon), far = (a: number, b: number) => Math.hypot(...toLocal(o, a, b));
-  const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => (await within(f.load().catch((e) => { console.warn('landmarks', e); return null; }), ms)) ?? {}));
+// Start a little before the three by three squares of nearby streets reach the model.
+const close = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < 3800;
+const placedIn = (files: Record<string, unknown>[], o: Origin) => {
   const all = files.flatMap((f) => Object.values(f).filter((v): v is Landmark[] => Array.isArray(v) && !!v[0]?.build).flat());
-  return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; }).filter((m) => Math.hypot(m.x, m.z) < REACH);
+  return all.map((mark) => { const [x, z] = toLocal(o, mark.lat, mark.lon); return { mark, x, z }; });
+};
+export interface Waiting { at: [number, number][]; load: File['load']; retry?: number }
+/** Files that take longer than ms are left out, the others count. */
+export async function landmarksNear(lat: number, lon: number, ms: number, waiting?: Waiting[]): Promise<Placed[]> {
+  const o = originAt(lat, lon), far = (a: number, b: number) => Math.hypot(...toLocal(o, a, b));
+  const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => {
+    const at = f.local && f.at.map(([a, b]) => toLocal(o, a, b));
+    const file = !at || at.some(([x, z]) => close(x, z)) ? await within(f.load().catch((e) => { console.warn('landmarks', e); return null; }), ms) : null;
+    if (!file && at) waiting?.push({ at, load: f.load });
+    return file ?? {};
+  }));
+  return placedIn(files, o).filter((m) => Math.hypot(m.x, m.z) < REACH);
 }
 export function stadiumsOf(list: Placed[]) {
   return list.flatMap(({ mark, x, z }) => {
@@ -139,7 +154,7 @@ export class Landmarks {
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf>;
     /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ asked?: boolean; came?: boolean; rests?: boolean; wait?: number }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
-  constructor(list: Placed[], private sound?: Sound, private finish?: (o: THREE.Object3D) => void) {
+  constructor(list: Placed[], private sound?: Sound, private finish?: (o: THREE.Object3D) => void, private waiting: Waiting[] = []) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const until = performance.now() + 60;
     for (const m of this.all) { if (performance.now() > until) break; if (m.mark.late || Math.hypot(m.x, m.z) > within_(m.mark)) continue; m.o = this.make(m); }
@@ -171,6 +186,20 @@ export class Landmarks {
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
     const land = (x: number, z: number) => world.tile(x, z) ? world.bed(x, z) : null;
+    for (const f of this.waiting) if (time >= (f.retry ?? 0) && f.at.some(([x, z]) => close(x - rider.x, z - rider.z))) {
+      f.retry = Infinity;
+      f.load().then((file) => {
+        if (!this.group.parent) return;
+        const more = placedIn([file], world.origin);
+        world.reserve(clearingsOf(more), bodiesOf(more));
+        for (const m of more) {
+          m.mark.arrive?.(world, m.x, m.z);
+          this.all.push({ ...m, o: null, placed: false });
+        }
+        world.start(railsOf(this.all), stadiumsOf(this.all));
+        this.waiting.splice(this.waiting.indexOf(f), 1);
+      }).catch((e) => { console.warn('landmarks', e); f.retry = time + 15; });
+    }
     this.indoors = false;
     let built = false, busy = false, changed = false;
     for (const m of this.all) {

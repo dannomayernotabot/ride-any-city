@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { waterMaterial as lake } from '../scene/water';
 import type { Landmark } from './index';
 import { bar, box, dye, Facade, flood, group, join, lathe, lights, made, ngon, type P2, type P3, type Parts, plate, prism, rect, rod, shine } from './kit';
 
@@ -352,106 +351,6 @@ function interurban() {
   return group(shelter);
 }
 
-// The island between the chambers carries the control tower. Six spill gates lead south to the ladder.
-function locks() {
-  const stone: Parts = [], p: Parts = [], panes: Parts = [], pools: Parts = [], foam: Parts = [], lamps: Parts = [];
-  const green = 0x3c625c, white = 0xcac3ae, rail = 0x8d9489, water = 0x366566;
-  for (const [x, z, w, d] of [[0, -2, 266, 13], [0, -38.1, 256, 10.5], [20, 19, 98, 10.6], [13.3, -46.19, 19.6, 6.06]]) {
-    stone.push(block(w, 5.6, d, x, .52, z, 0x837f72), block(w + .14, .48, d + .2, x, 3.4, z, 0xb8ac94));
-    for (const t of sides) {
-      for (const a of row(Math.round(w / 6), w - 2)) {
-        const X = x + a, Z = z + t * (d / 2 - .74);
-        p.push(dye(rod(.18, .14, .47, X, 3.62, Z), iron), dye(rod(.25, .24, .1, X, 4.04, Z), iron),
-          block(.26, 3.24, .22, X, 1.97, Z + t * .89, 0x4f493c));
-      }
-    }
-    for (const u of row(Math.ceil(w / 5.6), w - .8)) p.push(block(.038, .015, d, x + u, 3.645, z, 0x625e52));
-    if (w > 90) for (const v of sides) {
-      for (const h of [4.1, 4.72]) p.push(block(w - 1, .071, .075, x, h, z + v * (d / 2 - 1.48), green));
-      for (const u of row(Math.ceil(w / 3.7), w - 1)) p.push(block(.083, 1.12, .082, x + u, 4.19, z + v * (d / 2 - 1.48), green));
-    }
-    for (const a of row(Math.round(w / 24), w - 4)) {
-      const X = x + a, Z = z + d * .29;
-      p.push(dye(rod(.084, .05, 4.4, X, 3.59, Z), green), dye(rod(.24, .15, .18, X, 8.32, Z), green));
-      lamps.push(oval(X, 8.12, Z, .191, .27, .191, 0xffebc8, 8));
-    }
-  }
-  for (const [z, w, length, x] of [[-20.68, 24.38, 251.46, 0], [9.08, 9.14, 45.72, 18]]) {
-    pools.push(block(length, .15, w, x, 1.59, z, water));
-    // A pair of mitre gates folds upstream. Each carries a narrow footway.
-    for (const a of w > 10 ? [-127.5, 16, 119.38] : [-4.5, 40.2]) for (const s of sides) {
-      const X = a + .164 * w, Z = z + s * (w / 2 + .76);
-      p.push(block(1.42, .91, .87, X, 4.04, Z, green), block(1.49, .095, .92, X, 4.52, Z, 0xb68842),
-        block(.107, 2.25, .113, X + .45, 4.76, Z, iron), block(.33, .66, .33, X + .45, 5.84, Z, iron));
-      lamps.push(block(.23, .19, .38, X + .45, 5.96, Z, 0xf54b32));
-      const l = w * .528, along = (g: THREE.BufferGeometry) => g.rotateY(-s * .325).translate(a + .164 * w, 0, z + s * w / 2);
-      p.push(along(block(.7, 4.9, l, 0, 1.03, -s * l / 2, green)), along(block(1.97, .23, l, 0, 3.5, -s * l / 2, rail)));
-      for (const t of sides) {
-        for (const h of [1.26, 2.88, 4.19, 4.71]) p.push(along(block(.107, .118, l, t * (h > 4 ? .88 : .407), h, -s * l / 2, h > 4 ? white : iron)));
-        for (const u of row(w > 10 ? 9 : 4, l - .12)) {
-          const b = u - s * l / 2;
-          p.push(along(block(.17, 3.4, .13, t * .37, 1.74, b, iron)), along(block(.075, 1.17, .074, t * .88, 4.13, b, white)));
-        }
-      }
-    }
-  }
-  for (const [x, z, w, d, h] of [[57, -1.8, 8.7, 6.9, 8.7], [20.3, -1.8, 7, 4.5, 4.6], [-40, -39.4, 6.5, 3.8, 4.6], [13.3, -46.3, 17.8, 4.7, 4.2]]) {
-    const y = 3.63 + h;
-    p.push(block(1.17, 2.26, .14, x, 4.76, z - d / 2, green));
-    panes.push(block(.81, .95, .075, x, 5.2, z - d / 2 - .064, 0x658387));
-    stone.push(block(w, h - 1.67, d, x, 3.58 + (h - 1.67) / 2, z, white), block(w + .68, .32, d + .68, x, y - 1.72, z, 0xaca38f));
-    panes.push(block(w, 1.65, d, x, y - .91, z, 0x6e9397));
-    p.push(block(w + .82, .24, d + .82, x, y, z, green), prism(rect(w + .66, d + .66, x, z), y + .11, y + 1.43, 0x5c6d60, rect(w - 2.9, .2, x, z)));
-    for (const t of sides) {
-      for (const u of row(Math.ceil(w), w)) p.push(block(.11, 1.74, .19, x + u, y - .92, z + t * d / 2, white));
-      for (const u of row(Math.ceil(d), d)) p.push(block(.19, 1.74, .11, x + t * w / 2, y - .92, z + u, white));
-    }
-  }
-  stone.push(block(10, .74, 72.4, 39, 4.05, 60.27, white));
-  for (let i = 0; i < 7; i++) {
-    const z = 24 + i * 12;
-    stone.push(block(14, 7.4, 2.22, 39, 1.85, z, 0x9d9887), block(14.3, .29, 2.47, 39, 5.51, z, white));
-    if (i < 6) {
-      p.push(block(.68, 4.1, 9.91, 40, 1.72, z + 6, green));
-      pools.push(block(8, .19, 9.84, 44.34, 2.72, z + 6, water), block(14.56, .2, 9.84, 0, 0, z + 6, 0x71a3a0).rotateZ(.184).translate(32.62, 1.47, 0));
-      for (let j = 0; j < 17; j++) foam.push(oval(25.9 + Math.sin(j * 5) * 1.42, .24, z + 1.3 + j * .56, .8 + .6 * Math.cos(j), .23, .53, 0xc2d7cd, 6));
-    }
-  }
-  for (const x of [34.24, 43.76]) {
-    for (const h of [4.96, 5.56]) p.push(block(.1, .093, 72, x, h, 60, white));
-    for (const z of row(32, 72)) p.push(block(.09, 1.16, .09, x, 4.99, z + 60, white));
-  }
-  for (let i = 0; i < 21; i++) {
-    const x = 5.5 + i * 2.42, y = .34 + i * .139;
-    stone.push(block(.31, y + 1.3, 4.9, x, (y - .7) / 2, 99.1, white));
-    for (const s of sides) stone.push(block(2.45, y + 2.1, .58, x + 1.21, (y - .5) / 2, 99.1 + s * 2.67, 0x959385));
-    pools.push(block(2.41, .22, 4.88, x + 1.24, y, 99.1, 0x508083));
-    foam.push(block(.39, .12, 3.65, x - .21, y + .11, 99.1, 0xb9d9d6));
-  }
-  // Rail over the downstream pools. The low end is open to the salt water.
-  for (const s of sides) {
-    const z = 99.1 + 2.67 * s;
-    for (const h of [1.58, 2.19]) p.push(beam([5.55, h, z], [56.3, h + 2.89, z], .061, green));
-    for (let j = 0; j <= 21; j++) p.push(block(.086, 1.14, .09, 5.6 + j * 2.41, 1.64 + j * .137, z, green));
-  }
-  for (const x of [10, 26, 42]) {
-    stone.push(block(1.28, .23, 6.1, x, 1.49 + (x - 5) * .057, 99.1, white));
-    for (const s of sides) p.push(block(.094, .11, 5.49, x + s * .56, 2.11 + (x - 5) * .057, 99.1, green));
-  }
-  // The same water as in the canal, but as calm as it gets (a quarter in the last number), and far from any shore, so that no surf runs over it.
-  const surface = join(pools), col = surface.getAttribute('color'), tint = new THREE.BufferAttribute(new Float32Array(col.count * 4), 4);
-  for (let i = 0; i < col.count; i++) tint.setXYZW(i, col.getX(i) ** .455, col.getY(i) ** .455, col.getZ(i) ** .455, .25);
-  surface.setAttribute('tint', tint); surface.setAttribute('grid', new THREE.BufferAttribute(new Float32Array(col.count * 2).fill(99), 2));
-  const material = lake(), compile = material.onBeforeCompile;
-  material.customProgramCacheKey = () => 'lock water';
-  material.onBeforeCompile = (shader, renderer) => {
-    compile.call(material, shader, renderer);
-    shader.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + shader.fragmentShader;
-  };
-  const flow = made(foam, 'paint'); flow.name = 'outflow';
-  return group(made(stone, 'concrete'), made(p, 'paint'), made(panes, 'glass'), new THREE.Mesh(surface, material), flow, lights(lamps, 0xffdb9d));
-}
-
 // Three lots on the northeast side of Ballard Avenue. Recessed doors sit between the display windows.
 const lots = [[-11.17, 8.48, 28.26, 17, 0x884637], [0, 13.78, 28, 17, 0x994e3b], [14.01, 13.94, 26.83, 12.6, 0x784032]];
 function avenue() {
@@ -802,9 +701,6 @@ export const FREMONT: Landmark[] = [
   { name: 'Fremont Rocket', lat: 47.65061, lon: -122.35118, look: 322, body: [rect(4.2, 4.2)], build: rocket, move: (o, _, n) => shine(o, n) },
   { name: 'Statue of Lenin', lat: 47.65136, lon: -122.35095, look: 236, body: [rect(3.2, 2.55)], build: lenin },
   { name: 'Waiting for the Interurban', lat: 47.64946, lon: -122.34948, look: 193, body: [rect(5.26, 1.77)], build: interurban },
-  { name: 'Ballard Locks', lat: 47.66565, lon: -122.3977, look: 20, clear: 61, build: locks,
-    body: [rect(8.7, 6.9, 57, -1.8), rect(7, 4.5, 20.3, -1.8), rect(6.5, 3.8, -40, -39.4), rect(17.8, 4.7, 13.3, -46.3)],
-    move: (o, t, n) => { o.getObjectByName('outflow')!.position.y = .073 * Math.sin(t * 3.7); shine(o, n); } },
   { name: 'Ballard Bridge', lat: 47.659774, lon: -122.376231, look: 270, clear: 43, build: () => bascule(false), move: (o, _, n) => shine(o, n) },
   { name: 'Ballard Avenue', lat: 47.666714, lon: -122.383145, look: 231, clear: 19, build: avenue,
     body: lots.map(([x, w, d]) => rect(w, d, x, d / 2 - 14)), move: (o, _, n) => shine(o, n) },

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { anew, eased, less, lighter, phone, plan, stage, stuck, tells } from './machine';
 import { Thumb } from './thumb';
 import { type Heard, Sound } from './audio';
-import { bodiesOf, clearingsOf, floorsOf, frontagesOf, Landmarks, landmarksNear, railsOf, stadiumsOf } from './landmarks';
+import { bodiesOf, clearingsOf, floorsOf, frontagesOf, Landmarks, landmarksNear, railsOf, stadiumsOf, type Waiting } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
@@ -241,12 +241,13 @@ async function load(place: Place) {
     const skyReady = post.finished(2000);
     // A phone gets all the time it needs. It must arrive, and then be quick.
     const slow = phone ? 8 : 1, tell = (text: string, from: number, to: number) => (share: number) => { if (phone) ui.status(text, from + (to - from) * share); };
-    const marks = await landmarksNear(place.lat, place.lon, phone ? 8000 : 1200), origin = originAt(place.lat, place.lon);
+    const waiting: Waiting[] = [], marks = await landmarksNear(place.lat, place.lon, phone ? 8000 : 1200, waiting), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks'); stage('building the first streets');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
     const frontages = frontagesOf(marks);
     const world = new World(place.lat, place.lon, place.cc, clearingsOf(marks), known(place), centres, bodiesOf(marks), frontages, summer, floorsOf(marks));
+    for (const { mark, x, z } of marks) mark.arrive?.(world, x, z);
     world.start(railsOf(marks), stadiumsOf(marks));
     // Let the workers raise the first streets while the card is still making the sky.
     const town = !!place.town && place.look === undefined, reach = place.see ? 340 : 110;
@@ -263,7 +264,7 @@ async function load(place: Place) {
     near.add(world.group);
     const flakes = world.region.snow ? new Flurries() : undefined;
     const drawn = post.rehearse(near, camera, world.samples, flakes ? [flakes.cloud, flakes.smoke, flakes.breath] : []);
-    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined), horizon: null, extras: [] };
+    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined, waiting), horizon: null, extras: [] };
     world.marks = now.marks.top; world.models = now.marks.near; world.arrive = (o) => post.arrive(o, near, camera);
     if (flakes) {
       now.flakes = flakes;
@@ -395,7 +396,7 @@ function stand(w: World, x: number, z: number, look?: number, see = false, kind?
     const p = f && !(w.region.alpine && w.indoors(x + 7 * Math.sin(to), z - 7 * Math.cos(to))) ? { x, z } : w.dry(x, z, to);
     if (!p) return null;
     w.push(p, 0.5, f && (top || w.wet(x, z)) ? f.over : 0);
-    return { ...p, yaw: to, look: to, feet: top ? Infinity : undefined };
+    return { ...p, yaw: to, look: to, feet: top || w.onPier(p.x, p.z) ? Infinity : undefined };
   }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);

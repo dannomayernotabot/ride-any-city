@@ -28,7 +28,7 @@ function inside(w: World, x: number, z: number): boolean {
 export function footing(w: World, x: number, z: number) {
   if (w.tile(x, z)?.data.lod !== 0) return null;
   // The map shows a bridge on top of what lies below it. The floors of the models have their own idea of above.
-  const above = w.walkway(x, z, -Infinity, Infinity) === undefined, f = w.floor(x, z, above ? Infinity : w.land(x, z) + 0.3);
+  const above = w.onPier(x, z) || w.walkway(x, z, -Infinity, Infinity) === undefined, f = w.floor(x, z, above ? Infinity : w.land(x, z) + 0.3);
   return f.deck || (!w.wet(x, z) && !inside(w, x, z)) ? { over: f.deck ? f.y - w.land(x, z) : 0, feet: f.deck && above ? Infinity : undefined } : false;
 }
 
