@@ -130,7 +130,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'Seattle Public Library', kind: 'Library', lat: 47.60727, lon: -122.33248, look: 222, exact: true, up: 10 },
       { name: 'Lumen Field', kind: 'Stadium', lat: 47.59475, lon: -122.33163, look: 0, exact: true, up: 8 },
       { name: 'Husky Stadium', kind: 'Stadium', lat: 47.65043, lon: -122.30219, look: 108, exact: true, up: 5 },
-      { name: 'Montlake Cut', kind: 'Water', lat: 47.646994, lon: -122.301127, look: 5, exact: true },
+      { name: 'Montlake Cut', kind: 'Water', lat: 47.646989, lon: -122.301767, look: 40, exact: true, up: 1, lift: 1.2 },
       { name: 'Ballard Locks', kind: 'Water', lat: 47.66573, lon: -122.39797, look: 115, exact: true, up: -9, lift: 2.5 },
       { name: 'Seattle Great Wheel', kind: 'Landmark', lat: 47.6069, lon: -122.342, look: 207, exact: true, up: 15 },
       { name: 'Museum of Pop Culture', kind: 'Museum', lat: 47.62125, lon: -122.3492, look: 68, exact: true, up: 8 },
