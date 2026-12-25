@@ -263,7 +263,7 @@ export class Mask {
   static readonly N = 2048;
   readonly a: Uint8Array;
   readonly k: number;
-  constructor(size: number, readonly n = Mask.N) { this.k = n / size; this.a = new Uint8Array(n * n); }
+  constructor(size: number, readonly n = Mask.N) { this.k = n / size; this.a = new Uint8Array(n * n); this.counts = new Uint32Array(n); }
 
   at(x: number, z: number): number {
     const i = Math.floor(x * this.k), j = Math.floor(z * this.k);
@@ -272,25 +272,28 @@ export class Mask {
   /** Sets a mark on everything inside, or with `off` takes it away. */
   fill(rings: number[][], bit: number, off = false) {
     // Where each edge crosses the middle of a row, noted row by row. So an outline with thousands of corners costs no more than its length.
-    const N = this.n, k = this.k, rows = this.rows;
+    const N = this.n, k = this.k, rows = this.rows, counts = this.counts;
     let low = N, high = -1;
     for (const r of rings) for (let i = 0, p = r.length - 2; i < r.length; p = i, i += 2) {
       const a = r[i + 1] * k - 0.5, b = r[p + 1] * k - 0.5, from = Math.max(0, Math.ceil(Math.min(a, b))), to = Math.min(N - 1, Math.ceil(Math.max(a, b)) - 1), step = (r[p] - r[i]) / (b - a);
-      for (let j = from; j <= to; j++) (rows[j] ??= []).push((r[i] + (j - a) * step) * k);
+      for (let j = from; j <= to; j++) (rows[j] ??= [0, 0])[counts[j]++] = (r[i] + (j - a) * step) * k;
       if (from <= to) { low = Math.min(low, from); high = Math.max(high, to); }
     }
     for (let j = low; j <= high; j++) {
-      const xs = rows[j];
-      if (!xs?.length) continue;
-      xs.sort((a, b) => a - b);
-      for (let q = 0; q + 1 < xs.length; q += 2) {
+      const xs = rows[j], n = counts[j];
+      if (!n) continue;
+      counts[j] = 0;
+      // Most rows cross just two walls. Keep the space for the next house.
+      if (n > 2) { xs.length = n; xs.sort((a, b) => a - b); }
+      else if (n === 2 && xs[0] > xs[1]) { const t = xs[0]; xs[0] = xs[1]; xs[1] = t; }
+      for (let q = 0; q + 1 < n; q += 2) {
         const a = Math.max(0, Math.round(xs[q])), b = Math.min(N, Math.round(xs[q + 1]));
         for (let i = a; i < b; i++) { if (off) this.a[j * N + i] &= ~bit; else this.a[j * N + i] |= bit; }
       }
-      xs.length = 0;
     }
   }
   private rows: number[][] = [];
+  private counts: Uint32Array;
   disc(x: number, z: number, r: number, bit: number) {
     const N = this.n, k = this.k, cx = x * k, cz = z * k, q = r * k;
     for (let j = Math.max(0, Math.floor(cz - q)); j <= Math.min(N - 1, cz + q); j++) {
