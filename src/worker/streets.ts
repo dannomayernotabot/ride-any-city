@@ -323,7 +323,7 @@ const wide = (l: Line) => Math.min(255, Math.round(l.half * 8)) << 8;
 
 export interface StreetSurfs { walk: Surf; curb: Surf; road: Surf; mark: Surf; /** The colour of lawns. */ lawn: number }
 
-export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null) {
+export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Region, near: boolean, taken: Taken | null = null, courts: Court[][] = [], laid: ((x: number, z: number) => boolean) | null = null, mask?: Mask) {
   // Far away the cards of streets that overlap lie a few millimetres apart: at exactly the same height they would flicker. Close by they are cut.
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
@@ -371,7 +371,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? SETTS : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
     if (taken && l.rank > 1) paint(l, mark, region, taken);
-    if (taken && l.verge) lawns(l, grass, s.lawn, taken);
+    if (taken && l.verge) lawns(l, grass, s.lawn, taken, mask);
   }
   // Keep both ends of each crosswalk open, even on the closed side of a T. The stripes reach 4.3 m past the side street.
   const cleared = region.snow && plan ? { areas: [paths, lanes], keep: (poly: number[]) => paths.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
@@ -382,10 +382,15 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
 const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);
 
 /** The strips of lawn between kerb and sidewalk. They end before other streets, lanes and corners. */
-function lawns(l: Line, put: Put, rgb: number, taken: Taken) {
+function lawns(l: Line, put: Put, rgb: number, taken: Taken, mask?: Mask) {
   const w = l.verge - 0.2, free = (s: number, side: number) => ![0, 0.5, 1].some((k) => [-1.4, 0, 1.4].some((e) => taken(l, Math.min(l.len, Math.max(0, s + e)), side * (l.half + 0.2 + w * k), 0.3, 1, true)));
   for (const side of [-1, 1]) for (let s = 0, from = -1; ; s += 1.5) {
-    const ok = s < l.len && free(s, side);
+    // Keep a full slab clear on this side, even where the opposite garden is deep.
+    let ok = s < l.len && free(s, side);
+    if (ok && mask) {
+      const q = spot(l, s, side * (l.half + l.verge + SLAB));
+      for (let e = -1.5; e <= 1.5; e += .75) if (mask.at(q.x + q.dx * e, q.z + q.dz * e) & HOUSE) { ok = false; break; }
+    }
     if (ok && from < 0) from = s;
     if (!ok && from >= 0) { const to = Math.min(s, l.len); if (to - from > 2) strip(l, from, to, side * (l.half + 0.2 + w / 2), w, put, rgb, GRASS); from = -1; }
     if (s >= l.len) break;
