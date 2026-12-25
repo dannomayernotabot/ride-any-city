@@ -91,3 +91,19 @@ it('bounds slow photos, shares a request and aborts the old city without blockin
   net.close();
   expect((await photos).every((r) => r.status === 'rejected')).toBe(true);
 });
+
+it('keeps the timeout and city switch working without AbortSignal.any', async () => {
+  const net = new Net(), timeout = new AbortController();
+  vi.stubGlobal('AbortSignal', { timeout: () => timeout.signal });
+  const fetch = vi.fn((_url: string, { signal }: RequestInit) => new Promise((_, no) => signal!.onabort = () => no(signal!.reason)));
+  vi.stubGlobal('fetch', fetch);
+  const get = () => net.get({ url: 'https://street.test/slow', ms: 1000 });
+  const first = get();
+  timeout.abort('late');
+  await expect(first).rejects.toBe('late');
+  vi.stubGlobal('AbortSignal', { timeout: () => new AbortController().signal });
+  const second = get();
+  net.close();
+  await expect(second).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
