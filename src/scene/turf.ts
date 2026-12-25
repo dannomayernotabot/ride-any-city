@@ -35,20 +35,22 @@ export class Turf {
   private near = plan(64, Turf.most ? 640 : 8, 4); private far = plan(136, 272, 8);
   private eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 60);
   private plan = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...cover, uBase: { value: 0 } },
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...cover, uBase: { value: 0 }, uLand: { value: 1 } },
     vertexShader: 'in vec4 tint; in vec2 grid; out vec4 vTint; out vec2 vGrid; out vec3 vSpot; void main(){ vTint = tint; vGrid = grid; vec4 p = modelMatrix * vec4(position, 1.); vSpot = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: /* glsl */ `precision highp sampler2DArray; in vec4 vTint; in vec2 vGrid; in vec3 vSpot; uniform float uBase; layout(location = 0) out vec4 oHow; layout(location = 1) out vec4 oWhat; ${NOISE} ${GRASSY}
+    fragmentShader: /* glsl */ `precision highp sampler2DArray; in vec4 vTint; in vec2 vGrid; in vec3 vSpot; uniform float uBase, uLand; layout(location = 0) out vec4 oHow; layout(location = 1) out vec4 oWhat; ${NOISE} ${GRASSY}
       void main(){
         float byte_ = floor(vTint.a * 255. + .5), kind = floor(byte_ / 16. + .5), sub = byte_ - kind * 16., dry = 0., on = 0.; vec2 at = vSpot.xz; vec3 c = pow(vTint.rgb, vec3(2.2));
         if (kind > 1.5 && kind < 2.5) on = 1.;
         else if (kind > 8.5 && kind < 9.5) { vec3 cv = photo_(at, vGrid.y, dFdx(at), dFdy(at)); on = cv.x < -.5 ? step(vGrid.x, .5) : 1. - smoothstep(.44, .54, cv.x + (vnoise(at * 1.7) - .5) * .13); if (cv.x > -.5 && cv.z < .5) { dry = smoothstep(.45, .95, cv.y); c = photoGreen(dry); } }
         vec2 worn; vec3 g = green_(at, c, dry, worn); float tall = tall_(at, sub); if (sub > .5) worn *= .12; if (sub > .5 && sub < 1.5) g = meadow_(at, g);
-        oHow = vec4(on * (1. - .8 * worn.x) * (1. - .6 * worn.y), tall, sub, vSpot.y - uBase); oWhat = vec4(g, 1.);
+        oHow = vec4(on * uLand * (1. - .8 * worn.x) * (1. - .6 * worn.y), tall, sub, vSpot.y - uBase); oWhat = vec4(g, 1.);
       }`,
   });
   private own = { uDot: { value: 0.002 }, uMuch: { value: 1 } };
   private carpets: { mesh: THREE.Mesh; cells: THREE.InstancedBufferAttribute; one: number; near: number; reach: number; /** Its places around the rider, the nearest first: what stands in front hides what is behind before that costs anything. */ order: [number, number][] }[] = [];
   constructor(private world: World, private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
+    // Water keeps its calm where the ground keeps its kind, and a lake is as calm as a lawn is green: no grass on it.
+    this.plan.onBeforeRender = (_r, _s, _c, _g, o) => { this.plan.uniforms.uLand.value = o.userData.water ? 0 : 1; this.plan.uniformsNeedUpdate = true; };
     this.eye.layers.set(FLOOR); this.eye.up.set(0, 0, -1);
     // Both maps are read by the same program.
     const skin = (from: Plan) => { const m = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }) as unknown as THREE.MeshStandardMaterial, 'turf', [/* glsl */ `

@@ -321,7 +321,7 @@ export class World {
     const mesh = new THREE.Mesh(geometry(m), this.mats[name === 'woods' && !d.lod ? 'wood' : name]);
     if (m.runs) inView(mesh, m.runs);
     if (name === 'fields') mesh.geometry.setAttribute('uv', mesh.geometry.getAttribute('grid'));
-    if (name === 'land') lay(d, mesh.geometry);
+    if (name === 'land') lay(d, mesh.geometry); else if (name === 'water') mesh.userData.water = true;
     mesh.castShadow = d.lod === 0 && (name === 'wall' || name === 'roof' || name === 'deck');
     mesh.receiveShadow = true;
     // Draw paint and paving before the ground underneath them.
