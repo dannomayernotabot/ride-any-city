@@ -2,6 +2,7 @@ Ride Any City uses the work of others. Their terms:
 
 PEOPLE
 From the Microsoft Rocketbox avatar library, https://github.com/microsoft/Microsoft-Rocketbox, made smaller and merged for this game.
+One of these people also serves as the armature under the bronze guitarist on Broadway.
 
 MIT License
 
