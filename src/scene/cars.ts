@@ -183,6 +183,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   ], [`varying vec4 vFeel; varying float vPart, vCab; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
     float near_ = 1. - smoothstep(3., 4., away), beyond = 0.;
+    vec2 picStep = fwidth(vPic) * vec2(1280., 1024.);
     // Both pickup lenses have their own island on the sheet. The cover stays put as the bowls behind it shift.
     bool pickup = uPickup > .5 && away < 70.;
     vec2 lens = vec2(826. - vPic.y * 1024., 1004. - vPic.x * 1280.);
@@ -203,6 +204,13 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       sRough = .105; sMetal = .32 * rim; lack = 1.;
     } else if (part < 1.5) {
       lack = smoothstep(.53, .72, t.a); pane = part > .5 ? 1. : 1. - smoothstep(.12, .4, t.a);
+      // The bus windscreen reaches below the side windows. Leave the lenses lower down alone.
+      if (near_ > 0. && part < .5 && t.a < .5 && vAt.y > min(uCab.x - .1, 1.25)) {
+        // Smooth the steps before cutting a fine edge against the rubber. Phones start one level smaller.
+        float mask_ = textureLod(uPic, vPic, textureSize(uPic, 0).x > 640 ? 1.75 : .75).a;
+        float w = clamp(.11 * max(picStep.x, picStep.y), .01, .14);
+        pane = mix(pane, 1. - smoothstep(.26 - w, .26 + w, mask_), near_);
+      }
       vec3 coat = vColor.rgb;
       if (vCab > .5) { // a taxi in two colours
         vec4 two = uTwo[int(vCab + .5) - 1]; float side = step(uCabX * .8, abs(vAt.x)), belt = uCab.x - .05, deep = uCab.w - uCab.z;
