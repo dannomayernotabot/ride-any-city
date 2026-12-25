@@ -389,23 +389,25 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (ui.open) ui.toggle(false); else ui.guide(false); return; }
   // While Cmd is down a Mac never says that another key was let go, so nothing may stay pressed.
   if (e.metaKey || e.ctrlKey || e.altKey) held.clear();
-  if (ui.open || e.metaKey || e.ctrlKey || e.altKey) return;
-  const c = e.code;
+  if (ui.open || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  // Keep the steering keys together. Shortcuts follow the letters on the keyboard.
+  const move = /^Key[WASDQEX]$/.test(e.code);
+  const c = move ? e.code : e.key === '/' ? 'Slash' : /^[a-z]$/i.test(e.key) ? 'Key' + e.key.toUpperCase() : e.code;
   if (/Space|Enter/.test(c) && (e.target as Element).closest?.('button, a')) return; // that key presses the button
-  if (/^Arrow|^Space$/.test(c)) e.preventDefault();
+  if (move || /^(Arrow|Space$|Slash$|Key[BRTNVJMCLP]$)/.test(c)) e.preventDefault(); // also before a repeat starts Firefox's Quick Find
   if (e.repeat) return;
-  held.add(c);
+  held.add(e.code);
   if (mode === 'flying' && fly > 0.05 && /Space|Enter|KeyW|ArrowUp/.test(c)) fly = Math.max(fly, 0.8);
   if (c === 'Space' && mode === 'riding') hopped = true;
   if (c === 'KeyB') sound.bell();
   if (c === 'KeyR') reset();
-  if (c === 'KeyT') setLight((lightNo + 1) % LIGHTS.length);
+  if (c === 'KeyT') $('light').click();
   if (c === 'KeyN') $('names').click();
   if (c === 'KeyV') $('seat').click();
   if (c === 'KeyJ') $('pack').click();
   if (c === 'KeyM') { sound.mute(); ui.sound(sound.muted); }
-  if (c === 'KeyC' || c === 'Slash') { e.preventDefault(); ui.toggle(true); }
-  if ((c === 'KeyL' || c === 'KeyP') && mode === 'riding') ui.guide();
+  if (c === 'KeyC' || c === 'Slash') ui.toggle(true);
+  if ((c === 'KeyL' || c === 'KeyP') && mode === 'riding') $('see').click();
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 const letGo = () => { held.clear(); drag = null; Object.assign(touch, { turn: 0, brake: 0, go: false, up: false }); for (const b of document.querySelectorAll('[data-hold]')) b.classList.remove('on'); };

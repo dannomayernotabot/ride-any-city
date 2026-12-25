@@ -13,7 +13,6 @@ const TIPS: Tip[] = [
 ];
 /** On the first flight ever, once one hangs in the air. What stands in brackets is a key. */
 const AIR: Tip = { id: 'air', button: null, key: '', before: 'Hold the [space bar] to climb higher and hold [Shift] to move faster', after: '', touch: 'Hold Up to climb higher', at: 5, stay: 9, loud: true };
-const KEYS: Record<string, string> = { KeyJ: 'pack', KeyL: 'see', KeyP: 'see', KeyT: 'light' };
 
 export class Tips {
   private time = 0; private next = 0; /** Seconds since take-off. */ private aloft = 0; private flying = false; private now: Tip | null = null; private left = 0;
@@ -22,8 +21,7 @@ export class Tips {
 
   constructor(private box: HTMLElement) {
     try { for (const id of JSON.parse(localStorage.getItem('known') ?? '[]') as string[]) this.known.add(id); } catch { /* nothing kept, or not allowed here */ }
-    for (const id of new Set(Object.values(KEYS))) document.getElementById(id)?.addEventListener('click', () => this.learn(id));
-    addEventListener('keydown', (e) => { if (KEYS[e.code] && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) this.learn(KEYS[e.code]); });
+    for (const id of ['pack', 'see', 'light']) document.getElementById(id)?.addEventListener('click', () => this.learn(id));
     box.addEventListener('mousedown', (e) => e.preventDefault());
     box.onclick = () => { const b = this.now?.button; this.hide(); if (b) document.getElementById(b)?.click(); };
   }
