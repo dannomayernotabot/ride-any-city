@@ -1,5 +1,6 @@
 import type { Surface } from './world';
 import { clamp, smooth } from './shared/geo';
+import { rush } from './scene/rush';
 
 // Browsers that block storage throw as soon as it is touched. Then the choice just isn't remembered.
 const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
@@ -15,9 +16,9 @@ const CLICKS = 30 / 2.17;
 /** All sound is made here from noise and simple waves; there are no recordings. */
 export class Sound {
   /** There from the first key or touch on. */ private ac: AudioContext | null = null; /** The same, built ahead. It sleeps until then, and nothing may be played on it: all of that would be heard at once when it wakes. */ private asleep: AudioContext | null = null;
-  private out!: GainNode; private echo!: GainNode; private white!: AudioBuffer; private click!: AudioBuffer;
+  private out!: GainNode; private echo!: GainNode; private white!: AudioBuffer; private deep!: AudioBuffer; private click!: AudioBuffer;
   private layers: Record<string, Layer> = {};
-  private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private drop = 0; private gust = 0; private time = 0; private wasAir = false; private fan = 0; private wasFan = false;
+  private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private whoosh = 0; private drop = 0; private gust = 0; private time = 0; private wasAir = false; private fan = 0; private wasFan = false;
   private whine!: GainNode; private tear!: GainNode; private pipes: { o: OscillatorNode; times: number }[] = [];
   muted = remember() === '1';
 
@@ -50,7 +51,7 @@ export class Sound {
     this.out.connect(press).connect(ac.destination);
     // Noise in which every pitch is as loud as the next, and noise that rumbles.
     const noise = (long: number, low: boolean) => { const b = ac.createBuffer(1, ac.sampleRate * long, ac.sampleRate), d = b.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; s = s * 0.985 + w * 0.06; d[i] = low ? s * 2.4 : w; } for (let i = 0, n = Math.floor(ac.sampleRate * 0.05); i < n; i++) { const k = i / n; d[i] = d[i] * k + d[d.length - n + i] * (1 - k); } return b; };
-    const white = (this.white = noise(4, false)), brown = noise(7, true);
+    const white = (this.white = noise(4, false)), brown = (this.deep = noise(7, true));
     this.click = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.009), ac.sampleRate);
     { const d = this.click.getChannelData(0); for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; d[i] = (Math.sin(t * 6.28 * 4300) * 0.6 + Math.sin(t * 6.28 * 7100) * 0.3 + (Math.random() - 0.5) * 0.7) * Math.exp(-t * 900); } }
     // What is far away comes back from the houses.
@@ -69,7 +70,7 @@ export class Sound {
     layer('windL', white, 'bandpass', 420, 0.7, -0.75); layer('windR', white, 'bandpass', 460, 0.7, 0.75); layer('gale', brown, 'lowpass', 160, 0.3);
     layer('roll', brown, 'lowpass', 260, 0.5); layer('hum', white, 'bandpass', 620, 0.9); layer('grit', white, 'bandpass', 2100, 0.5); layer('spray', white, 'highpass', 3400, 0.4);
     layer('chain', white, 'bandpass', 3100, 3.2, 0.12); layer('brake', white, 'bandpass', 1900, 2.2); layer('lungs', white, 'bandpass', 1300, 1.3);
-    layer('city', brown, 'lowpass', 210, 0.2); layer('far', brown, 'bandpass', 480, 0.4); layer('rain', white, 'highpass', 2600, 0.3); layer('surf', brown, 'lowpass', 700, 0.2);
+    layer('city', brown, 'lowpass', 210, 0.2); layer('far', brown, 'bandpass', 480, 0.4); layer('rushL', white, 'bandpass', 800, 0.35, -0.7); layer('rushR', white, 'bandpass', 860, 0.35, 0.7); layer('lorries', brown, 'lowpass', 330, 0.3); layer('rain', white, 'highpass', 2600, 0.3); layer('surf', brown, 'lowpass', 700, 0.2);
     layer('jet', brown, 'lowpass', 300, 0.4); layer('blast', white, 'bandpass', 600, 0.55); layer('hiss', white, 'bandpass', 3400, 0.5);
     // The blast tears at the air: its loudness flutters.
     { const n = ac.createBufferSource(), low = ac.createBiquadFilter(), deep = ac.createGain(); n.buffer = brown; n.loop = true; low.frequency.value = 24; deep.gain.value = 0; this.tear = deep; n.connect(low).connect(deep).connect(this.layers.blast.gain.gain); n.start(); }
@@ -129,6 +130,10 @@ export class Sound {
     // The town: a low rumble all around, now and then a car a few streets away. High up little of it is left.
     const quiet = (1 - 0.45 * h.night) / (1 + h.high / 110);
     this.set('city', (0.1 + 0.16 * h.busy) * quiet, 0, 0.8); this.set('far', (0.012 + 0.03 * h.busy) * quiet * (1 + Math.sin(t * 0.23) * 0.4), 0, 0.8);
+    // A freeway: the tyres of hundreds of cars, one broad rush. The closer it is, the louder and the brighter. Whoever passes right beside you is heard alone.
+    const L = 1 - Math.exp(-rush.left * 0.4), R = 1 - Math.exp(-rush.right * 0.4), both = Math.max(L, R), hiss = 1 + h.wet * 0.5; this.whoosh -= dt;
+    this.set('rushL', L * L * 0.12 * hiss, 520 + 620 * L, 0.25); this.set('rushR', R * R * 0.12 * hiss, 550 + 640 * R, 0.25); this.set('lorries', both ** 1.6 * 0.3, 0, 0.4);
+    for (const p of rush.passes) if (this.whoosh < 0) { this.whoosh = 0.09; this.pass(p.side, p.away, p.v, p.big, h.wet); }
     this.set('surf', h.sea * 0.1 * (0.6 + 0.4 * Math.sin(t * 0.9) * Math.sin(t * 0.37)), 0, 0.4);
     if ((this.passing -= dt) < 0) { this.passing = (7 + Math.random() * 16) / (0.4 + h.busy); this.car(0.05 + 0.05 * Math.random()); }
     if ((this.gull -= dt) < 0) { this.gull = 5 + Math.random() * 14; if (h.sea > 0.05 && h.night < 0.5 && h.wet < 0.8) this.cry(h.sea); }
@@ -186,6 +191,16 @@ export class Sound {
     s.buffer = this.white; s.loop = true; f.type = 'bandpass'; f.Q.value = 0.6; f.frequency.setValueAtTime(520, t); f.frequency.linearRampToValueAtTime(820, t + long * 0.5); f.frequency.linearRampToValueAtTime(420, t + long);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud * 0.5, t + long * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + long); p.pan.setValueAtTime(-dir * 0.8, t); p.pan.linearRampToValueAtTime(dir * 0.8, t + long);
     s.connect(f).connect(g).connect(p).connect(this.out); s.start(t, Math.random() * 3); s.stop(t + long);
+  }
+  /** Somebody drives past, away metres to the side and v metres a second faster: a short rush whose pitch falls while it goes by. A lorry pushes a deep gust of air along. */
+  private pass(side: number, away: number, v: number, big: boolean, wet: number) {
+    const ac = this.ac!, t = ac.currentTime, near = 1 / (1 + (away / 4) ** 2), loud = near * Math.min(1.3, v / 22) ** 1.5 * (1 + wet * 0.4), mid = 0.12 + away / Math.max(8, v) * 0.35, end = mid + 0.35 + (big ? 0.45 : 0.12) + away * 0.03; if (loud < 0.03) return;
+    const one = (from: AudioBuffer | null, hz: number, q: number, gain: number, fall: number) => {
+      const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner(); s.buffer = from; s.loop = true; f.type = 'bandpass'; f.Q.value = q;
+      f.frequency.setValueAtTime(hz * 1.15, t); f.frequency.setValueAtTime(hz * 1.15, t + mid * 0.7); f.frequency.exponentialRampToValueAtTime(hz * fall, t + end); s.playbackRate.setValueAtTime(1.1, t); s.playbackRate.linearRampToValueAtTime(0.82, t + end);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + mid); g.gain.exponentialRampToValueAtTime(gain * 0.3, t + mid + (end - mid) * 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + end); p.pan.setValueAtTime(side, t); s.connect(f).connect(g).connect(p).connect(this.out); s.start(t, Math.random() * 3); s.stop(t + end + 0.02);
+    };
+    one(this.white, big ? 760 : 1150, 0.7, loud * (big ? 0.2 : 0.15), 0.42); if (big) one(this.deep, 150, 0.5, loud * 0.9, 0.5);
   }
   /** Mudguards, chain and bell after a hard knock. */
   private rattle(k: number) { if (this.ac) for (let i = 0; i < 5; i++) this.play(this.click, k * 0.09 * (1 - i * 0.15), 0.012 + i * (0.024 + Math.random() * 0.02), 0.3 + Math.random() * 0.4, Math.random() * 0.6 - 0.3); }

@@ -355,7 +355,7 @@ async function load(place: Place) {
     soon(2500, () => { if (turn === turnOfCity) now.turf.prepare(); });
     soon(2500, () => { if (turn === turnOfCity) props.winter((o) => post.ready(o, near, camera)).catch((e) => console.warn('twigs', e)); });
     // Ships, birds and the like come once one is riding.
-    const more = () => { if (turn === turnOfCity) extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); };
+    const more = () => { if (turn !== turnOfCity) return; void now.life.freeways().catch((e) => console.warn('freeways', e)); extrasFor(world, (e) => { if (turn !== turnOfCity) { e.close(); return; } now.extras.push(e); near.add(e.group); }); };
     if (!phone) setTimeout(more, 2500); else if (plan.extras) void inTurn(async () => more());
     if (!town) void lookUp().then(async (all) => {
       const h = heartOf(all, 0, 0) ?? to, since = performance.now();

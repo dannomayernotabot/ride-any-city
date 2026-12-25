@@ -10,7 +10,7 @@ import { Sewing } from './wear';
 type V = [number, number, number];
 /** z runs from the leading axle at 0 to the back; the nose is at ends[0]. */
 export interface Section { ends: [number, number]; /** Whether it has a face in front and at the back, or a joint. */ caps: [boolean, boolean]; wide: number; low: number; high: number; /** The radius of its corners seen from above, how much the front leans back, and the radius of the roof. */ plan: number; rake: number; roof: number; /** The front of a van from the side: heights, and how far back it is there. */ face?: [number, number][]; wheels: number[]; r: number; doors: [number, number, number, number]; style: number; extra?: (w: Sewing) => void; /** The two points on the trail that carry it: how far behind the leading axle. */ from: number; to: number }
-export const STYLE = { bus: 0, tram: 1, train: 2, van: 3, garbage: 4, food: 5 };
+export const STYLE = { bus: 0, tram: 1, train: 2, van: 3, garbage: 4, food: 5, trailer: 6 };
 
 /** How far the front leans back at a height: for vans along the line of bonnet, windscreen and roof, for all others evenly. */
 const lean = (s: Section, y: number) => {
@@ -93,6 +93,9 @@ const PAINT = /* glsl */ `
       c = mix(c, vec3(.02), max(step(p.y, .52), nose * in_(p.y, .62, .9) * step(abs(p.x), W - .56))); lack = mix(1., .1, step(p.y, .52)); if (tail > .5) { c *= 1. - .8 * line_(p.x, 0., .006); pane = max(pane, in_(abs(p.x), .12, .72) * in_(p.y, 1.42, 2.0)); }
     } else if (uStyle < 4.5) { // A garbage truck: ribs along the body, stripes at the back.
       float box_ = smoothstep(uEnds.x + 2.2, uEnds.x + 2.22, p.z); c *= 1. - box_ * side * .4 * smoothstep(.36, .5, abs(fract(p.z / .62) - .5)); pane = (1. - box_) * side * in_(p.y, 1.55, 2.4) * in_(p.z, uEnds.x + .55, uEnds.x + 1.6); c = mix(c, vec3(.03), (1. - box_) * step(p.y, .75)); if (tail > .5) c = mix(c, mix(vec3(.6, .02, .01), vec3(.75), step(.5, fract((p.x + p.y) * 2.2))), in_(p.y, .7, 1.0)); mud = max(mud, .5 * vnoise(p.zy * 3.));
+    } else if (uStyle > 5.5) { // The trailer of a lorry: white sheets with seams, a rail below, red and white marks, and two doors at the back.
+      float z = p.z - uEnds.x, rail = 1. - smoothstep(uBox.y * 2. + .3, uBox.y * 2. + .31, p.y); c = mix(c, vec3(.7, .71, .7), .88); c *= 1. - side * .35 * line_(fract(z / 1.22), .5, .004); c = mix(c, vec3(.32, .33, .34), rail);
+      c = mix(c, mix(vec3(.6, .02, .015), vec3(.75), step(.5, fract(z / .9))), rail * side * step(.5, fract(z / 1.8)) * in_(p.y, uBox.y * 2. + .14, uBox.y * 2. + .2)); if (tail > .5) c *= 1. - .8 * max(line_(p.x, 0., .008), max(line_(abs(p.x), .42, .014), line_(abs(p.x), .84, .014)) * step(.5, 1. - rail)); lack *= .5;
     } else { // A food truck: a wide hatch on the side of the kerb, with light behind it, and a painted belt.
       float z = p.z - uEnds.x; c = mix(c, vec3(.78, .74, .62), in_(p.y + .05 * sin(z * 2.3), .95, 1.12)); c = mix(c, vec3(.05), step(p.y, .5)); pane = side * in_(z, .75, 1.65) * in_(p.y, 1.45, 2.15); float hatch = right * side * in_(z, 2.5, 5.) * in_(p.y, 1.35, 2.3); float back = .5 + .5 * vnoise(vec2(z * 6., p.y * 9.)); vec3 shelf_ = mix(vec3(.5, .33, .17), vec3(.62, .6, .55), step(1.75, p.y)) * back; c = mix(c, shelf_ * .5, hatch); sGlow += shelf_ * hatch * (.5 + uNight * .8); lack *= 1. - hatch;
     }
