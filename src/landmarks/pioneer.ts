@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settled } from '../shared/ask';
 import { Bowl, lamps } from './stadium';
 import type { Landmark } from './index';
 import { Facade, flood, group, lights, made, ngon, prism, rect, shine, type P2, type P3, type Parts } from './kit';
@@ -552,7 +553,8 @@ function decks(bowl: Bowl, outline: P2[], baseball = false) {
       bowl.wall(p(j, door ? 6 : -5), p(j + 1, door ? 6 : -5), p(j + 1, 16), p(j, 16));
       bowl.face(0x253544, p(j, 16), p(j + 1, 16), p(j + 1, top), p(j, top));
       bowl.beam(skin, p(j, 16), p(j + 1, top), .3);
-      bowl.beam(0xb36b53, p(j, -4), p(j, top), .59);
+      const wide = !baseball && z < -118 && Math.abs(p(j, 0)[0] - 16.5) < 1; // no pillar in the middle of the way in
+      bowl.beam(0xb36b53, p(j, wide ? 6 : -4), p(j, top), .59);
       if (j % 2) bowl.beam(0xede8ce, p(j, 15.8), p(j + 1, 15.8), .14, 0xfeb974);
     }
     for (const y of [8, 16, top]) bowl.beam(concrete, p(0, y), p(n, y), .49);
@@ -585,7 +587,7 @@ function decks(bowl: Bowl, outline: P2[], baseball = false) {
 function football() {
   const bowl = new Bowl('Lumen Field', '#1c497b', '#a6dd53');
   decks(bowl, lumen); bowl.football(true);
-  // Two white crescents with a trussed spine and the ribs hung from it.
+  // Two crescents, dark on top and light below, with a white trussed spine and the ribs hung from it.
   for (const s of [-1, 1]) {
     const at = (i: number, side: number, y = 0): P3 => {
       const t = (i - 16) / 16, k = Math.max(0, 1 - t * t);
@@ -594,13 +596,14 @@ function football() {
     };
     for (let i = 0; i < 32; i++) {
       for (const j of [0, 1]) {
-        bowl.face(i % 4 ? 0xe5e4db : 0xd7d8d5, at(i, j), at(i + 1, j), at(i + 1, 2), at(i, 2), 0x00287f);
+        bowl.face(i % 4 ? 0x5d646a : 0x545b61, at(i, j), at(i + 1, j), at(i + 1, 2), at(i, 2), 0x001440);
+        bowl.face(i % 4 ? 0xe5e4db : 0xd7d8d5, at(i, j, -.3), at(i + 1, j, -.3), at(i + 1, 2, -.3), at(i, 2, -.3), 0x00287f);
         bowl.face(concrete, at(i, j), at(i, j, -1.4), at(i + 1, j, -1.4), at(i + 1, j), 0x206edf);
         bowl.beam(white, at(i, j), at(i, 2), .26);
       }
       const rise = (k: number) => 2 + 9.1 * (1 - ((k - 16) / 16) ** 2);
-      bowl.beam(blue, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), 1.14, 0x0057ff);
-      bowl.beam(rail, at(i, 2), at(i + 1, 2), .83, 0x61d31a);
+      bowl.beam(white, at(i, 2, rise(i)), at(i + 1, 2, rise(i + 1)), 1.14, 0x0057ff);
+      bowl.beam(white, at(i, 2), at(i + 1, 2), .83, 0x61d31a);
       bowl.beam(white, at(i, 2, i % 2 ? 0 : rise(i)), at(i + 1, 2, i % 2 ? rise(i + 1) : 0), .37, 0x57aa3d);
       if (i % 2 === 0) for (const j of [0, 1]) bowl.beam(rail, at(i, 2, rise(i)), at(i, j), .13);
       if (i % 3 === 1) bowl.beam(white, at(i, 0, -1.55), at(i + 1, 0, -1.55), .44, lamps);
@@ -613,8 +616,9 @@ function football() {
   // The north tower over the wedge of seats, and the wide board at the south end.
   bowl.box(0x935748, 0, 31, -105, 20, 57, 12);
   for (const s of [-1, 1]) {
-    bowl.beam(white, [s * 13, 3, -112], [s * 8, 60, -110], .88);
-    bowl.beam(concrete, [s * 26, 8, -77], [s * 7, 45, -107], 2.7);
+    // In the east their feet stand on the ground beside the way in, not in the middle of it.
+    bowl.beam(white, s > 0 ? [23.4, 0, -112] : [-13, 3, -112], [s * 8, 60, -110], .88);
+    bowl.beam(concrete, s > 0 ? [37.5, -2, -68.9] : [-26, 8, -77], [s * 7, 45, -107], 2.7);
     bowl.beam(white, [s * 8, 59, -110], [s * 8, 68, -110], .17);
   }
   for (let j = 0; j < 18; j++) bowl.box(blue, 0, 12 + j * .87, -78 - j * 1.47, 53 - j * 1.67, .95, 1.65);
@@ -626,8 +630,22 @@ function football() {
   bowl.board(0, 37, 106.4, 51, 18, pi);
   return bowl.finish();
 }
-PIONEER.push({ name: 'Lumen Field', lat: 47.595158, lon: -122.33163, look: 0, clear: 131, build: football,
-  stadium: { outline: lumen, floor: [36, 67] }, body: [rect(74, 150, 73, 0), rect(74, 150, -73, 0), rect(66, 55, -24, -94), rect(37, 55, 38.5, -94), rect(114, 56, 0, 94)] });
+// The front wall of the stands is round where the four long bodies meet.
+const bends = [-1, 1].flatMap(s => [-1, 1].map((t): P2[] => [...Array.from({ length: 7 }, (_, i): P2 => {
+  const u = cos((i + 2) * pi / 24), v = sin((i + 2) * pi / 24), d = (u ** 4 + v ** 4) ** .25; return [s * 35 * u / d, t * 66 * v / d];
+}), [s * 37, t * 67]]));
+// All of the game day is fetched by those who come near, and never before the first picture.
+let game: NonNullable<Landmark['visit']> | null = null, asked = false;
+const visit: NonNullable<Landmark['visit']> = (...how) => {
+  if (game) return game(...how);
+  if (!asked && Math.hypot(how[3], how[4]) < 900) {
+    asked = true;
+    void settled.then(() => import('./gameday')).then(m => { game = m.gameday; }, () => { setTimeout(() => { asked = false; }, 10000); });
+  }
+  return false;
+};
+PIONEER.push({ name: 'Lumen Field', lat: 47.595158, lon: -122.33163, look: 0, clear: 131, build: football, visit,
+  stadium: { outline: lumen, floor: [36, 67] }, body: [rect(74, 150, 73, 0), rect(74, 150, -73, 0), rect(66, 55, -24, -94), rect(37, 55, 38.5, -94), rect(114, 56, 0, 94), ...bends] });
 
 function baseball() {
   const bowl = new Bowl('T-Mobile Park', '#105453', '#8de2df');
