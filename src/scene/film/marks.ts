@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { world } from '../materials';
 
 // While the city is drawn, every surface also leaves a mark in a second picture: how far it has moved on the screen since the
-// last frame (x, y), and what it is (z: 0 stands still, 1 moves by itself, 2 belongs to the rider, 3 a wire, which leaves no depth). For what stands still the
+// last frame (x, y), and what it is (z: 0 stands still, 1 moves by itself, 1.25 with w = 2 leaves of a tree, 2 belongs to the rider, 3 a wire, which leaves no depth). For what stands still the
 // camera works out the way from the depth. All materials of three.js have the fog parts, so that is where the marks go in. The
 // air itself is added to the finished picture, see air.ts. Wet ground stands still, so there is room for how it shines, see mirror.ts: x, y how far
 // it leans, z (below a half) how bright the sky is in it, w how rough it is in eighths and, behind the point, how much of the light it throws back.
@@ -58,6 +58,9 @@ layout(location = 1) out highp vec4 gMark;
 chunk.fog_fragment = /* glsl */ `
 #ifdef MOVES
   gMark = vec4((vNow.xy / vNow.z - vThen.xy / vThen.z) * .5, MOVES, 1.);
+  #ifdef CROWN
+    gMark.zw = vec2(1.25, 2.); // both, because snow and smoke mix their own mark with that of what is behind them
+  #endif
 #elif defined(MIRROR)
   { // Of a rough surface not the slope of each grain counts, but that of the whole.
     vec2 got_ = vec2(MIRROR); float r_ = roughnessFactor / .6; vec3 n_ = (vec4(normalize(mix(normal, normalize(vNormal), min(r_ * 1.5, 1.))), 0.) * viewMatrix).xyz;

@@ -64,7 +64,8 @@ export class Post {
             vec3 s = texelFetch(tShade, h, 0).xyz; vec2 o = vec2(q - p); float w2 = w * exp(-dot(o, o) * .09); sum += s.xy * w; all += w; small_ += s.z * w2; all2 += w2;
           }
           vec4 m = texelFetch(tMark, p, 0); vec3 more = vec3(0.); if (m.z < .5 && m.w > .01) c = shine(c, m, p, d, slope, metres, mat3(uTurn) * normalize(place(uv, d)), more);
-          vec2 got = sum / all; float ao = mix(1., got.x, smoothstep(.75, 1.6, z)), light = dot(c, vec3(.3, .59, .11));
+          // Between leaves there are corners everywhere, but none on the picture of a far tree. So all crowns get the same shade, near and far; the dark inside them is in their colours already.
+          vec2 got = m.z > 1.1 && m.w > 1.5 ? vec2(.8, 0.) : sum / all; float ao = mix(1., got.x, smoothstep(.75, 1.6, z)), light = dot(c, vec3(.3, .59, .11));
           // Corners lose light of the sky. Small shadows lose that of the sun, which is warmer, so what is left is blue. What shines by itself loses nothing.
           c *= mix(mix(vec3(ao), vec3(1.), .55 * smoothstep(.35, 1.6, light)) * mix(vec3(1.06, 1., .95), vec3(1.), ao), vec3(1.), got.y) * mix(vec3(1.), 1. / (1. + uWarm * got.y / max(1. - got.y, .02)), 1. - small_ / all2); c += more;
         }

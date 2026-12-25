@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // and the light that sunny ground and walls around throw back (both from scene/around.ts).
 // Everything in it that shaders of others can see begins with lx or uLx.
 // Three marks for materials, set in material.defines. LEAF: the sun shines through it; its shader needs a varying vShade. INSIDE: a room with light of its own, from a light map, lamps
-// or a glow. No sky reaches it, only sun through its doors. SHEET: flat, but it stands for something solid, like far mountains; light goes by its drawn normal alone.
+// or a glow. No sky reaches it, only sun through its doors. FLAT, together with LEAF: a picture of leaves. SHEET: flat, but it stands for something solid, like far mountains; light goes by its drawn normal alone.
 
 /** So many numbers in fours that all materials share. */
 const N = 22;
@@ -214,13 +214,22 @@ LxAround litAround = lxAround(litAt, litFlat);
     #else
       float facing = smoothstep(-.03, .05, dot(litFlat, uLxAll[${LIT.sun}].xyz)) * step(0., dot(geometryNormal, directLight.direction));
     #endif
-    float sun_ = facing > 0. && receiveShadow ? facing * lxShadow(litAt, litFlat) : facing;
+    #ifdef FLAT
+      // The picture of a crown on a card. own_: how far to step towards the sun out of its own shadow, then what part of the sun the crown itself lets through there, how deep inside it that is, and 0 for wood.
+      float sun_ = (receiveShadow ? lxShadow(litAt + uLxAll[${LIT.sun}].xyz * own_.x, litFlat) : 1.) * own_.y; lxDeep += own_.z;
+    #else
+      float sun_ = facing > 0. && receiveShadow ? facing * lxShadow(litAt, litFlat) : facing;
+    #endif
     directLight.color *= sun_;
     if (sun_ > 0.) RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     #ifdef LEAF
       // The sun shines through leaves, most of all when you look towards it. Inside the crown a little of it comes from leaf to leaf, less with every metre.
       float behind = max(-dot(litFlat, uLxAll[${LIT.sun}].xyz) * sign(dot(litFlat, normalize(cameraPosition - litAt))), 0.), to = max(dot(normalize(litAt - cameraPosition), uLxAll[${LIT.sun}].xyz), 0.);
-      to *= to * to; reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(1.05, 1.1, .45) * RECIPROCAL_PI * (.3 + .7 * abs(vShade)) * (sun_ * (.16 + .5 * behind + .9 * to) + exp(-.3 * lxDeep) * (.2 + .4 * to));
+      float thin = .3 + .7 * abs(vShade);
+      #ifdef FLAT
+        behind = .25 - .25 * dot(litFlat, uLxAll[${LIT.sun}].xyz); thin *= own_.w; // its leaves face all ways, not only yours
+      #endif
+      to *= to * to; reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(1.05, 1.1, .45) * RECIPROCAL_PI * thin * (sun_ * (.16 + .5 * behind + .9 * to) + exp(-.3 * lxDeep) * (.2 + .4 * to));
     #endif
   }
 #endif
@@ -230,7 +239,11 @@ LxAround litAround = lxAround(litAt, litFlat);
     irradiance += lxLamps(litAt, litFlat, litTurn);
   #endif
   #ifdef LEAF
-    irradiance += lxLightOn(litAround, -litTurn) * vec3(.85, .95, .5); // a leaf is thin: what falls on its other side comes through
+    vec3 other = lxLightOn(litAround, -litTurn) * vec3(.85, .95, .5); // a leaf is thin: what falls on its other side comes through
+    #ifdef FLAT
+      other *= min(own_.w, 1.);
+    #endif
+    irradiance += other;
   #endif
 #endif
 #if defined( RE_IndirectSpecular )

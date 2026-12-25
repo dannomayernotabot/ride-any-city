@@ -7,7 +7,7 @@ import { place } from '../many';
 import { world as shared } from '../materials';
 import { once, small } from '../pack';
 import { Far } from './far';
-import { type Level, type LookName, LOOKS, NAMES } from './grow';
+import { EVEN, type Level, type LookName, LOOKS, NAMES } from './grow';
 import { type Dress, dress } from './kinds';
 import { barkSkin, leafSkin, pictures, shadeOf } from './skin';
 
@@ -43,10 +43,10 @@ class Herd {
   }
   get full() { return this.n >= this.max; }
   /** d, i: where it stands in a list of dressed plants. */
-  add(d: Float32Array, i: number, swap: number, second: number) {
-    const o = this.n * 3, q = this.n++ * 4, c = this.mesh.instanceColor!.array as Float32Array, w = this.own.array as Float32Array;
+  add(d: Float32Array, i: number, swap: number, second: number, version = 0) {
+    const same = SAME[d[i + 6]], even = same.bright[version], o = this.n * 3, q = this.n++ * 4, c = this.mesh.instanceColor!.array as Float32Array, w = this.own.array as Float32Array;
     place(this.mesh.instanceMatrix.array as Float32Array, this.n - 1, d[i], d[i + 1], d[i + 2], d[i + 3], 0, d[i + 5], 0, d[i + 4] / d[i + 5]);
-    c[o] = d[i + 7]; c[o + 1] = d[i + 8]; c[o + 2] = d[i + 9]; w[q] = swap; w[q + 1] = second; w[q + 2] = d[i + 11]; w[q + 3] = d[i + 17];
+    c[o] = d[i + 7] * even; c[o + 1] = d[i + 8] * even; c[o + 2] = d[i + 9] * even; w[q] = swap; w[q + 1] = second; w[q + 2] = d[i + 11] * 0.99 + Math.round((1 - same.thin[version]) * 32); w[q + 3] = d[i + 17];
   }
   done() {
     this.mesh.visible = this.n > 0;
@@ -60,8 +60,10 @@ class Herd {
  * the version you see, the one that takes its place, how far that has come (0 none), and in which picture it was last seen. Last how much thicker its trunk is than that of the model. */
 const N = 18;
 /** From so many times its size on a plant is drawn with fewer leaves, with a few large cards, as a picture; but never closer or farther than so many metres. */
-const STEPS = [[7, 2.1, 28], [15, 4.4, 85], [30, 8.2, 235]] as const;
+export const STEPS = [[7, 2.1, 28], [15, 4.4, 85], [30, 7, 200]] as const;
 const WALK = 12, AFAR = 420;
+/** For each look: how bright the leaves of each version are, how much sun comes through them, and how much of its shadow is there. */
+export const SAME = NAMES.map((n) => { const e = EVEN[n] ?? []; return { bright: [1, e[0] ?? 1, e[1] ?? 1, e[2] ?? 1], thin: [1, e[3] ?? 1, e[4] ?? 1, e[5] ?? 1], shadow: [1, e[6] ?? 1, 0, e[7] ?? 1] }; });
 
 export class Flora {
   readonly group = new THREE.Group();
@@ -134,7 +136,7 @@ export class Flora {
         const flat = Math.hypot(d[i] - p.x, d[i + 2] - p.z), size = d[i + 12];
         if (flat > reach || (away >= AFAR && flat >= AFAR && (d[i + 11] * 61) % 1 >= share)) continue;
         const dist = Math.hypot(flat, d[i + 1] + size * 0.5 - p.y);
-        if (dist > this.step(2, size) * 1.08 + walk) { if (!cards.full && dist < (LOOKS[NAMES[d[i + 6]]].end ?? 1e9) + walk) cards.add(d, i, 2, d[i + 6]); }
+        if (dist > this.step(2, size) * 1.08 + walk) { if (!cards.full && dist < (LOOKS[NAMES[d[i + 6]]].end ?? 1e9) + walk) cards.add(d, i, 2, d[i + 6], 3); }
         else { this.lists[this.some] = d; this.spots[this.some++] = i; }
         // Which shadow maps does its shadow reach? They lie across the light. The rider moves on before this is worked out again, and the maps lie a little ahead.
         if (flat > 420 || (garden && flat > 60)) continue;
@@ -152,15 +154,15 @@ export class Flora {
         const d = from[k][j], l = casters[d[i + 6]], away = Math.hypot(d[i] - p.x, d[i + 2] - p.z), near = this.step(1, d[i + 12]);
         // Single leaves only where the finest map shows them. In the middle one a card will do from a little farther on.
         const h = k < 1 ? l[away < near * 0.65 && !l[0].full ? 0 : 1] : k < 2 && away < near * 1.2 ? l[1] : null;
-        if (h && !h.full) { h.add(d, i, 2, 0); cards_.push([d, i]); if (h === l[0]) leafy.push([d, i]); } else if (k < 2) { if (!dark.full) dark.add(d, i, 2, d[i + 6]); } else cards_.push([d, i]);
+        if (h && !h.full) { h.add(d, i, h === l[0] ? 1 : SAME[d[i + 6]].shadow[1], 0); cards_.push([d, i]); if (h === l[0]) leafy.push([d, i]); } else if (k < 2) { if (!dark.full) dark.add(d, i, SAME[d[i + 6]].shadow[3], d[i + 6]); } else cards_.push([d, i]);
       });
       for (const l of casters) { l[0].upTo[k] = k ? 0 : l[0].n; l[1].upTo[k] = k < 2 ? l[1].n : 0; }
       // Those with every leaf in the finest map have fewer in the middle one.
-      if (!k) for (const [d, i] of leafy) { const h = casters[d[i + 6]][1]; if (!h.full) h.add(d, i, 2, 0); }
+      if (!k) for (const [d, i] of leafy) { const h = casters[d[i + 6]][1]; if (!h.full) h.add(d, i, SAME[d[i + 6]].shadow[1], 0); }
       if (k < 2) dark.upTo[k] = dark.n;
     }
     // The widest map gets a card for every tree: nothing in it is finer than a bough.
-    for (const [d, i] of cards_) if (!dark.full) dark.add(d, i, 2, d[i + 6]);
+    for (const [d, i] of cards_) if (!dark.full) dark.add(d, i, SAME[d[i + 6]].shadow[3], d[i + 6]);
     dark.upTo[2] = dark.n;
     for (const l of casters) for (const h of l) h.done();
     dark.done();
@@ -196,7 +198,7 @@ export class Flora {
       else if (d[i + 15] > 0) { d[i + 15] += dt * 2; if (d[i + 15] >= 1) { d[i + 13] = d[i + 14]; d[i + 15] = 0; } }
       else if (v !== have) { d[i + 14] = v; d[i + 15] = 0.01; }
       const t = d[i + 15];
-      const put = (v: number, swap: number) => { while (v < 3 && levels[k][v].full) v++; const h = v < 3 ? levels[k][v] : near; if (!h.full) h.add(d, i, swap, v < 3 ? d[i + 10] : k); };
+      const put = (v: number, swap: number) => { while (v < 3 && levels[k][v].full) v++; const h = v < 3 ? levels[k][v] : near; if (!h.full) h.add(d, i, swap, v < 3 ? d[i + 10] : k, v); };
       if (t > 0) { put(d[i + 13], -t); put(d[i + 14], t); } else put(d[i + 13], 2);
     }
     for (const l of levels) for (const h of l) h.done();

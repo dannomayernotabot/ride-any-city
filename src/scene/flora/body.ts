@@ -46,7 +46,7 @@ export class Body {
     this.ribbon(card, [p, q], [wide, wide], () => n, light, sway, beat);
   }
   /** A trunk or a branch along some points. rough: how uneven it is. around, up: how often the bark repeats around it and in a metre. */
-  tube(path: THREE.Vector3[], radius: (t: number) => number, sides: number, bark: number, { sway = [0, 0] as [number, number], beat = 0, light = 0.8, around = 1, up = 0.5, flare = 0, /** Only for trunks, which don't sway: how thick it is at the foot. So each plant can have a trunk of its own thickness: see WIND in skin.ts. */ foot = 0 } = {}) {
+  tube(path: THREE.Vector3[], radius: (t: number) => number, sides: number, bark: number, { sway = [0, 0] as [number, number], beat = 0, light = 0.8 as number | ((y: number) => number), around = 1, up = 0.5, flare = 0, /** Only for trunks, which don't sway: how thick it is at the foot. So each plant can have a trunk of its own thickness: see WIND in skin.ts. */ foot = 0 } = {}) {
     const n = path.length - 1, side = V(1), d = V(), other = V(), c = V(), p = V(); let first = -1, far = 0;
     for (let i = 0; i <= n; i++) {
       const t = i / n, r = radius(t);
@@ -58,7 +58,7 @@ export class Body {
       for (let j = 0; j <= sides; j++) {
         const a = (j / sides) * Math.PI * 2, wider = flare && i < 3 ? 1 + flare * [1, 0.32, 0.06][i] * (0.55 + 0.45 * Math.sin(a * 5 + 1) * Math.sin(a * 2 + 0.4)) : 1;
         c.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
-        const v = this.vert(p.copy(path[i]).addScaledVector(c, r * wider), c, (j / sides) * around, far * up, light, sway[0] + (sway[1] - sway[0]) * t, foot ? r / foot : beat, bark);
+        const v = this.vert(p.copy(path[i]).addScaledVector(c, r * wider), c, (j / sides) * around, far * up, typeof light === 'number' ? light : light(path[i].y), sway[0] + (sway[1] - sway[0]) * t, foot ? r / foot : beat, bark);
         if (!j) row = v;
       }
       if (i) for (let j = 0; j < sides; j++) { const a = first + j, b = row + j; this.tri(a, b, a + 1); this.tri(a + 1, b, b + 1); }

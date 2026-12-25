@@ -12,18 +12,21 @@ export interface Fir {
   /** How wide a bough is, and how far twigs hang from it, as a share of its length. */ flat: number; skirt: number;
   /** Radius of the crown at a part of its height. */ form: (t: number) => number; /** How uneven the boughs are. */ wild: number; /** The top bends over. */ nod?: number; seed: number;
 }
+/** How much light a trunk gets at this height: little inside the crown. */
+const within = (bare: number, high: number) => (y: number) => 0.8 - 0.62 * Math.min(1, Math.max(0, (y - bare) / (high - bare) / 0.16));
 export function conifer(f: Fir, level: Level): Body {
-  const b = new Body(), r = dice(f.seed), crown = f.high - f.bare, every = [1, 1.4, 2.5][level], fat = [1, 1.35, 1.95][level], n = Math.round(crown * f.dense);
+  const b = new Body(), r = dice(f.seed), crown = f.high - f.bare, every = [1, 1.4, 2.5][level], fat = [1, 1.5, 2.12][level], n = Math.round(crown * f.dense);
   const lean = [r(-1, 1), r(-1, 1)], mid = (y: number) => { const t = y / f.high; return V(lean[0] * 0.012 * f.high * t * t + (f.nod ?? 0) * Math.max(0, t - 0.9) ** 2 * f.high * 6, y, lean[1] * 0.012 * f.high * t * t); };
-  const steps = [9, 4, 2][level], stem = [V(0, -0.5), V(0, 0.25), ...Array.from({ length: steps }, (_, i) => mid(0.9 + (f.high - 1.2) * ((i / (steps - 1)) ** 0.9)))];
+  const steps = [9, 4, 2][level], low = f.bare + crown * 0.16, stem = [V(0, -0.5), V(0, 0.25), ...[...Array.from({ length: steps }, (_, i) => 0.9 + (f.high - 1.2) * ((i / (steps - 1)) ** 0.9)), ...(level && f.bare > 1.6 ? [f.bare, low] : [])].sort((x, y) => x - y).map(mid)];
   const thick = (y: number) => f.girth * (1 - y / f.high) ** 0.82 + 0.015;
-  b.tube(level ? stem.slice(1) : stem, (t) => { const i = t * (stem.length - (level ? 2 : 1)), k = Math.min(stem.length - 1, Math.floor(i) + (level ? 1 : 0)), a = stem[k], c = stem[Math.min(stem.length - 1, k + 1)]; return thick(Math.max(0, a.y + (c.y - a.y) * (i % 1))); }, [14, 7, 4][level], f.bark, { flare: level ? 0.25 : 0.75, around: Math.max(1, Math.round(f.girth * 4.2)), up: 0.62, foot: f.girth });
+  b.tube(level ? stem.slice(1) : stem, (t) => { const i = t * (stem.length - (level ? 2 : 1)), k = Math.min(stem.length - 1, Math.floor(i) + (level ? 1 : 0)), a = stem[k], c = stem[Math.min(stem.length - 1, k + 1)]; return thick(Math.max(0, a.y + (c.y - a.y) * (i % 1))); }, [14, 7, 4][level], f.bark, { light: within(f.bare, f.high), flare: level ? 0.25 : 0.75, around: Math.max(1, Math.round(f.girth * 4.2)), up: 0.62, foot: f.girth });
   // Boughs that got no more light and broke off.
   if (!level) for (let i = 0; i < f.bare * 1.3; i++) { const y = f.bare * (0.45 + 0.55 * r()), a = r(0, 6.283), l = r(0.08, 0.42) * Math.min(1, f.girth * 2.4), o = mid(y), d = V(Math.cos(a), r(-0.35, 0.1), Math.sin(a)); b.tube([o.clone().addScaledVector(d, thick(y) * 0.8), o.clone().addScaledVector(d, thick(y) + l)], (t) => 0.028 * (1 - t * 0.8), 3, f.bark, { light: 0.6 }); }
-  let turn = r(0, 6.283);
+  let turn = r(0, 6.283), kept = 0;
   for (let i = 0; i < n; i++) {
-    const t = Math.min(0.995, ((i + r()) / n) ** 0.96), a = (turn += 2.39996 + r(-0.35, 0.35)), y = f.bare + t * crown, size = r(1 - f.wild, 1 + f.wild * 0.45), beat = r(), card = f.boughs[Math.floor(r() * f.boughs.length)], roll = r(-0.3, 0.3), gap = r();
+    const t = Math.min(0.995, ((i + r()) / n) ** 0.96), own = (turn += 2.39996 + r(-0.35, 0.35)), a = level < 2 ? own : kept * 2.39996, y = f.bare + t * crown, size = r(1 - f.wild, 1 + f.wild * 0.45), beat = r(), card = f.boughs[Math.floor(r() * f.boughs.length)], roll = r(-0.3, 0.3), gap = r();
     if (level && i % every >= 1) continue;
+    kept++; // Of the few boughs seen from far each goes another way again. In their old places they would wind around the trunk like a stair.
     if (gap < f.wild * 0.22 && t < 0.8) continue;
     const L = Math.max(0.35, f.wide * f.form(t) * size), out = V(Math.cos(a), 0, Math.sin(a)), across = V(-out.z, 0, out.x), k = [3, 2, 1][level], from = mid(y);
     let slope = f.rise[0] + (f.rise[1] - f.rise[0]) * t + r(-0.12, 0.12);
@@ -72,7 +75,7 @@ export function broadleaf(f: Broad, level: Level): Body {
     const a = ((s + 0.5) / f.stems) * 6.283 + r(-0.3, 0.3), out = f.stems > 1 ? f.apart : f.apart * r(0.4, 1), end = f.bare + crown * (f.stems > 1 ? 0.62 : 0.74), n = [8, 4, 2][level], path = [V(0, -0.4), V(Math.cos(a) * 0.02, 0.12, Math.sin(a) * 0.02)], girth = f.girth / Math.sqrt(f.stems) * (f.stems > 1 ? 1.15 : 1), bend = [r(-1, 1), r(-1, 1)];
     for (let i = 1; i <= n; i++) { const t = i / n, y = 0.12 + (end - 0.12) * t, w = out * t ** 1.15; path.push(V(Math.cos(a) * w + bend[0] * Math.sin(t * 5) * f.high * 0.012, y, Math.sin(a) * w + bend[1] * Math.sin(t * 4 + 1) * f.high * 0.012)); }
     const shrink = (t: number) => girth * (1 - t * 0.72);
-    b.tube(level ? path.slice(1) : path, shrink, [12, 6, 4][level], f.bark, { flare: level ? 0.2 : 0.5, around: Math.max(1, Math.round(girth * 5)), up: 0.62, foot: girth });
+    b.tube(level ? path.slice(1) : path, shrink, [12, 6, 4][level], f.bark, { light: within(f.bare + crown * 0.06, f.high), flare: level ? 0.2 : 0.5, around: Math.max(1, Math.round(girth * 5)), up: 0.62, foot: girth });
     for (let i = 0; i < 40; i++) { const t = i / 39, k = Math.min(path.length - 2, Math.floor(t * (path.length - 1))), p = path[k].clone().lerp(path[k + 1], t * (path.length - 1) - k); if (p.y > f.bare * 0.72) joints.push({ at: p, r: shrink(t), stem: s }); }
   }
   const curve = (p: THREE.Vector3, q: THREE.Vector3, n: number, sag: number) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return p.clone().lerp(q, t).add(V(0, Math.sin(t * Math.PI) * sag)); });
@@ -88,12 +91,12 @@ export function broadleaf(f: Broad, level: Level): Body {
   }
   for (const [i, c] of bunches.entries()) {
     const beat = (i * 0.618) % 1, away = c.at.clone().sub(heart); away.y *= 1.1; away.normalize();
-    const keep = [1, 4.6, 14.5][level], fat = [1, 1.85, 2.9][level], total = f.sprays;
+    const keep = [1, 4.6, 14.5][level], fat = [1, 1.85, 2.65][level], total = f.sprays;
     for (let k = 0; k < total; k++) {
       // Around the bunch, more of them on its outer side.
       const lat = 1 - (2 * (k + 0.5)) / total, a = k * 2.39996 + i, q = Math.sqrt(1 - lat * lat), d = V(Math.cos(a) * q, lat, Math.sin(a) * q).addScaledVector(away, 0.45).add(V(r(-0.3, 0.3), r(-0.3, 0.3) - f.hang * 0.45, r(-0.3, 0.3))).normalize(), size = f.spray * r(0.75, 1.2), start = r(0.02, 0.42), card = f.cards[Math.floor(r() * f.cards.length)], tw = V(r(-1, 1), r(-1, 1), r(-1, 1)), dark = r(0.9, 1.08);
       if (level && k % keep >= 1) continue;
-      const S = size * fat, p = c.at.clone().addScaledVector(d, c.size * start - (level ? S * 0.25 : 0)), wide = d.clone().cross(tw).normalize().multiplyScalar(S * 0.5), along = d.clone().multiplyScalar(S), mid = p.clone().addScaledVector(along, 0.62);
+      const S = size * fat, p = c.at.clone().addScaledVector(d, c.size * start - S * [0, 0.25, 0.4][level]), wide = d.clone().cross(tw).normalize().multiplyScalar(S * 0.5), along = d.clone().multiplyScalar(S), mid = p.clone().addScaledVector(along, 0.62);
       const rim = mid.clone().sub(heart), hull = Math.min(1.1, Math.hypot(rim.x, rim.z) / (f.wide * f.form(Math.min(0.98, Math.max(0.02, (mid.y - f.bare) / crown))) + 0.01)), deep = Math.max(hull ** 1.6, Math.max(0, (mid.y - f.bare) / crown - 0.55) * 2);
       const light = Math.min(1, (0.2 + 0.62 * Math.min(1, deep) + 0.26 * Math.max(-0.5, d.y) + 0.12 * Math.max(0, d.dot(away))) * dark), n = away.clone().multiplyScalar(0.62).addScaledVector(d, 0.7).addScaledVector(up, 0.22).normalize();
       b.hold = p;
@@ -132,17 +135,17 @@ const F = (f: Omit<Fir, 'seed'> & { seed?: number }, more: Omit<Look, 'high' | '
 const B = (f: Omit<Broad, 'seed'> & { seed?: number }, more: Omit<Look, 'high' | 'wide' | 'grow'>): Look => ({ high: f.high, wide: f.wide, girth: f.girth, stems: f.stems, grow: (l) => broadleaf({ seed: 1, ...f }, l), ...more });
 
 const fir = { bark: BARK.fir, boughs: [CARD.firA, CARD.firB], hang: CARD.firSide, sag: 0.45, lift: 0.5, flat: 0.56, skirt: 0.3 }, big = [CARD.bigA, CARD.bigB], lobed = [CARD.lobedA, CARD.lobedB], oval = [CARD.ovalA, CARD.ovalB];
-const FIR = [0x28361f, 0x2c3b20, 0x25331f, 0x303f23], YELLOW = [0x9c7420, 0x8f691e, 0xa57f2a, 0x826425], ORANGE = [0x7c4d27, 0x84592a, 0x704426], RED = [0x6e3727, 0x7b412b, 0x60352a];
+const FIR = [0x36482b, 0x3c4e2c, 0x33442b, 0x40542f], YELLOW = [0x9c7420, 0x8f691e, 0xa57f2a, 0x826425], ORANGE = [0x7c4d27, 0x84592a, 0x704426], RED = [0x6e3727, 0x7b412b, 0x60352a];
 /** All looks. The order counts: far pictures are kept by it. */
 export const LOOKS = {
   // Old firs and cedars of the Pacific northwest, bare far up.
   oldFir: F({ ...fir, high: 44, wide: 5.6, bare: 17, girth: 0.62, dense: 4.6, rise: [-0.12, 0.75], form: cone(0.62, 0.2), wild: 0.5, seed: 3 }, { tint: FIR, moss: 0.5 }),
   tallFir: F({ ...fir, high: 27, wide: 4.4, bare: 8.5, girth: 0.36, dense: 6.4, rise: [-0.08, 0.8], form: cone(0.72, 0.16), wild: 0.38, seed: 5 }, { tint: FIR, moss: 0.25 }),
   slimFir: F({ ...fir, high: 24, wide: 3.4, bare: 6.5, girth: 0.28, dense: 6.6, rise: [-0.15, 0.7], form: cone(0.8, 0.14), wild: 0.42, seed: 8 }, { tint: FIR, moss: 0.25 }),
-  youngFir: F({ ...fir, high: 11, wide: 2.9, bare: 0.5, girth: 0.16, dense: 13, rise: [0.05, 0.85], form: cone(0.92, 0.06), wild: 0.24, seed: 9 }, { tint: [0x2d3c21, 0x324224, 0x29381f] }),
-  cedar: F({ high: 26, wide: 4.6, bare: 3.2, girth: 0.52, bark: BARK.cedar, boughs: [CARD.cedar], hang: CARD.cedar, dense: 8.6, rise: [-0.25, 0.35], sag: 0.5, lift: 0.75, flat: 0.33, skirt: 0.36, form: cone(0.78, 0.1), wild: 0.26, seed: 12 }, { tint: [0x35451f, 0x3a4a22, 0x30401f], moss: 0.3 }),
-  hemlock: F({ high: 28, wide: 4.2, bare: 6, girth: 0.34, bark: BARK.fir, boughs: [CARD.hemlock, CARD.firB], hang: CARD.hemlock, dense: 7.6, rise: [0.05, 0.6], sag: 0.8, lift: 0.1, flat: 0.44, skirt: 0.24, form: cone(0.7, 0.14), wild: 0.32, nod: 1, seed: 15 }, { tint: [0x2f3e22, 0x344525, 0x2b3a21], moss: 0.35 }),
-  pine: F({ high: 15, wide: 4.2, bare: 4.4, girth: 0.24, bark: BARK.fir, boughs: [CARD.firA], hang: CARD.firSide, dense: 7, rise: [0.1, 0.9], sag: 0.05, lift: 0.5, flat: 0.62, skirt: 0.34, form: (t) => Math.min(1, 0.75 + t) * (1 - t ** 2.2) + 0.1, wild: 0.5, seed: 18 }, { tint: [0x33422a, 0x39482d, 0x2e3c28], wood: 0xd6c6ba }),
+  youngFir: F({ ...fir, high: 11, wide: 2.9, bare: 0.5, girth: 0.16, dense: 13, rise: [0.05, 0.85], form: cone(0.92, 0.06), wild: 0.24, seed: 9 }, { tint: [0x394c2a, 0x3f522e, 0x344628] }),
+  cedar: F({ high: 26, wide: 4.6, bare: 3.2, girth: 0.52, bark: BARK.cedar, boughs: [CARD.cedar], hang: CARD.cedar, dense: 8.6, rise: [-0.25, 0.35], sag: 0.5, lift: 0.75, flat: 0.33, skirt: 0.36, form: cone(0.78, 0.1), wild: 0.26, seed: 12 }, { tint: [0x3e5025, 0x435528, 0x384a25], moss: 0.3 }),
+  hemlock: F({ high: 28, wide: 4.2, bare: 6, girth: 0.34, bark: BARK.fir, boughs: [CARD.hemlock, CARD.firB], hang: CARD.hemlock, dense: 7.6, rise: [0.05, 0.6], sag: 0.8, lift: 0.1, flat: 0.44, skirt: 0.24, form: cone(0.7, 0.14), wild: 0.32, nod: 1, seed: 15 }, { tint: [0x3a4c2b, 0x40542e, 0x36472a], moss: 0.35 }),
+  pine: F({ high: 15, wide: 4.2, bare: 4.4, girth: 0.24, bark: BARK.fir, boughs: [CARD.firA], hang: CARD.firSide, dense: 7, rise: [0.1, 0.9], sag: 0.05, lift: 0.5, flat: 0.62, skirt: 0.34, form: (t) => Math.min(1, 0.75 + t) * (1 - t ** 2.2) + 0.1, wild: 0.5, seed: 18 }, { tint: [0x3c4e32, 0x435436, 0x374630], wood: 0xd6c6ba }),
   bigleaf: B({ high: 19, wide: 7.4, bare: 3.2, girth: 0.52, bark: BARK.rough, stems: 2, apart: 1.9, limbs: 9, bunches: 50, bunch: 1.6, sprays: 30, cards: big, spray: 1.5, form: bell(0.5), hang: 0.35, seed: 21 }, { tint: [0x3e5420, 0x384d1e, 0x465b23], turned: YELLOW, moss: 1 }),
   plane: B({ high: 15, wide: 5.6, bare: 3.6, girth: 0.3, bark: BARK.smooth, stems: 1, apart: 0.5, limbs: 9, bunches: 46, bunch: 1.3, sprays: 32, cards: lobed, spray: 1.08, form: bell(0.45), hang: 0.15, seed: 24 }, { tint: [0x435626, 0x4a5e2a, 0x3d5023], turned: [0x826628, 0x725a26, 0x8a6f2f], wood: 0xd4f4f6, peel: [0.33, 0.31, 0.22, 0.75] }),
   maple: B({ high: 11, wide: 4.4, bare: 2.7, girth: 0.2, bark: BARK.rough, stems: 1, apart: 0.35, limbs: 8, bunches: 42, bunch: 1.08, sprays: 30, cards: lobed, spray: 0.94, form: bell(0.42, 0.7), hang: 0.05, seed: 27 }, { tint: [0x395020, 0x3f5723, 0x34491d], turned: [...ORANGE, ...RED] }),
@@ -159,9 +162,32 @@ export const LOOKS = {
   // Sweetgums keep one straight trunk and a crown like a pyramid.
   sweetgum: B({ high: 15, wide: 4, bare: 2.5, girth: 0.21, bark: BARK.rough, stems: 1, apart: 0.12, limbs: 11, bunches: 48, bunch: 1.0, sprays: 30, cards: lobed, spray: 0.86, form: (t) => Math.min(1, 0.6 + t * 2.4) * (1 - t) ** 0.62 + 0.05, hang: -0.05, seed: 60 }, { tint: [0x3c5222, 0x445b27], turned: RED }),
   // Conifers that stand alone keep their boughs down to the ground: slim ones in gardens, and cedars on lawns.
-  spire: F({ high: 7, wide: 1.05, bare: 0.12, girth: 0.09, bark: BARK.cedar, boughs: [CARD.cedar], hang: CARD.cedar, dense: 20, rise: [0.75, 1.15], sag: 0.1, lift: 0.3, flat: 0.62, skirt: 0.3, form: cone(0.6, 0.08), wild: 0.16, seed: 63 }, { tint: [0x2f3f22, 0x36472a] }),
-  lawnCedar: F({ high: 12, wide: 3, bare: 0.15, girth: 0.24, bark: BARK.cedar, boughs: [CARD.cedar], hang: CARD.cedar, dense: 15, rise: [-0.12, 0.55], sag: 0.45, lift: 0.7, flat: 0.28, skirt: 0.36, form: cone(0.8, 0.08), wild: 0.2, seed: 66 }, { tint: [0x2d3b20, 0x314023, 0x2a371f] }),
+  spire: F({ high: 7, wide: 1.05, bare: 0.12, girth: 0.09, bark: BARK.cedar, boughs: [CARD.cedar], hang: CARD.cedar, dense: 20, rise: [0.75, 1.15], sag: 0.1, lift: 0.3, flat: 0.62, skirt: 0.3, form: cone(0.6, 0.08), wild: 0.16, seed: 63 }, { tint: [0x3a4e2b, 0x435634] }),
+  lawnCedar: F({ high: 12, wide: 3, bare: 0.15, girth: 0.24, bark: BARK.cedar, boughs: [CARD.cedar], hang: CARD.cedar, dense: 15, rise: [-0.12, 0.55], sag: 0.45, lift: 0.7, flat: 0.28, skirt: 0.36, form: cone(0.8, 0.08), wild: 0.2, seed: 66 }, { tint: [0x394929, 0x3e502d, 0x354528] }),
   fern: { high: 0.95, wide: 0.95, grow: (l: Level) => fern(0.95, 0.95, 22, l, 51), tint: [0x334b20, 0x3a5425, 0x2d431d], end: 110 } as Look,
 };
 export type LookName = keyof typeof LOOKS;
 export const NAMES = Object.keys(LOOKS) as LookName[];
+/** What makes the three coarser versions look like the first, so that one sees no change: how bright their leaves are, how much sun comes through them, then how much of its shadow the second version and the picture keep. Fewer, larger leaves hide more of the dark inside. Worked out by shots/change.mjs. */
+export const EVEN: Partial<Record<LookName, readonly number[]>> = {
+  oldFir: [1.02, 1.07, 1.12, 1, 1, 0.75, 1, 1],
+  tallFir: [1.01, 1, 1.11, 0.84, 0.95, 0.68, 1, 1],
+  slimFir: [1.05, 1.07, 1.18, 1, 1, 0.83, 1, 1],
+  youngFir: [0.99, 0.99, 1.09, 0.8, 0.96, 0.45, 1, 1],
+  cedar: [0.99, 0.98, 1.43, 0.69, 0.34, 0.52, 0.99, 0.89],
+  hemlock: [1.03, 0.99, 1.13, 1, 1, 0.9, 1, 1],
+  pine: [1.03, 1.06, 1.12, 0.52, 0.74, 0.38, 0.81, 0.66],
+  bigleaf: [0.96, 0.94, 1.11, 0.64, 0.25, 0.27, 0.84, 0.89],
+  plane: [0.95, 0.93, 1.06, 0.48, 0.31, 0.28, 0.89, 0.69],
+  maple: [0.96, 0.93, 1.04, 0.49, 0.2, 0.29, 0.93, 0.73],
+  round: [0.97, 0.99, 0.99, 0.66, 0.49, 0.4, 0.97, 0.97],
+  upright: [0.98, 0.91, 0.98, 0.61, 0.38, 0.38, 1, 1],
+  airy: [0.97, 0.94, 1.06, 0.71, 0.63, 0.48, 1, 0.96],
+  cherry: [0.98, 0.9, 0.98, 0.82, 0.43, 0.43, 1, 1],
+  madrona: [0.92, 0.9, 0.97, 0.63, 0.35, 0.57, 1, 0.88],
+  young: [0.94, 0.8, 0.93, 0.83, 0.45, 0.48, 1, 1],
+  slip: [0.97, 0.96, 0.9, 0.66, 0.6, 0.48, 0.97, 1],
+  sweetgum: [0.98, 0.91, 1, 0.54, 0.35, 0.35, 1, 1],
+  spire: [0.9, 0.94, 1.35, 0.99, 0.78, 0.5, 0.83, 0.52],
+  lawnCedar: [0.97, 0.97, 1.39, 0.79, 0.41, 0.44, 1, 0.8],
+};

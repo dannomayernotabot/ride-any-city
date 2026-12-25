@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { SHEET } from '../film/kit';
 import { back, moving } from '../film/marks';
+import { LIT } from '../light';
 import { world as shared } from '../materials';
 import { LOOKS, NAMES } from './grow';
-import { type Pictures, SWAP, TONE, WOOD } from './skin';
+import { AGAINST, HOLES, type Pictures, SWAP, TONE, WOOD } from './skin';
 
 /** Far away a plant is a picture of itself on a card that turns towards you. It is taken here from the full plant: from so many sides, from the ground and from above, with colour and the way each point faces, so that the light on it is the same as on the plant. */
 const SIDES = 6, RISES = [6, 48], CELL = 128, ACROSS = 12;
@@ -12,6 +13,8 @@ const ROWS = Math.ceil((NAMES.length * SIDES * RISES.length) / ACROSS), W = ACRO
 const rad = Math.PI / 180;
 /** Wood in the pictures is a share of this, leaves are a share of the plant's tint. */
 const GREY = 0.15;
+/** What part of the sun reaches the leaves in the dark half of a crown and in the lit one, and where one becomes the other: -1 is the side turned away. Leaves face many ways, so light goes softly around a crown: LEAN. Found with shots/change.mjs. */
+const [LO, HI, FROM, TO, LEAN] = [0.3, 0.44, -1, -0.5, 1.1].map((n) => n.toFixed(3));
 /** Half of the width and height that a picture shows, seen from each height. */
 const half = (k: number) => { const l = LOOKS[NAMES[k]], w = l.wide * 1.12; return [w, ...RISES.map((e) => (l.high / 2) * 1.03 * Math.cos(e * rad) + w * Math.sin(e * rad))]; };
 
@@ -28,10 +31,10 @@ const POSE = /* glsl */ `
   // From below or above the card leans no farther than its picture, and a taller plant makes a taller card.
   vec3 at_ = mid + right * q.x * form.y * wide + above * q.y * tall * (up > .5 ? mix(high, wide, .5) : high);
   vec3 moved_ = vec3((q.y + 1.) * (q.y + 1.) * form.x * high * .0022, 0., 0.); at_ += moved_ * sin(uTime * .83 + own.z * 6.283); moved_ *= sin(uTime * .83 + own.z * 6.283) - sin(uWas * .83 + own.z * 6.283);
-  vec3 transformed = at_; vShot = q * ${(0.5 * (1 - 16 / (CELL * 2))).toFixed(6)} + .5; vOwn = own.x < 0. ? own : vec3(min(own.x, 1. - smoothstep(.8, 1., length(to) / uEnd[int(own.y + .5)])), own.yz); if (vOwn.x > .999) vOwn.x = 2.; vCells = vec4(first + one + step(.5, up) * ${SIDES}., first + mod(one + 1., ${SIDES}.) + step(.5, up) * ${SIDES}., 0., 0.); vMix = vec3(side - one, 0., 0.); vYaw = yaw;`;
+  vec3 transformed = at_; vShot = q * ${(0.5 * (1 - 16 / (CELL * 2))).toFixed(6)} + .5; vOwn = own.x < 0. ? own : vec3(min(own.x, 1. - smoothstep(.8, 1., length(to) / uEnd[int(own.y + .5)])), own.yz); if (vOwn.x > .999) vOwn.x = 2.; vCells = vec4(first + one + step(.5, up) * ${SIDES}., first + mod(one + 1., ${SIDES}.) + step(.5, up) * ${SIDES}., own.x, 0.); vMix = vec3(side - one, form.y * wide, 0.); vYaw = yaw;`;
 
 export class Far {
-  /** colour (against the tint, wood against GREY) and how solid it is; the way it faces, and 0 for wood or for leaves from .5 to 1 how much light gets there. */
+  /** colour (against the tint, wood against GREY) and how solid it is; the way it faces, and how much light gets there: from .5 to 1 for leaves, from 0 to .25 for wood. */
   readonly all = new THREE.WebGLRenderTarget(W, H, { count: 2, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
   readonly material: THREE.MeshLambertMaterial;
   private big = new THREE.WebGLRenderTarget(CELL * 2 * SIDES, CELL * 2 * RISES.length, { count: 2, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -49,7 +52,7 @@ export class Far {
           vec3 c; float light = .5 + .5 * vLeaf.x;
           if (vLeaf.w < .06) { vec4 q = texture(uCards, vCard); vec2 s = fwidth(vCard) * ${p.size}.; if (q.a * (1. + .13 * log2(max(max(s.x, s.y), 1.))) < .42) discard; float leafy = smoothstep(.04, .16, texture(uSlopes, vCard).b); c = mix(q.rgb * uWood, q.rgb / .3 * tone_(vLeaf), leafy); }
           // Wood is kept as a share of the light grey that the trunk gets on the card.
-          else { float k = floor(vLeaf.w * 8. + .5) - 1.; light = 0.; c = (.45 + .55 * vLeaf.x) *  mix(wood_(texture(uBark, vec3(vCard, k)).rgb, k) * uWood, uPeel.rgb, uPeel.a * .5) * (.45 + .55 * texture(uBark, vec3(vCard, k + 5.)).b) / ${GREY}; }
+          else { float k = floor(vLeaf.w * 8. + .5) - 1.; light = .25 * vLeaf.x; c = (.45 + .55 * vLeaf.x) *  mix(wood_(texture(uBark, vec3(vCard, k)).rgb, k) * uWood, uPeel.rgb, uPeel.a * .5) * (.45 + .55 * texture(uBark, vec3(vCard, k + 5.)).b) / ${GREY}; }
           oColour = vec4(sqrt(clamp(c * .4, 0., 1.)), 1.); oTurn = vec4(normalize(vTurn) * .5 + .5, light);
         }`,
     });
@@ -105,23 +108,23 @@ export class Far {
       Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, uSun: shared.sun, uShots: { value: this.all.textures[0] }, ...this.form });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec3 uSun; ${HEAD}`).replace('#include <begin_vertex>', `${POSE.replace('TO', 'uSun * 9e3')} transformed -= uSun * form.y * wide * .4;`)
         .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(transformed, 1.); gl_Position = projectionMatrix * mvPosition;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vShot; flat varying vec4 vCells; uniform sampler2D uShots;')
-        .replace('#include <map_fragment>', `{ float n = vCells.x; if (texture2D(uShots, (vec2(mod(n, ${ACROSS}.), floor(n / ${ACROSS}.)) + vShot) / vec2(${ACROSS}., ${ROWS}.)).a < .45) discard; }`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vShot; flat varying vec4 vCells; uniform sampler2D uShots;${HOLES}`)
+        .replace('#include <map_fragment>', `{ float n = vCells.x; if (texture2D(uShots, (vec2(mod(n, ${ACROSS}.), floor(n / ${ACROSS}.)) + vShot) / vec2(${ACROSS}., ${ROWS}.)).a < .42 || holes_(vShot * 110.) > vCells.z) discard; }`);
     };
     m.customProgramCacheKey = () => 'flora far shade';
     return m;
   }
   private skin(): THREE.MeshLambertMaterial {
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
-    moving(m).defines!.LEAF = '';
+    Object.assign(moving(m).defines!, { LEAF: '', FLAT: '', CROWN: '' });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uShots: { value: this.all.textures[0] }, uTurns: { value: this.all.textures[1] }, ...this.form, uCome: shared.come, uSnow: shared.snow });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)
         .replace('#include <begin_vertex>', POSE.replace('TO', 'cameraPosition - mid'))
         .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(transformed, 1.); gl_Position = projectionMatrix * mvPosition;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOwn; varying vec2 vShot; flat varying vec4 vCells; flat varying vec3 vMix; flat varying vec2 vYaw; uniform sampler2D uShots, uTurns; float vShade; vec3 turn_;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOwn; varying vec2 vShot; flat varying vec4 vCells; flat varying vec3 vMix; flat varying vec2 vYaw; uniform sampler2D uShots, uTurns; float vShade; vec3 turn_; vec4 own_;
   vec2 cell_(float n) { return (vec2(mod(n, ${ACROSS}.), floor(n / ${ACROSS}.)) + vec2(vShot.x, vShot.y)) / vec2(${ACROSS}., ${ROWS}.); }`)
-        .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}`)
+        .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}${AGAINST}`)
         .replace('#include <color_fragment>', /* glsl */ `
   swap_(vOwn.x);
   // Between two pictures some points take one and some the other, so that none is seen twice.
@@ -129,10 +132,13 @@ export class Far {
     vec4 c = textureGrad(uShots, u, gx, gy), t = textureGrad(uTurns, u, gx, gy); if (c.a < .05) discard;
     float lod = log2(max(max(length(gx * vec2(${W}., ${H}.)), length(gy * vec2(${W}., ${H}.))), 1.)); c.rgb /= c.a; t /= c.a;
     vShade = clamp(t.a * 2. - 1., 0., 1.); vec3 n = t.xyz * 2. - 1.; turn_ = vec3(n.x * vYaw.x - n.z * vYaw.y, n.y, n.x * vYaw.y + n.z * vYaw.x);
-    float wood = 1. - smoothstep(.15, .5, t.a);
-    diffuseColor = vec4(c.rgb * c.rgb * 2.5 * mix(vColor.rgb * (.5 + .42 * vShade), vec3(${GREY}), wood), min(1., c.a * (1. + .22 * lod)));
-    diffuseColor.rgb = frosted(diffuseColor.rgb, turn_.y, vShade, c.g * c.g * .75); }`)
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(turn_, 0.)).xyz);');
+    float wood = 1. - smoothstep(.25, .5, t.a);
+    diffuseColor = vec4(c.rgb * c.rgb * 2.5 * mix(vColor.rgb * mix(.22, 1.12, smoothstep(.2, .95, vShade)), vec3(${GREY}), wood), min(1., c.a * (1. + .22 * lod)));
+    diffuseColor.rgb = frosted(diffuseColor.rgb, turn_.y, vShade, c.g * c.g * .75);
+    // The half of a crown that is turned away from the sun lies in the shade of the other. How far out a leaf is and on which side tells how deep.
+    float out_ = dot(turn_.xz, uLxAll[${LIT.sun}].xz) / max(length(turn_.xz), .3) * (.35 + .65 * vShade);
+    own_ = vec4(vMix.y, mix(mix(${LO}, ${HI}, smoothstep(${FROM}, ${TO}, out_)), mix(.2, 1., smoothstep(.08, .19, t.a)), wood), max(-.2 - out_, 0.) * vMix.y, (1. - wood) * 1.4 * (1. - floor(vOwn.z + .002) / 32. * against_(vViewPosition, viewMatrix))); }`)
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(turn_ + uLxAll[${LIT.sun}].xyz * ${LEAN} * min(own_.w, 1.), 0.)).xyz);`);
     };
     m.customProgramCacheKey = () => 'flora far';
     return m;

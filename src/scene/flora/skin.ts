@@ -4,6 +4,7 @@ import barkN from '../../assets/flora/bark-n.webp?url';
 import cardsC from '../../assets/flora/cards-c.webp?url';
 import cardsN from '../../assets/flora/cards-n.webp?url';
 import { back, moving } from '../film/marks';
+import { LIT } from '../light';
 import { world as shared } from '../materials';
 import { sheet, small } from '../pack';
 import type { Look } from './grow';
@@ -36,7 +37,7 @@ const WIND = /* glsl */ `
   vec3 moved_ = sway_(uTime); transformed += moved_; moved_ = mat3(instanceMatrix) * (moved_ - sway_(uWas));`;
 const HEAD = /* glsl */ `attribute vec4 leaf; attribute vec4 own; attribute vec4 root; varying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform float uTime, uWas;
 vec3 sway_(float t) {
-  vec3 o = instanceMatrix[3].xyz; float high = max(position.y, 0.), gust = .55 + .45 * sin(t * .37 + dot(o.xz, vec2(.021, .013))), k = own.z * 6.283, b = leaf.z * 6.283;
+  vec3 o = instanceMatrix[3].xyz; float high = max(position.y, 0.), gust = .55 + .45 * sin(t * .37 + dot(o.xz, vec2(.021, .013))), k = fract(own.z) * 6.283, b = leaf.z * 6.283;
   vec2 trunk = vec2(sin(t * .83 + k + o.x * .02), cos(t * .67 + k * 1.7)) * high * high * .00034 * gust;
   float bough = (sin(t * 1.7 + b + k) + .5 * sin(t * 2.9 + b * 2.3)) * leaf.y * gust, flutter = sin(t * 7.3 + b * 5. + dot(position, vec3(3.1, 2.3, 3.7))) * leaf.y * leaf.x * gust * gust;
   return vec3(trunk.x + bough * .035, bough * .055 + flutter * .012, trunk.y + bough * .03 + flutter * .012);
@@ -45,6 +46,9 @@ const vertex = (s: { vertexShader: string }) => { s.vertexShader = s.vertexShade
 /** A factor for the colour of leaves, by leaf: boughs differ, and what gets the most sun is yellower than the leaves inside. So no crown is one flat green. */
 export const TONE = /* glsl */ `
   vec3 tone_(vec4 l) { float a = fract(l.z * 7.7), b = clamp(l.x, 0., 1.); return mix(vec3(.84, .94, 1.08), vec3(1.2, 1.05, .84), a * .65 + b * .35) * (.9 + .2 * fract(l.z * 23.1)); }`;
+/** From 0, with the sun behind you, to 1 when you look towards it. */
+export const AGAINST = /* glsl */ `
+  float against_(vec3 p, mat4 v) { return .5 - .5 * dot(normalize(p), (v * vec4(uLxAll[${LIT.sun}].xyz, 0.)).xyz); }`;
 /** Bark as light, from what a screen shows. The scans were taken in different light. k: its place on the picture. */
 export const WOOD = /* glsl */ `
   vec3 wood_(vec3 c, float k) { return pow(c, vec3(2.2)) * (k < .5 ? vec3(1.5, 1.6, 1.9) : k < 1.5 ? vec3(1.7, 2.5, 3.6) : k < 2.5 ? vec3(1.6, 1.75, 1.9) : vec3(1.25)); }`;
@@ -70,22 +74,22 @@ const WAYS = /* glsl */ `
 /** Leaves and needles of all plants. scene/light.ts lets the sun and the sky shine through whatever is marked with LEAF, by vShade: 0 inside the crown, 1 outside. */
 export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
-  moving(m).defines!.LEAF = '';
+  Object.assign(moving(m).defines!, { LEAF: '', CROWN: '' });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCome: shared.come, uSnow: shared.snow });
     vertex(s);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; float vShade; vec3 bent_;${TONE}`)
-      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}`)
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}${AGAINST}`)
       .replace('#include <color_fragment>', /* glsl */ `
   swap_(vOwn.x, vLeaf.z); ${WAYS}
   { vec4 c = texture2D(uCards, vCard), s = texture2D(uSlopes, vCard); vec2 step_ = fwidth(vCard) * ${p.size}.; float lod = log2(max(max(step_.x, step_.y), 1.)), green = smoothstep(.04, .16, s.b); vec3 flat_ = normalize(cross(px_, py_));
     // Farther away single leaves melt into each other and would vanish. A card seen from its edge would be a streak.
     diffuseColor.a = min(1., c.a * (1. + .13 * lod)) * smoothstep(.03, .16, abs(dot(flat_, normalize(vViewPosition))));
     // On the cards are twigs too. They keep their colour, and no light comes through them.
-    diffuseColor.rgb = mix(c.rgb * .8, vColor.rgb * tone_(vLeaf) * c.rgb * ${(1 / MEAN).toFixed(4)}, green) * (.55 + .45 * vLeaf.x);
+    diffuseColor.rgb = mix(c.rgb * .8, vColor.rgb * tone_(vLeaf) * c.rgb * ${(1 / MEAN).toFixed(4)}, green) * (.4 + .6 * vLeaf.x);
     diffuseColor.rgb = frosted(diffuseColor.rgb, (normalize(vNormal) * mat3(viewMatrix)).y, vLeaf.x, c.g);
-    vShade = vLeaf.x * green; bent_ = (along_ * (s.r - .502) + up_ * (s.g - .502)) * 1.5; }`)
+    vShade = vLeaf.x * green * (1. - floor(vOwn.z + .002) / 32. * against_(vViewPosition, viewMatrix)); bent_ = (along_ * (s.r - .502) + up_ * (s.g - .502)) * 1.5; }`)
       // Leaves never turn a dark side to you: what counts is where they are on the crown.
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normalize(vNormal) + bent_ * faceDirection);');
   };
@@ -119,15 +123,18 @@ export function barkSkin(p: Pictures, look: Look): THREE.MeshLambertMaterial {
   m.customProgramCacheKey = () => 'flora bark';
   return m;
 }
+/** Holes in a shadow that stay where they are on the plant: own.x tells what share is left. With them the shadow of a tree stays as deep when its version changes. */
+export const HOLES = /* glsl */ `
+  float holes_(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(.06711056, .00583715)))); }`;
 /** The same plants for shadow maps. */
 export function shadeOf(p: Pictures): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards } });
     vertex(s);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards;${HOLES}`)
       // Light falls through between leaves, so that a crown throws spots of sun.
-      .replace('#include <map_fragment>', 'if (vLeaf.w < .06 && texture2D(uCards, vCard).a < .5) discard;');
+      .replace('#include <map_fragment>', 'if (vLeaf.w < .06 && (texture2D(uCards, vCard).a < .45 || holes_(vCard * 512.) > vOwn.x)) discard;');
   };
   m.customProgramCacheKey = () => 'flora shade';
   return m;
