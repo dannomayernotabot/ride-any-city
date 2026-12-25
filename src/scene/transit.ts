@@ -6,6 +6,7 @@ import { type Eye, Many } from './many';
 import { bar, box, dye, join, rod } from './models';
 import { type Path, type Streets, yawTo } from './streets';
 import { TWO, type Wheels } from './wheels';
+import { Trolley } from './trolley';
 import { Wires } from './wires';
 
 // Buses, trams and trains that keep to their real lines. Only Seattle has them so far; tools/seattle/transit.mjs makes the list of lines and stops from the city's open data.
@@ -16,8 +17,6 @@ interface File { lines: { id: string; to: string; kind: string; at: number[] }[]
 /** How a kind of vehicle is built and driven. base: from the first axle to the one that says where its front part points. */
 export interface Make { model: number; /** From the middle of the front part to its nose. */ nose: number; long: number; base: number; wide: number; colours: number[]; wants: number }
 const ALL: Record<string, Section[]> = { ...MODELS, ...WORK }, NAMES = Object.keys(ALL);
-/** How high the wires hang. */
-export const WIRE = 5.62;
 const make = (name: keyof typeof MODELS | keyof typeof WORK, wants: number, colours: number[]): Make => { const m = ALL[name], [a] = m, z = m[m.length - 1]; return { model: NAMES.indexOf(name), nose: (a.ends[1] - a.ends[0]) / 2, long: z.from + z.ends[1] - a.ends[0], base: a.to - a.from, wide: a.wide, colours, wants }; };
 /** King County's colours: purple under the wires, teal, green and blue elsewhere, red for the fast lines. The trams each have one colour. */
 export const MAKES = {
@@ -31,10 +30,11 @@ export const seattle = (o: { lat: number; lon: number }) => o.lat > 47.45 && o.l
 
 /** Which streets the lines follow, and what hangs over and lies in those streets. */
 export class Transit {
+  readonly trolley = new Trolley();
   readonly group = new THREE.Group(); lines: Line[] = []; /** The stops near the rider. */ here: Stop[] = []; coaches: Coaches | null = null;
-  private all: [number, number][] = []; private along = new WeakMap<Road, { line: number; dir: number }[]>(); private wires = new Wires(1400); private masts: Many; private flags: Many; private huts: Many; private rails: THREE.Mesh; private key = ''; private gone = false;
+  private all: [number, number][] = []; private along = new WeakMap<Road, { line: number; dir: number }[]>(); private wires = new Wires(1800, true); private masts: Many; private flags: Many; private huts: Many; private rails: THREE.Mesh; private key = ''; private gone = false;
   private hires: { kind: number; colour: THREE.Color; x: number; y: number; z: number; yaw: number }[] = []; private food: { colour: THREE.Color; x: number; y: number; z: number; dx: number; dz: number; up: number }[] = [];
-  constructor(private streets: Streets, private eye: Eye) {
+  constructor(readonly streets: Streets, private eye: Eye) {
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }), glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 });
     this.masts = new Many(join([dye(rod(0.13, 0.09, 7.4, 0, 0, 0, 9), 0x4b5552), dye(rod(0.2, 0.17, 0.35, 0, 0, 0, 9), 0x4b5552), dye(rod(0.1, 0.1, 0.06, 0, 6.9, 0, 9), 0x6d7472)]), iron, 160, true); this.flags = new Many(flag(), iron, 60, true); this.huts = new Many(hut(), glass, 24, true);
     this.rails = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x8d8f90, roughness: 0.32, metalness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); this.rails.frustumCulled = false; this.rails.receiveShadow = true; this.rails.visible = false;
@@ -50,12 +50,21 @@ export class Transit {
   /** Which lines run along this street, and in which direction. */
   on(p: Path): { line: number; dir: number }[] {
     const have = this.along.get(p.road); if (have) return have;
+    if (p.road.rank < 2) return [];
     const out: { line: number; dir: number }[] = [], n = Math.max(2, Math.ceil(p.len / 25)), at = Array.from({ length: n + 1 }, (_, i) => this.streets.at(p, (p.len * i) / n, 0));
     this.lines.forEach((l, line) => {
-      let way = 0;
+      let way = 0, missed = false;
       for (const q of at) {
-        let best = 1e9, k = 0; for (let i = 1; i < l.x.length; i++) { const dx = l.x[i] - l.x[i - 1], dz = l.z[i] - l.z[i - 1], len = Math.hypot(dx, dz) || 1, c = (q.dx * dx + q.dz * dz) / len; if (Math.abs(c) < 0.9) continue; const t = Math.max(0, Math.min(1, ((q.x - l.x[i - 1]) * dx + (q.z - l.z[i - 1]) * dz) / (len * len))), d = Math.hypot(l.x[i - 1] + dx * t - q.x, l.z[i - 1] + dz * t - q.z) - (len > 700 ? 14 : 0); if (d < best) { best = d; k = Math.sign(c); } }
-        if (best > 15) return; way += k;
+        let best = 1e9, k = 0;
+        for (let i = 1; i < l.x.length; i++) {
+          if (q.x < Math.min(l.x[i - 1], l.x[i]) - 30 || q.x > Math.max(l.x[i - 1], l.x[i]) + 30 || q.z < Math.min(l.z[i - 1], l.z[i]) - 30 || q.z > Math.max(l.z[i - 1], l.z[i]) + 30) continue;
+          const dx = l.x[i] - l.x[i - 1], dz = l.z[i] - l.z[i - 1], len = Math.hypot(dx, dz) || 1, c = (q.dx * dx + q.dz * dz) / len; if (Math.abs(c) < 0.9) continue; const t = Math.max(0, Math.min(1, ((q.x - l.x[i - 1]) * dx + (q.z - l.z[i - 1]) * dz) / (len * len))), d = Math.hypot(l.x[i - 1] + dx * t - q.x, l.z[i - 1] + dz * t - q.z) - (len > 700 ? 14 : 0); if (d < best) { best = d; k = Math.sign(c); }
+        }
+        // A short jog can put one tangent across the route at an otherwise good match.
+        if (best > 15) {
+          if (l.kind !== 'trolley' || missed || n < 6) return;
+          missed = true;
+        } else way += k;
       }
       if (Math.abs(way) > n * 0.8) { out.push({ line, dir: Math.sign(way) }); if (!p.road.oneway) out.push({ line, dir: -Math.sign(way) }); }
     });
@@ -69,24 +78,25 @@ export class Transit {
   }
   /** Which row of the signs belongs to a line. -1: a line that isn't on the map; -2: out of service. */
   sign(line: number): number { return line >= 0 ? line : line < -1 ? this.lines.length : this.lines.length + 1 + Math.floor(Math.random() * 5); }
-  wired(r: Road): boolean { return !!this.along.get(r)?.some((o) => this.lines[o.line].kind === 'trolley'); }
   /** Once a second: puts up the wires and masts, the rails and the stops around the rider. */
   around(x: number, z: number) {
     const { streets } = this, { world } = streets; if (!this.lines.length) return;
     const paths = streets.close.filter((p) => this.on(p).length), key = `${world.version}:${streets.close.length}:${paths.length}:${Math.round(x / 90)},${Math.round(z / 90)}`; if (key === this.key) return; this.key = key;
     this.here = this.all.filter(([a, b]) => Math.hypot(a - x, b - z) < 260).map(([a, b]) => this.stop(a, b));
     this.wires.n = this.masts.n = this.flags.n = this.huts.n = 0; const piece = new Float32Array(7), rail: number[] = [], up: number[] = [], index: number[] = [];
-    const wire = (a: number[], b: number[], kind: number) => { piece.set([...a, ...b, kind]); this.wires.add(piece, 0); };
+    const wire = (a: number[], b: number[], kind: number) => { piece.set(a); piece.set(b, 3); piece[6] = kind; this.wires.add(piece, 0); };
+    const held = this.trolley.hang(this, x, z, this.masts, wire);
     for (const p of paths) {
       const r = p.road, lines = this.on(p).map((o) => ({ kind: this.lines[o.line].kind, dir: o.dir })), dirs = (k: Line['kind']) => [...new Set(lines.filter((l) => l.kind === k).map((l) => l.dir))];
+      if (!lines.some((l) => l.kind === 'tram' || l.kind === 'train')) continue;
       const n = Math.max(1, Math.round(p.len / 16)), lie = (s: number, off: number) => { const q = streets.at(p, s, off); return [q.x, world.floor(q.x, q.z, q.y + 0.8).y, q.z]; };
-      // Buses need two wires, there and back; trams one.
-      for (const [kind, gauge, high] of [['trolley', 0.3, WIRE], ['tram', 0, 5.38], ['train', 0, 5.38]] as [Line['kind'], number, number][]) for (const dir of dirs(kind)) for (const e of gauge ? [-gauge, gauge] : [0]) {
-        const off = this.place(r, dir, kind) + e; let last: number[] | null = null;
-        for (let i = 0; i <= n; i++) { const q = lie((p.len * i) / n, off); q[1] += high; if (last) wire(last, q, 2); last = q; }
+      for (const kind of ['tram', 'train'] as const) for (const dir of dirs(kind)) {
+        const off = this.place(r, dir, kind); let last: number[] | null = null;
+        for (let i = 0; i <= n; i++) { const q = lie((p.len * i) / n, off); q[1] += 5.38; if (last) wire(last, q, 2); last = q; }
       }
       // Masts on both sides, with a wire across that carries the others.
-      if (lines.some((l) => l.kind !== 'rapid')) for (let s = Math.min(9, p.len / 2); s < p.len - 5; s += 34) {
+      for (let s = Math.min(9, p.len / 2); s < p.len - 5; s += 34) {
+        const mid = streets.at(p, s, 0); if (held(mid.x, mid.z)) continue;
         const ends = [-1, 1].map((e) => { const q = streets.at(p, s, e * (r.half + 0.45)); return { x: q.x, y: streets.ground(q.x, q.z), z: q.z, on: streets.paved(r, q.x, q.z), yaw: yawTo(q.dx, q.dz) }; });
         for (const q of ends) if (q.on && !this.masts.full) this.masts.add(q.x, q.y - 0.05, q.z, q.yaw);
         if (ends[0].on && ends[1].on) wire([ends[0].x, ends[0].y + 6.9, ends[0].z], [ends[1].x, ends[1].y + 6.9, ends[1].z], 3);

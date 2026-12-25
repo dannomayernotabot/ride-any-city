@@ -125,7 +125,7 @@ function board(rows: string[]): THREE.CanvasTexture {
 }
 
 /** One vehicle: the trail of its leading axle, and what it shows. */
-export interface Ride { /** Who it is, for the way it has come; nobody, if it stands. */ who?: object; model: number; colour: THREE.Color; at: (behind: number) => V; rolled: number; brake: boolean; blink: number; row: number; /** How high the wires hang above it, for its poles; 0 where there are none. */ poles?: number }
+export interface Ride { /** Who it is, for the way it has come; nobody, if it stands. */ who?: object; model: number; colour: THREE.Color; at: (behind: number) => V; rolled: number; brake: boolean; blink: number; row: number; /** Where the shoes meet the two wires behind it. */ poles?: (p: V, dx: number, dz: number) => [V, V] | null }
 /** All of them, of all models. Each frame only those in view are drawn. */
 export class Coaches {
   readonly group = new THREE.Group(); private rows: { s: Section; near: Many; far: Many; dark: Many }[][]; private under = new Under(60); private joints: Many; private sign: THREE.CanvasTexture; private poles: Many;
@@ -142,7 +142,7 @@ export class Coaches {
     const w = new Sewing(), folds = 9; w.net(Array.from({ length: folds * 2 + 1 }, (_, j) => { const d = j % 2 ? 0.07 : 0, z = (j / (folds * 2) - 0.5) * 1.15; return [[-1.18 + d, 0.42], [-1.22 + d, 1.2], [-1.2 + d, 2.6 - d], [-0.95, 2.86 - d], [0.95, 2.86 - d], [1.2 - d, 2.6 - d], [1.22 - d, 1.2], [1.18 - d, 0.42]].map(([x, y]): V => [x, y, z]); }), 0, (j) => (j % 2 ? 0.4 : 1), true);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(w.out.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(w.out.nor, 3)); g.setIndex(w.out.index); this.joints = new Many(g, carried(new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.85, side: THREE.DoubleSide })), 30, true, false, undefined, true);
     // A trolley pole: one metre long, drawn as long as it must be.
-    const q = new Sewing(); q.lathe([0, 0, 0], [0, 0, 1], [[0, 0.001], [0, 0.034], [0.98, 0.02], [1, 0.001]], 0, 6); q.lump([0, 0, 1], [0.04, 0.05, 0.012], 0, 0.5, 6, 4); const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(q.out.pos, 3)); pg.setAttribute('normal', new THREE.Float32BufferAttribute(q.out.nor, 3)); pg.setIndex(q.out.index);
+    const q = new Sewing(); q.lathe([0, 0, 0], [0, 0, 1], [[0, 0.001], [0, 0.006], [0.98, 0.0035], [1, 0.001]], 0, 6); q.lump([0, 0, 1], [0.007, 0.008, 0.016], 0, 0.5, 6, 4); const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(q.out.pos, 3)); pg.setAttribute('normal', new THREE.Float32BufferAttribute(q.out.nor, 3)); pg.setIndex(q.out.index);
     this.poles = new Many(pg, carried(new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: 0.5, metalness: 0.3 })), 24, true, false, undefined, true);
     this.group.add(this.under.mesh, this.joints.mesh, this.poles.mesh); this.begin(); this.done();
   }
@@ -157,8 +157,16 @@ export class Coaches {
       if (!this.eye.in(x, a[1] + 1.5, z, half + 1.5)) return;
       const m = away < 34 && !near.full ? near : far; if (m.full) return; const k = m.add(a[0], a[1], a[2], yaw, pitch); m.tint(k, r.colour); m.own!.setXYZ(k, r.rolled, (r.brake ? 1 : 0) + 2 * (r.blink + 1), r.row + 0.5); m.follow(k, r.who ?? null, yaw, i);
       if (away < 90) this.under.put(s.wide * 1.25, half * 2.1, 0.75, x, a[1], z, yaw, pitch);
-      if (r.poles && i === sections.length - 1 && away < 160) for (const e of [-0.3, 0.3]) { // From the roof up to the wires.
-        const foot = s.from + 1.4, p = r.at(foot), q = r.at(foot + 5.6), y0 = p[1] + s.high + 0.1, y1 = q[1] + r.poles - 0.03, L = Math.hypot(q[0] - p[0], q[2] - p[2], y1 - y0), t = this.poles; if (!t.full) t.follow(t.add(p[0] - (dz / l) * e * 0.6, y0, p[2] + (dx / l) * e * 0.6, yaw, -Math.asin((y1 - y0) / L), L), r.who ?? null, yaw, e < 0 ? 18 : 19);
+      if (r.poles && i === sections.length - 1 && away < 160) {
+        const p = r.at(s.from + 7), q = r.at(s.from + 6), d = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
+        const shoes = r.poles(p, (q[0] - p[0]) / d, (q[2] - p[2]) / d), t = this.poles;
+        if (shoes) shoes.forEach(([X, Y, Z], j) => {
+          // The foot turns with the roof, the shoe with the wire. The pole model points along +z.
+          const e = j ? 0.18 : -0.18, back = 1.4 * Math.cos(pitch) + s.high * Math.sin(pitch);
+          const x = a[0] - (dx * back + dz * e) / l, z = a[2] - (dz * back - dx * e) / l, y = a[1] + s.high * Math.cos(pitch) - 1.4 * Math.sin(pitch) - 0.05;
+          const turn = Math.atan2(x - X, Z - z), rise = Y - y - 0.03, run = Math.hypot(X - x, Z - z);
+          if (!t.full) t.follow(t.add(x, y, z, turn, -Math.atan2(rise, run), Math.hypot(run, rise)), r.who ?? null, turn, 18 + j);
+        });
       }
     });
   }

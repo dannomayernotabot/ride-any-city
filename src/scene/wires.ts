@@ -31,13 +31,13 @@ export function pole({ poles: { wood } }: Street, heavy: boolean): THREE.BufferG
 }
 
 const SAG = 9;
-/** All wires at once: each instance is the bundle between two poles, or a single wire: 1 to a house, 2 for trolley buses, trams and light rail, 3 what those hang on. Farther off they are drawn as wide as one dot of the screen and so much fainter. */
+/** All wires at once: each instance is the bundle between two poles, or a single wire: 1 to a house, 2 for trolley buses, trams and light rail, 3 a loose span, 4 a taut stay, 5 a clamp or switch. Farther off they are drawn as wide as one dot of the screen and so much fainter. */
 export class Wires {
   readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; n = 0;
   private size = { value: new THREE.Vector2() };
-  constructor(readonly most = 900) {
-    const at: number[] = [], idx: number[] = [];
-    for (let k = 0; k < 6; k++) for (let i = 0; i <= SAG; i++) { at.push(i / SAG, -1, k, i / SAG, 1, k); if (i) { const o = at.length / 3 - 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
+  constructor(readonly most = 900, single = false) {
+    const at: number[] = [], idx: number[] = [], steps = single ? 3 : SAG;
+    for (let k = 0; k < (single ? 1 : 6); k++) for (let i = 0; i <= steps; i++) { at.push(i / steps, -1, k, i / steps, 1, k); if (i) { const o = at.length / 3 - 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
     this.g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); this.g.setIndex(idx);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
     for (const t of [this.a, this.b]) t.setUsage(THREE.DynamicDrawUsage);
@@ -46,6 +46,7 @@ export class Wires {
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uSize: this.size, ...back }, vertexShader: /* glsl */ `
       attribute vec4 a; attribute vec3 b; uniform vec2 uSize; uniform mat4 uPast; varying float vInk; varying vec3 vNow, vThen;
       vec3 on_(float t, float k) {
+        if (a.w > 3.5) return mix(a.xyz, b, t);
         vec3 d = b - a.xyz, side = normalize(vec3(-d.z, 0., d.x)); float l = length(d);
         if (a.w > .5) return mix(a.xyz, b, t) - vec3(0., (a.w < 1.5 ? .018 : a.w < 2.5 ? .0006 : .075) * l * 4. * t * (1. - t), 0.);
         float x = k < .5 ? -.82 : k < 1.5 ? .16 : k < 2.5 ? .82 : k < 3.5 ? -.12 : k < 4.5 ? .1 : 0., y = k < 2.5 ? ${TOP}. : k < 4.5 ? ${LOW}. : ${LOW}. - .5, sag = (k < 2.5 ? .011 : .015 + .004 * (k - 3.)) * l;
@@ -53,7 +54,7 @@ export class Wires {
       }
       void main() {
         float k = position.z, t = position.x; vec4 p = viewMatrix * vec4(on_(t, k), 1.), q = viewMatrix * vec4(on_(t + .02, k), 1.);
-        float thick = k > 2.5 ? .024 : a.w > 1.5 && a.w < 2.5 ? .018 : .013, dot_ = 2. / (projectionMatrix[1][1] * uSize.y) * max(-p.z, .3), wide = max(thick, dot_ * 1.15);
+        float thick = a.w > 4.5 ? .085 : a.w > 3.5 ? .016 : k > 2.5 ? .024 : a.w > 1.5 && a.w < 2.5 ? .018 : .013, dot_ = 2. / (projectionMatrix[1][1] * uSize.y) * max(-p.z, .3), wide = max(thick, dot_ * 1.15);
         vInk = min(1., thick / wide) * step(k, a.w > .5 ? .5 : 5.5) * smoothstep(260., 170., -p.z);
         vec2 way = normalize(q.xy / -q.z - p.xy / -p.z + 1e-6); p.xy += vec2(-way.y, way.x) * position.y * wide * .5;
         vNow = vec3(projectionMatrix[0][0] * p.x, projectionMatrix[1][1] * p.y, -p.z); vThen = (uPast * p).xyw;
