@@ -75,9 +75,40 @@ export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: r
     w.net(shell([[k.brim + (fine ? 0.03 : 0), 0.009, 1], ...crown(0.009, 0.022, fine ? 7 : 3)], 0, 1, 0.012), HAT);
   }
   if (start('cap', 'Head')) {
-    w.net(shell([[k.brim + 0.008, 0.008, 1], ...crown(0.008, 0.014, fine ? 6 : 3)]), HAT);
-    const visor = (y: number): V[][] => [0, 0.5, 1].map((t) => Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - 0.5) * 1.9, r = k.reach(a, k.brim + 0.01) + 0.006, far = r + t * 0.075 * Math.cos(a * 0.8); return [k.x + Math.sin(a) * far, k.brim + 0.012 + y - t * 0.018 - (Math.sin(a) ** 2) * 0.012 * t, k.z - Math.cos(a) * far] as V; }));
-    w.net(visor(0.003), HAT, 0.92, false); if (fine) w.net(visor(-0.002), HAT, 0.55, false, true);
+    // Fit an oval at the hairline. A ponytail hangs behind it, and a hood hides the back of the head.
+    const reach = (a: number) => k.reach(a, k.brim + 0.012), side = (reach(Math.PI / 2) + reach(-Math.PI / 2)) / 2, front = reach(0), rear = reach(Math.PI);
+    const tied = rear > 1.45 * side, back = tied ? 1.24 * side : rear, mid = k.z + (back - front) / 2;
+    const pad = fine ? 0.0055 : 0.0075, wide = side + pad, deep = (front + back) / 2 + pad;
+    const brow = k.top - (front < side ? 0.039 : Math.min(0.073, (k.top - j('Head')[1]) / 3)), peak = k.top + 0.014, span = fine ? 3 : 2;
+    // Keep the columns close together at the seams so the shading stays narrow.
+    const angles = fine ? [0, 8, 30, 52, 60, 68, 90, 112, 120, 128, 159, 168, 180, 192, 201, 232, 240, 248, 270, 292, 300, 308, 330, 352] : [0, 26, 50, 98, 136, 180, 224, 262, 310, 334];
+    const profile = fine ? [[0, 1], [0.035, 1], [0.38, 0.982], [0.67, 0.85], [0.87, 0.587], [0.965, 0.31], [1, 0.04]] : [[0, 1], [0.52, 0.952], [0.86, 0.64], [1, 0.001]];
+    const panels = angles.map((a) => {
+      const rad = a * Math.PI / 180, c = Math.cos(rad), x = Math.sin(rad), rim = brow - (c > 0 ? 0.019 * x * x : 0.019 + 0.009 * c);
+      const fill = a <= 90 || a >= 270 ? 0 : tied ? -0.02 * x * x * c : Math.max(0, reach(rad) + pad - Math.hypot(wide * x, deep * c + (front - back) / 2)) + (fine ? 0 : 0.003);
+      // Lift the hem between the two back panels for the hair to come out.
+      const arch = fine && c < -0.95 ? (a === 180 ? 0.034 : 0.031) : 0;
+      return { x: (wide + fill) * x, z: (deep + fill) * c, rim, arch };
+    });
+    // Ease the crown forward as it rises so the front panels stay fuller.
+    const rows = profile.map(([t, r]) => panels.map(({ x, z, rim, arch }): V =>
+      [k.x + r * x, rim + (peak - rim) * t + arch * Math.max(0, 1 - 2 * t), mid - r * z - 0.012 * (1 - r) - 0.008 * t * (1 - t)]));
+    w.net(rows, HAT, (j, i) => (j ? 1 : 0.62) * (fine && i % 4 === 0 ? 0.73 : 1), true, true);
+    if (fine) {
+      w.lathe([k.x, peak, mid - 0.012], [0, 1, 0], [[-0.001, 0.0085], [0.003, 0.006], [0.004, 0]], HAT, 6);
+      w.net([0, 0.01].map((h) => panels.slice(10, 15).map(({ x, rim, z }): V => [k.x + x, rim + h, mid - z])), HAT, 0.82, false, true);
+    }
+
+    // Share the rim so the curved bill meets the crown all the way across.
+    const root = [...rows[0].slice(-span), ...rows[0].slice(0, span + 1)], edge = root[span][2];
+    const bill = [root, ...(fine ? [[0.49, 1], [0.84, 0.93], [1, 0.67]] : [[1, 0.97]]).map(([t, width]) => root.map(([x, , z]): V => {
+      const u = (x - k.x) / (root[span * 2][0] - k.x), d = 0.07 * t - (fine ? 0.012 : 0.026) * u * u * t + (edge - z) * (1 - t);
+      return [k.x + (x - k.x) * width, brow - 0.18 * d - 0.02 * (u * width) ** 2, edge - d];
+    }))];
+    const under = bill.map((row) => row.map((p) => add(p, [0, -0.003, 0])));
+    w.net(bill, HAT, 0.94, false); w.net(under, HAT, 0.52, false, true);
+    const border = (q: V[][]) => [...q.slice(0, -1).map((r) => r[0]), ...q[q.length - 1], ...q.slice(0, -1).reverse().map((r) => r[span * 2])];
+    w.net([border(bill), border(under)], HAT, 0.79, false);
   }
   if (start('hood', 'Head')) {
     // Open at the face, a little pointed behind.

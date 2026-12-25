@@ -136,6 +136,8 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
       .replace('#include <opaque_fragment>', `// How bright it is where an eye is: only the light that falls on it tells. What it mirrors stays weaker than that, or a dark iris in a shaded face would shine like a lamp.
  float fall_ = 0.; if (eyes) { fall_ = lum_(totalDiffuse) / max(lum_(diffuseColor.rgb), 1e-4); outgoingLight = totalDiffuse + totalSpecular * (.1 * fall_ / (.1 * fall_ + lum_(totalSpecular) + 1e-5)); if (vMe.x > .5) fall_ = fall_ * .47 + .4; }
  if (vMe.x > .5) outgoingLight = outgoingLight * .47 + (diffuseColor.rgb * vec3(.5, .39, .31) + vec3(.011, .0085, .0065)) * (.75 + .45 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+ // Under a bright canopy at night: light from everywhere, on top of what the lamps give.
+ else if (vMe.x > 0.) outgoingLight += (diffuseColor.rgb * vec3(.52, .44, .34) + vec3(.008, .0065, .005)) * vMe.x * 2.;
  // The spark that makes an eye alive: small, high on the iris, only close by, and only as strong as the light there.
  if (eyes) outgoingLight += near_ * min(.8 * fall_, 2.5) * pow(max(0., dot(reflect(-normalize(vViewPosition), normal), normalize(vec3(.2, 0., .95) + .26 * (viewMatrix * vec4(0., 1., 0., 0.)).xyz))), 70.) * step(vMe.w, .3);
  // In the shade skin glows red from within instead of taking on the grey of the sky.
@@ -181,7 +183,7 @@ async function load(): Promise<Person[]> {
     });
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
     const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(COLUMNS, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
-    out.push({ shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011', young: YOUNG.includes(p.id), uniforms });
+    out.push({ shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' /* wears a hood of his own */, young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
   return out;
@@ -293,9 +295,9 @@ export class Crowd {
   }
   /** How everybody stood in the last frame. */ private acts = new WeakMap<Dress, Float32Array>();
   /** look: how far they turn their head to the left. more: what they carry besides. */
-  put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT, /** 1 under a roof, in the light of lamps. */ lamp = 0) {
+  put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT, /** 1 in a room, in the light of lamps only. Below a half: how much a bright roof outside lights them up at night. */ lamp = 0) {
     const s = this.sets[d.who]; if (!s || this.n >= this.most) return;
-    const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30 && !lamp; if (!seen && !dark) return;
+    const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30 && lamp < .5; if (!seen && !dark) return;
     const row = this.n++, a = this.data, o = row * WIDE * 4, kit = d.kit | more, last = 32 - Math.clz32(kit);
     act.set(a, o); for (let i = 0; i < 8; i++) a[o + 4 + i] = d.ink[i]; a[o + 12] = d.ink[8]; a[o + 13] = d.ink[9]; a[o + 14] = kit; a[o + 15] = look; a[o + 16] = slope[0]; a[o + 17] = slope[1]; a[o + 18] = d.head ?? 0; a[o + 19] = lamp;
     const had = since(d, x, y, z, yaw, a, o + 20); let was = this.acts.get(d); if (!was) this.acts.set(d, (was = new Float32Array(3)));

@@ -25,7 +25,7 @@ type Builder = (site: Site) => Model;
 
 // The market's survey point also fixes the theatre frontage. Measure distance from the
 // middle of the gum, not from the clock. Each visitor has a fresh scene on changing city.
-function scene(name: string, lat: number, lon: number, look: number, load: () => Promise<Builder>, cx = 0, cz = 0): Landmark {
+export function scene(name: string, lat: number, lon: number, look: number, load: () => Promise<Builder>, cx = 0, cz = 0, reach = 245): Landmark {
   const a = look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   return { name, lat, lon, look, build: () => new THREE.Group(),
     visit(o, t, night, east, south, world: World, sound) {
@@ -33,7 +33,7 @@ function scene(name: string, lat: number, lon: number, look: number, load: () =>
       const state = o.userData, p = o.position;
       const bodies: number[] = state.bodies ??= [];
       bodies.length = 0;
-      if (d > 245 || (!state.loading && !world.tile(p.x + c * cx - s * cz, p.z + s * cx + c * cz))) { o.visible = false; return false; }
+      if (d > reach || (!state.loading && !world.tile(p.x + c * cx - s * cz, p.z + s * cx + c * cz))) { o.visible = false; return false; }
       if (!state.loading) {
         state.loading = true;
         o.name = 'Corner ' + name;

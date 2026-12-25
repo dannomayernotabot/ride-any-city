@@ -195,6 +195,14 @@ folded: { n: 10, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } 
   sit: { n: 10, secs: 4.6, make: (_, t, m) => { const b = seat(m), { k } = m; b.bow(CHEST, -1.1 * Math.sin(t * TURN)); for (const s of [0, 1]) b.arm(s, [out(s) * 0.085 * k, 0.655, -0.27 * k], [out(s), -0.3, 0.5], [-out(s) * 0.55, -0.12, -0.85], [0, -1, 0.05], 0.18); } },
   sitText: { n: 10, secs: 4.4, make: (_, t, m) => { const b = seat(m, 2, 0.36, 0.13), { k } = m; b.bow(SPINE, 8); b.bow(CHEST, 5 - Math.sin(t * TURN)); phone(b, 1, k, 26); b.arm(0, [-0.11 * k, 0.66, -0.25 * k], [-1, -0.3, 0.4], [0.6, -0.1, -0.8], [0, -1, 0], 0.2); } },
   sitCup: { n: 32, secs: 7.5, make: (_, t, m) => { const b = seat(m, 2, 0.4, 0.13), { k } = m, up = ease(Math.min(1, Math.max(0, 1.7 - Math.abs(t - 0.5) * 9))), h = b.at(HEAD); b.bow(SPINE, 3); b.arm(0, [-0.13 * k, 0.775, -0.36 * k], [-1, -0.5, 0.3], [0.85, 0, -0.55], [0, -1, 0], 0.12); b.arm(1, blend([0.13 * k, 0.8, -0.38 * k], [h[0] + 0.075 * k, b.at(HEAD)[1] + 0.005 * k, b.at(HEAD)[2] - 0.185 * k], up), [0.8, -1, 0.2], [-0.5, 0.05 + 0.4 * up, -0.85 + 0.2 * up], [-1, 0, 0.1 + 0.6 * up], 0.42); } },
+  curb: { n: 12, secs: 7, make: (_, t, m) => {
+    const b = m.stand(), { k } = m, hip = b.at(LIMB[1].thigh), up = ease(Math.max(0, Math.min(1, 1.6 - Math.abs(t - .5) * 7)));
+    b.shift(0, .14 + .105*k - hip[1], -hip[2]); b.bow(PELVIS, -5); b.bow(SPINE, 16); b.bow(CHEST, 10 + Math.sin(t * TURN)); b.bow(NECK, -14 - 10*up);
+    for (const s of [0, 1]) b.leg(s, [out(s)*.16*k, m.ankle, -(s ? .49 : .54)*k], 9, 0, [out(s)*.16, 1, -.4]);
+    const h = b.at(HEAD), rest = (s: number): V => { const [, y, z] = b.at(LIMB[s].calf); return [out(s)*.12*k, y+.115*k, z-.09*k]; };
+    b.arm(0, rest(0), [-1,-.6,.6], [.6,-.35,-.8], [0,-1,0], .18);
+    b.arm(1, blend(rest(1), [h[0]+.075*k,h[1]+.005*k,h[2]-.185*k], up), [.85,-.8,.4], [-.5,.05+.4*up,-.85+.2*up], [-1,0,.1+.6*up], .42);
+  } },
   sitTalk: { n: 40, secs: 6.2, make: (_, t, m) => talk(seat(m, 4, 0.4, 0.13), t, m.k, 0.02) },
   ride: { n: 16, secs: 0, make: (_, t, m) => void ride(m, t) },
   /** A rider who rolls or waits with the pedals level. */ roll: { n: 1, secs: 1, make: (_, _t, m) => void ride(m, 0.25, 0.5) },
@@ -215,6 +223,15 @@ folded: { n: 10, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } 
   hip: { n: 8, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } = m, h = b.at(LIMB[1].thigh); b.arm(1, [h[0] + 0.115 * k, h[1] + 0.13 * k, h[2] + 0.02], [1, 0.1, 0.45], [-0.45, -0.45, -0.75], [-0.9, 0.1, 0.3], 0.3); } },
   clasp: { n: 8, secs: 4.8, make: (_, t, m) => { const b = lean(m, t, 1), { k } = m, c = b.at(PELVIS), z = c[2] - 0.185 * k, y = c[1] + 0.055 * k; b.arm(0, [c[0] - 0.075 * k, y, z], [-1, -0.6, 0.5], [0.8, -0.55, -0.2], [0.1, 0.1, 1], 0.3); b.arm(1, [c[0] + 0.07 * k, y + 0.01, z - 0.03], [1, -0.6, 0.5], [-0.8, -0.55, -0.1], [0, 0.1, 1], 0.3); } },
   straps: { n: 8, secs: 4.6, make: (_, t, m) => { const b = lean(m, t, 1); for (const s of [0, 1]) b.arm(s, from(b, s, m.k, -0.055, -0.2, -0.165), [out(s) * 0.5, -1, 0.2], [-out(s) * 0.35, 0.75, 0.25], [-out(s) * 0.35, -0.1, 1], 0.75); } },
+  /** A visitor on Broadway copies the guitarist for a friend's camera. */
+  rock: { n: 8, secs: 2.6, make: (_, t, m) => {
+    const b = m.stand(), { k } = m, sway = Math.sin(t * TURN), beat = Math.cos(t * TURN * 2);
+    b.shift((-0.065 + 0.038 * sway) * k, (-0.062 + 0.014 * beat) * k, -0.035 * k);
+    b.leg(0, [-0.22 * k, m.ankle, -0.16 * k], 18, 0, [-0.45, 0, -1]); b.leg(1, [0.2 * k, m.ankle, 0.065 * k], 12);
+    b.bow(SPINE, -10); b.bow(CHEST, -8 - 3 * beat); b.tip(CHEST, 5 * sway); b.bow(NECK, -15); b.bow(HEAD, -9 + 3 * sway);
+    b.arm(1, from(b, 1, k, 0.26, -0.06 + 0.04 * beat, -0.38), [0.65, -1, 0.1], [-0.5, 0.8, -0.3], [-0.3, 0.2, 1], 0.62);
+    b.arm(0, from(b, 0, k, 0.26 + 0.06 * sway, 0.46 + 0.04 * beat, 0.09), [-1, 0, 0.7], [-0.15, 1, -0.3], [0.45, 0, -1], 0.18);
+  } },
   /** Sits on a crate and plays the guitar. */
   busk: { n: 24, secs: 1.6, make: (_, t, m) => { const b = seat(m, 3, 0.36, 0.15), { k } = m, w = Math.sin(t * 2 * TURN); b.bow(HEAD, 7); b.look(HEAD, 12); b.tip(CHEST, 1.5 * Math.sin(t * TURN)); b.arm(0, from(b, 0, k, 0.27, -0.14, -0.24), [-0.3, -1, 0.1], [0.4, 0.75, -0.25], [0.5, 0.1, 0.85], 0.5); b.arm(1, from(b, 1, k, -0.1, -0.33 + 0.05 * w, -0.2), [1, -0.2, 0.25], [-0.9, -0.35 - 0.2 * w, -0.1], [0, -0.1, 1], 0.3); } },
   /** A grown-up of size 1 and a child of size 0.7 beside the left hand, HAND apart, who stand or walk hand in hand. */

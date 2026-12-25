@@ -19,7 +19,7 @@ export interface Spot { x: number; z: number; yaw: number; many: number }
 export interface Me { x: number; y: number; z: number; yaw: number; v: number; /** On a bridge. */ deck?: boolean }
 
 const REST: Partial<Record<Doing, Doing[]>> = { walk: ['standL', 'standR', 'standL', 'folded'], stroll: ['pockets'], sip: ['drink'], text: ['read'], leash: ['standL'], push: ['push'], shelter: ['brolly'], run: ['standR'] };
-export const HOLDS: Partial<Record<Doing, number>> = { sip: bit('cup'), drink: bit('cup'), sitCup: bit('cup'), text: bit('phone'), read: bit('phone'), sitText: bit('phone'), snap: bit('phone'), shelter: bit('umbrella'), brolly: bit('umbrella') };
+export const HOLDS: Partial<Record<Doing, number>> = { sip: bit('cup'), drink: bit('cup'), sitCup: bit('cup'), curb: bit('cup'), text: bit('phone'), read: bit('phone'), sitText: bit('phone'), snap: bit('phone'), shelter: bit('umbrella'), brolly: bit('umbrella') };
 const one = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
 
 /** Everybody on foot. They only exist near the rider and start again somewhere else when left behind. */

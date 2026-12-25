@@ -51,12 +51,16 @@ export class Many {
     if (coloured) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
   }
   get full() { return this.n >= this.max; }
-  add(x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0, tall = 1): number { place(this.mesh.instanceMatrix.array as Float32Array, this.n, x, y, z, yaw, pitch, size, bank, tall); return this.n++; }
+  add(x: number, y: number, z: number, yaw: number, pitch = 0, size = 1, bank = 0, tall = 1): number {
+    if (this.full) return -1;
+    place(this.mesh.instanceMatrix.array as Float32Array, this.n, x, y, z, yaw, pitch, size, bank, tall);
+    return this.n++;
+  }
   /** Tells the picture whose place number i is now, so that it knows from where they came. Nobody: it stands still. */
-  follow(i: number, who: object | null, yaw: number, part = 0) { const m = this.mesh.instanceMatrix.array, o = i * 16 + 12; return since(who, m[o], m[o + 1], m[o + 2], yaw, this.drift!.array as Float32Array, i * 4, part); }
-  tint(i: number, c: THREE.Color, k = 1) { const a = this.mesh.instanceColor!.array as Float32Array; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; }
+  follow(i: number, who: object | null, yaw: number, part = 0) { if (i < 0) return false; const m = this.mesh.instanceMatrix.array, o = i * 16 + 12; return since(who, m[o], m[o + 1], m[o + 2], yaw, this.drift!.array as Float32Array, i * 4, part); }
+  tint(i: number, c: THREE.Color, k = 1) { if (i < 0) return; const a = this.mesh.instanceColor!.array as Float32Array; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; }
   done() {
-    this.mesh.count = this.n;
+    this.mesh.count = this.n = Math.min(this.n, this.max);
     if (this.n) {
       send(this.mesh.instanceMatrix, this.n);
       if (this.mesh.instanceColor) send(this.mesh.instanceColor, this.n);

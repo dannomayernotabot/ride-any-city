@@ -17,7 +17,7 @@ interface Here { x: number; z: number }
 /** Somebody who stands here for a while. */
 export interface Guest {
   x: number; y: number; z: number; yaw: number; dress: Dress; act: Act; ways: Doing[]; rest: Doing; /** How they turn away from where all others look to. */ turn: number;
-  /** Who belongs to them, and who of the two speaks first. */ mate: Guest | null; first: boolean; seed: number; /** How far the head is turned, where to, and until when. */ look: number; aim: number; until: number; change: number; slope: [number, number]; /** Something they stand on. */ lift: number;
+  /** Who belongs to them, and who of the two speaks first. */ mate: Guest | null; first: boolean; seed: number; /** How far the head is turned, where to, and until when. */ look: number; aim: number; until: number; change: number; slope: [number, number]; /** Something they stand on. */ lift: number; lamp: number;
 }
 /** x, z, where to, what they do, and whether they belong to the one before. */
 export type Stand = [x: number, z: number, yaw: number, ways: Doing[], mate?: boolean, lift?: number];
@@ -29,7 +29,7 @@ export class Visitors {
   /** So that nobody walks or rides through them. */
   solid() { for (const g of this.all) this.site.solid(g.x, g.z, 0.24 * g.dress.size); }
   protected guest(d: Dress, ways: Doing[], turn = 0): Guest {
-    const g: Guest = { x: 0, y: 0, z: 0, yaw: 0, dress: d, act: new Act(Math.random()), ways, rest: ways[0], turn, mate: null, first: false, seed: Math.random(), look: 0, aim: 0, until: 0, change: 4 + Math.random() * 14, slope: [0, 0], lift: 0 };
+    const g: Guest = { x: 0, y: 0, z: 0, yaw: 0, dress: d, act: new Act(Math.random()), ways, rest: ways[0], turn, mate: null, first: false, seed: Math.random(), look: 0, aim: 0, until: 0, change: 4 + Math.random() * 14, slope: [0, 0], lift: 0, lamp: 0 };
     if (ways.includes('straps')) { d.kit |= bit('pack'); d.kit &= ~bit('purse'); } g.act.to(g.rest, g.seed); this.all.push(g); return g;
   }
   protected pair(a: Guest, b: Guest) { a.mate = b; b.mate = a; a.first = true; b.seed = a.seed; }
@@ -56,7 +56,7 @@ export class Visitors {
     for (const g of this.all) {
       this.idle(g, dt, me_);
       const x = p.x + c * g.x - s * g.z, z = p.z + s * g.x + c * g.z;
-      walkers.crowd.put(g.dress, g.act, x, p.y + g.y, z, g.yaw + p.turn, Math.hypot(x - me.x, z - me.z), g.look, HOLDS[g.act.doing] ?? 0, 0, 0, g.slope);
+      walkers.crowd.put(g.dress, g.act, x, p.y + g.y, z, g.yaw + p.turn, Math.hypot(x - me.x, z - me.z), g.look, HOLDS[g.act.doing] ?? 0, 0, 0, g.slope, g.lamp);
     }
   }
   /** What the hands and the head do while somebody waits. Everybody looks somewhere of their own, and now and then somewhere else. */
@@ -95,13 +95,17 @@ interface Party { on: Rail; at: number; to: number; v: number; /** Seconds until
 export class Line extends Visitors {
   private line: Party[] = []; private inside: Party | null = null; private out: Party[] = []; private calm = 5; private served = false; private last = -1;
   /** way: from the counter through the door and along the line. first: how far down that way the first one waits. leave: from the counter to the street. gap: where the line leaves room for others to pass, and how much. */
-  constructor(site: Site, private way: Rail, private leave: Rail, private first: number, private gap: [number, number], private most: number) { super(site, [], 125); }
+  constructor(site: Site, private way: Rail, private leave: Rail, private first: number, private gap: [number, number], private most: number, private short?: { few?: number; from?: number }) {
+    super(site, [], 125);
+    if (short) this.calm = 1 + Math.random() * 6;
+  }
   private get many() { return this.line.reduce((a, p) => a + p.all.length, 0); }
   protected fill() { while (this.many < this.most && this.join()); this.order(); for (const p of this.line) p.at = p.to; }
   /** One more party at the end. */
   private join(): boolean {
-    const near = this.line.slice(-7).reverse().flatMap((p) => p.all.map((g) => g.dress)), k = this.line.length ? Math.random() : 1, wear = (has?: Item[], child = false) => { const d = unlike(near, this.cast, this.chill, has, child); near.unshift(d); return d; };
-    const habit = () => { let i = this.last; while (i === this.last) i = Math.floor(Math.random() * WAYS.length); this.last = i; return shared.wet.value > 0.8 && Math.random() < 0.4 ? ['brolly' as const] : WAYS[i]; };
+    // One at a time in the narrow lanes between windows.
+    const near = this.line.slice(-7).reverse().flatMap((p) => p.all.map((g) => g.dress)), k = this.line.length && !this.short ? Math.random() : 1, wear = (has?: Item[], child = false) => { const d = unlike(near, this.cast, this.chill, has, child); near.unshift(d); return d; };
+    const habit = () => { let i = this.last; while (i === this.last) i = Math.floor(Math.random() * WAYS.length); this.last = i; return !this.short && shared.wet.value > 0.8 && Math.random() < 0.4 ? ['brolly' as const] : WAYS[i]; };
     const p: Party = { on: this.way, at: 0, to: 0, v: 0, wait: 0, pace: 0.85 + Math.random() * 0.35, long: 0, yaw: 0, all: [], off: [] };
     if (k < 0.1 && !this.line.slice(-5).some((o) => o.all[1]?.dress.head)) {
       const a = wear(), b = wear(Math.random() < 0.5 ? ['beanie'] : ['pack'], true); a.size = 1; b.size = KID; b.head = 0.26; b.kit &= ~bit('purse'); a.kit &= ~bit('purse');
@@ -119,24 +123,27 @@ export class Line extends Visitors {
   /** Says where each has to stand now. */
   private order() { let d = this.first, late = 0; for (const p of this.line) { const to = d + p.long / 2; if (to < p.to - 0.05) p.wait = late += 0.12 + Math.random() * 0.32; p.to = to > this.gap[0] ? to + this.gap[1] : to; d += p.long; } }
   protected live(dt: number, me: Here) {
-    const { line } = this, few = this.most - 5;
+    const { line } = this, few = this.short?.few ?? this.most - 5;
+    // At a walk-up window leave a queue at the counter even while the next arrival is still a block away.
+    const last = line[Math.max(0, few)];
+    const ready = !this.short || (last && last.at < last.to + .1 && !this.out.some(p => p.at < 1.3));
     // The next one goes in, once the door is free.
     if ((this.calm -= dt) < 0) {
-      if (!this.inside && line.length && this.many > few) { const p = (this.inside = line.shift()!); p.to = 0; p.wait = 0; p.pace = 0.9; this.order(); this.calm = 6.5 + Math.random() * 4; this.served = false; }
+      if (ready && !this.inside && line.length && this.many > few) { const p = (this.inside = line.shift()!); p.to = 0; p.wait = 0; p.pace = 0.9; this.order(); this.calm = 6.5 + Math.random() * 4; this.served = false; }
       else if (this.inside && !this.served && this.inside.at < 0.02) { const p = this.inside; this.served = true; Object.assign(p, { on: this.leave, at: 0, to: this.leave.long, v: 0, wait: 0.6, pace: 1.15 }); if (p.all[1] && !p.all[1].dress.head) p.off = [[0.05, -0.34], [-0.1, 0.34]]; p.all.forEach((g) => { g.turn = 0; if (!g.dress.head) { g.ways = g.rest === 'lead' ? ['lead'] : ['drink']; g.rest = g.ways[0]; } }); this.out.push(p); this.calm = 3.4; }
       else if (this.served) { this.inside = null; this.served = false; this.calm = 0.5; }
     }
     // Others come and join the end, but nobody appears where one can see it.
-    if (this.many < this.most) {
-      const end = line[line.length - 1], d = Math.min(this.way.long, (end ? end.to : this.first) + 11), q = this.way.at(d), { site } = this, w = site.far(q.x, q.z);
-      if (Math.hypot(q.x - me.x, q.z - me.z) > 48 || !this.walkers.crowd.sees(w.x, w.y + site.ground(q.x, q.z), w.z)) { this.join(); const p = line[line.length - 1]; p.at = d; p.wait = 0; }
+    if (this.many < this.most && (!this.short || this.all.length <= this.most)) {
+      const end = line[line.length - 1], d = Math.min(this.way.long, (end ? end.to : this.first) + (this.short?.from ?? 11)), q = this.way.at(d), { site } = this, w = site.far(q.x, q.z);
+      if ((!this.short || !end || end.at < d - 1.3) && (Math.hypot(q.x - me.x, q.z - me.z) > 48 || !this.walkers.crowd.sees(w.x, w.y + site.ground(q.x, q.z), w.z))) { this.join(); const p = line[line.length - 1]; p.at = d; p.wait = 0; }
     }
     for (const p of [...line, ...(this.inside && !this.served ? [this.inside] : []), ...this.out]) this.move(p, dt, me);
     // Outside they are walkers like all others.
     this.out = this.out.filter((p) => {
       if (p.to - p.at > 0.03) return true;
       const { site, walkers } = this, turn = site.at().turn, stays = p.all.map((g) => {
-        const w = site.far(g.x, g.z), y = w.y + g.y; if (!walkers.adopt(g.dress, g.act, WALK[g.rest] ?? 'walk', g.rest, w.x, y, w.z, g.yaw + turn, 1.1) && walkers.crowd.sees(w.x, y, w.z)) return true;
+        const w = site.far(g.x, g.z), y = w.y + g.y; if (!walkers.adopt(g.dress, g.act, WALK[g.rest] ?? 'walk', g.rest, w.x, y, w.z, g.yaw + turn, 1.1) && (!this.short || Math.hypot(g.x - me.x, g.z - me.z) <= 48) && walkers.crowd.sees(w.x, y, w.z)) return true;
         this.all.splice(this.all.indexOf(g), 1); return false;
       });
       p.all = p.all.filter((_, i) => stays[i]); p.off = p.off.filter((_, i) => stays[i]); return p.all.length > 0;
@@ -145,7 +152,8 @@ export class Line extends Visitors {
   private move(p: Party, dt: number, me: Here) {
     // They wait while the cyclist stands where they want to go.
     const left = p.to - p.at, far = Math.abs(left), next = p.on.at(p.at + Math.sign(left) * Math.min(far, 0.5)), now = p.on.at(p.at), gap = Math.hypot(next.x - me.x, next.z - me.z), shut = gap < 0.95 && gap < Math.hypot(now.x - me.x, now.z - me.z);
-    const goes = far > 0.02 && !shut && (p.wait -= dt) < 0;
+    const row = p.on === this.way ? this.line : this.out, ahead = this.short && row[row.indexOf(p) - 1];
+    const goes = far > 0.02 && (!ahead || Math.abs(p.at - ahead.at) > .68) && !shut && (p.wait -= dt) < 0;
     p.v = goes ? Math.min(p.v + 1.6 * dt, p.pace, Math.sqrt(2.4 * far) + 0.04) : 0; p.at += Math.sign(left) * Math.min(far, p.v * dt);
     const q = p.on.at(p.at), way = p.on === this.leave ? 1 : -1, yaw = yawTo(q.dx * way, q.dz * way); p.yaw += turnTo(p.yaw, yaw) * Math.min(1, dt * 5);
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw), slow = far < 0.02 || !goes;
