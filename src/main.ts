@@ -568,6 +568,8 @@ function stopped(why: string, then = () => location.reload()) {
   $('again').onclick = then;
 }
 function keepSpot() { if (city && mode !== 'loading') history.replaceState(history.state, '', ui.spot()); }
+// A phone closes a page without a word. So the address follows the ride, and one comes back where one was.
+if (phone) setInterval(keepSpot, 4000);
 /** A phone takes the graphics away from a page that needs too much, or from one that nobody looks at. Then everything begins anew at the same spot, with less of it in the first case. */
 function again() {
   keepSpot();
