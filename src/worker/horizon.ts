@@ -28,7 +28,7 @@ export function raise(h: Float32Array, w: number, x: number, y: number, high: nu
 }
 
 /** What lies beyond the streets you can reach: about 40 km of land with its water, and the mountains out to about 150 km. */
-export async function buildHorizon(site: Site): Promise<HorizonData> {
+export async function buildHorizon(site: Site, /** Points along the side of the picture of the land. */ N = 2048): Promise<HorizonData> {
   const { origin, low: floor } = site, mid = new Elevation(10, floor, origin.scale, site.region.cc), far = new Elevation(8, floor);
   const corner = (z: number) => [Math.floor(origin.x * 2 ** z) - 1, Math.floor(origin.y * 2 ** z) - 1];
   const grid = async (e: Elevation, n: number, peak: boolean) => {
@@ -50,7 +50,7 @@ export async function buildHorizon(site: Site): Promise<HorizonData> {
   };
   const [tx, ty] = corner(mid.z);
 
-  const N = 2048, c = new OffscreenCanvas(N, N), g = c.getContext('2d')!, dry = site.region.dry;
+  const c = new OffscreenCanvas(N, N), g = c.getContext('2d')!, dry = site.region.dry;
   const sheet = (lush: string, bare: string) => (dry > 0.5 ? bare : lush);
   g.fillStyle = sheet('#6f7a58', '#a8946c');
   g.fillRect(0, 0, N, N);

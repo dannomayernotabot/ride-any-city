@@ -1,8 +1,9 @@
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
 import * as THREE from 'three';
+import { phone, plan } from './machine';
 import { filling, type Floor, Floors } from './shared/floor';
-import { originAt, tileAt, TILES, type Origin } from './shared/geo';
+import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
 import { forFeet, LATE, RISE, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type TileData, RELIEF } from './shared/types';
@@ -41,13 +42,13 @@ const NONE: number[] = [];
 /** So many metres below their place the houses begin to grow. */
 const DEEP = 90;
 /** The squares around the one with the rider in it. */
-const RING: [number, number][] = Array.from({ length: 25 }, (_, q) => [(q % 5) - 2, Math.floor(q / 5) - 2]);
+const RING: [number, number][] = Array.from({ length: 25 }, (_, q): [number, number] => [(q % 5) - 2, Math.floor(q / 5) - 2]).filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= plan.ring);
 
 /** What there is under the wheels. */
 export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
 export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; drifts?: Cells; names: Names;
   /** For whoever flies: roughly how high the houses are, the roofs, and the grid that is made from them once somebody is near. */
-  relief?: Uint8Array; roofs?: Mesh; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
+  relief?: Uint8Array; roofs?: Pick<Mesh, 'pos' | 'idx'>; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
 
 
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
@@ -66,7 +67,7 @@ export class World {
   private asked = new Map<string, number>();
   private crew: Crew;
   private mats: Record<string, THREE.Material>;
-  private center: [number, number] = [0, 0];
+  private center: [number, number] = [0, 0]; private at: [number, number] = [0, 0];
   private check = 0;
   private dead = false;
   readonly samples = new THREE.Group();
@@ -117,14 +118,18 @@ export class World {
   stands(x: number, z: number, reach: number): boolean {
     return this.squares(x, z, reach).every(([i, j]) => this.tiles.get(`${i}/${j}`)?.data.lod === 0);
   }
-  horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon' }, () => 2); }
+  horizon(): Promise<HorizonData> { return this.crew.do<HorizonData>({ do: 'horizon', paint: phone ? 1024 : 2048 }, () => 2); }
   mapSheet(ask: MapAsk): Promise<MapSheet> { return this.crew.do<MapSheet>({ do: 'map', ask }, () => -1); }
   /** What the map knows about a point. k: at so many pixels per metre, or else as exactly as it can. rest: somebody waits for the exact answer. */
   mapPlace(x: number, z: number, k?: number, rest?: boolean): Promise<MapPlace> { return this.crew.do<MapPlace>({ do: 'place', x, z, k, rest }, () => -1); }
 
+  /** How far a square is away, in metres, 0 for the one that the point is in. */
+  private away(i: number, j: number, x: number, z: number) { const s = tileSize(this.origin), [a, b] = tileCorner(this.origin, i, j); return Math.hypot(Math.max(0, a - x, x - a - s), Math.max(0, b - z, z - b - s)); }
+
   /** The squares for placement first. The one under the approaching camera can start next without holding up the ride. */
   update(x: number, z: number, { reach, look, camera }: { reach?: number; look?: number; camera?: THREE.Camera } = {}) {
     const [cx, cy] = tileAt(this.origin, x, z), now = performance.now();
+    this.at = [x, z];
     if (this.rising) this.settled = now + 3000;
     if (cx !== this.center[0] || cy !== this.center[1]) { this.center = [cx, cy]; this.version++; }
     else if (camera && now < this.check) return;
@@ -146,7 +151,8 @@ export class World {
       if (range(...from) === 1) wanted.push(from);
     }
     for (const [i, [tx, ty]] of wanted.entries()) {
-      const first = i < required, lod = first || range(tx, ty) < 2 ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
+      // A phone has room for the kerbs of one to four squares, those that the rider is close to. The others keep their houses and streets.
+      const first = i < required, away = phone ? this.away(tx, ty, x, z) : 0, lod = first || (phone ? away < plan.near : range(tx, ty) < 2) ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
       if ((this.asked.get(key) ?? 0) > now) continue;
       const repair = old && old.data.lod === lod;
       let soon = false;
@@ -156,9 +162,9 @@ export class World {
         soon = now < this.settled && !old.mended && (old.data.missing & ~LATE) !== 0;
         if (!soon && (old.retry > now || !this.outOfSight(old.data, camera))) continue;
         old.mended = true; old.retry = now + 30000;
-      } else if (old && old.data.lod < lod) continue;
+      } else if (old && old.data.lod < lod && !(phone && away > plan.near + 450)) continue;
       this.asked.set(key, Infinity);
-      this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first, patient: soon }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair && !soon ? 5 : 0)).then((d) => {
+      this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first: first && !phone, patient: soon || phone }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair && !soon ? 5 : 0)).then((d) => {
         this.asked.delete(key);
         if (this.dead || (repair && (old !== this.tiles.get(key) || (performance.now() > this.settled && !this.outOfSight(d, camera!))))) { d.map?.close(); return; }
         this.put(d);
@@ -172,10 +178,10 @@ export class World {
     if (reach !== undefined) return;
     for (const [a, b] of this.centres) if (Math.hypot(a - x, b - z) < 14000) {
       const [mx, my] = tileAt(this.origin, a, b);
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > 2) this.raise(mx + i, my + j);
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.max(Math.abs(mx + i - cx), Math.abs(my + j - cy)) > plan.ring) this.raise(mx + i, my + j);
     }
     for (const [key, until] of this.asked) if (until <= now) this.asked.delete(key);
-    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.alpine ? 1 : 3)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
+    for (const [key, t] of this.tiles) if (range(t.data.tx, t.data.ty) > (this.region.alpine ? 1 : plan.ring + 1)) { this.drop(t); this.tiles.delete(key); this.asked.delete(key); this.version++; }
   }
   // A sphere around a steep tile includes a lot of empty sky. Cull against
   // the tile edges too, keeping nearby shadow casters behind the rider.
@@ -219,7 +225,7 @@ export class World {
   /** Upload a few layers each frame. Water goes with land, and roofs with walls. */
   private hidden: THREE.Mesh[][] = [];
   grow(dt: number) {
-    for (let room = this.rising || this.leaving.size ? 5e6 : Infinity; this.hidden.length && room > 0;) {
+    for (let room = phone ? 3e6 : this.rising || this.leaving.size ? 5e6 : Infinity; this.hidden.length && room > 0;) {
       const meshes = this.hidden.shift()!, group = meshes[0].parent!;
       if (!group.visible) { group.visible = true; this.version++; }
       for (const m of meshes) {
@@ -239,10 +245,10 @@ export class World {
   /** Far towers make way for the real street once it is there. */
   thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.get(key)?.group.visible; }
   private put(d: TileData) {
-    const old = this.tiles.get(d.key), swap = !!old?.group.visible && performance.now() < this.settled;
+    const old = this.tiles.get(d.key), swap = !!old?.group.visible && (phone || performance.now() < this.settled);
     if (old) {
       const before = old.data.missing ?? 0, after = d.missing ?? 0;
-      if (old.data.lod < d.lod || (old.data.lod === d.lod && (after === before || (after & ~before)))) { d.map?.close(); return; }
+      if ((old.data.lod < d.lod && !(phone && this.away(d.tx, d.ty, ...this.at) > plan.near)) || (old.data.lod === d.lod && (after === before || (after & ~before)))) { d.map?.close(); return; }
       this.drop(old, swap);
     }
     const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
@@ -258,7 +264,8 @@ export class World {
       }
       group.add(mesh);
     }
-    const relief = d.relief, roofs = d.lod ? undefined : d.meshes.roof;
+    // Whoever flies needs to know where the roofs are, not what they look like.
+    const relief = d.relief, top = d.meshes.roof, roofs = d.lod || !top ? undefined : { pos: top.pos, idx: top.idx };
     d.meshes = {};
     stand(d);
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;

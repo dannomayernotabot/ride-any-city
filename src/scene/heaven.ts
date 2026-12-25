@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { phone as little } from '../machine';
 import { draw, pass, warm } from './shade';
 
 // The sky is a picture of the whole dome: sunlight scattered by air, fair-weather clouds with depth, thin ice clouds far above them. It is far too much work for every frame,
 // so it is drawn once in a rough version, and then again in good quality, a small piece with each frame, and faded in. After a while the next one follows, in which the clouds have moved on.
 
-const little = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const W = little ? 2048 : 4096, H = little ? 512 : 1024, COLUMNS = 32, ROWS = 8;
 /** Seconds between two skies, and how long one takes to fade into the next. */
 const REST = 40, FADE = 25;

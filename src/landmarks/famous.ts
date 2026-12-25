@@ -149,12 +149,12 @@ export function cables(M: number, S: number, low: number, top: number, road: num
 }
 
 export const FAMOUS: Landmark[] = [
-  { name: 'Eiffel Tower', lat: 48.858262, lon: 2.294495, clear: 85, look: 44, build: eiffel, move: (o, _, night) => lit(o, night, 0xffa23c, 0.75) },
+  { name: 'Eiffel Tower', high: true, lat: 48.858262, lon: 2.294495, clear: 85, look: 44, build: eiffel, move: (o, _, night) => lit(o, night, 0xffa23c, 0.75) },
   { name: 'Arc de Triomphe', lat: 48.873778, lon: 2.295037, clear: 32, look: 115, build: arcDeTriomphe, move: (o, _, night) => lit(o, night, 0xffb763, 0.16) },
   { name: 'Big Ben', lat: 51.500701, lon: -0.124573, clear: 9, look: 6, build: bigBen, move: (o, _, night) => { lit(o, night, 0xffc470, 0.13); ((o.children[1] as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = night > 0.2 ? 0.9 : 0; } },
   { name: 'Tower Bridge', lat: 51.505515, lon: -0.075366, clear: 62, look: 23, build: towerBridge, move: (o, _, night) => lit(o, night, 0x9fc4ff, 0.1) },
-  { name: 'Tokyo Tower', lat: 35.658589, lon: 139.745447, clear: 48, look: 34, build: tokyoTower, move: (o, _, night) => lit(o, night, 0xff7a2c, 0.6) },
-  { name: 'Golden Gate Bridge, south tower', lat: 37.814014, lon: -122.477805, clear: 40, look: 354.5, build: gateTower },
-  { name: 'Golden Gate Bridge, north tower', lat: 37.825496, lon: -122.479312, clear: 40, look: 354.5, build: gateTower },
-  { name: 'Golden Gate Bridge', lat: 37.819755, lon: -122.478558, look: 354.5, build: () => cables(640, 983, 79, 226, 68, 13.7, 15.24, 0.55, ORANGE) },
+  { name: 'Tokyo Tower', high: true, lat: 35.658589, lon: 139.745447, clear: 48, look: 34, build: tokyoTower, move: (o, _, night) => lit(o, night, 0xff7a2c, 0.6) },
+  { name: 'Golden Gate Bridge, south tower', high: true, lat: 37.814014, lon: -122.477805, clear: 40, look: 354.5, build: gateTower },
+  { name: 'Golden Gate Bridge, north tower', high: true, lat: 37.825496, lon: -122.479312, clear: 40, look: 354.5, build: gateTower },
+  { name: 'Golden Gate Bridge', high: true, lat: 37.819755, lon: -122.478558, look: 354.5, build: () => cables(640, 983, 79, 226, 68, 13.7, 15.24, 0.55, ORANGE) },
 ];

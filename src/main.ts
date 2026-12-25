@@ -3,6 +3,7 @@ import { begin, takeCrew } from './crew';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
+import { phone } from './machine';
 import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, Landmarks, landmarksNear, railsOf, stadiumsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
@@ -14,6 +15,7 @@ import { Rider, type Input } from './rider';
 import { Horizon } from './scene/horizon';
 import { rangesFor } from './scene/ranges';
 import { extrasFor, type Extra } from './scene/extras';
+import { drain } from './scene/lean';
 import { Life } from './scene/life';
 import { world as shared } from './scene/materials';
 import { Post, type Shot } from './scene/post';
@@ -565,7 +567,7 @@ function shore(w: World, dt: number) {
   return (sea = all);
 }
 
-let last = performance.now(), hud = 0, wasBump = 0, wasHonk = 0;
+let last = performance.now(), sparing = 0, hud = 0, wasBump = 0, wasHonk = 0;
 const v3 = new THREE.Vector3(), ahead = new THREE.Vector3();
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -599,6 +601,7 @@ function frame(now: number) {
     if (blank) step(0, 1);
     return;
   }
+  if (phone && (sparing -= dt) < 0) { sparing = 2; drain(renderer, near); }
   step(dt, real);
   if (!pictured && city) requestAnimationFrame(() => {
     if (pictured) return;
@@ -619,7 +622,8 @@ function step(dt: number, real: number) {
     const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false };
     rider.still = calm.matches || ui.busy;
     if (mode === 'flying') {
-      fly = Math.min(1, fly + dt / 8.5);
+      // A slow phone comes down in the same time as a quick one.
+      fly = Math.min(1, fly + (phone ? Math.min(real, 0.3) / 6 : dt / 8.5));
       rider.show(rider.outside && rider.mounted ? fly > 0.4 : fly > 0.965);
       rider.idle(dt);
       descend(fly);

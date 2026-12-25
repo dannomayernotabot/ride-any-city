@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { phone as little } from '../machine';
 
 // How light falls on everything. Three's own light code is replaced in one place, so houses, streets, trees, cars, people, landmarks and the rider all get:
 // the sun with shadows from three maps (scene/shade.ts) and, beyond those, from a map of heights; the light of the part of the sky that can be seen from there;
@@ -38,9 +39,7 @@ export const DEEP = 1700, TOWARDS = 1200;
 /** The heights above the ground for which light is known, in metres. */
 export const LEVELS = [1.2, 6, 18, 50];
 
-/** Phones get a coarser grid. */
-const little = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-/** So many points of the grid along the side of the square around the rider, and how far they are apart. */
+/** So many points of the grid along the side of the square around the rider, and how far they are apart. Phones get a coarser grid. */
 export const POINTS = little ? 256 : 512, APART = little ? 5 : 2.5;
 /** Points along the side of the map that shows what stands above, and of a shadow map. */
 export const OVER = 256, SHARP = little ? 1024 : 2048, /** The same for the map that wide soft edges are read from. */ SOFT = little ? 256 : 512;

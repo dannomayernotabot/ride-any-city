@@ -15,7 +15,7 @@ function painted(size: number, draw: (g: G2) => void, sharp = 4): THREE.CanvasTe
   draw(g);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = sharp;
+  t.anisotropy = sharp; t.userData.size = size;
   return t;
 }
 const grey = (l: number) => `rgb(${l},${l},${l})`;

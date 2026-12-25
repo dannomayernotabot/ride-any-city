@@ -7,7 +7,7 @@ import { SHINE } from './film/mirror';
 import { Steady, tremble } from './film/steady';
 import { Sunlit, Touch } from './film/touch';
 import { world } from './materials';
-import { small } from './pack';
+import { phone, plan } from '../machine';
 import type { Sky } from './sky';
 import { mirror as forWater, prepareMirror, stir, water } from './water';
 
@@ -32,11 +32,11 @@ export class Post {
   private full: THREE.WebGLRenderTarget; private whole: THREE.WebGLRenderTarget;
   private sunlit = new Sunlit(); private touch: Touch; private compose: Pass; private air: Air; private steady: Steady; private eye: Eye; private film: Film; private body = new Body();
   private in = new THREE.Vector2(1, 1); private out = new THREE.Vector2(1, 1); private common: Record<string, THREE.IUniform>;
-  private step: number; private slow = 0; private quick = 0; private patience = 12; private raised = 1e9;
+  private step: number; /** Whether the graphics card builds its shaders without holding up the page. */ private aside: boolean; /** Seconds from one picture to the next, on average. */ private usual = 0; private before = 0; private capped = false; private slow = 0; private quick = 0; private patience = 12; private raised = 1e9;
   private n = 0; private still = 0; private fresh = true; private view = new THREE.Matrix4(); private proj = new THREE.Matrix4(); private place = new THREE.Vector3(); private ahead = new THREE.Vector3(); private light: unknown = null;
 
   constructor(private renderer: THREE.WebGLRenderer) {
-    this.step = small() ? 3 : 1;
+    this.step = plan.step; this.aside = !phone || !!renderer.extensions.get('KHR_parallel_shader_compile');
     renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; this.needs = new WeakMap(); });
     // The timer extension, its queries and the previous frame belong to the old context.
     renderer.domElement.addEventListener('webglcontextrestored', () => { this.clock = new Clock(renderer); this.fresh = true; });
@@ -81,7 +81,7 @@ export class Post {
 
   /** Fits the picture to the window, and what is drawn to what the computer can do. */
   size() {
-    const r = this.renderer, page = innerWidth * innerHeight / 1e6, best = Math.min(devicePixelRatio || 1, 1.75), points = STEPS[this.step];
+    const r = this.renderer, page = innerWidth * innerHeight / 1e6, best = Math.min(devicePixelRatio || 1, plan.ratio), points = STEPS[this.step];
     this.ratio = Math.min(best, Math.sqrt(points / page) / LEAST, r.capabilities.maxTextureSize / Math.max(innerWidth, innerHeight));
     r.setPixelRatio(this.ratio); r.setSize(innerWidth, innerHeight);
     r.getDrawingBufferSize(this.out); this.out.set(Math.max(4, this.out.x), Math.max(4, this.out.y));
@@ -97,12 +97,16 @@ export class Post {
 
   /** Watches how long the pictures take. Draws fewer points where the computer can't keep up, and more again when it has been quick for a while. */
   pace(real: number) {
-    const gpu = this.clock.ms.frame, late = gpu === undefined ? real > 1 / 38 : gpu > 14.5 && real > 1 / 57, early = gpu === undefined ? real < 1 / 56 : gpu < 7.5 && real < 1 / 50;
+    // A phone that saves its battery shows thirty pictures a second, whatever is in them. Then fewer points would only make them worse.
+    this.usual += (real - this.usual) * Math.min(1, real * 2);
+    const gpu = this.clock.ms.frame, late = gpu === undefined || this.capped ? real > 1 / (this.capped ? 25 : 38) : gpu > 14.5 && real > 1 / 57, early = gpu === undefined ? real < 1 / 56 : gpu < 7.5 && real < 1 / 50;
     this.slow = late ? this.slow + real : Math.max(0, this.slow - real * 2); this.quick = early ? this.quick + real : 0; this.raised += real;
     if (this.slow > 1.6 && this.step < STEPS.length - 1) {
       if (this.raised < 20) this.patience *= 3; // that was too much for it, so don't try again soon
-      this.step++; this.slow = this.quick = 0; delete this.clock.ms.frame; this.size();
-    } else if (this.quick > this.patience && this.step > 0) {
+      if (phone && this.before && this.usual > this.before * 0.94 && Math.abs(this.usual - 1 / 30) < 0.0025) { this.capped = true; this.step--; }
+      else { this.before = this.usual; this.step++; }
+      this.slow = this.quick = 0; delete this.clock.ms.frame; this.size();
+    } else if (this.quick > this.patience && this.step > plan.best) {
       this.quick = 0;
       const was = this.scale * this.ratio; this.step--;
       if (Math.min(1, Math.sqrt(STEPS[this.step] / (innerWidth * innerHeight / 1e6))) <= was) return; // already as good as it gets
@@ -148,10 +152,14 @@ export class Post {
   private nothing = new THREE.Scene(); private dark = Array.from({ length: 12 }, (_, i) => new THREE.MeshDepthMaterial({ side: (i % 3) as THREE.Side }));
 
   /** Waits until the graphics card has everything it was asked for, but not for ever. The page goes on meanwhile. */
-  async finished(most: number) {
+  async finished(most: number, tell?: (share: number) => void) {
     const list = this.renderer.info.programs as unknown as Program[], all = list.slice(), until = performance.now() + most;
-    while (performance.now() < until && all.some((p) => list.includes(p) && !p.isReady())) await new Promise((ok) => setTimeout(ok, 16));
-    for (const p of all) if (list.includes(p) && p.isReady()) p.getUniforms();
+    while (performance.now() < until && all.some((p) => list.includes(p) && !p.isReady())) { tell?.(all.filter((p) => p.isReady()).length / all.length); await new Promise((ok) => setTimeout(ok, 16)); }
+    for (const [i, p] of all.entries()) if (list.includes(p) && p.isReady()) {
+      p.getUniforms();
+      // Many phones build a shader only when somebody asks for it, and hold up the page meanwhile. So one after the other.
+      if (!this.aside) { tell?.(i / all.length); await new Promise((ok) => setTimeout(ok, 0)); }
+    }
   }
 
   /** The card still has to put each shader together with its input and output the first time it draws. Let it do that while the streets load. */
@@ -192,7 +200,8 @@ export class Post {
   private practise() {
     if (this.practised) return;
     const r = this.renderer, pic = this.full.textures[0], o = new THREE.Vector3(), sun = new THREE.Vector4(0.5, 0.5, 0, 1);
-    this.touch.run(r, o, o, 1, 1, this.steady.pair.now.texture, 0); this.air.draw(r, o, this.in, true, false); this.compose.run(r, this.whole); this.steady.run(r, 0, true, this.scale); this.eye.run(r, pic, sun, 0, 0, true);
+    if (this.step < 5) this.touch.run(r, o, o, 1, 1, this.steady.pair.now.texture, 0); else this.touch.clear(r);
+    this.air.draw(r, o, this.in, true, false); this.compose.run(r, this.whole); this.steady.run(r, 0, true, this.scale); this.eye.run(r, pic, sun, 0, 0, true);
     r.setScissor(0, 0, 1, 1); r.setScissorTest(true);
     try { this.film.run(r, pic, this.eye.pair.now.texture, sun, new THREE.Color(), 0, 0.5); }
     finally { r.setScissorTest(false); }

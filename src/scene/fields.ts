@@ -1,6 +1,7 @@
 import { type Game, games } from '../shared/fields';
 import * as THREE from 'three';
 import { patch } from './materials';
+import { small } from './pack';
 
 type Pen = CanvasRenderingContext2D;
 const white = '#fffef2', pi = Math.PI;
@@ -147,8 +148,9 @@ export function fabric(canvas: HTMLCanvasElement) {
 
 /** Just one copy for the whole city, made when the first pitch comes into view. */
 export function fieldPaint() {
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2048;
+  const canvas = document.createElement('canvas'); const size = canvas.width = canvas.height = small() ? 1024 : 2048;
   const g = canvas.getContext('2d')!, draw = { american_football: football, soccer, baseball: diamond, tennis, basketball, track };
+  g.scale(size / 2048, size / 2048);
   for (const key of Object.keys(games) as Game[]) {
     const [x, y, w, h, l, d] = games[key];
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x + w / 2, y + h / 2); g.scale(w / l, h / d);

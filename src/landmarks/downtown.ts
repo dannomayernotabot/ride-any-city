@@ -778,8 +778,8 @@ export const DOWNTOWN: Landmark[] = [
   { name: 'Seattle Central Library', lat: 47.606681, lon: -122.332670, look: 238.2, clear: 48, body: [foot], build: library, move: nightLights },
   { name: 'Amazon Spheres', lat: 47.615644, lon: -122.339543, look: 131.5, clear: 32,
     body: [sphereBase], build: spheres, move: nightLights },
-  { name: '1201 Third Avenue', lat: 47.607197, lon: -122.336090, look: 58, clear: 20, body: [thirdBase], build: third, move: nightLights },
-  { name: 'Two Union Square', lat: 47.610432, lon: -122.332059, look: 58, clear: 41, body: [unionBase, service].map(uphill), build: union,
+  { name: '1201 Third Avenue', high: true, lat: 47.607197, lon: -122.336090, look: 58, clear: 20, body: [thirdBase], build: third, move: nightLights },
+  { name: 'Two Union Square', high: true, lat: 47.610432, lon: -122.332059, look: 58, clear: 41, body: [unionBase, service].map(uphill), build: union,
     move(o, t, n) {
       shine(o, n);
       const flag = o.getObjectByName('flag') as THREE.Mesh, v = flag.geometry.getAttribute('position'), rest = flag.userData.flat as Float32Array;
@@ -791,14 +791,14 @@ export const DOWNTOWN: Landmark[] = [
       }
       v.needsUpdate = true;
     } },
-  { name: 'U.S. Bank Center', lat: 47.610409, lon: -122.334558, look: 238.1, clear: 33, body: [bankBase], build: bank, move: nightLights },
-  { name: 'Rainier Square Tower', lat: 47.609152, lon: -122.335218, look: 238.6, clear: 43, body: [rainBase], build: rainier, move: nightLights },
-  { name: 'Seattle Tower (1929)', lat: 47.607688, lon: -122.335457, look: 238.5, clear: 21, body: [rect(36, 32)], build: seattleTower, move: nightLights },
+  { name: 'U.S. Bank Center', high: true, lat: 47.610409, lon: -122.334558, look: 238.1, clear: 33, body: [bankBase], build: bank, move: nightLights },
+  { name: 'Rainier Square Tower', high: true, lat: 47.609152, lon: -122.335218, look: 238.6, clear: 43, body: [rainBase], build: rainier, move: nightLights },
+  { name: 'Seattle Tower (1929)', high: true, lat: 47.607688, lon: -122.335457, look: 238.5, clear: 21, body: [rect(36, 32)], build: seattleTower, move: nightLights },
   { name: 'Fairmont Olympic Hotel', lat: 47.608098, lon: -122.333960, look: 328.5, clear: 39, body: [hotelBase], build: olympic, move: nightLights },
   { name: 'Paramount Theatre', lat: 47.613247, lon: -122.331344, look: 328.3, clear: 22, body: [theatre], build: paramount, move: nightLights },
   { name: 'Westlake Center and Westlake Park', lat: 47.611964, lon: -122.337501, look: 148, clear: 44, body: [westBase, rect(33.2, 15.5, 20.1, 24)], build: westlake, move: nightLights },
   { name: 'Old Nordstrom flagship', lat: 47.611305, lon: -122.336623, look: 58.2, clear: 18, body: [store], build: nordstrom, move: nightLights },
   { name: 'Benaroya Hall', lat: 47.608058, lon: -122.337017, look: 58.6, clear: 52, body: [hall, recital, rect(103, 8.2, -0.5, 31.6), rect(24, 5.9, 38.5, -32.5)].map(uphill), build: benaroya, move: nightLights },
-  { name: 'Seattle Art Museum and Hammering Man', lat: 47.607608, lon: -122.338149, look: 238.7, clear: 50, body: [museum, rect(4, 1.4, -35, -37.7)], build: sam,
+  { name: 'Seattle Art Museum and Hammering Man', high: true, lat: 47.607608, lon: -122.338149, look: 238.7, clear: 50, body: [museum, rect(4, 1.4, -35, -37.7)], build: sam,
     move(o, t, n) { shine(o, n); o.getObjectByName('hammer')!.rotation.z = 0.57 * (1 - Math.cos(2 * pi * t / 15)); } },
 ];

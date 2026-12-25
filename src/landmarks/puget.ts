@@ -576,9 +576,9 @@ function troll() {
 }
 
 export const PUGET: Landmark[] = [
-  { name: 'Smith Tower', lat: 47.601965, lon: -122.331729, look: 238.4, clear: 16, body: [[smithBase[0], [3.75, -18], [3.75, -21.8], [7.95, -21.8], [7.95, -18], ...smithBase.slice(1)]], build: smith,
+  { name: 'Smith Tower', high: true, lat: 47.601965, lon: -122.331729, look: 238.4, clear: 16, body: [[smithBase[0], [3.75, -18], [3.75, -21.8], [7.95, -21.8], [7.95, -18], ...smithBase.slice(1)]], build: smith,
     move(o, _, night) { flood(o.children[4], night, 0xff8936, 1.05, 600); shine(o, night); } },
-  { name: 'Columbia Center', lat: 47.604541, lon: -122.330721, look: 238, clear: 28, build: columbia, body: [[colBase[0], [-33, -36.6], [-33, -40.3], [-19, -40.3], [-19, -36.6], [-9, -36.6], [-9, -39], [9, -39], [9, -36.6], [19, -36.6], [19, -40.3], [33, -40.3], [33, -36.6], ...colBase.slice(1)]],
+  { name: 'Columbia Center', high: true, lat: 47.604541, lon: -122.330721, look: 238, clear: 28, build: columbia, body: [[colBase[0], [-33, -36.6], [-33, -40.3], [-19, -40.3], [-19, -36.6], [-9, -36.6], [-9, -39], [9, -39], [9, -36.6], [19, -36.6], [19, -40.3], [33, -40.3], [33, -36.6], ...colBase.slice(1)]],
     move(o, _, night) { shine(o, night, 3.4); } },
   { name: 'King Street Station', lat: 47.598428, lon: -122.329954, look: 271, clear: 12, build: kingStreet, body: [station],
     move(o, _, night) {
@@ -596,7 +596,7 @@ export const PUGET: Landmark[] = [
     body: [...generators.map(([x, z]) => ngon(3.76, 6, 0, x, z)), ...scrubbers.map(([x, z], i) => rect(i < 3 ? 7.5 : 3.5, 3.5, x, z)), ...row(7, 8.8).flatMap(x => [-9, -10.1].map(z => rect(0.21, 0.21, x, z)))] },
   { name: 'Pioneer Square Pergola', lat: 47.601861, lon: -122.333917, look: 180, build: pergola, body: posts.map(([x, z]) => rect(0.51, 0.51, x, z)),
     move(o, _, night) { shine(o, night); } },
-  { name: 'Rainier Tower', lat: 47.608824, lon: -122.334367, look: 58.7, clear: 13, body: [foot(10.65, 0.61), ...[-1, 1].map(s => rect(6.04, 1.55, 0, s * 11.33))], build: rainier,
+  { name: 'Rainier Tower', high: true, lat: 47.608824, lon: -122.334367, look: 58.7, clear: 13, body: [foot(10.65, 0.61), ...[-1, 1].map(s => rect(6.04, 1.55, 0, s * 11.33))], build: rainier,
     move(o, _, night) { shine(o, night); flood(o.children[1], night, 0xffe8cf, 0.4, 50); } },
   // The game deck touches the ground at the pin. The next span south has room for the head.
   { name: 'Fremont Troll', lat: 47.650751, lon: -122.347423, look: 180, build: troll,

@@ -2,6 +2,8 @@ import type { Sound } from '../audio';
 import type { World } from '../world';
 import * as THREE from 'three';
 import { Body } from '../scene/film/marks';
+import { phone, plan } from '../machine';
+import { slim } from '../scene/lean';
 import { FOLDERS } from '../places';
 import { type Floor, placed } from '../shared/floor';
 import { originAt, toLocal } from '../shared/geo';
@@ -17,6 +19,8 @@ import { districts } from './districts';
  */
 export interface Landmark {
   name: string; lat: number; lon: number;
+  /** One sees it from all over town, so a phone has it from the start too. */
+  high?: boolean;
   /** Buildings from the map whose middle is this close (metres) are left out, because the model stands there. */
   clear?: number;
   /** Small clearings in the model's own frame, for scattered buildings. */
@@ -65,6 +69,8 @@ for (const [path, load] of Object.entries(models)) {
 }
 
 const REACH = 12000;
+/** A phone only has room for the landmarks nearby, and for the towers that one sees from everywhere. */
+const within_ = (m: Landmark) => (m.high ? Math.max(plan.marks, 4500) : plan.marks);
 export interface Placed { mark: Landmark; x: number; z: number }
 /** Files that take longer than ms are left out, the others count. */
 export async function landmarksNear(lat: number, lon: number, ms: number): Promise<Placed[]> {
@@ -120,13 +126,14 @@ export class Landmarks {
   constructor(list: Placed[], private sound?: Sound, private finish?: (o: THREE.Object3D) => void) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const until = performance.now() + 60;
-    for (const m of this.all) { if (performance.now() > until) break; m.o = this.make(m); }
+    for (const m of this.all) { if (performance.now() > until) break; if (Math.hypot(m.x, m.z) > within_(m.mark)) continue; m.o = this.make(m); }
   }
   private make({ mark, x, z }: Placed): THREE.Object3D {
     const o = mark.build();
     o.position.set(x, 0, z);
     o.rotation.y = -((mark.look ?? 0) * Math.PI) / 180;
     o.visible = false;
+    if (phone && !mark.fit) slim(o);
     this.group.add(o);
     return o;
   }
@@ -137,6 +144,8 @@ export class Landmarks {
     this.indoors = false;
     let built = false, busy = false, changed = false;
     for (const m of this.all) {
+      const past = Math.hypot(m.x - rider.x, m.z - rider.z) - within_(m.mark);
+      if (past > 0) { if (m.o && past > 400) { this.bury(m.o); Object.assign(m, { o: null, placed: false, reach: undefined, tops: undefined, work: undefined }); } if (!m.placed) continue; }
       // What a jetpack has to know is found out ahead, one small step with each picture: where each model stands, and the roofs of those nearby.
       if (!busy && this.solid(m)) {
         // A street can still be waiting for its first mesh when the land arrives.
@@ -187,7 +196,7 @@ export class Landmarks {
     for (const m of this.all) {
       // Models that follow the land are empty until it is there. The market is hidden until somebody comes near, and then it is built bit by bit.
       const there = !!m.o && m.placed && m.o.visible && !m.o.userData.busy && !box.setFromObject(m.o).isEmpty();
-      if (!there && !now && (!m.placed || m.mark.fit || m.mark.visit) && Math.hypot(m.x - x, m.z - z) < 200) return null;
+      if (!there && !now && (!m.placed || m.mark.fit || m.mark.visit) && Math.hypot(m.x - x, m.z - z) < Math.min(200, plan.marks - 20)) return null;
       if (!there || away()) continue;
       m.o!.traverseVisible((o) => {
         // Not light, foam and lettering, which are painted over things.
@@ -214,10 +223,11 @@ export class Landmarks {
     }
     return '';
   }
-  close() {
-    this.group.removeFromParent();
+  close() { this.group.removeFromParent(); this.bury(this.group); }
+  private bury(all: THREE.Object3D) {
+    all.removeFromParent();
     const maps = new Set<THREE.Texture>();
-    this.group.traverse((o) => {
+    all.traverse((o) => {
       if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
       if (o instanceof THREE.InstancedMesh) o.dispose();
       o.geometry.dispose();

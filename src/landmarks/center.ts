@@ -154,7 +154,7 @@ function needle() {
 }
 
 const tower: Landmark = {
-  name: 'Space Needle', lat: 47.620508, lon: -122.349307, look: 0, clear: 20, body: [ngon(9.62, 16), ...shoes], build: needle,
+  name: 'Space Needle', high: true, lat: 47.620508, lon: -122.349307, look: 0, clear: 20, body: [ngon(9.62, 16), ...shoes], build: needle,
   move(o, time, night) {
     flood(o.children[0], night, 0xfff4e6, 0.86, 260); shine(o, night, 2.1);
     for (let i = 0; i < 3; i++) {

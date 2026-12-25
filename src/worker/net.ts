@@ -1,4 +1,5 @@
 import { type Answered, fetched, type Wanted } from './pull';
+import { plan } from '../machine';
 import { PLANET, template } from './sources';
 
 // Only completed answers outlive a city. Missing files are common in the height data.
@@ -15,7 +16,7 @@ function save(key: string, a: Answered) {
   forget(key);
   kept.set(key, { a, until: empty ? Date.now() + 30000 : Infinity });
   bytes += a.body?.byteLength ?? 0;
-  while (bytes > 48e6 || kept.size > 1024) forget(kept.keys().next().value!);
+  while (bytes > plan.cache || kept.size > 1024) forget(kept.keys().next().value!);
 }
 
 interface Request { w: Wanted; key: string; ok: (a: Answered) => void; no: (e: unknown) => void }

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
+import { plan } from '../machine';
 import { smooth } from '../shared/geo';
 import type { World } from '../world';
 import { beams, bridge } from './lamps';
 import type { Eye } from './many';
 import { world as shared } from './materials';
-import { small } from './pack';
 import type { Props } from './props';
 import { Streets } from './streets';
 import { Traffic } from './traffic';
@@ -20,7 +20,7 @@ export class Life {
   readonly streets: Streets; readonly walkers: Walkers; readonly cars: Traffic; readonly transit: Transit; private wheels = new Wheels(); private wake = new Wake(); private wild: Wild | null = null;
   /** From 0 to 1: how much is going on around the rider. */ busy = 0;
 
-  constructor(world: World, private props: Props, private eye: Eye, most = 60, folk = small() ? 160 : 340) {
+  constructor(world: World, private props: Props, private eye: Eye, most = plan.cars, folk = plan.folk) {
     // Where leaves turn yellow people wear jackets.
     const chill = world.region.snow ? 1 : smooth(0, 0.2, world.region.fall) * 0.72;
     this.streets = new Streets(world); this.transit = new Transit(this.streets, eye); this.walkers = new Walkers(this.streets, props, eye, folk, chill);

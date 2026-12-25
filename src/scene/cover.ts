@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { TileData } from '../shared/types';
 import { small } from './pack';
 
-/** So many squares of the map can show their ground as the aerial photo has it. The nearest nine always do. */
-export const PLOTS = 12;
+/** So many squares of the map can show their ground as the aerial photo has it. The nearest ones always do. */
+export const PLOTS = small() ? 6 : 12;
 /** The mesh of the ground keeps the number of its layer. Should another square take the layer over, the shader sees that its points lie outside of it. */
 interface Plot { land: THREE.BufferGeometry; x: number; z: number }
 const plots: (Plot | null)[] = Array(PLOTS).fill(null);

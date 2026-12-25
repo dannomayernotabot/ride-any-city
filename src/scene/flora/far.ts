@@ -4,11 +4,12 @@ import { SHEET } from '../film/kit';
 import { back, moving } from '../film/marks';
 import { LIT } from '../light';
 import { world as shared } from '../materials';
+import { small } from '../pack';
 import { LOOKS, NAMES } from './grow';
 import { AGAINST, HOLES, type Pictures, SWAP, TONE, WOOD } from './skin';
 
 /** Far away a plant is a picture of itself on a card that turns towards you. It is taken here from the full plant: from so many sides, from the ground and from above, with colour and the way each point faces, so that the light on it is the same as on the plant. */
-const SIDES = 6, RISES = [6, 48], CELL = 128, ACROSS = 12;
+const SIDES = 6, RISES = [6, 48], CELL = small() ? 64 : 128, ACROSS = 12;
 const ROWS = Math.ceil((NAMES.length * SIDES * RISES.length) / ACROSS), W = ACROSS * CELL, H = ROWS * CELL;
 const rad = Math.PI / 180;
 /** Wood in the pictures is a share of this, leaves are a share of the plant's tint. */

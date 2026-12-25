@@ -1,3 +1,4 @@
+import { phone, plan } from './machine';
 import type { Place } from './places';
 import { mercX, mercY, originAt, tileAt } from './shared/geo';
 import { regionFor } from './shared/region';
@@ -24,7 +25,10 @@ export class Crew {
   private failures = 0;
   private waiting = new Set<Timer>();
   private closed?: DOMException;
-  constructor(n: number) {
+  /** Nobody is there because nobody is needed. The next job brings one of them back. */
+  private home = false; private quiet?: Timer;
+  /** atOnce: how many jobs each of them has in hand. slow: so many times longer it may take. idle: after so many milliseconds without a job they all go home. 0: they stay. */
+  constructor(n: number, private atOnce = 2, private slow = 1, private idle = 0) {
     for (let i = 0; i < n; i++) this.add();
   }
   private add() {
@@ -61,7 +65,7 @@ export class Crew {
         }
       }
       // Building one square can keep the other waiting for its turn. But one that hangs must not live on the answers of the others.
-      for (const t of m.jobs.values()) if (Date.now() - t.since < 90000) { clearTimeout(t.timer); t.timer = this.watch(m, t.job); }
+      for (const t of m.jobs.values()) if (Date.now() - t.since < 90000 * this.slow) { clearTimeout(t.timer); t.timer = this.watch(m, t.job); }
       if (data.id) this.next();
     };
     w.onerror = w.onmessageerror = () => this.remove(m, new Error('A worker stopped.'));
@@ -69,7 +73,7 @@ export class Crew {
     if (this.last) this.send(m, { do: 'setup', setup: this.last });
     if (this.floor !== undefined && this.workers.has(m)) this.post(m, { do: 'floor', floor: this.floor });
   }
-  get alive() { return this.workers.size > 0 || this.waiting.size > 0; }
+  get alive() { return this.workers.size > 0 || this.waiting.size > 0 || this.home; }
   private replace() {
     if (this.closed || this.failures >= 6) return;
     // Even the worker file itself may be missing.
@@ -80,7 +84,7 @@ export class Crew {
     }, n ? 250 * 2 ** (n - 1) : 0);
     this.waiting.add(timer);
   }
-  private remove(m: Hand, e: Error) {
+  private remove(m: Hand, e: Error, done = false) {
     if (!this.workers.delete(m)) return;
     m.w.terminate(); m.port.close();
     for (const { job, timer } of m.jobs.values()) {
@@ -90,8 +94,13 @@ export class Crew {
       else this.queue.push(job);
     }
     m.jobs.clear();
-    this.replace();
+    if (done) this.home = true; else this.replace();
     this.next();
+  }
+  /** A builder keeps hundreds of megabytes of what it has read. A phone needs them for something else. */
+  private rest() {
+    clearTimeout(this.quiet);
+    if (this.idle && !this.closed) this.quiet = setTimeout(() => { if (!this.queue.length && [...this.workers].every((m) => !m.jobs.size)) for (const m of this.workers) this.remove(m, new Error('Nothing to do.'), true); }, this.idle);
   }
   setup(setup: Setup) {
     this.last = setup;
@@ -108,7 +117,7 @@ export class Crew {
     return new Promise<T>((ok, no) => { this.queue.push({ ask, tries: 0, far, ok: ok as (v: unknown) => void, no }); this.next(); });
   }
   private watch(m: Hand, job?: Job) {
-    const ms = job ? 30000 * job.tries : m.ready ? 5000 : 25000;
+    const ms = (job ? 30000 * job.tries : m.ready ? 5000 : 25000) * this.slow;
     return setTimeout(() => this.remove(m, new Error('Worker timed out.')), ms);
   }
   private post(m: Hand, ask: Ask) {
@@ -121,10 +130,12 @@ export class Crew {
     this.post(m, { ...ask, id } as Ask);
   }
   private next() {
+    if (this.home && this.queue.length) { this.home = false; this.add(); }
+    if (!this.queue.length) this.rest();
     if (!this.alive) for (const j of this.queue.splice(0)) j.no(new Error('No workers left.'));
     while (this.queue.length) {
       let next: Hand | undefined;
-      for (const m of this.workers) if (m.jobs.size < (next?.jobs.size ?? 2)) next = m;
+      for (const m of this.workers) if (m.jobs.size < (next?.jobs.size ?? this.atOnce)) next = m;
       if (!next) return;
       this.queue.sort((a, b) => a.far() - b.far());
       const job = this.queue.shift()!;
@@ -134,14 +145,13 @@ export class Crew {
   stop() {
     const e = this.closed = new DOMException('City closed', 'AbortError');
     for (const timer of this.waiting) clearTimeout(timer);
-    this.waiting.clear();
+    this.waiting.clear(); clearTimeout(this.quiet); this.home = false;
     for (const j of this.queue.splice(0)) j.no(e);
     for (const m of this.workers) this.remove(m, e);
     this.net.close();
   }
 }
 
-const hands = () => { const n = navigator.hardwareConcurrency || 4, little = matchMedia('(pointer: coarse)').matches || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 8; return Math.max(2, Math.min(little ? 3 : 6, n - 2)); };
 let ready: { key: string; crew: Crew } | null = null;
 export function takeCrew(): Crew { const c = ready!.crew; ready = null; return c; }
 
@@ -150,7 +160,7 @@ export function begin(p: Place) {
   const { lat, lon } = p, cc = regionFor(lat, lon, p.cc).cc, key = `${lat}/${lon}/${cc}`;
   if (ready?.key === key && ready.crew.alive) return;
   ready?.crew.stop();
-  const crew = new Crew(hands()), [tx, ty] = tileAt(originAt(lat, lon), 0, 0);
+  const crew = new Crew(plan.hands, plan.jobs, phone ? 4 : 1, phone ? 6000 : 0), [tx, ty] = tileAt(originAt(lat, lon), 0, 0);
   ready = { key, crew };
   crew.net.focus = [mercX(lon), mercY(lat)];
   void crew.net.get({ url: PLANET, ms: 3000 }).catch(() => {});

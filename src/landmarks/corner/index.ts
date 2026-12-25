@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { settled } from '../../shared/ask';
+import { phone } from '../../machine';
+import { slim } from '../../scene/lean';
+import { turn } from '../../shared/ask';
 import type { Me, Walkers } from '../../scene/walkers';
 import type { Sound } from '../../audio';
 import type { World } from '../../world';
@@ -35,7 +37,7 @@ function scene(name: string, lat: number, lon: number, look: number, load: () =>
       if (!state.loading) {
         state.loading = true;
         o.name = 'Corner ' + name;
-        settled.then(load).then((build) => {
+        turn(load).then((build) => {
           if (!o.parent?.parent) return;
           const ground = (u: number, v: number) => {
             const i = p.x + c * u - s * v, j = p.z + s * u + c * v;
@@ -55,7 +57,7 @@ function scene(name: string, lat: number, lon: number, look: number, load: () =>
         const start = performance.now();
         do {
           const next = state.work.next();
-          if (next.done) { o.add(next.value.object); state.tick = next.value.move; state.work = null; break; }
+          if (next.done) { if (phone) slim(next.value.object, false); o.add(next.value.object); state.tick = next.value.move; state.work = null; break; }
         } while (performance.now() - start < 2);
       }
       o.visible = !!state.tick;

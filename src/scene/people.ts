@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plan } from '../machine';
 import { clamp, hash, smooth } from '../shared/geo';
 import { back, DRIFTED, moving } from './film/marks';
 import { Eye, place, send, since, Under } from './many';
@@ -159,7 +160,7 @@ const breath = () => new Promise<void>((ok) => setTimeout(ok, 0));
 async function slices(it: Iterator<unknown>, most = 4) { for (let since = performance.now(); !it.next().done; ) if (performance.now() - since > most) { await breath(); since = performance.now(); } }
 
 async function load(): Promise<Person[]> {
-  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']), maps = people.map((p) => sheet(FILES[`../assets/folk/${p.id}.webp`], half ? [768, 512] : undefined)), out: Person[] = [];
+  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']), maps = people.map((p) => sheet(FILES[`../assets/folk/${p.id}.webp`], half ? (plan.folk > 50 ? [576, 384] : [384, 256]) : undefined)), out: Person[] = [];
   for (const [i, p] of people.entries()) {
     const joints = Float32Array.from(view(Int16Array, p.joints), (x) => x / 8192), data = new Uint16Array(COLUMNS * ROWS * 4), pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), nor = Float32Array.from(view(Int8Array, p.nor), (x) => x / 127);
     await slices(poses(joints, view(Int16Array, p.move), frames, (k, v) => { data[k] = THREE.DataUtils.toHalfFloat(v); }));
@@ -186,7 +187,7 @@ async function load(): Promise<Person[]> {
   return out;
 }
 /** Fetched once, then kept for every city. */
-export const folk = once(load);
+export const folk = once(load, plan.folk > 0);
 
 /** Jackets, coats and jumpers; trousers and skirts. Mostly what people do wear: dark, grey, blue, with some colour here and there. */
 const TOPS = [0x23262b, 0x2b3445, 0x3d434a, 0x5b4a3a, 0x8a7a62, 0x4a5240, 0x6b2f33, 0xb8b2a4, 0x46627c, 0x1b1c1f, 0x7d8288, 0xa9713d, 0x2f4f4a, 0xcfcabd], LEGS = [0x1c1e22, 0x2c3a52, 0x3f5270, 0x55503f, 0x8b8069, 0x2a2b2d, 0x4a4d52, 0x36302a];

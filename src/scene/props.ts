@@ -60,7 +60,7 @@ export class Props {
     this.flora = new Flora(region, () => { this.seen = -1; });
     this.group.add(this.flora.group);
     const leaves = (picture: number) => {
-      const m = new THREE.MeshLambertMaterial({ map: PICTURES[picture] ??= leafPicture(picture), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), size = (m.map!.image as HTMLCanvasElement).width;
+      const m = new THREE.MeshLambertMaterial({ map: PICTURES[picture] ??= leafPicture(picture), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), size = m.map!.userData.size as number;
       m.defines = { LEAF: '' }; // the sun shines through them: see scene/light.ts
       moving(m).onBeforeCompile = (s) => {
         Object.assign(s.uniforms, back, { uTime: shared.time, uWas: shared.was });

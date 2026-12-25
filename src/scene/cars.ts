@@ -1,6 +1,7 @@
 import { frost, skiRack } from './snow';
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
+import { plan } from '../machine';
 import type { Taxi } from '../shared/street';
 import { back, DRIFT, DRIFTED, moving } from './film/marks';
 import { carried, type Eye, Many, Under } from './many';
@@ -294,7 +295,7 @@ interface Car { shapes: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.Buffe
 /** Fetched once, then kept for every city. */
 export const cars = once(async (): Promise<Car[]> => {
   const { head, view } = await unpack<{ cars: Sheet[] }>(FILES['../assets/cars/cars.bin']), half = small();
-  const sheets = new Map(await Promise.all(head.cars.map(async (p) => [p.id, { p, pic: await sheet(FILES[`../assets/cars/${p.id}.webp`], half ? [640, 512] : undefined) }] as const)));
+  const sheets = new Map(await Promise.all(head.cars.map(async (p) => [p.id, { p, pic: await sheet(FILES[`../assets/cars/${p.id}.webp`], half ? [480, 384] : undefined) }] as const)));
   letters();
   return KINDS.map(({ body, size: [across, along] }) => {
     const { p, pic } = sheets.get(body)!;
@@ -309,7 +310,7 @@ export const cars = once(async (): Promise<Car[]> => {
     }) as Car['shapes'];
     return { shapes, look: paint(p, [across, along], pic), roof: [p.cabin[1] * along, ((p.cabin[2] + p.cabin[3]) / 2 - 0.15) * along] };
   });
-});
+}, plan.cars > 0);
 
 /** The box with a lamp in it on the roof of a taxi. */
 function cabSign(): [THREE.BufferGeometry, THREE.Material] {

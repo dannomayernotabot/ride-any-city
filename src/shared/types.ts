@@ -131,7 +131,7 @@ export type Ask =
   | { id: number; do: 'tile'; tx: number; ty: number; lod: number; first?: boolean; /** Is built for the second time, now with everything. */ patient?: boolean }
   | { id: number; do: 'warm'; tx: number; ty: number; /** Also the squares farther around. */ wide: boolean }
   | { id: number; do: 'locals'; tx: number; ty: number; /** So many squares in each direction. */ reach: number }
-  | { id: number; do: 'horizon' };
+  | { id: number; do: 'horizon'; paint?: number };
 export type Answer = { id: number; ok?: unknown; error?: string; /** Not an answer: something that comes by itself. */ late?: Late };
 /** Bit of TileData.missing: this square has surveyed trees, and they did not come in time. */
 export const LATE = 8192;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plan as machine } from '../machine';
 import type { World } from '../world';
 import { cover } from './cover';
 import { GRASSY } from './ground';
@@ -28,10 +29,10 @@ export const FLOOR = 5;
 export class Turf {
   readonly group = new THREE.Group();
   /** 0 to 1: how much of it this computer can draw. */
-  static readonly most = matchMedia('(pointer: coarse)').matches ? 0.35 : 1;
+  static readonly most = machine.turf;
   static much = Turf.most;
   /** One map for all grass, and a coarse one for the meadows beyond it. */
-  private near = plan(64, 640, 4); private far = plan(136, 272, 8);
+  private near = plan(64, Turf.most ? 640 : 8, 4); private far = plan(136, 272, 8);
   private eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 60);
   private plan = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...cover, uBase: { value: 0 } },
@@ -91,7 +92,7 @@ export class Turf {
   }
   /** Have the overhead map ready before the camera comes down to the grass. */
   prepare() {
-    if (this.world.region.snow) return;
+    if (this.world.region.snow || !Turf.most) return;
     const r = this.renderer, was = r.getRenderTarget();
     r.setRenderTarget(this.near.map);
     try { r.compile(new THREE.Mesh(this.carpets[0].mesh.geometry, this.plan), this.eye, this.scene); }

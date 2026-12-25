@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plan } from '../../machine';
 import type { Region } from '../../shared/region';
 import { FORM } from '../../shared/species';
 import { PLOT, TREE } from '../../shared/types';
@@ -22,7 +23,7 @@ const stock = once<Stock>(async () => {
   for (const n of NAMES) { const l: THREE.BufferGeometry[] = []; for (const level of [0, 1, 2] as Level[]) { l.push(LOOKS[n].grow(level).done()); await breath(); } shapes.push(l); }
   const leaves = leafSkin(p);
   return { p, shapes, far: new Far(p), taken: -1, skins: NAMES.map((n) => [leaves, barkSkin(p, LOOKS[n])]), shade: shadeOf(p), ready: false };
-});
+}, plan.trees);
 
 /** The same shape for many plants. Only what is new goes to the graphics card. */
 class Herd {

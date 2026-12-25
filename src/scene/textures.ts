@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import firstC from '../assets/first-c.webp?url';
 import firstN from '../assets/first-n.webp?url';
-import { settled } from '../shared/ask';
+import { phone, plan } from '../machine';
+import { settled, turn as next } from '../shared/ask';
 import type { Unpack, Unpacked } from '../worker/textures';
 
 /** Scanned materials by Poly Haven (CC0). tools/pack-materials.sh makes the files. The order gives each its number. An empty name: the ground has better ones now, and only the small sheet still has a place for it. */
@@ -82,13 +83,15 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
         into.c.value = c; into.n.value = n; into.mean.value = mean;
         ok();
       };
-      if (m.sheet) return show();
+      // The card has its copy then, and a phone needs the room.
+      const drop = (t: THREE.Texture) => { if (phone) (t.image as { data: unknown }).data = new Uint8Array(4); };
+      if (m.sheet) { if (phone) c.onUpdate = n.onUpdate = drop; return show(); }
       let layer = 0;
       send = (r) => {
         const t = layer < N ? c : n, end = Math.min(layer + 4, layer < N ? N : 2 * N);
         while (layer < end) t.addLayerUpdate(layer++ % N);
         t.needsUpdate = true; r.initTexture(t);
-        if (layer === 2 * N) { send = undefined; show(); }
+        if (layer === 2 * N) { send = undefined; drop(c); drop(n); show(); }
       };
     };
     w.postMessage(m);
@@ -97,18 +100,18 @@ function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
 let generation = 0, small: Promise<void> | null = null, sharp: Promise<void> | null = null;
 /** Loads the pictures once for all cities: first all of them small on one sheet, and once the ride has begun the sharp ones. Without them the ride still works, only plainer. Done when the small ones are there. */
 export function loadMaterials(again = false): Promise<void> {
-  const weak = matchMedia('(pointer: coarse)').matches || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4;
   if (again) { generation++; small = sharp = null; send = undefined; }
-  const turn = generation, size = weak ? 512 : 1024, both = (dir: string, names: readonly string[]) => names.map((n) => [`${n}-c`, `${n}-n`].map((f) => n && href(FILES[`../assets/${dir}/${f}.webp`])) as [string, string]);
-  soils.uFine.value = weak ? 0 : 1;
+  const turn = generation, both = (dir: string, names: readonly string[]) => names.map((n) => [`${n}-c`, `${n}-n`].map((f) => n && href(FILES[`../assets/${dir}/${f}.webp`])) as [string, string]);
+  soils.uFine.value = plan.ground < 1024 ? 0 : 1;
   small ??= Promise.all([unpack(WALLS, { size: 256, sheet: N, urls: [[href(firstC), href(firstN)]] }, turn), unpack(GROUND, { size: 256, sheet: SOILS.length, high: true, urls: both('ground', ['small']) }, turn)]).then(() => undefined, (e) => { console.warn('materials', e); if (turn === generation) small = null; });
-  // The ground comes first: it fills half of what a rider sees.
-  sharp ??= settled.then(async () => {
+  // The ground comes first: it fills half of what a rider sees. On a phone people, cars and trees go before both.
+  const get = async () => {
     let failed = false;
     const fail = (e: unknown) => { console.warn('sharp materials', e); failed = true; };
-    await unpack(GROUND, { size, high: true, urls: both('ground', SOILS) }, turn).catch(fail);
-    await unpack(WALLS, { size, urls: both('mat', LAYERS) }, turn).catch(fail);
+    await unpack(GROUND, { size: plan.ground, high: true, urls: both('ground', SOILS) }, turn).catch(fail);
+    await unpack(WALLS, { size: plan.wall, urls: both('mat', LAYERS) }, turn).catch(fail);
     if (failed && turn === generation) sharp = null;
-  });
+  };
+  sharp ??= settled.then(() => phone ? new Promise((ok) => setTimeout(ok, 15000)).then(() => next(get)) : get());
   return small;
 }

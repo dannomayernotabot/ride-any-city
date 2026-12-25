@@ -3,7 +3,7 @@ import { clamp, smooth } from '../shared/geo';
 import { bicycle, BIKE, type Bike } from './bicycle';
 import { cloth } from './cloth';
 import { GRIP, type Jetpack } from './jetpack';
-import { type Piece, sheet, unpack } from './pack';
+import { type Piece, sheet, small, unpack } from './pack';
 import { world } from './materials';
 import { readable } from './readable';
 
@@ -322,7 +322,7 @@ const rest = () => new Promise<void>((ok) => setTimeout(ok, 0));
 // but give each person their own joints and skin.
 let scan: ReturnType<typeof loadScan> | null = null;
 async function loadScan() {
-  const [bones, map] = await Promise.all([unpack<Sheet>(FILES['../assets/folk/rider.bin']), sheet(FILES['../assets/folk/m006.webp'])]);
+  const [bones, map] = await Promise.all([unpack<Sheet>(FILES['../assets/folk/rider.bin']), sheet(FILES['../assets/folk/m006.webp'], small() ? [768, 512] : undefined)]);
   return { ...bones, map };
 }
 export async function pedestrian() {
