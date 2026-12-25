@@ -256,8 +256,19 @@ export class World {
     d.meshes = {};
     stand(d);
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
-    const drifts = d.drifts && new Cells(8);
-    if (drifts) for (let i = 0, p = d.drifts!; i < p.length; i += 9) drifts.add(i, p[i], p[i + 1], p[i + 4], p[i + 5], Math.max(p[i + 2], p[i + 6]));
+    const drifts = d.drifts && new Cells(2);
+    if (drifts && d.drifts) {
+      const { pos: p, idx } = d.drifts;
+      // Index one strip at a time. Four quads share the same ten vertices.
+      for (let i = 0; i < idx.length; i += 24) {
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (let j = 0; j < 24; j++) {
+          const a = idx[i + j] * 3, x = p[a], z = p[a + 2];
+          x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z);
+        }
+        drifts.add(i, x0, z0, x1, z1, 0);
+      }
+    }
     for (let i = 0; i < d.posts.length; i += 4) posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
     if (!d.lod) for (const road of d.roads) if (!road.bridge && (road.rank > 1 || forFeet(road))) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       lanes.add(laneSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + road.walk);
@@ -412,19 +423,22 @@ export class World {
     for (const side of [0, -1, 1]) if (this.walkway(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined) return false;
     return true;
   }
-  /** The same rounded sections as the plough draws, with a few centimetres of give under the tyre. */
-  private snowAt(x: number, z: number, rise: number) {
-    const t = this.tile(x, z), p = t?.data.drifts;
-    if (!p) return 0;
+  /** Interpolate the actual snow triangles, including the ends and the slope of the street. */
+  private snowAt(x: number, z: number, floor: number) {
+    const t = this.tile(x, z), snow = t?.data.drifts;
+    if (!snow) return 0;
+    const { pos: p, idx } = snow;
     x -= t.data.x; z -= t.data.z;
-    let deep = 0;
-    for (const i of t.drifts!.get(x, z)) {
-      const dx = p[i + 4] - p[i], dz = p[i + 5] - p[i + 1], a = x - p[i], b = z - p[i + 1], l = dx * dx + dz * dz, s = (a * dx + b * dz) / l;
-      if (s < 0 || s > 1) continue;
-      const r = p[i + 2] * (1 - s) + p[i + 6] * s, u = (a * dz - b * dx) / (Math.sqrt(l) * r);
-      if (Math.abs(u) < 1) deep = Math.max(deep, p[i + 8] - rise + (p[i + 3] * (1 - s) + p[i + 7] * s) * (1 - u * u) - .055);
+    let top = floor;
+    for (const start of t.drifts!.get(x, z)) for (let i = start; i < start + 24; i += 3) {
+      const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+      const bx = p[b] - p[a], bz = p[b + 2] - p[a + 2], cx = p[c] - p[a], cz = p[c + 2] - p[a + 2];
+      const dx = x - p[a], dz = z - p[a + 2], det = bz * cx - bx * cz;
+      const u = dz * cx - dx * cz, v = dx * bz - dz * bx;
+      if (u < 0 || v < 0 || u + v > det || det <= 0) continue;
+      top = Math.max(top, p[a + 1] + (u * (p[b + 1] - p[a + 1]) + v * (p[c + 1] - p[a + 1])) / det);
     }
-    return deep;
+    return top - floor;
   }
   /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
   floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; snow?: number } {
@@ -447,7 +461,7 @@ export class World {
     const h = this.walkways.length ? this.walkway(x, z, best, y) : undefined;
     if (h !== undefined) return { y: h, deck: true, rise: RISE.road };
     if (!deck && this.region.snow) {
-      const snow = this.snowAt(x, z, rise);
+      const snow = this.snowAt(x, z, best);
       if (snow) return { y: best + snow, deck, rise, snow };
     }
     return { y: best, deck, rise };

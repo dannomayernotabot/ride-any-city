@@ -113,8 +113,12 @@ describe('kerbs', () => {
     road.walk = 3;
     const g = new Ground(1, 100, new Float32Array(4)), curb = new Surf(), region = regionFor(40.48, -106.83, 'us');
     const { plan, cleared } = paveStreets(lines, g, { curb, walk: new Surf(), road: new Surf(), mark: new Surf(), lawn: 0 }, region, true);
-    const snow = plough(plan!, cleared!.areas, g, new Mask(100, 100), curb, region.snow)!;
-    const blocked = (x: number) => snow.some((a, i) => i % 9 === 0 && snow[i + 1] > 50 && a <= x && snow[i + 4] >= x);
+    const { pos, idx } = plough(plan!, cleared!.areas, g, new Mask(100, 100), curb, region.snow, () => false)!;
+    const blocked = (x: number) => idx.some((a, i) => {
+      if (i % 3 || pos[a * 3 + 2] <= 50) return false;
+      const xs = [pos[a * 3], pos[idx[i + 1] * 3], pos[idx[i + 2] * 3]];
+      return Math.min(...xs) <= x && x <= Math.max(...xs);
+    });
     expect([30, 50, 65].map(blocked)).toEqual([false, true, false]);
   });
   it('leaves no scraps of pavement between two roadways', () => {

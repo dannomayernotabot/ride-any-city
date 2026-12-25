@@ -442,7 +442,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
     for (let i = 0; i < props.cars.length; i += 7) keep(disc(props.cars[i] - x0, props.cars[i + 2] - z0, 3.5, 8));
   }
-  const drifts = cleared && streetsPlan ? plough(streetsPlan, cleared.areas, g, mask, curb, region.snow) : undefined;
+  const drifts = cleared && streetsPlan ? plough(streetsPlan, cleared.areas, g, mask, curb, region.snow, under) : undefined;
   // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
   for (let i = 0; i < props.cars.length; i += 7) {
     const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);

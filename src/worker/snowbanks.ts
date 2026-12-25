@@ -2,14 +2,14 @@ import { RISE } from '../shared/types';
 import { cut, type Ground, HOUSE, type Mask, PLAIN, type Surf, WATER } from './geom';
 import { inside, minus, type Near, type Plan } from './kerbs';
 
-/** Keep the whole bank behind the kerb, leaving at least 1.2 m for walking. */
-export function plough(plan: Plan, cleared: Near[], g: Ground, mask: Mask, curb: Surf, snow: number) {
-  const drifts: number[] = [], keep = [plan.roads, plan.walks, ...cleared], tile = [1, 0, 0, -1, 0, g.size, 0, 1, 0, 0, -1, g.size];
+/** Keep the whole bank behind the kerb, leaving at least 1 m for walking. */
+export function plough(plan: Plan, cleared: Near[], g: Ground, mask: Mask, curb: Surf, snow: number, under: (x: number, z: number) => boolean) {
+  const offset = curb.count, first = curb.idx.n, keep = [plan.roads, plan.walks, ...cleared], tile = [1, 0, 0, -1, 0, g.size, 0, 1, 0, 0, -1, g.size];
   for (const e of plan.kerbs) {
     const { ax, az, bx, bz, nx, nz, of: l } = e;
     if (!l || l.dirt || (!l.walk && l.rank < 3)) continue;
-    const len = Math.hypot(bx - ax, bz - az), width = l.walk ? Math.min(1.3, l.walk - 1.2) : 1.3;
-    if (len < 4 || width < .9) continue;
+    const len = Math.hypot(bx - ax, bz - az), width = l.walk ? Math.min(1.3, l.walk - 1) : 1.3;
+    if (len < 4 || width < .66) continue;
     const span = inside(e, tile, width);
     if (!span) continue;
     const dx = (bx - ax) / len, dz = (bz - az) / len, flip = dz * nx < dx * nz;
@@ -38,33 +38,83 @@ export function plough(plan: Plan, cleared: Near[], g: Ground, mask: Mask, curb:
         for (let d = 3; d < 24; d += 3) if (mask.at(x + nx * d, z + nz * d) & HOUSE) { town = true; break; }
         if (!town) continue;
       }
-      // Follow sharp folds in the hillside so the snow never spans a hollow above the wheel.
-      const ts = [a], steps = Math.ceil((b - a - 3) / 3.6);
-      const height = (v: number) => g.height(cx + dx * v, cz + dz * v);
-      const add = (s: number) => {
-        const t = ts[ts.length - 1], m = (t + s) / 2;
-        if (s - t > .5 && Math.abs(height(m) - (height(t) + height(s)) / 2) > .025) { add(m); add(s); }
-        else ts.push(s);
-      };
-      for (let i = 0; i <= steps; i++) add(a + 1.5 + (b - a - 3) * i / steps);
-      add(b);
-      let px = 0, pz = 0, pr = 0, ph = 0;
-      for (const [i, s] of ts.entries()) {
-        const x = cx + dx * s, z = cz + dz * s;
-        const cap = Math.min(1, (s - a) / 1.5, (b - s) / 1.5), swell = .8 + .13 * Math.sin(x * .53 + z * .71) + .07 * Math.cos(z - x * 1.8);
-        const r = width * (.17 + cap * (.15 + swell * .14)), h = (mask.at(x, z) & (HOUSE | WATER)) ? 0 : Math.min(snow * .78, r * .74) * swell * cap;
-        const join = i && (ph || h);
-        if (join) drifts.push(px, pz, pr, ph, x, z, r, h, base);
-        px = x; pz = z; pr = r; ph = h;
-        for (let j = 0; j <= 4; j++) {
-          const u = (j - 2) * .5, tip = (1 - cap) * (s - a < 1.5 ? -1 : 1);
-          const X = x + nx * r * u - dx * tip * u * u * .35, Z = z + nz * r * u - dz * tip * u * u * .35;
-          const slope = 2 * u * h / r, along = tip * .24, up = 1 / Math.hypot(1, slope, along);
-          const v = curb.vert(X, g.height(X, Z) + base + h * (1 - u * u) - .035, Z, (nx * slope + dx * along) * up, up, (nz * slope + dz * along) * up, s, u, 0xbcc2c8, PLAIN);
-          if (j && join) { if (flip) curb.quad(v - 6, v - 5, v, v - 1); else curb.quad(v - 6, v - 1, v, v - 5); }
+      // Cut out blocked stretches before shaping the ends. A low section through a house leaves a flat sliver.
+      const steps = Math.ceil((b - a) / 1.5), step = (b - a) / steps;
+      let from = a;
+      for (let i = 0; i <= steps; i++) {
+        const end = a + step * i, mid = end + step / 2, x = cx + dx * mid, z = cz + dz * mid;
+        if (i < steps && !(mask.at(x, z) & (HOUSE | WATER)) && !under(x, z)) continue;
+        if (end - from >= 4) bank(from, end);
+        from = end + step;
+      }
+
+      function bank(lo: number, hi: number) {
+        const start = curb.count, heap = hi - lo < 5, cap = .75, n = heap ? 2 : Math.ceil((hi - lo - 2 * cap) / 3);
+        // Two close sections turn the crest down and round the corners, all inside the cleared interval.
+        const row = (s: number, tip: number, lift: number) => {
+          const x = ax + dx * s, z = az + dz * s;
+          const wave = Math.sin(x * .53 + z * .71), lump = Math.cos(z - x * 1.8);
+          const h = Math.min(snow * .85, .36 + .054 * wave + .033 * lump);
+          const room = width - .64, edge = .03 + room * (.06 + .05 * lump);
+          const wide = (width - edge - room * (.08 - .07 * wave)) * (1 - .24 * Math.abs(tip));
+          const crest = .36 + .045 * lump;
+          const point = (j: number, u: number, depth: number, rgb: number) => {
+            const off = edge + wide * u + (width - edge) * .12 * Math.abs(tip), along = .64 * tip * width * (u - .5) ** 2;
+            const X = x + nx * off + dx * along, Z = z + nz * off + dz * along;
+            const v = curb.vert(X, g.height(X, Z) + base + (depth && lift ? depth * lift : -.025), Z, 0, 0, 0, s, u, rgb, PLAIN);
+            if (j && v >= start + 5) {
+              // Run the diagonal from each corner up to the shoulder.
+              if ((j === 4 && v < start + 10) || (j === 1 && tip === -1)) {
+                if (flip) curb.quad(v - 5, v, v - 1, v - 6);
+                else curb.quad(v - 5, v - 6, v - 1, v);
+              } else if (flip) curb.quad(v - 6, v - 5, v, v - 1);
+              else curb.quad(v - 6, v - 1, v, v - 5);
+            }
+          };
+          point(0, 0, 0, 0x787775);
+          point(1, crest * .4, h * (.72 + .05 * wave), 0xa1a4a5);
+          point(2, crest, h, 0xd5dce3);
+          point(3, .67, h * (.62 - .07 * lump), 0xd5dce3);
+          point(4, 1, 0, 0xb3b8bc);
+        };
+        row(lo, 1, 0); row(lo + .31, .4, .68);
+        // Keep the foot against the pavement where the street changes grade.
+        const height = (s: number) => g.height(cx + dx * s, cz + dz * s);
+        const lift = (s: number) => heap ? 1 - .4 * ((2 * s - lo - hi) / (hi - lo)) ** 2 : 1;
+        const body = (a: number, b: number) => {
+          const m = (a + b) / 2;
+          if (b - a > .5 && Math.abs(height(m) - (height(a) + height(b)) / 2) > .025) {
+            body(a, m); body(m, b);
+          } else row(b, 0, lift(b));
+        };
+        row(lo + cap, 0, lift(lo + cap));
+        let prev = lo + cap;
+        for (let i = 1; i <= n; i++) {
+          const s = lo + cap + (hi - lo - 2 * cap) * i / n;
+          body(prev, s); prev = s;
         }
+        row(hi - .31, -.4, .68); row(hi, -1, 0);
+        normals(curb, start, flip);
       }
     }
   }
-  return drifts.length ? new Float32Array(drifts) : undefined;
+  if (curb.count === offset) return;
+  const idx = curb.count - offset < 65536 ? new Uint16Array(curb.idx.n - first) : new Uint32Array(curb.idx.n - first);
+  for (let i = 0; i < idx.length; i++) idx[i] = curb.idx.a[first + i] - offset;
+  return { pos: curb.pos.a.slice(offset * 3, curb.pos.n), idx };
+}
+
+function normals(curb: Surf, start: number, flip: boolean) {
+  // Cross the two surface tangents, using one-sided differences around the rim.
+  const p = curb.pos.a, normal = curb.nor.a;
+  for (let i = start; i < curb.count; i++) {
+    const j = (i - start) % 5, a = 3 * (j ? i - 1 : i), b = 3 * (j < 4 ? i + 1 : i);
+    const corner = j === 0 ? 1 : j === 4 ? -1 : 0;
+    const c = 3 * (i >= start + 5 ? i - 5 + (i + 5 >= curb.count ? corner : 0) : i);
+    const d = 3 * (i + 5 < curb.count ? i + 5 + (i < start + 5 ? corner : 0) : i);
+    const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2];
+    const u = p[d] - p[c], v = p[d + 1] - p[c + 1], w = p[d + 2] - p[c + 2];
+    const X = y * w - z * v, Y = z * u - x * w, Z = x * v - y * u, k = (flip ? 127 : -127) / Math.sqrt(X * X + Y * Y + Z * Z);
+    normal[i * 4] = X * k; normal[i * 4 + 1] = Y * k; normal[i * 4 + 2] = Z * k;
+  }
 }
