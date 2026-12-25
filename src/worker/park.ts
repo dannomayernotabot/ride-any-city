@@ -9,7 +9,7 @@ import { Pieces } from './ways';
 type Path = Pick<Line, 'p' | 's' | 'half' | 'pathLight'>;
 interface Site {
   parks: number[][][]; campus: number[][][]; dark: number[][][]; risen: Terraces[]; away: [number, number, number][];
-  g: Ground; mask: Mask; posts: Near; solid: number[]; occupied: Occupied; under(x: number, z: number): boolean; playing(x: number, z: number): boolean; late: boolean;
+  g: Ground; mask: Mask; posts: Near; solid: number[]; occupied: Occupied; under(x: number, z: number): boolean; playing(x: number, z: number): boolean; avoid?: Near;
 }
 
 function close(x: number, z: number, p: number[], i: number, r: number) {
@@ -67,12 +67,10 @@ export function parkLamps(lines: Line[], props: Props, x0: number, z0: number, l
         if (y < ground + 3 && occupied(x, z, 1, 1)) continue;
         if (terrace && Math.abs(y - Math.max(g.height(mid.x, mid.z), terrace.top(mid.x, mid.z))) > 0.7) continue;
         if (!free(x, z)) continue;
-        keep(x, z, 9);
+        keep(x, z, 9); site.avoid?.add(x, z, 1.2);
         lamps.push(x + x0, y, z + z0, yawOf(dz * sign, -dx * sign), 2);
         // Posts know no height. On a bridge this one would stand in the way of the street below.
         if (y < ground + 3 || !occupied(x, z, 1, 1)) props.posts.push(x + x0, z + z0, 0.12, 3.8);
-        // A survey that arrives later must plant its trees clear of this post.
-        if (site.late) mask.disc(x, z, 1.8, HOUSE);
         side = -sign;
         break next;
       }

@@ -1,4 +1,8 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { originAt } from '../src/shared/geo';
+import { regionFor } from '../src/shared/region';
+import type { Late } from '../src/shared/types';
+import { buildTile, type Site } from '../src/worker/build';
 import { clearBelow } from '../src/worker/spans';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
@@ -24,4 +28,34 @@ it('keeps what is known of a tree with it when others make way for a bridge', ()
   expect(props.trees.filter((_, i) => i % 6 === 0)).toEqual([0, 90]);
   expect(props.forms).toEqual([1, 8, 3, 0.3, 3, 10, 5, 0.5]);
   expect(props.posts).toEqual([0, 0, 0.2, 9, 90, 0, 0.2, 9]);
+});
+
+it('keeps the same lamps, gardens and trunks when the tree survey comes late', async ({ onTestFinished }) => {
+  const origin = originAt(47.61, -122.33), region = regionFor(origin.lat, origin.lon, 'us');
+  const layer = (type: number, properties: object, p: number[][]) => ({ extent: SIZE, length: 1, feature: () => ({ type, properties, loadGeometry: () => [p.map(([x, y]) => ({ x, y }))] }) });
+  const tile = { layers: {
+    building: layer(3, { render_height: 6 }, [[81, 62], [99, 62], [99, 74], [81, 74], [81, 62]]),
+    landuse: layer(3, { class: 'park' }, [[20, 20], [160, 20], [160, 80], [20, 80], [20, 20]]),
+    transportation: layer(2, { class: 'path', subclass: 'footway' }, [[30, 50], [150, 50]]),
+  } };
+  const p = new Pack();
+  p.spots('tree', [{ x: 42, z: 52.1 }, { x: 95, z: 57 }], { h: () => 32, r: () => 40, s: () => 0, t: () => 12, p: () => 0 }, 8);
+  const sheet = await unpack(new Uint8Array(p.done()).buffer), none = { get: async () => null };
+  let slow = false, finish!: () => Promise<Late>;
+  const survey = { has: async () => true, get: async () => { if (slow) throw Error(); return sheet; } };
+  const elev = { floor: 0, need: async () => true, patch: () => ({ at: () => 0 }), tops: () => 0 };
+  const site = { origin, region, survey, elev, tiles: { get: async () => tile }, facts: none, aerial: none, land: none, clear: [], known: [], rails: [] } as unknown as Site;
+  vi.stubGlobal('OffscreenCanvas', class { getContext() { return new Proxy({}, { get: () => () => {} }); } transferToImageBitmap() {} });
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const early = await buildTile(site, 2624, 5721, 0);
+  slow = true;
+  const late = await buildTile(site, 2624, 5721, 0, false, (job) => { finish = job; });
+  slow = false;
+  const { grown } = await finish();
+  expect(early.lamps.length).toBeGreaterThan(0);
+  expect(early.trees).toHaveLength(12);
+  for (const key of ['lamps', 'solid', 'cars', 'signals', 'things'] as const) expect(late[key]).toEqual(early[key]);
+  for (const key of ['trees', 'forms'] as const) expect(grown![key]).toEqual(early[key]);
+  expect(grown!.relief.every((v, i) => v === early.relief![i])).toBe(true);
+  for (const key of ['posts', 'yard'] as const) expect([...late[key], ...grown![key]]).toEqual([...early[key]]);
 });
