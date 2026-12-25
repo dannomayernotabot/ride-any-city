@@ -22,11 +22,12 @@ export class Sound {
   muted = remember() === '1';
 
   /** Browsers only allow sound after a key or a touch. */
-  wake() {
+  wake(pictured = true) {
     if (this.ac?.state === 'running') return;
-    this.build();
-    this.ac = this.asleep;
-    void this.ac?.resume();
+    // Ask for playback in the gesture itself. Making the sounds can wait for the first picture.
+    if (pictured) { this.build(); this.ac = this.asleep; }
+    else this.open();
+    void this.asleep?.resume();
   }
   /** Opening the device can wait behind the graphics card. Give it an idle turn of its own during the flight. */
   open() {

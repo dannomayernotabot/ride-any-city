@@ -377,13 +377,13 @@ function reset() {
 
 // Keys, touch and looking around.
 const held = new Set<string>(), touch = { turn: 0, brake: 0, go: false, up: false };
-// Remember a gesture during loading. Give the browser a frame to show the street before opening the speakers.
+// A gesture during loading can already unlock the speakers.
 let pictured = false, heard = false;
 function listen() {
-  if (pictured) sound.wake();
-  else heard = true;
+  heard = true;
+  sound.wake(pictured);
 }
-for (const event of ['keydown', 'pointerdown', 'touchstart', 'click']) addEventListener(event, listen, { capture: true, passive: true });
+for (const event of ['keydown', 'pointerdown', 'pointerup', 'click']) addEventListener(event, listen, { capture: true, passive: true });
 let hopped = false;
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (ui.open) ui.toggle(false); else ui.guide(false); return; }
