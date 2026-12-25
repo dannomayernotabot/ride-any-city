@@ -29,8 +29,10 @@ const existing: Place[] = [
 export const FOLDERS = readCities(existing, import.meta.glob<{ default: City }>('../cities/*/city.ts', { eager: true }));
 const added = [...FOLDERS.values()];
 export const READY: Place[] = [HOME, ...added.filter((c) => c.state === 'ready').map((c) => c.start)];
-export const SOON: Place[] = [...existing.slice(1), ...added.filter((c) => c.state === 'soon').map((c) => c.start)];
-export const CITIES: Place[] = [...READY, ...SOON];
+/** The menu promises only what is really next. The others stay in the search, with their good corner and their places to see. */
+const NEXT = ['New York'];
+export const SOON: Place[] = [...existing.filter((c) => NEXT.includes(c.name)), ...added.filter((c) => c.state === 'soon').map((c) => c.start)];
+export const CITIES: Place[] = [...new Set([...READY, ...existing, ...SOON])];
 
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
 export interface Stop extends Sight { /** Short description for a useful address after the sights. */ everyday?: string; look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** Raise the camera behind the rider this many metres until they set off. */ lift?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
