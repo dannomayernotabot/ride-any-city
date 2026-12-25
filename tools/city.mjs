@@ -517,8 +517,9 @@ async function main() {
   } finally { await vite.close(); }
   if (command === 'check') {
     for (const [name, bin, ...args] of [['Types', 'typescript/bin/tsc', '--noEmit'], ['Tests', 'vitest/vitest.mjs', 'run']]) {
-      execFileSync(process.execPath, [join('node_modules', bin), ...args], { stdio: 'inherit' });
-      row(name, 'OK');
+      // Go on after a failure. One run should show everything that needs work.
+      try { execFileSync(process.execPath, [join('node_modules', bin), ...args], { stdio: 'inherit' }); row(name, 'OK'); }
+      catch { row(name, 'See the first error above', false); if (name === 'Tests') console.error(`If the failing test is not about ${city.start.name}, do not edit it. Finish your city and say so in the pull request. The maintainer will fix it.`); }
     }
   }
   await visit(slug, city, tools);
