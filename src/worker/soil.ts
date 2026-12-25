@@ -99,9 +99,14 @@ export function soilOf(mask: Mask, soil: Mask, gardens: boolean, old: Float32Arr
     for (let k = 0; k < n; k++) { const o = stack[k], v = own ? mean + (local(o % N, Math.floor(o / N)) - mean) * own : mean > 0.5 ? 1 : 0; out[o * 2] = 1 + 254 * smooth(0.47, 0.53, v); out[o * 2 + 1] = stone; }
   }
   // Under the edge of a house or a street goes on what lies beside it. Otherwise a hairline of the other kind would show along every wall.
+  // Every filled point has a nonzero first byte. Copy both bytes together.
+  const points = new Uint16Array(out.buffer);
   for (const [step, line] of [[1, N], [N, 1]]) for (let l = 0; l < N; l++) for (const dir of [1, -1]) {
-    let last = 0, age = 0, left = 0;
-    for (let k = dir > 0 ? 0 : N - 1; k >= 0 && k < N; k += dir) { const o = (l * line + k * step) * 2; if (out[o]) { last = out[o]; age = out[o + 1]; left = 5; } else if (left-- > 0) { out[o] = last; out[o + 1] = age; } }
+    let last = 0, left = 0, o = l * line + (dir > 0 ? 0 : (N - 1) * step);
+    for (let k = 0; k < N; k++, o += dir * step) {
+      if (points[o]) { last = points[o]; left = 5; }
+      else if (left-- > 0) points[o] = last;
+    }
   }
   return out;
 }
