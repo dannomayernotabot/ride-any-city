@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from './index';
-import { bar, box, copies, dye, Facade, flood, group, join, lathe, lights, made, ngon, plate, prism, rect, rod, shine, type P2, type P3, type Parts } from './kit';
+import { bar, box, copies, dye, Facade, group, join, lathe, lights, made, ngon, plate, prism, rect, rod, shine, type P2, type P3, type Parts } from './kit';
 
 const pi = Math.PI, tau = 2 * pi, iron = 0x293439, cream = 0xd9cfb9, granite = 0xa9a49b, brass = 0xb68d53;
 const block = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => dye(box(w, h, d, x, y, z), c);
@@ -295,77 +295,6 @@ function blackSun() {
   const sun = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x141315, roughness: 0.285, metalness: 0.23 }));
   sun.castShadow = sun.receiveShadow = true;
   return group(sun, made([block(2.32, 2.18, 1.32, 0, -0.91, 0, 0x77746e), block(1.48, 0.23, 0.91, 0, 0.24, 0, 0x36332f)], 'stone'));
-}
-
-function rose(stone: Parts, glass: Parts, r: number, y: number, z: number, back = false) {
-  const s = back ? 1 : -1;
-  const circle = (a: number, t: number, c: number) => dye(new THREE.TorusGeometry(a, t, 8, 48).translate(0, y, z + s * 0.18), c);
-  glass.push(dye(rod(r, r, 0.16, 0, -0.08, 0, 48).rotateX(pi / 2).translate(0, y, z), 0x374862));
-  stone.push(circle(r, 0.24, cream), circle(0.28 * r, 0.09, granite), circle(0.89 * r, 0.09, granite));
-  for (let i = 0; i < 12; i++) {
-    const a = i * pi / 6;
-    stone.push(line([0, 0.26 * r, 0], [0, r, 0], 0.078, cream).rotateZ(a).translate(0, y, z + s * 0.14),
-      dye(new THREE.TorusGeometry(0.146 * r, 0.059, 6, 16).translate(0, 0.66 * r, 0).rotateZ(a + pi / 12).translate(0, y, z + s * 0.14), cream));
-  }
-}
-
-const markPlan: P2[] = [[-17.3, -37.6], [-7.6, -37.6], [-7.6, -32.5], [9.1, -32.5], [9.1, -20.8], [17.3, -20.8], [17.3, -12.77], [19.96, -12.77], [19.96, -9.57], [17.3, -9.57], [17.3, 2.27], [19.96, 2.27], [19.96, 5.47], [17.3, 5.47], [17.3, 12], [23.35, 12], [23.35, 23], [15.3, 23], ...ngon(15.2, 20, 0, 0, 22.4).slice(0, 11), [-23.35, 23], [-23.35, 12], [-17.3, 12], [-17.3, 5.47], [-19.96, 5.47], [-19.96, 2.27], [-17.3, 2.27], [-17.3, -9.57], [-19.96, -9.57], [-19.96, -12.77], [-17.3, -12.77]];
-function stMark() {
-  const stone: Parts = [], metal: Parts = [], glass: Parts = [], wall = new Facade(), lime = 0xc5c1b6;
-  wall.ring(markPlan, 0.3, 5.8, { style: 'bands', colour: 0x928c81, bay: 3.4, floor: 5.5, above: true });
-  stone.push(prism(markPlan, -7, 0.3, granite), prism(markPlan, 5.8, 6.3, lime), block(34.57, 14.1, 34.1, 0, 13, -3.65, lime),
-    block(18.1, 17.1, 34.6, 0, 14.5, -3.65, lime), block(34.6, 17, 17.7, 0, 14.49, -3.65, lime), block(17.7, 3.17, 18, 0, 24.41, -3.65, lime));
-  for (const [w, d, y] of [[34.9, 34.45, 20.15], [18.4, 34.9, 23.16], [34.9, 18, 23.16], [18, 18.35, 26.1]]) metal.push(block(w, 0.32, d, 0, y, -3.65, 0x635d50));
-  // Four concrete stubs from the unfinished crossing.
-  for (const s of [-1, 1]) for (const t of [-1, 1]) {
-    stone.push(block(3, 24, 3.2, s * 18.46, 10, -3.65 + t * 7.52, 0xa6a194), block(3.25, 0.33, 3.45, s * 18.46, 22, -3.65 + t * 7.52, cream));
-  }
-  for (const s of [-1, 1]) {
-    for (const x of [-12.9, -4, 4, 12.9]) {
-      const h = Math.abs(x) > 10 ? 10.5 : 13.3, a = s * pi / 2, z=-17.38;
-      const at = (g: THREE.BufferGeometry) => g.rotateY(a).translate(0, 0, -3.65);
-      const opening = shape([[-2.52, 0], [2.52, 0], [2.52, h - 2.9]]);
-      opening.quadraticCurveTo(2.37, h - 1.12, 0, h); opening.quadraticCurveTo(-2.37, h - 1.12, -2.52, h - 2.9);
-      glass.push(at(plate(opening, 0.2, z, 0x698187).translate(x, 7.3, 0)));
-      for (const v of row(7, 5)) metal.push(at(block(0.082, h - 1.07 * Math.abs(v), 0.15, x + v, 7.3 + (h - 1.07 * Math.abs(v)) / 2, z - 0.08, 0x605d53)));
-      for (let y = 1.27; y < h - 2.6; y += 1.25) metal.push(at(block(5.02, 0.076, 0.14, x, 7.3 + y, z - 0.09, iron)));
-      stone.push(at(block(5.7, 0.42, 0.68, x, 7.21, z, cream)));
-    }
-    stone.push(block(2.62, 17.3, 4.2, s * 7.63, 14.53, -21.47, 0xb5ae9e), block(1.12, 15.2, 2.18, s * 16.8, 12.36, -21, lime));
-  }
-  stone.push(block(12.3, 15.1, 6.75, 0, 13.71, -23.54, 0xd2cfc3), block(12.68, 0.46, 7.18, 0, 21.33, -23.57, cream));
-  metal.push(dye(new THREE.TorusGeometry(2.5, 0.32, 10, 48).translate(0, 15, -27.18), 0x73654c),
-    block(0.91, 11.3, 0.54, 0, 13.1, -27.17, 0x8c7b56), block(8.25, 0.94, 0.53, 0, 15, -27.21, 0x8c7b56));
-  glass.push(block(13.48, 6, 0.65, 0, 3, -32.53, 0x506263));
-  for (const x of row(11, 13.4)) metal.push(block(0.14, 6.2, 0.26, x, 3, -32.89, iron));
-  for (const y of [1, 3.5, 5.77]) metal.push(block(13.7, 0.14, 0.3, 0, y, -32.92, iron));
-  metal.push(block(14.5, 0.38, 3.46, 0, 3.82, -34.14, 0x5e6863));
-  for (const x of [-4, 0, 4]) {
-    metal.push(block(2.94, 3.45, 0.24, x, 1.7, -33, 0x5d4434));
-    for (const s of [-1, 1]) {
-      glass.push(block(1.19, 2.13, 0.15, x + s * 0.71, 2.03, -33.14, 0x3e535d));
-      metal.push(block(0.06, 0.71, 0.13, x + s * 0.15, 1.44, -33.27, brass));
-    }
-  }
-  for (const x of [-6.52, 6.52]) stone.push(block(0.49, 5.93, 0.9, x, 1.12, -35.17, granite));
-  for (const s of [-1, 1]) for (const z of [-11.18, 3.87]) {
-    stone.push(block(3.25, 0.39, 3.49, s * 18.47, 6.27, z, granite), block(3.15, 0.33, 3.38, s * 18.46, 20, z, granite));
-  }
-  for (const x of [-5.95, 5.95]) {
-    metal.push(block(0.14, 0.92, 0.32, x, 2.31, -33.07, 0x564736), block(0.38, 0.13, 0.54, x, 2.82, -33.18, 0x4a4638));
-    stone.push(block(0.22, 0.82, 0.25, x, 2.28, -33.33, cream));
-  }
-  for (const s of [-1, 1]) {
-    for (const v of [1.7, 3.46, 5.22]) {
-      stone.push(block(0.074, 14.96, 0.14, v * s, 13.8, -26.98, 0xc5c2b5));
-    }
-    for (let k = 0; k < 5; k++) stone.push(block(9.15, 0.13 + k * 0.22, 1.33, s * 11.86, 6.29 + k * 0.11, -24.47 + k * 1.13, 0xb2aa97));
-  }
-  rose(stone, glass, 4.55, 15, 13.7, true);
-  // The entry forecourt sits uphill of the west end above the greenbelt.
-  const nave = group(wall.mesh(), made(stone, 'stone'), made(metal, 'copper'), glazing(glass));
-  nave.position.y = 1.38;
-  return group(nave);
 }
 
 // The garages have glass nearly to the kerb. Put the shop behind the piers and hang the steelwork off their faces.
@@ -730,116 +659,6 @@ function waterworks() {
   return group(made(stone, 'stone'), water);
 }
 
-const jamesPlan: P2[] = [[-17.36, -33.18], [19.53, -33.18], [19.53, -25], [13.17, -25], [13.17, -10.33], [16.5, -10.33], [16.5, -6.22], [20, -4.5], [22.16, -1], [22.4, 3], [21, 6.2], [17.65, 9.6], [17.65, 30], [9.4, 30], [2.21, 33.2], [-5.6, 30], [-16.4, 30], [-16.4, 23], [-22.45, 23], [-22.45, 9.23], [-15.34, 9.23], [-18.8, 5.35], [-19, 1], [-17, -3], [-13.35, -5.45], [-13.35, -9.38], [-10, -9.38], [-10, -25], [-17.36, -25]];
-function stJames() {
-  const brick: Parts = [], stone: Parts = [], roof: Parts = [], glass: Parts = [], bronze: Parts = [], lamps: Parts = [], buff = 0xb89b78, lime = 0xd6c8ad, patina = 0x66857b;
-  const walls = new Facade();
-  brick.push(prism(jamesPlan, 1.23, 10.25, buff), block(23, 10, 54, 1.5, 15, -0.63, buff), block(33.4, 9.88, 15.5, 1.4, 15, 2, buff));
-  stone.push(prism(jamesPlan, -6, 1.23, 0x938b7b), prism(jamesPlan, 10.25, 10.64, 0xc4b498));
-  walls.ring(rect(23.19, 48.2, 1.5, 0.46), 10.39, 19.92, { style: 'hall', colour: buff, above: true, bay: 4.6, floor: 9.53 });
-  for (const [x, z, r] of [[-10.83, 2.1, 8.23], [14.24, 2.1, 8.1], [1.75, 23.9, 9.1]]) {
-    const ring = ngon(r, 20, 0, x, z);
-    walls.ring(ring, 10.41, 19.59, { style: 'hall', colour: buff, bay: 3, floor: 9.2, above: true });
-    stone.push(prism(ngon(r + 0.32, 20, 0, x, z), 19.47, 20.06, lime));
-    roof.push(prism(ngon(r + 0.42, 20, 0, x, z), 20.06, 23.88, 0x62685e, ngon(0.36, 20, 0, x, z)));
-  }
-  // The dome lost in the 1916 snow was replaced by the low roof over the crossing.
-  roof.push(prism(rect(23.95, 54.2, 1.5, -0.61), 19.98, 24.83, 0x636760, rect(0.18, 54.2, 1.5, -0.61)),
-    prism(rect(31, 16.7, 1.5, 2.06), 19.98, 23.98, 0x60645f, rect(31, 0.16, 1.5, 2.06)),
-    prism(ngon(10.31, 8, pi / 8, 1.5, 2.06), 22.16, 25.48, 0x767569, ngon(3.22, 8, pi / 8, 1.5, 2.06)));
-  glass.push(prism(ngon(3.18, 8, pi / 8, 1.5, 2.06), 25.48, 26.1, 0x98aba5));
-  for (const s of [-1, 1]) {
-    const x = 1.23 + s * 14.28, z=-29.14;
-    brick.push(block(8.03, 32.24, 8.02, x, 15.04, z, buff));
-    for (const [y, w, h, c] of [[1.28, 8.44, 0.55, granite], [8.85, 8.39, 0.43, lime], [19.73, 8.38, 0.35, lime], [27.61, 8.53, 0.42, lime], [28.15, 8.91, 0.56, cream], [29.33, 8.37, 0.32, lime], [30.76, 8.89, 0.75, lime]]) stone.push(block(w, h, w, x, y, z, c));
-    for (const t of [-1, 1]) for (const u of [-1, 1]) {
-      stone.push(block(0.86, 28, 0.86, x + t * 3.79, 13.6, z + u * 3.79, lime), block(1.29, 1.36, 1.29, x + t * 3.79, 31.22, z + u * 3.79, lime));
-      roof.push(dye(rod(0.67, 0.12, 1.35, x + t * 3.79, 31.92, z + u * 3.79, 4), patina));
-    }
-    for (let i = 0; i < 4; i++) {
-      const at = (g: THREE.BufferGeometry) => g.rotateY(i * pi / 2).translate(x, 0, z);
-      for (const y of [11, 21.52]) {
-        const h = y > 20 ? 3.6 : 5.3;
-        const p = shape([[-1.16, 0], [1.16, 0], [1.16, h]]); p.absarc(0, h, 1.16, 0, pi, false);
-        glass.push(at(plate(p, 0.21, -4.08, 0x3e4141).translate(0, y, 0)));
-        stone.push(at(arc(1.16, 0.29, y + h, -4.27, 0.41, lime)), at(block(3.51, 0.36, 0.58, 0, y, -4.13, lime)));
-        for (const t of [-1, 1]) stone.push(at(block(0.31, h, 0.42, 1.32 * t, y + h / 2, -4.07, lime)));
-        for (let k = 0; k < 8; k++) bronze.push(at(block(2.28, 0.13, 0.18, 0, y + 0.39 + k * (h - 0.33) / 8, -4.18, 0x484235)));
-      }
-    }
-    stone.push(prism(ngon(4.33, 8, pi / 8, x, z), 30.97, 32.04, lime), prism(ngon(4.41, 8, pi / 8, x, z), 39.67, 40.24, cream));
-    // Open belfry, one arch on each face of the octagon.
-    const bay = join([arch(3.3, 7.8, 1.08, 5.48, -3.88, 0.63, lime), arc(1.07, 0.26, 5.48, -4.04, 0.21, cream)]);
-    for (let i = 0; i < 8; i++) {
-      const a = i * pi / 4;
-      stone.push(bay.clone().rotateY(a).translate(x, 31.98, z), dye(rod(0.26, 0.21, 5.91, 1.46, 32, -3.93, 10).rotateY(a).translate(x, 0, z), cream));
-    }
-    bronze.push(lathe([[0, 33.2], [1.3, 33.2], [1, 33.55], [0.69, 34.77], [0, 35]], 0x765a39, 16).translate(x, 0, z), line([x, 34.9, z], [x, 38.35, z], 0.1), line([x - 3.8, 38.2, z], [x + 3.8, 38.2, z], 0.12));
-    roof.push(lathe([[4.46, 40.2], [4.5, 40.61], [3.92, 40.84], [3.77, 41.7], [3.36, 42.79], [2.65, 43.6], [1.4, 44.46], [1.39, 45], [0.92, 45.23], [0.92, 46.44], [1.13, 46.6], [0.93, 47.12], [0.19, 47.86], [0, 47.94]], patina, 24).translate(x, 0, z));
-    bronze.push(block(0.17, 2.61, 0.17, x, 48.95, z, brass), block(1.46, 0.18, 0.21, x, 49.52, z, brass));
-  }
-  const x = 1.22;
-  brick.push(block(21.1, 21.2, 7.83, x, 10.07, -29.09, buff), plate(shape([[-10.83, 20.39], [0, 26], [10.83, 20.39]]), 6.44, -33.14, buff).translate(x, 0, 0));
-  for (const y of [7.56, 8.33, 19.87, 20.64]) stone.push(block(21.81, 0.44, 1.22, x, y, -33.34, lime));
-  for (const s of [-1, 1]) {
-    stone.push(block(12.63, 0.72, 1.36, 0, 0, 0, lime).rotateZ(-s * 0.47).translate(x + 5.49 * s, 23.38, -33.43));
-    for (const u of [5.17, 8.99]) stone.push(block(0.86, 11.39, 0.99, x + s * u, 14.11, -33.28, lime));
-    const u = x + s * 7.11;
-    bronze.push(block(2.14, 4, 0.23, u, 13.56, -33.12, 0x5e5141));
-    stone.push(arc(1.1, 0.32, 15.59, -33.55, 0.53, lime).translate(u, 0, 0), oval(u, 14.83, -33.57, 0.35, 0.42, 0.33, cream),
-      dye(rod(0.69, 0.41, 2.44, u, 12, -33.49, 9), cream), block(2.72, 0.34, 1.41, u, 11.9, -33.29, lime));
-  }
-  const win = shape([[-4, 10], [4, 10], [4, 14.42]]); win.absarc(0, 14.42, 4, 0, pi, false);
-  glass.push(plate(win, 0.29, -33.17, 0x302e26).translate(x, 0, 0));
-  stone.push(arc(4, 0.63, 14.42, -33.94, 1.01, lime).translate(x, 0, 0));
-  for (const u of row(9, 7.98)) {
-    const h = 4.51 + Math.sqrt(16 - u * u);
-    bronze.push(block(0.129, h, 0.24, x + u, 10 + h / 2, -33.29, brass));
-  }
-  for (const u of [-6.65, 0, 6.65]) {
-    const m = x + u;
-    bronze.push(block(4.27, 5.91, 0.29, m, 3.86, -33.14, 0x494335));
-    for (const v of row(4, 3.08)) for (const y of [1.93, 3.71, 5.49]) bronze.push(block(0.89, 1.61, 0.145, m + v, y, -33.36, 0x615540));
-    for (const s of [-1, 1]) stone.push(dye(rod(0.49, 0.38, 5.9, m + s * 2.57, 1, -33.84, 16), cream), block(1.23, 0.74, 1.35, m + s * 2.57, 6.78, -33.79, lime));
-    lamps.push(block(4.12, 0.12, 0.19, m, 6.91, -33.48, cream));
-  }
-  for (const u of [-6.65, 0, 6.65]) {
-    for (const s of [-1, 1]) {
-      bronze.push(block(0.09, 1.36, 0.27, x + u + s * 0.21, 2.71, -33.55, brass));
-      for (const y of [1.93, 3.71, 5.49]) bronze.push(oval(x + u + s * 0.98, y, -33.49, 0.29, 0.47, 0.116, 0x443d34));
-    }
-  }
-  bronze.push(dye(new THREE.TorusGeometry(1.39, 0.1, 8, 32).translate(x, 14.89, -33.55), brass),
-    block(0.19, 4.67, 0.29, x, 14.45, -33.56, brass), block(2.88, 0.19, 0.29, x, 15.07, -33.56, brass));
-  for (const s of [-1, 1]) {
-    for (const z of [-21.71, -16.93, -12.15]) {
-      const u = s > 0 ? 13.18 : -10.04;
-      glass.push(block(0.22, 4.62, 2.08, u, 5.85, z, 0x45535a));
-      stone.push(block(0.41, 0.29, 2.66, u, 3.42, z, lime), block(0.43, 0.32, 2.66, u, 8.24, z, lime));
-      bronze.push(block(0.2, 4.72, 0.09, u + s * 0.16, 5.84, z, brass));
-    }
-    for (const z of [-22.35, -17.1, -11.94]) stone.push(block(1.3, 20, 1.02, 1.51 + s * 11.25, 9.72, z, lime));
-  }
-  for (const [u, z, r] of [[-10.83, 2.1, 8.23], [14.24, 2.1, 8.1], [1.75, 23.9, 9.1]]) {
-    for (let i = 0; i < 20; i++) {
-      const a = i * pi / 10;
-      stone.push(block(0.62, 10.28, 0.56, 0, 5.14, -r, lime).rotateY(a).translate(u, 0, z));
-      roof.push(line([0, 20.05, -r - 0.42], [0, 23.95, -0.29], 0.051, 0x828579).rotateY(a).translate(u, 0, z));
-    }
-  }
-  // Ninth Avenue is substantially below the crossing.
-  for (let i = 0; i < 36; i++) {
-    const top = 1.12 - i * 0.17, z = -33.29 - i * 0.245;
-    stone.push(block(21.5, 6 + top, 0.246, x, (top - 6) / 2, z, i % 2 ? granite : 0x9b988f));
-    for (const s of [-1, 1]) stone.push(block(0.69, 6.61 + top, 0.247, x + s * 10.74, (top - 5.39) / 2, z, 0xa49c8c));
-  }
-  for (const u of [-9.81, -3.29, 3.29, 9.81]) {
-    bronze.push(line([x + u, 2.08, -33.54], [x + u, -4.04, -42.36], 0.061));
-    for (let k = 0; k <= 35; k += 5) bronze.push(line([x + u, 0.83 - 0.17 * k, -33.54 - 0.245 * k], [x + u, 2.08 - 0.17 * k, -33.54 - 0.245 * k], 0.045));
-  }
-  return group(walls.mesh(), made(brick, 'brick'), made(stone, 'stone'), made(roof, 'copper'), glazing(glass), made(bronze, 'paint'), lights(lamps, 0xffcd83));
-}
-
 const roasteryPlan: P2[] = [[-20.63, -9.9], [-14.08, -16.96], [20.57, -16.96], [20.57, 16.46], [-20.63, 16.82]];
 function roastery() {
   const b = new Shops(), clay = 0xd0bda1, coffee = 0x422e26;
@@ -886,7 +705,6 @@ export const CAPITOL: Landmark[] = [
   { name: 'Volunteer Park Conservatory', lat: 47.632109, lon: -122.315735, look: 179, clear: 13, body: [glassPlan], build: conservatory },
   { name: 'Seattle Asian Art Museum', lat: 47.630346, lon: -122.314170, look: 242.4, clear: 19, body: [museumPlan], build: asianArt },
   { name: 'Black Sun', lat: 47.62995, lon: -122.315197, look: 62.4, body: [rect(2.74, 1.25)], build: blackSun },
-  { name: "St Mark's Cathedral", lat: 47.631934, lon: -122.321324, look: 90, clear: 26, body: [markPlan], build: stMark },
   { name: 'Elliott Bay Book Company and Odd Fellows Hall', lat: 47.614827, lon: -122.319862, look: 89.4, clear: 23, body: [[[-36.93, -19.97], [0.32, -19.97], [0.32, -19.28], [36.73, -19.28], [36.73, 19.28], [-36.93, 19.43]]], build: elliottBay, move: shopNight },
   { name: 'Melrose Market', lat: 47.614610, lon: -122.328244, look: 90, clear: 23, body: [melrosePlan], build: melrose, move: shopNight },
   { name: 'Auto Row – East Pike', lat: 47.613866, lon: -122.319141, look: 359.1, clear: 10, body: [rect(26.42, 26.21, 0, -0.16)], build: pikeRow, move: shopNight },
@@ -896,7 +714,5 @@ export const CAPITOL: Landmark[] = [
     move(o, time, night) { shine(o, night, 1.85); o.getObjectByName('hands')!.userData.setTime(time + 36600); } },
   { name: 'Cal Anderson Park – Waterworks', lat: 47.618082, lon: -122.319492, look: 180, body: [ngon(6.17, 12), rect(1.78, 8.5, 0, -10.25)], build: waterworks,
     move(o, time) { o.children[1].userData.clock.value = time; } },
-  { name: 'St James Cathedral', lat: 47.607671, lon: -122.325848, look: 239, clear: 34, body: [jamesPlan], build: stJames,
-    move(o, _, night) { flood(o, night, 0xffd59d, 0.52, 58); shine(o, night); } },
   { name: 'Starbucks Reserve Roastery', lat: 47.614038, lon: -122.328321, look: 148.8, clear: 12, body: [roasteryPlan], build: roastery, move: shopNight },
 ];
