@@ -26,10 +26,6 @@ export interface Actions {
   /** On with the jetpack, or down again. */ pack(): void;
 }
 
-/** Where the project lives, and what an agent needs to know to add a city to it. */
-const REPO = 'https://github.com/dannomayernotabot/ride-any-city';
-const promptFor = (city: string) => `Add ${city || '<your city>'} to the bike game Ride Any City. Clone ${REPO} and follow cities/README.md. Do all the work yourself, setup included, until it passes the checklist there. Then open a pull request. Only ask me if you need a sign-in or my OK.`;
-
 /** The pictures are the ones on the buttons. On a keyboard the key itself takes their place. */
 function lessons() {
   const group = (title: string, rows: [string, string][]) => {
@@ -130,12 +126,11 @@ export class Ui {
     const land = (c: Place) => (c.cc === 'hk' ? 'China' : (lands?.of(c.cc.toUpperCase()) ?? ''));
     $('ready').append(...READY.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
     $('cities').append(...SOON.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
-    const wish = $<HTMLInputElement>('addcity'), tell = () => { $('prompt').textContent = promptFor(wish.value.trim()); };
+    const wish = $<HTMLInputElement>('addcity'), tell = () => { $('promptcity').textContent = wish.value.trim() || '<city>'; };
     // What was typed into the search is most likely the city that is missing. On a phone the keyboard would hide the steps.
     $('add').onclick = () => { wish.value = input.value.trim(); tell(); this.adding(true); if (matchMedia('(pointer: fine)').matches) wish.focus(); };
     $('addback').onclick = () => { this.adding(false); $('add').focus(); };
     wish.oninput = tell;
-    ($('addguide') as HTMLElement as HTMLAnchorElement).href = `${REPO}/blob/main/cities/README.md`;
     const copy = $('addcopy'), answer = (t: string) => { copy.textContent = t; clearTimeout(this.copied); this.copied = window.setTimeout(() => { copy.textContent = 'Copy prompt'; }, 5000); };
     copy.onclick = () => {
       if (!wish.value.trim()) { answer('Type your city first'); wish.focus(); return; }

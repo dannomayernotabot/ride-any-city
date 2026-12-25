@@ -10,18 +10,17 @@ https://github.com/user-attachments/assets/680404b1-f46d-4607-a99d-ca63190c331c
 
 **Give one prompt to your AI agent. It does all the work.** We expect nothing else from you. No coding, no design.
 
-1. **Copy this prompt** and put your city in place of `<city>`.
+1. **Copy this prompt** and replace `<city>` with the city, region and country.
 
    ```text
-   Add <city> to the bike game Ride Any City.
-   Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md.
-   Do all the work yourself, setup included, until it passes the checklist there.
-   Then open a pull request. Only ask me if you need a sign-in or my OK.
+   Add <city>. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md, setup included.
+   Check sights and ordinary streets against real photos and open data, and keep fixing until two fresh rounds find no obvious flaws.
+   Do all the work yourself. Ask me only for a sign-in or my OK, then open a pull request.
    ```
 
 2. **Paste it into any AI coding agent** on your computer: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or any other. A plain chat can’t do it.
 
-**That’s it, you’re done.** Your agent builds and tests the city, asks for your OK and sends it to us through GitHub. No GitHub account? Your agent shows you where to make a free one. We review the city, then it joins the menu.
+**That’s it, you’re done.** Your agent builds and tests the city, shows you pictures, asks for your OK and sends it to us through GitHub. No GitHub account? Your agent shows you where to make a free one. We review the city, then it joins the menu.
 
 ### Why we need your help
 

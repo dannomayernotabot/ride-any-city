@@ -1,12 +1,11 @@
 # Add your own city
 
-**Give this prompt to your AI agent. It does all the work, and we expect nothing else from you.** Replace `<city>` with a city, region and country. Any AI coding agent on your computer works: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or any other. A plain chat can’t do it.
+**Replace `<city>` with the city, region and country. Paste this into any AI coding agent on your computer.** You need no coding experience. A plain chat cannot run the game.
 
 ```text
-Add <city> to the bike game Ride Any City.
-Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md.
-Do all the work yourself, setup included, until it passes the checklist there.
-Then open a pull request. Only ask me if you need a sign-in or my OK.
+Add <city>. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md, setup included.
+Check sights and ordinary streets against real photos and open data, and keep fixing until two fresh rounds find no obvious flaws.
+Do all the work yourself. Ask me only for a sign-in or my OK, then open a pull request.
 ```
 
 ## Start here
