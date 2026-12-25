@@ -98,6 +98,7 @@ const turned = (look, [x, z]) => { const a = look * Math.PI / 180, c = Math.cos(
 
 /** Prints a building from the street map ready to paste into landmarks.ts. Given a name, finds it first. */
 export async function outline(what, asked, { originAt, toLocal, toLatLon }) {
+  if (/^node\/\d+$/.test(what)) throw new Error('A node is only a point. Find the way or relation of the building around it on openstreetmap.org.');
   const [, kind, id] = what.match(/(way|relation)\/(\d+)/) ?? [];
   if (!id) {
     const list = await (await get('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: what, format: 'jsonv2', limit: 6 }))).json();

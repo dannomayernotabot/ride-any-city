@@ -574,7 +574,7 @@ async function main() {
     for (const id of slugs) row('Files and source scan', inspect(id, final));
     const places = await vite.ssrLoadModule('/src/places.ts');
     if (command === 'new') {
-      need(!places.CITIES.some((p) => slugOf(p.name) === slug), `The slug “${slug}” is already on the menu. Choose a different slug.`);
+      need(!places.CITIES.some((p) => slugOf(p.name) === slug), `The slug “${slug}” belongs to a city that is built in without a folder. Choose one yourself, for example: npm run city -- new "${arg.trim()}" ${slug}-city`);
       return scaffold(arg.trim(), slug);
     }
     for (const id of slugs) {

@@ -36,7 +36,7 @@ So if you have tokens to spare, give them to a city you love.
 | Seattle | Steamboat Springs, Colorado |
 | --- | --- |
 | ![The Space Needle, downtown Seattle and Mount Rainier from Kerry Park](docs/kerry-park.jpg) | ![Snow on Ninth Street in Steamboat Springs, with Howelsen Hill at its end](docs/steamboat-springs.jpg) |
-| Where most of our work goes: Pike Place Market, the Space Needle, the waterfront and more. | Downtown, the ski hills and the hot springs. [Find your way around](docs/steamboat-springs.md). |
+| Where most of our work goes: Pike Place Market, the Space Needle, a football game at Lumen Field, the Ballard Locks and more. | Downtown, the ski hills and the hot springs. [Find your way around](docs/steamboat-springs.md). |
 
 New York and Detroit have early versions. Everywhere else, the game builds the streets, hills and buildings from open map data while you ride.
 
@@ -48,14 +48,14 @@ New York and Detroit have early versions. Everywhere else, the game builds the s
 | `Shift` | Sprint |
 | `Space` | Hop |
 | `J` | Jetpack on, and again to come straight down onto whatever is below: a street, a field, a roof. `Space` climbs, `Q` sinks, `Shift` flies faster |
-| `L` | Jump to a landmark |
+| `L` | List of landmarks. Pick one to go there |
 | `T` | Day or night |
 | `V` | See the rider, or ride from the saddle |
 | `C` | Ride in another city |
-| `N` `B` `M` `R` | Name tags, bell, sound, back to the street |
+| `N` `B` `M` `R` | Labels, bell, sound, back to the street |
 | Drag | Look around |
 
-**On a phone,** hold anywhere to pedal and slide to steer. Double-tap to fly, and again to come down. In the air, hold **Up** to climb. Keep holding the screen to go faster.
+**On a phone,** hold a finger on the screen to pedal, and slide it to steer. A second finger looks around. Double-tap to fly, and again to come down. In the air, hold **Up** to climb. The longer you hold the screen, the faster you fly. Everything else is behind the menu button.
 
 Click or tap the round map to open a large one. Search it for a place or an address, or pick any point to drop in right there.
 
@@ -74,9 +74,19 @@ npm run dev
 
 [How it works](docs/how-it-works.md) explains how a city is built from open data, what is real and what is made up.
 
+## If something goes wrong
+
+- **It does not start.** Use an up-to-date browser. The game needs WebGL 2. If it says so, turn on graphics acceleration in your browser’s settings or try another browser.
+- **The page stops on a phone.** Close other tabs and apps, then open it again. It starts with less detail after that.
+- **The city does not load.** The map comes from free public servers that are sometimes busy. Wait a moment and press **Try again**.
+- **You found a mistake.** [Open an issue](https://github.com/dannomayernotabot/ride-any-city/issues/new) and paste what the link button copies, so that we see the same spot. Wrong streets and missing houses are best fixed in [OpenStreetMap](https://www.openstreetmap.org/).
+- **You want a city but can’t add it yourself.** [Request it here](https://github.com/dannomayernotabot/ride-any-city/issues/new?template=city.yml).
+
 ## Privacy
 
-This site sets no cookies and does no tracking, and its author sees nothing about you. The only things kept in your browser are your choices for sound, name tags and view, and which hints you no longer need. The pages are hosted by GitHub Pages, and your browser talks directly to the services below. All of them see your IP address. The map services also see which tiles you load, and the search service sees what you type or the coordinates you enter. When we have no list of landmarks for a city, your browser also asks Wikipedia for the sights around you, so Wikipedia sees which area you are in.
+This site sets no cookies and does no tracking, and its author sees nothing about you. Your browser keeps a few small notes for your next visit: your choices for sound, labels and view, and which hints you no longer need. A phone also notes how the last start went, so that the game can show less if the phone ran out of memory. These notes never leave your device.
+
+The pages are hosted by GitHub Pages, and your browser talks directly to the services listed below. All of them see your IP address. The map services also see which parts of the map you load. The search service, Photon, sees what you type or the coordinates you enter. If you search on the large map, it also sees roughly where you are in the city. When we have no list of landmarks for a city, your browser also asks Wikipedia for the sights around you, so Wikipedia sees which area you are in.
 
 ## Data and thanks
 
@@ -105,6 +115,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 - Trees, shrubs and ferns are put together from scanned needles, leaves and bark by [Poly Haven](https://polyhaven.com/models) and [ambientCG](https://ambientcg.com/), free for any use under CC0. `tools/plants/` makes the pictures in `src/assets/flora/`.
 - People from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library, under the MIT License. The copies in `src/assets/folk/` are made smaller, and the crowd in `src/assets/crowd/` is made from them.
 - Vehicles by Open Robotics from [Gazebo Fuel](https://app.gazebosim.org/fuel), in the public domain except for the box truck, which is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The copies in `src/assets/cars/` are rounded off, repainted and without badges.
+- Built with [three.js](https://threejs.org/) (MIT), [earcut](https://github.com/mapbox/earcut) and [point-geometry](https://github.com/mapbox/point-geometry) (ISC), [pbf](https://github.com/mapbox/pbf) and [vector-tile](https://github.com/mapbox/vector-tile-js) (BSD 3-Clause).
 - The street signs are set in [Overpass](https://overpassfont.org/), under the SIL Open Font License.
 
 These services are free and shared by everybody. If you expect a lot of visitors on your own copy, please host the tiles yourself or support the people who do.

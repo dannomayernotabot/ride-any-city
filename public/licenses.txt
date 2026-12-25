@@ -65,7 +65,12 @@ How many lanes the freeways, trunk roads and ramps have, which of them are for c
 The file seattle/lanes.bin and the list of signs in src/worker/gantries.ts are made from it and are under the same licence, the Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/.
 
 FRONTS AND SIGNS OF SEATTLE
-What the walls of well known buildings are made of, how many storeys they have, and what their signs say and look like was noted down by looking at public pages: the landmark reports and historic sites survey of the City of Seattle, the National Park Service, Wikimedia Commons, local history societies, and the pages of the places themselves. Every entry names its page in tools/seattle/book. The game keeps only these facts and draws everything itself. No picture was copied. Names belong to their owners, who have nothing to do with this game.
+What the walls of well known buildings are made of, how many storeys they have, and what their signs say and look like was noted down by looking at public pages: the landmark reports and historic sites survey of the City of Seattle, the National Park Service, Wikimedia Commons, local history societies, the pages of the places themselves, and photos on news, travel and property sites. Every entry names its page in tools/seattle/book. The game keeps only these facts and draws everything itself. No picture was copied. Names belong to their owners, who have nothing to do with this game.
+
+PUBLIC ART
+Some landmarks are modelled by hand after works of art that stand in public places, among them the Fremont Troll, the Jimi Hendrix statue, Rachel the Piggy Bank, Hammering Man, Waiting for the Interurban and Cloud Gate.
+The rights in the originals belong to their artists, who have nothing to do with this game. The MIT License of this project does not cover those works.
+If you hold the rights to one of them and want it changed or removed, please open an issue at https://github.com/dannomayernotabot/ride-any-city/issues.
 
 CITY GUIDES
 Street maps © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).

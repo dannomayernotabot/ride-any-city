@@ -9,7 +9,7 @@
 - Jeffrey Beall, https://commons.wikimedia.org/wiki/File:Howelsen_Hill_Ski_Area.JPG (CC BY-SA 3.0). Visual reference only.
 - Steamboat Springs Winter Sports Club, https://www.sswsc.org/programs/u10-ski-jumping/ and https://www.sswsc.org/event/ski-jumping-and-nordic-combined-winter-start-u-s-cup-opener/ and Ski Jumping Hill Archive, https://www.skisprungschanzen.com/ (published jump sizes only).
 - National Park Service, https://npgallery.nps.gov/NRHP/GetAsset/NRHP/14000387_text (historic district inventory, building facts only). Compared both sides of Lincoln from Fifth through Eleventh with the building descriptions and Alexis Eiland’s 2012 photographs (photo log 1–52). Used as visual references only.
-- Wild Yampa, https://guides.wildyampa.com/wp-content/uploads/2024/05/Steamboat%20Reach%2005-13-2024.pdf (location reference only). Warm riverbank by Dr. Rich Weiss Park.
+- Wild Yampa, river map of the Steamboat reach, https://guides.wildyampa.com/steamboat-reach/ (location reference only). Warm riverbank by Dr. Rich Weiss Park.
 - City of Steamboat Springs, https://www.steamboatsprings.net/AgendaCenter/ViewFile/Agenda/_01252018-697 (Planning Commission packet, January 25, 2018, FDP-17-06, public record, building facts only). Tower height, entrance orientation, steel, wood and bronze finishes.
 - Old Town Hot Springs, https://oldtownhotsprings.org/soaking-pools/ and https://oldtownhotsprings.org/renovations/ (pool types and eight lap lanes, facts only). Checked the footprint against the USGS aerial.
 - Jason Cipriani, https://commons.wikimedia.org/wiki/File:GlenwoodSprings_HotSpringsPool_Mar2014.jpg (CC BY 2.0). Colorado winter reference for water colour and swimmers at a different mineral pool.

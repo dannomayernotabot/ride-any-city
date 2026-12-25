@@ -44,7 +44,7 @@ export class MapSearch {
     list.append(note, rows); box.append(icon('search'), input, clear, list);
     // The ride and the map have their own ideas about these keys.
     box.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || input.value) e.stopPropagation(); });
-    input.oninput = () => { this.eager = false; this.look(130); };
+    input.oninput = () => { this.eager = false; this.look(250); };
     // What is still there from the last time is in nobody's way.
     input.onfocus = () => { if (input.value.trim()) { input.select(); this.show(true); } };
     input.onkeydown = (e) => {

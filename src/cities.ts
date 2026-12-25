@@ -152,6 +152,7 @@ Tacoma|us|Washington|47.2540|-122.4400|
 Bellevue|us|Washington|47.6150|-122.1960|
 Anchorage|us|Alaska|61.2175|-149.8950|
 Boulder|us|Colorado|40.0180|-105.2780|
+Steamboat Springs|us|Colorado|40.4848|-106.8317|
 Colorado Springs|us|Colorado|38.8339|-104.8214|
 Reno|us|Nevada|39.5270|-119.8130|
 Asheville|us|North Carolina|35.5951|-82.5515|

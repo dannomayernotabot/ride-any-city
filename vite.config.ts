@@ -11,6 +11,12 @@ function licenses() {
     const sources = readFileSync(path, 'utf8').split(/^## Sources\s*$/m)[1]?.split(/^## /m)[0].trim();
     if (sources) text += `\n${dir.name.toUpperCase()}\n${sources}\n`;
   }
+  // The code and the font of others that end up in the build, each with its own terms.
+  for (const name of ['three', 'earcut', 'pbf', '@mapbox/vector-tile', '@mapbox/point-geometry', '@fontsource-variable/overpass']) {
+    const dir = join('node_modules', name), file = readdirSync(dir).find((f) => /^licen[cs]e/i.test(f));
+    if (!file) throw new Error(`No licence file: ${name}`);
+    text += `\n${name.toUpperCase()}\n${readFileSync(join(dir, file), 'utf8').trim()}\n`;
+  }
   return text;
 }
 

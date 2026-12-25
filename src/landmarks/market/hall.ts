@@ -52,7 +52,7 @@ function* tiles(land: Land, night: THREE.IUniform) {
       void main(){
         vec2 q=p.xz;
         float edge=abs(p.z-2.45);
-        vec3 albedo=texture2D(tiles,q/2.4).rgb;
+        vec3 albedo=texture2D(tiles,vec2(q.x,-q.y)/2.4).rgb;
         float scuff=sin(p.x*7.+sin(p.z*15.))*.02+sin(p.z*8.+sin(p.x*2.))*.045;
         float wet=smoothstep(-6.,-1.,p.x + scuff*20.);
         float aisle=1.-smoothstep(1.32,2.1,edge);

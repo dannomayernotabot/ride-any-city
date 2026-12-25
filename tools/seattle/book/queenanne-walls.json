@@ -426,17 +426,5 @@
     "trim": "#633b2d",
     "source": "https://caffeladro.com/pages/locations-1",
     "sure": 0.91
-  },
-  {
-    "at": [47.639831, -122.359810],
-    "name": "202 West McGraw Street",
-    "address": "202 West McGraw Street",
-    "wall": "wood",
-    "color": "#aca186",
-    "trim": "#e0dbcc",
-    "windows": "punched",
-    "top": "gable",
-    "source": "https://ssl.cdn-redfin.com/photo/1/bigphoto/420/1023420_0.jpg",
-    "sure": 0.81
   }
 ]

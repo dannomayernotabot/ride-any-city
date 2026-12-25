@@ -381,7 +381,7 @@ function failed() {
   dispatchEvent(new Event('city:failed'));
   closeCity();
   stage('');
-  ui.status('The city could not be loaded. Check your connection, or try again.', 0, true);
+  ui.status('The city could not be loaded. The free map service may be busy. Check your connection, or try again in a minute.', 0, true);
 }
 function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(phone ? 9000 : 4500, strap); stage('riding'); if (phone) setTimeout(settle, 1500); }
 /** Does something a while later, when there is a moment for it. */

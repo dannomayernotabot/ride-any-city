@@ -15,7 +15,7 @@ Everything below is written for the agent.
 
 The person who gave you the prompt may never have written code. Do the setup, research, building and checks yourself, and decide small things without asking. Ask only for a sign-in, for the public name to credit, and for an OK before you publish. Explain those in plain words. Without a GitHub account, show where to make a free one and let the person type the password.
 
-Use Git, Node 24 with npm, Google Chrome with WebGL2 and an internet connection for the game's maps. Install the GitHub CLI (`gh`) for handoff. From a fresh checkout run the following. Skip the first two lines if you are already in the repo.
+Use Git, Node 22.12 or newer (we test with 24) with npm, Google Chrome with WebGL2 and an internet connection for the game's maps. Install the GitHub CLI (`gh`) for handoff. From a fresh checkout run the following. Skip the first two lines if you are already in the repo.
 
 ```sh
 git clone https://github.com/dannomayernotabot/ride-any-city
@@ -26,6 +26,8 @@ git switch -c city/portland-oregon
 ```
 
 Use your city in place of Portland. The command prints the folder name, called the slug. Use it in every command below. To choose one yourself, add it after the name. If the city already has a folder, improve it there.
+
+Some large cities, such as Chicago, Paris or London, have a simple start in the game but no folder yet. If `new` says that the slug is taken, choose one yourself: `npm run city -- new "Chicago" chicago-city`. A few of their landmarks already have models in `src/landmarks/`, for example in `chicago.ts`, `newyork.ts` and `famous.ts`. Do not model those again, or both will stand in the same place. If yours should replace one, say so in the pull request.
 
 Work only in `cities/<slug>/`. The game finds it by itself. [Detroit](detroit/city.ts) is a small example, but its models use older helpers than the kit below. [Steamboat Springs](steamboat-springs/city.ts) shows how far you can take it.
 
@@ -86,7 +88,7 @@ export default [
 ] satisfies Landmark[];
 ```
 
-- Run `npm run city -- outline way/32113664 215` with your building and the bearing its front faces. It prints the centre, exact bearing, size, `clear` and `body`, ready to paste. Look up the height.
+- Run `npm run city -- outline way/32113664 215` with your building and the bearing its front faces (this one is the Idaho State Capitol). If the search shows only a node, look up the building’s way on openstreetmap.org. It prints the centre, exact bearing, size, `clear` and `body`, ready to paste. Look up the height.
 - Use the same name as its sight, so that the camera and the checks find it. Model in metres. Ground is `y = 0`. Build the front towards −z. Seen from the front, **+x is on your left**. Test that with one word of lettering first. `look` is where the **front** faces.
 - Let the base reach into slopes. `body` holds solid x,z outlines **before** rotation. Leave openings between piers.
 - Try `new Facade().ring(...).mesh()` for windows, `lathe` for a dome, `plate` for an arch and `bar` for beams. Combine coloured parts with `made` once per material. Use `lights` with `shine` or `flood` for night. Make anything flat on the ground, such as a sports field, one plane with one painted texture. Stacked planes flicker.
@@ -139,7 +141,7 @@ Amber headings need a closer look. The tool measures how much of a landmark is i
 
 ## Hand it in
 
-Make small commits as you go. At the end commit, take one last round with `look portland-oregon both` and run
+Make small commits as you go. **The name and e-mail in them become public.** So before the first one, set both for this clone only: `git config user.name "Ride Any City contributor"` and `git config user.email "noreply@example.com"`, or the noreply address of the person’s GitHub account. At the end commit, take one last round with `look portland-oregon both` and run
 
 ```sh
 npm run city -- hand-in portland-oregon

@@ -158,7 +158,7 @@ export class Ui {
   }
   private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town }); }
   private hint(t: string) { $('hint').textContent = t; }
-  private look(typed: string, wait = 130) {
+  private look(typed: string, wait = 250) {
     const text = typed.trim();
     clearTimeout(this.wait);
     this.seek?.abort();

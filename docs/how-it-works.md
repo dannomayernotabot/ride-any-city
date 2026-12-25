@@ -1,9 +1,9 @@
 # How it works
 
-1. The world is cut into map tiles a mile or so wide. The nine around you are built in full detail and the sixteen around those in less. In Steamboat Springs only the nine are built, and the painted mountains of step 3 begin right behind them.
+1. The world is cut into map tiles a mile or so wide. The nine around you are built in full detail and the sixteen around those in less. In Steamboat Springs only the nine are built, and the painted mountains of step 3 begin right behind them. A phone builds fewer: on the first visit only the one you are in and the next one ahead, later up to nine.
 2. Web workers fetch the map and height data for each tile and turn it into meshes (`src/worker/`). Roads and sidewalks are cut along the triangles of the ground, so they lie flat on any hill. The ground itself is laid the way a city is built: a street is level from side to side, and water lies flat below its quays (`src/worker/terrain.ts`).
 3. Farther out, a painted relief of the land carries on to the horizon, so that you can see mountains. Tall buildings around a city's center stay in sight for about 14 km.
-4. The main thread draws it all with [three.js](https://threejs.org/), adds traffic and people, and lowers the resolution a little if your computer cannot keep up.
+4. The main thread draws it all with [three.js](https://threejs.org/), adds traffic and people, and lowers the resolution a little if your device cannot keep up. A phone starts with little and gets more the next time, once a ride has gone well (`src/machine.ts`).
 
 | Where | What |
 | --- | --- |
@@ -25,7 +25,10 @@
 | `src/scene/people.ts`, `src/scene/cars.ts` | People and vehicles. `tools/people.mjs` and `tools/cars.mjs` make their files |
 | `src/scene/life.ts` | Where they go |
 | `src/shared/locals.ts` | Finds the middle of a town and the places its people know it by |
-| `src/labels.ts` | Name tags over the places around you |
+| `src/labels.ts` | Labels over the places around you |
+| `src/map.ts`, `src/mapsearch.ts`, `src/drop.ts` | The large map, its search, and dropping in where you click |
+| `src/thumb.ts`, `src/flight.ts` | Riding with one finger, and the jetpack |
+| `src/worker/freeway.ts`, `src/worker/lanes.ts` | Freeways with their lanes |
 | `src/guide.ts` | Finds places to see in cities without a list of their own |
 | `src/shared/region.ts` | What differs between countries: side of the road, units, colors, trees |
 | `src/cities.ts` | Cities that the search knows before it asks anybody |
