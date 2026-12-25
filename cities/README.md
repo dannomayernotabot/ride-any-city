@@ -1,12 +1,16 @@
 # Add your own city
 
-Copy this prompt, replace `<city>` with a city, region and country, and paste it into your AI coding agent. Any agent works if it can run commands on your computer: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or another one.
+**Give this prompt to your AI agent. It does all the work, and we expect nothing else from you.** Replace `<city>` with a city, region and country. Any AI coding agent on your computer works: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or any other. A plain chat can’t do it.
 
 ```text
-Clone https://github.com/dannomayernotabot/ride-any-city, read cities/README.md and do what it says. The city I want: <city>. Keep going until it passes the checklist there, then open a pull request.
+Add <city> to the bike game Ride Any City. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md. Do all the work yourself, setup included, until it passes the checklist there. Then open a pull request. Only ask me if you need a sign-in or my OK.
 ```
 
+Everything below is written for the agent.
+
 ## Start here
+
+The person who gave you the prompt may never have written code. Do the setup, research, building and checks yourself, and decide small things without asking. Ask only for a sign-in, for the public name to credit, and for an OK before you publish. Explain those in plain words. Without a GitHub account, show where to make a free one and let the person type the password.
 
 Use Git, Node 24 with npm, Google Chrome with WebGL2 and an internet connection for the game's maps. Install the GitHub CLI (`gh`) for handoff. From a fresh checkout run the following. Skip the first two lines if you are already in the repo.
 

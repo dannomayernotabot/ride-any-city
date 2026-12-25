@@ -129,8 +129,10 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #hint { padding: 8px 10px; color: var(--soft); }
 #hint:empty { display: none; }
 #panel h3 { padding: 6px 10px 6px; font-size: 12.5px; font-weight: 550; color: var(--soft); }
-#cities { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 #ready + h3 { margin-top: 10px; }
+/* No half words of the loading page below the panel. */
+body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
+@media (max-height: 720px) { #panel { padding-top: 3vh; } }
 #panel .fine { padding: 0 10px 4px; margin-top: -4px; font-size: 12.5px; color: var(--faint); }
 /* Right below the search, whatever is on show underneath. */
 #add { padding: 9px 18px; border-radius: 0; border-bottom: 1px solid var(--line); }
@@ -139,18 +141,24 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #add > svg { color: var(--faint); }
 #adding { padding: 4px 10px 12px; font-size: 14px; line-height: 1.5; }
 #adding header { display: flex; align-items: center; gap: 4px; margin: 0 0 6px -8px; }
-#adding h3 { padding: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+#adding h3 { padding: 0; font-size: 13.5px; font-weight: 550; color: var(--soft); }
 #adding p { color: var(--soft); }
-#adding ol { display: grid; gap: 18px; margin: 16px 0; padding: 0; list-style: none; counter-reset: step; }
+#adding li p { margin-top: -5px; }
+#adding .lead strong { display: block; margin-bottom: 2px; font-size: 17px; line-height: 1.35; font-weight: 640; letter-spacing: -.012em; color: var(--ink); }
+#prompt:hover, #prompt:focus { -webkit-mask-image: none; mask-image: none; }
+#adding ol { display: grid; gap: clamp(11px, 2.4vh, 20px); margin: 14px 0; padding: 0; list-style: none; counter-reset: step; }
 #adding li { position: relative; padding-left: 38px; counter-increment: step; }
 #adding li::before { content: counter(step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; }
 #adding label, #adding li strong { display: block; margin-bottom: 7px; font-size: 14.5px; font-weight: 600; color: var(--ink); }
-#adding b { font-weight: 600; color: var(--ink); }
+#adding .done::before { content: '✓'; background: var(--accent); }
 #adding .fine { padding: 0; margin: 0; color: var(--soft); }
-#body:has(#adding:not([hidden])) { max-height: min(700px, 84vh); padding: 14px 18px; }
+#body:has(#adding:not([hidden])) { max-height: min(700px, 94vh); padding: 14px 18px; }
 #addcity { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 9px; box-shadow: inset 0 0 0 1px rgb(18 26 40 / .16); font: inherit; font-size: 16px; color: var(--ink); background: #fff; user-select: text; -webkit-user-select: text; }
 #addcity:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-#prompt { margin: 0 0 10px; padding: 12px 14px; border-radius: 9px; background: #f5f7f9; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.message { margin-bottom: 10px; border-radius: 9px; background: #f5f7f9; }
+.message small { display: block; padding: 9px 14px 0; font-size: 12px; font-weight: 550; color: var(--soft); }
+/* Nobody has to read it: two lines are enough to see what it is. */
+#prompt { margin: 0; padding: 4px 14px 0; max-height: 58px; overflow: auto; -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 #addcopy { height: 36px; min-width: 116px; padding: 0 16px; border-radius: 9px; background: var(--accent); color: #fff; font-weight: 550; }
 #addcopy:hover { background: #095c42; }
 #addguide { color: var(--soft); text-underline-offset: 3px; }

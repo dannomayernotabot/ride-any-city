@@ -28,7 +28,7 @@ export interface Actions {
 
 /** Where the project lives, and what an agent needs to know to add a city to it. */
 const REPO = 'https://github.com/dannomayernotabot/ride-any-city';
-const promptFor = (city: string) => `Clone ${REPO}, read cities/README.md and do what it says. The city I want: ${city || '<your city>'}. Keep going until it passes the checklist there, then open a pull request.`;
+const promptFor = (city: string) => `Add ${city || '<your city>'} to the bike game Ride Any City. Clone ${REPO} and follow cities/README.md. Do all the work yourself, setup included, until it passes the checklist there. Then open a pull request. Only ask me if you need a sign-in or my OK.`;
 
 export class Ui {
   open = false;
@@ -72,7 +72,7 @@ export class Ui {
     const lands = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; } })();
     const land = (c: Place) => (c.cc === 'hk' ? 'China' : (lands?.of(c.cc.toUpperCase()) ?? ''));
     $('ready').append(...READY.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
-    $('cities').append(...SOON.map((c) => this.row(c.name, '', '', () => this.choose(c))));
+    $('cities').append(...SOON.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
     const wish = $<HTMLInputElement>('addcity'), tell = () => { $('prompt').textContent = promptFor(wish.value.trim()); };
     // What was typed into the search is most likely the city that is missing. On a phone the keyboard would hide the steps.
     $('add').onclick = () => { wish.value = input.value.trim(); tell(); this.adding(true); if (matchMedia('(pointer: fine)').matches) wish.focus(); };
@@ -83,7 +83,7 @@ export class Ui {
     copy.onclick = () => {
       if (!wish.value.trim()) { answer('Type your city first'); wish.focus(); return; }
       // Some browsers have no clipboard here, or do not allow it: then select the text, so that it can be copied by hand.
-      (navigator.clipboard?.writeText($('prompt').textContent ?? '') ?? Promise.reject()).then(() => answer('Copied. Now paste it into your agent'), () => { getSelection()?.selectAllChildren($('prompt')); answer('Selected. Now copy it by hand'); });
+      (navigator.clipboard?.writeText($('prompt').textContent ?? '') ?? Promise.reject()).then(() => answer(matchMedia('(pointer: fine)').matches ? 'Copied. Now give it to your agent' : 'Copied. Paste it on your computer'), () => { getSelection()?.selectAllChildren($('prompt')); answer('Selected. Now copy it by hand'); });
     };
     addEventListener('pointermove', (e) => this.wave(e));
   }

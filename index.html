@@ -125,7 +125,7 @@
       <input id="search" type="search" placeholder="Search any city or address" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="City, neighborhood or address">
       <button id="close" type="button" aria-label="Close"><kbd>Esc</kbd><svg><use href="#i-close"/></svg></button>
     </form>
-    <button id="add" class="row" type="button"><span class="tile"><svg><use href="#i-plus"/></svg></span><span><strong>Add your own city</strong><small>Copy our prompt and paste it into any AI coding agent</small></span><svg><use href="#i-right"/></svg></button>
+    <button id="add" class="row" type="button"><span class="tile"><svg><use href="#i-plus"/></svg></span><span><strong>Add your own city</strong><small>Give one prompt to your AI agent. It does all the work.</small></span><svg><use href="#i-right"/></svg></button>
     <div id="body">
       <p id="hint" role="status"></p>
       <ul id="results"></ul>
@@ -133,18 +133,19 @@
         <h3>Currently available</h3>
         <ul id="ready"></ul>
         <h3>Coming soon</h3>
-        <p class="fine">These are next. You can already ride an early version.</p>
+        <p class="fine">Early versions. You can ride them now.</p>
         <ul id="cities"></ul>
       </div>
       <div id="adding" hidden>
         <header><button id="addback" class="quiet" type="button" aria-label="Back to the cities"><svg><use href="#i-left"/></svg></button><h3>Add your own city</h3></header>
-        <p>Your AI coding agent builds it for you. You only copy and paste.</p>
+        <p class="lead"><strong>Give one prompt to your AI agent. It does all the work.</strong> We expect nothing else from you. No coding, no design.</p>
         <ol>
           <li><label for="addcity">Type your city</label><input id="addcity" type="text" placeholder="Portland, Oregon" autocomplete="off" spellcheck="false" maxlength="80"></li>
-          <li><strong>Copy this prompt</strong><pre id="prompt" tabindex="0" aria-label="Prompt for your agent"></pre><button id="addcopy" type="button" aria-live="polite">Copy prompt</button></li>
-          <li><strong>Paste it into your AI coding agent</strong><p><b>Any agent works</b> if it can run commands on your computer: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or another one. A plain chat window is not enough.</p></li>
+          <li><strong>Copy the prompt</strong><div class="message"><small>Message for your AI agent, not for you</small><pre id="prompt" tabindex="0" aria-label="Prompt for your agent"></pre></div><button id="addcopy" type="button" aria-live="polite">Copy prompt</button></li>
+          <li><strong>Paste it into any AI coding agent</strong><p>On your computer: Codex, Cursor, Claude Code, Gemini CLI, Copilot or any other. A plain chat can’t do it.</p></li>
+          <li class="done"><strong>That’s it, you’re done</strong><p>Your agent builds and tests the city, asks for your OK and sends it to us from your free GitHub account.</p></li>
         </ol>
-        <p class="fine">The agent builds the city, checks it and opens a pull request, so you need a GitHub account. We review it, then it joins the menu. <a id="addguide" target="_blank" rel="noopener">Read the full guide</a></p>
+        <p class="fine">Curious? <a id="addguide" target="_blank" rel="noopener">See the guide your agent follows</a></p>
       </div>
     </div>
   </section>

@@ -123,17 +123,17 @@ npm run dev
 
 ## Add your own city
 
-An AI coding agent can build it for you. You only copy and paste:
+**Give one prompt to your AI agent. It does all the work.** We expect nothing else from you. No coding, no design:
 
 1. Copy the prompt below.
 2. Replace `<city>` with the city, region and country.
-3. Paste it into your AI coding agent. Any agent works if it can run commands on your computer: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or another one.
+3. Paste it into any AI coding agent on your computer: Codex, Cursor, Claude Code, Gemini CLI, GitHub Copilot or any other. A plain chat can’t do it.
 
 ```text
-Clone https://github.com/dannomayernotabot/ride-any-city, read cities/README.md and do what it says. The city I want: <city>. Keep going until it passes the checklist there, then open a pull request.
+Add <city> to the bike game Ride Any City. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md. Do all the work yourself, setup included, until it passes the checklist there. Then open a pull request. Only ask me if you need a sign-in or my OK.
 ```
 
-The agent opens a pull request, so you need a GitHub account. We review it, then the city joins the menu. To build one by hand, follow the [city guide](cities/README.md).
+That’s it, you’re done. Your agent builds and tests the city, asks for your OK and sends it to us from your free GitHub account. We review it, then the city joins the menu. Your agent follows the [city guide](cities/README.md), and you can too if you would rather build one by hand.
 
 ## Privacy
 
