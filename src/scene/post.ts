@@ -200,7 +200,7 @@ export class Post {
   private practise() {
     if (this.practised) return;
     const r = this.renderer, pic = this.full.textures[0], o = new THREE.Vector3(), sun = new THREE.Vector4(0.5, 0.5, 0, 1);
-    if (this.step < 5) this.touch.run(r, o, o, 1, 1, this.steady.pair.now.texture, 0); else this.touch.clear(r);
+    if (!phone || this.step < 5) this.touch.run(r, o, o, 1, 1, this.steady.pair.now.texture, 0); else this.touch.clear(r);
     this.air.draw(r, o, this.in, true, false); this.compose.run(r, this.whole); this.steady.run(r, 0, true, this.scale); this.eye.run(r, pic, sun, 0, 0, true);
     r.setScissor(0, 0, 1, 1); r.setScissorTest(true);
     try { this.film.run(r, pic, this.eye.pair.now.texture, sun, new THREE.Color(), 0, 0.5); }
@@ -365,7 +365,7 @@ export class Post {
     this.sunlit.update(sky);
     const bright = (c: THREE.Color) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11, dark = new THREE.Color(l.top).lerp(new THREE.Color(l.low), 0.45), s1 = bright(sky.sun.color), s2 = bright(dark);
     (this.compose.on.uWarm.value as THREE.Color).setRGB(sky.sun.color.r / dark.r, sky.sun.color.g / dark.g, sky.sun.color.b / dark.b).multiplyScalar(s2 / s1);
-    part('shade', () => { if (this.step < 5) this.touch.run(r, at, ahead.copy(sky.towards).transformDirection(this.view), s1 * sky.sun.intensity, s2 * l.give * 4, this.steady.pair.now.texture, fresh || l.wet === 0 ? 0 : this.step > 3 ? 12 : 20); else this.touch.clear(r); });
+    part('shade', () => { if (!phone || this.step < 5) this.touch.run(r, at, ahead.copy(sky.towards).transformDirection(this.view), s1 * sky.sun.intensity, s2 * l.give * 4, this.steady.pair.now.texture, fresh || l.wet === 0 ? 0 : this.step > 3 ? 12 : 20); else this.touch.clear(r); });
     part('shafts', () => this.air.draw(r, at, this.in, fresh, this.step > 3));
     part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
     part('water', () => forWater(r, this.whole.texture, camera));
