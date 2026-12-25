@@ -369,6 +369,8 @@ const FRONT = /* glsl */ `
   if (doorBay >= 32767.) doorBay -= 65536.;
   vec3 tone = pow(vTint.rgb, vec3(2.2)), wall = tone;
   vec2 cell = floor(vGrid), f = fract(vGrid), pw = fwidth(vGrid), size = vec2(bay, fh);
+  // Landmark shops have no encoded door. Their panel spans the whole wall, including the floors above.
+  if (shop > .5 && rooms < 256) { floors = count_; count_ = 3.; doorBay = floor(cell.x / 3.) * 3.; }
   float dist = length(vViewPosition), r1 = h21(cell + seed * 91.), r2 = h21(cell * 1.7 + seed * 37. + 5.);
   float seen = 1. - smoothstep(.35, 1.1, max(pw.x, pw.y)), closeUp = 1. - smoothstep(16., 60., dist);
   float height = vGrid.y * fh, ground = step(height, fh) * step(0., height); vec2 at = vec2(vGrid.x * bay, height);
