@@ -63,7 +63,7 @@ export function frost(m: THREE.Material, what: 'ground' | 'water' | 'woods' | 'c
       ${what === 'car' ? `
         // Drivers clear the glass before setting off. Parked cars can still be snowed in.
         snow_ *= float(gl_FrontFacing) * (1. - pane * step(.5, abs(vGo.z))) * smoothstep(.39,.69,vAt.y) * (.65 + .35 * vnoise(vAt.xz * 4.));
-        lack *= 1. - snow_; sMetal *= 1. - snow_; sRough = mix(sRough, .79, snow_);` : ''}
+        lack *= 1. - snow_; pane *= 1. - smoothstep(.1, .45, snow_); sMetal *= 1. - snow_; sRough = mix(sRough, .79, snow_);` : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.71,.8,.94), snow_);`;
     s.fragmentShader = s.fragmentShader.replace(at, coat + '\n' + at);
   };

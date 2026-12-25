@@ -251,7 +251,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
         if (away < 26.) {
           float fade = 1. - smoothstep(18., 26., away);
           vec3 room = cabin_(vAt, normalize(vRay), through);
-          if (away >= 4. && through * pane * fade > sift_()) discard;
+          through *= fade;
           inside_ = mix(inside_, room * vec3(.62, .68, .66), fade);
         }
         c = mix(c, inside_, pane);
@@ -271,10 +271,13 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   // Varnish and glass mirror the street, more so at a low angle.
   /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), at_ = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), mi = gloss_(rw, clamp(away / 90., 0., .8), lxAcross(at_, nw, rw), lxLamps(at_, nw, normalize(vec3(rw.x, .15, rw.z)))); float to = 1. - max(dot(vw, normal), 0.);
     sGlow += mix(mi, vec3(grey(mi)), .25 * pane) * mix(lack * mix(.075, .95, pow(to, 3.6)), mix(.08, .95, pow(to, 3.6)), pane); }`], (s) => s.replace('#include <opaque_fragment>', /* glsl */ `
-    // Wait for the lamp glints as well as the sky. Only rays that cleared the seats and far frame can open.
-    if (through > 0. && away < 4.) {
+    // Wait for snow, lamp glints and the sky. Only rays that cleared the seats and far frame can open.
+    if (away >= 4.) { if (through * pane > sift_()) discard; }
+    else if (through > 0.) {
       float glare_ = grey(sGlow + totalSpecular) * mix(1., 2.5, uNight);
       float clear_ = smoothstep(.14, .22, dot(geometryNormal, geometryViewDir)) * (1. - smoothstep(.2, .27, glare_));
+      // By day a sloping pane mirrors the sky. It would open only in ragged spots between the clouds.
+      clear_ *= 1. - (1. - uNight) * smoothstep(.4, .6, (vec4(geometryNormal, 0.) * viewMatrix).y);
       float cut_ = pane * mix(clear_, through, smoothstep(3.6, 4., away));
       if (cut_ >= 1.) discard;
       if (cut_ > 0.) {
