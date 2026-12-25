@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { plan } from '../machine';
 import { clamp, hash, smooth } from '../shared/geo';
 import { back, DRIFTED, moving } from './film/marks';
-import { Eye, place, send, since, Under } from './many';
+import { Eye, type Many, place, send, since, Under } from './many';
 import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
 import { CLIPS, COLUMNS, column, type Doing, poses, ROWS } from './poses';
@@ -20,7 +20,7 @@ interface Sheet { id: string; sex: string; count: number; bones: number; stride:
 /** A shape and how much of it to draw: up to the body, or up to the last thing that somebody has. */
 interface Shape { g: THREE.BufferGeometry; ends: number[] }
 /** Someone who can be drawn: from close by, across the street, farther down and far away. */
-export interface Person { shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; /** Has a face that also suits a child. */ young: boolean; uniforms: Record<string, THREE.IUniform> }
+export interface Person { id: string; joints: Float32Array; walk: Int16Array; frames: number; shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; /** Has a face that also suits a child. */ young: boolean; uniforms: Record<string, THREE.IUniform> }
 
 /** How many points of the texture belong to each person. */
 const WIDE = 8;
@@ -67,7 +67,11 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
         } else if (cloth_ > .5 && cloth_ < 1.5 || (zone_ > .5 && zone_ < 1.5 && style_ > .5)) {
           // A jacket stands off a little, also over bare arms.
           vDye = vec4(top_.rgb, top_.a - style_ * 2.); vKind = vec4(1., 0., 0., style_); bind += normal * (style_ < .5 ? 0. : style_ < 1.5 ? .017 : style_ < 2.5 ? .009 : .012);
-        } else if (cloth_ > 1.5 || (zone_ > 1.5 && long_ > .5)) { vDye = vec4(legs_.rgb, legs_.a - long_ * 2.); vKind = vec4(2., 0., 0., long_); bind += normal * long_ * .006; }
+        } else if (cloth_ > 1.5 || (zone_ > 1.5 && long_ > .5)) {
+          // Shorts use the spare bag colour for bare legs below the hem.
+          if (legs_.a > 3.5) { vDye = vec4(legs_.rgb, 1.); vKind = vec4(2., 0., 0., own_.y); }
+          else { vDye = vec4(legs_.rgb, legs_.a - long_ * 2.); vKind = vec4(2., 0., 0., long_); bind += normal * long_ * .006; }
+        }
         vec3 transformed = (pose * vec4(bind, 1.)).xyz; hill_(transformed);
         // How far they have come since the last frame, and close by also how far each limb has.
         vec4 drift = me_(5), was_ = me_(6); ${DRIFTED} if (was_.w > .5) { vec3 old_ = (bend_(was_, own_.w) * vec4(bind, 1.)).xyz; hill_(old_); moved_ += mat3(instanceMatrix) * (transformed - old_); }`);
@@ -115,6 +119,12 @@ function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>):
           float under = front * (1. - smoothstep(.085, .125, side)) * (1. - smoothstep(.72, .95, texel.a)), zip = (1. - under) * front * (1. - smoothstep(.003, .006, side)), flap = front * (1. - smoothstep(.011, .013, abs(side - .004))) * .5, pocket = front * (1. - smoothstep(.0018, .0042, abs(side - .125 + (vBind.y - uArm.w) * .32))) * step(abs(vBind.y - uArm.w), .075);
           diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * flap) * (1. - .7 * pocket), vec3(.05) + .3 * step(.5, fract(vBind.y * 170.)) * near_, zip); rise_ = (rise_ - .002 * pocket) * (1. - under); diffuseColor.rgb = mix(diffuseColor.rgb, texel.rgb, under); sheen_ = mix(sheen_, .9, under);
           sheen_ *= 1. - .45 * uWetness;
+        }
+        else if (cloth_ > 1.5 && style_ > 1.5) {
+          vec3 skin = vec3(floor(style_ / 65536.), mod(floor(style_ / 256.), 256.), mod(style_, 256.)) / 255.;
+          float y = vBind.y + .012 * sin(26. * vBind.x);
+          diffuseColor.rgb = mix(skin * skin, vDye.rgb, smoothstep(.655, .661, y)) * (.83 + .3 * noise_(vBind.xy * 45.));
+          sheen_ = .74;
         }
         else if (cloth_ > .5) {
           diffuseColor.rgb = cloth_ > 1.5 && style_ > .5 ? vDye.rgb * (.8 + .4 * noise_(vBind.xy * 60.)) : mix(texel.rgb, vDye.rgb * min(lum_(texel.rgb) / (cloth_ < 1.5 ? uLight.x : uLight.y), 3.2), texel.a * vDye.a);
@@ -165,7 +175,8 @@ async function load(): Promise<Person[]> {
   const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']), maps = people.map((p) => sheet(FILES[`../assets/folk/${p.id}.webp`], half ? (plan.folk > 50 ? [576, 384] : [384, 256]) : undefined)), out: Person[] = [];
   for (const [i, p] of people.entries()) {
     const joints = Float32Array.from(view(Int16Array, p.joints), (x) => x / 8192), data = new Uint16Array(COLUMNS * ROWS * 4), pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), nor = Float32Array.from(view(Int8Array, p.nor), (x) => x / 127);
-    await slices(poses(joints, view(Int16Array, p.move), frames, (k, v) => { data[k] = THREE.DataUtils.toHalfFloat(v); }));
+    const walk = view(Int16Array, p.move).slice();
+    await slices(poses(joints, walk, frames, (k, v) => { data[k] = THREE.DataUtils.toHalfFloat(v); }));
     const bones = new THREE.DataTexture(data, COLUMNS, ROWS, THREE.RGBAFormat, THREE.HalfFloatType); bones.magFilter = bones.minFilter = THREE.LinearFilter; bones.needsUpdate = true;
 
     // The body, then what one sees of its things from close by, then what one sees from across the street.
@@ -183,7 +194,7 @@ async function load(): Promise<Person[]> {
     });
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
     const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(COLUMNS, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
-    out.push({ shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' /* wears a hood of his own */, young: YOUNG.includes(p.id), uniforms });
+    out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' /* wears a hood of his own */, young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
   return out;
@@ -255,6 +266,8 @@ interface Batch { mesh: THREE.InstancedMesh; row: THREE.InstancedBufferAttribute
 /** Draws people: each frame anew, only those in view, and with as many triangles as one can see from there. */
 export class Crowd {
   readonly group = new THREE.Group();
+  /** Props brought by visitors, hidden again each frame just like their owners. */
+  readonly props = new Map<string, Many>();
   cast: Person[] = [];
   private sets: { lods: Batch[]; /** What throws its shadow, close by and farther off. */ dark: Batch[] }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
   constructor(private most: number, private eye: Eye, ready?: () => void) {
@@ -276,11 +289,12 @@ export class Crowd {
     return { mesh, row, ends: s.ends, last: 0 };
   }
   begin() {
+    for (const { mesh } of this.props.values()) mesh.visible = false;
     // Whoever is drawn finest is few. In a throng that begins closer.
     this.reach = Math.max(2.5, Math.min(8, this.reach + (this.close > 8 ? -0.12 : 0.05))); this.close = 0; this.n = 0; this.feet.n = 0; const t = performance.now() / 1000; this.dt = Math.min(0.1, t - this.now); this.now = t;
     for (const s of this.sets) for (const m of [...s.lods, ...s.dark]) { m.mesh.count = 0; m.last = 0; }
   }
-  /** Whether somebody at this place can be seen. */ sees(x: number, y: number, z: number) { return this.eye.in(x, y + 0.9, z, 1.5); }
+  /** Whether somebody at this place can be seen. */ sees(x: number, y: number, z: number, radius = 1.5) { return this.eye.in(x, y + 0.9, z, radius); }
   /** What the eyes of those close by do: how far to the left and up they look, where they want to look, until when, whether they look at you, and when they blink next. */
   private eyes = new WeakMap<Dress, Float32Array>(); private now = 0; private dt = 0;
   private gaze(d: Dress, kit: number, x: number, y: number, z: number, yaw: number, away: number, look: number, a: Float32Array, at: number) {
@@ -295,7 +309,7 @@ export class Crowd {
   }
   /** How everybody stood in the last frame. */ private acts = new WeakMap<Dress, Float32Array>();
   /** look: how far they turn their head to the left. more: what they carry besides. */
-  put(d: Dress, act: Act, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT, /** 1 in a room, in the light of lamps only. Below a half: how much a bright roof outside lights them up at night. */ lamp = 0) {
+  put(d: Dress, act: Pick<Act, 'set'>, x: number, y: number, z: number, yaw: number, away: number, look = 0, more = 0, pitch = 0, bank = 0, slope = FLAT, /** 1 in a room, in the light of lamps only. Below a half: how much a bright roof outside lights them up at night. */ lamp = 0) {
     const s = this.sets[d.who]; if (!s || this.n >= this.most) return;
     const seen = this.eye.in(x, y + 0.9, z, 1.5), dark = away < 30 && lamp < .5; if (!seen && !dark) return;
     const row = this.n++, a = this.data, o = row * WIDE * 4, kit = d.kit | more, last = 32 - Math.clz32(kit);
@@ -315,5 +329,8 @@ export class Crowd {
     });
   }
   /** Shapes and materials stay: the next city has the same people. */
-  close_() { this.cancel(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.table.dispose(); this.group.removeFromParent(); for (const s of this.sets) for (const { mesh } of [...s.lods, ...s.dark]) { mesh.geometry.dispose(); mesh.dispose(); } }
+  close_() {
+    for (const { mesh } of this.props.values()) { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); mesh.dispose(); }
+    this.cancel(); this.feet.mesh.geometry.dispose(); this.feet.mesh.dispose(); this.table.dispose(); this.group.removeFromParent(); for (const s of this.sets) for (const { mesh } of [...s.lods, ...s.dark]) { mesh.geometry.dispose(); mesh.dispose(); }
+  }
 }

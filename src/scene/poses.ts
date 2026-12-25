@@ -15,7 +15,7 @@ const ABOVE = BONES.map((b) => {
 const BELOW = BONES.map((_, b) => BONES.map((_, i) => i).filter((i) => { for (let k = i; k >= 0; k = ABOVE[k]) if (k === b) return true; return false; }));
 const PELVIS = 0, SPINE = 1, CHEST = 3, NECK = 4, HEAD = 5;
 /** The bones of one side: 0 left, 1 right. */
-const LIMB = ['L', 'R'].map((s) => { const b = (k: string) => bone(`${s}_${k}`); return { collar: b('Clavicle'), arm: b('UpperArm'), fore: b('Forearm'), hand: b('Hand'), thigh: b('Thigh'), calf: b('Calf'), foot: b('Foot'), toe: b('Toe0'), fingers: [1, 2, 3, 4].map((f) => [b(`Finger${f}`), b(`Finger${f}1`), b(`Finger${f}2`)]), thumb: [b('Finger0'), b('Finger01'), b('Finger02')] }; });
+export const LIMB = ['L', 'R'].map((s) => { const b = (k: string) => bone(`${s}_${k}`); return { collar: b('Clavicle'), arm: b('UpperArm'), fore: b('Forearm'), hand: b('Hand'), thigh: b('Thigh'), calf: b('Calf'), foot: b('Foot'), toe: b('Toe0'), fingers: [1, 2, 3, 4].map((f) => [b(`Finger${f}`), b(`Finger${f}1`), b(`Finger${f}2`)]), thumb: [b('Finger0'), b('Finger01'), b('Finger02')] }; });
 
 type V = [number, number, number];
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a: V) => Math.hypot(...a);
@@ -107,7 +107,7 @@ export class Body {
 }
 
 /** What a person is doing. Each is a round of so many pictures and lasts so many seconds; for walks the way counts instead. */
-interface Clip { n: number; secs: number; make: (b: Body, t: number, m: Moves) => void }
+export interface Clip { n: number; secs: number; make: (b: Body, t: number, m: Moves) => void }
 interface Moves { /** Someone who walks, at a moment from 0 to 1. */ walk(t: number): Body; stand(): Body; /** How large this person is. */ k: number; ankle: number; foot: [V, V] }
 
 /** Stands with the weight on one leg and breathes. */
@@ -248,19 +248,26 @@ export const ROWS = N * 3;
 export const column = (what: Doing, t: number) => FIRST.get(what)! + 0.5 + (t - Math.floor(t)) * CLIPS[what].n;
 
 /** One person's poses, one column for each: three rows for every bone. put(i, v) gets each number. walk: the recorded walk and, after its frames, the way to stand. */
-export function* poses(joints: ArrayLike<number>, walk: ArrayLike<number>, frames: number, put: (i: number, v: number) => void): Generator<Doing> {
+export function poses(joints: ArrayLike<number>, walk: ArrayLike<number>, frames: number, put: (i: number, v: number) => void) {
+  return bake(joints, walk, frames, CLIPS, COLUMNS, put, false);
+}
+
+/** A visitor can add clips to the right of the old ones. After startup yield at every column, even in a long clip. */
+export function* bake<K extends string>(joints: ArrayLike<number>, walk: ArrayLike<number>, frames: number, clips: Record<K, Clip>, width: number, put: (i: number, v: number) => void, each = true): Generator<K> {
+  let first = 0;
   const body = new Body(joints), J = joints, L = LIMB[0], k = joints[L.thigh * 3 + 1] / 0.93;
   const m: Moves = { k, ankle: joints[L.foot * 3 + 1], foot: [body.at(L.foot), body.at(LIMB[1].foot)], walk: (t) => { const f = (t % 1) * frames, i = Math.floor(f); return body.load(walk, i, (i + 1) % frames, f - i); }, stand: () => body.load(walk, frames) };
-  for (const what of Object.keys(CLIPS) as Doing[]) {
-    const clip: Clip = CLIPS[what], first = FIRST.get(what)!;
+  for (const what of Object.keys(clips) as K[]) {
+    const clip = clips[what];
     for (let c = 0; c <= clip.n; c++) {
       clip.make(body, (c % clip.n) / clip.n, m);
       const { q, p } = body;
       for (let b = 0; b < N; b++) {
         const o = b * 4, x = q[o], y = q[o + 1], z = q[o + 2], w = q[o + 3], r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
-        for (let i = 0; i < 3; i++) { const at = ((b * 3 + i) * COLUMNS + first + c) * 4; for (let j = 0; j < 3; j++) put(at + j, r[i * 3 + j]); put(at + 3, p[b * 3 + i] - r[i * 3] * J[b * 3] - r[i * 3 + 1] * J[b * 3 + 1] - r[i * 3 + 2] * J[b * 3 + 2]); }
+        for (let i = 0; i < 3; i++) { const at = ((b * 3 + i) * width + first + c) * 4; for (let j = 0; j < 3; j++) put(at + j, r[i * 3 + j]); put(at + 3, p[b * 3 + i] - r[i * 3] * J[b * 3] - r[i * 3 + 1] * J[b * 3 + 1] - r[i * 3 + 2] * J[b * 3 + 2]); }
       }
+      if (each || c === clip.n) yield what;
     }
-    yield what;
+    first += clip.n + 1;
   }
 }
