@@ -38,6 +38,8 @@ export interface Landmark {
   floor?(): Floor;
   /** Column centres along the monorail this model replaces, in local metres. */
   rail?: [number, number][];
+  /** The model comes only when the rider is this near (metres), and rests when he is far away again. What the streets have to know before it is there stands beside this: clear, spots, stadium, body. */
+  late?: { near: number; load(): Promise<Landmark> };
   build(): THREE.Object3D;
   /** Offset from the landmark in world metres, for details that appear on approach. A walkable interior can supply its own floor, and says true while the rider is inside. */
   visit?(o: THREE.Object3D, time: number, night: number, x: number, z: number, world: World, sound?: Sound): boolean;
@@ -134,12 +136,13 @@ export class Landmarks {
   indoors = false;
   readonly group = new THREE.Group();
   private version = -1;
-  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf> }[]; private body = new Body(1);
+  private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf>;
+    /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ asked?: boolean; came?: boolean; rests?: boolean; wait?: number }[]; private body = new Body(1);
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
   constructor(list: Placed[], private sound?: Sound, private finish?: (o: THREE.Object3D) => void) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     const until = performance.now() + 60;
-    for (const m of this.all) { if (performance.now() > until) break; if (Math.hypot(m.x, m.z) > within_(m.mark)) continue; m.o = this.make(m); }
+    for (const m of this.all) { if (performance.now() > until) break; if (m.mark.late || Math.hypot(m.x, m.z) > within_(m.mark)) continue; m.o = this.make(m); }
   }
   private make({ mark, x, z }: Placed): THREE.Object3D {
     const o = mark.build();
@@ -149,6 +152,20 @@ export class Landmarks {
     if (phone && !mark.fit) slim(o);
     this.group.add(o);
     return o;
+  }
+  /** Whether a late model is here and awake. Asks for it when the rider comes near. */
+  private here(m: Landmarks['all'][number], rider: { x: number; z: number }): boolean {
+    const late = m.mark.late!, away = Math.hypot(m.x - rider.x, m.z - rider.z);
+    if (!m.came) {
+      if (!m.asked && away < late.near) {
+        m.asked = true;
+        late.load().then((k) => { m.mark = { ...k, late }; m.came = true; }).catch((e) => { console.warn('landmark', m.mark.name, e); setTimeout(() => { m.asked = false; }, 8000); });
+      }
+      return false;
+    }
+    m.rests = away > late.near * 1.3;
+    if (m.rests && m.o) m.o.visible = false;
+    return !m.rests;
   }
   find(name: string): Placed | undefined { return this.all.find((m) => m.mark.name === name); }
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
@@ -161,6 +178,8 @@ export class Landmarks {
       if (past > 0) { if (m.o && past > 400) { this.bury(m.o); Object.assign(m, { o: null, placed: false, reach: undefined, tops: undefined, work: undefined }); } if (!m.placed) continue; }
       // The model itself has come and taken the place of a plain block.
       if (m.o?.userData.fresh) { m.o.userData.fresh = false; m.reach = undefined; m.tops = undefined; m.work = undefined; }
+      const slept = m.rests;
+      if (m.mark.late && !this.here(m, rider)) continue;
       // What a jetpack has to know is found out ahead, one small step with each picture: where each model stands, and the roofs of those nearby.
       if (!busy && this.solid(m)) {
         // A street can still be waiting for its first mesh when the land arrives.
@@ -173,8 +192,11 @@ export class Landmarks {
         if (y === null || (!m.o && built)) continue;
         if (!m.o) { m.o = this.make(m); built = true; }
         m.o.position.y = y; m.o.visible = m.placed = true;
+        // Its shaders are made while one cannot see it yet. Otherwise the ride would stop for them.
+        if (m.mark.late) { m.wait = 20; changed = true; }
       }
-      if (first || (m.mark.fit && this.version !== world.version)) {
+      if (m.mark.late) { if (m.wait) m.wait--; m.o!.visible = !m.wait; }
+      if (first || slept || (m.mark.fit && this.version !== world.version)) {
         m.mark.fit?.(m.o!, land);
         if (!first) { m.reach = undefined; m.tops = undefined; m.work = undefined; }
         this.finish?.(m.o!);
