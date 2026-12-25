@@ -4,6 +4,7 @@ import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
 import { anew, eased, less, lighter, phone, plan, stage, tells } from './machine';
+import { Thumb } from './thumb';
 import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, Landmarks, landmarksNear, railsOf, stadiumsOf } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
@@ -232,7 +233,7 @@ async function load(place: Place) {
     const skyReady = post.finished(2000);
     // A phone gets all the time it needs. It must arrive, and then be quick.
     const slow = phone ? 8 : 1, tell = (text: string, from: number, to: number) => (share: number) => { if (phone) ui.status(text, from + (to - from) * share); };
-    const marks = await landmarksNear(place.lat, place.lon, 1200), origin = originAt(place.lat, place.lon);
+    const marks = await landmarksNear(place.lat, place.lon, phone ? 8000 : 1200), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks'); stage('building the first streets');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
@@ -356,6 +357,7 @@ async function load(place: Place) {
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
     passed('ready'); stage('flying in');
+    if (phone && !calm.matches) ui.say('Tap to skip', 2.6);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) land();
   } catch (e) {
     if (turn !== turnOfCity) return;
@@ -366,6 +368,7 @@ async function load(place: Place) {
 function failed() {
   dispatchEvent(new Event('city:failed'));
   closeCity();
+  stage('');
   ui.status('The city could not be loaded. Check your connection, or try again.', 0, true);
 }
 function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(phone ? 9000 : 4500, strap); stage('riding'); if (phone) setTimeout(settle, 1500); }
@@ -428,6 +431,7 @@ async function pack() {
   const w = city.world, f = rider.flight;
   if (!f.on) {
     ui.flying(true); ui.keys(true); sound.ignite();
+    if (phone) ui.say('Double-tap to land', 5);
     // Whoever is very quick gets up on the pedals until the pack is there, but does not wait long for it.
     if (!rider.strapped) {
       const turn = turnOfCity;
@@ -458,14 +462,25 @@ function reset() {
 }
 
 // Keys, touch and looking around.
-const held = new Set<string>(), touch = { turn: 0, brake: 0, go: false, up: false };
+const held = new Set<string>(), touch = { up: false, down: false };
+let drag: { id: number; x: number; y: number } | null = null, looked = 0;
+/** Turns the head by so many points of a finger or a mouse. */
+function lookBy(dx: number, dy: number) { rider.look.yaw = rider.outside && rider.mounted ? rider.look.yaw + dx * -0.0042 : clamp(rider.look.yaw + dx * -0.0034, -2.7, 2.7); rider.look.pitch = clamp(rider.look.pitch + dy * 0.0028, -1.1, 1.1); looked = 1.6; }
+/** On the way down to a street with the jetpack. */
+const landing = () => rider.flight.on && !!rider.flight.home;
+/** On a phone. A double tap does what the jetpack's button does, except on the way down, where it would only be a mistake. */
+const thumb = new Thumb({
+  twice: () => { if (mode === 'riding' && !landing()) $('pack').click(); },
+  look: lookBy,
+  rests: (left) => { if (!rider.flight.on) document.body.classList.toggle('lefty', left); if (mode === 'riding' && Math.abs(rider.v) > 2) tips.learn('steer'); },
+});
 // A gesture during loading can already unlock the speakers.
 let pictured = false, heard = false;
 function listen() {
   heard = true;
   sound.wake(pictured);
 }
-for (const event of ['keydown', 'pointerdown', 'pointerup', 'click']) addEventListener(event, listen, { capture: true, passive: true });
+for (const event of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(event, listen, { capture: true, passive: true });
 let hopped = false;
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (ui.open) ui.toggle(false); else ui.guide(false); return; }
@@ -494,29 +509,31 @@ addEventListener('keydown', (e) => {
   if ((c === 'KeyL' || c === 'KeyP') && mode === 'riding') $('see').click();
 });
 addEventListener('keyup', (e) => held.delete(e.code));
-const letGo = () => { held.clear(); drag = null; Object.assign(touch, { turn: 0, brake: 0, go: false, up: false }); for (const b of document.querySelectorAll('[data-hold]')) b.classList.remove('on'); };
+const letGo = () => { held.clear(); drag = null; thumb.clear(); Object.assign(touch, { up: false, down: false }); for (const b of document.querySelectorAll('[data-hold]')) b.classList.remove('on'); };
 addEventListener('blur', letGo);
 document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); sound.sleep(document.hidden); });
 // A click on the bar must not leave the keyboard there, or the space bar would press the button again instead of hopping.
 $('bar').addEventListener('mousedown', (e) => e.preventDefault());
 const view = renderer.domElement;
-let drag: { id: number; x: number; y: number } | null = null, looked = 0;
-view.addEventListener('pointerdown', (e) => { view.focus(); if (e.pointerType === 'mouse' || e.clientY < innerHeight * 0.5) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } });
-view.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; rider.look.yaw = rider.outside && rider.mounted ? rider.look.yaw + (e.clientX - drag.x) * -0.0042 : clamp(rider.look.yaw + (e.clientX - drag.x) * -0.0034, -2.7, 2.7); rider.look.pitch = clamp(rider.look.pitch + (e.clientY - drag.y) * 0.0028, -1.1, 1.1); drag.x = e.clientX; drag.y = e.clientY; looked = 1.6; });
+if (phone) thumb.listen(view);
+view.addEventListener('pointerdown', (e) => { view.focus(); if (phone) { if (ui.shut()) thumb.clear(); /* that touch was for closing */ if (mode === 'flying' && fly > 0.02) fly = Math.max(fly, 0.8); } if (phone && e.pointerType !== 'mouse') return; if (e.pointerType === 'mouse' || e.clientY < innerHeight * 0.5) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } });
+view.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; lookBy(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; });
 for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, (e) => { if (drag?.id === (e as PointerEvent).pointerId) drag = null; });
 for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) {
-  const set = (on: boolean) => { const w = b.dataset.hold; if (w === 'left') touch.turn = on ? -1 : 0; else if (w === 'right') touch.turn = on ? 1 : 0; else if (w === 'brake') touch.brake = on ? 1 : 0; else if (w === 'hop') { hopped ||= on && mode === 'riding'; touch.up = on; } else touch.go = on; b.classList.toggle('on', on); };
+  const set = (on: boolean) => { const w = b.dataset.hold; if (w === 'hop') hopped ||= on && mode === 'riding'; else touch[w as 'up' | 'down'] = on; b.classList.toggle('on', on); };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => set(false));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-$('bell').onclick = () => { sound.bell(); };
+$('bell').onclick = $('ring').onclick = () => { sound.bell(); };
+$('fly').onclick = () => { if (!landing()) $('pack').click(); };
 function $(id: string) { return document.getElementById(id)!; }
 function input(): Input {
   const on = (...k: string[]) => k.some((c) => held.has(c)), hop = hopped;
   hopped = false;
-  const air = rider.flight.on;
-  return { hop, up: on('Space', 'KeyE') || touch.up, down: on('KeyQ', 'KeyX') || (air && touch.brake > 0), go: on('KeyW', 'ArrowUp') || touch.go ? 1 : 0, brake: on('KeyS', 'ArrowDown') ? 1 : air ? 0 : touch.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + touch.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') };
+  // On the way down to a street only the button for up stops it. A thumb that has just tapped still lies on the glass.
+  const air = rider.flight.on, home = landing(), grip = home ? { go: 0, brake: 0, turn: 0 } : thumb.read(performance.now() / 1000, air ? rider.flight.speed : rider.v);
+  return { hop, up: on('Space', 'KeyE') || touch.up, down: on('KeyQ', 'KeyX') || (touch.down && !home), go: on('KeyW', 'ArrowUp') ? 1 : grip.go, brake: on('KeyS', 'ArrowDown') ? 1 : air ? 0 : grip.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + grip.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') };
 }
 
 let rush = 0;
@@ -677,7 +694,7 @@ function step(dt: number, real: number) {
       rush += (wide - rush) * Math.min(1, dt * 2.2);
       if (f.on ? aloft > 45 : rider.ridden > 90) ui.keys(false);
       // In the air the view stays where it was turned to, until the flight goes on.
-      if (!drag && !rider.gazing && (looked -= dt) < 0 && (!f.on || (i.go && f.speed > 4))) admire(dt);
+      if (!drag && !thumb.looking && !rider.gazing && (looked -= dt) < 0 && (!f.on || (i.go && f.speed > 4))) admire(dt);
       if (rider.bump > 1.5 && wasBump <= 1.5) sound.thud(rider.bump);
       wasBump = rider.bump;
       if (rider.knock > 0.8) sound.thud(rider.knock * 1.4, rider.hard);

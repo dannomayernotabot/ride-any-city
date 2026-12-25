@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Kind } from './guide';
+import { phone } from './machine';
 import type { World } from './world';
 
 // Small name tags over the places around the rider: the park, the theater, the café on the corner. They are part of the page, not of the picture, so they stay sharp.
@@ -11,7 +12,7 @@ export interface Pin { name: string; kind: Kind; x: number; z: number }
 const MOST = 11;
 export class Labels {
   private shown = new Map<string, Shown>(); private wait = 0; private p = new THREE.Vector3();
-  on = true; private high = false;
+  on = true; private high = false; private words: [number, number, number, number][] = [];
   constructor(private box: HTMLElement, private icon: (kind: Kind | '') => SVGElement | null, private how: (m: number) => string) {}
 
   clear() { for (const s of this.shown.values()) s.e.remove(); this.shown.clear(); this.wait = 0; }
@@ -19,9 +20,13 @@ export class Labels {
     show &&= this.on;
     this.box.hidden = !show;
     if (!show) return;
-    if ((this.wait -= dt) < 0) { this.wait = 0.4; this.pick(world, camera, at, pins); }
+    if ((this.wait -= dt) < 0) {
+      this.wait = 0.4; this.pick(world, camera, at, pins);
+      // On a phone the street, the speed and the hints stand where the tags are.
+      if (phone) this.words = ['map', 'street', 'detail', 'pace', 'tip', 'note', 'fly'].flatMap((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r?.width ? [[r.left - 4, r.top - 4, r.right + 4, r.bottom + 4] as [number, number, number, number]] : []; });
+    }
     // Near ones first: a tag that would cover another one goes away.
-    const w = innerWidth, h = innerHeight, taken: [number, number, number, number][] = hide ? [[hide[0] * w, hide[1] * h, hide[2] * w, hide[3] * h]] : [];
+    const w = innerWidth, h = innerHeight, taken: [number, number, number, number][] = [...this.words, ...(hide ? [[hide[0] * w, hide[1] * h, hide[2] * w, hide[3] * h] as [number, number, number, number]] : [])];
     for (const s of [...this.shown.values()].sort((a, b) => a.d - b.d)) {
       const v = this.p.set(s.x, s.y, s.z).project(camera), px = ((v.x + 1) / 2) * w, py = Math.max(74, ((1 - v.y) / 2 - (s.far ? (at.lift ?? 0) * 0.06 : 0)) * h), half = s.wide / 2 + 5;
       const free = v.z < 1 && px > half && px < w - half && py < h * (this.high ? 0.8 : 0.62) && !taken.some(([a, b, c, d]) => px - half < c && px + half > a && py - 32 < d && py + 4 > b);

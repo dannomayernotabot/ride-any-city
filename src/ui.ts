@@ -1,4 +1,5 @@
 import { say, type Kind } from './guide';
+import { phone } from './machine';
 import { fits, join, suggest, type Found } from './cities';
 import { READY, search, SOON, type Place, type Stop } from './places';
 import { distance, tileAt, toLocal } from './shared/geo';
@@ -91,6 +92,9 @@ export class Ui {
       (navigator.clipboard?.writeText($('prompt').textContent ?? '') ?? Promise.reject()).then(() => answer(matchMedia('(pointer: fine)').matches ? 'Copied. Now give it to your agent' : 'Copied. Paste it on your computer'), () => { getSelection()?.selectAllChildren($('prompt')); answer('Selected. Now copy it by hand'); });
     };
     addEventListener('pointermove', (e) => this.wave(e));
+    // Phones have room for two buttons in the bar. The others are in a list behind the second one.
+    $('menu').onclick = () => this.menu();
+    $('tools').addEventListener('click', () => this.menu(false));
   }
 
   /** One line of a list: a picture, a name, a few words more, and something at the end. */
@@ -124,7 +128,7 @@ export class Ui {
     clearTimeout(this.help); this.help = window.setTimeout(() => { this.asked = false; this.line(); }, 6000);
   }
 
-  /** Something is open that covers the ride. */ get busy() { return this.open || this.mapped || !$('guide').hidden; }
+  /** Something is open that covers the ride. */ get busy() { return this.open || this.mapped || !$('guide').hidden || document.body.classList.contains('menu'); }
   /** The large map is open, and the ride stands still. */ get mapped() { return !!this.big?.open; }
   private async enlarge() {
     try {
@@ -132,8 +136,11 @@ export class Ui {
       this.big ??= new BigMap({ ...this.act, sights: () => (Array.isArray(this.sights) ? this.sights : null) });
     } catch (e) { console.warn('map', e); this.say('The map could not be loaded.'); return; }
     if (this.open) return;
-    this.guide(false); this.big.show();
+    this.guide(false); this.menu(false); this.big.show();
   }
+  private menu(open = !document.body.classList.contains('menu')) { document.body.classList.toggle('menu', open); $('menu').setAttribute('aria-expanded', String(open)); if (open) this.guide(false); }
+  /** Closes whatever lies over the street, and says whether there was anything. */
+  shut() { const open = document.body.classList.contains('menu') || !$('guide').hidden; if (open) { this.menu(false); this.guide(false); } return open; }
   /** The address of the spot where the rider is. */
   spot() { return this.act.share(); }
   /** How much of the city this phone gets, for people who tell us about it. more: starts with everything again. */
@@ -151,7 +158,7 @@ export class Ui {
     // What lies behind the panel can not be reached with the keyboard.
     for (const id of ['view', 'hud', 'bar']) $(id).inert = open;
     this.act.opened(open);
-    if (open) { const i = $<HTMLInputElement>('search'); i.value = ''; this.eager = false; this.results([]); this.hint(why); i.focus(); } else { this.seek?.abort(); clearTimeout(this.wait); $('view').focus(); }
+    if (open) { const i = $<HTMLInputElement>('search'); i.value = ''; this.eager = false; this.results([]); this.hint(why); if (!phone) i.focus(); } else { this.seek?.abort(); clearTimeout(this.wait); $('view').focus(); }
   }
   private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town }); }
   private hint(t: string) { $('hint').textContent = t; }
@@ -203,7 +210,7 @@ export class Ui {
   /** Places to see: a list, null while it is on its way, 'none' when it could not be had. */
   places(list: Stop[] | null | 'none', own = false) { this.sights = list; $('guidefrom').hidden = own || !Array.isArray(list) || !list.length; if (!$('guide').hidden) this.fill(); }
   guide(open = !!$('guide').hidden) {
-    if (open) { this.big?.close(); this.fill(); }
+    if (open) { this.big?.close(); this.fill(); this.menu(false); }
     $('guide').hidden = !open;
     $('see').setAttribute('aria-expanded', String(open));
   }
@@ -237,7 +244,7 @@ export class Ui {
   /** With the jetpack on, keys and buttons mean something else. */
   flying(on: boolean) {
     document.body.classList.toggle('aloft', on); $('pack').setAttribute('aria-pressed', String(on)); $('pack').setAttribute('aria-label', on ? 'Land' : 'Jetpack'); $('pack').dataset.tip = on ? 'Land' : 'Jetpack';
-    for (const [what, bike, air] of [['brake', 'Brake', 'Down'], ['hop', 'Hop', 'Up'], ['go', 'Pedal', 'Fly']]) document.querySelector(`[data-hold=${what}]`)!.textContent = on ? air : bike;
+    $('fly').setAttribute('aria-label', on ? 'Land' : 'Jetpack'); $('fly').lastElementChild!.textContent = on ? 'Land' : 'Fly';
   }
   height(text: string) { const e = $('high'); if (e.textContent !== text) e.textContent = text; e.hidden = !text; }
   sound(muted: boolean) { swap('sound', muted ? 'mute' : 'sound'); $('sound').setAttribute('aria-pressed', String(!muted)); }

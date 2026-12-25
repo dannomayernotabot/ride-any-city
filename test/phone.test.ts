@@ -1,5 +1,44 @@
 import { expect, it } from 'vitest';
 import { after } from '../src/machine';
+import { Thumb } from '../src/thumb';
+
+const hand = () => {
+  const told = { twice: 0, looked: 0 };
+  return { told, thumb: new Thumb({ twice: () => { told.twice++; }, look: (dx) => { told.looked += dx; }, rests: () => {} }) };
+};
+const tap = (t: Thumb, at: number, x = 200, y = 500, long = 0.07) => { t.down(1, x, y, at); t.up(1, at + long); };
+
+it('changes to the jetpack for two short taps in the same place, and for nothing else', () => {
+  const cases: [string, (t: Thumb) => void, number][] = [
+    ['two taps', (t) => { tap(t, 0); tap(t, 0.2, 212, 508); }, 1],
+    ['too slow', (t) => { tap(t, 0); tap(t, 0.5); }, 0],
+    ['too far apart', (t) => { tap(t, 0); tap(t, 0.2, 320); }, 0],
+    ['two strokes of the pedal', (t) => { tap(t, 0, 200, 500, 0.3); tap(t, 0.4, 200, 500, 0.3); }, 0],
+    ['a tap, then holding', (t) => { tap(t, 0); tap(t, 0.2, 200, 500, 0.6); }, 0],
+    ['two flicks', (t) => { for (const s of [0, 0.2]) { t.down(1, 200, 500, s); t.move(1, 240, 500); t.up(1, s + 0.07); } }, 0],
+    ['four taps', (t) => { for (const s of [0, 0.2, 0.4, 0.6]) tap(t, s); }, 2],
+    ['a finger that the browser took', (t) => { tap(t, 0); t.down(1, 200, 500, 0.2); t.up(1, 0.25, true); }, 0],
+  ];
+  for (const [what, act, times] of cases) { const { told, thumb } = hand(); act(thumb); expect(told.twice, what).toBe(times); }
+});
+
+it('pedals, steers and brakes from where the thumb came down', () => {
+  const { told, thumb } = hand();
+  thumb.down(1, 200, 500, 0);
+  expect(thumb.read(0.1, 0, 400).go).toBe(0); // it could still be a tap
+  expect(thumb.read(0.3, 0, 400)).toEqual({ go: 1, brake: 0, turn: 0 });
+  thumb.move(1, 206, 500); expect(thumb.read(0.4, 0, 400).turn).toBe(0);
+  thumb.move(1, 235, 500); const slow = thumb.read(0.5, 0, 400).turn, fast = thumb.read(0.5, 12, 400).turn;
+  expect(slow).toBeGreaterThan(fast); expect(fast).toBeGreaterThan(0);
+  // Way over to the right, and a little back is already less.
+  thumb.move(1, 390, 500); expect(thumb.read(0.6, 0, 400).turn).toBe(1);
+  thumb.move(1, 340, 500); expect(thumb.read(0.7, 0, 400).turn).toBeLessThan(0.6);
+  thumb.up(1, 1); thumb.down(1, 200, 500, 2); thumb.move(1, 190, 560);
+  expect(thumb.read(2.3, 5, 400)).toMatchObject({ go: 0 }); expect(thumb.read(2.3, 5, 400).brake).toBeGreaterThan(0.3);
+  // A second finger only looks, and the first one goes on.
+  thumb.down(2, 50, 100, 3); thumb.move(2, 90, 100); expect(told.looked).toBe(40); thumb.up(2, 3.05); expect(thumb.read(3.1, 5, 400).brake).toBeGreaterThan(0.3);
+  thumb.up(1, 4); expect(thumb.read(4.1, 5, 400)).toEqual({ go: 0, brake: 0, turn: 0 }); expect(told.twice).toBe(0);
+});
 
 it('starts lighter after a death, and only then, and gets more after a good ride', () => {
   expect(after(null, false).step).toBe(1);

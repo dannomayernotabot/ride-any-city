@@ -23,6 +23,8 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="m13 13 3.75 3.75"/></symbol>
   <symbol id="i-down" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 20 20"><path d="m6 12 4-4 4 4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/></symbol>
   <symbol id="i-left" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></symbol>
   <symbol id="i-right" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></symbol>
@@ -156,8 +158,9 @@
   </ul>
   <p id="arrive" role="status"><strong></strong><span></span></p>
   <div id="pads">
-    <div><button data-hold="left" aria-label="Steer left"><svg><use href="#i-left"/></svg></button><button data-hold="right" aria-label="Steer right"><svg><use href="#i-right"/></svg></button></div>
-    <div><button data-hold="brake">Brake</button><button data-hold="hop">Hop</button><button data-hold="go" class="big">Pedal</button></div>
+    <button id="fly" aria-label="Jetpack"><svg><use href="#i-pack"/></svg><span>Fly</span></button>
+    <button data-hold="hop" class="bike">Hop</button><button id="ring" class="bike" aria-label="Ring the bell"><svg><use href="#i-bell"/></svg></button>
+    <button data-hold="up" class="air big"><svg><use href="#i-up"/></svg>Up</button><button data-hold="down" class="air big">Down<svg><use href="#i-down"/></svg></button>
   </div>
 </div>
 
@@ -177,6 +180,7 @@
     <button id="back" aria-label="Back to the street" data-tip="Back to the street" data-key="R"><svg><use href="#i-back"/></svg></button>
     <button id="share" aria-label="Copy a link to this spot" data-tip="Copy link"><svg><use href="#i-link"/></svg></button>
   </div>
+  <div class="group" id="more"><button id="menu" aria-label="More" aria-expanded="false" aria-controls="tools"><svg><use href="#i-more"/></svg></button></div>
 </nav>
 
 <aside id="guide" aria-label="Landmarks" hidden>

@@ -31,7 +31,7 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 /* While the city is being built: the same sky that you then come down from. */
 #cover { position: fixed; inset: 0; z-index: 3; display: grid; align-content: center; justify-items: center; gap: 0; padding: 24px; text-align: center; color: #fff; background: linear-gradient(#2f6fbe, #6fa3d6 55%, #c9deec); transition: opacity .9s ease, visibility 0s .9s; }
 #cover:not(.gone) { transition: none; }
-#cover.gone { opacity: 0; visibility: hidden; }
+#cover.gone { opacity: 0; visibility: hidden; pointer-events: none; }
 #brand { font-size: 13px; font-weight: 550; opacity: .82; }
 #title { margin: 6px 0 26px; font-size: clamp(38px, 6vw, 68px); line-height: 1.05; font-weight: 650; letter-spacing: -.032em; text-wrap: balance; }
 #track { width: 200px; height: 2px; border-radius: 2px; overflow: hidden; background: rgb(255 255 255 / .28); }
@@ -225,29 +225,6 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 #credit a:hover { text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 560px) { #credit { left: 0; right: 0; justify-content: center; flex-wrap: wrap; gap: 6px; font-size: 8.8px; } }
 
-#pads { display: none; }
-@media (pointer: coarse) {
-  #keys, #back { display: none !important; }
-  #tip { top: 158px; }
-  .group { padding: 3px; }
-  .group button { min-width: 38px; height: 38px; }
-  #close { min-width: 40px; height: 40px; }
-  #close kbd { display: none; } #close svg { display: block; }
-  .quiet { width: 38px; height: 38px; }
-  .row { padding: 9px 10px; }
-  #guide { top: calc(max(var(--edge), env(safe-area-inset-top)) + 52px); }
-  #pads { position: fixed; inset: auto max(18px, env(safe-area-inset-right)) calc(26px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); display: flex; justify-content: space-between; align-items: flex-end; }
-  #pads div { display: flex; gap: 10px; align-items: flex-end; }
-  #pads button { pointer-events: none; touch-action: none; -webkit-touch-callout: none; display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 550; background: rgb(16 22 32 / .34); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .42); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background .1s, color .1s, transform .15s var(--ease); }
-  #pads .big { width: 74px; height: 74px; font-size: 14px; }
-  #pads svg { width: 24px; height: 24px; }
-  .riding #pads button { pointer-events: auto; }
-  #pads button.on { background: rgb(255 255 255 / .92); color: var(--ink); transform: scale(.95); }
-  #spot { bottom: auto; top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); align-items: flex-start; }
-  #spot > div { padding-top: 6px; }
-  #pace { bottom: calc(116px + env(safe-area-inset-bottom)); }
-  #note { bottom: calc(164px + env(safe-area-inset-bottom)); }
-}
 @media (max-width: 720px) {
   :root { --edge: 12px; }
   #season span, #light span { display: none; } #season, #light { padding: 0 7px; }
@@ -281,16 +258,78 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 @media (max-width: 350px) {
   #bar:has(#season:not([hidden])) button { min-width: 28px; padding-inline: 3px; }
 }
-@media (max-width: 440px) { #bar { gap: 8px; } #names, #bell { display: none; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } #pads { inset-inline: 14px !important; } #pads div { gap: 8px; } #pads button { width: 56px; height: 56px; } #pads .big { width: 66px; height: 66px; } }
-@media (max-width: 380px) { #pads { bottom: calc(38px + env(safe-area-inset-bottom)); } #pads div { gap: 7px; } #pads button { width: 50px; height: 50px; font-size: 12px; } #pads .big { width: 60px; height: 60px; } .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
-@media (max-height: 480px) { #spot { top: auto; } #guide { max-height: calc(100dvh - 76px); } #map { width: 92px; height: 92px; } @media (pointer: coarse) { #note { bottom: calc(80px + env(safe-area-inset-bottom)); } #spot { top: calc(var(--edge) + 52px); } #tip { top: calc(var(--edge) + 54px); } #pace { bottom: 22px; right: 50%; transform: translateX(50%); } } }
+@media (max-width: 440px) { #bar { gap: 8px; } #names, #bell { display: none; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } }
+@media (max-width: 380px) { .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
+@media (max-height: 480px) { #spot { top: auto; } #guide { max-height: calc(100dvh - 76px); } #map { width: 92px; height: 92px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* Most phones: the word says more than the pin. The narrowest ones have room for the pin only. */
 @media (min-width: 381px) and (max-width: 400px) { #see svg { display: none; } #see { padding: 0 10px; } }
 @media (max-width: 340px) { #tools button { min-width: 30px; padding: 0 5px; } }
-#machine, #eased { display: none; }
+#pads, #more, #machine, #eased { display: none; }
+
+/* Fingers instead of a mouse. The whole picture is for the thumb that rides, so whatever else there is stays at the edges. */
 @media (pointer: coarse) {
+  :root { --top: max(10px, env(safe-area-inset-top)); --under: max(16px, env(safe-area-inset-bottom)); --left: max(12px, env(safe-area-inset-left)); --right: max(12px, env(safe-area-inset-right)); }
+  body, #cover, #pads button { touch-action: none; -webkit-touch-callout: none; }
+  #sights, #body, #panel { touch-action: pan-y; }
+  #keys { display: none; }
+  .row { min-height: 48px; }
+  #close, .quiet { min-width: 44px; width: 44px; height: 44px; } #close kbd { display: none; } #close svg { display: block; }
+  .button { height: 46px; padding: 0 24px; font-size: 15px; }
+
+  /* The bar: the city, its landmarks, and a button for everything else. */
+  #bar { inset: var(--top) var(--right) auto var(--left); }
+  #bar .group { padding: 2px; }
+  #bar .group button { min-width: 44px; height: 44px; font-size: 15px; }
+  #bar #where { padding: 0 8px 0 12px; } #bar #see { padding: 0 12px 0 9px; } #bar #see span, #bar #see svg { display: block; }
+  #more { display: flex; }
+  #bar #tools { position: fixed; top: calc(var(--top) + 54px); right: var(--right); display: none; grid-auto-rows: 46px; width: min(272px, 80vw); max-height: calc(100dvh - var(--top) - 70px); padding: 5px; gap: 0; overflow: auto; touch-action: pan-y; background: #fff; box-shadow: var(--float); border-radius: 14px; }
+  .menu #bar #tools { display: grid; }
+  #bar #tools button { display: flex; justify-content: flex-start; gap: 13px; width: 100%; height: 46px; padding: 0 12px; }
+  #bar #tools button::before { display: none; }
+  #bar #tools button::after { content: attr(data-tip); order: 1; }
+  #bar #tools span { display: block; order: 2; margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--faint); }
+  #bar #tools #pack, #bar #tools #bell, #bar #tools #season span { display: none; }
+  #guide { top: calc(var(--top) + 54px); left: var(--left); }
+  #tags { min-height: 44px; }
   #machine { display: block; padding: 0 16px 12px; font-size: 12px; line-height: 1.45; color: var(--faint); user-select: text; -webkit-user-select: text; }
   #machine button { min-height: 44px; color: var(--accent); font-weight: 550; }
   #eased { display: block; margin-top: 26px; max-width: 30em; font-size: 12.5px; opacity: .8; }
+
+  /* What one reads stays above, where no thumb lies on it. */
+  #spot { z-index: 2; top: calc(var(--top) + 60px); bottom: auto; left: var(--left); align-items: flex-start; }
+  #spot > div { padding-top: 5px; max-width: calc(100vw - 78px - 104px - var(--left) - var(--right)); }
+  #street { font-size: 17px; }
+  #pace { z-index: 2; top: calc(var(--top) + 62px); bottom: auto; right: calc(var(--right) + 4px); display: grid; grid-template-columns: auto auto; column-gap: 4px; align-items: baseline; justify-content: end; }
+  #high { grid-area: 2 / 1 / 3 / 3; margin: 3px 0 0; text-align: right; }
+  #tip, #tip.loud { top: calc(var(--top) + 158px); height: 50px; padding: 0 22px; font-size: 17px; }
+  #note { top: calc(var(--top) + 162px); bottom: auto; font-size: 15px; padding: 11px 17px; }
+  .tipped #note { top: calc(var(--top) + 222px); }
+  #arrive { top: calc(var(--top) + 158px); }
+  #credit { bottom: max(3px, calc(env(safe-area-inset-bottom) - 14px)); pointer-events: none; }
+  #guidefrom { display: none; }
+  .menu #credit { z-index: 4; bottom: var(--under); left: var(--left); right: auto; max-width: calc(100vw - var(--left) - var(--right)); flex-wrap: wrap; gap: 0 16px; justify-content: flex-start; padding: 4px 16px; border-radius: 14px; background: #fff; box-shadow: var(--float); font-size: 13px; line-height: 40px; color: var(--soft); text-shadow: none; pointer-events: auto; }
+
+  /* Buttons stand on the side where the riding thumb is not. */
+  #pads { position: fixed; z-index: 2; left: var(--left); bottom: calc(var(--under) + 14px); display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .lefty #pads { left: auto; right: var(--right); }
+  #pads button { display: grid; place-items: center; align-content: center; width: 56px; height: 56px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 580; line-height: 1.1; background: rgb(16 22 32 / .4); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .4); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  #pads .big { width: 78px; height: 78px; font-size: 15px; }
+  #pads svg { width: 22px; height: 22px; } #fly svg { margin-bottom: -1px; } #fly span { font-size: 11.5px; }
+  .riding #pads button { pointer-events: auto; }
+  #pads button.on, #pads button:active { background: rgb(255 255 255 / .92); color: var(--ink); }
+  .menu #pads { visibility: hidden; }
+  #pads .air, .aloft #pads .bike { display: none; } .aloft #pads .air { display: grid; }
+}
+@media (pointer: coarse) and (max-height: 480px) {
+  #spot > div { max-width: calc(50vw - 230px); }
+  #map { width: 70px; height: 70px; }
+  #tip, #tip.loud, #arrive { top: calc(var(--top) + 6px); } #note { top: calc(var(--top) + 64px); } .tipped #note { top: calc(var(--top) + 66px); }
+  #bar .group { flex: none; }
+  .menu #bar #tools { grid-template-columns: 1fr 1fr; width: min(500px, 70vw); }
+  #guide { width: 330px; right: auto; max-height: calc(100dvh - var(--top) - 64px); }
+  /* Two and one beside them, or the uppermost would lie on the map. */
+  #pads { display: grid; gap: 8px; bottom: max(10px, env(safe-area-inset-bottom)); justify-items: center; } #pads button { width: 52px; height: 52px; } #pads .big { width: 66px; height: 66px; }
+  .lefty #pads { direction: rtl; } .lefty #credit { right: auto; left: calc(var(--left) + 4px); }
+  #pads [data-hold=hop], #pads [data-hold=up] { grid-area: 1 / 1; } #pads #ring, #pads [data-hold=down] { grid-area: 2 / 1; } #pads #fly { grid-area: 2 / 2; }
 }
