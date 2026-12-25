@@ -661,7 +661,7 @@ function frame(now: number) {
     ui.say('Back again.');
   }
   sendLayers(renderer);
-  if (ui.mapped) {
+  if (ui.mapped || ui.helping) {
     // The ride stands still and its picture stays, so that the graphics card can rest. The town goes on to hum.
     tips.update(0, false, rider.flight.on);
     if (noise) sound.update(dt, { ...noise, v: 0, push: 0, pace: 0, brake: 0, effort: 0, jet: Math.min(noise.jet, 0) });

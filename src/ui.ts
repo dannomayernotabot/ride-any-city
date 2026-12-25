@@ -30,6 +30,41 @@ export interface Actions {
 const REPO = 'https://github.com/dannomayernotabot/ride-any-city';
 const promptFor = (city: string) => `Add ${city || '<your city>'} to the bike game Ride Any City. Clone ${REPO} and follow cities/README.md. Do all the work yourself, setup included, until it passes the checklist there. Then open a pull request. Only ask me if you need a sign-in or my OK.`;
 
+/** The pictures are the ones on the buttons. On a keyboard the key itself takes their place. */
+function lessons() {
+  const group = (title: string, rows: [string, string][]) => {
+    const section = el('section'), list = el('ul');
+    for (const [sign, words] of rows) {
+      const line = el('li'), mark = el('span');
+      const keys = /^[A-Z]/.test(sign);
+      if (keys) mark.append(...sign.split(' ').map((k) => el('kbd', '', k)));
+      else mark.append(icon(sign));
+      if (phone || !keys) mark.setAttribute('aria-hidden', 'true');
+      line.append(mark, words); list.append(line);
+    }
+    section.append(el('h3', '', title), list);
+    $('lessons').querySelector('footer')!.before(section);
+  };
+  group('Getting around', [
+    ['expand', phone ? 'Tap anywhere on the map to drop in' : 'Click anywhere on the map to drop in'],
+    ['search', 'Find a street or place by name'],
+    phone ? ['pin', 'Tap Landmarks to visit a sight'] : ['L', 'Visit a landmark'],
+    phone ? ['down', 'Tap the city name to switch cities'] : ['C', 'Search all cities'],
+    phone ? ['more', 'Tap Time of day in the menu'] : ['T', 'Switch between day and night'],
+  ]);
+  group('On the bike', phone ? [
+    ['hold', 'Hold anywhere to pedal'], ['slide', 'Slide left or right to steer'], ['brake', 'Slide down to brake'], ['pack', 'Double-tap to fly'],
+  ] : [
+    ['W', 'Pedal'], ['A D', 'Steer left or right'], ['S', 'Brake'], ['Shift', 'Sprint'], ['Space', 'Hop'], ['J', 'Take off'],
+  ]);
+  group('With the jetpack', phone ? [
+    ['hold', 'Hold anywhere to fly forward'], ['slide', 'Slide left or right to steer'], ['Up', 'Hold Up to climb'],
+    ['fast', 'Fly straight to pick up speed'], ['Down', 'Hold Down to descend'], ['bike', 'Double-tap to land'],
+  ] : [
+    ['W', 'Fly forward'], ['A D', 'Steer left or right'], ['Space', 'Climb'], ['Shift', 'Fly faster'], ['Q', 'Descend'], ['J', 'Land'],
+  ]);
+}
+
 export class Ui {
   open = false;
   private map = $<HTMLCanvasElement>('map'); private note = 0; private copied = 0; private wait = 0; private hello = 0; private seek: AbortController | null = null; private picks: Place[] = []; private at = -1;
@@ -37,9 +72,27 @@ export class Ui {
   private found = ''; private eager = false;
   /** Everything the search has answered so far. */ private heard: Found[] = [];
   private sights: Stop[] | null | 'none' = null;
+  private how = $<HTMLDialogElement>('how');
   /** Comes when somebody opens it for the first time. */ private big: BigMap | null = null;
 
   constructor(private act: Actions) {
+    const how = this.how;
+    $('help').onmousedown = (e) => e.preventDefault();
+    $('help').onclick = () => {
+      if (this.busy) return;
+      if (!how.querySelector('ul')) lessons();
+      act.opened(true); how.showModal(); $('lessons').scrollTop = 0;
+    };
+    $('howclose').onclick = () => how.close();
+    // A phone can move a tap just outside the card onto its edge before sending the click.
+    let outside = false;
+    how.onpointerdown = (e) => {
+      const r = how.firstElementChild!.getBoundingClientRect();
+      outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    how.onclick = (e) => { if (e.target === how || (e.detail && outside)) how.close(); };
+    how.onkeydown = (e) => e.stopPropagation();
+    how.onclose = () => act.opened(false);
     $('mapopen').onmousedown = (e) => e.preventDefault();
     $('mapopen').onclick = () => void this.enlarge();
     $('where').onclick = () => this.toggle(true);
@@ -125,14 +178,15 @@ export class Ui {
     clearTimeout(this.help); this.help = window.setTimeout(() => { this.asked = false; this.line(); }, 6000);
   }
 
-  /** Something is open that covers the ride. */ get busy() { return this.open || this.mapped || !$('guide').hidden || document.body.classList.contains('menu'); }
+  /** Something is open that covers the ride. */ get busy() { return this.open || this.mapped || this.helping || !$('guide').hidden || document.body.classList.contains('menu'); }
+  get helping() { return this.how.open; }
   /** The large map is open, and the ride stands still. */ get mapped() { return !!this.big?.open; }
   private async enlarge() {
     try {
       const { BigMap } = await import('./map');
       this.big ??= new BigMap({ ...this.act, sights: () => (Array.isArray(this.sights) ? this.sights : null), world: (text) => { this.toggle(true); $<HTMLInputElement>('search').value = text; this.look(text, 0); } });
     } catch (e) { console.warn('map', e); this.say('The map could not be loaded.'); return; }
-    if (this.open) return;
+    if (this.open || this.helping) return;
     this.guide(false); this.menu(false); this.big.show();
   }
   private menu(open = !document.body.classList.contains('menu')) { document.body.classList.toggle('menu', open); $('menu').setAttribute('aria-expanded', String(open)); if (open) this.guide(false); }
@@ -235,7 +289,7 @@ export class Ui {
     $('again').hidden = !failed; $('track').hidden = failed;
     document.body.classList.toggle('stuck', failed);
   }
-  riding(on: boolean) { if (!on) this.big?.close(true); else $('note').classList.remove('on'); document.body.classList.toggle('riding', on); }
+  riding(on: boolean) { if (!on) { this.big?.close(true); this.how.close(); } else $('note').classList.remove('on'); document.body.classList.toggle('riding', on); }
   names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); $('tags').setAttribute('aria-checked', String(on)); }
   view(outside: boolean) { swap('seat', outside ? 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : 'View: from the saddle'); }
   /** With the jetpack on, keys and buttons mean something else. */
