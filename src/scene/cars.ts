@@ -154,7 +154,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
   // Centres of the releases, just ahead of each seam. Trucks and SUVs have their own.
   const pulls = p.id === 'hatchback' ? new THREE.Vector4(.125, .94, 1.03, 1) : p.id === 'saloon' ? new THREE.Vector4(-.03, .85, 1.03, .9) : new THREE.Vector4(0, -1, 0, -1);
-  const own = { uLetters: LETTERS, uPanel: PANEL, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
+  const own = { uPickup: { value: p.id === 'pickup' ? 1 : 0 }, uLetters: LETTERS, uPanel: PANEL, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
   return patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'car', [
     DRIFT + ' uniform vec2 uPanel; uniform float uAlong, uTrack; attribute float part; attribute vec2 hub; attribute vec3 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vCab; flat varying float vWhich; varying vec3 vAt, vRay, vGo; varying vec2 vPic;', /* glsl */ `
     vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.); vGo = vec3(go.xy, go.z - 4. * vCab); vWhich = floor(feel.w * .25 + .5);
@@ -170,9 +170,27 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     }
     vFeel = vec4(feel.xyz, feel.w - 4. * vWhich);
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
-  ], [`varying vec4 vFeel; varying float vPart, vCab; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull; uniform float uCabX, uHalf, uTrim;\n${PAINT}`, /* glsl */ `
+  ], [`varying vec4 vFeel; varying float vPart, vCab; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay, vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
-    if (part < 1.5) {
+    // Both pickup lenses have their own island on the sheet. The cover stays put as the bowls behind it shift.
+    bool pickup = uPickup > .5 && away < 70.;
+    vec2 lens = vec2(826. - vPic.y * 1024., 1004. - vPic.x * 1280.);
+    if (pickup && part < .5 && vAt.z < -2.2 && all(greaterThan(lens, vec2(-4.))) && all(lessThan(lens, vec2(101., 79.)))) {
+      vec3 ray = normalize(vRay);
+      vec2 tilt = vec2(.83 * ray.x * sign(vAt.x) + .55 * ray.z, .95 * ray.y + .31 * ray.z);
+      vec2 q = lens + tilt * 5.;
+      vec2 bowl = q.x < 37. ? (q - vec2(19., 45.)) / 17. : (q - vec2(52., 45.)) / 14.;
+      float r = length(bowl), rim = 1. - smoothstep(.96, 1.06, r), core = 1. - smoothstep(.27, .39, r);
+      float strip = (1. - smoothstep(5., 6., abs(q.y - 13.))) * (1. - smoothstep(12., 14., abs(q.x - 17.)));
+      float amber = smoothstep(67., 70., lens.x), glint = 1. - smoothstep(.0, .45, length(bowl - tilt * .72 + vec2(.0, .31)));
+      float silver = .19 + .4 * abs(bowl.y) + glint * .75 + .07 * cos(28. * r);
+      c = mix(vec3(.048, .053, .062), vec3(.9, .94, 1.) * silver, rim);
+      c = mix(c, vec3(.35, .38, .42), max(strip, core));
+      c = mix(c, vec3(.73, .21, .026) * (.83 + .14 * cos(lens.x * 2.4)), amber);
+      float on = step(.5, abs(vGo.z)), flash = step(.5, sign(vAt.x) * vFeel.w) * step(.45, fract(uTime * 1.4 + vWhich / 4194304.));
+      sGlow = on * (vec3(1., .95, .86) * (core + .28 * rim + .16 * strip) * (1. - amber) * (1. + uNight * 5.) + vec3(1., .26, .018) * amber * (.22 * uNight + 3. * flash));
+      sRough = .105; sMetal = .32 * rim; lack = 1.;
+    } else if (part < 1.5) {
       lack = smoothstep(.53, .72, t.a); pane = part > .5 ? 1. : 1. - smoothstep(.12, .4, t.a);
       vec3 coat = vColor.rgb;
       if (vCab > .5) { // a taxi in two colours
@@ -199,8 +217,8 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       }
       // Dust from the road, low down.
       float mud = smoothstep(.42, .14, vAt.y) * (.35 + .65 * vnoise(vAt.zy * 7. + vAt.x)) * (1. - pane); c = mix(c, vec3(.13, .12, .105), mud * .32); sRough += mud * .35; float shine = 1. - mud * .7;
-      float most = max(c.r, max(c.g, c.b)), end = uHalf - abs(vAt.z);
-      if (lack < .3 && pane < .3 && end < 1.1) {
+      float end = uHalf - abs(vAt.z);
+      if (lack < .3 && pane < .3 && end < 1.1 && (!pickup || vAt.z > 0.)) {
         float red = smoothstep(.22, .4, t.r) * smoothstep(2.2, 3.4, t.r / (max(t.g, t.b) + .02)), white = smoothstep(.35, .6, min(t.r, min(t.g, t.b)));
         // Whoever drives has the lamps on, dimly by day.
         float on = step(.5, abs(vGo.z)); if (vAt.z > 0.) sGlow += c * red * (.05 + on * (.3 + uNight * 1.6) + vGo.y * 3.6); else if (vAt.y > .42 && vAt.y < 1.25 && abs(vAt.x) > uCabX * .45) sGlow += vec3(1., .95, .86) * white * on * (.9 + uNight * 4.);
