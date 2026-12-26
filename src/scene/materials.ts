@@ -541,6 +541,8 @@ const FRONT = /* glsl */ `
     lo = vec2(.23, .3); hi = vec2(.77, .88); trim = vec3(.07, .075, .07); deep = .24; frame = 0.; float back = step(.17, f.x) * step(f.x, .83), base_ = step(cell.y, min(2., floors * .2)), crown = step(floors - 1.5, cell.y), mid = back * (1. - max(base_, crown));
     vec3 panel = mix(tone * .5, vec3(.09, .085, .07), step(.6, fract(seed * 11.))); wall = mix(wall, panel * (.85 + .3 * step(.5, abs(fract(f.x * 3.) - .5) * 2.)), mid * mix(.4, .92, seen));
     bump.x += closeUp * ((1. - smoothstep(0., .02, abs(f.x - .17))) - (1. - smoothstep(0., .02, abs(f.x - .83)))) * -1.1; wall *= 1. + .12 * max(base_, crown);
+  } else if (style < 10.5 && kind == 1.) { // classrooms
+    lo = vec2(.15, .26); hi = vec2(.85, .78); trim = vec3(.18, .2, .19); frame = .075; deep = .18; bars = 3.;
   } else if (style < 10.5) { // brick lofts: wide windows with many small panes
     lo = vec2(.1, .2); hi = vec2(.9, .86); trim = vec3(.05, .06, .055); deep = .2; bars = 2.; float slab = step(.93, f.y) * step(.4, fract(seed * 9.)) * seen; wall = mix(wall, vec3(.42, .4, .37), slab);
   } else if (style < 11.5 && slim > .5) { // East Asia: wide windows of aluminium, and balconies with a solid front that are cut into the wall
