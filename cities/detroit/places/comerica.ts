@@ -34,7 +34,7 @@ function diamond() {
     for (let j = -144; j < 144; j += 12) g.fillRect(j, -160, 6, 320);
     g.restore();
   }
-  const clay = '#bb7950', chalk = '#fff8e7';
+  const clay = '#bb7950';
   g.lineJoin = 'round'; g.strokeStyle = '#9e6041'; g.lineWidth = 7.8; g.stroke(path);
   g.strokeStyle = '#582d2555'; g.lineWidth = 1.8; g.stroke(path);
   g.save(); g.translate(-25.3,-7.33); g.rotate(.02);
@@ -45,15 +45,8 @@ function diamond() {
   g.fillStyle = '#488141'; g.fillRect(-12.7,-12.7,25.4,25.4); g.restore();
   g.fillStyle = clay; dot(0,0,4.1); dot(18.44,0,2.75); dot(38.8,0,2.8);
   g.fillStyle = '#9b5e3f'; dot(18.2,0,1.18); dot(-.25,0,1.7);
-  g.strokeStyle = g.fillStyle = chalk; g.lineWidth = .14;
-  g.fillRect(18.36,-.31,.16,.62); g.beginPath(); g.moveTo(0,0); g.lineTo(.22,-.22); g.lineTo(.44,-.22); g.lineTo(.44,.22); g.lineTo(.22,.22); g.fill();
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(.22,.22*s); g.lineTo(77,77*s); g.stroke();
-    g.strokeRect(-.9,.36*s,1.83,1.22*s);
-    g.beginPath(); g.arc(2,13*s,1.52,0,Math.PI*2); g.stroke();
-    g.save(); g.translate(19.4,19.4*s); g.rotate(Math.PI/4); g.fillRect(-.24,-.24,.48,.48); g.restore();
-  }
-  g.save(); g.translate(38.8,0); g.rotate(Math.PI/4); g.fillRect(-.24,-.24,.48,.48); g.restore(); g.restore();
+  const home = g.getTransform().inverse();
+  g.restore();
   const grain = canvas(128,128), dots = grain.createImageData(128,128);
   for (let i = 3; i < dots.data.length; i += 4) dots.data[i] = (i * 3517 ^ (i * 7499 >> 9)) & 31;
   grain.putImageData(dots,0,0); g.resetTransform(); g.fillStyle = g.createPattern(grain.canvas, 'repeat')!; g.fillRect(0,0,2048,2048);
@@ -65,6 +58,25 @@ function diamond() {
   field.computeVertexNormals();
   const turf = painted(field, g, .63);
   turf.material.polygonOffset = true; turf.material.polygonOffsetFactor = -.4; turf.material.polygonOffsetUnits = -6;
+  // Only two texels span a chalk line. Draw in metres from the plate on the same surface, even at night.
+  turf.material.onBeforeCompile = shader => {
+    shader.uniforms.toPlate = { value: new THREE.Matrix3().set(home.a,home.c,home.e, home.b,home.d,home.f, 0,0,1) };
+    shader.fragmentShader = 'uniform mat3 toPlate;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      vec2 p = (toPlate * vec3(vec2(vMapUv.x,1.-vMapUv.y)*2048.,1.)).xy;
+      p.y = abs(p.y);
+      float plate = max(max(p.y-.22,p.x-.44),p.y-p.x);
+      float rubber = max(abs(p.x-18.44)-.08,p.y-.31);
+      float bags = min(abs(p.x-19.4)+abs(p.y-19.06),abs(p.x-38.8)+p.y)*.7071-.24;
+      float boxLine = abs(max(abs(p.x-.015)-.915,abs(p.y-.97)-.61));
+      float circle = abs(length(p-vec2(2.,13.))-1.52);
+      float foul = max(.97-p.x,abs(p.x-p.y)*.7071);
+      float d = min(min(plate,rubber),min(bags,min(foul,min(boxLine,circle))-.065));
+      float edge = max(.007,.6*fwidth(d));
+      float chalk = (1.-smoothstep(-edge,edge,d))*min(1.,.14/edge);
+      float rim = 1.-smoothstep(.008,.035,abs(bags));
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.93,.88,.77),chalk*(.96-.27*rim));
+      totalEmissiveRadiance *= diffuseColor.rgb;`);
+  };
   return turf;
 }
 
