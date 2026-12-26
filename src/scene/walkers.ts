@@ -312,7 +312,7 @@ export class Walkers {
       }
       // A sidewalk can spill past the end of a street onto the snow. Leave the village approaches open.
       const pistes = streets.world.pistes;
-      if (streets.world.onField(f.x, f.z) || (pistes?.hill(f.x, f.z) && pistes.at(f.x, f.z)?.kind === 'run')) { f.on = null; return; }
+      if (streets.world.onField(f.x, f.z) || pistes?.at(f.x, f.z)?.kind === 'run') { f.on = null; return; }
       const y = streets.ground(f.x, f.z);
       if (this.snow && away < 32) {
         // A promenade slab can stand a step above a mapped path. Ignore roofs and furniture.
