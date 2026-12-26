@@ -71,12 +71,18 @@ export function coverIn(a: Uint8ClampedArray, n: number, crowns: Uint8Array, roa
   }
   // The second pass writes behind the last row read.
   const out = new Uint8Array(n * n * 2), wide = [pave, tone, sure];
-  const near = wide.map((f) => around(f, n, 1, new Float32Array(n * n)));
+  const [hard, shade, seen] = wide.map((f) => around(f, n, 1, new Float32Array(n * n)));
   for (const f of wide) around(f, n, 7, f);
   for (let k = 0; k < n * n; k++) {
     // As much as can be seen from close by, the rest from farther around. Where nothing can be seen it is just short of paved.
-    const c = near[2][k], w = wide[2][k], own = Math.min(1, c / 4), far = w > 6;
-    for (let i = 0; i < 2; i++) out[k * 2 + i] = 255 * clamp(own * (c > 0.01 ? near[i][k] / c : 0) + (1 - own) * (far ? wide[i][k] / w : i ? 0.45 : 0.43));
+    const c = seen[k], w = sure[k], own = Math.min(1, c / 4);
+    if (c >= 4) {
+      out[k * 2] = 255 * clamp(hard[k] / c);
+      out[k * 2 + 1] = 255 * clamp(shade[k] / c);
+    } else {
+      out[k * 2] = 255 * clamp(own * (c > 0.01 ? hard[k] / c : 0) + (1 - own) * (w > 6 ? pave[k] / w : 0.43));
+      out[k * 2 + 1] = 255 * clamp(own * (c > 0.01 ? shade[k] / c : 0) + (1 - own) * (w > 6 ? tone[k] / w : 0.45));
+    }
   }
   return out;
 }
@@ -103,7 +109,7 @@ export class Photo {
     return s / 9;
   }
   /** What covers the ground: see coverIn. streets: points along the middle of the streets, with how far their edge is seen in the photo; thin: paths, that say nothing about the colour of asphalt. hidden: where a roof is in the way.
-   * town: from 0 among single houses to 1 between shops and offices. Among houses most of the ground is lawn, so there the photo must be surer that it is not. Between shops it is the other way round. */
+   * town: from 0 among single houses to 1 between shops and offices, or -1 on open land with no sign of paving on the map. */
   cover(streets: { x: number; z: number; r: number; thin?: boolean }[], hidden: (x: number, z: number) => boolean, town: (x: number, z: number) => number): Uint8Array<ArrayBuffer> {
     const { a, n, k } = this, seen: number[][] = [[], [], [], []], near = new Uint8Array(n * n);
     // Centres lie on whole pixels. Every sample along a street paints the same disc, row by row.
@@ -132,9 +138,16 @@ export class Photo {
     // Asked for at every sixteenth point and blended in between, so that no edges show.
     const B = 16, w = Math.ceil(n / B) + 1, more = new Float32Array(w * w);
     for (let v = 0; v < w; v++) for (let u = 0; u < w; u++) more[v * w + u] = 125 * town((u * B) / k, (v * B) / k) - 75;
-    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
-      const o = Math.floor(v / B) * w + Math.floor(u / B), f = (u % B) / B, h = (v % B) / B, q = (v * n + u) * 2;
-      out[q] = Math.min(255, Math.max(0, out[q] + (more[o] * (1 - f) + more[o + 1] * f) * (1 - h) + (more[o + w] * (1 - f) + more[o + w + 1] * f) * h));
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u += B) {
+      const o = Math.floor(v / B) * w + u / B, h = (v % B) / B, end = Math.min(B, n - u);
+      const left = more[o] * (1 - h) + more[o + w] * h, right = more[o + 1] * (1 - h) + more[o + w + 1] * h;
+      for (let i = 0, q = (v * n + u) * 2; i < end; i++, q += 2) {
+        const bias = left + (right - left) * (i / B);
+        // A pale patch in open country is dry grass or earth. Keep the
+        // variation in brightness and use it for the straw colour.
+        if (bias < -128) out[q + 1] = Math.min(255, out[q + 1] + out[q] * (-128 - bias) / 180);
+        out[q] = Math.min(255, Math.max(0, out[q] + bias));
+      }
     }
     return out;
   }

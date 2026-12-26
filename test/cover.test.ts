@@ -19,6 +19,14 @@ describe('the ground in the photo', () => {
     expect(at(10, 30)).toBeGreaterThan(200);
     expect(at(55, 30)).toBeLessThan(40);
   });
+  it('reads grey as dry ground in open fields, keeping the green and the paved lot beside it', () => {
+    const photo = new Photo(picture(N, (x) => x < 16 ? [90, 130, 70] : [130, 130, 130]), N, N, bare);
+    const c = photo.cover([], () => false, (x) => x < 48 ? -1 : 0.5), at = (x: number) => (30 * N + x) * 2;
+    expect(c[at(24)]).toBeLessThan(100);
+    expect(c[at(24) + 1]).toBeGreaterThan(180);
+    expect(c[at(8) + 1]).toBeLessThan(80);
+    expect(c[at(56)]).toBeGreaterThan(180);
+  });
   it('says how light the paving is, measured against the roads', () => {
     const c = coverIn(picture(N, (x) => (x < 32 ? [120, 120, 120] : [205, 205, 205])), N, bare, road);
     expect(c[(30 * N + 10) * 2 + 1] / 255).toBeCloseTo(0.5, 1);

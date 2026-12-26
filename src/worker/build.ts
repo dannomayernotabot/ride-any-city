@@ -518,9 +518,44 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     for (let i = 0; i < count; i++) { const { x, z } = spot(l, i * 1.6); middle.push({ x, z, r, thin }); }
   }
   // Between which kind of houses is it? Counted on a coarse grid.
-  const G = 28, side = Math.ceil(size / G), kinds = new Float32Array(side * side * 2);
-  if (photo) for (let j = 0; j < side * 4; j++) for (let i = 0; i < side * 4; i++) { const m = mask.at(((i + 0.5) * G) / 4, ((j + 0.5) * G) / 4), o = ((j >> 2) * side + (i >> 2)) * 2; if (m & BLOCK) kinds[o]++; else if (m & HOUSE) kinds[o + 1]++; }
-  const town = (x: number, z: number) => { let a = 0.6, b = 0.6; const u = Math.floor(x / G), v = Math.floor(z / G); for (let j = v - 2; j <= v + 2; j++) for (let i = u - 2; i <= u + 2; i++) if (i >= 0 && j >= 0 && i < side && j < side) { a += kinds[(j * side + i) * 2]; b += 1.6 * kinds[(j * side + i) * 2 + 1]; } return a / (a + b); };
+  const G = 28, side = photo ? Math.ceil(size / G) : 1, kinds = new Uint8Array(side * side * 2);
+  // The map often gives only a point or a row of aisles for a parking lot.
+  // Count open land separately so one shed doesn't pave an entire field.
+  const open = new Uint8Array(side * side), lots = new Mask(side * G, side);
+  if (photo) {
+    for (let j = 0; j < side * 4; j++) for (let i = 0; i < side * 4; i++) {
+      const x = ((i + 0.5) * G) / 4, z = ((j + 0.5) * G) / 4, m = mask.at(x, z), o = (j >> 2) * side + (i >> 2);
+      if (m & BLOCK) kinds[o * 2]++; else if (m & HOUSE) kinds[o * 2 + 1]++;
+      if (!(m & (HOUSE | ROAD | WATER | LAWN | WOOD))) open[o]++;
+      if (soil.at(x, z) & (HARD | SQUARE)) lots.a[o] = HARD;
+    }
+    // Freight yards can reach well beyond the tracks. Keep the other
+    // exceptions close to the marked pavement, even at an airport.
+    const strip = (path: number[], bit: number) => {
+      const p = finer(path, G / 2);
+      for (let i = 0; i < p.length; i += 2) lots.disc(p[i], p[i + 1], G * 1.5, bit);
+    };
+    for (const p of sights) if (p.cls === 'parking' || p.sub === 'parking_space') lots.disc(p.x, p.z, G * 2, DRIVE);
+    for (const l of mapped) if (l.rank === RAIL && !l.tram) strip(l.p, HARD); else if (l.rank === 1 && !l.dirt) strip(l.p, DRIVE);
+    each(layers, 'aeroway', (q, geo, s, type) => {
+      if (type === 3 && q.class === 'apron') for (const rings of polygons(geo, size / s)) lots.fill(rings, DRIVE);
+      if (type === 2 && (q.class === 'runway' || q.class === 'taxiway')) for (const r of geo) strip(r.flatMap(p => [p.x * size / s, p.y * size / s]), DRIVE);
+    });
+  }
+  const town = (x: number, z: number) => {
+    let a = 0.6, b = 0.6, bare = 0, all = 0, yard = false;
+    const u = Math.floor(x / G), v = Math.floor(z / G);
+    // Look one cell farther for open country than for nearby buildings.
+    // A gap between warehouses can be the middle of a truck lot.
+    for (let j = v - 3; j <= v + 3; j++) for (let i = u - 3; i <= u + 3; i++) if (i >= 0 && j >= 0 && i < side && j < side) {
+      const o = j * side + i;
+      if (Math.abs(i - u) <= 2 && Math.abs(j - v) <= 2) { a += kinds[o * 2]; b += 1.6 * kinds[o * 2 + 1]; }
+      bare += open[o]; all += 16;
+      if (lots.a[o] & HARD) yard = true;
+    }
+    if (!yard && !lots.at(x, z) && bare > 0.8 * all) return -1;
+    return a / (a + b);
+  };
   const cover = photo ? photo.cover(middle, (x, z) => (mask.at(x, z) & HOUSE) !== 0, town) : near ? soilOf(mask, soil, region.europe, old) : undefined, across = cover ? Math.sqrt(cover.length / 2) : 0;
   if (cover) { locks?.turf(cover); cut?.bareWalls(cover, mask, tx, ty, size); }
   const coverAt = (x: number, z: number) => (cover && x > 0 && z > 0 && x < size && z < size ? cover[(Math.floor((z / size) * across) * across + Math.floor((x / size) * across)) * 2] : 0);
