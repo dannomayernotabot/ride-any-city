@@ -837,7 +837,6 @@ const BIG: Hill = {
   name: 'Howelsen ski jumpers', lat: 40.48261, lon: -106.84031, look: 39, hs: 75, k: 68, fast: 21, open: .9, push: 0, every: 28, late: 0, main: true, calm: -90, stop: -123,
   team: [{ dress: RED, size: 1, far: .97 }, { dress: BLUE, size: .98, far: .9 }, { dress: PURPLE, size: .95, far: 1 }, { dress: ORANGE, size: 1.03, far: .87 }, { dress: GREEN, size: .99, far: .94 }],
 };
-// On the map a hut and trees stand where the HS45 of the game has its landing. As long as that is so, no child jumps there: see blocked().
 const YOUNG: Hill = {
   name: 'Howelsen young jumpers', lat: 40.48292, lon: -106.84029, look: 40, hs: 45, k: 41, fast: 16, open: .5, push: 1.2, every: 84, late: 14, main: false, calm: -62, stop: -84,
   team: [{ dress: ORANGE, size: .76, far: .88 }, { dress: BLUE, size: .76, far: .96 }],

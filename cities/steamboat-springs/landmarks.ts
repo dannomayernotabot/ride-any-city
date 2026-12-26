@@ -17,9 +17,12 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number,run:number):L
   // Use the same plan for the bars and their two-point fences. Leave both ends open.
   const rails=[-1,1].map(side=>Array.from({length:count+1},(_,j):P2=>
     [side*(half+1+Math.min(k,Math.max(0,j-1)*step)*.066),-j*2.4]));
+  // The little judges' booth stands on legs between the two landings.
+  const posts=hs===45?rect(2.8,4.8,8,-27):[];
   return {
     name:'Howelsen HS'+hs, lat,lon,look,
-    body:rails.flatMap(row=>row.slice(1).map((p,i)=>[row[i],p])),
+    spots:posts.length?[[4.5,-27,3]]:undefined,
+    body:rails.flatMap(row=>row.slice(1).map((p,i)=>[row[i],p])).concat(posts.length?[posts]:[]),
     build(){ return new THREE.Group(); },
     fit(o,land){
       if(o.children.length)return;
@@ -61,6 +64,28 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number,run:number):L
           if(!(j%3))painted.push(block(iron,.14,1.26,.14,x,point[1]-.35,z));
           end=point;
         }
+      }
+      if(posts.length){
+        const y=ground(8,-27)+3.8, green=0x25413c, trim=0xa77953, glass:Parts=[];
+        for(const [x,z] of posts){
+          const foot=ground(x,z)-.8;
+          p.push(block(timber,.2,y-foot,.2,x,(y+foot)/2,z),
+            dye(bar([x,y-.3,z],[16-x,y-3,z],.085,.085,4),trim),
+            dye(bar([x,y-.3,z],[x,y-3,-54-z],.085,.085,4),trim));
+        }
+        p.push(block(timber,3.35,.24,5.4,8,y,-27),block(green,3.16,2.26,5.2,8,y+1.2,-27),
+          block(green,3.16,.5,5.2).rotateZ(.14).translate(8,y+2.34,-27));
+        painted.push(block(iron,4.3,.19,6.2).rotateZ(.14).translate(8,y+2.63,-27));
+        for(const side of [-1,1]){
+          const x=8+side*1.59;
+          p.push(block(trim,.15,.12,5.3,x,y+1.01,-27));
+          for(let j=-2;j<=2;j++){
+            glass.push(block(0x64828d,.06,.99,.88,x,y+1.56,-27+j));
+            p.push(block(trim,.13,1.12,.07,x,y+1.56,-27+j-.46));
+          }
+        }
+        glass.push(block(0x63818c,1.1,.93,.06,8,y+1.54,-29.61));
+        o.add(made(glass,'glass'));
       }
       o.add(made(p,'wood'),made(painted,'paint'));
     }
