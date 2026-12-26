@@ -612,10 +612,11 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     for (const q of off(p, put === mark ? rgb : undefined)) put(q, rgb, kind, f);
   };
   const crossing = (out: Surf, lift: number): Put => !near ? into(out, lift) : (p, rgb, kind, f) => g.path(out, p, rgb, kind, lift + own, f, true);
-  const surface = street(crossing(s.road, RISE.road)), stripes = street(mark), shoulder = street(crossing(s.curb, edge)), rail = into(s.mark, RISE.road + .028), symbol = street(into(s.mark, RISE.road + .019));
+  const surface = street(crossing(s.road, RISE.road)), stripes = street(mark), shoulder = street(crossing(s.curb, edge)), symbol = street(into(s.mark, RISE.road + .019));
   let nth = 0;
   // A freeway has no pavements, and its lanes and shoulders come from its own plan.
-  const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
+  const rail = (p: number[], f: Spot, h: number) => g.drape(s.mark, p, 0x55565a, TRACK, RISE.road + .028 + h, f);
+  const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts, rail) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
   if (plan) {
     for (const l of lines) if (l.lay) for (const { roads, edges } of [layers(l), mouths(l, lines)]) { for (const p of roads) plan.roads.add(p); plan.kerbs.push(...edges); }
     layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road);
@@ -666,9 +667,9 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     own = (nth++ % 5) * 0.0025;
     if (l.rank === 0) continue;
     if (l.rank === RAIL) {
-      if (!near) continue;
-      if (!l.tram) ribbon(l, 1.9, walk, 0x6d675f, PEBBLES);
-      for (const o of [-0.72, 0.72]) if (l.tram) strip(l, 0, l.len, o, 0.17, rail, 0x55565a, TRACK); else strip(l, 0, l.len, o, 0.1, curb, 0x8c8c8e, PLAIN);
+      if (!near || l.tram) continue;
+      ribbon(l, 1.9, walk, 0x6d675f, PEBBLES);
+      for (const o of [-0.72, 0.72]) strip(l, 0, l.len, o, 0.1, curb, 0x8c8c8e, PLAIN);
       continue;
     }
     if (!near && l.rank < 3) continue;

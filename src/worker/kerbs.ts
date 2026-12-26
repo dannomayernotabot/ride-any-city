@@ -128,7 +128,7 @@ function bends(l: Approach): ([number, number] | null)[] {
 export interface Plan { roads: Near; walks: Near; kerbs: Edge[]; rims: Edge[] }
 
 /** Works out all roadways, pavements and corners of a tile before anything is drawn. */
-export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
+export function planStreets(lines: Line[], courts: Court[][] = [], rail?: (p: number[], f: Spot, h: number) => void): Plan {
   const plan: Plan = { roads: new Near(), walks: new Near(), kerbs: [], rims: [] }, rounds: Piece[] = [], more: Piece[] = [];
   lines.forEach((l, nth) => {
     // A streetcar can leave traffic and run down the median. Neither
@@ -142,6 +142,8 @@ export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
       const band = (a: number, b: number) => [ax + M[0] * a, az + M[1] * a, bx + N[0] * a, bz + N[1] * a, bx + N[0] * b, bz + N[1] * b, ax + M[0] * b, az + M[1] * b];
       const edge = (a: number): Edge => { const s = Math.sign(a), e = band(a, a); return { ax: e[0], az: e[1], bx: e[2], bz: e[3], nx: -dz * s, nz: dx * s, ins: [-M[0] * s, -M[1] * s, -N[0] * s, -N[1] * s], of }; };
       plan.roads.add({ poly: band(-l.half, l.half), f, own, of });
+      // Both ends of a rail share the streetcar bed's cross section at each bend.
+      if (l.tram && rail) for (const a of [-.72, .72]) rail(band(a - .085, a + .085), f, own);
       plan.kerbs.push(edge(-l.half), edge(l.half));
       if (l.walk) for (const s of [-1, 1]) {
         const p = band(s * l.half, s * all);
