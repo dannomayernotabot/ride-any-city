@@ -259,15 +259,16 @@
     "signs": [{"text": "OHANA", "shape": "hanging", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit", "w": 2.15, "h": 1, "up": 2.9}]
   },
   {
-    "at": [40.486551, -106.835732], "name": "Fuzziwig's",
+    "at": [40.4865502, -106.8357334], "name": "Fuzziwig's",
     "source": "https://www.openstreetmap.org/node/13777630301", "sure": 0.76,
-    "wall": "wood", "color": "#30453e", "trim": "#e7bc6e", "floors": 1, "windows": "punched", "top": "gable", "ground": {"wall": "wood", "color": "#a4482e"},
-    "signs": [{"text": "FUZZIWIG'S", "shape": "awning", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "spots"}]
+    "ground": {"wall": "wood", "color": "#a4482e"},
+    "signs": [{"text": "CANDY", "shape": "band", "street": "9th Street", "board": "#214539", "ink": "#efdcaa", "light": "lit", "w": 3, "h": 0.72}]
   },
   {
     "at": [40.486408, -106.835824], "name": "Off The Beaten Path Coffee & Books",
     "source": "https://www.openstreetmap.org/way/234301619", "sure": 0.76,
-    "signs": [{"text": "OFF THE BEATEN PATH", "shape": "band", "street": "9th Street", "board": "#274662", "ink": "#faf3d5", "light": "lit"}]
+    "wall": "wood", "color": "#30453e", "trim": "#e7bc6e", "floors": 2, "windows": "punched", "top": "flat",
+    "signs": [{"text": "OFF THE BEATEN PATH", "shape": "band", "street": "9th Street", "board": "#274662", "ink": "#faf3d5", "light": "spots", "w": 7, "h": 0.8}]
   },
   {
     "at": [40.486926, -106.835298], "name": "Lyon Drug", "address": "840 Lincoln Avenue",
