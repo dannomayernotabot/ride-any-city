@@ -35,17 +35,25 @@ const near = (r: Box, x: number, z: number, w = 0, h = 0) => r.left <= x + w && 
 
 /** Face skiers coming to the fork. Look far enough down each arm to see where it turns. */
 function forks(runs: Run[]) {
+  const trails = runs.filter(r => r.kind === 'run' && !r.area && r.name && r.grade);
   const groups: { x: number; z: number; arms: { name: string; grade: number; dx: number; dz: number }[] }[] = [];
-  for (const { p, kind, area, grade, name } of runs) {
-    if (kind !== 'run' || area || !name || !grade) continue;
-    const [x,z] = p;
+  function arm({ p, grade, name }: Run, start: number) {
+    const x = p[start], z = p[start+1];
     let group = groups.find(g => Math.hypot(x-g.x, z-g.z) < 16);
     if (!group) groups.push(group = { x, z, arms: [] });
-    if (group.arms.some(a => a.name === name)) continue;
-    let i = 2;
+    if (group.arms.some(a => a.name === name)) return;
+    let i = start+2;
     while (i+2 < p.length && Math.hypot(p[i]-x, p[i+1]-z) < 26) i += 2;
     const dx = p[i]-x, dz = p[i+1]-z, d = Math.hypot(dx,dz);
     if (d) group.arms.push({ name, grade, dx: dx/d, dz: dz/d });
+  }
+  // A branch can start at an interior vertex of an uninterrupted run. Only
+  // count shared vertices, never a nearby parallel trail or an incoming end.
+  const starts = new Set(trails.map(({ p }) => p[0]+','+p[1]));
+  for (const r of trails) {
+    arm(r, 0);
+    for (let i = 2; i+2 < r.p.length; i += 2)
+      if (starts.has(r.p[i]+','+r.p[i+1])) arm(r, i);
   }
   return groups.filter(g => g.arms.length > 1).map(({ x, z, arms }) => {
     let a = 0, b = 0;
