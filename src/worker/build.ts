@@ -23,7 +23,7 @@ import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
 import { sink, Terraces } from './terraces';
 import { parkLamps } from './park';
-import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
+import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WASHED, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
 import { level, reserved } from './grounds';
@@ -332,13 +332,16 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (locks) for (const s of sheets) if (s.kind === MEADOW && locks.mown(s.rings[0])) { s.kind = GRASS; s.rgb = lawn; }
   const walksAt = highways ? roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size) : null;
   const hills = gradeBanks(g, occupied, walksAt);
+  // A lawn on a beach and a beach in a park lie on the larger one. At the same height the two would show through each other in patches.
+  const sandy = (kind: number) => kind === SAND || kind === STRAND, shores = sands.length ? sheets.filter((s) => sandy(s.kind) || s.kind === GRASS || s.kind === MEADOW).map((s) => ({ sand: sandy(s.kind), ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })) : [];
+  const onSand = (kind: number, r: number[], a: number) => (sandy(kind) || kind === GRASS || kind === MEADOW) && shores.some((q) => q.sand !== sandy(kind) && q.a > a && r.some((_, i) => i % 2 === 0 && inRing(q.ring, r[i], r[i + 1])));
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns and sand.
     if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === SAND || kind === STRAND))) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
     // Nobody mows a large piece of grass that people only cross on trodden paths.
     if (near && kind === GRASS && a > 25000 && !locks?.mown(r) && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02, true, hills); continue; }
-    if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02, true, hills);
+    if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : onSand(kind, r, a) ? 0.028 : 0.02, true, hills);
     else if (bricks.length && bricked(r[0], r[1])) spread(green, rings, BRICK, ARCS, 0.026);
     else if (region.setts && old[cellOf(r[1]) * C + cellOf(r[0])]) spread(green, rings, region.setts[3], ARCS, 0.026);
     else spread(green, rings, rgb, kind, 0.026);
@@ -349,7 +352,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // Beside a freeway a strip stays clear.
   for (const l of mapped) if (l.lay) for (let s = 0, r = 0; s <= l.len; s += Math.min(5, Math.sqrt(r * 0.56))) { const q = spot(l, s); r = halfAt(l, s) + (l.ramp ? 1 : 2); mask.disc(q.x, q.z, r, ROAD); }
   else if (l.rank !== RAIL || !l.tram) { const r = l.half + l.walk * 0.8, n = Math.ceil(l.len / Math.max(1.2, Math.sqrt(r * 0.56))); for (let i = 0; i <= n; i++) { const q = spot(l, (l.len * i) / Math.max(1, n)); mask.disc(q.x, q.z, r, ROAD); } }
-  if (sands.length && !region.snow) strand(ground, water, mask, (x, z) => beach.at(x, z) !== 0, (p) => hills.drape(green, p, strandRgb, strandKind, 0.03, undefined, true));
+  if (sands.length && !region.snow) strand(ground, water, mask, (x, z) => beach.at(x, z) !== 0, (p, far) => {
+    // How far it is from the water, as a plane through the three corners.
+    const [ax, az, bx, bz, cx, cz] = p, d = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), u = far[1] - far[0], v = far[2] - far[0];
+    if (Math.abs(d) < 0.01) return;
+    const gx = (u * (cz - az) - v * (bz - az)) / d, gz = (v * (bx - ax) - u * (cx - ax)) / d;
+    hills.drape(green, p, strandRgb, region.pebbles ? STRAND : WASHED, 0.03, (x, z) => [far[0] + gx * (x - ax) + gz * (z - az), 0], true);
+  });
   for (const t of risen) t.mark(mask);
   if (region.alpine) for (const b of bridges) if (!b.rank && !b.bank && b.y) {
     const last = b.y.length - 1, x = (i: number) => (b.p[2 * i] - tx * EXT) * k, z = (i: number) => (b.p[2 * i + 1] - ty * EXT) * k;

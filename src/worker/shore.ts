@@ -48,17 +48,17 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
   }
 }
 
-/** How far a beach may end from the water and still be meant to reach it, in metres. */
-const GAP = 14;
+/** How far a beach may end from the water and still be meant to reach it, and how far up the waves keep it wet, in metres. */
+const GAP = 14, WASH = 5.5;
 /**
  * On the map a beach often ends a few metres before the water, or its outline cuts across a bay of it. What lies between is sand too, not lawn.
- * Hands out triangles from the water up to the beach.
+ * Hands out triangles from the water up to the beach, with how far each corner is from the water.
  */
-export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number, z: number) => boolean, lay: (triangle: number[]) => void) {
+export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number, z: number) => boolean, lay: (triangle: number[], far: number[]) => void) {
   const S = t.g.size, n = t.g.n, near = (v: number) => clamp(Math.round(v / t.g.cell), 0, n), wet = (x: number, z: number) => (mask.at(x, z) & WATER) !== 0;
   if (!t.level) return;
   for (const { rings, small } of water) if (!small) for (const r of rings) {
-    // Points along the shore, each with the way inland and how far off the beach begins there: none where there is no shore or no beach.
+    // Points along the shore, each with the way inland and how wide the strip is there: 0 where there is no shore or no beach.
     const line: { x: number; z: number; nx: number; nz: number; far: number; out: boolean }[] = [];
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
       const dx = r[i] - r[j], dz = r[i + 1] - r[j + 1], len = Math.hypot(dx, dz), parts = Math.ceil(len / 3);
@@ -67,9 +67,10 @@ export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number,
         const f = (q + 0.5) / parts, x = r[j] + dx * f, z = r[j + 1] + dz * f, l = wet(x - (dz / len) * 1.4, z + (dx / len) * 1.4), o = wet(x + (dz / len) * 1.4, z - (dx / len) * 1.4), e = l ? 1 : -1, nx = (dz / len) * e, nz = (-dx / len) * e;
         const out = x < 1.4 || z < 1.4 || x > S - 1.4 || z > S - 1.4;
         let far = 0;
-        if (l !== o && !t.built[near(z) * (n + 1) + near(x)]) for (let d = 0.5; d <= GAP; d += 0.75) {
-          if (beach(x + nx * d, z + nz * d)) { far = d + 0.8; break; }
-          if (mask.at(x + nx * d, z + nz * d) & (ROAD | HOUSE) || (d > 2 && wet(x + nx * d, z + nz * d))) break;
+        if (l !== o && !t.built[near(z) * (n + 1) + near(x)]) for (let d = 0.5, sand = false; d <= GAP; d += 0.75) {
+          const u = x + nx * d, v = z + nz * d, on = beach(u, v);
+          if (on) { sand = true; far = Math.max(d + 0.8, WASH); }
+          if (sand ? !on || d > WASH : mask.at(u, v) & (ROAD | HOUSE) || (d > 2 && wet(u, v))) { if (sand && !on) far = Math.min(far, d); break; }
         }
         line.push({ x, z, nx, nz, far, out });
       }
@@ -84,7 +85,7 @@ export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number,
       if ((!a.far && !b.far) || Math.hypot(a.x - b.x, a.z - b.z) > 12) continue;
       // It begins a little out in the water, which is cut away, so that no hairline of green is left.
       const at = (p: typeof a, d: number) => [p.x + p.nx * d, p.z + p.nz * d], p = at(a, -1.5), q = at(b, -1.5), u = at(b, b.far), v = at(a, a.far);
-      lay([...p, ...q, ...u]); lay([...p, ...u, ...v]);
+      lay([...p, ...q, ...u], [-1.5, -1.5, b.far]); lay([...p, ...u, ...v], [-1.5, b.far, a.far]);
     }
   }
 }

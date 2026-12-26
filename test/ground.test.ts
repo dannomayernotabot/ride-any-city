@@ -116,9 +116,10 @@ describe('the ground', () => {
     expect(seen).toBeGreaterThan(500);
   });
   it('carries the sand of a beach on to the water, and leaves other shores alone', () => {
-    const { t, m, sea } = coast(), all: number[][] = [];
+    const { t, m, sea } = coast(), all: number[][] = [], wide: number[] = [];
     // The beach ends six metres before the water, and there is none in the east.
-    strand(t, [sea], m, (x, z) => x < 800 && z < shoreAt(x) - 6, (p) => all.push(p));
+    strand(t, [sea], m, (x, z) => x < 800 && z < shoreAt(x) - 6, (p, far) => { all.push(p); wide.push(...far); });
+    expect(Math.max(...wide)).toBeGreaterThan(6);
     const xs = all.flatMap((p) => [p[0], p[2], p[4]]);
     expect(Math.min(...xs)).toBeLessThan(5);
     expect(Math.max(...xs)).toBeGreaterThan(790);
