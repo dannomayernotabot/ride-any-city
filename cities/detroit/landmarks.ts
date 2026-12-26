@@ -88,8 +88,6 @@ export default [
   ...from(() => import('./places/old-motown'), 900, { name: 'Hitsville U.S.A.', lat: 42.364091, lon: -83.088407, clear: 12, look: 334 }),
   // The ballpark.
   ...from(() => import('./places/old-comerica'), 1700, { name: 'Comerica Park', lat: 42.339116, lon: -83.048647 }),
-  // Roosevelt Park.
-  ...from(() => import('./places/old-station'), 2600, { name: 'Michigan Central Station', lat: 42.328805, lon: -83.0777, clear: 70, look: 17 }),
   // The Guardian and the bridge.
   { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, build: guardian, move: (o, _, night) => lit(o, night, 0xffa860, 0.14) },
   { name: 'Ambassador Bridge, north tower', lat: 42.314459, lon: -83.075675, clear: 14, look: 334.4, build: gate },

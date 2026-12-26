@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../src/landmarks';
+import station from './places/old-station';
 
 // The streets need clearings and solid outlines before the models arrive.
 export const from = (load: () => Promise<{ default: Landmark[] }>, near: number, ...places: Omit<Landmark, 'build' | 'late'>[]): Landmark[] => places.map((place) => ({
@@ -8,8 +9,9 @@ export const from = (load: () => Promise<{ default: Landmark[] }>, near: number,
 }));
 
 export default [
-  // Roosevelt Park
+  // Roosevelt Park. Reduced motion skips the flight, so load the station with the city.
   // station
+  ...station,
   // Downtown
   // campus
   // The ballpark
@@ -22,4 +24,4 @@ export default [
   // scott
   // Woodward Avenue
   // fox
-] as Landmark[];
+] satisfies Landmark[];
