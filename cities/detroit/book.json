@@ -1,0 +1,23 @@
+[
+  {
+    "at": [42.3306356, -83.0456288], "name": "Woodward Coney",
+    "source": "https://www.openstreetmap.org/way/107483263 · https://www.openstreetmap.org/node/5952706889 · https://commons.wikimedia.org/?curid=118449657", "sure": 0.94,
+    "wall": "brick", "color": "#d57347", "trim": "#dfcba7", "floors": 4, "windows": "punched", "top": "parapet",
+    "ground": { "wall": "terracotta", "color": "#e2d5c7" },
+    "signs": [{"text": "WOODWARD CONEY", "shape": "band", "street": "Woodward Avenue", "w": 4.6, "h": 0.7, "board": "#f4e5cf", "ink": "#762b30"}]
+  },
+  {
+    "at": [42.3305945, -83.0455966], "name": "Foran's Grand Trunk",
+    "source": "https://www.openstreetmap.org/way/232392221 · https://www.openstreetmap.org/node/565695123 · https://commons.wikimedia.org/?curid=118449657", "sure": 0.9,
+    "wall": "painted brick", "color": "#9b304d", "trim": "#eadcc2", "floors": 4, "windows": "punched", "top": "parapet",
+    "ground": { "wall": "stone", "color": "#e6d9be" },
+    "signs": [{"text": "GRAND TRUNK", "shape": "band", "street": "Woodward Avenue", "w": 4, "h": 0.61, "board": "#261c1c", "ink": "#ffca69"}]
+  },
+  {
+    "at": [42.3305543, -83.0455644], "name": "The Whisky Parlor",
+    "source": "https://www.openstreetmap.org/way/232392220 · https://www.openstreetmap.org/node/10840580924 · https://commons.wikimedia.org/?curid=118449657", "sure": 0.8,
+    "wall": "brick", "color": "#c37a5a", "trim": "#ebdfca", "floors": 5, "windows": "punched", "top": "parapet",
+    "ground": { "wall": "painted brick", "color": "#6f3931" },
+    "signs": [{"text": "The Whisky Parlor", "shape": "band", "street": "Woodward Avenue", "w": 4.8, "h": 0.66, "board": "#191b20", "ink": "#c3b6a3"}]
+  }
+]
