@@ -1,20 +1,27 @@
 import type { VectorTileFeature } from '@mapbox/vector-tile';
-import { clamp, mix, smooth } from '../shared/geo';
-import { type Ground, HOUSE, type Mask, PLAIN, ROAD, SLABS, STONE, type Surf, turned, WATER, without } from './geom';
+import { clamp, hash, mix, smooth } from '../shared/geo';
+import type { Region } from '../shared/region';
+import { PLOT } from '../shared/types';
+import { DRIVE, GRANITE, type Ground, HOUSE, type Mask, PLAIN, ROAD, SLABS, type Surf, turned, WATER, without } from './geom';
 import type { Span } from './levels';
-import { type Occupied, spot, type Spot } from './streets';
+import type { Near } from './outside';
+import { type Occupied, type Props, spot, type Spot, streetTree, trunkOf } from './streets';
 import { type Terrain, cutShore, levelAt } from './terrain';
 import { Trim } from './trim';
 import { clipLine, EXT, lengths, Pieces, type Way } from './ways';
+import type { Strew } from './yards';
 
-// The outline is the water, not the excavation. The two lower paths tell how far back to put the walls.
 type V = [number, number, number];
-interface Side { edge: number; width: number; climb: number; steps: boolean; bridge?: number }
+// From the centre out: water to edge, width to the wall (including the two treads), bed to the street.
+interface Side { edge: number; width: number; tread: number; bed: number; climb: number; steps: boolean; flight: boolean; bridge?: number }
 interface Section extends Spot { s: number; y: number; fade: number; sides: Side[]; ford: boolean }
+const LEDGE = .9, RISE = 1 / 6;
 type Tags = VectorTileFeature['properties'];
 interface Sheet { layers: Record<string, { extent: number; length: number; feature(i: number): { type: number; properties: Tags; loadGeometry(): { x: number; y: number }[][] } }> }
 interface Line { p: number[]; s: number[]; tags: Tags }
 const point = (a: Spot, d: number, y: number): V => [a.x - a.dz * d, y, a.z + a.dx * d];
+const side = (a: Section, j: number, extra = 0) => point(a, (j ? 1 : -1) * (a.sides[j].edge + extra), a.y);
+const across = (a: Section, b: Section, extra = 0) => plan(side(a, 0, extra), side(a, 1, extra), side(b, 1, extra), side(b, 0, extra));
 const plan = (...p: V[]) => p.flatMap(([x, , z]) => [x, z]);
 const distance = (a: Spot, b: Spot) => Math.hypot(b.x - a.x, b.z - a.z);
 
@@ -119,11 +126,21 @@ function reaches(tile: Sheet, t: Terrain, paths: Line[]) {
       if (far <= 12) lastClose = s;
       together = far <= 12 ? together + length / n : 0;
       longest = Math.max(longest, together);
-      const sides = edges.map((edge, j) => ({ edge: width / 2, width: Math.max(2.2, feet[j] - edge + 1.35), climb: 0, steps: false }));
+      const sides = edges.map((edge, j) => ({ edge: width / 2, width: Math.max(2 + LEDGE, feet[j] - edge + 1.35), climb: 0, steps: false, flight: false, bed: 0, tread: 0 }));
       const [x, , z] = point(q, (edges[1] - edges[0]) / 2, 0);
       if (border(q)) {
-        if (Math.min(q.x, size - q.x) < .001) { q.z = z; q.dx = Math.sign(q.dx); q.dz = 0; }
-        else { q.x = x; q.dz = Math.sign(q.dz); q.dx = 0; }
+        // Measure on the cut itself. The tangent of the clipped line differs on the other tile.
+        if (Math.min(q.x, size - q.x) < .001) { q.dx = Math.sign(q.dx); q.dz = 0; }
+        else { q.dz = Math.sign(q.dz); q.dx = 0; }
+        const rim = shore(q), way = walk(q), span = rim[0] + rim[1];
+        if (Number.isFinite(span)) {
+          const [u, , v] = point(q, (rim[1] - rim[0]) / 2, 0);
+          q.x = u; q.z = v;
+          sides.forEach((b, j) => {
+            b.edge = span / 2;
+            if (Number.isFinite(way[j])) b.width = Math.max(2 + LEDGE, way[j] - rim[j] + 1.35);
+          });
+        }
       } else { q.x = x; q.z = z; }
       const ground = border(q) ? g.height(Math.round(q.x / g.cell) * g.cell, Math.round(q.z / g.cell) * g.cell) : g.height(q.x, q.z);
       run.push({ ...q, s, y: ground - 4.75, fade: 1, sides, ford: false });
@@ -131,6 +148,66 @@ function reaches(tile: Sheet, t: Terrain, paths: Line[]) {
     finish();
   }
   return runs;
+}
+
+/** A level river passing through a bump in the elevation survey would leave either a
+ * parapet or a pit. Ease just the bank back towards the grade, before laying the streets. */
+function settle(g: Ground, closest: (x: number, z: number, reach: number) => Section | undefined) {
+  const reach = 18 + 2 * g.cell;
+  for (let i = 0; i < g.h.length; i++) {
+    const x = i % (g.n + 1) * g.cell, z = Math.floor(i / (g.n + 1)) * g.cell;
+    const rim = Math.min(x, z, g.size - x, g.size - z);
+    if (rim < .001) continue;
+    const q = closest(x, z, reach);
+    if (!q) continue;
+    const d = Math.hypot(x - q.x, z - q.z), weight = (1 - smooth(18, reach, d)) * q.fade;
+    g.h[i] = mix(g.h[i], clamp(g.h[i], q.y + 4.35, q.y + 5.15), weight);
+  }
+  g.resetSlopes();
+}
+
+/** Keep the wall still as the water swings from side to side. Spend spare width on
+ * the treads first. Each bank may give up at most its share of the last four metres. */
+function profile(run: Section[], room: (a: Section, j: number, width: number) => number) {
+  const free = run.map(a => a.ford || a.sides.some(b => b.flight || b.bridge !== undefined) ? 0 : Infinity);
+  free[0] = free[run.length - 1] = 0;
+  for (let i = 1; i < run.length; i++) free[i] = Math.min(free[i], free[i - 1] + run[i].s - run[i - 1].s);
+  for (let i = run.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1] + run[i + 1].s - run[i].s);
+  run.forEach((a, i) => {
+    const sway = smooth(3, 13, free[i]);
+    a.sides.forEach((b, j) => {
+      const need = b.flight ? 3.8 : 2, extra = Math.max(0, 2 - b.edge);
+      const want = Math.max(b.width, need + LEDGE + extra), space = room(a, j, want + 2.5);
+      const wall = Math.min(space, want), wave = j
+        ? 1.55 * Math.sin(a.s * .105 + 2) + .58 * Math.sin(a.s * .21)
+        : 1.65 * Math.sin(a.s * .091) + .52 * Math.sin(a.s * .176 + 1);
+      const shift = Math.max(2 - b.edge, Math.min(wall - need, sway * wave, Math.max(0, wall - need - LEDGE)));
+      b.edge += shift;
+      b.width = Math.max(0, wall - shift);
+      b.tread = b.width >= need + LEDGE - 1e-6 ? LEDGE : 0;
+      if (!b.flight && b.bridge === undefined && a.fade === 1) {
+        const outside = space - wall, bed = Math.min(2.1, outside + Math.max(0, b.width - b.tread - 4));
+        if (bed >= 1.2) { b.bed = bed; b.width -= Math.max(0, bed - outside); }
+      }
+    });
+  });
+}
+
+/** Both sides of the clear pavement, in pairs. Keep the foot of a flight out
+ * of the path as well as the stairs themselves. A gap ends the walk. */
+function walks(run: Section[], out: Float32Array[]) {
+  for (const j of [0, 1]) {
+    const path: number[] = [];
+    const end = () => { if (path.length >= 12) out.push(new Float32Array(path)); path.length = 0; };
+    // The water is always on a walker's right going forward along the line.
+    for (const a of j ? run.toReversed() : run) {
+      const b = a.sides[j], width = b.width - (b.flight ? 1.6 : 0);
+      if (width - b.tread < 1.99 || a.fade < .9) { end(); continue; }
+      const [x, , z] = side(a, j, b.tread), [u, , v] = side(a, j, width);
+      path.push(x, a.y + .5, z, u, v, a.ford || b.flight || b.bridge !== undefined ? 0 : b.tread);
+    }
+    end();
+  }
 }
 
 /** Clip only the squares directly under the walks and water. The street grid stays intact for bridges. */
@@ -149,7 +226,7 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
   if (!level) return;
   const paths: Line[] = [], runs = reaches(tile, t, paths);
   if (!runs.length) return;
-  const all = runs.flat(), index = new Pieces(all.map(a => ({ p: [a.x, a.z, a.x, a.z] })), 22, 24);
+  const all = runs.flat(), index = new Pieces(all.map(a => ({ p: [a.x, a.z, a.x, a.z] })), 18 + 2 * g.cell, 24);
   function closest(x: number, z: number, reach = 22) {
     const c = index.at(x, z);
     let best: Section | undefined;
@@ -163,15 +240,16 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
     const q = closest(x, z);
     if (!q) return false;
     const dx = x - q.x, dz = z - q.z, d = dz * q.dx - dx * q.dz;
-    return q.fade > 0 && Math.abs(dx * q.dx + dz * q.dz) < 3.5 && Math.abs(d) <= q.sides[+(d > 0)].edge + 1.8;
+    const b = q.sides[+(d > 0)];
+    return q.fade > 0 && Math.abs(dx * q.dx + dz * q.dz) < 3.5 && Math.abs(d) <= b.edge + b.width;
   };
+  settle(g, closest);
   // Leave the ordinary sheet only where the stream doesn't supply its own surface.
   const strips: number[][] = [];
-  const side = (a: Section, j: number, extra = 0) => point(a, (j ? 1 : -1) * (a.sides[j].edge + extra), a.y);
   for (const run of runs) for (let i = 1; i < run.length; i++) {
-    const a = run[i - 1], b = run[i], quad = plan(side(a, 0, 1), side(a, 1, 1), side(b, 1, 1), side(b, 0, 1));
-    mask.fill([quad], WATER, true);
-    strips.push(plan(side(a, 0), side(a, 1), side(b, 1), side(b, 0)));
+    const a = run[i - 1], b = run[i];
+    mask.fill([across(a, b, 1)], WATER, true);
+    strips.push(across(a, b));
   }
   cutShore(t, mask);
   for (const strip of strips) mask.fill([strip], WATER);
@@ -202,7 +280,7 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
       break;
     }
   }
-  const floors: number[] = [], under: number[] = [];
+  const floors: number[] = [], under: number[] = [], promenades: Float32Array[] = [];
   function shape(occupied: Occupied, spans: Span[], tx: number, ty: number, unit: number) {
     for (const b of spans) {
       if (!b.y || b.bank || b.rank > 5 || b.layer !== 1) continue;
@@ -224,29 +302,30 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
     }
     const room = (a: Section, j: number, width: number) => {
       const b = a.sides[j];
-      for (let d = .4; d <= width; d += .35) {
+      for (let d = .25; d < width + .25; d += .25) {
         const [x, , z] = side(a, j, d);
-        if (mask.at(x, z) & HOUSE || (b.bridge !== undefined ? d > b.bridge : occupied(x, z, .25, 1))) return d - .4;
+        if (mask.at(x, z) & HOUSE || (b.bridge !== undefined ? d > b.bridge : occupied(x, z, .25, 1))) return d - .25;
       }
       return width;
     };
     // Turn the flight along the wall. Leave a level landing and room to walk past its foot.
     for (const { run, at, j, steps } of access) for (const sign of [1, -1]) {
       const n = steps ? 3 : 8, flight = Array.from({ length: n + 2 }, (_, k) => run[at + k * sign]);
-      if (flight.some(a => !a || a.fade < .9 || a.sides[j].climb || a.sides[j].bridge !== undefined || room(a, j, 3.8) < 3.8)) continue;
+      if (flight.some(a => !a || a.fade < .9 || a.sides[j].flight || a.sides[j].bridge !== undefined || room(a, j, 3.8) < 3.8)) continue;
       flight.forEach((a, k) => {
         const b = a.sides[j];
-        b.climb = Math.min(1, k / n); b.steps = steps; b.width = Math.max(3.8, b.width);
+        b.climb = Math.min(1, k / n); b.steps = steps; b.flight = true;
       });
       break;
     }
+    for (const strip of strips) mask.fill([strip], WATER, true);
+    const rim = (a: Section, j: number) => side(a, j, a.sides[j].width + a.sides[j].bed);
     for (const run of runs) {
-      for (const a of run) a.sides.forEach((b, j) => {
-        const width = room(a, j, b.width * a.fade);
-        b.width = width < .85 ? 0 : width;
-      });
+      profile(run, room);
+      walks(run, promenades);
       for (let i = 1; i < run.length; i++) {
-        const a = run[i - 1], b = run[i], hole = plan(side(a, 0, a.sides[0].width), side(a, 1, a.sides[1].width), side(b, 1, b.sides[1].width), side(b, 0, b.sides[0].width));
+        const a = run[i - 1], b = run[i], hole = plan(rim(a, 0), rim(a, 1), rim(b, 1), rim(b, 0));
+        mask.fill([across(a, b)], WATER);
         dig(g, hole); mask.fill([hole], ROAD);
       }
       // The coarse shore leaves a sliver of land where the ordinary water takes over. Cut a little beyond the end.
@@ -256,10 +335,61 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
       }
     }
   }
+  const wall = (a: Section, j: number) => {
+    const w = a.sides[j], [x, , z] = side(a, j, w.width + w.bed);
+    const street = g.height(clamp(x, 0, g.size), clamp(z, 0, g.size));
+    return { street, top: w.bed ? Math.min(street, a.y + 3.25) : street };
+  };
+  function plant(strew: Strew, rocks: number[], props: Props, posts: Near, region: Region, x0: number, z0: number,
+    occupied: Occupied, over: (x: number, z: number, pad: number) => number, near: boolean, listed: boolean) {
+    for (const run of runs) for (const j of [0, 1]) {
+      let next = 0;
+      const kind = streetTree(region, hash(j, 7) < region.palm * .6, false, hash(j, 8));
+      for (let i = 1; i < run.length; i++) {
+        const a = run[i - 1], b = run[i], A = a.sides[j], B = b.sides[j];
+        if (A.flight || B.flight || A.bridge !== undefined || B.bridge !== undefined || Math.min(a.fade, b.fade) < .5) continue;
+        const r = (n: number) => hash(Math.round(a.x * 10), Math.round(a.z * 10), n + j * 71);
+        const here = (t: number, u: number, v: number) => {
+          const p = side(a, j, u), q = side(b, j, v);
+          return [mix(p[0], q[0], t), mix(p[2], q[2], t)] as const;
+        };
+        const { top: ha, street: ya } = wall(a, j), { top: hb, street: yb } = wall(b, j);
+        const put = (x: number, z: number, y: number, size: number, kind: number, seed: number) => {
+          if (over(x, z, .8) === Infinity) strew(x, z, seed * 33, size, kind, seed, g.height(x, z) - y);
+        };
+        // Stagger the tall shrubs and the smaller ones hanging over the coping.
+        const n = near ? Math.ceil(distance(a, b) / 1.15) : 1;
+        for (let k = 0; k < n; k++) {
+          const t = (k + .25 + .5 * r(k)) / n, f = .2 + .38 * r(k + 5), h = mix(ha, hb, t);
+          const [x, z] = here(t, A.width + f * A.bed, B.width + f * B.bed);
+          put(x, z, mix(h, mix(ya, yb, t), f) - .14, 1.55 + .95 * r(k + 10), PLOT.bush, r(k + 15));
+          if (!near || r(k + 20) < .24 || h < mix(a.y, b.y, t) + 3) continue;
+          const [u, v] = here((k + .9) / n, A.width - .12, B.width - .12);
+          put(u, v, h - .35 - .42 * r(k + 25), 1 + r(k + 30) * .6, r(k + 35) < .35 ? PLOT.fern : PLOT.bush, r(k + 40));
+        }
+        if (near && !a.ford && !b.ford && r(46) < .28) {
+          const [x, z] = here(.5, -.19, -.19), y = mix(a.y, b.y, .5);
+          if (r(47) < .3 && over(x, z, .8) === Infinity) rocks.push(x + x0, y - .12, z + z0, r(48) * 6, .5 + .32 * r(49), Math.floor(r(50) * 3), r(51));
+          for (let k = 0; k < 3; k++) {
+            const [u, v] = here(.3 + .4 * r(52 + k), -.08, -.08);
+            put(u, v, y - .05, .32 + .36 * r(55 + k), PLOT.fern, r(58 + k));
+          }
+        }
+        if (listed || !region.trees || a.s < next) continue;
+        const [x, z] = here(.5, A.width + A.bed + .93, B.width + B.bed + .93);
+        if (Math.min(x, z, g.size - x, g.size - z) < .5 || mask.at(x, z) & (HOUSE | DRIVE | WATER) ||
+          occupied(x, z, .6, 1) || posts.hit(x, z, 3.8) || over(x, z, 2) < Infinity) continue;
+        const size = kind ? .7 + r(62) * .4 : 1.35 + .5 * r(62), trunk = trunkOf(kind, size);
+        props.trees.push(x + x0, g.height(x, z), z + z0, size, kind, r(63) * 6.28);
+        props.posts.push(x + x0, z + z0, trunk, 9); posts.add(x, z, trunk);
+        next = a.s + (near ? 6 : 12) + r(64) * 2;
+      }
+    }
+  }
   function draw(wet: Surf, deck: Surf, trim: Trim, rims: number[], over: (x: number, z: number, pad: number) => number, near: boolean) {
     const stone = new Trim(deck, []), up: V = [0, 1, 0];
-    const floor = (a: V, b: V, c: V, d: V, water = false, rock = false) => {
-      if (!water) stone.face(a, b, c, d, up, rock ? 0x999388 : 0xb9afa1, rock ? PLAIN : SLABS);
+    const floor = (a: V, b: V, c: V, d: V, water = false, rgb = 0xaaaeb0) => {
+      if (!water) stone.face(a, b, c, d, up, rgb, SLABS);
       floors.push(+water, ...a, ...b, ...c, +water, ...a, ...c, ...d);
     };
     for (const run of runs) for (let i = 1; i < run.length; i++) {
@@ -270,19 +400,31 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
       for (const j of [0, 1]) {
         const sign = j ? 1 : -1, normal: V = [a.dz * sign, 0, -a.dx * sign], A = a.sides[j], B = b.sides[j];
         const edge = (q: Section, w: Side, d: number, h: number) => point(q, sign * (w.edge + d), h);
-        const wall = (q: Section, w: Side) => {
-          const [x, , z] = side(q, j, w.width);
-          return g.height(clamp(x, 0, g.size), clamp(z, 0, g.size));
-        };
-        const ya = wall(a, A), yb = wall(b, B), at = (d: number, y: number) => edge(a, A, A.width + d, y), to = (d: number, y: number) => edge(b, B, B.width + d, y);
+        const { street: ya, top: ha } = wall(a, j), { street: yb, top: hb } = wall(b, j);
+        const at = (d: number, y: number) => edge(a, A, A.width + d, y), to = (d: number, y: number) => edge(b, B, B.width + d, y);
         const left = a.y + .5, right = b.y + .5;
-        stone.face(at(0, a.y - .6), to(0, b.y - .6), to(0, yb), at(0, ya), normal, 0x938c80, STONE, a.s);
+        stone.face(at(0, a.y - .6), to(0, b.y - .6), to(0, hb), at(0, ha), normal, 0xe0d6c3, GRANITE, a.s);
+        if (A.bed || B.bed) {
+          stone.face(at(0, ha), to(0, hb), to(B.bed, yb), at(A.bed, ya), up, 0x4c5934);
+          stone.face(at(-.08, ha + .05), to(-.08, hb + .05), to(.18, hb + .05), at(.18, ha + .05), up, 0xc5bba6);
+        }
         if (A.width || B.width) {
-          floor(edge(a, A, 0, left), edge(b, B, 0, right), to(0, right), at(0, left));
-          stone.face(edge(a, A, 0, a.y - .4), edge(b, B, 0, b.y - .4), edge(b, B, 0, right), edge(a, A, 0, left), normal, 0x827d71, STONE, a.s);
+          const inner = edge(a, A, A.tread, left), next = edge(b, B, B.tread, right);
+          floor(inner, next, to(0, right), at(0, left));
+          if (near && i % 5 === j) {
+            const band = (u: V, v: V, t: number): V => [mix(u[0], v[0], t), mix(u[1], v[1], t) + .008, mix(u[2], v[2], t)];
+            stone.face(band(inner, next, .4), band(inner, next, .54), band(at(0, left), to(0, right), .54), band(at(0, left), to(0, right), .4), up, 0x777d83, SLABS);
+          }
+          const n = A.tread || B.tread ? 2 : 0;
+          for (let k = 0; k <= n; k++) {
+            const u = A.tread * k / 2, v = B.tread * k / 2, h = (n - k) * RISE;
+            const l = edge(a, A, u, left - h), r = edge(b, B, v, right - h);
+            stone.face(edge(a, A, u, k ? l[1] - RISE : a.y - .4), edge(b, B, v, k ? r[1] - RISE : b.y - .4), r, l, normal, 0x888881, PLAIN, a.s);
+            if (k < n) floor(l, r, edge(b, B, v + B.tread / 2, r[1]), edge(a, A, u + A.tread / 2, l[1]), false, k ? 0xbdbcb5 : 0xa8a8a1);
+          }
         }
         const p = at(0, ya), q = to(0, yb), bridge = over((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, 1) < Infinity;
-        if (bridge) under.push(...plan(p, q));
+        if (bridge || A.bed || B.bed) under.push(...plan(p, q));
         const climb = A.climb + B.climb > 0 && Math.abs(A.climb - B.climb) < .5;
         if (climb) {
           const h = mix(left, ya + .12, A.climb), k = mix(right, yb + .12, B.climb);
@@ -298,14 +440,15 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
           rims.push(...plan(at(-1.6, h), to(-1.6, k)));
         } else if (A.climb === 1 || B.climb === 1) {
           const end = A.climb ? at : to, top = A.climb ? ya : yb, low = A.climb ? left : right, out = A.climb ? 1 : -1;
-          stone.face(end(0, low), end(-1.6, low), end(-1.6, top), end(0, top), [a.dx * out, 0, a.dz * out], 0x938c80, STONE);
+          stone.face(end(0, low), end(-1.6, low), end(-1.6, top), end(0, top), [a.dx * out, 0, a.dz * out], 0xe0d6c3, GRANITE);
           rims.push(...plan(end(0, top), end(-1.6, top)));
         }
         if (!bridge && !(A.climb === 1 && B.climb === 1)) {
-          stone.face(at(-.12, ya + .14), to(-.12, yb + .14), to(.65, yb + .14), at(.65, ya + .14), up, 0xaaa79f);
-          stone.face(at(-.12, ya - .2), to(-.12, yb - .2), to(-.12, yb + .14), at(-.12, ya + .14), normal, 0xaaa79f);
-          if (near) trim.railing(at(.18, ya + .14), to(.18, yb + .14), 0x2c3134);
-          rims.push(...plan(p, q));
+          const l = at(A.bed - .12, ya + .14), r = to(B.bed - .12, yb + .14);
+          stone.face(l, r, to(B.bed + .4, yb + .14), at(A.bed + .4, ya + .14), up, 0xbbb6aa);
+          stone.face(at(A.bed - .12, ya - .2), to(B.bed - .12, yb - .2), r, l, normal, 0xaaa79f);
+          if (near) trim.railing(at(A.bed + .1, ya + .14), to(B.bed + .1, yb + .14), 0x2c3134);
+          rims.push(...plan(l, r));
         }
       }
       if (a.ford) {
@@ -317,7 +460,7 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
             return [x + u * a.dx, y, z + u * a.dz];
           };
           const corners = [corner(-r, -r), corner(-r, r), corner(r, r), corner(r, -r)];
-          floor(corners[0], corners[1], corners[2], corners[3], false, true);
+          floor(corners[0], corners[1], corners[2], corners[3], false, 0x999388);
           corners.forEach((p, j) => {
             const q = corners[(j + 1) % 4];
             stone.face(p, q, [q[0], a.y - .3, q[2]], [p[0], a.y - .3, p[2]], [(p[2] - q[2]) / (2 * r), 0, (q[0] - p[0]) / (2 * r)], 0x736f62);
@@ -333,5 +476,5 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
     const p = w.p.map(v => v * g.size / EXT), s = lengths(p), m = spot({ p, s }, s.at(-1)! / 2);
     return !closest(m.x, m.z, 16);
   }
-  return { covers, shape, draw, floors, under, keep };
+  return { covers, shape, draw, plant, floors, under, keep, promenades };
 }

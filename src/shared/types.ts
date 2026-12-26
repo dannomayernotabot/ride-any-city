@@ -94,6 +94,7 @@ export interface TileData {
   /** x, z, radius, height of trunks, posts and whatever else stands around */ posts: Float32Array;
   wet: Uint8Array; /** How high the water stands at each corner of the ground, not a number where there is none. */ level?: Float32Array;
   /** Below street level: wet or dry, then three local x,y,z points. */ channel?: Float32Array;
+  /** Lower walks: local x,y,z at the water's side, x,z at the wall and how far the steps reach. */ promenades?: Float32Array[];
   /** Like solid, but only for the walks below a deck. */ abutments?: Float32Array;
   /** x, y, z, turn, seed */ poles: Float32Array; /** Both ends of a wire, and whether it is a single one to a house. */ wires: Float32Array;
   roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; boards: Board[]; emblems: Emblem[]; corners: Corner[]; streets: Named[];

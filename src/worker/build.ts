@@ -116,7 +116,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const kept = (x: number, z: number, rings: number[][]) => {
     if (!inside(x, z) && !away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r)) return false;
     // Trees and gardens must still respect the footprint of the house the model replaces.
-    if (near) mask.fill(rings, HOUSE | BLOCK);
+    if (near || stream) mask.fill(rings, HOUSE | BLOCK);
     return true;
   };
 
@@ -574,6 +574,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const a of aprons) g.drape(curb, a, 0xa39f96, PLAIN, RISE.walk + 0.026);
 
   const lying: number[] = [];
+  stream?.plant(strew, lying, props, posts, region, x0, z0, occupied, over, near, listed);
   if (near) {
     for (const p of shared) patches(p, g, mask, seed, (x, z) => inRing(p[0], x, z), use, trim, strew);
     for (const w of wild) bushes(w.rings, g, mask, seed, (x, z) => inRing(w.rings[0], x, z) && !w.rings.slice(1).some((o) => inRing(o, x, z)), w.every, strew);
@@ -734,7 +735,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const ride = g.fine ?? g, bank = hills !== g ? hills.fine?.h : undefined;
   return {
     faces: near ? f32(faces) : undefined,
-    ...stream && { channel: f32(stream.floors), abutments: world(stream.under) },
+    ...stream && { channel: f32(stream.floors), abutments: world(stream.under), promenades: near ? stream.promenades : undefined },
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, banks: pending ? bank?.slice() : bank, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),

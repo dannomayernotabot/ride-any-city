@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { promenade, Streets } from '../src/scene/streets';
 import { channel } from '../src/worker/channel';
 import { Ground, Mask, Surf, WATER } from '../src/worker/geom';
 import { Trim } from '../src/worker/trim';
+import { World } from '../src/world';
 
 // Two streets share a rough survey. The waterway and the two walks continue beyond the tile.
-function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east = 0, near = true, reverse = false } = {}) {
+function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east = 0, near = true, reverse = false, stairs = false, room = 20 } = {}) {
   const size = 240, n = 16, z = 120, way = [[-15, z], [length, z]];
   const ring = [[-18, z - half], [258, z - half], [258, z + half], [-18, z + half], [-18, z - half]];
   const feature = (type: number, properties: Record<string, string | number>, p: number[][]) => ({ type, properties, loadGeometry: () => [p.map(([x, y]) => ({ x, y }))] });
@@ -12,7 +14,8 @@ function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east 
   const tile = { layers: {
     water: layer(feature(3, { class: kind }, ring)),
     waterway: layer(feature(2, { class: 'river' }, reverse ? way.reverse() : way)),
-    transportation: layer(...banks.map((l, i) => feature(2, { class: 'path', subclass: 'footway', layer: l }, way.map(([x, y]) => [x, y + (i ? 1 : -1) * (half + 2)])))),
+    transportation: layer(...banks.map((l, i) => feature(2, { class: 'path', subclass: 'footway', layer: l }, way.map(([x, y]) => [x, y + (i ? 1 : -1) * (half + 2)]))),
+      ...(stairs ? [feature(2, { class: 'path', subclass: 'steps' }, [[90, z + half + 1], [90, z + half + 9]])] : [])),
   } };
   const h = new Float32Array((n + 1) ** 2).map((_, i) => {
     const x = i % (n + 1) + east * n;
@@ -23,9 +26,16 @@ function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east 
   const stream = channel(tile, { g, level, wet: new Set(), built: new Uint8Array(h.length), hue: () => [0, 2] }, mask);
   if (!stream) return;
   const wet = new Surf(), deck = new Surf(), walls: number[] = [];
-  stream.shape(() => false, [], 0, 0, size / 4096);
+  stream.shape((_, v) => Math.abs(v - z) > half + room, [], east, 0, size / 4096);
   stream.draw(wet, deck, new Trim(deck, []), walls, () => Infinity, near);
-  return { walls, levels: Array.from({ length: wet.count }, (_, i) => wet.pos.a[i * 3 + 1]), floors: stream.floors };
+  const ids = Array.from({ length: stream.floors.length / 10 }, (_, i) => i * 10);
+  const loaded = { channel: { get: () => ids }, data: { x: 0, z: 0, channel: stream.floors } };
+  const world: World = Object.assign(Object.create(World.prototype), { tile: () => loaded, beds: [] });
+  const sections = Array.from({ length: wet.count / 4 }, (_, i) => {
+    const k = i * 12, a = wet.pos.a;
+    return { x: a[k], y: a[k + 1], left: a[k + 2], right: a[k + 5] };
+  });
+  return { walls, sections, world, paths: stream.promenades, end: wet.pos.a[wet.count * 3 - 1], levels: Array.from({ length: wet.count }, (_, i) => wet.pos.a[i * 3 + 1]), floors: stream.floors };
 }
 
 describe('a stream between lower walks', () => {
@@ -50,8 +60,41 @@ describe('a stream between lower walks', () => {
       expect(levels.every((h, i) => !i || h <= levels[i - 1])).toBe(true);
     }
   });
-  it('meets the next tile at the same level in either detail', () => {
-    const left = reach()!.levels.at(-1)!;
-    for (const near of [true, false]) expect(Math.abs(left - reach({ east: 1, near })!.levels[0])).toBeLessThan(.05);
+  it('meets the next tile at the same edge and level in either detail', () => {
+    const left = reach()!;
+    for (const near of [true, false]) {
+      const right = reach({ east: 1, near })!;
+      expect(Math.abs(left.levels.at(-1)! - right.levels[0])).toBeLessThan(.05);
+      expect(left.end).toBeCloseTo(right.sections[0].left);
+    }
+    expect(reach({ near: false })!.sections).toEqual(left.sections);
+  });
+  it('curves the two banks independently without pinching the river or either walk', () => {
+    for (const half of [1.5, 2, 4]) {
+      const { sections, paths } = reach({ half })!;
+      expect(sections.every(q => q.right - q.left >= 4 - .001)).toBe(true);
+      expect(paths).toHaveLength(2);
+      for (const a of paths) for (let i = 0; i < a.length; i += 6) expect(Math.abs(a[i + 4] - a[i + 2])).toBeGreaterThanOrEqual(1.999);
+      if (half === 4) expect(sections.some(q => Math.abs(q.left + q.right - 240) > 1)).toBe(true);
+    }
+  });
+  it('rides both stone treads above the water and omits them in a pinch', () => {
+    const { world, sections } = reach()!, { x, y, right } = sections[0];
+    for (const [off, up] of [[-.2, 0], [.22, 1 / 6], [.68, 1 / 3], [1.2, .5]]) {
+      expect(world.land(x, right + off) - y).toBeCloseTo(up);
+      expect(world.wet(x, right + off)).toBe(off < 0);
+    }
+    expect(reach({ room: 2.25 })!.world.land(x, right + .2) - y).toBeCloseTo(.5);
+  });
+  it('keeps both lanes of every stroll on the level pavement past the stairs', () => {
+    const { world, paths, sections } = reach({ stairs: true })!, streets = new Streets(world);
+    expect(paths).toHaveLength(2);
+    for (const a of paths) {
+      const p = promenade(a, 0, 0);
+      for (let s = .5; s < p.len; s += 1.5) for (const off of [-2, 0, 2]) {
+        const q = streets.at(p, s, off), i = sections.findLastIndex(v => v.x <= q.x), l = sections[i], r = sections[i + 1];
+        if (r) expect(q.y - l.y - (r.y - l.y) * (q.x - l.x) / (r.x - l.x)).toBeCloseTo(.5);
+      }
+    }
   });
 });
