@@ -88,8 +88,10 @@ export class World {
   version = 0;
   failed = 0;
   /** Seconds to blend in a repair close to the rider. */ blend = 0;
-  /** Parked cars only block the way once their models are here. */
+  /** For traffic the models must be here. Arrivals can already use the boxes sent with the street. */
   parked = false;
+  /** Street furniture placed by the transit lines, outside the map squares. */
+  shelter?: (p: Probe, r: number) => boolean;
   /** Until when to wait before asking again. Infinity while the job runs. */
   private asked = new Map<string, number>();
   private crew: Crew;
@@ -845,7 +847,7 @@ export class World {
     return edge + r;
   }
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
-  push(p: Probe, r: number, clear = 0, /** Walls that end below this height do not count. With Infinity those of houses never do. */ above = -Infinity): number {
+  push(p: Probe, r: number, clear = 0, /** Walls that end below this height do not count. With Infinity those of houses never do. */ above = -Infinity, parked = this.parked): number {
     let hit = 0;
     for (let go = 0; go < 3; go++) {
       let deep = 0, nx = 0, nz = 0;
@@ -875,7 +877,7 @@ export class World {
         // Whoever rides on a deck is above fences and cars.
         if (i >= t.data.firm ? clear >= 1.6 : above === Infinity) continue;
         if (i < fixed) touch(solid, i);
-        else {
+        else if (parked) {
           const car = this.carAt(t.data, i, p, r);
           if (car && car.depth > deep) { deep = car.depth; nx = car.x; nz = car.z; }
         }
@@ -923,20 +925,20 @@ export class World {
    * even between the sides of an open bed or when the car appears around us. */
   private carAt(d: TileData, i: number, p: Probe, r: number) {
     const k = (i - d.fixed - 4) / 12 * 7, a = d.cars, dx = p.x - a[k], dz = p.z - a[k + 2];
-    if (!this.parked || dx * dx + dz * dz > (4 + r) ** 2) return;
+    if (!plan.cars || dx * dx + dz * dz > (4 + r) ** 2) return;
     const { long, wide } = parkedBody(this.region.cc, a[k + 5]);
     const hit = contact(p, r, a[k], a[k + 2], a[k + 3], long / 2, wide);
     if (hit && this.canPark(a, k)) return hit;
   }
 
   /** How far one gets on a straight line from a to b, from 0 to 1, before a wall or a parked car comes closer than r. */
-  reach(ax: number, az: number, bx: number, bz: number, r: number): number {
+  reach(ax: number, az: number, bx: number, bz: number, r: number, parked = this.parked): number {
     const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
     const free = (k: number) => {
       const x = ax + (bx - ax) * k, z = az + (bz - az) * k;
       const far = (s: ArrayLike<number>, i: number) => { const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], q = Math.min(1, Math.max(0, ((x - s[i]) * dx + (z - s[i + 1]) * dz) / (dx * dx + dz * dz || 1))), ex = x - s[i] - dx * q, ez = z - s[i + 1] - dz * q; return ex * ex + ez * ez > r * r; };
       for (const t of this.around(x, z, 60)) for (const i of t.walls.get(x, z)) {
-        if (i >= t.data.fixed ? this.carAt(t.data, i, { x, z }, r) : (this.parked || i < t.data.firm) && !far(t.data.solid, i)) return false;
+        if (i >= t.data.fixed ? parked && this.carAt(t.data, i, { x, z }, r) : (parked || i < t.data.firm) && !far(t.data.solid, i)) return false;
       }
       for (const i of this.still.get(x, z)) if (!far(this.bodies, i)) return false;
       return true;

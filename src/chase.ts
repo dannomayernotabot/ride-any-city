@@ -76,7 +76,7 @@ export class Chase {
       for (let i = 1; i <= 8; i++) if (world.confine({ x: r.x + p.dx * i / 8, z: r.z + p.dz * i / 8 }, 0.27)) return (i - 1) / 8;
       return 1;
     }
-    const free = level > 3 ? 1 : world.reach(r.x, r.z, x, z, 0.27);
+    const free = level > 3 ? 1 : world.reach(r.x, r.z, x, z, 0.27, r.waiting || world.parked);
     return r.deck ? world.screens.reduce((least, wall) => Math.min(least, wall(r.x, r.z, x, z)), free) : free;
   }
   /** Straight behind if there is room, or else from where most of the rider can be seen. */

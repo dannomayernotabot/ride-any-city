@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Chase, keepLeft, type Sight } from './chase';
 import { Skis, onSnow } from './ski';
 import { Flight } from './flight';
+import { opening } from './landing';
 import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
 import { cockpit } from './scene/cockpit';
@@ -258,6 +259,8 @@ export class Rider {
       this.climb = this.dip = this.dipV = this.tilt = 0;
       if (this.skiing) { this.skis = new Skis(true); this.snow(world); }
       else {
+        const { x, z } = opening(world, { x: this.x, z: this.z, yaw: this.yaw, look: this.yaw + this.look.yaw, level: this.y });
+        this.x = x; this.z = z;
         this.manner.still(this.y);
         // Already rolling: both shoes go straight to the pedals.
         if (this.v > 1.7) this.manner.ride.foot = this.manner.ride.lean = 0;

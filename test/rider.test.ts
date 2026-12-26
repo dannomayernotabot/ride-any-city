@@ -1,8 +1,34 @@
 import { PerspectiveCamera } from 'three';
 import { expect, it, vi } from 'vitest';
 import { Rider } from '../src/rider';
+import { opening } from '../src/landing';
 import { WHEELS } from '../src/manner';
 import type { World } from '../src/world';
+
+it('chooses the same clear aisle before the parked cars are drawn, leaving room behind the bike', async ({ onTestFinished }) => {
+  vi.stubGlobal('document', { createElement: () => ({}) });
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const { World } = await import('../src/world');
+  // Two cars end to end. The pin is in the gap, with the camera inside the second car.
+  const cars = new Float32Array([0, 0, -4, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0]);
+  const tile = { data: { lod: 0, cars, firm: 0, fixed: 0 }, walls: { get: () => [4, 16] }, posts: { get: () => [] } };
+  const w: World = Object.assign(Object.create(World.prototype), { region: { cc: 'us' }, around: () => [tile], tile: () => tile, canPark: () => true,
+    still: { get: () => [] }, bystanders: [], floor: () => ({ y: 0, deck: false }), land: () => 0, wet: () => false,
+    onPier: () => false, walkway: () => undefined, indoors: () => false, between: () => 0, parked: false });
+  const pin = { x: 0, z: 0, yaw: 0, look: 0 }, q = opening(w, pin), inCar = opening(w, { ...pin, z: 4 });
+  w.parked = true;
+  expect(opening(w, pin)).toEqual(q);
+  expect(opening(w, { ...pin, z: 4 })).toEqual(inCar);
+  for (const p of [q, inCar]) {
+    expect(p.look).toBe(0);
+    expect(Math.abs(p.x)).toBeGreaterThan(1.3);
+    expect(Math.abs(p.x)).toBeLessThan(2);
+    expect(w.push({ ...p, bike: p }, .42)).toBe(0);
+    expect(w.reach(p.x, p.z, p.x - .36, p.z + 3, .27)).toBe(1);
+  }
+  expect(opening(w, q)).toEqual(q);
+});
 
 it('rests tangent to a steep path in both directions', () => {
   const r: Rider = Object.create(Rider.prototype), stand = { y: 0, pitch: 0 };

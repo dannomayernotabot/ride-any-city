@@ -3,7 +3,7 @@ import type { Start } from './shared/start';
 import { RELIEF, RISE } from './shared/types';
 import type { World } from './world';
 
-// Where somebody ends up who clicked a point of the map: right there. Only houses and water are in the way.
+// Choose the ground and bearing first. Once both are known, landing.ts makes room for the bike.
 
 export interface Spot extends Start { look: number; /** Where the front is, which can be a long way from the pin. */ aim?: { x: number; z: number; up: number }; /** On a bridge or a pier one starts from above, or one would land below it. */ feet?: number }
 
@@ -66,7 +66,7 @@ export function ground(w: World, x: number, z: number, street = false): Spot | n
         const on = street && f.feet && !w.onPier(p.x, p.z) ? w.crossing(p.x, p.z) : null;
         if (on && (on.x !== p.x || on.z !== p.z)) return on;
         const over = on ? on.level - w.land(p.x, p.z) : f.over;
-        w.push(q, 0.5, over);
+        if (far) w.push(q, 0.5, over, -Infinity, true);
         const there = footing(w, q.x, q.z);
         if (!there || Math.hypot(q.x - p.x, q.z - p.z) >= 1.5) return null;
         if (over > 0.5) inward(w, q, over);

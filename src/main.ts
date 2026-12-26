@@ -28,6 +28,7 @@ import { Turf } from './scene/turf';
 import { Tips } from './tips';
 import { approach, reachOf } from './approach';
 import { ashore, footing, ground, type Spot } from './drop';
+import { opening } from './landing';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
 import { loadMaterials, sendLayers, SLABS, SLATE, TILES, want } from './scene/textures';
@@ -435,10 +436,14 @@ function stand(w: World, x: number, z: number, look?: number, see = false, stop:
   if (exact && look !== undefined) {
     const to = (look * Math.PI) / 180, f = bound ? false : footing(w, x, z);
     if (f === null) return null;
+    // A pin inside a shelter can stand just beside it, without going all the way to the street.
+    if (!bound && !f && w.indoors(x, z)) {
+      const near = ground(w, x, z);
+      if (near) return { ...near, yaw: to, look: to };
+    }
     // Where somebody has stood one can stand again, on a bridge and at the very shore. A landmark keeps off the water and off its own walls.
     const p = f && !(w.region.alpine && w.indoors(x + 7 * Math.sin(to), z - 7 * Math.cos(to))) ? { x, z } : w.dry(x, z, to);
     if (!p) return null;
-    w.push(p, 0.5, f && (top || w.wet(x, z)) ? f.over : 0);
     return { ...p, yaw: to, look: to, feet: top || w.onPier(p.x, p.z) ? Infinity : undefined };
   }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to, radius); return s && { ...s, look: to }; }
@@ -454,6 +459,7 @@ function stand(w: World, x: number, z: number, look?: number, see = false, stop:
 let focus: Spot | undefined;
 let wide = 0;
 function arrive(c: City, at: Spot) {
+  at = opening(c.world, at);
   focus = at;
   labels.clear();
   areaWait = 0;
@@ -472,7 +478,8 @@ async function drop(x: number, z: number, result?: Stop) {
   const c = city;
   if (!c) return;
   const w = c.world, turn = turnOfCity;
-  const ready = Math.hypot(x, z) <= 12000 && (!result || w.stands(x, z, reachOf(w.origin, result)));
+  // At a square edge even the car under the pin can belong to the next square.
+  const ready = Math.hypot(x, z) <= 12000 && w.stands(x, z, result ? reachOf(w.origin, result) : 14);
   const at = !ready ? null : result ? approach(w, x, z, result) : ground(w, x, z, true);
   bound = null; dropped = true;
   // Down to the ground, also for whoever hangs in the air.

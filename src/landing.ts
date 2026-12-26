@@ -1,4 +1,6 @@
+import { footing, type Spot } from './drop';
 import type { Movers } from './rider';
+import type { Probe } from './shared/cars';
 import type { Start } from './shared/start';
 import type { World } from './world';
 
@@ -11,16 +13,62 @@ export const soaked = (w: World, x: number, z: number) => w.wet(x, z) || w.wet(x
 /** Nothing to stand on but water, also where a model draws it, as in a fountain. The jetpack stops above the same: see level in flight.ts. */
 const afloat = (w: World, x: number, z: number, f: ReturnType<World['under']>) => (!f.deck || (!!f.roof && w.wet(x, z) && f.y < w.bed(x, z) + 0.5)) && soaked(w, x, z);
 
+/** Test the whole bicycle, including the back wheel on a slant across a bumper.
+ * The cars' boxes are in the street square even before the first car is drawn. */
+function blocked(w: World, p: Probe, r: number, over: number) {
+  return w.push(p, r, over, -Infinity, true) || (over < 2.5 && w.shelter?.(p, r));
+}
+function fits(w: World, x: number, z: number, yaw: number, over: number) {
+  if (blocked(w, { x, z, bike: { yaw } }, .56, over)) return false;
+  for (const d of [.66, -.6]) {
+    if (blocked(w, { x: x + d * Math.sin(yaw), z: z - d * Math.cos(yaw) }, .38, over)) return false;
+  }
+  return true;
+}
+
+/** Leave a line of sight behind the saddle, including the sideways offset in Chase.place. */
+function behind(w: World, x: number, z: number, look: number, over: number) {
+  const s = Math.sin(look), c = Math.cos(look), side = w.region.left ? .36 : -.36;
+  for (let d = 1; d <= 4; d += .5) {
+    const off = side * Math.min(1, d / 3);
+    if (blocked(w, { x: x - s * d + c * off, z: z + c * d + s * off }, .55, over)) return false;
+  }
+  return true;
+}
+
+/** Map, link, search and the change from skis. Keep the requested view and the
+ * same floor. In a tight corner let the camera swing before moving farther. */
+export function opening(w: World, at: Spot): Spot {
+  const { x, z, yaw, look } = at;
+  const f = w.floor(x, z, at.feet ?? at.level ?? (w.wet(x, z) ? Infinity : w.land(x, z) + .3));
+  const over = f.deck ? f.y - w.land(x, z) : 0;
+  if (f.tunnel || over > 2.2) return at;
+  let first: Spot | undefined;
+  for (let r = 0; r <= 6 || (!first && r <= 10); r += r < 6 ? .25 : .5) {
+    const n = r ? Math.ceil(6 + r * 12) : 1;
+    for (let i = 0; i < n; i++) {
+      const a = yaw + i * 2 * Math.PI / n, u = x + Math.sin(a) * r, v = z - Math.cos(a) * r;
+      if (!fits(w, u, v, yaw, over)) continue;
+      if (r && (!footing(w, u, v) || Math.abs(w.floor(u, v, f.y).y - f.y) > .8 || w.between(x, z, u, v, 0))) continue;
+      const p = r ? { ...at, x: u, z: v } : at;
+      if (behind(w, u, v, look, over)) return p;
+      first ??= p;
+    }
+  }
+  return first ?? at;
+}
+
 /** Room for the bicycle on whatever is right below: ground, bridge, roof or stand, level or not. */
 export function hold(w: World, x: number, z: number, yaw: number, feet: number, movers?: Movers): Landing | null {
   const f = w.under(x, z, feet), y = f.y;
-  if (w.tile(x, z)?.data.lod !== 0 || afloat(w, x, z, f)) return null;
+  if (w.tile(x, z)?.data.lod !== 0 || afloat(w, x, z, f) || (!f.deck && w.indoors(x, z))) return null;
+  if (!f.roof && !fits(w, x, z, yaw, f.deck ? y - w.land(x, z) : 0)) return null;
   const s = Math.sin(yaw), c = -Math.cos(yaw);
   // Ahead, behind and to both sides it goes on, without a wall or an edge. In front there is a little more room than the wheel needs in rider.ts, or the ride would begin with a bump.
   for (const [a, b, r] of [[0, 0, 0.45], [0.66, 0, 0.32], [-0.6, 0, 0.3], [0, 0.4, 0], [0, -0.4, 0]]) {
     const p = { x: x + s * a - c * b, z: z + c * a + s * b }, q = w.under(p.x, p.z, y + Math.abs(a) * 0.5);
     if (Math.abs(q.y - y) > 0.65) return null;
-    if (r && ((f.roof ? w.shove(p, r, y) : w.push(p, r, f.deck ? y - w.land(p.x, p.z) : 0)) > 0.01 || movers?.push(p, r, y))) return null;
+    if (r && ((f.roof && w.shove(p, r, y) > 0.01) || movers?.push(p, r, y))) return null;
   }
   return { x, z, yaw, y };
 }
@@ -35,9 +83,11 @@ export function aside(w: World, { x, z, yaw }: Start, feet: number, movers?: Mov
     const n = r ? Math.min(20, Math.ceil(4 + r * 6)) : 1;
     for (let i = 0; i < n; i++) {
       const a = yaw + i * 2 * Math.PI / n, hit = hold(w, x + Math.sin(a) * r, z - Math.cos(a) * r, yaw, feet, movers);
-      if (hit && !r) return hit;
-      const far = hit ? r + Math.abs(hit.y - f.y) / 3 : Infinity;
-      if (hit && far < least && w.perch.sight(eye.x, y, eye.z, hit.x, y, hit.z) === 1) { best = hit; least = far; }
+      if (!hit) continue;
+      const clear = f.roof || behind(w, hit.x, hit.z, yaw, hit.y - w.land(hit.x, hit.z));
+      if (!r && clear) return hit;
+      const far = r + Math.abs(hit.y - f.y) / 3 + (clear ? 0 : 3);
+      if (far < least && (!r || w.perch.sight(eye.x, y, eye.z, hit.x, y, hit.z) === 1)) { best = hit; least = far; }
     }
   }
   if (best || afloat(w, eye.x, eye.z, f)) return best;
@@ -55,10 +105,10 @@ function dry(w: World, x: number, z: number, yaw: number, feet: number): Landing
   if (!f.deck && soaked(w, x, z)) return null;
   for (const d of [0, 0.9, -0.9]) {
     const p = { x: x + Math.sin(yaw) * d, z: z - Math.cos(yaw) * d };
-    if (w.tile(p.x, p.z)?.data.lod !== 0 || w.push(p, d ? 0.5 : 2.5, f.deck ? y - w.land(p.x, p.z) : 0) || Math.abs(w.floor(p.x, p.z, y).y - y) > 0.28) return null;
+    if (w.tile(p.x, p.z)?.data.lod !== 0 || blocked(w, p, d ? 0.5 : 2.5, f.deck ? y - w.land(p.x, p.z) : 0) || Math.abs(w.floor(p.x, p.z, y).y - y) > 0.28) return null;
   }
   // The camera wants to see something: no tree close behind.
-  return w.push({ x: x - Math.sin(yaw) * 3, z: z + Math.cos(yaw) * 3 }, 2) ? null : { x, z, yaw, y, far: true };
+  return blocked(w, { x: x - Math.sin(yaw) * 3, z: z + Math.cos(yaw) * 3 }, 2, 0) ? null : { x, z, yaw, y, far: true };
 }
 /** From open water to the nearest shore, in widening circles. In the first one that meets land, every way there is measured by the metre. */
 export function shore(w: World, { x, z, yaw }: Start, feet: number): Landing | null {

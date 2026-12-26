@@ -14,7 +14,7 @@ const same = (name: string) => plain(name).replace(/\bcompany\b/g, 'co').replace
 /** A bicycle on the pavement, with room behind it for the camera. Prefer a gap in the trees and parked cars. */
 function obstruction(w: World, p: Point, aim: Point, wall: boolean, high = false) {
   const { x, z } = p, d = distance(p, aim), dx = (aim.x - x) / d, dz = (aim.z - z) / d;
-  if (w.rise(x, z) === RISE.road || !footing(w, x, z) || w.wet(x, z) || w.onField(x, z) || w.push({ x, z }, 0.9)) return Infinity;
+  if (w.rise(x, z) === RISE.road || !footing(w, x, z) || w.wet(x, z) || w.onField(x, z) || w.push({ x, z }, 0.9, 0, -Infinity, true)) return Infinity;
   if (wall && w.between(x, z, aim.x, aim.z, 0.6)) return Infinity;
   // For a sign above the pavement we see over the planters and under the canopy. A trunk behind us blocks the camera.
   let cost = 0;
@@ -25,7 +25,7 @@ function obstruction(w: World, p: Point, aim: Point, wall: boolean, high = false
     if (!high && relief?.[(Math.floor((b - q.z) * k) * RELIEF + Math.floor((a - q.x) * k)) * 4 + 1]) cost += i < 6 ? 15 : 4;
     // Up close the camera swings to one side to see past the rider's shoulder.
     const room = high ? (i < 0 ? 1.9 : 1.25) : 0.8;
-    if (i !== 0 && i < 12 && w.push({ x: a, z: b }, room, high ? 1.7 : 0)) cost += i < 0 ? 25 : 9;
+    if (i !== 0 && i < 12 && w.push({ x: a, z: b }, room, high ? 1.7 : 0, -Infinity, true)) cost += i < 0 ? 25 : 9;
     if (i > 0 && w.onField(a, b)) return Infinity;
   }
   return cost;
