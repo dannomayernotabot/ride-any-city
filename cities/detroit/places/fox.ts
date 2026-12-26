@@ -118,24 +118,47 @@ function fox() {
       for (let k = -3; k <= 3; k++) masonry.add(v+k*.5,8.52,-.25,k ? .17 : .48,k ? .32 : .5,.21,stone);
       if (front && Math.abs(v) < 6) continue;
       metal.add(v,2.1,1.52,step,4.9,.24,iron);
-      metal.add(v,.2,.04,step-.76,1.29,.42,0x3d4144);
       metal.add(v,4.02,-.24,step-1.06,.39,.07,0x193437);
-      glass.add(v,2.22,.24,step-.76,2.81,0,0x547f8b);
+      metal.add(v,3.56,.91,step-.75,.24,1.3,iron);
+      metal.add(v,3.05,.12,step-.76,.09,.13,iron);
+      const door = i%3 === 1;
+      // Stop the whole display case at each jamb. The double doors sit behind the glass line.
+      const display = (at: number, width: number) => {
+        metal.add(at,.2,.04,width,1.29,.42,0x3d4144);
+        brass.add(at,.84,-.07,width,.09,.32,gold);
+        glass.add(at,2.22,.24,width,2.81,0,0x547f8b);
+        metal.add(at,1.04,.99,width,.53,.9,0x54433e);
+        if (i%3 !== 2) rooms.add(at,2.04,1.34,width-(door ? .32 : .69),1.63,0,0x605040);
+      };
+      if (!door) display(v,step-.76);
+      // The pavement climbs to the north, about 40 cm between the Woodward doors.
+      const base = front ? .39-.01*v : x < 0 ? .65 : -.1;
+      if (door) {
+        glass.add(v,3.3,.24,1.8,.55,0,0x547f8b);
+        metal.add(v,2.99,.37,1.82,.14,.62,green);
+        brass.add(v,base+2.2,.49,1.8,.09,.15,gold);
+      }
       for (const s of [-1,1]) {
         metal.add(v+s*(step/2-.42),2.15,.87,.16,3.63,1.28,iron);
-        if (i%3 !== 2) rooms.add(v+s*.88,2.88,.91,.73,.09,.07,cream);
-        metal.add(v+s*.86,2.18,.13,.105,2.84,.17,green);
         metal.add(v+s*(step/2-.44),2.18,.07,.15,2.84,.26,iron);
-      }
-      metal.add(v,1.04,.99,step-.75,.53,.9,0x54433e);
-      metal.add(v,3.56,.91,step-.75,.24,1.3,iron);
-      if (i%3 !== 2) rooms.add(v,2.04,1.34,step-1.45,1.63,0,0x605040);
-      metal.add(v,3.05,.12,step-.76,.09,.13,iron);
-      brass.add(v,.84,-.07,step-.74,.09,.32,gold);
-      if (i%3 === 1) {
-        metal.add(v,.42,.01,1.71,.94,.34,iron);
-        brass.add(v,1.78,.11,.084,2.38,.16,gold);
-        for (const s of [-1,1]) brass.add(v+s*.14,1.32,-.02,.056,.54,.09,cream);
+        if (!door) {
+          if (i%3 !== 2) rooms.add(v+s*.88,2.88,.91,.73,.09,.07,cream);
+          metal.add(v+s*.86,2.18,.13,.105,2.84,.17,green);
+          continue;
+        }
+        const width = step/2-1.28, at = v+s*(.9+width/2), leaf = v+s*.45;
+        display(at,width);
+        rooms.add(at,2.88,.91,.62,.09,.07,cream);
+        metal.add(v+s*.9,1.56,.72,.12,3.98,1.36,green);
+        glass.add(leaf,1.32,.58,.9,3.3,0,0x506875);
+        rooms.add(leaf,base+1.89,1.33,.46,.065,0,cream);
+        metal.add(leaf,base-.05,.54,.89,.56,.12,green);
+        brass.add(leaf,base+.22,.49,.89,.04,.11,gold);
+        brass.add(v+s*.82,base+1,.52,.055,2.4,.12,gold);
+        brass.add(v+s*.045,base+1,.51,.08,2.4,.13,gold);
+        brass.add(leaf,base+1.06,.5,.9,.09,.12,gold);
+        brass.add(v+s*.14,base+1.06,.36,.05,.53,.055,cream);
+        for (const h of [.83,1.29]) brass.add(v+s*.14,base+h,.47,.048,.048,.22,gold);
       }
     }
     for (const k of batches) k.finish(x,z,turn);
