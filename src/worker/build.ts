@@ -48,7 +48,8 @@ import type { Overture } from './overture';
 import { aged, C, HARD, OPEN_GRASS, OTHER, RESIDENTIAL, soilOf, SQUARE, townAt, WILD } from './soil';
 import { kerryView } from './grove';
 import { type Bare, grow, later } from './late';
-import { habitsNear, serviceDrives, type Survey } from './survey';
+import { placement } from './placement';
+import { gridFor, habitsNear, serviceDrives, type Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
 import { planBridges, type Span } from './levels';
@@ -67,6 +68,13 @@ const TRUNK = 6;
 
 /** Everything there is to see in one square of the map, ready for the graphics card. lod 0 is up close, 1 is the ring around it, 2 is only the towers, seen from far away. */
 export async function buildTile(site: Site, tx: number, ty: number, lod: number, first = false, /** Gets what plants the trees later, if they did not come in time. */ late?: (job: () => Promise<Late>) => void, patient = false): Promise<TileData> {
+  const grid = gridFor(tx, ty);
+  if (grid.x === site.origin.x && grid.y === site.origin.y) return square(site, tx, ty, lod, first, late, patient);
+  const frame = placement(site, grid, tx, ty);
+  return frame.tile(await square(frame.here, tx, ty, lod, first, late && (job => late(async () => frame.late(await job()))), patient));
+}
+
+async function square(site: Site, tx: number, ty: number, lod: number, first: boolean, late: ((job: () => Promise<Late>) => void) | undefined, patient: boolean): Promise<TileData> {
   const { origin, region } = site, near = lod === 0, seed = Math.floor(hash(tx, ty) * 1e9);
   const size = tileSize(origin), [x0, z0] = tileCorner(origin, tx, ty), n = CELLS, k = size / EXT;
   // Ordinary map inputs share one deadline. A genuine empty answer is complete.
@@ -1040,7 +1048,7 @@ function marquee(w: Wall, u: Unit, width: number, height: number, bottom: number
 }
 /** Real shops, on the nearest wall that faces a street. */
 function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Line[], x0: number, z0: number, trim: Trim, region: Region, mask: Mask, bustle: Bustle, under: (x: number, z: number) => boolean, signed?: Set<Poi>): { shops: Shop[]; hangs: Hang[]; doors: Door[] } {
-  const out: Shop[] = [], doors: Door[] = [], inside = new Map<Wall, Poi[]>();
+  const out: Omit<Shop, 'seed'>[] = [], doors: Door[] = [], inside = new Map<Wall, Poi[]>();
   // A side wall on an alley or a car park is often nearer than the front, but signs hang where the street is.
   const E = 8, busy = new Set<number>(), fronts = new Map<Wall, boolean>();
   for (const l of lines) if (l.rank < RAIL && (l.rank > 1 || forFeet(l))) for (let s = 0; s < l.len; s += 4) { const q = spot(l, s); busy.add(Math.floor(q.x / E) * 4096 + Math.floor(q.z / E)); }
@@ -1114,7 +1122,8 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
     out.push({ x: x + best.nx * reach + x0, y: cloth ? u.board : band.y, z: z + best.nz * reach + z0, nx: best.nx, nz: best.nz, w: width, h: cloth ? Math.min(0.5, u.h * 0.115) : q ? h - 0.2 : h, name: p.name, kind: p.kind });
   }
   const names = signed?.size ? pois.filter((p) => !signed.has(p)) : pois;
-  return { shops: out, doors, hangs: [...hangMore(inside, walls, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };
+  const shops = out.map(s => ({ ...s, seed: hash(Math.round(s.x * 10), Math.round(s.z * 10)) }));
+  return { shops, doors, hangs: [...hangMore(inside, walls, region, mask, bustle, under, front, names, trim, x0, z0), ...screens(walls, inside, region, mask, bustle, under, front, names, x0, z0)] };
 }
 
 /** The little map in the corner of the screen. */

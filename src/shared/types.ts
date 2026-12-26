@@ -27,7 +27,7 @@ export interface Laid {
 export const SHOP_HEIGHT = 4.5, SHOP_HEAD = 2.12;
 /** The first three rows above the street can have window boxes. */
 export const FLOWER_ROWS = 3;
-export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
+export interface Shop { seed: number; x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
 /** One line of a green sign above a highway: its middle, the way it looks and its size. */
 export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
@@ -82,6 +82,8 @@ export interface TileData {
   /** Grade of the open earth where it differs from the streets. */ banks?: Float32Array;
   /** Heights and colours of what stands here, for light: see reliefOf. */ relief?: Uint8Array;
   meshes: Partial<Record<Layer, Mesh>>;
+  /** Where each tree stood on the construction grid, if different from the rider's. */
+  groves?: Float32Array;
   /** x, y, z, size, kind of TREE, turn */ trees: Float32Array; /** Where trees were surveyed, four more numbers for each: species (see species.ts), height, radius of the crown and width of the trunk in metres. */ forms?: Float32Array;
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
   /** End of the automatically mixed curb spaces, before the car parks. */ kerb?: number;
@@ -169,4 +171,4 @@ export const BOOK = 65536;
 /** Bit of TileData.missing: the list of lanes did not come in time. */
 export const LANES = 131072;
 /** The trees of a square that was built without them. grown: as in TileData, posts and yard are only what is new. None if there are no trees to be had. */
-export interface Late { request?: number; key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }
+export interface Late { request?: number; key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { groves?: Float32Array; trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }

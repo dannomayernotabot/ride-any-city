@@ -256,7 +256,7 @@ export class Signs {
     }
     for (const t of this.world.around(x, z, 460)) {
       for (const s of t.data.shops) {
-        const d = Math.hypot(s.x - x, s.z - z), seed = hash(Math.round(s.x * 10), Math.round(s.z * 10));
+        const d = Math.hypot(s.x - x, s.z - z), { seed } = s;
         if (d < 95) add({ ...s, deep: 0.06, kind: PAINTED, text: s.name, face: Math.floor(seed * 91) % FACE.length, seed: 0.05 + seed * 0.9, d }, BOARDS[Math.floor(hash(Math.floor(seed * 1e6), 5) * BOARDS.length)]);
       }
       for (const s of t.data.hangs) {

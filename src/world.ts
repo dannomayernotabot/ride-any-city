@@ -427,7 +427,7 @@ export class World {
     if (!grown) { d.missing! |= SURVEY; t.retry = 0; return; }
     const both = (a: Float32Array, b: Float32Array) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, had = d.posts.length;
     d.missing! &= ~LATE;
-    d.trees = grown.trees; d.forms = grown.forms.length ? grown.forms : undefined; d.yard = both(d.yard, grown.yard); d.posts = both(d.posts, grown.posts); d.relief = t.relief = grown.relief; d.late = performance.now();
+    d.trees = grown.trees; d.groves = grown.groves; d.forms = grown.forms.length ? grown.forms : undefined; d.yard = both(d.yard, grown.yard); d.posts = both(d.posts, grown.posts); d.relief = t.relief = grown.relief; d.late = performance.now();
     for (let i = had; i < d.posts.length; i += 4) t.posts.add(i, d.posts[i], d.posts[i + 1], d.posts[i], d.posts[i + 1], 1.5);
     stand(d);
     for (const [name, m] of Object.entries(meshes) as [Layer, Mesh | undefined][]) if (m) {
