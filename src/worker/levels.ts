@@ -341,7 +341,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         return { ...w, skywalk: skywalks.has(w), shed: sheds.has(w), p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
       });
       if (grid && !grid.fill) {
-        if (road) serviceDrives(grid, tx, ty, unit, pads, streets, below, road, out, close);
+        if (road) serviceDrives(grid, tx, ty, unit, pads, streets, feet.pavement, below, road, out, close);
         if (high.length >= 2) approaches(grid, tx, ty, unit, list, out, streets, walks, below, x, raw, land);
         if (road && frontage) sideStreets(grid, tx, ty, unit, list, out, streets, below, x, land);
       }
@@ -462,7 +462,7 @@ function landings(tx: number, ty: number, unit: number, decks: Way[], streets: W
   return { pads, cuts };
 }
 
-function serviceDrives(g: Ground, tx: number, ty: number, unit: number, pads: ReturnType<typeof landings>['pads'], streets: Way[], below: Pieces, { road, fill }: Roadbed, out: Span[], close: (w: Way, pad: number) => boolean) {
+function serviceDrives(g: Ground, tx: number, ty: number, unit: number, pads: ReturnType<typeof landings>['pads'], streets: Way[], pavement: ReturnType<typeof afoot>['pavement'], below: Pieces, { road, fill }: Roadbed, out: Span[], close: (w: Way, pad: number) => boolean) {
   if (!pads.length) return;
   const factor = 3, reach = LANDING;
   g.junctions = pads;
@@ -518,6 +518,20 @@ function serviceDrives(g: Ground, tx: number, ty: number, unit: number, pads: Re
     });
     if (!y.some((h, i) => h !== w.y![i])) continue;
     w.frontage = true;
+    // The ground beside a service drive falls away into the cut. Bridge
+    // the last gap to its kerb, square to the deck even if the path bends.
+    if (!w.rank && !w.bank && paved(w)) for (const i of ends(w)) {
+      const h = y[i / 2], j = i ? i - 2 : 2;
+      if (h === w.y![i / 2]) continue;
+      const a = w.p[i], b = w.p[i + 1], u = a - w.p[j], v = b - w.p[j + 1], len = Math.hypot(u, v);
+      if (!len) continue;
+      const dx = u / len, dz = v / len, [x, z] = local(w.p, i);
+      if (!pavement(a, b, dx, dz)) continue;
+      let s = 0;
+      while (s < 2 * cell && !road(x + s * dx, z + s * dz, 0, 2)) s += .5;
+      if (!s || s >= 2 * cell || road(x + s * dx, z + s * dz, 0, 6)) continue;
+      arms.push({ ...w, bank: true, transverse: true, crossing, p: [a, b, a + s * dx / unit, b + s * dz / unit], y: [h, h] });
+    }
     w.y = y;
     if (w.rank) owner = w;
   }
@@ -921,7 +935,11 @@ function afoot(paths: Way[], walks: Way[], streets: Way[], stands: number[][], d
   });
   const ways = all.filter((w) => !drop.has(w)), index = new Map(ways.map((w, i) => [w, i]));
   const single = all.filter((w, i) => high.has(i) && !next[i].size && !w.steps && w.p.length === 4 && !drop.has(w));
-  return { ways, hang, tops, lifted, drop, single, up: new Set(all.filter((_, i) => up.has(group[i]))), over: over.filter((c) => index.has(all[c.up])).map((c) => ({ ...c, up: index.get(all[c.up])! })) };
+  const pavement = (x: number, y: number, dx: number, dy: number) => meets(walks, on, x, y, 1, w => !w.layer && paved(w) && ends(w).some(([a, b], i) => {
+    const k = i ? w.p.length - 4 : 2, u = w.p[k] - a, v = w.p[k + 1] - b;
+    return a === x && b === y && dx * u + dy * v > .8 * Math.hypot(u, v);
+  }));
+  return { ways, hang, tops, lifted, drop, single, pavement, up: new Set(all.filter((_, i) => up.has(group[i]))), over: over.filter((c) => index.has(all[c.up])).map((c) => ({ ...c, up: index.get(all[c.up])! })) };
 }
 function spotAny(p: number[], x: number, y: number): number {
   let d = Infinity;
