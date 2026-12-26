@@ -30,7 +30,7 @@ export interface Shop { x: number; y: number; z: number; nx: number; nz: number;
 /** One line of a green sign above a highway: its middle, the way it looks and its size. */
 export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
-export interface Corner { x: number; y: number; z: number; px: number; pz: number; noPost?: boolean; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
+export interface Corner { reach: number; x: number; y: number; z: number; px: number; pz: number; noPost?: boolean; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
 /** A sign that stands out from a wall or hangs high on it, or a screen. n: which way it looks. */
 export interface Hang { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; deep: number; name: string; seed: number; /** Painted, with no lamp inside. */ dull?: boolean; screen?: boolean }
 /** A sign from the book of fronts. Its lower edge starts on the wall or the edge of the roof. */
@@ -39,7 +39,7 @@ export interface Emblem {
   shape: 'blade' | 'hanging' | 'marquee' | 'band' | 'letters' | 'awning' | 'painted' | 'roof' | 'round' | 'window' | 'pole' | 'figure';
   text: string; board: string; ink: string; light: 'none' | 'lit' | 'neon' | 'bulbs' | 'spots'; thing?: string;
 }
-export interface Named { name: string; pts: Float32Array }
+export interface Named { name: string; pts: Float32Array; road?: 'street' | 'service' }
 
 /** How far streets lie above the bare ground. Pavements are a step higher than the roadway, and streets without cars have none. */
 export const RISE = { road: 0.06, walk: 0.19, foot: 0.035 };

@@ -438,14 +438,17 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     // Shops on upper floors and platforms of stations come as names with a semicolon.
     if (q.class === 'path' && String(q.name).includes(';')) return;
     const name = String(q.name).split(';')[0];
+    // A pedestrian street can meet a road even though it carries no traffic.
+    const street = q.subclass === 'pedestrian' || ['minor', 'tertiary', 'secondary', 'primary', 'trunk', 'busway'].includes(String(q.class));
+    const road = q.class === 'service' ? 'service' : street ? 'street' : undefined;
     for (const r of geo) if (r.length > 1) {
       const pts = r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s]);
       if (near && region.cc === 'us' && ['minor', 'tertiary', 'secondary', 'primary'].includes(String(q.class)) && !/\balley\b/i.test(name)) addresses.push({ name, p: pts });
       if (piste && ['path','track','service','aerialway'].includes(String(q.class))) {
-        for (const p of piste.outside(pts, x0, z0, 1)) streets.push({ name, pts: new Float32Array(p) });
+        for (const p of piste.outside(pts, x0, z0, 1)) streets.push({ name, pts: new Float32Array(p), road });
         continue;
       }
-      if (q.class !== 'motorway' && (q.class !== 'trunk' || region.alpine)) { streets.push({ name, pts: new Float32Array(pts) }); continue; }
+      if (q.class !== 'motorway' && (q.class !== 'trunk' || region.alpine)) { streets.push({ name, pts: new Float32Array(pts), road }); continue; }
       let run: number[] = [];
       const end = () => { if (run.length > 2) streets.push({ name, pts: new Float32Array(run) }); run = []; };
       const f = finer(pts, 12);

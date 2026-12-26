@@ -856,17 +856,23 @@ function findArea(w: World): string {
     if (d < best) { best = d; name = a.name; }
   }
   // The quarters in the menu are where people know them to be. The map puts each name in one single spot, often far from its main street.
-  if (city?.world === w) for (const s of stopsOf(city.place)) if (s.kind === 'Neighborhood') {
+  if (city?.world === w) for (const s of stopsOf(city.place)) if (s.kind === 'Neighborhood' || s.kind === 'Square') {
     const [x, z] = toLocal(w.origin, s.lat, s.lon), d = Math.hypot(x - rider.x, z - rider.z);
-    if (d < Math.min(best, 700)) { best = d; name = s.name; }
+    if (d >= Math.min(best, 700)) continue;
+    // Right beside a public square, prefer its name to a distant quarter.
+    // A guide pin alone can be a viewpoint, so check for the park itself.
+    if (s.kind === 'Square') {
+      if (d > 70) continue;
+      const park = w.tile(x, z)?.data.locals.find(l => l.kind === 'Park' && (l.name === s.name || l.name.startsWith(s.name + ' ')));
+      if (!park || Math.hypot(park.x - rider.x, park.z - rider.z) > 70) continue;
+    }
+    best = d; name = s.name;
   }
   return name;
 }
 function showHud(c: City) {
-  const w = c.world, dx = Math.sin(rider.yaw), dz = -Math.cos(rider.yaw), street = w.street(rider.x, rider.z, dx, dz), t = w.tile(rider.x, rider.z)?.data;
-  let best = 160, cross = '';
+  const w = c.world, dx = Math.sin(rider.yaw), dz = -Math.cos(rider.yaw), { street, cross } = w.address(rider.x, rider.z, dx, dz);
   if (areaWait-- <= 0) { areaWait = 8; area = findArea(w); }
-  for (const k of t?.corners ?? []) { const d = Math.hypot(k.x - rider.x, k.z - rider.z); if (d < best && (k.a === street || k.b === street)) { best = d; cross = k.a === street ? k.b : k.a; } }
   const f = rider.flight, mph = w.region.mph, high = f.on ? f.over : rider.roof ? rider.y - w.land(rider.x, rider.z) : 0, up = high > 3 ? high : 0;
   ui.height(up ? `${Math.round(up * (mph ? 3.281 : 1)).toLocaleString('en-US')} ${mph ? 'ft' : 'm'} up` : '');
   const speed = `${Math.round(Math.abs(rider.v) * (w.region.mph ? 2.237 : 3.6))}`, unit = w.region.mph ? 'mph' : 'km/h';

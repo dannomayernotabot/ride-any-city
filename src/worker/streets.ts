@@ -737,6 +737,30 @@ export class Names {
     }
     return name;
   }
+
+  /** Named alleys and forks can meet without a crossing in the traffic plan.
+   * Look only near the rider. Two through streets need a shared map point,
+   * otherwise one could be a bridge. A straight alley often has no bend there. */
+  junction(x: number, z: number, street: string) {
+    const near = this.cells.get(Math.floor(x / 64) * 65536 + Math.floor(z / 64));
+    if (!near) return '';
+    let best = 9 ** 2, name = '';
+    for (const [a, i] of near) if (a.road && a.name === street) {
+      const p = a.pts, dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1];
+      for (const [b, j] of near) if (b.road && b.name !== street) {
+        const q = b.pts, ux = q[j + 2] - q[j], uz = q[j + 3] - q[j + 1], det = dx * uz - dz * ux;
+        if (det * det <= 0.02 * (dx * dx + dz * dz) * (ux * ux + uz * uz)) continue;
+        const h = q[j] - p[i], v = q[j + 1] - p[i + 1], s = (h * uz - v * ux) / det, t = (h * dz - v * dx) / det;
+        const d = (p[i] + s * dx - x) ** 2 + (p[i + 1] + s * dz - z) ** 2;
+        if (d >= best) continue;
+        // Straightening a line and rounding it to the map grid can move the join a metre.
+        const m = Math.min(s, 1 - s) * Math.hypot(dx, dz), n = Math.min(t, 1 - t) * Math.hypot(ux, uz);
+        if (m < -1 || n < -1 || (m > 1 && n > 1 && a.road === 'street' && b.road === 'street')) continue;
+        name = b.name; best = d;
+      }
+    }
+    return name;
+  }
 }
 
 export interface Props { trees: number[]; cars: number[]; lamps: number[]; signals: number[]; things: number[]; posts: number[]; corners: Corner[] }
@@ -930,15 +954,30 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
           post(q, 0.13, 9);
         }
       }
-      if (n > c.other || !l.walk) continue;
-      const a = spot(l, c.s), t = o.cross.find((k) => k.other === n), b = spot(o, t ? t.s : 0);
-      if (!inside(a)) continue;
-      const an = names.at(a.x, a.z, a.dx, a.dz), bn = names.at(a.x, a.z, b.dx, b.dz);
+    }
+  });
+  // Either street can have the sidewalk for a post. The rider gets both names even without one.
+  lines.forEach((l, n) => {
+    if (l.rank < 2 || l.rank > 5) return;
+    for (const c of l.cross) {
+      const o = lines[c.other], a = spot(l, c.s);
+      if (a.x < 0 || a.z < 0 || a.x >= g.size || a.z >= g.size) continue;
+      // At a fork only the main arm may have been kept on the other street.
+      const t = o.cross.find(k => {
+        if (k.other !== n) return false;
+        const q = spot(o, k.s);
+        return Math.hypot(q.x - a.x, q.z - a.z) < 3;
+      });
+      if (t && n > c.other) continue;
+      const s = t?.s ?? beside(o, a.x, a.z)[0], b = spot(o, s);
+      const an = names.at(a.x, a.z, a.dx, a.dz), bn = names.at(b.x, b.z, b.dx, b.dz);
       if (!an || !bn || an === bn) continue;
-      // Pieces of the same street often meet here. Keep the crossing even if there is no room for a post.
-      const x = a.x + x0, z = a.z + z0;
-      if (out.corners.some((k) => Math.hypot(k.x - x, k.z - z) < 3 && ((k.a === an && k.b === bn) || (k.a === bn && k.b === an)))) continue;
-      out.corners.push({ x, z, px: x, pz: z, y: 0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
+      // Where the name changes across the street, use one centre and one post.
+      // Otherwise tiny differences in position make the two names trade places.
+      const at = out.corners.find(k => (k.x - x0 - a.x) ** 2 + (k.z - z0 - a.z) ** 2 < 9);
+      if (at && out.corners.some(k => k.x === at.x && k.z === at.z && ((k.a === an && k.b === bn) || (k.a === bn && k.b === an)))) continue;
+      const x = at?.x ?? a.x + x0, z = at?.z ?? a.z + z0, reach = at?.reach ?? Math.min(16, Math.hypot(l.half, c.half) + 2);
+      out.corners.push({ x, z, reach, px: x, pz: z, y: 0, noPost: !!at, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
     }
   });
   return out;
