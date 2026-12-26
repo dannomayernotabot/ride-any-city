@@ -206,7 +206,17 @@ function standing({ point, start, at: [px, pz] }) {
   }
   if (w.reach(r.x, r.z, r.x + Math.sin(r.yaw) * 3, r.z - Math.cos(r.yaw) * 3, 0.4) < 1) warnings.push('blocked in the first three metres');
   if (tile?.data.missing) warnings.push('part of the map did not arrive, so trees, houses or slopes may be wrong here. Take this view again');
-  return { errors, warnings, seen, loaded: near.map((m) => m.name) };
+  // Street furniture can only be placed once the map has supplied its posts.
+  // Record the instances together at each stop, as near and far versions trade places.
+  const instances = [];
+  for (const { mark, o } of marks.all) if (mark.visit && o) {
+    let triangles = 0;
+    o.traverse(m => {
+      if (m.isInstancedMesh) triangles += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * m.count;
+    });
+    if (triangles) instances.push([mark.name, triangles]);
+  }
+  return { errors, warnings, seen, instances, loaded: near.map((m) => m.name) };
 
   // A still picture with some things taken out of it. What changes is what they covered.
   function still(...without) {
@@ -291,7 +301,7 @@ async function measure(url) {
         m.body?.some((ring) => ring.length < 2 || ring.some((p) => p.length !== 2 || !p.every(Number.isFinite))))
       throw new Error(`Check the clearing, bearing and footprint of ${m.name}.`);
     const times = [];
-    let draws = 0, triangles = 0, points = 0;
+    let draws = 0, triangles = 0, points = 0, instanced = 0;
     for (let i = 0; i < 3; i++) {
       await new Promise(requestAnimationFrame);
       const start = performance.now(), o = m.build();
@@ -306,7 +316,8 @@ async function measure(url) {
         if (!i) {
           if (!mesh.matrixWorld.elements.every(Number.isFinite) || !p.array.every(Number.isFinite)) throw new Error(`${m.name} has invalid geometry.`);
           draws += Array.isArray(mesh.material) ? g.groups.length : 1;
-          if (mesh.isMesh) triangles += (g.index?.count ?? p.count) / 3 * (mesh.isInstancedMesh ? mesh.count : 1);
+          if (mesh.isInstancedMesh) instanced += (g.index?.count ?? p.count) / 3 * mesh.count;
+          else if (mesh.isMesh) triangles += (g.index?.count ?? p.count) / 3;
           else points += p.count;
         }
         g.dispose();
@@ -315,7 +326,7 @@ async function measure(url) {
         for (const mat of [mesh.material].flat()) mat.dispose();
       });
     }
-    results.push({ name: m.name, triangles, points, draws, ms: times.sort((a, b) => a - b)[1], late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
+    results.push({ name: m.name, triangles, instanced, points, draws, ms: times.sort((a, b) => a - b)[1], late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
   }
   return results;
 }
@@ -415,7 +426,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
   const notes = existsSync(`${folder(slug)}/NOTES.md`) ? read(`${folder(slug)}/NOTES.md`).split(/^## Reviewed views\s*$/m)[1]?.split(/^## /m)[0] ?? '' : '';
   const agreed = new Set([...notes.matchAll(/^- ([^:\n]+): *\S/gm)].map(([, name]) => name.trim()));
   const photo = (point) => { const d = join(pictures(slug), 'photos'), f = existsSync(d) && readdirSync(d).filter((f) => f.startsWith(slugOf(point.name) + '-') && /-\d+\.jpg$/.test(f)).sort()[0]; return f ? [join(d, f)] : []; };
-  const rows = Object.fromEntries(lights.map((l) => [l, []])), loaded = new Set(), issues = [];
+  const rows = Object.fromEntries(lights.map((l) => [l, []])), loaded = new Set(), instances = new Map(), issues = [];
   let failed = 0, warnings = 0, reviewed = 0;
   page.on('pageerror', (e) => issues.push(e.message));
   if (looking) {
@@ -477,6 +488,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       const at = toLocal(origin, point.lat, point.lon);
       const result = await page.evaluate(standing, { point, at, start });
       for (const name of result.loaded) loaded.add(name);
+      for (const [name, n] of result.instances) instances.set(name, Math.max(n, instances.get(name) ?? 0));
       const { seen } = result, ok = agreed.has(point.name) && result.warnings.length > 0;
       if (seen) console.log(`  The landmark fills ${Math.round(seen.fills * 100)}% of the picture, ${Math.round(seen.clear * 100)}% of it in clear view.`);
       for (const error of result.errors) console.error(`  Fix ${point.name} — ${error}`);
@@ -518,6 +530,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
     const results = await page.evaluate(measure, '/' + chunk.fileName);
     let draws = 0, triangles = 0, particles = 0, slowest = 0, bad = false, more = 0;
     for (const m of results) {
+      m.triangles += Math.max(m.instanced, instances.get(m.name) ?? 0);
       slowest = Math.max(slowest, m.ms);
       if (m.near) more += m.triangles; else { draws += m.draws; triangles += m.triangles; particles += m.points; }
       const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.late && (!m.draws || !(m.triangles + m.points)) ? 'empty model'
