@@ -1,19 +1,78 @@
 import { hash } from '../shared/geo';
+import { inside } from './geom';
 import { type Line, spot, type Spot, type Taken, yawOf } from './streets';
+import { Pieces } from './ways';
 
 /** A parking bay is this wide and this deep, in metres. */
-const WIDE = 2.7, DEEP = 5.1;
+const WIDE = 2.7, DEEP = 5.1, GAP = 0.2;
 export interface Bay { /** The middle of the bay. */ x: number; z: number; /** Which way it points, away from the lane. */ dx: number; dz: number; /** A car stands here, with this number for its kind and colour, or -1. */ car: number; yaw: number }
+
+// A service loop comes back out towards the street. A driveway into a lot can cross the sidewalk too.
+function loop(l: Line) {
+  if (l.service === 'parking_aisle' || l.s.length < 4) return false;
+  const a = spot(l, 0), b = spot(l, l.len);
+  return a.dx * b.dx + a.dz * b.dz < -0.7;
+}
+
+/** Clip the walks to each strip of bays. Keep their full width at the ends too, where
+ * a path can stop just short of the lane or catch only one corner of a bay. */
+function walks(l: Line, paths: Line[], pieces: Pieces) {
+  const gaps: [number, number, number][] = [], off = l.half + GAP, far = off + DEEP;
+  let across = false, steps = false;
+  for (let i = 1; i < l.s.length; i++) {
+    const k = i * 2, x = l.p[k - 2], z = l.p[k - 1], u = l.p[k], v = l.p[k + 1], len = l.s[i] - l.s[i - 1];
+    if (!len) continue;
+    const dx = (u - x) / len, dz = (v - z) / len, near = pieces.along(x, z, u, v), middle = i > 1 && i < l.s.length - 1;
+    for (let j = 0; j < near.length; j += 2) {
+      const path = paths[near[j]], p = path.p, a = near[j + 1], r = path.half + 0.05;
+      const ax = p[a] - x, az = p[a + 1] - z, bx = p[a + 2] - x, bz = p[a + 3] - z;
+      const s = ax * dx + az * dz, t = bx * dx + bz * dz;
+      if (Math.max(s, t) < -r || Math.min(s, t) > len + r) continue;
+      // A walk must cross both rows between the bends. A sidewalk across the mouths alone says little.
+      const c = az * dx - ax * dz, d = bz * dx - bx * dz;
+      if (middle && Math.min(c, d) <= -far && Math.max(c, d) >= far) {
+        const at = s + (t - s) * c / (c - d);
+        if (at > DEEP && at < len - DEEP) across = true;
+      }
+      for (const side of [-1, 1]) {
+        const nx = -dz * side, nz = dx * side;
+        const hit = inside({ ax, az, bx, bz }, [nx, nz, -off, -nx, -nz, far], -r);
+        if (!hit) continue;
+        const lo = s + (t - s) * hit[0], hi = s + (t - s) * hit[1];
+        const from = Math.max(0, Math.min(lo, hi) - r), to = Math.min(len, Math.max(lo, hi) + r);
+        if (to <= from) continue;
+        if (middle && path.steps) steps = true;
+        gaps.push([side, l.s[i - 1] + from, l.s[i - 1] + to]);
+      }
+    }
+  }
+  if (!across) return [];
+  // A driveway across the walk at entrance steps is a drop-off, including its turns.
+  return steps && l.service === 'driveway' ? null : gaps;
+}
 
 /** Parking bays on both sides of the lanes in a car park, where there is open asphalt beside them. The map knows the lanes, the aerial photo the asphalt.
  * Returns the bays and the lines between them, each from the lane outwards. */
 export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, taken: Taken, seed: number): { bays: Bay[]; marks: [number, number, number, number][] } {
   const bays: Bay[] = [], marks: [number, number, number, number][] = [], full = new Set<number>(), cell = (q: Spot) => Math.floor(q.x / 1.6) * 65536 + Math.floor(q.z / 1.6);
+  const paths = lines.filter((l) => !l.rank);
+  let pieces: Pieces | undefined;
   lines.forEach((l, n) => {
     if (l.rank !== 1 || l.dirt || l.len < 12) return;
+    const gaps = loop(l) ? walks(l, paths, pieces ??= new Pieces(paths, 8, 32)) : [];
+    if (!gaps) return;
     for (const side of [-1, 1]) {
-      const at = (s: number, d: number) => spot(l, s, side * (l.half + 0.2 + d));
-      const free = (s: number) => [0.4, 1.5, DEEP / 2, 3.7, DEEP - 0.3].every((d) => [0.3, WIDE / 2, WIDE - 0.3].every((e) => { const q = at(s + e, d); return open(q.x, q.z) && !full.has(cell(q)) && !taken(l, s + e, side * (l.half + 0.2 + d), 0.3, 1, true); }));
+      const off = (d: number) => side * (l.half + GAP + d), at = (s: number, d: number) => spot(l, s, off(d));
+      const corner = (s: number, d: number) => {
+        const q = at(s, d);
+        return open(q.x, q.z) && !taken(l, s, off(d), 0, 1, true);
+      };
+      const free = (s: number) => {
+        // At an entrance, check both tips of both stripes as well as the inset paving samples.
+        if (gaps.length && (gaps.some(([dir, a, b]) => dir === side && s < b && s + WIDE > a) ||
+          ![s, s + WIDE].every((t) => corner(t, 0) && corner(t, DEEP)))) return false;
+        return [0.4, 1.5, DEEP / 2, 3.7, DEEP - 0.3].every((d) => [0.3, WIDE / 2, WIDE - 0.3].every((e) => { const q = at(s + e, d); return open(q.x, q.z) && !full.has(cell(q)) && !taken(l, s + e, off(d), 0.3, 1, true); }));
+      };
       const row: { s: number; q: Spot }[] = [], busy = 0.25 + 0.6 * hash(seed + n, side + 5);
       const end = () => {
         // Two or three free spots are a driveway or a corner, not a row to park in.

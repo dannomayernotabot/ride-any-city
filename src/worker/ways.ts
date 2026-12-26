@@ -9,6 +9,8 @@ export const RAIL = 8;
 export interface Way {
   p: number[]; y?: number[];
   rank: number; half: number; oneway: number; bridge: boolean; dirt: boolean; tram: boolean; steps: boolean;
+  /** How a service road is used, where the tile says. */
+  service?: 'driveway' | 'parking_aisle';
   /** Which of several levels it is on, as the map has it. */ layer?: number;
   /** A paved walk that can have lamps in a park, or one the map says is lit. */ pathLight?: 'paved' | 'lit';
   /** A paved way made for bicycles. */ trail?: boolean;
@@ -38,7 +40,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
     if (f.type !== 2 || !kind || (tunnel && (!metres || q.class !== 'path')) || (q.brunnel === 'bridge') !== bridges) continue;
     // The map also calls it an underground where it runs above the street, as in Chicago or Berlin.
     if (sub === 'corridor' || sub === 'platform' || (sub === 'subway' && !bridges) || sub === 'funicular') continue;
-    const one = Number(q.oneway ?? 0), ramp = Number(q.ramp ?? 0) === 1;
+    const one = Number(q.oneway ?? 0), ramp = Number(q.ramp ?? 0) === 1, service = q.service ?? sub;
     const trail = q.class === 'path' && q.surface !== 'unpaved' && (sub === 'cycleway' || (sub === 'path' && q.bicycle === 'designated'));
     const half = trail ? (one ? 1.1 : 1.9) : q.class === 'path' ? (sub === 'pedestrian' ? 2.8 : sub === 'steps' ? 1.4 : 1.2) : ramp ? 3 : kind[one ? 2 : 1];
     for (const ring of f.loadGeometry()) {
@@ -60,6 +62,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
       const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined, ramp };
+      if (q.class === 'service' && (service === 'driveway' || service === 'parking_aisle')) way.service = service;
       if (!bridges && !tunnel && !way.rank && (sub === 'footway' || sub === 'path') && q.indoor !== 'yes' && q.access !== 'private' && Number(q.width ?? half * 2) >= 1.8) {
         const lit = String(q.lit ?? ''), paved = q.surface === 'paved' || q.surface === 'asphalt' || q.surface === 'concrete' || (!q.surface && (sub === 'footway' || trail));
         if (lit === 'yes' || lit === 'true' || lit === '1') way.pathLight = 'lit';
