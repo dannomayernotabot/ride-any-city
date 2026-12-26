@@ -144,11 +144,12 @@ export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, 
     } });
     if (depth) {
       const a = p(left, depth / 2), b = p(right, depth / 2), door = p(at, depth - .3);
-      // A mown margin keeps long blades from bending over the approach.
+      // The grass map sees ground under buildings too. Mow behind the glass
+      // so blades rooted indoors can't lean through the door.
       if (mask.at(door.x, door.z) & LAWN) {
         const edge = (t: number, d: number) => { const q = p(t, d); return [q.x, q.z]; };
         const l = Math.max(0, left - 2), h = Math.min(w.len, right + 2);
-        g.drape(access.walk, [...edge(l, 0), ...edge(h, 0), ...edge(h, depth + 1), ...edge(l, depth + 1)], 0x788c54, GRASS, .033);
+        g.drape(access.walk, [...edge(l, -2), ...edge(h, -2), ...edge(h, depth + 1), ...edge(l, depth + 1)], 0x788c54, GRASS, .033);
       }
       access.pave(a.x, a.z, b.x, b.z, depth / 2);
       access.connect(door.x, door.z, 12);
