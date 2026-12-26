@@ -60,7 +60,7 @@ export class Turf {
         vec2 uv = vec2(at.x - uFrom.x, uFrom.y - at.y) / uFrom.z + .5; vec4 how = textureLod(uHow, uv, 0.); vec3 to = cameraPosition - vec3(at.x, how.a + uFrom.w, at.y); float d = length(to), thin_ = one > 2. ? smoothstep(9., 16., d) : one > .75 ? smoothstep(${(CLOSE - 1.5).toFixed(1)}, ${CLOSE.toFixed(1)}, d) : 1. - smoothstep(${(CLOSE - 1.5).toFixed(1)}, ${CLOSE.toFixed(1)}, d);
         float fades = 1. - smoothstep(${(REACH * 0.62).toFixed(1)}, ${REACH.toFixed(1)}, d);
         // Tall blades hide each other. So there are only as many as it takes to cover the ground at that distance. Far away they get lower, and fewer, until the ground has their place.
-        bool tall = how.g > .15; float line = max(.0085, 1.4 * d * uDot), sink = 1., much = thin_ * uMuch * (.35 + .65 * fades);
+        bool tall = how.g > .15; float line = max(.0085, 1.4 * d * uDot), sink = 1., much = thin_ * uMuch * fades;
         if (tall) { much = thin_ * uMuch * min(1., 6. / (max(d, 1.5) * line * (one > 2. ? 10. : one > .75 ? 170. : 1080.))); if (one > .75 && one < 2.) much *= 1. - smoothstep(14., 22., d); if (one > 2.) much *= 1. - .85 * smoothstep(24., ${FAR.toFixed(1)}, d); sink = clamp((much - root.w) / (much * .3 + 1e-4), 0., 1.) * (1. - .9 * smoothstep(18., ${FAR.toFixed(1)}, d)); fades = 1.; }
         if (how.r > .25 + .6 * r2 && d > .35 && much > root.w && (tall || one < 2.)) {
           // The longest blades must not all lean the same way.
