@@ -197,7 +197,7 @@
     "at": [40.486394, -106.834633], "name": "Wild Horse Gallery", "address": "802 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 802 Lincoln · https://www.wildhorsegallery.com/", "sure": 0.91,
     "wall": "brick", "color": "#ac967d", "trim": "#923d2e", "floors": 2, "height": 9.6, "windows": "arched", "top": "cornice", "ground": {"wall": "stone", "color": "#d9c699"},
-    "signs": [{"text": "WILD HORSE\nGALLERY", "shape": "hanging", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit", "w": 2.61, "h": 1.5, "up": 4.15}]
+    "signs": [{"text": "WILD HORSE\nGALLERY", "shape": "hanging", "street": "Lincoln Avenue", "board": "#292524", "ink": "#ffefc5", "light": "lit", "w": 2.61, "h": 1.5, "up": 4.58}, {"text": "WILD HORSE GALLERY", "shape": "letters", "street": "8th Street", "board": "#702522", "ink": "#ffdfaf", "light": "lit", "w": 6, "h": 0.66}]
   },
   {
     "at": [40.48649, -106.834834], "name": "Steamboat Trading Company", "address": "810 Lincoln Avenue",

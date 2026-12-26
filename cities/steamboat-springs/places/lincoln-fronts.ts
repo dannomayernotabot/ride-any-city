@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../../src/landmarks';
 import type { World } from '../../../src/world';
-import { prism, rect } from '../../../src/landmarks/kit';
+import { box, dye, made, prism, rect } from '../../../src/landmarks/kit';
 import { sign } from '../../../src/landmarks/outdoors';
 import { along, NINTH } from '../lincoln';
 
@@ -44,13 +44,16 @@ function row(){
   const wood=new THREE.InstancedMesh(new THREE.BoxGeometry(),paint,2048);
   const light=new THREE.InstancedMesh(new THREE.BoxGeometry(),lamps,768);
   const arches=new THREE.InstancedMesh(new THREE.TorusGeometry(1,.119,6,20,Math.PI),paint,7);
+  const fans=new THREE.InstancedMesh(new THREE.CircleGeometry(1,20,0,Math.PI),paint,6);
   const peaks=new THREE.InstancedMesh(prism(rect(2,1),0,1,white,rect(.002,1)),paint,3);
-  for(const mesh of [wood,light,arches,peaks]){
+  for(const mesh of [wood,light,arches,fans,peaks]){
     mesh.castShadow=mesh.receiveShadow=mesh!==light;
     mesh.count=0;
     mesh.setColorAt(0,new THREE.Color());
     o.add(mesh);
   }
+  const bank=made([dye(box(15,5,.17),0xb69c7b)],'brick');
+  o.add(bank);
   const shack=board('THE SHACK',5.4,.64,0,0x613822,false);
   const signs:[number,number,number,number,number,THREE.Group][]=[
     [-76,-15.5,3.42,1.54,4.68,board('CONOCO',3.42,1.54,4.68,0x99251a)],
@@ -61,11 +64,12 @@ function row(){
   o.add(shack,...signs.map(r=>r[5]));
   const lit=new Set<THREE.MeshLambertMaterial>();
   o.traverse(m=>{if(m instanceof THREE.Mesh&&m.material.emissiveMap)lit.add(m.material);});
-  o.userData.row={wood,light,arches,peaks,shack,signs,lit,seen:-1,tiles:[]};
+  o.userData.row={wood,light,arches,fans,peaks,bank,shack,signs,lit,seen:-1,tiles:[]};
   return o;
 }
 interface Row {
   wood:THREE.InstancedMesh; light:THREE.InstancedMesh; arches:THREE.InstancedMesh; peaks:THREE.InstancedMesh;
+  fans:THREE.InstancedMesh; bank:THREE.Mesh;
   shack:THREE.Group; signs:[number,number,number,number,number,THREE.Group][]; lit:Set<THREE.MeshLambertMaterial>;
   seen:number; tiles:Float32Array[];
 }
@@ -95,11 +99,31 @@ function dress(s:Row,front:Front,w:number,h:number,bays:number,snow:boolean){
     for(let i=0;i<count;i++)put(s.arches,buff,(i-(count-1)/2)*bay,y,.24,r,r,r);
     for(let i=0;i<=count;i++)post((i-count/2)*bay,y,buff,count===6?.25:.64);
     if(count===6){
-      for(let i=-1;i<=1;i++){
-        box(buff,i*bay*2,h-3.69,.15,bay*1.79,.17,.51);
-        box(cream,i*bay*2,h-1.26,.17,bay*1.86,.2,.53);
+      // Fanlights in six arches. Two arches share a group of three sashes above.
+      const sill=h-3.79, lintel=h-1.55, glass=0x314359;
+      s.bank.visible=true;
+      s.bank.position.set(0,(lintel+y)/2,.05).applyMatrix4(base);
+      s.bank.rotation.setFromRotationMatrix(base);
+      s.bank.scale.set(w/15,(lintel-y)/5,1);
+      for(let i=0;i<6;i++){
+        const x=(i-2.5)*bay;
+        put(s.fans,glass,x,y,.156,r,r,1);
+        box(iron,x,y,.19,r*1.86,.1,.16);
+        for(let j=1;j<=5;j++){
+          const t=j*Math.PI/6;
+          box(bronze,x+r*.45*Math.cos(t),y+r*.45*Math.sin(t),.18,r*.91,.038,.04,0,t);
+        }
       }
-      box(brick,0,h-.63,.05,w,1.14,.31);
+      for(const side of [-1,1])box(brick,side*(half-.16),h/2,.13,.32,h,.29);
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+        const x=(2*i+.44*j)*bay, mid=(sill+lintel)/2, a=bay*.44;
+        box(iron,x,mid,.17,a,lintel-sill,.15);
+        box(j===i?0x46596a:glass,x,mid,.253,a-.105,lintel-sill-.16,.03);
+        box(iron,x,mid+.18,.28,a-.04,.064,.08);
+      }
+      box(brick,0,h-.77,.07,w,1.54,.31);
+      box(buff,0,sill,.23,w-.28,.15,.46);
+      box(cream,0,lintel,.18,w-.31,.24,.35);
     }
   }else if(id===18){
     // At Lyon Drug the inner pilasters stop on a stone course above the sign.
@@ -170,9 +194,9 @@ function fit(o:THREE.Object3D,s:Row,world:World){
   const tiles=[...world.around(o.position.x,o.position.z,680)].map(t=>t.data).filter(d=>d.faces?.length);
   if(tiles.length===s.tiles.length&&tiles.every((d,i)=>d.faces===s.tiles[i]))return;
   s.tiles=tiles.map(d=>d.faces!);
-  const {wood,light,arches,peaks}=s;
-  wood.count=light.count=arches.count=peaks.count=0;
-  s.shack.visible=false;
+  const {wood,light,arches,fans,peaks}=s;
+  wood.count=light.count=arches.count=fans.count=peaks.count=0;
+  s.shack.visible=s.bank.visible=false;
   for(const [a,c,w,h,y,p] of s.signs){
     const [u,v]=along(a,c),x=u+o.position.x,z=v+o.position.z;
     p.visible=!!world.tile(x,z);
@@ -212,7 +236,7 @@ function fit(o:THREE.Object3D,s:Row,world:World){
       dress(s,front,w,h,f[i+11],!!world.region.snow);
     }
   }
-  for(const m of [wood,light,arches,peaks]){
+  for(const m of [wood,light,arches,fans,peaks]){
     m.instanceMatrix.needsUpdate=m.instanceColor!.needsUpdate=true;
     m.boundingSphere=null;
   }
