@@ -808,7 +808,7 @@ function step(dt: number, real: number) {
     wasHonk = c.life.honk;
     c.signs.update(dt, rider.x, rider.z);
     for (const e of c.extras) e.update(dt, rider);
-    if (c.splashes === undefined && !rider.calm && (rider.depth !== undefined || (rider.washed && !rider.waiting))) {
+    if (c.splashes === undefined && (rider.depth !== undefined || (rider.washed && !rider.waiting))) {
       c.splashes = null;
       import('./scene/splashes').then(({ Splashes }) => {
         if (city === c) { c.splashes = new Splashes(); near.add(c.splashes.mesh); }
