@@ -828,8 +828,9 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
               roller(trim, { ...q, x, z }, bay - .68, y, b.seed < .5 ? 0x475d64 : 0x854d39);
           }
         }
+        continue;
       } else if (near && b.civic && p.outer && !b.ghost) {
-        if (!b.grand && len > 2 && !pitched) trim.box({ x: ax, z: az, tx: -nz, tz: nx, nx, nz }, 0, len, top - .16, top + .04, -.28, .09, 0x53595a);
+        if (!b.grand && len > 2 && !pitched && !(dressed && b.book?.top)) trim.box({ x: ax, z: az, tx: -nz, tz: nx, nx, nz }, 0, len, top - .16, top + .04, -.28, .09, 0x53595a);
         if (p.engines) engines(trim, p, drives, publicWays, lights);
         if (here && entry && b.paths) {
           const q = canopy(trim, p, door.bay, threshold, top, walk, mask, b.paths);
@@ -837,7 +838,9 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
           publicWays.push([q.x, q.z, q.x + d * nx, q.z + d * nz]);
           lights.push([q.x + nx, threshold + 2.45, q.z + nz]);
         }
-      } else if (near && b.lodge && p.outer && style !== BLANK && !b.ghost) balconies(trim, b, p, ref, top, fh, floors, shop, g, roof, wall, !!pitched);
+        if (b.grand || !(b.book?.trim || b.book?.top)) continue;
+      }
+      if (near && b.lodge && p.outer && style !== BLANK && !b.ghost) balconies(trim, b, p, ref, top, fh, floors, shop, g, roof, wall, !!pitched);
       else if (dressed && home && b.villa) masonry(trim, wall, b, p, here ? door.bay : -1, top, fh, floors, pavement, solid, mask);
       else if (dressed) dress(trim, b, p, parts, region, ref, top, fh, floors, shop, !!pitched || !!rises, here ? door.bay : -1, front, wall, onRoad, start, g, !!fitted);
     }
@@ -1447,14 +1450,16 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
   const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, q: Spot = { x: p.ax, z: p.az, tx, tz, nx: p.nx, nz: p.nz }, on = (t: number): Spot => ({ ...q, x: q.x + tx * t, z: q.z + tz * t }), pick = (k: number) => (b.seed * k) % 1;
   const look = Math.round((b.skin % 1) * 16), american = !region.old, raw = b.style === BRICK && look >= RAW, bare = b.style === PLASTER && (look & 3) === BARE;
   const end = b.book?.top, edge = b.book?.trim ? colour(b.book.trim) : undefined;
-  if (edge !== undefined && !b.min && floors > 1 && !shop) trim.box(q, 0, p.len, ref + fh - 0.09, ref + fh + 0.1, -0.03, 0.12, edge);
+  if (edge !== undefined && !b.min && floors > 1 && !shop && !p.engines?.some(e => e.head + .23 > ref + fh - .09)) trim.box(q, 0, p.len, ref + fh - 0.09, ref + fh + 0.1, -0.03, 0.12, edge);
   // Around a corner the ledge of the next side joins on.
   const meets = (o: Part | undefined, s: number) => (o && o.street && o.style !== BLANK && o.outer && (tx * o.nx + tz * o.nz) * s > 0.3 ? 1 : 0), ledge = end ? end === 'cornice' : (b.style === BRICK || b.style === PLASTER || b.style === LOFT || b.style === PIERS) && !raw && !bare && pick(67) < region.cornices;
-  if (p.len > 2.5 && (end ? ledge || end === 'parapet' : !pitched && !raw && b.style !== HOME && b.h > 5.5 && b.h < (b.style === PIERS ? 140 : 60))) {
+  if (p.len > 2.5 && !p.engines?.some(e => e.head + .23 > top - .83) && (end ? ledge || end === 'parapet' : !pitched && !raw && b.style !== HOME && b.h > 5.5 && b.h < (b.style === PIERS ? 140 : 60))) {
     // The dark ones on brackets are American. Elsewhere a brick house ends in a plain band of stone, and a house of today in hardly anything.
     if (ledge) trim.cornice(q, p.len, top, edge ?? (b.style !== BRICK ? lighter(b.rgb) : american ? LEDGES[Math.floor(pick(37) * LEDGES.length)] : 0xc9c1b0), meets(parts[p.prev], -1), meets(parts[p.next], 1), b.style === BRICK && !american ? 0.18 : 0.3 + pick(47) * 0.2, american && b.style === BRICK && pick(41) < 0.7);
     else if (end === 'parapet' || b.style === BRICK || b.style === PLASTER || b.style === MODERN) trim.box(q, -0.04, p.len + 0.04, top - 0.05, top + 0.07, -0.24, 0.05, edge ?? lighter(b.rgb));
   }
+  // Public buildings keep the surveyed trim above their own doors, without residential fittings.
+  if (b.civic) return;
   // A low roof can leave room for a recessed panel but no upper window.
   // Keep the panels level even when the shops step up the hill.
   if (fitted && !ledge && floors === 2 && front?.units && (b.style === PLASTER || b.style === BRICK)) {
