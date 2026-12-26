@@ -240,7 +240,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       if (own && sub === 'grass' && Math.abs(areaOf(rings[0])) > 5000) soil.fill(rings, OPEN_GRASS);
       if (near && (sub === 'park' || sub === 'garden')) parks.push(rings);
       if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
-      if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
+      if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park', beach: c === 'sand' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
     }
   });
   // No trees where people play, even if the lawn or the park around goes on under the field.
@@ -375,7 +375,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const walksAt = highways ? roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size) : null;
   const hills = gradeBanks(g, occupied, walksAt);
   // A lawn on a beach and a beach in a park lie on the larger one. At the same height the two would show through each other in patches.
-  const sandy = (kind: number) => kind === SAND || kind === STRAND, shores = sands.length ? sheets.filter((s) => sandy(s.kind) || s.kind === GRASS || s.kind === MEADOW).map((s) => ({ sand: sandy(s.kind), ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })) : [];
+  const sandy = (kind: number) => kind === SAND || kind === STRAND, shores = sands.length ? sheets.filter((s) => sandy(s.kind) || s.kind === GRASS || s.kind === MEADOW).map((s) => ({ sheet: s, sand: sandy(s.kind), ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })) : [];
   const onSand = (kind: number, r: number[], a: number) => (sandy(kind) || kind === GRASS || kind === MEADOW) && shores.some((q) => q.sand !== sandy(kind) && q.a > a && r.some((_, i) => i % 2 === 0 && inRing(q.ring, r[i], r[i + 1])));
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns and sand.
@@ -395,16 +395,21 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // Beside a freeway a strip stays clear.
   for (const l of mapped) if (l.lay) for (let s = 0, r = 0; s <= l.len; s += Math.min(5, Math.sqrt(r * 0.56))) { const q = spot(l, s); r = halfAt(l, s) + (l.ramp ? 1 : 2); mask.disc(q.x, q.z, r, ROAD); }
   else if (l.rank !== RAIL || !l.tram) { const r = l.half + l.walk * 0.8, n = Math.ceil(l.len / Math.max(1.2, Math.sqrt(r * 0.56))); for (let i = 0; i <= n; i++) { const q = spot(l, (l.len * i) / Math.max(1, n)); mask.disc(q.x, q.z, r, ROAD); } }
-  if (sands.length && !region.snow) strand(ground, water, mask, (x, z) => beach.at(x, z) !== 0, (p, far) => {
+  const sand = sands.length && !region.snow ? new Mask(size, WET) : null;
+  const lips: [number, number, number][][] = [];
+  if (sand) strand(ground, water, mask, (x, z) => beach.at(x, z) !== 0, (p, far) => {
     // How far it is from the water, as a plane through the three corners.
     const [ax, az, bx, bz, cx, cz] = p, d = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), u = far[1] - far[0], v = far[2] - far[0];
     if (Math.abs(d) < 0.01) return;
+    sand.fill([p], 2);
     const gx = (u * (cz - az) - v * (bz - az)) / d, gz = (v * (bx - ax) - u * (cx - ax)) / d;
     hills.drape(green, p, strandRgb, region.pebbles ? STRAND : WASHED, 0.03, (x, z) => [far[0] + gx * (x - ax) + gz * (z - az), 0], true);
-  }, (row) => {
-    const [a, b, c, d] = row.map(([x, y, z]) => green.vert(x, y, z, 0, 1, 0, 0, 0, strandRgb, region.pebbles ? STRAND : WASHED)), [p, q, , r] = row;
-    if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0) green.quad(a, b, c, d); else green.quad(d, c, b, a);
-  });
+  }, (row) => lips.push(row));
+  // Smaller patches win. Only a lawn on top of a beach cuts through the strip.
+  if (sand) for (const { sheet, sand: soft, ring, a } of shores.sort((a, b) => b.a - a.a)) {
+    if (sheet.beach) sand.fill(sheet.rings, 2);
+    else if (!soft && !(sheet.park && photo) && onSand(sheet.kind, ring, a)) sand.fill(sheet.rings, 2, true);
+  }
   for (const t of risen) t.mark(mask);
   for (const b of bridges) if ((region.alpine || b.footbridge) && !b.rank && !b.bank && b.y) {
     const last = b.y.length - 1, x = (i: number) => (b.p[2 * i] - tx * EXT) * k, z = (i: number) => (b.p[2 * i + 1] - ty * EXT) * k;
@@ -773,8 +778,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   for (const { pts, half, raised } of risen.flatMap((t) => t.ways)) roads.push({ raised, pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
 
-  const wetGrid = new Uint8Array(WET * WET);
-  for (let j = 0; j < WET; j++) for (let i = 0; i < WET; i++) { const m = mask.a[(j * 4 + 2) * Mask.N + i * 4 + 2]; wetGrid[j * WET + i] = m & WATER && !(m & ROAD) ? 1 : 0; }
+  const wetGrid = sand?.a ?? new Uint8Array(WET * WET);
+  for (let j = 0; j < WET; j++) for (let i = 0; i < WET; i++) {
+    const m = mask.a[(j * 4 + 2) * Mask.N + i * 4 + 2];
+    if (m & (WATER | ROAD | HOUSE)) wetGrid[j * WET + i] = m & WATER && !(m & ROAD) ? 1 : 0;
+  }
   const f32 = (a: number[]) => new Float32Array(a);
   const world = (a: number[]) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = a[i] + x0; o[i + 1] = a[i + 1] + z0; } return o; };
   for (const s of streets) s.pts = world([...s.pts]);
@@ -802,10 +810,15 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   const surface = land(hills, base, pavingAt).mesh(size), finish = pending && photo ? cover?.slice() : cover;
   if (trails && finish) trails.paint(finish);
+  // Keep these together so the wheels can follow the very same slope.
+  for (const row of lips) {
+    const [a, b, c, d] = row.map(([x, y, z]) => green.vert(x, y, z, 0, 1, 0, 0, 0, strandRgb, region.pebbles ? STRAND : WASHED)), [p, q, , r] = row;
+    if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0) green.quad(a, b, c, d); else green.quad(d, c, b, a);
+  }
   // Keep the ground and paving for the late job when sending the buffers to the rider.
   const ride = g.fine ?? g, bank = hills !== g ? hills.fine?.h : undefined;
   return {
-    faces: near ? f32(faces) : undefined,
+    faces: near ? f32(faces) : undefined, lips: lips.length / 2 || undefined,
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, banks: pending ? bank?.slice() : bank, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
@@ -823,7 +836,7 @@ function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
   return out;
 }
 
-interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean }
+interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean; beach?: boolean }
 type Geo = { x: number; y: number }[][];
 /** The places with a name that people know their town by. */
 function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z: number, name: string, what: NonNullable<ReturnType<typeof localOf>>, cls: string, sub: string) => void, inside?: (x: number, z: number) => boolean) {

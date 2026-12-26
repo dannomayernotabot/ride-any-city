@@ -6,7 +6,7 @@ import { rush } from './scene/rush';
 const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
 
 /** What there is to hear. push, brake, effort, stand: shares from 0 to 1. sea: how near open water is. */
-export interface Heard { skiing?: boolean; edge?: number; v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
+export interface Heard { depth?: number; skiing?: boolean; edge?: number; v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
 interface Layer { gain: GainNode; tone: BiquadFilterNode; loud: number }
 
 /** Metres between two joints, and how hard they hit. */
@@ -18,6 +18,7 @@ export class Sound {
   /** There from the first key or touch on. */ private ac: AudioContext | null = null; /** The same, built ahead. It sleeps until then, and nothing may be played on it: all of that would be heard at once when it wakes. */ private asleep: AudioContext | null = null;
   private out!: GainNode; private echo!: GainNode; private white!: AudioBuffer; private deep!: AudioBuffer; private click!: AudioBuffer;
   private layers: Record<string, Layer> = {};
+  private wading = false; private splash = 0; private wheel = 0;
   private hub = 0; private joint = 0; private breath = 0; private gull = 6; private horn = 25; private passing = 8; private whoosh = 0; private drop = 0; private gust = 0; private time = 0; private wasAir = false; private fan = 0; private wasFan = false;
   private whine!: GainNode; private tear!: GainNode; private pipes: { o: OscillatorNode; times: number }[] = [];
   muted = remember() === '1';
@@ -69,6 +70,7 @@ export class Sound {
     };
     layer('windL', white, 'bandpass', 420, 0.7, -0.75); layer('windR', white, 'bandpass', 460, 0.7, 0.75); layer('gale', brown, 'lowpass', 160, 0.3);
     layer('roll', brown, 'lowpass', 260, 0.5); layer('hum', white, 'bandpass', 620, 0.9); layer('grit', white, 'bandpass', 2100, 0.5); layer('spray', white, 'highpass', 3400, 0.4);
+    layer('sand', white, 'bandpass', 2400, .65); layer('slosh', white, 'bandpass', 680, 1.1);
     layer('chain', white, 'bandpass', 3100, 3.2, 0.12); layer('brake', white, 'bandpass', 1900, 2.2); layer('lungs', white, 'bandpass', 1300, 1.3);
     layer('city', brown, 'lowpass', 210, 0.2); layer('far', brown, 'bandpass', 480, 0.4); layer('rushL', white, 'bandpass', 800, 0.35, -0.7); layer('rushR', white, 'bandpass', 860, 0.35, 0.7); layer('lorries', brown, 'lowpass', 330, 0.3); layer('rain', white, 'highpass', 2600, 0.3); layer('surf', brown, 'lowpass', 700, 0.2);
     layer('jet', brown, 'lowpass', 300, 0.4); layer('blast', white, 'bandpass', 600, 0.55); layer('hiss', white, 'bandpass', 3400, 0.5);
@@ -88,7 +90,7 @@ export class Sound {
 
   private set(name: string, loud: number, hz = 0, soft = 0.12) {
     const l = this.layers[name], t = this.ac!.currentTime;
-    if (Math.abs(l.loud - loud) > 0.0008) { l.loud = loud; l.gain.gain.setTargetAtTime(loud, t, soft); }
+    if (Math.abs(l.loud - loud) > 0.0008 || (!loud && l.loud)) { l.loud = loud; l.gain.gain.setTargetAtTime(loud, t, soft); }
     if (hz) l.tone.frequency.setTargetAtTime(hz, t, soft);
   }
 
@@ -100,6 +102,15 @@ export class Sound {
     this.gust += ((Math.sin(t * 0.7) + Math.sin(t * 1.9 + 1) * 0.6 + Math.sin(t * 4.3 + 2) * 0.25) * 0.5 - this.gust) * Math.min(1, dt * 3);
     const wind = (0.012 + k * k * 0.3) * (h.outside ? 0.72 : 1);
     this.set('windL', wind * (1 + this.gust * 0.35), 320 + k * 560 + this.gust * 90, 0.15); this.set('windR', wind * (1 - this.gust * 0.3), 350 + k * 600 - this.gust * 80, 0.15); this.set('gale', k * k * k * 0.5, 0, 0.2);
+    const water = down && h.depth !== undefined, sand = down && !water && h.surface === 'sand', soft = water ? .28 : sand ? .58 : 1;
+    const speed = down && s > .1 ? Math.sqrt(Math.min(1, s / 7)) : 0;
+    // Grains slip in little runs. Water scooped up by a tyre falls back once a turn.
+    this.set('sand', sand ? speed * (.048 + .065 * Math.random() ** 2) : 0, sand && speed ? 1850 + 95 * s + Math.random() * 480 : 0, .012);
+    this.wheel += s * dt * (2 * Math.PI / 2.17);
+    const lap = .65 + .35 * Math.sin(this.wheel), wash = water ? speed * (.15 + .54 * (h.depth ?? 0)) * lap : 0;
+    this.splash = !speed ? 0 : water !== this.wading ? speed * (water ? .65 : .22) : this.splash * Math.exp(-dt * 10);
+    this.wading = water;
+    this.set('slosh', wash + this.splash, wash || this.splash ? 380 + lap * 610 + this.splash * 1800 : 0, .018);
     if (h.skiing) {
       // Reuse the tyre noise. A soft hiss from the bases and a rougher, lower scrape as the steel bites.
       const glide = h.air || h.flying || jet ? 0 : Math.sqrt(Math.min(1, s / 24));
@@ -111,7 +122,7 @@ export class Sound {
       this.set('hum', 0);
     } else {
       // Tyres: a hum that rises with the speed, coarser off the asphalt, and spray in the wet.
-      const rough = { road: 0.12, deck: 0.3, walk: 0.3, slabs: 0.6, setts: 1, open: 0.8 }[h.surface], roll = down ? Math.min(1, s / 9) : 0;
+      const rough = { road: 0.12, deck: 0.3, walk: 0.3, slabs: 0.6, setts: 1, open: 0.8, sand: .3 }[h.surface], roll = down ? soft * Math.min(1, s / 9) : 0;
       this.set('roll', roll * (0.3 + rough * 0.34) * (h.surface === 'setts' ? 0.75 + Math.random() * 0.6 : 1), 170 + s * 16, h.surface === 'setts' ? 0.015 : 0.06); this.set('hum', roll * roll * 0.05 * (1 - rough * 0.5) * (1 - h.wet * 0.3), 380 + s * 34, 0.08); this.set('grit', roll * (h.surface === 'open' ? 0.075 : 0.012 + rough * 0.02), 1500 + s * 50, 0.06);
       this.set('spray', down ? h.wet * Math.min(1, s / 9) ** 1.4 * 0.13 : 0, 2600 + s * 60, 0.1);
       this.set('brake', down ? h.brake * smooth(0.4, 4, s) * (0.045 + h.wet * 0.05) : 0, 1500 + s * 45 + Math.sin(t * 90) * 60, 0.03);
@@ -120,9 +131,9 @@ export class Sound {
     if (j && down && s > 0.7) { this.joint += (s * dt) / j[0]; if (this.joint >= 1) { this.joint %= 1; const loud = j[1] * Math.min(1, 0.25 + s / 11) * 0.15; this.knock(loud, 150 + Math.random() * 50, 0.05); this.knock(loud * 0.7, 160 + Math.random() * 50, 0.05, Math.min(0.3, 1.115 / s)); } }
     // The chain runs over the teeth, louder when the leg pushes down. Whoever rolls along hears the hub tick.
     const beat = Math.abs(Math.sin(h.phase));
-    this.set('chain', h.push > 0.05 && h.pace > 0.1 && down ? h.push * (0.006 + 0.013 * beat) * Math.min(1, h.pace) : 0, 2500 + h.pace * 700, 0.03);
+    this.set('chain', h.push > 0.05 && h.pace > 0.1 && down ? soft * h.push * (0.006 + 0.013 * beat) * Math.min(1, h.pace) : 0, 2500 + h.pace * 700, 0.03);
     const rolls = !h.skiing && h.push < 0.3 && s > 0.6 && !h.flying && !jet ? s * CLICKS - Math.max(0, h.pace) * 30 : 0;
-    if (rolls > 1) { let n = 0; for (this.hub += rolls * dt; this.hub >= 1 && n < 6; this.hub--, n++) this.play(this.click, (0.05 + Math.random() * 0.012) * smooth(0, 6, rolls), ((this.hub - 1) / rolls) * -1 + dt + 0.01, 0.94 + Math.random() * 0.1); if (this.hub > 1) this.hub %= 1; }
+    if (rolls > 1) { let n = 0; for (this.hub += rolls * dt; this.hub >= 1 && n < 6; this.hub--, n++) this.play(this.click, soft * (0.05 + Math.random() * 0.012) * smooth(0, 6, rolls), ((this.hub - 1) / rolls) * -1 + dt + 0.01, 0.94 + Math.random() * 0.1); if (this.hub > 1) this.hub %= 1; }
     // Breath: in quickly and high, out slowly and low.
     this.breath = (this.breath + dt * (0.32 + h.effort * 0.42)) % 1;
     const b = this.breath, air = b < 0.38 ? Math.sin((b / 0.38) * Math.PI) * 0.7 : b < 0.92 ? Math.sin(((b - 0.38) / 0.54) * Math.PI) ** 0.7 : 0;

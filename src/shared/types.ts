@@ -71,6 +71,7 @@ export interface TileData {
   /** Walls seen in glass: start in the tile and vector along it, floor zero, top, storey height, foot, colour, style (+16 for shops), seed, bays. */ faces?: Float32Array;
   /** Walls to a street for scene/fittings.ts, FIT numbers each: x and z of both ends, the ground at both, the lowest floor, the top, how many floors and bays, the bay with the door or -1, 1 for a shop plus 2 for a house of wood or 4 for a lobby, the seed. */ fits?: Float32Array;
   /** Snowbank triangles kept after the kerbs go to the GPU. */ drifts?: Pick<Mesh, 'pos' | 'idx'>;
+  /** Pairs of quads at the end of green where the beach runs down into the water. */ lips?: number;
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;
@@ -104,7 +105,7 @@ export interface TileData {
   /** One bit for each input still missing. */ missing?: number; /** When its trees came, if they came later: performance.now(). */ late?: number;
 }
 export const BIT = 9, FIT = 13, BITS_ACROSS = 10, BUSY = 48;
-/** Side of the coarse "is this water" grid of a tile. */
+/** Side of the shore grid of a tile: 1 for water, 2 for dry beach. */
 export const WET = 512;
 /** Side of the grid of heights that light is worked out from. */
 export const RELIEF = 512;
