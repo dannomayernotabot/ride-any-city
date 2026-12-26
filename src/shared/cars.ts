@@ -114,6 +114,48 @@ export function parkedLines(cc: string, cars: ArrayLike<number>, i: number, out:
 type Curb = Pick<TileData, 'tx' | 'ty' | 'x' | 'z' | 'size' | 'kerb' | 'cars' | 'solid' | 'fixed'>;
 export const SPACING = 40;
 
+/** Test a segment against both axes of the parked car and the segment's own normal.
+ * Allow for the mirrors and bumpers before measuring the walk past them. */
+export function parkedBox(cc: string, cars: Float32Array, i: number, walk = 0) {
+  const x = cars[i], z = cars[i + 2], u = Math.cos(cars[i + 3]), v = Math.sin(cars[i + 3]);
+  const car = parkedBody(cc, cars[i + 5]), w = car.wide / 2 + .2 + walk, h = car.long / 2 + .1 + walk;
+  return (a: number, b: number, c: number, d: number) => {
+    const ax = (a - x) * u + (b - z) * v, az = (b - z) * u - (a - x) * v;
+    const bx = (c - x) * u + (d - z) * v, bz = (d - z) * u - (c - x) * v;
+    return Math.min(ax, bx) <= w && Math.max(ax, bx) >= -w && Math.min(az, bz) <= h && Math.max(az, bz) >= -h &&
+      Math.abs(ax * bz - az * bx) <= w * Math.abs(bz - az) + h * Math.abs(bx - ax);
+  };
+}
+
+type Parking = Pick<Curb, 'cars' | 'solid' | 'kerb' | 'fixed'>;
+function removeCars(d: Parking, remove: (i: number) => boolean) {
+  const { cars, solid, fixed, kerb = 0 } = d;
+  let to = 0, end = kerb;
+  for (let i = 0; i < cars.length; i += 7) {
+    if (remove(i)) { if (i < kerb) end -= 7; continue; }
+    if (to !== i) {
+      cars.copyWithin(to, i, i + 7);
+      const from = fixed + i / 7 * 12;
+      solid.copyWithin(fixed + to / 7 * 12, from, from + 12);
+    }
+    to += 7;
+  }
+  if (to === cars.length) return;
+  d.kerb = end; d.cars = cars.subarray(0, to); d.solid = solid.subarray(0, fixed + to / 7 * 12);
+}
+
+/** Mixing a row or joining two curbs can put a longer vehicle in the same bay.
+ * Check its final size against mapped walls before indexing its three lines. */
+export function clearWalls(d: Parking, cc: string, walls: { get(x: number, z: number): number[] }) {
+  const { cars, solid } = d;
+  removeCars(d, i => {
+    const near = walls.get(cars[i], cars[i + 2]);
+    if (!near.length) return false;
+    const hits = parkedBox(cc, cars, i);
+    return near.some(j => hits(solid[j], solid[j + 1], solid[j + 2], solid[j + 3]));
+  });
+}
+
 /** Workers build squares independently. Only change the incoming cars, before
  * indexing their collision lines, so an occupied street never changes under the rider. */
 export function joinCurbs(d: Curb, tile: (x: number, y: number) => Curb | undefined) {
@@ -151,12 +193,5 @@ export function joinCurbs(d: Curb, tile: (x: number, y: number) => Curb | undefi
     }
     near.push(x, z, body(cars[i + 5]));
   }
-  if (!empty) return;
-  let end = kerb;
-  for (let i = kerb - 7; i >= 0; i -= 7) if (cars[i + 5] < 0) {
-    const at = fixed + i / 7 * 12;
-    cars.copyWithin(i, i + 7); solid.copyWithin(at, at + 12); end -= 7;
-  }
-  const removed = (kerb - end) / 7;
-  d.kerb = end; d.cars = cars.subarray(0, cars.length - removed * 7); d.solid = solid.subarray(0, solid.length - removed * 12);
+  if (empty) removeCars(d, i => cars[i + 5] < 0);
 }

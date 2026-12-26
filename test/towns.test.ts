@@ -11,7 +11,7 @@ import { wings } from '../src/worker/roofs';
 import { noWalk } from '../src/worker/local';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
-import { COLOURS, joinCurbs, paintIndex, parkedSeed } from '../src/shared/cars';
+import { clearWalls, COLOURS, joinCurbs, paintIndex, parkedSeed } from '../src/shared/cars';
 import { mixParking } from '../src/worker/lots';
 import { KINDS, kindOf, paintOf } from '../src/scene/cars';
 
@@ -239,6 +239,15 @@ describe('cars', () => {
     next.solid[16] = 104;
     joinCurbs(next, (x, y) => x === 0 && y === 0 ? full : undefined);
     expect([next.kerb, next.cars.length, next.cars[2], next.solid.length, next.solid[4]]).toEqual([0, 7, 47, 16, 104]);
+  });
+  it('fits the final vehicle to the wall and keeps collision lines with surviving bays', () => {
+    const cars = new Float32Array([3, 2, 3].flatMap((k, i) => [0, 0, i * 3, Math.PI / 2, 0, parkedSeed(k, 0, .5), 0]));
+    const solid = new Float32Array(40);
+    solid.set([2.58, -2, 2.58, 8]);
+    solid[16] = 42;
+    const d = { cars, solid, fixed: 4, kerb: 7 };
+    clearWalls(d, 'us', { get: () => [0] });
+    expect([d.kerb, d.cars.length, d.cars[2], d.solid.length, d.solid[4]]).toEqual([0, 7, 3, 16, 42]);
   });
   it('are pickups in America and hardly ever in France', () => {
     const share = (cc: string) => Array.from({ length: 1000 }, (_, i) => kindOf(cc, i / 1000)).filter((k) => KINDS[k].body === 'pickup').length / 1000;

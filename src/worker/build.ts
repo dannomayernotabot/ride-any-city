@@ -585,9 +585,19 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     Math.max(wall[1], wall[3]) >= z0 - 10 && Math.min(wall[1], wall[3]) < z0 + size + 10 ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
   const reservedFront = shopFronts?.length ? (x: number, z: number, half: number) => shopFronts.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < half) : undefined;
   const { solid, walls, drives, aprons, faces, entrances } = buildHouses(houses, g, mask, wall, roof, region, near, access, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
-  // Leave room for the far corner of a pickup (3.2 m) and a walk along the doors.
-  const noBay = reservedFront || entrances.length || free.length ? (x: number, z: number) =>
-    keptOpen(x, z) || !!reservedFront?.(x, z, 4.7) || entrances.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < 4.7) : undefined;
+  // Leave room for the far corner of a pickup and a 1.5 m walk along the doors.
+  if (shopFronts) entrances.push(...shopFronts);
+  const pathsIn = entrances.length && new Pieces(entrances.map(p => ({ p })), 4.75, 32);
+  const noBay = pathsIn || spots ? (x: number, z: number) => {
+    if (keptOpen(x, z)) return true;
+    if (!pathsIn) return false;
+    const near = pathsIn.at(x, z);
+    for (let i = 0; i < near.length; i += 2) {
+      const [a, b, c, d] = entrances[near[i]];
+      if (gap(x, z, a, b, c, d) < 4.75) return true;
+    }
+    return false;
+  } : undefined;
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0, trades) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };

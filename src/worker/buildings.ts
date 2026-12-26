@@ -779,6 +779,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         solid.push(ax, az, bx, bz);
         if (len > 2.4 || shopsHere) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, ref, fh, bays: shopsHere?.bays ?? bays, units: shopsHere?.units }));
         if (front && (b.fronts || (shopsHere && b.shops))) (b.fronts ??= []).push(front);
+        // A sign over the corner doesn't account for the other doors along the glass.
+        if (b.lettered && shopsHere) entrances.push([ax, az, bx, bz]);
         if (front && shopsHere && !b.lettered && len > 3 && (b.seed * 59) % 1 < 0.75) awnings(front, b.seed, trim, g, reservedFront);
       }
       if (near && b.grand && p.outer && !b.min && len > 2.6) {

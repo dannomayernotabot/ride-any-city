@@ -1,5 +1,5 @@
 import { runsNear } from './shared/ski';
-import { contact, joinCurbs, parkedBody, type Probe } from './shared/cars';
+import { clearWalls, contact, joinCurbs, parkedBody, parkedBox, type Probe } from './shared/cars';
 import type { Pistes } from './worker/pistes';
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
@@ -404,8 +404,11 @@ export class World {
       lanes.add(laneSegs.length, c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4]);
       laneSegs.push({ road: { pts: new Float32Array([c[i], 0, c[i + 1], c[i + 2], 0, c[i + 3]]), rank: 1, half: 0, walk: c[i + 4], verge: 0, oneway: 0, bridge: false }, i: 0 });
     }
-    for (let i = 0; i < d.fixed; i += 4) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 2);
-    for (let i = d.fixed + 4; i < s.length; i += 12) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 3);
+    // The far corner of a parked pickup can reach just over 3.2 metres.
+    for (let i = 0; i < d.firm; i += 4) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 3.3);
+    if (d.cars.length) clearWalls(d, this.region.cc, walls);
+    for (let i = d.firm; i < d.fixed; i += 4) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 2);
+    for (let i = d.fixed + 4; i < d.solid.length; i += 12) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 3);
     for (const road of d.roads) if (road.bridge) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);
       deckSegs.push({ road, i });
@@ -773,22 +776,13 @@ export class World {
   private indoorSpace(x: number, z: number, cars?: Float32Array, k = 0) {
     const rings = this.outlines.get(x, z), s = this.bodies;
     if (!rings.length) return false;
-    const car = cars && parkedBody(this.region.cc, cars[k + 5]);
-    const u = cars ? Math.cos(cars[k + 3]) : 0, v = cars ? Math.sin(cars[k + 3]) : 0;
+    const hits = cars && parkedBox(this.region.cc, cars, k, 1.5);
     for (const start of rings) {
       let inside = false;
       for (let i = start; i < s.length; i += 4) {
         const a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3];
         if (b > z !== d > z && x < a + (c - a) * (z - b) / (d - b)) inside = !inside;
-        if (car) {
-          // Test the wall against both axes of the car and its own normal.
-          // Include the mirrors and leave a clear walk even at a corner.
-          const w = car.wide / 2 + 1.7, h = car.long / 2 + 1.6;
-          const ax = (a - x) * u + (b - z) * v, az = (b - z) * u - (a - x) * v;
-          const bx = (c - x) * u + (d - z) * v, bz = (d - z) * u - (c - x) * v;
-          if (Math.min(ax, bx) <= w && Math.max(ax, bx) >= -w && Math.min(az, bz) <= h && Math.max(az, bz) >= -h &&
-              Math.abs(ax * bz - az * bx) <= w * Math.abs(bz - az) + h * Math.abs(bx - ax)) return true;
-        }
+        if (hits?.(a, b, c, d)) return true;
         if (c === s[start] && d === s[start + 1]) break;
       }
       if (inside) return true;
