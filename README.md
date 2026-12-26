@@ -1,6 +1,6 @@
-# Ride Any City
+# Jetpack City
 
-Ride a bike through a real city, right in your browser. Start in Seattle, or search for any other city or address and ride there. Nothing to install, no account. It works on computers and phones, and looks best on a computer.
+Ride a bike or fly a jetpack through a real city, right in your browser. Start in Seattle, or search for any other city or address and ride there. Nothing to install, no account. It works on computers and phones, and looks best on a computer.
 
 **[Start riding in Seattle](https://jetpackcity.com)** &nbsp;·&nbsp; **[Add your own city](#add-your-own-city)**
 
@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/680404b1-f46d-4607-a99d-ca63190c331c
 1. **Copy this prompt** and replace `<city>` with the city, region and country.
 
    ```text
-   Add <city>. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md, setup included.
+   Add <city>. Clone https://github.com/dannomayernotabot/jetpack-city and follow cities/README.md, setup included.
    Check sights and ordinary streets against real photos and open data, and keep fixing until two fresh rounds find no obvious flaws.
    Do all the work yourself. Ask me only for a sign-in or my OK, then open a pull request.
    ```
@@ -63,8 +63,8 @@ The link button copies a link to where you are.
 You need [Node.js](https://nodejs.org/) 22.12 or newer.
 
 ```sh
-git clone https://github.com/dannomayernotabot/ride-any-city.git
-cd ride-any-city
+git clone https://github.com/dannomayernotabot/jetpack-city.git
+cd jetpack-city
 npm install
 npm run dev
 ```
@@ -76,8 +76,8 @@ npm run dev
 - **It does not start.** Use an up-to-date browser. The game needs WebGL 2. If it says so, turn on graphics acceleration in your browser’s settings or try another browser.
 - **The page stops on a phone.** Close other tabs and apps, then open it again. It starts with less detail after that.
 - **The city does not load.** The map comes from free public servers that are sometimes busy. Wait a moment and press **Try again**.
-- **You found a mistake.** [Open an issue](https://github.com/dannomayernotabot/ride-any-city/issues/new) and paste what the link button copies, so that we see the same spot. Wrong streets and missing houses are best fixed in [OpenStreetMap](https://www.openstreetmap.org/).
-- **You want a city but can’t add it yourself.** [Request it here](https://github.com/dannomayernotabot/ride-any-city/issues/new?template=city.yml).
+- **You found a mistake.** [Open an issue](https://github.com/dannomayernotabot/jetpack-city/issues/new) and paste what the link button copies, so that we see the same spot. Wrong streets and missing houses are best fixed in [OpenStreetMap](https://www.openstreetmap.org/).
+- **You want a city but can’t add it yourself.** [Request it here](https://github.com/dannomayernotabot/jetpack-city/issues/new?template=city.yml).
 
 ## Privacy
 

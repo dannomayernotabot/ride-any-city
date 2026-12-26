@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3f7fc4">
-<title>Ride Any City</title>
+<title>Jetpack City</title>
 <meta name="description" content="Bike or fly a jetpack through Seattle, or go back to a place you love in any city. Built live in your browser from open map data.">
-<meta property="og:title" content="Ride Any City">
+<meta property="og:title" content="Jetpack City">
 <meta property="og:description" content="Bike or fly a jetpack through Seattle, or go back to a place you love in any city.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://dannomayernotabot.github.io/ride-any-city/">
-<meta property="og:image" content="https://dannomayernotabot.github.io/ride-any-city/share-jetpack.jpg">
+<meta property="og:url" content="https://dannomayernotabot.github.io/jetpack-city/">
+<meta property="og:image" content="https://dannomayernotabot.github.io/jetpack-city/share-jetpack.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Flying a jetpack past the Space Needle in Seattle, with Mount Rainier behind downtown">
@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com" crossorigin>
 </head>
 <body>
-<noscript><p style="padding:2rem">Ride Any City builds the streets with JavaScript. Please turn it on.</p></noscript>
+<noscript><p style="padding:2rem">Jetpack City builds the streets with JavaScript. Please turn it on.</p></noscript>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="m13 13 3.75 3.75"/></symbol>
   <symbol id="i-down" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
@@ -78,7 +78,7 @@
 
 <div id="labels" aria-hidden="true" hidden></div>
 <div id="cover" role="status">
-  <p id="brand">Ride Any City</p>
+  <p id="brand">Jetpack City</p>
   <h1 id="title">Seattle</h1>
   <div id="track"><i id="gauge"></i></div>
   <p id="status">Looking up the streets…</p>
@@ -112,7 +112,7 @@
     fetch(here, { cache: 'reload', signal: AbortSignal.timeout(4000) }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (page) {
       checking = false;
       // The page of a hotel's network is not a new version.
-      if (unsupported || cover.classList.contains('gone') || page.indexOf('<title>Ride Any City</title>') < 0 || page.indexOf('type="module"') < 0) return;
+      if (unsupported || cover.classList.contains('gone') || page.indexOf('<title>Jetpack City</title>') < 0 || page.indexOf('type="module"') < 0) return;
       // Another place was chosen meanwhile.
       if (here !== location.href) { check(); return; }
       if (mine.every(function (name) { return page.indexOf(name) >= 0; })) return;
@@ -225,14 +225,14 @@
         <ol>
           <li><label for="addcity">Type your city, region and country</label><input id="addcity" type="text" placeholder="Portland, Oregon, USA" autocomplete="off" spellcheck="false" maxlength="80"></li>
           <li><strong>Copy this message for your agent</strong>
-            <pre id="prompt" tabindex="0" aria-label="Prompt for your agent">Add <span id="promptcity">&lt;city&gt;</span>. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md, setup included.
+            <pre id="prompt" tabindex="0" aria-label="Prompt for your agent">Add <span id="promptcity">&lt;city&gt;</span>. Clone https://github.com/dannomayernotabot/jetpack-city and follow cities/README.md, setup included.
 Check sights and ordinary streets against real photos and open data, and keep fixing until two fresh rounds find no obvious flaws.
 Do all the work yourself. Ask me only for a sign-in or my OK, then open a pull request.</pre>
             <button id="addcopy" type="button" aria-live="polite">Copy prompt</button></li>
           <li><strong>Paste it into any AI coding agent</strong><p>On your computer: Codex, Cursor, Claude Code, Gemini CLI, Copilot or any other. A plain chat can’t do it.</p></li>
           <li class="done"><strong>That’s it, you’re done</strong><p>Your agent builds and tests the city, shows you pictures and asks for your OK before sending it to us from your free GitHub account.</p></li>
         </ol>
-        <p class="fine"><a id="addguide" href="https://github.com/dannomayernotabot/ride-any-city/blob/main/cities/README.md" target="_blank" rel="noopener">See the guide your agent follows</a></p>
+        <p class="fine"><a id="addguide" href="https://github.com/dannomayernotabot/jetpack-city/blob/main/cities/README.md" target="_blank" rel="noopener">See the guide your agent follows</a></p>
       </div>
     </div>
   </section>

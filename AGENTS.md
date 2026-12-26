@@ -1,4 +1,4 @@
-# Ride Any City
+# Jetpack City
 
 A Three.js bike ride built from open map data. Use Node 24, `npm install` and `npm run dev`.
 Run `npm test` and `npm run build` before handoff. Keep startup fast and changes small.

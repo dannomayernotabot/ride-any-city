@@ -65,7 +65,7 @@ Houses, trees, lamps and parked cars are solid. You can ride into them, but not 
 The link button copies a link to where you are. You can write such a link by hand too. It holds the latitude, the longitude, the compass direction to look in, the country code and a name. You start on the nearest street; put a `!` after the direction to stand on that very spot instead. Write `town` in place of the direction to start in the middle of town:
 
 ```
-https://dannomayernotabot.github.io/ride-any-city/#47.60932,-122.33942,239,us,Seattle
+https://dannomayernotabot.github.io/jetpack-city/#47.60932,-122.33942,239,us,Seattle
 ```
 
 ## Building and testing

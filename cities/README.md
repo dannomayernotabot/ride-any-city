@@ -3,7 +3,7 @@
 **Replace `<city>` with the city, region and country. Paste this into any AI coding agent on your computer.** You need no coding experience. A plain chat cannot run the game.
 
 ```text
-Add <city>. Clone https://github.com/dannomayernotabot/ride-any-city and follow cities/README.md, setup included.
+Add <city>. Clone https://github.com/dannomayernotabot/jetpack-city and follow cities/README.md, setup included.
 Check sights and ordinary streets against real photos and open data, and keep fixing until two fresh rounds find no obvious flaws.
 Do all the work yourself. Ask me only for a sign-in or my OK, then open a pull request.
 ```
@@ -15,8 +15,8 @@ Agent, handle setup, research, building and checks yourself. Ask only for sign-i
 Use Git, Node 24 with npm, Chrome with WebGL2, internet for the maps and the GitHub CLI (`gh`) for handoff. Skip the first two lines if already in the repo.
 
 ```sh
-git clone https://github.com/dannomayernotabot/ride-any-city
-cd ride-any-city
+git clone https://github.com/dannomayernotabot/jetpack-city
+cd jetpack-city
 npm install
 npm run city -- new "Portland, Oregon"
 git switch -c city/portland-oregon
@@ -189,7 +189,7 @@ If an obvious fault needs engine work, document it, show the contributor the evi
 
 ## Hand it in
 
-Make small commits as you go. The author name and email on each commit become public. Before the first commit, set them for this clone with `git config user.name "Ride Any City contributor"` and `git config user.email "noreply@example.com"`. Commit the final city. Use these commands in order, reviewing each result before continuing.
+Make small commits as you go. The author name and email on each commit become public. Before the first commit, set them for this clone with `git config user.name "Jetpack City contributor"` and `git config user.email "noreply@example.com"`. Commit the final city. Use these commands in order, reviewing each result before continuing.
 
 ```sh
 npm run city -- look portland-oregon both

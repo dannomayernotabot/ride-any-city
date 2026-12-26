@@ -21,7 +21,7 @@ const usage = `Run npm run city -- followed by one of these.
   look <slug> "Sight" [night|both] [--at lat,lon,look[,up]]...   try up to 12 points, or use start for streets
   check <slug>                           check files, types, tests, stops and model costs
   hand-in <slug>                         prepare the pull request, publish nothing`;
-const HOME = 'dannomayernotabot/ride-any-city';
+const HOME = 'dannomayernotabot/jetpack-city';
 // Steamboat Springs has more files: a street and the avenue.
 const street = { 'aspen.ts': 32, 'streets.ts': 8, 'fences.ts': 8, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8 };
 const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'later.ts': 16, 'book.json': 128, 'NOTES.md': 16 };
@@ -597,7 +597,7 @@ function handIn(slug, city) {
   let form = read('.github/pull_request_template.md').replace(/^<!--.*-->\n/, '');
   part('The first view', `${name} (${cc}). The ride starts at ${lat}, ${lon} and looks towards ${look}°.`);
   part('City check', result + (bad.length ? '\n\nA test outside this folder fails. I left it alone.' : ''));
-  part('Pictures', sheets.map((s) => `![${s.as}](https://raw.githubusercontent.com/${login || 'LOGIN'}/ride-any-city/${shots}/${s.as})`).join('\n'));
+  part('Pictures', sheets.map((s) => `![${s.as}](https://raw.githubusercontent.com/${login || 'LOGIN'}/jetpack-city/${shots}/${s.as})`).join('\n'));
   part('What is still missing', read(`${dir}/NOTES.md`).split(/^## What is missing\s*$/m)[1]?.split(/^## /m)[0] || 'Nothing that I know of.');
   // Keep the boxes that were ticked in an earlier version.
   form = form.replace(/^- \[ \] (.*)$/gm, (line, text) => old.includes(`- [x] ${text}`) ? `- [x] ${text}` : line);
@@ -618,7 +618,7 @@ ${[body, ...sheets.map((s) => s.path)].map((p) => `     ${resolve(p)}`).join('\n
   console.log(`After a clear yes, run these one by one:
 ${[
     !own && `gh repo fork ${HOME} --clone=false --remote=false`,
-    !own && `git remote add fork https://github.com/${login}/ride-any-city.git`,
+    !own && `git remote add fork https://github.com/${login}/jetpack-city.git`,
     `git push -u ${to} ${branch}`,
     `git push -f ${to} ${shots}:refs/heads/pictures-${slug}`,
     `gh pr create --repo ${HOME} --base main --head ${own ? '' : login + ':'}${branch} --title ${JSON.stringify(`Ride through ${name}`)} --body-file ${body}`,

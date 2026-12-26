@@ -1,6 +1,6 @@
 # Finding your way around Steamboat Springs
 
-[Start at Ninth and Lincoln](https://dannomayernotabot.github.io/ride-any-city/#40.486779,-106.835722,218!,us,Steamboat%20Springs). You're facing southwest down Ninth Street toward the Yampa River. The jumps straight ahead are on **Howelsen Hill**, across the river from downtown. The big resort with the gondolas is **Steamboat Ski Resort** on Mount Werner, over three miles away by road.
+[Start at Ninth and Lincoln](https://dannomayernotabot.github.io/jetpack-city/#40.486779,-106.835722,218!,us,Steamboat%20Springs). You're facing southwest down Ninth Street toward the Yampa River. The jumps straight ahead are on **Howelsen Hill**, across the river from downtown. The big resort with the gondolas is **Steamboat Ski Resort** on Mount Werner, over three miles away by road.
 
 Use Lincoln Avenue as your compass. From this starting view, left takes you toward the smaller street numbers and the resort. Right takes you toward larger numbers and West Steamboat. Yampa Street runs alongside the river, one block closer to the water than Lincoln. [Downtown street map](https://www.openstreetmap.org/#map=16/40.4855/-106.8350)
 

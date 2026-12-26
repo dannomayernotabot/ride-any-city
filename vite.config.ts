@@ -38,7 +38,7 @@ function licenses() {
   return text;
 }
 
-// Relative paths, so the build works at any address (GitHub Pages serves it from /ride-any-city/).
+// Relative paths, so the build works at any address (GitHub Pages serves it from /jetpack-city/).
 export default defineConfig({
   base: './',
   define: { __CITY_DATA__: JSON.stringify(coverage()) },
