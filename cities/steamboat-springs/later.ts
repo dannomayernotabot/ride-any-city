@@ -20,7 +20,7 @@ export default [
       frontage: { width: 0, noParking: 0, lights: [[-2.94,2.52,-.82,4,4,0,0,1,.72,.43]] },
       body: [[[-2.35,-.92],[.15,-.92],[.15,0],[-2.35,0]]] },
     { name: 'Mountain Tap frontage', lat: 40.4864785, lon: -106.837164, look: 217.76,
-      frontage: { width: 0, noParking: 0, lights: [[0,2.33,-.91,5,4,0,0,1,.65,.34]] } }),
+      frontage: { width: 0, noParking: 0, free: [[-.6,-13,.65]], lights: [[0,2.33,-.91,5,4,0,0,1,.65,.34]] } }),
   ...from(() => import('./places/lincoln-lanterns'), 1400, { name: 'Lincoln Avenue lanterns', lat: 40.486779, lon: -106.835722, look: 0 }),
   ...from(() => import('./places/lincoln-tree-lights'), 2000, { name: 'Lincoln Avenue tree lights', lat: 40.486779, lon: -106.835722, look: 38 }),
   ...from(() => import('./places/howelsen-wood'), 3000, { name: 'Howelsen wood', lat: 40.48235, lon: -106.84033 }),
