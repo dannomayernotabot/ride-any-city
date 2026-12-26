@@ -113,6 +113,8 @@ export class Chase {
     const car = movers?.push(q, 0.4, r.y) ?? 0;
     this.off.x = near(this.off.x, clamp(q.x - x, -0.9, 0.9), dt, 8); this.off.z = near(this.off.z, clamp(q.z - z, -0.9, 0.9), dt, 8); this.over = near(this.over, car > 0.12 ? 0.95 : 0, dt, car > 0.12 ? 7 : 1.6);
     this.at.set(x + this.off.x, 0, z + this.off.z);
+    // The spring can lag a trunk by several metres at downhill speed.
+    if (r.skiing) world.push(this.at, 0.28);
     const low = (r.roof ? world.under(this.at.x, this.at.z, r.y + 0.7) : world.floor(this.at.x, this.at.z, r.y + 0.7)).y + 0.42;
     this.at.y = Math.max(low, this.y + 1.4 - this.snow * 0.17 + p.up * k + tight * 0.75 + this.over + this.jolt);
     // The camera goes to its knees with the rider.

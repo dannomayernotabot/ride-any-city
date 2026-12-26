@@ -5,7 +5,7 @@ import cardsC from '../../assets/flora/cards-c.webp?url';
 import cardsN from '../../assets/flora/cards-n.webp?url';
 import { back, moving } from '../film/marks';
 import { LIT } from '../light';
-import { world as shared } from '../materials';
+import { ROOM, world as shared } from '../materials';
 import { sheet, small } from '../pack';
 import type { Look } from './grow';
 
@@ -66,8 +66,6 @@ export const SWAP = /* glsl */ `
   void swap_(float f) { if (f >= 0.) f = min(f, uCome); if (f < 1.5) { float g = grain2_(); if (f >= 0. ? g >= f : g < -f) discard; } }
   /** For leaves: one bough after the other changes, so that dots are seen only on the one that is changing. beat: another number for each. */
   void swap_(float f, float beat) { if (f >= 0.) f = min(f, uCome); if (f < 1.5) { float b = fract(beat * 7.31) * .8, g = clamp((abs(f) - b) * 5., 0., 1.), d = grain2_(); if (f >= 0. ? d >= g : d < g) discard; } }`;
-/** Right before the camera a plant can make room, point by point. */
-const ROOM = 'if (uClear > 0. && sift_() > smoothstep(uClear - 1.3, uClear, length(vViewPosition))) discard;';
 /** The two directions of the picture on this surface, to the right and up. */
 const WAYS = /* glsl */ `
   vec3 px_ = dFdx(vViewPosition), py_ = dFdy(vViewPosition); vec2 ux_ = dFdx(vCard), uy_ = dFdy(vCard); float turned_ = sign(ux_.x * uy_.y - uy_.x * ux_.y);

@@ -36,6 +36,9 @@ export const world = {
   fall: { value: 0 },
 };
 
+/** Right before the camera a plant can make room, point by point. */
+export const ROOM = 'if (uClear > 0. && sift_() > smoothstep(uClear - 1.3, uClear, length(vViewPosition))) discard;';
+
 export const NOISE = /* glsl */ `
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);

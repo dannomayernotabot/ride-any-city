@@ -74,7 +74,7 @@ export class Props {
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
       };
       m.customProgramCacheKey = () => `leaves${picture}`;
-      if (region.snow) frost(m, picture === BOUGH ? 'fir' : 'cap');
+      if (region.snow) frost(m, picture === BOUGH ? 'fir' : 'branch');
       return m;
     };
     // Around the Mediterranean and in Arabia grows the stout date palm, elsewhere the slim one of the tropics.
@@ -98,7 +98,7 @@ export class Props {
     this.group.add(this.middle.mesh, this.blossoms.mesh, ...this.plots.flatMap((p) => (p.far ? [p.near.mesh, p.far.mesh] : [p.near.mesh])));
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.fleet = new Fleet(this.group, eye, () => { world.parked = true; this.seen = -1; }, !!region.snow);
-    if (region.snow) { frost(rough); frost(iron); frost(wood); want(BARK); }
+    if (region.snow) { frost(rough); frost(iron); frost(wood, 'branch'); want(BARK); }
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     // Only the glass of a lamp has so much red.
     shining.onBeforeCompile = (s) => {

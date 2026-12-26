@@ -201,7 +201,7 @@ export class Rider {
         this.step = world.floor(this.x, this.z, this.y).rise;
       }
     }
-    this.turning(dt); this.part(dt, this.ridden - this.fresh < 5);
+    this.turning(dt);
     if (this.skiing) {
       const s = this.skis;
       s.update(dt, i, this, world, movers);
@@ -209,8 +209,11 @@ export class Rider {
       this.manner.ride.time += dt;
       this.chase.update(dt, this, world, movers, this.calm);
       this.move(dt); this.pose(0);
+      // Include the whole skier, even on a steep pitch or looking over a shoulder.
+      shared.clear.value = Math.max(2.5, this.camera.getWorldPosition(p).distanceTo(up.set(this.x, this.y + 1, this.z)) + 1.3);
       return;
     }
+    this.part(dt, this.ridden - this.fresh < 5);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     if (this.roof) world.gather(this.x, this.z, true);
     const a = this.below(world, this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5, this.y), b = this.below(world, this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5, this.y);
