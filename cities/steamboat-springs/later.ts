@@ -143,7 +143,9 @@ export default [
         [[0.38,-21.67],[0.38,-23.12],[1.83,-23.12],[1.83,-21.67]],
         [[9.18,-21.67],[9.18,-23.12],[10.63,-23.12],[10.63,-21.67]]] }),
   ...from(() => import('./places/botanic'), 420, { name: 'Yampa River Botanic Park', lat: 40.469539, lon: -106.82913,
-    frontage: { width: 0, noParking: 0, unlit: [[-24,-94],[86,-93],[92,77],[7,74],[7,90],[-33,89],[-21,4]] } }),
+    // Low crowns reach across the two walks west of the pond.
+    frontage: { width: 0, noParking: 0, free: [[-13.8,14.1,2],[-1.2,30.5,1.4],[4.3,31.2,1.4]],
+      unlit: [[-24,-94],[86,-93],[92,77],[7,74],[7,90],[-33,89],[-21,4]] } }),
   // In the forest east of town.
   ...from(() => import('./places/fish-creek-falls'), 1500,
     { name: 'Fish Creek Falls', lat: 40.481454, lon: -106.77144, look: 307,
