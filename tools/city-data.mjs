@@ -183,7 +183,10 @@ export async function data(slug, vite) {
     for (const f of have) keep.add(f);
     console.log(`Keeping ${have.length} installed ${kind} squares`);
   }
-  if (trees && trees !== 'installed') await canopy(trees, size, files, ski?.hills);
+  if (trees && trees !== 'installed') {
+    const city = trees.rides?.thickets && (await vite.ssrLoadModule(`/cities/${slug}/city.ts`)).default;
+    await canopy(trees, size, files, ski?.hills, city && [city.start, ...city.stops]);
+  }
   if (laser && laser !== 'installed') {
     const source = { url: 'https://overpass-api.de/api/interpreter', date: pages?.date ?? lanes?.date };
     const dated = await ways(source, laser.area, '(way["building"]["start_date"];relation["building"]["start_date"];);out tags center;', true);
