@@ -4,6 +4,8 @@ import { box, dye, Facade, lights, made, prism, rect, type Made, type P2, type P
 
 // One batch per finish, even on the long rows of balconies. u runs along a wall, -v out into the air.
 const cube = box(1,1,1).toNonIndexed().attributes.position.array;
+// Face order of BoxGeometry. The kit draws both sides of each face.
+const right=1, left=2, top=4, bottom=8, back=16, front=32, all=63;
 const oak = 0x68412c, bark = 0x472e23, zinc = 0x343a3e, rail = 0x322f2a, sand = 0xa38b72;
 class Lodge {
   rooms = new Facade();
@@ -16,14 +18,17 @@ class Lodge {
   wall(x = 0, z = 0, angle = 0) {
     this.x = x; this.z = z; this.c = Math.cos(angle); this.s = Math.sin(angle);
   }
-  block(m: Made, colour: number, w: number, h: number, d: number, u: number, y: number, v: number) {
+  block(m: Made, colour: number, w: number, h: number, d: number, u: number, y: number, v: number, faces = all) {
     let b = this.beams.get(m);
     if (!b) this.beams.set(m, b = { p: [], rgb: [] });
     const { r, g, b: blue } = this.ink.setHex(colour);
-    for (let i = 0; i < cube.length; i += 3) {
-      const a = u + cube[i]*w, k = v + cube[i+2]*d;
-      b.p.push(this.x + a*this.c - k*this.s, y + cube[i+1]*h, this.z + a*this.s + k*this.c);
-      b.rgb.push(r,g,blue);
+    for (let face=0;face<6;face++) {
+      if (!(faces & (1 << face))) continue;
+      for (let i=face*18;i<(face+1)*18;i+=3) {
+        const a = u + cube[i]*w, k = v + cube[i+2]*d;
+        b.p.push(this.x + a*this.c - k*this.s, y + cube[i+1]*h, this.z + a*this.s + k*this.c);
+        b.rgb.push(r,g,blue);
+      }
     }
   }
   part(m: Made, p: THREE.BufferGeometry) {
@@ -68,19 +73,19 @@ class Lodge {
       this.part('paint',dye(g.translate(x,0,z),zinc));
     }
   }
-  // Each deck has returns, an open railing, and a post to the eave on the outer corner.
+  // The deck backs into the wall. Folded steel angles run round to the timber corner post.
   stack(u: number, width: number, y: number, floor: number, levels: number, dark = false) {
     this.block('wood',dark?bark:oak,.28,floor*levels,.3,u-width/2,y+levels*floor/2,-1.55);
     for (let i=0;i<levels;i++) {
       const h=y+i*floor;
-      this.block('wood',dark?bark:0x967356,width,.26,1.85,u,h,-.84);
-      this.block('paint',rail,width,.12,.14,u,h+1.1,-1.65);
-      this.block('wood',dark?0x593a29:0x795339,width,.44,.1,u,h+.48,-1.63);
-      for (const s of [-1,1]) {
-        this.block('paint',rail,.1,1,.1,u+s*(width/2-.08),h+.57,-1.63);
-        this.block('paint',rail,.11,.11,1.65,u+s*(width/2-.08),h+1.1,-.82);
-      }
-      this.block('paint',rail,.08,1,.1,u,h+.57,-1.63);
+      const end=width/2-.055;
+      this.block('wood',dark?bark:0x967356,width,.26,1.85,u,h,-.84,all^back);
+      this.block('paint',rail,width,.12,.14,u,h+1.1,-1.65,front|top);
+      this.block('wood',dark?0x593a29:0x795339,width,.44,.1,u,h+.48,-1.63,front|top|bottom);
+      this.block('paint',rail,.11,.12,1.58,u-end,h+1.1,-.79,left|top);
+      this.block('paint',rail,.11,.12,1.58,u+end,h+1.1,-.79,right|top);
+      this.block('paint',rail,.11,1,.13,u+end,h+.6,-1.64,front|right);
+      this.block('paint',rail,.08,1,.13,u,h+.6,-1.64,front|right);
     }
   }
 }
