@@ -51,7 +51,7 @@ it('carries both sidewalks over the cutting even when one runs backwards', async
   }
   expect(other.crossing).toBeUndefined();
   expect(g.height(512, 500)).toBe(0);
-  const { joints } = buildSpans(spans, { tx: 0, ty: 0, k: 0.5, below: () => 0, mask: new Mask(g.size), lines: [], occupied: () => false,
+  const { joints } = buildSpans(spans, { tx: 0, ty: 0, k: 0.5, ground: g, below: () => 0, mask: new Mask(g.size), lines: [], occupied: () => false,
     region: regionFor(0, 0), near: false, deck: new Surf(), roof: new Surf(), mark: new Surf() });
   // Starting on a service drive is different from riding up to it from the ground.
   expect(joints.filter((j) => j.raised)).toHaveLength(road.approaches!.length);
