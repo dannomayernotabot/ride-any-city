@@ -49,7 +49,7 @@ function lazy(): Plugin {
     async renderChunk(code, chunk) {
       if (!chunk.dynamicImports.length) return;
       await init;
-      for (const { d, s, e, ss, se } of parse(code)[0].reverse()) {
+      for (const { d, s, e, ss, se } of parse(code)[0].toReversed()) {
         if (d < 0) continue;
         const path = code.slice(s, e);
         if (!/^['"`][.][/][^'"`]+[.]js['"`]$/.test(path)) continue;
