@@ -1,4 +1,6 @@
 [
+  { "at": [42.33606, -83.04091], "source": "https://www.openstreetmap.org/way/107458391 · https://commons.wikimedia.org/?curid=46008451", "sure": 0.94,
+    "floors": 30, "wall": "glass", "windows": "curtain", "color": "#11639b" },
   { "at": [42.3349217, -83.0422594], "source": "https://www.openstreetmap.org/way/110580104 · https://commons.wikimedia.org/?curid=46008451", "sure": 0.9,
     "height": 12.4, "floors": 3, "wall": "brick", "color": "#984e38", "trim": "#ead3af", "windows": "punched", "top": "cornice",
     "ground": {"wall": "brick", "color": "#77382b"},
