@@ -222,11 +222,15 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
   .skiing #keys kbd { padding: 0 2px; min-width: 14px; font-size: 10px; }
 }
 @media (max-width: 1120px) { #keys .more { display: none; } #spot > div { max-width: 46vw; } }
-#arrive { position: fixed; left: 50%; top: calc(var(--edge) - 4px); transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .7s, transform .9s var(--ease); text-shadow: 0 1px 3px rgb(10 16 26 / .5), 0 0 30px rgb(10 16 26 / .45); }
+#arrive { position: fixed; width: max-content; max-width: 90vw; overflow-wrap: anywhere; left: 50%; top: calc(var(--edge) - 4px); transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .7s, transform .9s var(--ease); text-shadow: 0 1px 3px rgb(10 16 26 / .5), 0 0 30px rgb(10 16 26 / .45); }
 #arrive.on { opacity: 1; transform: translate(-50%, 0); }
 #arrive strong { display: block; font-size: clamp(22px, 2.2vw, 29px); line-height: 1.12; font-weight: 640; letter-spacing: -.028em; text-wrap: balance; }
-/* Between the two bars, also with the name of a shop that is a whole sentence. */
-@media (min-width: 721px) { #arrive { max-width: max(260px, calc(100vw - 870px)); } #arrive :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; } }
+@media (min-width: 721px) and (pointer: fine) {
+  #arrive:not(.below) { left: var(--centre, 50%); }
+  #arrive.below { top: calc(var(--edge) + 102px); }
+  #keys.gone + #arrive.below { top: calc(var(--edge) + 54px); }
+  .tipped:not(.maptip) #hud #arrive.below { top: calc(var(--edge) + 120px); }
+}
 #arrive span { display: block; margin-top: 1px; font-size: 13px; font-weight: 500; opacity: .92; }
 
 #note { position: fixed; left: 50%; bottom: 76px; z-index: 6; transform: translate(-50%, 6px); padding: 9px 14px; max-width: min(520px, 88vw); border-radius: 10px; background: #181d26; color: #fff; font-size: 13.5px; font-weight: 500; box-shadow: var(--float); opacity: 0; transition: opacity .2s, transform .3s var(--ease); pointer-events: none; overflow-wrap: anywhere; }
@@ -251,7 +255,7 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
   #addcopy { min-height: 44px; }
   #guide { width: auto; right: var(--edge); max-height: 56dvh; }
   /* Below the round map, and the street is not said twice. */
-  #arrive { top: 202px; width: 90vw; }
+  #hud #arrive { top: 202px; left: 50%; }
   body:has(#arrive.on) #spot > div { opacity: 0; }
 }
 @media (max-width: 820px) {
@@ -325,7 +329,8 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
   }
   #note { top: calc(var(--top) + 192px); bottom: auto; font-size: 15px; padding: 11px 17px; }
   .tipped #note { top: calc(var(--top) + 252px); }
-  #arrive { top: calc(var(--top) + 188px); }
+  #hud #arrive { top: calc(var(--top) + 188px); left: 50%; }
+  .tipped:not(.maptip):has(#tip:not(.gesture)) #hud #arrive { top: calc(var(--top) + 252px); }
   #credit { bottom: max(3px, calc(env(safe-area-inset-bottom) - 14px)); pointer-events: none; }
   #guidefrom { display: none; }
   .menu #credit { z-index: 4; bottom: var(--under); left: var(--left); right: auto; max-width: calc(100vw - var(--left) - var(--right)); flex-wrap: wrap; gap: 0 16px; justify-content: flex-start; padding: 4px 16px; border-radius: 14px; background: #fff; box-shadow: var(--float); font-size: 13px; line-height: 40px; color: var(--soft); text-shadow: none; pointer-events: auto; }
@@ -344,7 +349,12 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 @media (pointer: coarse) and (max-height: 480px) {
   #spot > div { max-width: calc(50vw - 230px); }
   #map { width: 70px; height: 70px; }
-  #tip, #tip.loud, #arrive { top: calc(var(--top) + 6px); } #arrive { max-width: calc(100vw - 500px); } #note { top: calc(var(--top) + 64px); } .tipped #note { top: calc(var(--top) + 66px); }
+  #tip, #tip.loud, #hud #arrive { top: calc(var(--top) + 6px); }
+  #hud #arrive { left: var(--centre, 50%); max-width: calc(100vw - 2 * (max(var(--left), var(--right)) + 112px)); }
+  #hud #arrive.below, .tipped:not(.maptip):has(#tip:not(.gesture)) #hud #arrive { top: calc(var(--top) + 64px); left: 50%; }
+  .maptip #hud #arrive.below { top: calc(var(--top) + 136px); }
+  body:has(#arrive.on) #spot > div { opacity: 0; }
+  #note { top: calc(var(--top) + 64px); } .tipped #note { top: calc(var(--top) + 66px); }
   #bar .group { flex: none; }
   .menu #bar #tools { grid-template-columns: 1fr 1fr; width: min(500px, 70vw); }
   #guide { width: 330px; right: auto; max-height: calc(100dvh - var(--top) - 64px); }

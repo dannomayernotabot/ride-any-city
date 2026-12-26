@@ -78,6 +78,15 @@ export class Ui {
   /** Comes when somebody opens it for the first time. */ private big: BigMap | null = null;
 
   constructor(private act: Actions) {
+    // The two groups change width with the city, season and light. Keep the
+    // title centred if possible, then slide it, then give it its own row.
+    const title = $('arrive'), bar = $('bar'), left = bar.firstElementChild!, right = $(phone ? 'more' : 'tools');
+    const fit = new ResizeObserver(() => {
+      const half = title.offsetWidth / 2 + 12, a = left.getBoundingClientRect().right + half, b = right.getBoundingClientRect().left - half;
+      title.classList.toggle('below', a > b || title.offsetHeight > 54);
+      title.style.setProperty('--centre', `${Math.max(a, Math.min(b, innerWidth / 2))}px`);
+    });
+    for (const e of [title, bar, left, right]) fit.observe(e);
     const how = this.how;
     $('help').onmousedown = (e) => e.preventDefault();
     $('help').onclick = () => {
