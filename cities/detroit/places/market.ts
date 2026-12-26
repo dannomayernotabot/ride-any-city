@@ -260,9 +260,9 @@ function paint() {
   return c;
 }
 
-let artwork: HTMLCanvasElement | undefined;
 function labels() {
-  const map = new THREE.CanvasTexture(artwork ??= paint()); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  // A phone empties the canvas after upload. Each new shed needs its own painting.
+  const map = new THREE.CanvasTexture(paint()); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   return new THREE.MeshStandardMaterial({map,alphaTest:.45,side:THREE.DoubleSide,emissiveMap:map,emissive:0xffe9c6});
 }
 
