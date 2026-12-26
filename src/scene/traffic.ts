@@ -18,7 +18,7 @@ import { TWO, type Wheels } from './wheels';
 interface Curve { was: Path; x: number[]; z: number[]; s: number[]; len: number; to: Path; dir: number; off: number; from: number; start: number; turn: number; lights?: boolean }
 /** x, z: the middle of the vehicle. fx, fz: its front axle, which follows the lane; rx, rz: the rear axle, which is dragged along. */
 interface Car {
-  still?: number; waiting?: Car; first?: { still: Map<Car, [number, number]>; room: number };
+  blocked: number; still?: number; waiting?: Car; first?: { still: Map<Car, [number, number]>; room: number };
   on: Path | null; s: number; dir: number; off: number; curve: Curve | null; bend: number; next: Curve | null; asked: boolean; x: number; y: number; z: number; fx: number; fz: number; rx: number; rz: number; yaw: number; v: number; want: number; seed: number; kind: number; taxi: number; /** How far its wheels have rolled, how it steers, brakes, and how the body leans on its springs. */ rolled: number; steer: number; brake: number; dip: number; lean: number; dipV: number; leanV: number; pitch: number; roll: number; stuck: number; stop: number; blink: number;
   /** What it is besides a car: a bus or van of src/scene/coach.ts, or somebody on two wheels. */ sort: 'car' | 'bike' | 'scooter' | Sort; make: Make | null; /** Which of its sort it is: there are only so many. */ slot: number; front: number; wide: number; /** From nose to tail. */ len: number; /** Half of what lies between the axles. */ base: number;
   /** What it takes up, piece by piece: the middle, the direction and half the length. */ parts: number[]; trail: Trail | null; /** Its line, or -1. */ line: number; row: number; /** It has just turned onto a ramp, and the stream may take it over. */ joins: boolean; /** How long it still stands at a stop, and where it stood last. */ rest: number; served: [number, number]; act: Act; dress: Dress | null; colour: THREE.Color }
@@ -90,7 +90,7 @@ export class Traffic {
   }
   private blank(i: number, sort: Car['sort'], slot: number): Car {
     const seed = (i * 0.6180339 + 0.137) % 1, make = sort in MAKES ? MAKES[sort as Sort] : null, kind = kindOf(this.streets.world.region.cc, seed), two = sort === 'bike' || sort === 'scooter';
-    const c: Car = { on: null, s: 0, dir: 1, off: 0, curve: null, bend: 0, next: null, asked: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, yaw: 0, v: 0, want: 0, seed, kind, taxi: 0, rolled: 0, steer: 0, brake: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, pitch: 0, roll: 0, stuck: 0, stop: 0, blink: 0,
+    const c: Car = { on: null, s: 0, dir: 1, off: 0, curve: null, bend: 0, next: null, asked: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, yaw: 0, v: 0, want: 0, seed, kind, taxi: 0, rolled: 0, steer: 0, brake: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, pitch: 0, roll: 0, stuck: 0, blocked: 0, stop: 0, blink: 0,
       sort, make, slot, front: 1, wide: 1, len: 2, base: 1, parts: [], trail: null, line: -1, row: 0, joins: false, rest: 0, served: [1e9, 0], act: new Act(seed), dress: null, colour: new THREE.Color(make ? make.colours[Math.floor(seed * 89) % make.colours.length] : 0xffffff) };
     if (make) { c.wide = make.wide; c.len = make.long; c.front = make.nose; c.base = make.base / 2; } else if (two) { c.wide = 0.62; c.len = 1.8; c.front = 0.95; c.base = 0.54; } else this.fit(c);
     return c;
@@ -156,7 +156,7 @@ export class Traffic {
       if (r.oneway && r.lanes && s < 15 && streets.next(p, -1).some(({ p }) => !p.road.oneway && p.road.lanes)) continue;
       if (d < Math.max(near, c.make ? c.len + 3 : 0) || d > far || this.all.some((o) => { if (o === c || !o.on) return false; for (let k = 0; k < o.parts.length; k += 4) if (Math.hypot(o.parts[k] - q.x, o.parts[k + 1] - q.z) < 3 + o.parts[k + 3] + long / (c.make ? 1.3 : 2)) return Math.abs(o.y - q.y) < 4; return false; })) continue;
       const dx = q.dx * dir, dz = q.dz * dir, base = c.base;
-      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, still: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
+      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, blocked: 0, still: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
       c.s += base * dir; c.v = c.want * 0.6;
       if (c.make) {
         // It has come along here: that is how the parts behind the first axle know where to be.
@@ -301,9 +301,33 @@ export class Traffic {
     const priority = (c: Car) => !this.props.go(c.yaw) ? 0 : Math.abs(c.curve?.turn ?? 0) > 0.35 ? 2 : 1;
     return (priority(a) - priority(b) || a.seed - b.seed || a.x - b.x || a.z - b.z) > 0;
   }
+  /** Test both halves of each section. A single sphere as large as the
+   * whole car can reach into view even when both bumpers are behind us. */
+  private visible(c: Car) {
+    for (let i = 0; i < c.parts.length; i += 4) {
+      const x = c.parts[i], z = c.parts[i + 1], yaw = c.parts[i + 2], d = c.parts[i + 3] / 2;
+      const dx = d * Math.sin(yaw), dz = -d * Math.cos(yaw), r = Math.hypot(d, c.wide / 2 + 0.2, 2);
+      if (this.eye.in(x + dx, c.y + 2, z + dz, r) || this.eye.in(x - dx, c.y + 2, z - dz, r)) return true;
+    }
+    return false;
+  }
+  /** As a last resort recycle just one driver. Prefer out of view, then
+   * farthest away. Wait for the rider to look away from a nearby queue. */
+  private makeRoom(loop: Car[], me: { x: number; z: number }) {
+    const { eye } = this;
+    let pick: Car | undefined, best = 0;
+    for (const c of loop) {
+      const away = Math.hypot(c.x - eye.at.x, c.z - eye.at.z), hidden = !this.visible(c);
+      if (!hidden && Math.min(away, Math.hypot(c.x - me.x, c.z - me.z)) < 40 + c.len) continue;
+      const score = away + (hidden ? 1000 : 0);
+      if (score > best) { best = score; pick = c; }
+    }
+    if (pick) { pick.on = null; return true; }
+    return false;
+  }
   /** In a circle of stopped drivers, let the one with most room edge out.
    * Only waive yields inside the circle while the others stay put. */
-  private untangle() {
+  private untangle(me: { x: number; z: number } = this.eye.at) {
     const seen = new Set<Car>();
     for (const start of this.all) {
       if (!start.on || !start.waiting || start.stuck < 1 || seen.has(start)) continue;
@@ -311,7 +335,9 @@ export class Traffic {
       let c: Car | undefined = start;
       while (c && c.on && c.stuck >= 1 && !seen.has(c)) { line.push(c); seen.add(c); c = c.waiting; }
       if (!c || !line.includes(c)) continue;
-      const loop = line.slice(line.indexOf(c)), queue = this.all.filter((o) => o.on && o.v < 0.2);
+      const loop = line.slice(line.indexOf(c));
+      if (loop.every(o => o.blocked >= 45) && this.makeRoom(loop, me)) continue;
+      const queue = this.all.filter((o) => o.on && o.v < 0.2);
       let best = 1, driver: Car | undefined;
       for (const a of loop) {
         const room = this.clearance(a, queue);
@@ -455,8 +481,10 @@ export class Traffic {
       const bumper = gap;
       // A car on a ramp can only be ahead within sight, plus some room for steering.
       for (const o of this.freeway?.near ?? []) if (Math.abs(o.x - x) < LOOK * 1.25 && Math.abs(o.z - z) < LOOK * 1.25 && Math.abs(o.y - c.y) < 3) { const k = Math.cos(o.yaw - c.yaw); if (k > 0.5) ahead(o.x, o.z, 0.25 + (o.wide + wide) / 2, o.long / 2, k * o.v); }
-      if (Math.abs(me.y - c.y) < 3) { const was = gap; ahead(me.x, me.z, wide / 2 + 0.75, 1.1, Math.max(0, Math.cos(me.yaw - c.yaw)) * Math.abs(me.v)); if (gap < was && gap < 3 && c.v > 3 && !this.honk) this.honk = 6; }
+      const traffic = gap;
+      if (Math.abs(me.y - c.y) < 3) { ahead(me.x, me.z, wide / 2 + 0.75, 1.1, Math.max(0, Math.cos(me.yaw - c.yaw)) * Math.abs(me.v)); if (gap < traffic && gap < 3 && c.v > 3 && !this.honk) this.honk = 6; }
       for (let k = 0; k < feet.length; k += 2) ahead(feet[k], feet[k + 1], wide / 2 + 1.3, 2.2, 0);
+      if (gap < traffic && gap < 3) c.blocked = 0;
       if ((this.tick + i) % 4 === 0) { c.stop = 0; if (!c.curve && c.sort !== 'train') props.signalsNear(c.x, c.z, 60, (x, z, yaw, back) => {
         const dx = x - c.x, dz = z - c.z, a = dx * sx + dz * sz, stop = a - back - 0.6 - front;
         if (Math.cos(yaw - c.yaw) >= -0.8 || Math.abs(dx * sz - dz * sx) >= 11 || stop <= -2.5 || stop >= (c.stop || 45)) return;
@@ -529,12 +557,12 @@ export class Traffic {
       this.draw(c);
     };
     this.all.forEach((c, i) => { move(c, i); note(c, i); });
-    if (this.tick % 20 === 0) this.untangle();
+    if (this.tick % 20 === 0) this.untangle(me);
     this.show();
   }
   private yieldTo(c: Car, saved: Car, me: { x: number; y: number; z: number; yaw: number }) {
     const p = { x: me.x, z: me.z, bike: me };
-    if (this.touch(c, p, SHOULDER, me.y, false) > 1e-7) Object.assign(c, saved, { v: 0, brake: 1 });
+    if (this.touch(c, p, SHOULDER, me.y, false) > 1e-7) Object.assign(c, saved, { v: 0, brake: 1, blocked: 0 });
   }
   private draw(c: Car) { this.fleet.moving.push({ who: c, seed: c.seed, kind: c.kind, colour: this.coat(c), x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, rolled: c.rolled, brake: c.brake, driver: this.streets.world.region.left ? 1 : -1, taxi: c.taxi, dip: c.dip, lean: c.lean, steer: c.steer, blink: c.blink }); }
   private coat(c: Car) { return c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed); }
@@ -554,13 +582,16 @@ export class Traffic {
     for (const p of this.streets.close) if (flows(p.road)) { const e = this.nearest(p, o.x, o.z), q = this.streets.at(p, e, 0), side = (o.z - q.z) * q.dx - (o.x - q.x) * q.dz, d = Math.max(Math.hypot(o.x - q.x, o.z - q.z) - p.road.half, Math.abs(q.y - o.y) - 2, 0); if (d < best && (q.dx * dx + q.dz * dz) * (p.road.oneway ? 1 : Math.sign(q.dx * dx + q.dz * dz)) > 0.8) { best = d; on = p; s = e; off = side; } }
     if (!on) return false;
     const q = this.streets.at(on, s, 0), dir = q.dx * dx + q.dz * dz > 0 ? 1 : -1; c.kind = o.kind; c.seed = o.seed; c.taxi = o.taxi; this.fit(c); const b = c.base;
-    Object.assign(c, { on, s: s + b * dir, dir, off, curve: null, next: null, asked: false, joins: false, x: o.x, y: o.y, z: o.z, fx: o.x + dx * b, fz: o.z + dz * b, rx: o.x - dx * b, rz: o.z - dz * b, yaw: o.yaw, v: o.v, want: Math.max(9, Math.min(15, o.v)), rolled: o.rolled, pitch: o.pitch, stuck: 0, still: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [o.x, o.z, o.yaw, c.len / 2] });
+    Object.assign(c, { on, s: s + b * dir, dir, off, curve: null, next: null, asked: false, joins: false, x: o.x, y: o.y, z: o.z, fx: o.x + dx * b, fz: o.z + dz * b, rx: o.x - dx * b, rz: o.z - dz * b, yaw: o.yaw, v: o.v, want: Math.max(9, Math.min(15, o.v)), rolled: o.rolled, pitch: o.pitch, stuck: 0, blocked: 0, still: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [o.x, o.z, o.yaw, c.len / 2] });
     // The stream hands over after the other cars have already been drawn.
     this.draw(c); return true;
   }
   /** Recycle a stalled vehicle only when the whole of it is out of sight. */
   private jammed(c: Car, i: number, dt: number): boolean {
     c.stuck = c.v < 0.2 && (!c.stop || this.props.go(c.yaw)) && c.rest <= 0 ? c.stuck + dt : 0;
+    // Red pauses the count. Otherwise a stationary loop at a light can
+    // outlast any number of greens without ever reaching the limit.
+    c.blocked = c.waiting && c.v < 0.2 && c.rest <= 0 ? c.blocked + (c.stuck ? dt : 0) : 0;
     if (!c.stop && c.stuck > 14 + (i % 7) && !this.eye.in(c.x, c.y, c.z, c.len)) { c.on = null; c.stuck = 0; return true; }
     return false;
   }
