@@ -1940,5 +1940,12 @@ town.push({
   }
 });
 
+// Keep the raised forest floor as well as trunks out of the loading lanes.
+// The terrain grid adds about twenty metres on each side of the level bench.
+town.push({
+  name:'Bashor loading area', lat:40.461736, lon:-106.788306, look:182.1,
+  stadium:{outline:rect(20,40,0,9),floor:[-10,-8]}, build:()=>new THREE.Group(),
+});
+
 // Everything else comes when the rider gets near.
 export default [...town,...later];
