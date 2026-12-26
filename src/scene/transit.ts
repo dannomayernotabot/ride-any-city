@@ -45,6 +45,26 @@ export class Transit {
       if (this.gone) return;
       this.lines = d.lines.map((l) => { const x: number[] = [], z: number[] = []; for (let i = 0; i < l.at.length; i += 2) { const [a, b] = toLocal(origin, l.at[i + 1], l.at[i]); x.push(a); z.push(b); } return { id: l.id, to: l.to, kind: l.kind as Line['kind'], x, z }; });
       for (let i = 0; i < d.stops.length; i += 2) this.all.push(toLocal(origin, d.stops[i + 1], d.stops[i]));
+      // A pin can get here before the first pass of around(). Only lay out
+      // the nearby stops, once for the whole search for a free place.
+      const { world } = streets;
+      let x = Infinity, z = Infinity, version = -1, near: { x: number; z: number; yaw: number }[] = [];
+      world.shelter = (p, r) => {
+        if (version !== world.version || Math.hypot(p.x - x, p.z - z) > 16) {
+          x = p.x; z = p.z; version = world.version; near = [];
+          const close = this.all.filter(([a, b]) => Math.hypot(x - a, z - b) < 28);
+          if (close.length) {
+            const paths = [...world.around(x, z, 48)].flatMap(t => t.data.roads.map(road => ({ road })));
+            for (const [a, b] of close) {
+              const s = this.stop(a, b, paths);
+              if (!s.street) continue;
+              const h = this.shelter(s);
+              if (h) near.push(h);
+            }
+          }
+        }
+        return near.some(h => contact(p, r, h.x, h.z, h.yaw + Math.PI / 2, 1.8, 1.6));
+      };
       this.along = new WeakMap(); this.coaches = new Coaches(NAMES.map((n) => ALL[n]), [...this.lines.map((l) => `${l.id}|${l.to}`), '|TO TERMINAL', '8|MOUNT BAKER', '40|NORTHGATE', '5|SHORELINE', '62|SAND POINT', '48|MOUNT BAKER'], eye); this.group.add(this.coaches.group);
     }, (e) => console.warn('No lines today.', e));
   }
@@ -127,26 +147,30 @@ export class Transit {
     this.rails.visible = index.length > 0; if (index.length) { this.rails.geometry.dispose(); const g = (this.rails.geometry = new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(rail, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3)); g.setIndex(index); }
     for (const s of this.here) if (s.street && !this.flags.full) {
       const y = streets.ground(s.x, s.z); this.flags.add(s.x, y, s.z, s.yaw + Math.PI / 2);
-      // Where many wait there is a roof, behind the sign and along the kerb.
-      if (streets.bustle(s.x, s.z) > 5 && hash(this.seed(s.x, s.z, 7, 3), 4) < 0.45 && !this.huts.full) {
-        const c = Math.cos(s.yaw), k = Math.sin(s.yaw);
-        // The posts can straddle a tree pit. Leave room for feet in front of the bench too.
-        for (const a of [-4.2, -1.2, -7.2]) {
-          const hx = s.x + c * a - k * 1.5, hz = s.z + k * a + c * 1.5;
-          const free = (u: number, v: number, r: number) => { const x = hx + c * u - k * v, z = hz + k * u + c * v; return world.rise(x, z) > .1 && !world.push({ x, z }, r); };
-          if (![[-1.6, .8], [1.6, .8], [-1.6, -.6], [1.6, -.6]].every(([u, v]) => free(u, v, .2))) { if (a === -4.2) break; continue; }
-          if (![-1.6, -.8, 0, .8, 1.6].every(u => free(u, -.55, .85))) continue;
-          this.huts.add(hx, streets.ground(hx, hz), hz, s.yaw);
-          break;
-        }
-      }
+      const h = !this.huts.full && this.shelter(s);
+      if (h) this.huts.add(h.x, streets.ground(h.x, h.z), h.z, h.yaw);
     }
     this.flags.done(); this.huts.done(); this.park(x, z);
   }
+  private shelter(s: Stop) {
+    const { streets } = this, { world } = streets;
+    // Where many wait there is a roof, behind the sign and along the kerb.
+    if (streets.bustle(s.x, s.z) > 5 && hash(this.seed(s.x, s.z, 7, 3), 4) < 0.45) {
+      const c = Math.cos(s.yaw), k = Math.sin(s.yaw);
+      // The posts can straddle a tree pit. Leave room for feet in front of the bench too.
+      for (const a of [-4.2, -1.2, -7.2]) {
+        const hx = s.x + c * a - k * 1.5, hz = s.z + k * a + c * 1.5;
+        const free = (u: number, v: number, r: number) => { const x = hx + c * u - k * v, z = hz + k * u + c * v; return world.rise(x, z) > .1 && !world.push({ x, z }, r, 0, -Infinity, true); };
+        if (![[-1.6, .8], [1.6, .8], [-1.6, -.6], [1.6, -.6]].every(([u, v]) => free(u, v, .2))) { if (a === -4.2) break; continue; }
+        if (![-1.6, -.8, 0, .8, 1.6].every(u => free(u, -.55, .85))) continue;
+        return { x: hx, z: hz, yaw: s.yaw };
+      }
+    }
+  }
   /** Turns to the street that it stands beside. */
-  private stop(x: number, z: number): Stop {
+  private stop(x: number, z: number, paths: { road: Road }[] = this.streets.close): Stop {
     let best = 16, yaw = 0, street = false;
-    for (const p of this.streets.close) { const a = p.road.pts; if (p.road.rank < 2) continue; for (let i = 3; i < a.length; i += 3) { const dx = a[i] - a[i - 3], dz = a[i + 2] - a[i - 1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[i - 3]) * dx + (z - a[i - 1]) * dz) / l2)), ex = a[i - 3] + dx * t - x, ez = a[i - 1] + dz * t - z, d = Math.hypot(ex, ez); if (d < best) { best = d; yaw = yawTo(ex, ez); street = true; } } }
+    for (const p of paths) { const a = p.road.pts; if (p.road.rank < 2) continue; for (let i = 3; i < a.length; i += 3) { const dx = a[i] - a[i - 3], dz = a[i + 2] - a[i - 1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[i - 3]) * dx + (z - a[i - 1]) * dz) / l2)), ex = a[i - 3] + dx * t - x, ez = a[i - 1] + dz * t - z, d = Math.hypot(ex, ez); if (d < best) { best = d; yaw = yawTo(ex, ez); street = true; } } }
     return { x, z, yaw, street };
   }
   /** Bikes and scooters for hire stand about in twos and threes, at the edge of busy pavements, and food trucks at the kerb. */
