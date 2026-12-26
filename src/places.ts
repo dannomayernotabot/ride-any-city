@@ -137,7 +137,7 @@ export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
       { name: 'Montlake Cut', kind: 'Water', lat: 47.646989, lon: -122.301767, look: 40, exact: true, up: 1, lift: 1.2 },
       { name: 'Ballard Locks', kind: 'Water', lat: 47.66573, lon: -122.39797, look: 115, exact: true, up: -9, lift: 2.5 },
       { name: 'Seattle Great Wheel', kind: 'Landmark', lat: 47.6069, lon: -122.342, look: 207, exact: true, up: 15 },
-      { name: 'Museum of Pop Culture', kind: 'Museum', lat: 47.62125, lon: -122.3492, look: 68, exact: true, up: 8 },
+      { name: 'Museum of Pop Culture', kind: 'Museum', lat: 47.62165, lon: -122.3489, look: 118, exact: true, up: 13 },
       { name: 'Amazon Spheres', kind: 'Landmark', lat: 47.61607, lon: -122.33858, look: 246, exact: true, up: 8 },
       { name: 'Dick’s Drive-In', kind: 'Landmark', lat: 47.61922, lon: -122.32099, look: 332, up: 8, exact: true },
       { name: 'Jimi Hendrix Statue', kind: 'Monument', lat: 47.615491, lon: -122.320728, look: 40, exact: true, up: 2 },
