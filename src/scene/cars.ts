@@ -162,6 +162,13 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       // The front wheels steer.
       if (hub.y < 0. && abs(feel.z) > .002) { vec2 o = vec2(sign(position.x) * uTrack, hub.y), w = transformed.xz - o; float k = cos(feel.z), m_ = sin(feel.z); transformed.xz = o + vec2(w.x * k - w.y * m_, w.x * m_ + w.y * k); } }
     else {
+      if (vGo.z == 0. && part == 0. && hub.x != 0.) {
+        float s = sign(hub.x) * .94;
+        mat2 fold = mat2(.342, s, -s, .342);
+        transformed.xz = hub + fold * (position.xz - hub);
+        vec3 n = normal; n.xz = fold * n.xz;
+        vNormal = normalize(normalMatrix * mat3(instanceMatrix) * n);
+      }
       if (part == 4. || part == 6.) {
         transformed.x = sign(position.x) * uPanel.x;
         transformed.yz += hub * (uPanel.y / (.07625 * uAlong) - 1.);
@@ -280,6 +287,13 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     #include <opaque_fragment>`), own);
 }
 
+// Pivot in model metres, then the mirror on the 1280 by 1024 paint sheet.
+// The casing and its arm share this patch even when they overlap the door.
+const MIRRORS: Record<string, number[]> = {
+  saloon: [.85, -.84, 448, 44, 758, 322], hatchback: [.88, -.60, 10, 769, 185, 851],
+  pickup: [1.01, -1.09, 62, 211, 213, 510], offroad: [1.07, -.90, 897, 156, 1019, 251],
+};
+
 interface Car { shapes: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]; look: THREE.Material; /** The middle of its roof. */ roof: [y: number, z: number] }
 /** Fetched once, then kept for every city. */
 export const cars = once(async (): Promise<Car[]> => {
@@ -295,6 +309,16 @@ export const cars = once(async (): Promise<Car[]> => {
       g.setAttribute('uv', new THREE.BufferAttribute(view(Uint16Array, l.uv), 2, true));
       g.setAttribute('part', new THREE.BufferAttribute(Float32Array.from(view(Uint8Array, l.part)), 1));
       g.setAttribute('hub', new THREE.BufferAttribute(Float32Array.from(view(Int16Array, l.hub), (v) => (v / 4000) * along), 2));
+      // Body vertices have no wheel hub. Give each mirror its hinge so
+      // parked cars fold it as one piece. The far mesh has no mirrors.
+      if (MIRRORS[body] && l !== p.lods[2]) {
+        const [x, z, u0, v0, u1, v1] = MIRRORS[body], { position, part, uv, hub } = g.attributes;
+        for (let i = 0; i < position.count; i++) {
+          if (part.getX(i) || position.getY(i) < .85 * along) continue;
+          const u = uv.getX(i) * 1280, v = uv.getY(i) * 1024;
+          if (u > u0 && u < u1 && v > v0 && v < v1) hub.setXY(i, Math.sign(position.getX(i)) * x * across, z * along);
+        }
+      }
       return g.setIndex(new THREE.BufferAttribute(view(Uint16Array, l.index), 1));
     }) as Car['shapes'];
     return { shapes, look: paint(p, [across, along], pic), roof: [p.cabin[1] * along, ((p.cabin[2] + p.cabin[3]) / 2 - 0.15) * along] };
