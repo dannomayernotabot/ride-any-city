@@ -172,7 +172,9 @@ export function waterMaterial() {
   ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55;', ''],
   (s) => s.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}\n${current}`).replace('#include <opaque_fragment>', /* glsl */ `
     { float away_ = length(vViewPosition); vec3 v = normalize(cameraPosition - vAt), s = wavesAt(vAt.xz, mix(1., .12, min(1., vTint.a * 255. / 64.)));
-      vec3 under = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse * uLxAll[${LIT.apart}].rgb, white = under / max(diffuseColor.rgb, vec3(1e-3)), l = vec3(0., 1., 0.), sun = vec3(0.);
+      // A stream between walls lies in the light of the town, not in that of the open water.
+      bool running = vTint.a * 255. > 72.;
+      vec3 under = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse * (running ? vec3(1.) : uLxAll[${LIT.apart}].rgb), white = under / max(diffuseColor.rgb, vec3(1e-3)), l = vec3(0., 1., 0.), sun = vec3(0.);
       #if NUM_DIR_LIGHTS > 0
         l = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix); sun = directionalLights[0].color;
         // No glitter in the shade of a house: how much of the sun reached the water says so.
@@ -182,7 +184,6 @@ export function waterMaterial() {
         for (int k = 0; k < 2; k++) { vec2 p = vAt.xz * (1.7 + float(k) * 1.1) + float(k) * 7.3, i = floor(p); float o = h21(i + float(k)), t = fract(uTime * .9 + o * 9.); vec2 d = fract(p) - .5 - (vec2(h21(i + 3.), h21(i + 5.)) - .5) * .5; float e = length(d) - t * .42;
           s.xy += d / (length(d) + .02) * sin(e * 60.) * exp(-e * e * 700.) * (1. - t) * .3 * uWet * (1. - smoothstep(12., 40., away_)); }
       }
-      bool running = vTint.a * 255. > 72.;
       if (running) stream(vAt.xz, normalize(vGrid), abs(vTint.a * 255. - 88.) / 8., vTint.r, away_, white, s, under);
       outgoingLight = waterLight(vAt, v, away_, s, under, l, sun);
       if (!running && vGrid.y < 50.) { // where it runs up against the shore and drains off again

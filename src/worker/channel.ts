@@ -211,7 +211,7 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
       if (!len || len > 85 || !q || !covers(mid.x, mid.z) || Math.abs(q.dx * mid.dx + q.dz * mid.dz) > .7) continue;
       const start = g.height(p[0], p[1]), end = g.height(p.at(-2)!, p.at(-1)!);
       b.y = s.map(v => mix(start, end, v / len));
-      b.passage = true; b.footbridge = false;
+      b.passage = true; b.footbridge = false; b.clear = len < 45;
       // The round end of a road on the map overhangs the trail. Put the abutment at
       // the actual end of the deck and continue the walk beneath it.
       for (const a of all) {
@@ -248,6 +248,11 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
       for (let i = 1; i < run.length; i++) {
         const a = run[i - 1], b = run[i], hole = plan(side(a, 0, a.sides[0].width), side(a, 1, a.sides[1].width), side(b, 1, b.sides[1].width), side(b, 0, b.sides[0].width));
         dig(g, hole); mask.fill([hole], ROAD);
+      }
+      // The coarse shore leaves a sliver of land where the ordinary water takes over. Cut a little beyond the end.
+      for (const [a, out] of [[run[0], -1], [run.at(-1)!, 1]] as const) if (!a.fade) {
+        const past = { ...a, x: a.x + a.dx * out * g.cell * .25, z: a.z + a.dz * out * g.cell * .25 };
+        dig(g, plan(side(a, 0), side(a, 1), side(past, 1), side(past, 0)));
       }
     }
   }
