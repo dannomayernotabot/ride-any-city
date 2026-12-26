@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import type { Kind } from './guide';
 import type { Landmarks } from './landmarks';
 import { phone } from './machine';
+import type { Signs } from './scene/signs';
 import { destination, food, TITLE, worship } from './shared/locals';
 import type { World } from './world';
 
 // Small name tags over the places around the rider: the park, the theater, the café on the corner. They are part of the page, not of the picture, so they stay sharp.
 
-interface Tag { id: string; name: string; kind: Kind | ''; group: string; x: number; y: number; z: number; d: number; far: boolean; guide?: number }
+interface Tag { id: string; name: string; kind: Kind | ''; group: string; x: number; y: number; z: number; d: number; far: boolean; guide?: number; shop?: boolean }
 interface Shown extends Tag { e?: HTMLElement; wide: number; on: boolean }
 export interface Pin { name: string; kind: Kind; x: number; z: number; small?: boolean }
 
@@ -31,7 +32,7 @@ export class Labels {
   constructor(private box: HTMLElement, private icon: (kind: Kind | '') => SVGElement | null, private how: (m: number) => string) {}
 
   clear() { for (const s of this.shown.values()) s.e?.remove(); this.shown.clear(); this.wait = 0; }
-  update(dt: number, city: { world: World; marks: Landmarks } | null, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number; lift?: number }, pins: Pin[], show: boolean, /** Keeps this much in the middle free: the rider, as x and y from the left and the top, from 0 to 1. */ hide?: [number, number, number, number]) {
+  update(dt: number, city: { world: World; marks: Landmarks; signs: Signs } | null, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number; lift?: number }, pins: Pin[], show: boolean, /** Keeps this much in the middle free: the rider, as x and y from the left and the top, from 0 to 1. */ hide?: [number, number, number, number]) {
     show &&= this.on;
     this.box.hidden = !show;
     if (!show || !city) return;
@@ -51,7 +52,7 @@ export class Labels {
     const keep = fresh ? new Map<string, Shown>() : this.shown;
     // Distant directions can sit below the keys. Nearby names stay on their buildings.
     const top = phone ? 74 : this.words.reduce((y, r) => Math.max(y, r[3] + 32), 74);
-    let visible = 0;
+    let visible = 0, signs: typeof this.words | undefined;
     for (const s of fresh ? this.pick(city.world, city.marks, camera, at, pins) : this.shown.values()) {
       // Keep the usual shortlist for turns. Refill gaps in a sparse view without crowding a busy one.
       const spare = fresh && keep.size >= MOST;
@@ -64,7 +65,9 @@ export class Labels {
       // Measuring the text forces a layout. Wait until the anchor is in view.
       if (fits && !s.e) this.make(s, at);
       const half = s.wide / 2 + 5;
-      const free = fits && px > half && px < w - half && !taken.some(([a, b, c, d]) => px - half < c && px + half > a && py - 32 < d && py + 4 > b);
+      const overlaps = ([a, b, c, d]: [number, number, number, number]) => px - half < c && px + half > a && py - 32 < d && py + 4 > b;
+      const free = fits && px > half && px < w - half && !taken.some(overlaps)
+        && (!s.shop || !(signs ??= city.signs.emblems.letters(camera, w, h)).some(overlaps));
       if (spare) {
         if (!free) { s.e?.remove(); continue; }
         const hidden = [...keep.values()].findLast(q => !q.on)!;
@@ -118,7 +121,7 @@ export class Labels {
           // Start well ahead so we don't cycle through every café as it passes under us.
           if (!this.shown.get(id)?.on && (Math.abs(v.x) > 0.85 || v.y < 0)) continue;
         } else if ((at.x - s.x) * s.nx + (at.z - s.z) * s.nz < 1) continue;
-        all.push({ id, name: s.name, kind: '', group: high ? 'food' : s.kind, x: s.x, z: s.z, y: s.y + 0.9, d: d + (food(s.kind) ? 8 : 20), far: false });
+        all.push({ id, name: s.name, kind: '', shop: true, group: high ? 'food' : s.kind, x: s.x, z: s.z, y: s.y + 0.9, d: d + (food(s.kind) ? 8 : 20), far: false });
       }
     }
     for (const [i, p] of pins.entries()) {

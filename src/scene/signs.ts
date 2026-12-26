@@ -209,7 +209,7 @@ const FACES = /* glsl */ `
 /** Signs of shops and streets, and screens. Up close with their names, farther off only as shapes. */
 export class Signs {
   readonly group = new THREE.Group();
-  private emblems = new Emblems();
+  readonly emblems = new Emblems();
   private names = (written ??= new Names()); private mesh: THREE.InstancedMesh; private how: THREE.InstancedBufferAttribute; private tone: THREE.InstancedBufferAttribute; private ink: THREE.InstancedBufferAttribute;
   private posts: THREE.InstancedMesh; private tall: THREE.InstancedMesh; private all: Board[] = []; private todo: Board[] = []; private wait = 0; private hold = 0; private first = true;
   constructor(private world: World) {
