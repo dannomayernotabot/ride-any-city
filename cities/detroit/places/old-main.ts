@@ -24,16 +24,17 @@ function peak(w: number,h: number,d: number,c: number) {
 
 // Clock, recessed dial, hands and the small arched vent above it. All four sides share the same time.
 const disc = (r: number,z: number,c: number) => dye(rod(r,r,.14,0,0,0,40).rotateX(Math.PI/2).translate(0,0,z),c);
-const clock = join([disc(2.08,-.2,russet),disc(1.84,-.36,sandstone),disc(1.65,-.52,iron),
-  ...Array.from({length:12},(_,i)=>b(0,1.21,-.84,.087,.39,.07,iron).rotateZ(i*Math.PI/6)),
-  b(0,.57,-.87,.115,1.22,.084,iron).rotateZ(-.91),b(0,.4,-.88,.15,.93,.1,iron).rotateZ(1.7),disc(.16,-.98,iron),
-  round(.34,.9,0,iron).translate(0,4.04,-.33),round(.79,.21,.23,russet).translate(0,3.95,-.45)]);
-const dial = disc(1.45,-.71,0xffecd1);
+const clock = join([disc(2.08,-.16,russet),disc(1.84,-.28,sandstone),disc(1.65,-.4,iron),
+  ...Array.from({length:12},(_,i)=>b(0,1.21,-.54,.087,.39,.07,iron).rotateZ(i*Math.PI/6)),
+  b(0,.57,-.57,.115,1.22,.084,iron).rotateZ(-.91),b(0,.4,-.59,.15,.93,.1,iron).rotateZ(1.7),disc(.16,-.72,iron),
+  round(.34,.9,0,iron).translate(0,4.04,-.17),round(.79,.21,.23,russet,.32).translate(0,3.95,-.33)]);
+const dial = disc(1.45,-.52,0xffecd1);
 const narrow = join([b(0,0,0,1.48,3.33,.18,iron),b(0,1.74,-.08,1.68,.22,.3,russet),
   b(0,-1.71,-.1,1.8,.22,.32,sandstone),b(0,.39,-.17,1.42,.11,.1,iron)]);
 const arch = join([round(1.65,2.57,.24,russet),round(1.39,2.54,.13,sandstone,.24).translate(0,0,.08),
   b(0,-2.49,0,3.44,.24,.48,russet),b(0,-.41,0,.13,3.87,.15,iron),b(0,-.66,0,2.77,.14,.12,iron)]);
 const pane = round(1.29,2.43,0,blue,.08);
+const clockGable = peak(7.62,6.43,5.85,ochre);
 const tall = join([round(.59,2.24,.15,russet),b(0,-2.26,0,1.3,.14,.3,sandstone)]);
 const light = round(.48,2.2,0,blue,.09);
 const finial = join([dye(rod(.35,.35,1.3),russet),dye(rod(.45,.32,.38,0,1.27),sandstone),dye(rod(.31,.07,.75,0,1.65),russet)]);
@@ -128,9 +129,9 @@ function main() {
   for (let i=0;i<4;i++) {
     const turn = i*Math.PI/2, z = i%2?-7.1:-6.95;
     const place = (g: THREE.BufferGeometry) => g.rotateY(turn).translate(centre,0,depth);
-    brick.push(place(peak(7.62,6.43,5.85,ochre).translate(0,36.05,z-.51)),place(b(0,35.06,z-.22,7.46,2.9,.62,ochre)));
-    trim.push(place(at(clock,0,35.55,z-.82)));
-    faces.push(place(at(dial,0,35.55,z-.82)));
+    brick.push(place(at(clockGable,0,36.05,z-.83)),place(b(0,34.89,z-.36,7.46,3.24,.96,ochre)));
+    trim.push(place(at(clock,0,35.55,z-.74)));
+    faces.push(place(at(dial,0,35.55,z-.74)));
     for (const s of sides) {
       trim.push(place(at(finial,s*3.75,35.25,z-.48)),place(b(s*3.75,34.42,z-.39,.46,3.81,.42,russet)));
       for (const k of [4.83,5.95]) {
