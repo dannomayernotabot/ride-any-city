@@ -62,8 +62,8 @@ Soil sunk_(int l, vec2 m, float deep) {
 float ink(float d, float w, float e) { return (1. - smoothstep(w - e, w + e, abs(d))) * min(1., w / e); }
 /** How far a crack strays from its way after x metres. */
 float stray(float x, float s) { return (vnoise(vec2(x * .23, s)) - .5) * .7 + (vnoise(vec2(x * 1.3, s + 9.)) - .5) * .16 + (vnoise(vec2(x * 6., s + 5.)) - .5) * .035; }
-/** How level the ground is: 1 where water stands, 0 where it runs off. gPool: how much of a mirror the place is. */
-float gLevel = 1., gPool = 0.;
+/** How level the ground is: 1 where water stands, 0 where it runs off. gPool: how much of a mirror the place is. gStream: how much water covers the kerbside. */
+float gLevel = 1., gPool = 0., gStream = 0.;
 /** Rain an hour ago. hold: how well the place keeps water, 0 to 1. x: a damp film, y: water that stands. */
 vec2 rain(float wet, float hold) {
   if (uWet < .01) return vec2(0.);
@@ -79,23 +79,29 @@ void soak(vec2 w, float dark, inout vec3 c, inout vec2 slope, inout float rough)
 
 const RUNOFF = /* glsl */ `
 uniform vec2 uRunoff;
-// Turn each patch of ripples about its own centre. Turning the
-// whole pattern about the origin would tear it apart where the slope changes.
-vec2 wakes_(vec2 p, vec2 along) {
-  if (uFine < .5) return vec2(vnoise(p * 2.) - .5);
-  vec2 cell = floor(p), f = fract(p), sum = vec2(0.);
-  float broken = vnoise(p * 5.) - .5;
-  for (int i = 0; i < 4; i++) {
-    vec2 k = vec2(i & 1, i >> 1); float h = h21(cell + k);
-    vec2 d = f - k + (vec2(h, fract(h * 17.)) - .5) * .5;
-    float x = dot(d, along), y = dot(d, vec2(-along.y, along.x)), weight = max(0., 1. - 1.8 * dot(d, d));
-    float ripple = step(.52, fract(h * 31.)), crest = mix(y + .45 * x * (h - .5), x + y * (y + h - .5), ripple);
-    float wave = sin(crest * (16. + 24. * fract(h * 9.)) + 43. * h + broken * (1.5 + ripple));
-    sum += vec2(1. - ripple, ripple) * wave * weight * weight;
-  }
-  return sum + .29 * broken;
+// One strand of noise at each corner. Turn about those corners, not the
+// origin, so the threads stay together where the slope changes.
+vec4 strands_(vec4 p) {
+  vec4 f = fract(p), a = fract(floor(p) * .1031), b = fract((floor(p) + 1.) * .1031);
+  a *= a + 33.33; b *= b + 33.33;
+  return mix(fract(a * (a + a)), fract(b * (b + b)), f * f * (3. - 2. * f)) - .5;
 }
-void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, float big, inout vec3 c, inout vec2 slope, inout float rough) {
+vec3 wakes_(vec2 p, vec2 along, bool deep) {
+  float bend = vnoise(p * 3.3) - .5;
+  float grain = vnoise(p * 14. + bend) - .5;
+  if (uFine < .5) return vec3(grain, bend, 0.);
+  vec2 f = fract(p), w = smoothstep(0., 1., f);
+  vec4 x = f.x - vec4(0., 1., 0., 1.), y = f.y - vec4(0., 0., 1., 1.);
+  vec4 share = vec4(1. - w.x, w.x, 1. - w.x, w.x) * vec4(1. - w.yy, w.yy);
+  vec4 seed = mod(dot(floor(p), vec2(47., 91.)) + vec4(0., 47., 91., 138.), 4096.);
+  vec4 spacing = 22. + 16. * fract(seed * .357);
+  float thread = dot(share, strands_(seed + (y * along.x - x * along.y) * spacing + 2.2 * bend + .45 * grain));
+  float crest = dot(share, strands_(-seed + (x * along.x + y * along.y) * 14. + grain));
+  float broken = deep ? vnoise(p * 78.) - .5 : 0.;
+  return vec3(thread + .23 * broken, .35 * grain + .42 * bend + .29 * smoothstep(.27, .48, crest + .23 * grain) + .17 * broken,
+              deep ? smoothstep(.42, .73, thread + .7 * broken) : 0.);
+}
+void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, float big, inout vec2 water, inout vec3 c, inout vec2 slope, inout float rough) {
   bool gutter = kind == 0. && sub == 2., street = kind == 0. && sub > 0. || stoneRoad;
   float half_ = vTint.g * 255. / 8., edge = gutter ? vGrid.y : half_ - (bend ? vTint.r * half_ : abs(vGrid.y));
   vec2 step_ = vec2(dFdx(edge), dFdy(edge));
@@ -121,33 +127,49 @@ void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, float bi
       float hollow = gutter ? vTint.g : bend ? 0. : vTint.r;
       grade = abs(fall) * (1. - hollow);
       still = 1. - smoothstep(.006, .045, grade);
-      float spread = .12 + .6 * vTint.b + .38 * still - .095 * smoothstep(.04, .32, grade);
-      width = (.035 + spread * uRunoff.y) * (.8 + .4 * vnoise(at * 1.7));
-      stream = 1. - smoothstep(width, width + .13, edge);
+      float spread = .24 + .72 * vTint.b + .27 * still - .06 * smoothstep(.04, .32, grade);
+      width = .04 + uRunoff.y * (min(spread, .76 + .3 * still) + .2 * (vnoise(at * 1.7) - .5) + .07 * (vnoise(at * 6.) - .5));
+      stream = 1. - smoothstep(width, width + .17, edge);
     }
   }
   if (film + stream * reach < .001) return;
-  float detail = (1. - still * stream) * (1. - smoothstep(.018, .095, max(length(dx), length(dy))));
-  vec2 wave = vec2(0.), axis = way;
+  float detail = (1. - still * stream) * (1. - smoothstep(.012, .043, max(length(dx), length(dy))));
+  vec3 wave = vec3(0.); vec2 axis = way;
   if (detail > .001) {
     float speed = min(1.05, .12 + 2.7 * length(down));
     float rush = (1. - still) * (.28 + 1.1 * min(grade * 3., 1.)) * (.72 + .66 * vTint.b) * (.55 + .45 * uRunoff.y);
     vec2 velocity = mix(way * speed, along * rush, stream);
-    // Each pattern starts afresh while the other hides it. Even where the
-    // current changes speed, the ripples never stretch with the clock.
-    float phase = fract(uTime * .8 + .24 * big) - .5;
-    vec2 p = at * 3.1, travel = velocity * (3.1 / .8); axis = normalize(velocity + 1e-6);
-    wave = detail * mix(wakes_(p - travel * phase, axis), wakes_(p + 17. - travel * (fract(phase) - .5), axis), smoothstep(0., .5, abs(phase)));
+    // Pick a new patch only while the other hides it. Keep the same ripple
+    // strength in the overlap, where two unrelated patterns tend to cancel.
+    vec2 clock = uTime * .8 + .24 * big + vec2(0., .5), phase = fract(clock) - .5;
+    vec2 seed = fract(floor(clock) * vec2(.3727, .618) + vec2(.13, .79)) * 113.;
+    float blend = smoothstep(0., .5, abs(phase.x));
+    vec2 travel = velocity / .8; axis = normalize(velocity + 1e-6);
+    wave = detail * mix(wakes_(at + seed.x - travel * phase.x, axis, stream > 0.), wakes_(at + seed.y - travel * phase.y, axis, stream > 0.), blend);
+    wave.xy *= inversesqrt(blend * blend + (1. - blend) * (1. - blend));
   }
-  float e = .009 + .6 * length(step_), rim = edge - width + .05 * wave.x;
-  float channel = reach * (1. - smoothstep(-e, e, rim)), lip = reach * ink(rim, .009, e);
-  float sheet = film * clamp(.62 + .33 * wave.x, .15, .95), cover_ = mix(sheet, 1., channel);
-  slope = mix(slope, .14 * wave.y * axis + .085 * wave.x * vec2(-axis.y, axis.x), cover_);
-  rough = mix(rough, .065, cover_);
-  c *= 1. - .22 * cover_ - .17 * channel;
-  float glint = smoothstep(.12, .82, wave.y + .25 * wave.x) * (.043 * sheet + .14 * channel);
-  float foam = smoothstep(.05, .24, grade) * channel * smoothstep(.42, .95, wave.x + .4 * wave.y);
-  c += vec3(.72, .88, 1.) * (glint + .045 * lip + .17 * foam + channel * .018);
+  // The film fills the grain in patches. It shows in what it reflects, not in its colour.
+  float depth = .72 * vnoise(at * .64 + 13.) + .28 * big + .28 * wave.x;
+  float sheet = film * smoothstep(.12, .52, depth) * (kind == 1. ? .7 : 1.);
+  float e = .055 + .6 * length(step_), rim = edge - width + .065 * wave.y;
+  float margin = reach * (1. - smoothstep(-e, .13 + e, rim));
+  float cover_ = max(sheet, .86 * margin);
+  vec2 tilt = wave.x * vec2(-axis.y, axis.x) + .62 * wave.y * axis;
+  slope = mix(slope, .09 * tilt, cover_);
+  rough = mix(rough, min(rough, .095 + .07 * wave.x), cover_);
+  c *= 1. - .33 * cover_;
+  if (kind == 0. && sub != 3.) c = mix(c, vec3(.032, .031, .029), .42 * cover_ * cover_);
+  gStream = reach * (1. - smoothstep(-e, e, rim));
+  if (gStream > 0.) {
+    water = max(water, vec2(gStream));
+    slope = mix(slope, .27 * tilt, gStream);
+    rough = mix(rough, .04, gStream);
+    // Seen from above, more of the bed shows through the water.
+    c = mix(c, vec3(.016, .019, .021), gStream * (.96 - .26 * smoothstep(.45, .95, dot(gEye, gUp))));
+    float froth = smoothstep(.06, .22, grade) * (1. - .8 * smoothstep(.02, .18, edge));
+    float glint = smoothstep(.13, .48, -dot(tilt, gEye.xz) + .28 * wave.y) * smoothstep(-.06, .2, wave.y);
+    c += vec3(.81, .9, 1.) * gStream * (.025 * glint + .4 * wave.z * froth);
+  }
 }
 `;
 
@@ -424,8 +446,8 @@ const SURFACE = /* glsl */ `
     Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(wet, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
   }
   #ifndef DOUBLE_SIDED
-  if (uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, bend, big, c, slope, sRough);
-  if (kind == 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
+  if (uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, bend, big, water, c, slope, sRough);
+  if (kind == 0. && gLevel > 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
   #endif
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
   float flat_ = abs(normalize(vNormal * mat3(viewMatrix)).y), soil = float(kind > 8.5 && kind < 9.5 || kind > 1.5 && kind < 3.5), wild = kind > 15.5 ? 1. : soil * (1. - smoothstep(.7, .83, flat_ + (vnoise(at * .06) - .5) * .12)), town_ = kind > 8.5 && kind < 9.5 ? smoothstep(.35, .6, vGrid.x) * (1. - smoothstep(.92, .95, flat_)) : 0.;
@@ -452,7 +474,14 @@ const SURFACE = /* glsl */ `
       vec3 t = mix(bush, mix(stone, vec3(.4, .38, .34), lip), mix(high, wall_, seen)); c = mix(c, t, town_); slope = mix(slope, mix(-out_ * .5, out_ * .9, wall_) * seen, town_); sRough = mix(sRough, .92, town_);
     }
   }
-  litter *= 1. - smoothstep(.1, .5, wild + town_); if (upright < .5 && dist < 90. && litter * uFall > .002) { vec2 n; float dark; vec4 l = strewn(at, litter * uFall, n, dark); l.a *= 1. - smoothstep(60., 90., dist); c = mix(c * dark, l.rgb * mix(1., .7, water.x), l.a); slope = mix(slope, n * .8, l.a); sRough = mix(sRough, mix(.72, .34, water.x), l.a); sShade = mix(sShade, 1., l.a); }
+  litter *= 1. - smoothstep(.1, .5, wild + town_);
+  if (upright < .5 && dist < 90. && litter * uFall > .002) {
+    // The leaf shows through the water but only its curled edges break the reflection.
+    vec2 n; float dark; vec4 l = strewn(at + .055 * slope * gStream, litter * uFall, n, dark); l.a *= 1. - smoothstep(60., 90., dist);
+    c = mix(c * mix(dark, 1., gStream), l.rgb * mix(1., .7, water.x), l.a * (1. - .85 * gStream));
+    l.a *= 1. - gStream * (1. - .24 * smoothstep(.18, .5, length(n)));
+    slope = mix(slope, n * .8, l.a); sRough = mix(sRough, mix(.72, .34, water.x), l.a); sShade = mix(sShade, 1., l.a);
+  }
   slope = slope * (1. - smoothstep(60., 170., dist)) + normalize(uSun.xz + 1e-4) * gLean;
   if (upright < .5) gPool = 1. - smoothstep(.06, .3, sRough); diffuseColor.rgb = c;
 `;
