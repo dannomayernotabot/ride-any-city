@@ -55,22 +55,23 @@ function row(){
   const bank=made([dye(box(15,5,.17),0xb69c7b)],'brick');
   o.add(bank);
   const shack=board('THE SHACK',5.4,.64,0,0x613822,false);
+  const center=board('LINCOLN COMMERCIAL CENTER',4.94,.61,0,blue,false);
   const signs:[number,number,number,number,number,THREE.Group][]=[
     [-76,-15.5,3.42,1.54,4.68,board('CONOCO',3.42,1.54,4.68,0x99251a)],
     [378,16.8,2.84,1.36,2.81,board('BMO',2.84,1.36,2.81,blue)],
     [245,-15,3.85,1.03,5.93,board('SPACE STATION',3.85,1.03,5.93,0xb12118)],
   ];
   signs[2][5].add(board('G  A  S',2.49,1.32,4.63,brick));
-  o.add(shack,...signs.map(r=>r[5]));
+  o.add(shack,center,...signs.map(r=>r[5]));
   const lit=new Set<THREE.MeshLambertMaterial>();
   o.traverse(m=>{if(m instanceof THREE.Mesh&&m.material.emissiveMap)lit.add(m.material);});
-  o.userData.row={wood,light,arches,fans,peaks,bank,shack,signs,lit,seen:-1,tiles:[]};
+  o.userData.row={wood,light,arches,fans,peaks,bank,shack,center,signs,lit,seen:-1,tiles:[]};
   return o;
 }
 interface Row {
   wood:THREE.InstancedMesh; light:THREE.InstancedMesh; arches:THREE.InstancedMesh; peaks:THREE.InstancedMesh;
   fans:THREE.InstancedMesh; bank:THREE.Mesh;
-  shack:THREE.Group; signs:[number,number,number,number,number,THREE.Group][]; lit:Set<THREE.MeshLambertMaterial>;
+  shack:THREE.Group; center:THREE.Group; signs:[number,number,number,number,number,THREE.Group][]; lit:Set<THREE.MeshLambertMaterial>;
   seen:number; tiles:Float32Array[];
 }
 const base=new THREE.Matrix4(), tilt=new THREE.Matrix4(), tint=new THREE.Color(), scale=new THREE.Vector3();
@@ -136,6 +137,21 @@ function dress(s:Row,front:Front,w:number,h:number,bays:number,snow:boolean){
     for(let j=0;j<=piers;j++)post((j/piers-.5)*(w-.43),h-.17,trim,piers===1?.28:.42);
   }
   cap(0,h+.09,w+.07,.65,id===18||id===95?buff:trim);
+  if(id===294){
+    // The Commercial Center's false front crosses the 5.46 m alley to the other shop.
+    const x=half+2.73;
+    box(blue,x,4.79,.03,6.04,2.44,.62);
+    for(let j=0;j<10;j++)box(0xa8b9bb,x,3.96+j*.19,.35,5.34,.178,.09);
+    for(const side of [-1,1]){
+      box(blue,x+side*2.78,4.79,.41,.23,2.5,.23);
+      put(s.light,cream,x+side*1.85,3.55,.04,.35,.08,.24);
+    }
+    box(cream,x,3.78,.36,5.64,.1,.3);
+    s.center.visible=true;
+    s.center.position.set(x,4.88,.27).applyMatrix4(base);
+    s.center.rotation.setFromRotationMatrix(base); s.center.rotateY(Math.PI);
+    cap(x,6.07,6.18,.89,blue);
+  }
   if([18,95,164,-62,327,-152].includes(id)){
     box(cream,0,h-.48,.18,w-.22,.12,.39);
     for(let x=.47-half;x<half-.28;x+=.62)box(buff,x,h-.25,.23,.18,.27,.34);
@@ -196,7 +212,7 @@ function fit(o:THREE.Object3D,s:Row,world:World){
   s.tiles=tiles.map(d=>d.faces!);
   const {wood,light,arches,fans,peaks}=s;
   wood.count=light.count=arches.count=fans.count=peaks.count=0;
-  s.shack.visible=s.bank.visible=false;
+  s.shack.visible=s.center.visible=s.bank.visible=false;
   for(const [a,c,w,h,y,p] of s.signs){
     const [u,v]=along(a,c),x=u+o.position.x,z=v+o.position.z;
     p.visible=!!world.tile(x,z);
