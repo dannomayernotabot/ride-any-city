@@ -133,31 +133,35 @@ const upper: P2[] = [[62,-114],[43,-120],[17,-122],[-47,-85],[-78,-55],[-88,-39]
 const bays = [1,1,4,3,1,1,1,1,3,3,2,1,1];
 
 // Closed glass doors under the awnings behind home plate and at the garage walk.
-function entry(a: P2, b: P2, deck: Strips, glass: Strips, glow: Strips, rise = 0) {
+function entry(a: P2, b: P2, sill: number, deck: Strips, glass: Strips, glow: Strips, bridge = false) {
   const w = length(a,b), dx = (b[0]-a[0])/w, dz = (b[1]-a[1])/w;
-  const p = (x: number, y: number, out: number): P3 => [a[0]+dx*x-dz*out,y+rise,a[1]+dz*x+dx*out];
+  const p = (x: number, y: number, out: number): P3 => [a[0]+dx*x-dz*out,sill+y,a[1]+dz*x+dx*out];
   const span = (y: number, d: number, h: number, e: number, tone: number) =>
-    deck.face(tone,p(.5,y,d),p(w-.5,y,d),p(w-.5,h,e),p(.5,h,e));
-  span(12.6,0,11.8,3.3,green);
-  span(11.8,3.3,11.25,3.3,green);
-  span(11.25,3.3,11.25,0,shade);
-  for (const y of [11.25,11.8]) deck.beam(trim,p(.5,y,3.3),p(w-.5,y,3.3),.075);
-  for (const x of [.5,w-.5]) {
-    deck.face(steel,p(x,12.6,0),p(x,11.8,3.3),p(x,11.25,3.3),p(x,11.25,0));
-    deck.beam(green,p(x,9.9,.3),p(x,11.3,2.8),.12);
+    deck.face(tone,p(.75,y,d),p(w-.75,y,d),p(w-.75,h,e),p(.75,h,e));
+  span(4.55,0,3.94,3.3,green);
+  span(3.94,3.3,3.5,3.3,green);
+  span(3.5,3.3,3.5,0,shade);
+  for (const y of [3.5,3.94]) deck.beam(trim,p(.75,y,3.3),p(w-.75,y,3.3),.06);
+  for (const x of [.75,w-.75]) {
+    deck.face(steel,p(x,4.55,0),p(x,3.94,3.3),p(x,3.5,3.3),p(x,3.5,0));
+    deck.beam(green,p(x,2.27,0),p(x,3.55,2.8),.09);
   }
-  deck.beam(green,p(1,7,.16),p(1,11.3,.16),.08);
-  for (let i=0; i<4; i++) {
-    const l = 1+(w-2)*i/4, r = l+(w-2)/4, mid = (l+r)/2;
-    glass.face(0x507380,p(l,7,.06),p(r,7,.06),p(r,11.3,.06),p(l,11.3,.06));
-    for (const x of [mid,r]) deck.beam(green,p(x,7,.16),p(x,11.3,.16),.08);
-    for (const y of [8.55,10.65]) deck.beam(steel,p(l,y,.16),p(r,y,.16),.09);
-    for (const x of [mid-.18,mid+.18]) {
-      deck.beam(0xd2af70,p(x,8.9,.21),p(x,9.75,.21),.046);
-      for (const y of [8.95,9.7]) deck.beam(steel,p(x,y,.06),p(x,y,.21),.04);
+  const pairs = Math.round((w-2)/2);
+  deck.beam(green,p(1,0,.13),p(1,3.5,.13),.065);
+  for (let i=0; i<pairs; i++) {
+    const l = 1+(w-2)*i/pairs, r = l+(w-2)/pairs, mid = (l+r)/2;
+    deck.face(green,p(l,0,.09),p(r,0,.09),p(r,.52,.09),p(l,.52,.09));
+    glass.face(0x507380,p(l,.52,.06),p(r,.52,.06),p(r,3.5,.06),p(l,3.5,.06));
+    for (const x of [mid,r]) deck.beam(green,p(x,0,.13),p(x,3.5,.13),.065);
+    deck.beam(green,p(l,.52,.13),p(r,.52,.13),.055);
+    for (const y of [.09,2.38]) deck.beam(steel,p(l,y,.12),p(r,y,.12),.09);
+    // The narrow bridge reaches just the middle pair. The side panes are fixed.
+    if (!bridge || i === (pairs-1)/2) for (const x of [mid-.18,mid+.18]) {
+      deck.beam(0xd2af70,p(x,.83,.22),p(x,1.51,.22),.034);
+      for (const y of [.88,1.46]) deck.beam(steel,p(x,y,.06),p(x,y,.22),.03);
     }
-    glow.beam(0xffca84,p(l+.3,11.18,2.7),p(r-.3,11.18,2.7),.075);
-    deck.beam(steel,p(mid,12.6,0),p(mid,11.8,3.3),.05);
+    glow.beam(0xffca84,p(l+.3,3.45,2.7),p(r-.3,3.45,2.7),.055);
+    deck.beam(steel,p(mid,4.55,0),p(mid,3.94,3.3),.05);
   }
 }
 
@@ -166,9 +170,9 @@ function entry(a: P2, b: P2, deck: Strips, glass: Strips, glow: Strips, rise = 0
 function garageWalk(deck: Strips, brick: Strips, glass: Strips, glow: Strips, beams: Parts) {
   const z = -48.5, front = -92;
   brick.side(0x904c38,[front,z-4],[front,z+4],6,19);
-  entry([front,z-4],[front,z+4],deck,glass,glow,6.4);
+  entry([front,z-4],[front,z+4],14.06,deck,glass,glow,true);
   beams.push(dye(box(25,.34,8.5,-80,19,z),green),dye(box(6.5,.54,2.6,-95,13.79,z),step));
-  deck.beam(step,[front,13.8,z-4],[front,13.8,z+4],.28);
+  deck.beam(step,[front,13.78,z-4],[front,13.78,z+4],.28);
   for (const s of [-1,1]) {
     const edge = z+s*4, rail = z+s*1.17;
     brick.side(0x904c38,[front,edge],[-67,edge],6,19);
@@ -302,7 +306,8 @@ function park() {
     deck.face(steel,at(u(-.21),18.7),at(v(-.21),18.7),at(r,top-.55),at(l,top-.55));
     const back = u(.67), end = v(.67);
     brick.side(0x904c38,back,end,-2,13);
-    for (const h of [13,18]) deck.beam(h===13 ? step : green,at(back,h),at(end,h),.34);
+    deck.beam(green,at(back,18),at(end,18),.34);
+    if (i!==5 && i!==6) deck.beam(step,at(back,13),at(end,13),.34);
     soffit(.22,.67,13,steel);
     soffit(.24,.67,18,shade);
     for (const t of [0,.5]) {
@@ -315,9 +320,12 @@ function park() {
       glow.beam(0xffca84,at(p(.2),17.62),at(p(.3),17.62),.075);
       const stop = between(back,end,t+.5);
       if ((i===5 && t) || (i===6 && !t)) {
-        entry(foot,stop,deck,glass,glow);
+        brick.side(0x904c38,foot,stop,13,15.35);
+        deck.beam(step,at(foot,15.35),at(stop,15.35),.14);
+        entry(foot,stop,10.6,deck,glass,glow);
         continue;
       }
+      if (i===5 || i===6) deck.beam(step,at(foot,13),at(stop,13),.34);
       deck.beam(green,at(foot,9.5),at(stop,9.5),.34);
       glass.side(0x364e58,p(.06),p(.44),5.4,9.3);
       deck.side(shade,p(.06),p(.44),10.5,12.4);
@@ -332,6 +340,9 @@ function park() {
     }
     if (i===9 && !j) deck.face(steel,at(u(-.21),19.4),at(l,top-.1),at(l,top+4.5),at(u(-.21),19.5));
   }
+
+  // Exposed ends of the landing on Montcalm, in the same frame as the stands.
+  for (const z of [-25,8]) deck.side(0xae9380,[-89,z],[-82,z],9,10.6);
 
   // Low bleachers flank a dark batter's eye. Two gaps in the warning track lead out to the streets.
   for (const [i,back,end,count] of [

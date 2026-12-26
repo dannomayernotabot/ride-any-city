@@ -95,7 +95,14 @@ export default [
     floor() {
       // Keep the map's own grass off the diamond and the warning track.
       const field = [-53,-11,-23,-38,37,-74,54,-74,96,-31,96,29,46,74,30,74,-25,37,-53,11];
-      return { x: 0, z: 0, own: [field], kerbs: [], slabs: [] };
+      // Ease down from the sidewalk to a level landing at both banks of doors.
+      const rgb = 0xad8a75, f = { x:0,z:0,dx:1,dz:0 };
+      const slabs = [-102.5,-95.5].map((x,i) => ({
+        p: rect(7,33,x,-.5).flat(), rgb, kind: 1, f, up: .19, clear: true,
+        share: [i,1,1,i], level: i ? [10.6,10.6,10.6,10.6] : [10.93,10.6,10.6,10.93],
+      }));
+      const kerbs = [[-103.5,16,-99,16],[-99,-17,-103.5,-17]].map(p => ({ p, rgb, up: [.19,.19] }));
+      return { x: 0, z: 0, own: [field,rect(14,33,-99,-.5).flat()], kerbs, slabs };
     },
     body: [
       [[-102,-44.5],[-77,-44.5],[-77,-36.5],[-102,-36.5]],
