@@ -1,5 +1,6 @@
 {
   "area": [42.318, -83.105, 42.378, -83.015],
+  "heights": { "project": "USGS_LPC_MI_WayneCo_2017_LAS_2018", "year": 2017, "licence": "Public domain" },
   "lanes": { "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-25T22:51:56Z" },
   "trees": {
     "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif",

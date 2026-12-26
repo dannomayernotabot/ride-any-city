@@ -3,6 +3,7 @@
 ## Sources
 
 - **detroit-forecourts** — Estimated parking conflicts from the walk, steps, drive and museum outline (w105615145, w557852373, w68961607, r1553447, © OpenStreetMap contributors, https://www.openstreetmap.org/copyright, ODbL 1.0) and checked the open entrance against Michael Barera’s photo (https://commons.wikimedia.org/wiki/File:Detroit_Institute_of_Arts_July_2018_1.jpg, CC BY-SA 4.0).
+- Estimated roof levels from USGS (public domain) https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_MI_WayneCo_2017_LAS_2018/ept.json on Overture outlines https://overturemaps.org (ODbL), compared with photos by Andrew Heneen https://commons.wikimedia.org/?curid=148504612 (CC BY 4.0) and Bnosnhoj https://commons.wikimedia.org/?curid=11466031 (CC BY-SA 3.0).
 - Ride Any City contributors, https://github.com/dannomayernotabot/ride-any-city (MIT). The original Detroit models and viewpoints were moved here together.
 - Street map for the ride and the viewpoint checks © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).
 - Aerial view of downtown by Robert Thompson (Ab5602), https://commons.wikimedia.org/wiki/File:Aerial_View_of_Downtown_Detroit_and_Rennaissance_Center.jpg (CC BY-SA 4.0). Skyline comparison only.
