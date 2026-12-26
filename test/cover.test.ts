@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parkedBody } from '../src/shared/cars';
 import { coverIn, Photo } from '../src/worker/aerial';
 import { photoGround, tradesIn } from '../src/worker/build';
 import { BRICK, HOME, PLASTER, readHouses } from '../src/worker/buildings';
@@ -79,8 +80,10 @@ describe('car parks', () => {
     expect(bays.some((b) => b.car >= 0)).toBe(true);
   });
   it('leave the full walk open at a T junction without clearing the opposite row', () => {
-    const lines = [...lane, lineOf(way([47.9, 50, 47.9, 66], 0, 1.2), 1)];
-    const { bays, marks } = baysOf(lines, () => true, roadways(lines), 7);
+    const park = (lines: typeof lane) => baysOf(lines, () => true, roadways(lines), 1);
+    const across = park(lane).bays.find(b => b.z > 50 && Math.abs(b.x - 47.9) < 1)!;
+    expect(parkedBody('us', across.car).body).toBe('pickup');
+    const { bays, marks } = park([...lane, lineOf(way([47.9, 50, 47.9, 66], 0, 1.2), 1)]);
     expect(bays.some(b => b.z < 50 && Math.abs(b.x - 47.9) < 1)).toBe(true);
     expect(bays.filter(b => b.z > 50).every(b => Math.abs(b.x - 47.9) > 1.2 + 1.35)).toBe(true);
     expect(marks.every(([x, z]) => z < 50 || Math.abs(x - 47.9) > 1.25)).toBe(true);
