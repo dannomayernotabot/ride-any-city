@@ -39,10 +39,10 @@ export function checkData(slug, { lanes, book, trees, pistes, heights }) {
       const pack = gunzipSync(bytes, { maxOutputLength: 32 << 20 }), start = 4 + pack.readUInt32LE();
       const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : name.startsWith('s-heights-') ? 'roof.h' : 'tree.h';
       if (key === 'roof.h') {
-        const n = columns[key]?.[0], rise = columns['roof.rise'];
-        check(columns['roof.id']?.[0] === n && (!rise || rise[0] === n), `Mismatched height columns in ${path}. ${fix}`);
+        const n = columns[key]?.[0], cells = columns['ground.cells'], points = columns['ground.i'], cm = columns['ground.cm'];
+        check(['roof.key', 'roof.base', 'roof.rise'].every(k => columns[k]?.[0] === n), `Mismatched height columns in ${path}. ${fix}`);
+        if (cells || points || cm) check(cells?.[0] === 1 && points && points[0] === cm?.[0], `Bad ground samples in ${path}. ${fix}`);
       }
-      if (key === 'roof.h' && heights?.flatRoofs) check(columns['roof.base']?.[0] === columns[key]?.[0], `Missing street levels in ${path}. ${fix}`);
       check(columns[key]?.[0] > 0 && Object.values(columns).reduce((sum, [, n]) => sum + n, start) === pack.length, `Bad data in ${path}. ${fix}`);
     }
   }
@@ -84,7 +84,6 @@ export function sources(slug) {
     check(trees.url === 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif' && trees.licence === 'CC-BY-4.0', 'Use the CHMv2 height grid under CC-BY-4.0.');
   }
   if (heights && heights !== 'installed') {
-    check(heights.flatRoofs === undefined || typeof heights.flatRoofs === 'boolean', 'Use true or false for flatRoofs.');
     check(typeof heights.project === 'string' && /^[a-zA-Z0-9_-]+$/.test(heights.project) && heights.licence === 'Public domain', 'Use a public domain USGS lidar project name.');
     check(Number.isInteger(heights.year) && heights.year >= 1990 && heights.year <= new Date().getUTCFullYear(), 'Give the year of the scan.');
     // Ask for construction dates once, even when only scanning separate districts.

@@ -2,7 +2,7 @@
   "area": [47.45, -122.47, 47.76, -122.2],
   "latitude": 47.61,
   "heights": {
-    "project": "WA_KingCo_1_2021", "year": 2021, "licence": "Public domain", "flatRoofs": true,
+    "project": "WA_KingCo_1_2021", "year": 2021, "licence": "Public domain",
     "areas": [
       [47.596, -122.355, 47.620, -122.322],
       [47.610, -122.3217, 47.628, -122.307],

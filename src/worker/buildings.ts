@@ -464,19 +464,29 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
-    // Wait until the street has chosen its shops and yards. A new measurement
-    // of the roof shouldn't turn a home into a different kind of building.
-    if (b.profile) {
-      b.h = b.profile.h;
-      b.crest = b.attic = false;
-      if (!b.profile.rise) b.shape = 'flat';
-    }
     const foot = b.podium ?? b.rings[0];
     let low = Infinity, high = -Infinity;
     for (let i = 0; i < foot.length; i += 2) { const y = g.height(foot[i], foot[i + 1]); low = Math.min(low, y); high = Math.max(high, y); }
     // Brick row houses stand on a high ground floor with steps up to the door.
-    const row = near && b.style === BRICK && !b.shop && !b.ghost && !b.min && b.area < 420 && b.h > 7 && b.h < 24 && (b.seed * 31) % 1 < region.stoops;
+    // A street survey must leave that step where it was. A relative
+    // profile already accounts for the step in its measured footing.
+    const height = b.profile && b.profile.base === undefined ? b.profile.h : b.h;
+    const row = near && b.style === BRICK && !b.shop && !b.ghost && !b.min && b.area < 420 && height > 7 && height < 24 && (b.seed * 31) % 1 < region.stoops;
     const ref = (b.ref = b.use === 'bridge' ? high : low + Math.min(high - low, 2.5) * 0.6 + (row ? 0.75 : 0)), base = ref + b.min;
+    // Keep the measured peak and both eaves together. Only translate a
+    // street survey once, after the actual uphill corner and shops are known.
+    if (b.profile) {
+      const { base, h, rise } = b.profile, shift = base === undefined ? 0 : base - ref;
+      const wall = h + shift - rise, floors = b.book?.floors || Math.max(1, Math.round(wall / clamp(FLOOR[b.style], 3.2, 3.8)));
+      if (base !== undefined && (b.shop || Math.abs(shift) > 4 || wall + ref < high + 2.4 || wall < 2.5 * floors || wall > 4.8 * floors))
+        b.profile = undefined;
+      else {
+        b.h = h + shift;
+        b.crest = b.attic = false;
+        if (!rise) b.shape = 'flat';
+        else if (base !== undefined) b.shape = 'gabled';
+      }
+    }
     const plan = near && b.grand && ((b.whole && !b.min) || b.cap) ? gable(b, 1e3, 0) : null, church = plan && b.grand === 'church' && (b.whole ? plan.fill > 0.8 && plan.w < 13 : b.cap === 'ridge');
     const hall = plan && b.grand === 'temple' && plan.fill > 0.6 && plan.w < 30, tall = hall && b.h > 17 && b.h > plan.w * 3.4;
     // A house with corners has a main roof and one over each wing.

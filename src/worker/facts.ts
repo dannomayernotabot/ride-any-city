@@ -11,8 +11,8 @@ export interface Raw {
   /** Height in metres, 0 if nobody knows. */ hi: number;
   /** A local survey can fill a gap without changing estimates next door. */ measured?: number;
   /** A flat roof and the street level the survey used, in metres. */ deck?: { h: number; base: number; floors: number; recorded: boolean };
-  /** Ridge or flat deck above the footing, and drop to the eaves, in metres. */
-  profile?: { h: number; rise: number };
+  /** Ridge and drop to the eaves. Without a street level, h already uses the footing. */
+  profile?: { h: number; rise: number; base?: number };
   /** First floor when the map gives a level instead of a clearance in metres. */ first?: number;
   /** Shared ground outline of a measured podium and the storeys on it. */ podium?: number[];
   /** Number of storeys, 0 if nobody knows. */ floors: number;

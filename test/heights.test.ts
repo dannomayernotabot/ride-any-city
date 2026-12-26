@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { regionFor } from '../src/shared/region';
 import { readBook } from '../src/worker/book';
-import { buildHouses, readHouses } from '../src/worker/buildings';
+import { BRICK, buildHouses, readHouses } from '../src/worker/buildings';
 import { box, type Raw } from '../src/worker/facts';
 import { Ground, Mask, Surf } from '../src/worker/geom';
-import { deckKey, readGround, readHeights, roofKey } from '../src/worker/heights';
+import { readGround, readHeights, roofKey } from '../src/worker/heights';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
 import { Pack } from '../tools/seattle/pack.mjs';
@@ -19,8 +19,10 @@ const outline = (w: number, h = 0): Raw => {
 it('matches a roof from another starting latitude, leaves recorded heights and changed outlines alone, and honours the book', async () => {
   const pack = new Pack(), large = outline(20);
   large.rings = large.rings.map(r => r.map(x => x * 2));
-  pack.list('roof.id').push(roofKey(large, 200));
+  pack.list('roof.key').push(roofKey(large, 200));
   pack.list('roof.h').push(97);
+  pack.list('roof.base').push(0);
+  pack.list('roof.rise').push(-1);
   const sheet = await unpack(new Uint8Array(pack.done()).buffer), region = regionFor(42.33, -83.05, 'us');
   const read = (b: Raw, book = false) => {
     if (book) readBook([b], [{ at: [0, 0], height: 13 }], 8191.7, 8191.7, 100);
@@ -37,9 +39,10 @@ it('matches a roof from another starting latitude, leaves recorded heights and c
 
 it('fits a flat roof to the actual foundation unless the book or a newer map takes precedence', async () => {
   const pack = new Pack(), raw = [outline(20, 18), outline(20, 19), outline(20, 18)];
-  pack.list('roof.id').push(deckKey(raw[0], 100));
+  pack.list('roof.key').push(roofKey(raw[0], 100));
   pack.list('roof.h').push(75);
-  pack.list('roof.base').push(80);
+  pack.list('roof.base').push(5080);
+  pack.list('roof.rise').push(0);
   readBook([raw[2]], [{ at: [0, 0], floors: 4 }], 8191.7, 8191.7, 100);
   readHeights(raw, 100, await unpack(new Uint8Array(pack.done()).buffer));
   const region = regionFor(42.33, -83.05, 'us'), list = readHouses(raw, 100, region, 1, () => false, true);
@@ -75,9 +78,10 @@ it('fits surveyed ground only inside a matching grid and keeps the seam with the
 
 it('fits a ridge and eaves to the same sloping footing, only over the surveyed map estimate', async () => {
   const home: Raw = { ...outline(10, 5.432), use: 'house', shape: 'gabled' }, pack = new Pack();
-  pack.list('roof.id').push(roofKey(home, 100, true));
+  pack.list('roof.key').push(roofKey(home, 100));
   pack.list('roof.h').push(96);
   pack.list('roof.rise').push(34);
+  pack.list('roof.base').push(0);
   const updated = { ...home, hi: 8 }, listed = { ...home };
   readBook([listed], [{ at: [0, 0], height: 12 }], 8191.75, 8191.7, 100);
   readHeights([home, updated, listed], 100, await unpack(new Uint8Array(pack.done()).buffer));
@@ -110,5 +114,35 @@ it('measures a podium around its tower and skips a bare site or two distinct roo
   }
   roof[35 + 35 * width] = 2700;
   expect(get([])).toBeUndefined();
-  expect(get([tower])).toBe(80);
+  expect(get([tower])).toEqual({ h: 80, base: 0, rise: -1 });
+});
+
+it('measures both slopes of a house beside a shop and rejects a one-sided slope', async () => {
+  const home = { ...outline(10, 3), use: 'house' as const }, shop = outline(20, 18);
+  const grid = { width: 60, height: 60, ground: new Uint16Array(3600).fill(5080), roof: new Uint16Array(3600) };
+  const plan = { x: 25, z: 30, ux: 0, uz: 1, w: 5 };
+  const get = (o: Raw, surface: (x: number) => number) => {
+    for (let j = 20; j < 40; j++) for (let i = 20; i < 40; i++) {
+      grid.ground[j * 60 + i] = 0;
+      grid.roof[j * 60 + i] = 5080 + surface(i + .5 - 25);
+    }
+    return measure(grid, o, [], 0, 0, true, o === home && plan);
+  };
+  expect(get(home, x => 90 - 6 * x)).toBeUndefined();
+  const pack = new Pack();
+  for (const o of [home, shop]) {
+    const fit = get(o, x => o === home ? 90 - 6 * Math.abs(x) : 75);
+    pack.list('roof.key').push(roofKey(o, 100));
+    for (const k of ['h', 'base', 'rise']) pack.list('roof.' + k).push(fit[k]);
+  }
+  readHeights([home, shop], 100, await unpack(new Uint8Array(pack.done()).buffer));
+  expect(home).toMatchObject({ profile: { h: 9, rise: 3, base: 8 } });
+  expect(shop.deck).toMatchObject({ h: 7.5, base: 8 });
+  // Crossing the height threshold for steps must not move the front door.
+  const region = { ...regionFor(47.61, -122.34, 'us'), stoops: 1 }, houses = readHouses([home], 100, region, 1, () => false, true);
+  houses[0].style = BRICK;
+  const { faces } = buildHouses(houses, new Ground(1, 100, new Float32Array(4).fill(7)), new Mask(100), new Surf(true), new Surf(), region, true);
+  expect(houses[0].ref).toBe(7);
+  expect(faces[5]).toBeCloseTo(14);
+  expect(houses[0].h).toBeCloseTo(10);
 });
