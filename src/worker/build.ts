@@ -13,7 +13,7 @@ import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
-import { buildHouses, houseStreets, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
+import { buildHouses, houseStreets, clearsWalk, HOME, PIERS, readHouses, SHED, storageRows, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, vacant, type Strew } from './yards';
 import { pads } from './hillside';
@@ -318,6 +318,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     const [x, z] = toLocal(origin, lat, lon);
     return [x - x0, z - z0];
   }));
+  if (near) storageRows(raw, (x, z) => !!(soil.at(x, z) & HARD));
   const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES), ways, historic);
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
@@ -1013,7 +1014,7 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
   }
   const at = (x: number, z: number, pad: number) => (cells.get(id(x, z)) ?? []).filter((b) => { const q = box.get(b)!; return x > q[0] - pad && z > q[1] - pad && x < q[2] + pad && z < q[3] + pad; });
   // On the map a shop often lies a little beside its house. Every house around it gets windows, the signs come later.
-  for (const p of pois) if (p.shop) for (const b of at(p.x, p.z, 1)) if ((b.style < SHED ? b.style > HOME : b.style >= PIERS) && !b.min && !b.grand && !b.school && !b.cover && b.use !== 'stand' && b.use !== 'parking' && (b.use !== 'small' || b.h > 6)) b.shop = true;
+  for (const p of pois) if (p.shop) for (const b of at(p.x, p.z, 1)) if ((b.style < SHED ? b.style > HOME : b.style >= PIERS) && !b.min && !b.grand && !b.school && !b.storage && !b.cover && b.use !== 'stand' && b.use !== 'parking' && (b.use !== 'small' || b.h > 6)) b.shop = true;
   // An address can be just outside its outline. Keep it in that building even if the next one has more room.
   for (const p of pois) if (p.shop || p.kind === 'Stage') {
     let best: House | undefined, far = 4;
@@ -1026,7 +1027,7 @@ function markHouses(houses: House[], lines: Line[], pois: Poi[], size: number) {
         if (d < far) { best = b; far = d; }
       }
     }
-    if (!best || best.grand || best.school || best.use === 'stand' || best.use === 'parking' || (best.use === 'small' && best.h <= 6)) continue;
+    if (!best || best.grand || best.school || best.storage || best.use === 'stand' || best.use === 'parking' || (best.use === 'small' && best.h <= 6)) continue;
     best.shop = true; p.house = best; (best.shops ??= []).push({ x: p.x, z: p.z });
   }
   for (const l of lines) if (l.rank > 1 && l.rank !== RAIL) for (let s = 0; s < l.len; s += 3) {

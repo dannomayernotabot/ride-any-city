@@ -3,7 +3,7 @@ import { latOf, lonOf, TILES } from '../src/shared/geo';
 import { WARES } from '../src/shared/locals';
 import { emblemsOf, readBook } from '../src/worker/book';
 import { regionFor } from '../src/shared/region';
-import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, houseStreets, MODERN, PLASTER, readHouses, SHED } from '../src/worker/buildings';
+import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, houseStreets, MODERN, PLASTER, readHouses, SHED, storageRows } from '../src/worker/buildings';
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
 import { grandOf } from '../src/worker/grand';
 import { directory, find, tileId } from '../src/worker/overture';
@@ -39,6 +39,14 @@ describe('the file with all buildings', () => {
 
 describe('what a building is', () => {
   const layer = (list: object[]) => ({ extent: 4096, length: list.length, feature: (i: number) => ({ type: 3, properties: list[i], loadGeometry: () => [[[100, 100], [200, 100], [200, 200], [100, 200], [100, 100]].map(([x, y]) => ({ x, y }))] }) });
+  it('needs three parallel rows on hard ground and never converts a house', () => {
+    const rows = [20, 35, 50, 65].map(z => raw(10, z, 55, { z1: z + 8, rings: [box(10, z, 55, 8)] }));
+    rows[3].use = 'house';
+    storageRows(rows, (_, z) => z > 30);
+    expect(rows.some(o => o.storage)).toBe(false);
+    storageRows(rows, () => true);
+    expect(rows.map(o => o.use)).toEqual(['works', 'works', 'works', 'house']);
+  });
   it('knows its use from its class, and otherwise from the wider kind', () => {
     expect([useOf('parking', ''), useOf('', 'residential'), useOf('library', 'education'), useOf('', '')]).toEqual(['parking', 'flats', 'public', '']);
   });

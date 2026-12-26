@@ -16,7 +16,7 @@ export interface Raw {
   /** First floor when the map gives a level instead of a clearance in metres. */ first?: number;
   /** Shared ground outline of a measured podium and the storeys on it. */ podium?: number[];
   /** Number of storeys, 0 if nobody knows. */ floors: number;
-  given: string; hidden: boolean; use: Use; hotel?: boolean; mat: string; shape: string; tile: string;
+  given: string; hidden: boolean; use: Use; hotel?: boolean; storage?: boolean; mat: string; shape: string; tile: string;
   /** Shared by an outline and all its parts. */ group?: string; book?: Page;
   /** May be a connector. Even a positive level gives no clearance in metres. */ span?: boolean;
   /** Public buildings with classroom or hall windows, even at cottage size. */

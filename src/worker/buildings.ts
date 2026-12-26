@@ -21,7 +21,7 @@ const SHINGLED = 12, BRICKED = 13, PLASTERED = 14;
 export interface House {
   rings: number[][]; h: number; min: number; area: number; seed: number;
   style: number; rgb: number; roof: number; shop: boolean; ghost: boolean; ref: number;
-  street?: string; book?: Front; lodge?: boolean; villa?: boolean; school?: boolean; lot?: [number, number];
+  street?: string; book?: Front; lodge?: boolean; villa?: boolean; school?: boolean; lot?: [number, number]; storage?: boolean;
   datum?: number; stepped?: boolean; measured?: number;
   deck?: Raw['deck'];
   profile?: Raw['profile'];
@@ -63,6 +63,30 @@ export function clearsWalk(w: Pick<Wall, 'ax' | 'az' | 'nx' | 'nz'>, mid: number
   return true;
 }
 
+/** Parallel sheds share a service aisle. A single long rectangle, or even
+ * a pair, can just as easily be a terrace of houses. */
+export function storageRows(raw: Raw[], hard: (x: number, z: number) => boolean) {
+  const rows: { o: Raw; p: Plan; beside: number[] }[] = [];
+  for (const o of raw) {
+    if (o.use || o.hidden || o.lo || o.book || (o.shape && o.shape !== 'flat' && o.shape !== 'gabled') || o.floors > 1 || o.hi > 5.8 || o.measured || o.profile || o.deck ||
+        o.rings.length !== 1 || o.rings[0].length > 16 || Math.max(o.x1 - o.x0, o.z1 - o.z0) < 23 ||
+        !hard((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2)) continue;
+    const r = o.rings[0], p = tight(r, Math.abs(areaOf(r)));
+    if (!p || p.fill < .93 || p.w < 2.2 || p.w > 5.6 || p.l < Math.max(14, 4.8 * p.w) || p.l > 60) continue;
+    const beside: number[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const q = rows[i].p, dx = q.x - p.x, dz = q.z - p.z;
+      const gap = Math.abs(dx * p.uz - dz * p.ux) - p.w - q.w;
+      if (gap < 3 || gap > 11 || Math.abs(p.ux * q.uz - p.uz * q.ux) > .06 ||
+          Math.abs(dx * p.ux + dz * p.uz) + Math.abs(p.l - q.l) > .5 * Math.min(p.l, q.l) ||
+          !hard((p.x + q.x) / 2, (p.z + q.z) / 2)) continue;
+      beside.push(i); rows[i].beside.push(rows.length);
+    }
+    rows.push({ o, p, beside });
+  }
+  for (const { o, beside } of rows) if (beside.length >= 2 || beside.some(i => rows[i].beside.length >= 2)) { o.storage = true; o.use = 'works'; }
+}
+
 export function readHouses(raw: Raw[], size: number, region: Region, seed: number, keepOut: (x: number, z: number, rings: number[][]) => boolean, near: boolean, sights: Sight[] = [], tops: (x: number, z: number) => number = () => 0, ways: Way[] = [], historic?: number[][]): House[] {
   // Chance goes by the place on the map, not by metres: those differ a little with the spot where the ride began, and a house must look the same from everywhere.
   const grid = 8192 / size;
@@ -73,6 +97,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
   const height = (o: Raw, area: number, s: number, steep = false, cover = false) => {
     if (o.hi) return o.hi;
     if (o.measured) return o.measured;
+    if (o.storage) return 3.45;
     if (o.floors) return o.floors * (o.use === 'office' ? 3.6 : 3.15) + (steep && o.floors > 2 ? 2.8 : 0.6);
     if (o.lo || cover || o.use === 'small') return o.lo ? o.lo + 3 : cover ? 3.6 : 2.8 + s * 0.6;
     if (o.civic === 'school') return area < 550 || s < .32 ? 4.5 : 8.2;
@@ -102,7 +127,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       const area = Math.abs(areaOf(use[0])), at = Math.round(mx * grid), up = Math.round(mz * grid), s = hash(seed, at, up), r2 = hash(seed + 9, at, up);
       if (area < 6) continue;
       // A steep attic: where the map has one, or where most town houses have one.
-      const steep = plain && !o.civic && area > 70 && area < 3000 && (['mansard', 'gambrel'].includes(o.shape) || (!['flat', 'gabled', 'hipped', 'skillion', 'dome', 'pyramidal'].includes(o.shape) && !['works', 'parking', 'small'].includes(o.use) && (s * 53.1) % 1 < region.attic));
+      const steep = plain && !o.civic && !o.storage && area > 70 && area < 3000 && (['mansard', 'gambrel'].includes(o.shape) || (!['flat', 'gabled', 'hipped', 'skillion', 'dome', 'pyramidal'].includes(o.shape) && !['works', 'parking', 'small'].includes(o.use) && (s * 53.1) % 1 < region.attic));
       let h = height(o, area, s, steep, cover);
       // A survey matched to this part used its own storey count. The parent
       // count can belong to a different wing, even when this is the only part.
@@ -163,6 +188,12 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         rgb: own > 0x181818 && grand?.kind !== 'temple' ? calm(own) : grand ? stoneOf(grand.kind, r2, region) : colourOf(skin, r2, region), use: o.use, skin, cover: cover || o.use === 'bridge', attic: steep && h > 8.4 && h < 34 && (style === BRICK || style === PLASTER), crest: plain && about.aged && (style === BRICK || style === PLASTER) && h > 7 && h < 21 && area < 420 && !['office', 'public', 'works'].includes(o.use) && (s * 103) % 1 < region.crest, shape: o.shape, grand: grand?.kind, whole: grand?.whole, cap: grand && !grand.whole ? capOf(o, raw, grand.kind) : undefined,
         roof: colour(o.tile) ?? region.roofs[Math.floor(r2 * 97) % region.roofs.length],
       };
+      if (o.storage && plain) {
+        house.storage = true;
+        house.style = house.skin = BLANK;
+        house.shape = 'flat';
+        house.rgb = 0xb9b4a7;
+      }
       if (school) {
         house.school = true;
         floors ??= o.floors || undefined;
@@ -766,7 +797,18 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
           if (u) fits.push(ax - nz * a, az + nx * a, ax - nz * d, az + nx * d, g.height(ax - nz * a, az + nx * a), g.height(ax - nz * d, az + nx * d), u.floor, top, (top - u.floor) / u.h, n, -1, 1, b.seed);
         }
       }
-      if (near && b.school && p.outer && !b.ghost) {
+      if (near && b.storage && p.outer && !b.ghost) {
+        const q = { x: ax, z: az, tx: -nz, tz: nx, nx, nz };
+        trim.box(q, 0, len, top - .24, top + .03, -.16, .16, 0x514c45);
+        if (len > 18) {
+          const n = Math.round(len / 3.65), bay = len / n;
+          for (let i = 0; i < n; i++) {
+            const t = (i + .5) * bay, x = ax - nz * t, z = az + nx * t, y = g.height(x, z);
+            if (y + 2.4 < top && !(mask.at(x + nx * 2, z + nz * 2) & HOUSE))
+              roller(trim, { ...q, x, z }, bay - .68, y, b.seed < .5 ? 0x475d64 : 0x854d39);
+          }
+        }
+      } else if (near && b.school && p.outer && !b.ghost) {
         if (len > 2 && !pitched) trim.box({ x: ax, z: az, tx: -nz, tz: nx, nx, nz }, 0, len, top - .16, top + .04, -.28, .09, 0x53595a);
         if (here) {
           const t = (door.bay + .5) * len / bays, half = Math.min(4.2, t - .1, len - t - .1);
