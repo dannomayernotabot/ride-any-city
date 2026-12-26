@@ -8,7 +8,6 @@ import { hash } from '../shared/geo';
 
 // Only winter materials compile these passes. Normals are taken before the scanned surface bumps.
 const GROUND = /* glsl */ `
-  float powder = smoothstep(.42, .79, flat_ + (big - .5) * .18);
   float grain = vnoise(at * 5.7) * .3 + .7 * vnoise(at * .64);
   vec3 white = vec3(.76, .84, .98) * (.77 + .18 * big + .18 * grain);
   if (kind < .5) {
@@ -26,7 +25,11 @@ const GROUND = /* glsl */ `
     diffuseColor.rgb *= .69 + .23 * grain - .32 * fine * step(.79, vnoise(at * 53.));
     powder *= .72 * smoothstep(.52,.83,grain * .73 + big * .27);
   } else if (kind == 4. || kind == 15.) powder *= .07;
-  else if (kind == 10.) white *= .63 + .28 * grain;
+  else if (kind == 3. && sub == 3.) {
+    // Beyond individual trees the surveyed wood still casts broken shade.
+    float crown = smoothstep(.24, .76, mix(big, grain, .58));
+    white *= mix(vec3(1.), vec3(.19,.26,.30) + .45 * crown, smoothstep(140., 380., dist));
+  } else if (kind == 10.) white *= .63 + .28 * grain;
   else if (kind == 11.) powder = 0.;
   sShade = mix(sShade, 1., powder);
   slope = mix(slope, vec2(grain - .5, big - .5) * .19, powder);

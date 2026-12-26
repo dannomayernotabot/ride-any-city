@@ -258,6 +258,9 @@ const SURFACE = /* glsl */ `
   gRoad = along * inversesqrt(max(dot(along, along), 1e-20));
   float litter = 0., many = .035 + .3 * heaps(at); Look o = Look(c, vec2(0.), .9, .3); vec2 water = vec2(0.);
   float wet = .55 * .32 * smoothstep(.7, .84, vnoise(at * .21 + 80.)) + vnoise(at * .13 + 40.) * .27 + vnoise(at * .83 + 3.) * .13 + vnoise(at * 4.1) * .05;
+  #ifdef SNOW
+  float powder = smoothstep(.42, .79, abs(gUp.y) + (big - .5) * .18);
+  #endif
   // Only roofs, railings and retaining walls are drawn on both sides. Leave the whole street out of their shader.
   #ifndef DOUBLE_SIDED
   vec3 cv = kind > 8.5 && kind < 9.5 ? photo_(at, vGrid.y, atX, atY) : vec3(-1.);
@@ -324,6 +327,10 @@ const SURFACE = /* glsl */ `
     if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
     else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); }
     soak(water, .55, c, slope, sRough); litter = many * .7;
+  #ifdef SNOW
+  } else if (powder == 1. && (kind == 2. || (kind == 3. && sub == 3.) || (kind == 9. && cv.x <= .1))) {
+    // Full snow replaces the colour, bumps and roughness of grass and forest litter.
+  #endif
   } else if (kind > 8.5 && (cv.z > .5 || cv.x > -.5)) { // open ground, as seen from above or guessed from the map
     bool guess = cv.z > .5;
     float soft = clamp((length(atX) + length(atY)) * .2, .02, .3), pv = smoothstep(.5 - soft, .5 + soft, cv.x + (vnoise(at * 1.7) - .5) * (guess ? .1 : .16) * fine);
