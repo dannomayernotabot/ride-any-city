@@ -10,7 +10,7 @@ import { bulb, columns, dome, door as portal, type Grand, grandOf, nave, pagoda,
 import { crest, crestOf } from './crest';
 import { grade, stepWing } from './hillside';
 import { attic, hipped, wings } from './roofs';
-import { flight, type Spot, treads, Trim } from './trim';
+import { flight, type Spot, stepGround, Trim } from './trim';
 import { EXT, Pieces, type Way } from './ways';
 
 /** Kinds of front, drawn by the shader in scene/materials.ts. */
@@ -977,7 +977,7 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
     units.push({ at: i, mid: (a + d) / 2, wide: d - a, floor, board: floor + h * 0.835, door: t, high, h, clear: p.style === GLASS ? ceiling : Math.min(top, ref + first * fh + ledge) });
     if (floor - ground > 0.045 || floor - foot > 0.05) {
       const q = { x: ax + tx * t, z: az + tz * t, tx, tz, nx, nz };
-      trim.stoop(q, floor, ground, 2 * half + 0.22, 0x978d80);
+      trim.streetSteps(q, floor, ground, 2 * half + 0.22, 0x978d80);
     }
   }
   if (bottom < top) panel(wall, p, start, bays, bottom, bottom, top, ref, fh, b.rgb, p.style, b.seed, floors, -skip);
@@ -1132,17 +1132,8 @@ function landing(g: Ground, q: Spot, y: number, paved: Paved, walk: Walk, half =
     ground = h;
   }
   if (y - ground > .1) {
-    // On a bank the estimate can alternate between a long and a short
-    // flight. Check the actual last riser, including at a veranda opening.
-    const foot = (d: number) => walk(q.x + q.nx * d, q.z + q.nz * d);
-    if (Math.abs(foot(flight(y - ground).reach) - ground) > .09) {
-      ground = -Infinity;
-      for (let i = 1, n = flight(2.1).n; i <= n; i++) {
-        const h = foot(treads(i).reach);
-        if (y - h > .1 && flight(y - h).n === i) { ground = h; break; }
-      }
-      if (ground === -Infinity) return ground;
-    }
+    ground = stepGround(q, y, ground, walk, 2.1);
+    if (ground === -Infinity) return ground;
     // A footway can cross the flight at an angle and miss the bottom tread altogether.
     const reach = flight(y - ground).reach;
     for (let i = 0, n = Math.ceil(reach / .7); i <= n; i++) for (const t of [-half, 0, half]) {
