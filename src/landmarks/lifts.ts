@@ -8,6 +8,7 @@ import { KID, type Doing } from '../scene/poses';
 import { bit } from '../scene/wear';
 import type { World } from '../world';
 import type { Landmark } from './index';
+import { ask } from '../shared/ask';
 import { hash, originAt, toLocal, toLatLon, type Origin } from '../shared/geo';
 import { bar, box, dye, group, join, lathe, made, prism, rect, rod, type Parts, type P2, type P3 } from './kit';
 
@@ -679,13 +680,16 @@ function invite(world: World, x: number, z: number, out: (u: number, v: number) 
   } });
 }
 
-const mountain: Promise<{ lines: Lift[]; woods: P2[][][] }> = fetch(import.meta.env.BASE_URL + 'steamboat/lifts.json')
-  .then(r => r.json()).catch(() => ({ lines: [], woods: [] }));
+interface Mountain { lines: Lift[]; woods: P2[][][] }
+let mountain: Promise<Mountain> | undefined;
+function survey() {
+  return mountain ??= ask<Mountain>(import.meta.env.BASE_URL + 'steamboat/lifts.json', r => r.json()).catch(e => { mountain = undefined; throw e; });
+}
 
 // The small-scale landcover used for the horizon loses narrow trails. Keep the
 // clearings between the actual forest edges down to about six metres across.
 export async function forest(origin: Origin) {
-  const { woods } = await mountain;
+  const { woods } = await survey();
   if (!woods.length) return;
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 768;
@@ -709,7 +713,7 @@ const CUTS: Record<string, [number, number][]> = { 'Steamboat Gondola 0': [[0, 6
 const HOUSES: Record<string, [number, number, number][]> = { 'Christie Peak Express 0': [[8, -26, 9]] };
 
 export async function lifts(summer = false) {
-  const { lines } = await mountain, tops = lines.filter((l) => l.kind === 'gondola').map((l) => String(l.points[l.points.length - 1])), benches = new Map<string, Landmark>(), known: Known = { decks: new Map(), hubs: new Map(), panes: panes(24) }, yards: Landmark[] = [], all: Landmark[] = [];
+  const { lines } = await survey(), tops = lines.filter((l) => l.kind === 'gondola').map((l) => String(l.points[l.points.length - 1])), benches = new Map<string, Landmark>(), known: Known = { decks: new Map(), hubs: new Map(), panes: panes(24) }, yards: Landmark[] = [], all: Landmark[] = [];
   // The hill climbs up to 17 % where most halls stand. Like the real ones they get a level bench cut into it. Two stand on flat ground already.
   // Along the edge the engine levels 20 m more than it is told, so that no corner of the grid sticks out of the floor: the numbers for the floor are what is left.
   // No house of the map stays in the place of a hall.

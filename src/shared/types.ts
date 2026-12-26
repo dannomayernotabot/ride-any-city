@@ -162,5 +162,7 @@ export const LATE = 8192;
 export const SURVEY = 32768;
 /** The same for the page of the book of fronts: its real walls and signs. */
 export const BOOK = 65536;
+/** Bit of TileData.missing: the list of lanes did not come in time. */
+export const LANES = 131072;
 /** The trees of a square that was built without them. grown: as in TileData, posts and yard are only what is new. None if there are no trees to be had. */
 export interface Late { request?: number; key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }

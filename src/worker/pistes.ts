@@ -2,7 +2,7 @@ import { clamp, mix, originAt, smooth, toLatLon, toLocal, type Origin } from '..
 import type { Stop } from '../places';
 import { LAWN, Mask, WOOD } from './geom';
 import { inRing } from './rings';
-import { pull } from './pull';
+import { again, pull, unreadable } from './pull';
 
 interface Survey {
   at: [number, number];
@@ -13,11 +13,13 @@ const cache = new WeakMap<Origin, Promise<Pistes>>();
 export function load(slug: string, origin: Origin) {
   let file = cache.get(origin);
   if (!file) {
-    file = pull({ url: import.meta.env.BASE_URL + slug + '/pistes.bin', ms: 4000 }).then(async ({ body }) => {
-      if (!body) throw Error('Missing ski survey');
+    const url = import.meta.env.BASE_URL + slug + '/pistes.bin';
+    file = again(async () => {
+      const { body } = await pull({ url, ms: 15000 });
+      if (!body) { unreadable(url); throw Error('Missing ski survey'); }
       const data = await new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
       return new Pistes(data, origin);
-    });
+    }, 3);
     cache.set(origin, file);
     file.catch(() => cache.delete(origin));
   }

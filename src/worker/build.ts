@@ -7,7 +7,7 @@ import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Or
 import { runsNear } from '../shared/ski';
 import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
-import { BOOK, BUSY, forFeet, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
+import { BOOK, BUSY, forFeet, LANES, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
 import { emblemsOf, gap, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
@@ -40,7 +40,7 @@ import { readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
-import { LANES, roadsNear } from './lanes';
+import { roadsNear } from './lanes';
 import { Highways, laid } from './highways';
 import { between, guard } from './roadwork';
 import type { Overture } from './overture';
@@ -83,7 +83,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const above = near && !ski ? soon(2, site.aerial.get(tx, ty, size)) : null;
   const woods = () => soon(4, Promise.all([TREES, FIELDS].map((kinds) => woodsOf(site.land, tx, ty, size, kinds))));
   const coverMap = ski ? null : near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
-  const survey = lod < 2 && runsNear(origin, region.snow);
+  const runs = lod < 2 && runsNear(origin, region.snow);
+  const survey = runs && soon(SURVEY, runs.then(p => { if (!p) throw Error('Missing ski survey'); return p; }));
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   const laned = lod < 2 ? center.then((t) => roadsNear(t, tx, ty, size)).catch(() => null) : null;
@@ -95,7 +96,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const pages = site.survey.get('book', tx, ty), book = lod < 2 ? soon(BOOK, pages) : pages.catch(() => null);
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
-  const piste = survey ? await survey : undefined;
+  const piste = survey ? await survey ?? undefined : undefined;
   const offHill = piste && ((w: Way) => {
     const i = Math.floor(w.p.length/4)*2;
     return w.rank > 1 || !piste.hill(x0 + (w.p[i]-tx*EXT)*k, z0 + (w.p[i+1]-ty*EXT)*k);

@@ -1,6 +1,6 @@
 import type { Entry } from './book';
 import type { Net } from './net';
-import { again, type Answered, pull, type Wanted } from './pull';
+import { again, type Answered, pull, unreadable, type Wanted } from './pull';
 import type { City } from '../city';
 import { distance, latOf, lonOf, mercX, mercY, originAt, tileSize, TILES } from '../shared/geo';
 
@@ -56,7 +56,11 @@ export const unpack = async (b: ArrayBuffer) => new Sheet(new Uint8Array(await n
 // Let Net resolve the path from the page. On Pages the game is in a subfolder and the worker is in assets/ below it.
 const url = (slug: string, name: string) => `${import.meta.env.BASE_URL}${slug}/s-${name}`;
 /** The list of files saves asking for squares that have none. */
-const INDEX = (slug: string): Wanted => ({ url: url(slug, 'index.json'), ms: 8000 }), listed = (r: Answered) => new Set(r.body ? (JSON.parse(new TextDecoder().decode(r.body)) as string[]) : []);
+const INDEX = (slug: string): Wanted => ({ url: url(slug, 'index.json'), ms: 15000 });
+function listed(r: Answered) {
+  if (!r.body) throw new Error('Survey index: ' + r.status);
+  return new Set<string>(JSON.parse(new TextDecoder().decode(r.body)));
+}
 /** No square waits for its file longer than for anything else, but on a slow line it may still come later. */
 const FILE = (slug: string, name: string, tx: number, ty: number): Wanted => ({ url: url(slug, name + (name.startsWith('book') ? '.json' : '.bin')), ms: 60000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] });
 /** Asks for the trees of the first square together with the map, before there is a worker. */
@@ -84,7 +88,7 @@ function localBook(tx: number, ty: number) {
   const lat = latOf((ty + .5) / TILES), lon = lonOf((tx + .5) / TILES), here = nearby(books, { lat, lon });
   if (!here.length) return;
   const pad = 40 / tileSize(originAt(lat, lon));
-  return Promise.all(here.map((load) => load().catch(() => []))).then((lists) => lists.flat().filter(({ at: [a, b] }) =>
+  return Promise.all(here.map((load) => load())).then((lists) => lists.flat().filter(({ at: [a, b] }) =>
     Math.abs(mercX(b) * TILES - tx - .5) <= .5 + pad && Math.abs(mercY(a) * TILES - ty - .5) <= .5 + pad)
     .map(({ source, sure, address, ...entry }) => entry));
 }
@@ -102,8 +106,10 @@ export class Survey {
     if (!slug) return;
     let index = this.indexes.get(slug);
     if (!index) {
-      index = again(() => pull(INDEX(slug)), 3).then(listed).catch(() => new Set<string>());
+      const file = INDEX(slug);
+      index = again(() => pull(file).then(listed).catch(e => { unreadable(file.url); throw e; }), 3);
       this.indexes.set(slug, index);
+      index.catch(() => this.indexes.delete(slug));
     }
     if ((await index).has(name)) return FILE(slug, name, tx, ty);
   }
@@ -115,7 +121,7 @@ export class Survey {
   /** Use hand corrections already here when the packed fronts miss the deadline. */
   local(tx: number, ty: number) {
     const pages = this.kept.get(`book-${tx}-${ty}`)?.local;
-    return pages ? Promise.race([pages, null]) : null;
+    return pages ? Promise.race([pages, null]).catch(() => null) : null;
   }
   /** The survey or the fronts of a square, or null if there is no file. */
   get(kind: 'book', tx: number, ty: number): Promise<Entry[] | null>;
@@ -124,20 +130,24 @@ export class Survey {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
     if (have) return have.data;
     const local = kind === 'book' ? localBook(tx, ty) : undefined;
-    const p = this.file(name, tx, ty).then(async (file): Promise<Sheet | Entry[] | null> => {
+    // Start both books together. A missing page must not turn into a cached empty one.
+    const packed = this.file(name, tx, ty).then(async (file): Promise<Sheet | Entry[] | null> => {
       // Leave the cache to streets, trees and fronts in cities without roof surveys.
       if (kind === 'heights' && !file) { this.kept.delete(name); return null; }
-      const r = file ? await pull(file) : null;
-      if (r && !r.body && !local) throw new Error(`${name}: ${r.status}`);
-      if (kind === 'book') {
-        // Hand corrections have the last word, also when the packed file is missing.
-        const entries: Entry[] = r?.body ? JSON.parse(new TextDecoder().decode(r.body)) : [];
-        if (local) entries.push(...await local);
-        return entries.length ? entries : null;
-      }
-      return r?.body ? unpack(r.body) : null;
+      if (!file) return null;
+      return again(async () => {
+        try {
+          const r = await pull(file);
+          if (!r.body) throw new Error(`${name}: ${r.status}`);
+          return kind === 'book' ? JSON.parse(new TextDecoder().decode(r.body)) as Entry[] : await unpack(r.body);
+        } catch (e) { unreadable(file.url); throw e; }
+      }, 2);
     });
-    p.catch(() => this.kept.delete(name));
+    const p = local ? Promise.all([packed, local]).then(([entries, more]) => {
+      const all = Array.isArray(entries) ? [...entries, ...more] : more;
+      return all.length ? all : null;
+    }) : packed;
+    p.catch(() => { if (this.kept.get(name)?.data === p) this.kept.delete(name); });
     this.kept.set(name, { data: p, local });
     if (this.kept.size > 40) this.kept.delete(this.kept.keys().next().value!);
     return p;

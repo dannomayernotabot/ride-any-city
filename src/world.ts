@@ -9,7 +9,7 @@ import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
-import { BOOK, forFeet, LATE, RISE, SURVEY, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type Setup, type TileData, RELIEF } from './shared/types';
+import { BOOK, forFeet, LANES, LATE, RISE, SURVEY, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type Setup, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -47,7 +47,7 @@ const NONE: number[] = [];
 const DEEP = 90;
 /** Missing a reservation that arrived after work on this square began. */
 const REPLAN = 262144;
-const LOCAL = SURVEY | BOOK | REPLAN;
+const LOCAL = SURVEY | BOOK | LANES | REPLAN;
 /** The squares around the one with the rider in it. */
 const RING: [number, number][] = Array.from({ length: 25 }, (_, q): [number, number] => [(q % 5) - 2, Math.floor(q / 5) - 2]).filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= plan.ring);
 
@@ -402,8 +402,8 @@ export class World {
   private plant({ key, lod, meshes, grown, request }: Late) {
     const t = this.tiles.get(key), d = t?.data;
     if (this.dead || !d || d.request !== request || d.lod !== lod || !((d.missing ?? 0) & LATE)) return;
-    // There are none to be had. So the square is built anew once it is out of sight.
-    if (!grown) { t.retry = 0; return; }
+    // A late index can say there is no survey here. Put back the ordinary trees.
+    if (!grown) { d.missing! |= SURVEY; t.retry = 0; return; }
     const both = (a: Float32Array, b: Float32Array) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, had = d.posts.length;
     d.missing! &= ~LATE;
     d.trees = grown.trees; d.forms = grown.forms.length ? grown.forms : undefined; d.yard = both(d.yard, grown.yard); d.posts = both(d.posts, grown.posts); d.relief = t.relief = grown.relief; d.late = performance.now();

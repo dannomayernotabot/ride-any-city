@@ -108,6 +108,18 @@ it('keeps local fronts while waiting for a packed square, then uses both in orde
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it('does not keep an unavailable survey or a failed book page as an empty one', async () => {
+  vi.useFakeTimers();
+  const bad = () => new Response(null, { status: 503 });
+  const fetch = vi.fn().mockResolvedValueOnce(bad()).mockResolvedValueOnce(Response.json(['book-4412-6061']))
+    .mockResolvedValueOnce(bad()).mockResolvedValueOnce(Response.json([{ wall: 'brick' }]));
+  vi.stubGlobal('fetch', fetch);
+  const page = new Survey().get('book', 4412, 6061);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(await page).toEqual([{ wall: 'brick' }, { at: [42.33044, -83.04596], wall: 'stone' }]);
+  expect(fetch).toHaveBeenCalledTimes(4);
+});
+
 it('borrows heights across a missing edge until a retry supplies the real readings', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(new Response('left')).mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(new Response('right'));
   vi.stubGlobal('fetch', fetch);

@@ -7,9 +7,6 @@ import { coverage, type Sheet, unpack } from './survey';
 
 /** How wide a lane usually is, in metres. */
 export const LANE = 3.6;
-/** Bit of TileData.missing: the list of lanes did not come in time. */
-export const LANES = 131072;
-
 /** What lies side by side at one place of a road. */
 export interface Lanes {
   /** All lanes, and how many of them, on the left, run against the line. */ n: number; back: number;
