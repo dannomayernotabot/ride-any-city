@@ -1775,6 +1775,8 @@ function riverBank(land:(x:number,z:number)=>number, gravel:Parts, shelves:Parts
           const dot=Math.max(.85,nz*dx-nx*dz);
           nx/=dot; nz/=dot;
         }
+        // Leave room for the deck along Fifth, including the wet gravel and winter ice.
+        const tuck=.85*Math.min(1,Math.max(0,(10-Math.abs(.777*a+.63*b+.8))/2));
         const at=(d:number,y:number):P3=>[a+nx*d,y,b+nz*d];
         const bankHeight=Math.max(land(a-nx*2.95,b-nz*2.95),land(a-nx*.9,b-nz*.9));
         const water=Math.min(bankHeight,land(a+nx*3,b+nz*3),land(a+nx*4.6,b+nz*4.6));
@@ -1782,7 +1784,7 @@ function riverBank(land:(x:number,z:number)=>number, gravel:Parts, shelves:Parts
         const foot=Math.min(5,1.27+(crown-water)*.84+1.1*patch+.56*rand(1));
         const id=positions.length/3;
         const point=(d:number,y:number,c:THREE.Color)=>{
-          positions.push(...at(d,y));
+          positions.push(...at(d,y-tuck));
           colours.push(c.r,c.g,c.b);
         };
         point(-2.9,bankHeight-.17,moss);
@@ -1794,7 +1796,7 @@ function riverBank(land:(x:number,z:number)=>number, gravel:Parts, shelves:Parts
         if(last>=0)for(let r=0;r<5;r++)faces.push(last+r,last+r+1,id+r,id+r,last+r+1,id+r+1);
         last=id;
 
-        const inside=at(foot-.32,water+.07), outside=at(foot+.18+rand(6)*.85+patch,water+.06+rand(7)*.055);
+        const inside=at(foot-.32,water+.07-tuck), outside=at(foot+.18+rand(6)*.85+patch,water+.06+rand(7)*.055-tuck);
         if(lip && edge && rand(8)<.8)ice.push(...lip,...edge,...inside,...inside,...edge,...outside);
         lip=inside; edge=outside;
         if(Math.abs(.79*a+.615*b)<8)continue;
