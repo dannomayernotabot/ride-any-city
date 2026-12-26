@@ -3,11 +3,13 @@
 import { mercX, mercY, originAt } from '../src/shared/geo.ts';
 import { laz } from './laz.mjs';
 
-export async function scan({ project, area: [s, w, n, e] }) {
+export const allowance = () => ({ cells: 100e6, bytes: 4.9e9 });
+
+export async function scan({ project, area: [s, w, n, e] }, budget = allowance()) {
   const start = performance.now(), earth = originAt(0, 0).scale, k = Math.cos((s + n) * Math.PI / 360);
   const west = (mercX(w) - .5) * earth - 150 / k, north = (.5 - mercY(n)) * earth + 150 / k;
   const width = Math.ceil((mercX(e) - mercX(w)) * earth * k) + 300, height = Math.ceil((mercY(s) - mercY(n)) * earth * k) + 300;
-  if (width * height > 100e6) throw Error('Use a smaller height survey (under 100 square km).');
+  if ((budget.cells -= width * height) < 0) throw Error('Use a smaller height survey (under 100 square km).');
   const ground = new Uint16Array(width * height), roof = new Uint16Array(width * height);
   let bytes = 0;
   async function get(path) {
@@ -16,12 +18,12 @@ export async function scan({ project, area: [s, w, n, e] }) {
       const size = Number(r.headers.get('content-length'));
       if (!r.ok || !(size > 0 && size <= 32e6)) { await r.body?.cancel(); throw Error(`Bad USGS tile ${path} (${r.status})`); }
       bytes += size;
-      if (bytes > 4.9e9) { await r.body.cancel(); throw Error('USGS transfer limit. Reduce the survey area.'); }
+      if ((budget.bytes -= size) < 0) { await r.body.cancel(); throw Error('USGS transfer limit. Reduce the survey area.'); }
       const b = Buffer.from(await r.arrayBuffer());
       if (b.length !== size) throw Error(`Incomplete USGS tile ${path}`);
       return b;
     } catch (err) {
-      if (i >= 2 || bytes > 4.9e9) throw err;
+      if (i >= 2 || budget.bytes < 0) throw err;
       await new Promise(ok => setTimeout(ok, 1000 * (i + 1)));
     }
   }

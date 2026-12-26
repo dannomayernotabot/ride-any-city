@@ -82,6 +82,13 @@ export function sources(slug) {
   if (heights) {
     check(typeof heights.project === 'string' && /^[a-zA-Z0-9_-]+$/.test(heights.project) && heights.licence === 'Public domain', 'Use a public domain USGS lidar project name.');
     check(Number.isInteger(heights.year) && heights.year >= 1990 && heights.year <= new Date().getUTCFullYear(), 'Give the year of the scan.');
+    // Ask for construction dates once, even when only scanning separate districts.
+    if (heights.areas) {
+      const a = heights.areas;
+      check(Array.isArray(a) && a.length && a.length <= 32 && !heights.area, 'Give one height area or a list of up to 32 areas.');
+      a.forEach(bounds);
+      heights.area = [0, 1, 2, 3].map(i => (i < 2 ? Math.min : Math.max)(...a.map(box => box[i])));
+    }
   }
   for (const layer of [book, trees, heights]) if (layer && layer !== 'installed') {
     layer.area ??= area;

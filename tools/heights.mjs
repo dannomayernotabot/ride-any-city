@@ -4,7 +4,7 @@ import { roofKey } from '../src/worker/heights.ts';
 import { areaOf, inRing } from '../src/worker/rings.ts';
 import { Pack } from './seattle/pack.mjs';
 import { mx, my, med } from './seattle/shape.mjs';
-import { scan } from './scan.mjs';
+import { allowance, scan } from './scan.mjs';
 
 const inside = (rings, x, z) => inRing(rings[0], x, z) && !rings.slice(1).some(r => inRing(r, x, z));
 
@@ -57,9 +57,24 @@ export function measure(grid, o, above, dx, dz) {
 
 export async function heights(source, files, vite, newer) {
   const { Overture } = await vite.ssrLoadModule('/src/worker/overture.ts'), { fromOverture } = await vite.ssrLoadModule('/src/worker/facts.ts');
-  const map = new Overture('buildings'), [s, w, n, e] = source.area, size = tileSize(originAt((s + n) / 2, 0));
-  const grid = await scan(source);
+  const map = new Overture('buildings'), tiles = new Map(), budget = allowance();
+  for (const area of source.areas ?? [source.area]) {
+    const grid = await scan({ ...source, area }, budget);
+    await district(grid, area, map, fromOverture, newer, tiles);
+  }
   let total = 0;
+  for (const [name, list] of tiles) {
+    const pack = new Pack();
+    for (const [id, h] of list) { pack.list('roof.id').push(id); pack.list('roof.h').push(h); }
+    files.set(name, pack.done());
+    total += list.size;
+  }
+  if (!total) throw Error('No missing heights could be measured. Check the survey and area.');
+  console.log(`${total} roofs measured`);
+}
+
+async function district(grid, [s, w, n, e], map, fromOverture, newer, tiles) {
+  const size = tileSize(originAt((s + n) / 2, 0));
   for (let x = Math.floor(mx(w)); x < mx(e); x++) for (let y = Math.floor(my(n)); y < my(s); y++) {
     const tile = await map.get(14, x, y);
     if (!tile) continue;
@@ -80,11 +95,9 @@ export async function heights(source, files, vite, newer) {
       if (h) list.set(id, h);
     }
     if (!list.size) continue;
-    const pack = new Pack();
-    for (const [id, h] of list) { pack.list('roof.id').push(id); pack.list('roof.h').push(h); }
-    files.set(`s-heights-${x}-${y}.bin`, pack.done());
-    total += list.size;
+    // Two disjoint districts can still share a map square.
+    const name = `s-heights-${x}-${y}.bin`, saved = tiles.get(name);
+    if (saved) for (const [id, h] of list) saved.set(id, h);
+    else tiles.set(name, list);
   }
-  if (!total) throw Error('No missing heights could be measured. Check the survey and area.');
-  console.log(`${total} roofs measured`);
 }
