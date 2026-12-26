@@ -513,7 +513,9 @@ function serviceDrives(g: Ground, tx: number, ty: number, unit: number, pads: Re
     if (w.rank > 5 || w.steps || w.layer !== 1) continue;
     const y = w.y!.map((h, i) => {
       const [x, z] = local(w.p, i * 2), high = grade(x, z, h);
-      // A higher span may be clearing another lane beyond this junction.
+      // A turning lane shares the landing with the walk beside it. A higher
+      // span may be clearing another lane beyond this junction.
+      if (w.oneway && w.rank && h < high + .35 && pads.some(e => e.high === high)) return high;
       return Math.max(h, high);
     });
     if (!y.some((h, i) => h !== w.y![i])) continue;

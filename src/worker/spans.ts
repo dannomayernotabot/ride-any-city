@@ -623,14 +623,17 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     const at = (t: number): [number, number, number] => [mix(e.ax, e.bx, t), mix(e.az, e.bz, t), mix(b.ya, b.yb, t)];
     // At a skew crossing the side street cuts the two sides of a strip at
     // different stations. Cut the entire strip once, from the road side.
-    const join: [number, number][] = w.crossing ? w.rank && !w.transverse ? [[0, 1]] : [] : free.reduce(minus, bare);
+    // A short walk across the bank still has to meet a turning lane that flares away from it.
+    const walk = w.crossing && w.transverse && !w.rank;
+    const join: [number, number][] = !w.crossing || walk ? free.reduce(minus, bare) : w.rank && !w.transverse ? [[0, 1]] : [];
     for (const [t0, t1] of join) {
       if ((t1 - t0) * len < 0.1) continue;
       const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1), mx = (ax + bx) / 2, mz = (az + bz) / 2;
       // As wide as the gap is here.
       let far = WIDE + 0.3, dull = look.guide;
       for (const o of others) { if (Math.abs(o.dx * b.dx + o.dz * b.dz) < 0.8) continue; const d = ((o.ax - mx) * -o.dz + (o.az - mz) * o.dx), on = (mx - o.ax) * o.dx + (mz - o.az) * o.dz, g = Math.abs(d) - mix(o.ha, o.hb, clamp(on / o.len, 0, 1)); if (on > -3 && on < o.len + 3 && g > -0.3 && g < Math.min(far, joins(b, o) + 0.3) && ((o.ax + o.dx * on - mx) * e.nx + (o.az + o.dz * on - mz) * e.nz) > 0) { far = Math.max(0, g); dull ||= looks[o.way].guide; } }
-      far = (far > WIDE ? JOIN : far) + (w.crossing ? 0.45 : 0.06);
+      // Cover the full gap at the splayed end of the walk. The adjoining decks cut off the excess below.
+      far = walk ? WIDE : (far > WIDE ? JOIN : far) + (w.crossing ? .45 : .06);
       const band = turned([ax, az, bx, bz, bx + e.nx * far, bz + e.nz * far, ax + e.nx * far, az + e.nz * far]);
       let rest = [band];
       for (const o of others) if (rest.length) rest = rest.flatMap((q) => without(q, o.poly, o.planes));
@@ -639,7 +642,7 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       // From the height of this deck to that of the other.
       const y = (x: number, z: number) => { const own = yOf(b, x, z), off = (x - e.ax) * e.nx + (z - e.az) * e.nz; if (off < 0.06) return own; const o = others.find((q) => holds(q.planes, x, z, 0.08)); return o ? yOf(o, x, z) : own; };
       for (const q of rest) {
-        sheet(deck, q, b, w.crossing ? 0.08 : 0.1, 1, dull || poured ? PALE : w.rank ? LIGHT : 0xb3aea3, dull || poured ? CAST : PLAIN, y);
+        sheet(deck, q, b, w.crossing ? 0.08 : 0.1, 1, walk ? look.top : dull || poured ? PALE : w.rank ? LIGHT : 0xb3aea3, walk ? look.kind : dull || poured ? CAST : PLAIN, y);
         if (!(b.float && b.float < 5)) sheet(deck, q, b, -look.slab, -1, SHADE, CAST, y);
         // Close the exposed edges of the walk where it reaches past a bank.
         if (site.ground.fine && w.rank && w.rank < 6) for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) {
