@@ -114,12 +114,13 @@ export default [
     frontage: { width: 0, noParking: 0, level: [0,0,34,32.1],
       free: [[0,-33,4.8],[0,33,4.8],[-35,0,4.8],[35,0,4.8]],
       lights: [[0,4,-27,45,12,0,0,1,.65,.37],[0,4,0,42,14,0,0,1,.65,.37]] },
-    // Open sheds. Only the red end piers and the cast iron columns have a footprint.
+    // Leave both arches clear of the tables.
     body: [32.1,34,32.1,34].flatMap((end,i) => {
       const c = [1,0,-1,0][i], s = [0,1,0,-1][i];
       const post = (x: number,d: number,r: number,l = r) =>
         [[x-r,d-l],[x+r,d-l],[x+r,d+l],[x-r,d+l]].map(([u,v]): [number,number] => [c*u+s*v,s*u-c*v]);
       const rows = [post(0,end-.32,.16)];
+      if (!i) for (const [x,d] of [[4.2,29.1],[-4.2,23.9],[4.2,18.7],[-4.2,13.4]]) rows.push(post(x,d,.6,1.6));
       for (const k of [-1,1]) {
         rows.push(post(k*4,end-.32,.67,.34));
         for (let j=0; j<=4; j++) {

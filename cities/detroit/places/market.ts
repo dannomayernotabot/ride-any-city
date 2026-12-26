@@ -273,13 +273,14 @@ class Display {
   uv: number[] = [];
   index: number[] = [];
   turn = 0;
+  constructor(private dz = -4.9) {}
   stamp(g: THREE.BufferGeometry,x: number,y: number,z: number,w: number,h: number,yaw: number,u: number,v: number,du: number,dv: number) {
     const {position,normal,uv} = g.attributes, offset = this.p.length/3;
     const a = Math.cos(this.turn), b = Math.sin(this.turn), c = Math.cos(yaw+this.turn), s = Math.sin(yaw+this.turn);
     for (const i of g.index!.array) this.index.push(i+offset);
     for (let i=0; i<position.count; i++) {
       const X = position.getX(i)*w, Z = position.getZ(i), nx = normal.getX(i), nz = normal.getZ(i);
-      this.p.push(a*x+b*z+c*X+s*Z,y+position.getY(i)*h,a*z-b*x+c*Z-s*X-4.9);
+      this.p.push(a*x+b*z+c*X+s*Z,y+position.getY(i)*h,a*z-b*x+c*Z-s*X+this.dz);
       this.n.push(c*nx+s*nz,normal.getY(i),c*nz-s*nx);
       this.uv.push(u+du*uv.getX(i),v+dv*uv.getY(i));
     }
@@ -402,10 +403,13 @@ const heels = new Set(['f007','f009','f011','f017','f018','f015']);
 const sell: Doing[] = ['sell','talk','sell','standL','hip','sell','folded'];
 const shop: Doing[] = ['clasp','standL','talk','folded','standR','pockets','hip'];
 const wings = [[32.4,3],[34.7,4],[42.1,5],[34.7,4]];
+// Four tables just inside the twin arches, between the iron columns.
+const russell = [[0,4.2,-29.1,6],[0,-4.2,-23.9,7],[0,4.2,-18.7,8],[0,-4.2,-13.4,12]];
 
 // Each wing has its own pair of out-and-back walks. Even on the inside of a bend
 // the walkers are over a metre from the centre line. Nobody has to cross the junction.
 function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
+  const small = stands===russell, aisles = small ? [[32.1]] : wings;
   const folk: World['bystanders'][number] = {x:o.position.x,z:o.position.z,bodies:[]};
   world.bystanders.push(folk);
   o.addEventListener('removed', () => {
@@ -420,7 +424,7 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
     const y = o.position.y+.04;
     if (!o.visible || !crowd.cast.length || Math.hypot(me.x-folk.x,me.z-folk.z)>102 || me.y-y>12) return;
     const person = (id: number, arm: number, u: number, v: number, yaw: number, pose: Doing, speed = 0) => {
-      const a = arm*pi/2, x = u*Math.cos(a)-v*Math.sin(a), z = u*Math.sin(a)+v*Math.cos(a)-4.9;
+      const a = arm*pi/2, x = u*Math.cos(a)-v*Math.sin(a), z = u*Math.sin(a)+v*Math.cos(a)-(small ? 0 : 4.9);
       const X = folk.x+c*x-s*z, Z = folk.z+s*x+c*z, far = Math.hypot(X-me.x,Z-me.z);
       if (far>55) return;
       if (far<6) {
@@ -464,12 +468,12 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
       }
     }
     if (!closed) {
-      person(119,0,-3.77,-13.34,.1,'leash');
+      if (!small) person(119,0,-3.77,-13.34,.1,'leash');
       for (let j=0; j<4; j++) {
         person(180+j, j,3.92,-4.56,pi*.7,'talk');
         person(184+j, j,4.81,-4.07,-pi*.29,'standR');
       }
-      wings.forEach(([end],arm) => {
+      aisles.forEach(([end],arm) => {
         const length = end-9, radius = .455, half = length+pi*radius, n = 7;
         for (const k of sides) for (let i=0; i<n; i++) {
           const id = 120+2*n*arm+(k>0 ? n : 0)+i, speed = .92+.12*Math.sin(arm*7+k);
@@ -484,7 +488,10 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
     // Give passing walkers finer feet first. In a shared draw everybody pays for
     // the longest accessory list, including people already drawn in the street.
     visible.sort((a,b)=>a.rank-b.rank);
-    const budget = walkers.length<100 ? 17000 : 30000;
+    // The centres are 85 m apart along the local x axis. Hand the same
+    // triangle allowance across the street as the rider changes sheds.
+    const toward = (small ? 1 : -1)*(c*(me.x-folk.x)+s*(me.z-folk.z));
+    const budget = (walkers.length<100 ? 17000 : 28800)*Math.min(1,Math.max(0,(60-toward)/36));
     let left = budget;
     for (const g of visible) {
       const d = g.suit!, dog = g.id===119;
@@ -504,7 +511,7 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
       for (let lod=fine ? 1 : coarse; lod<=coarse; lod++) {
         const m = lods[lod], last = Math.max(m.last,32-Math.clz32(d.kit));
         const cost = lead+2+(m.ends[last]+m.mesh.count*(m.ends[last]-m.ends[m.last]))/3;
-        if (cost>left || (lod===1 && left-cost<budget*.59)) continue;
+        if (cost>left || (lod===1 && g.far>5 && left-cost<budget*.59)) continue;
         left -= cost;
         crowd.put(d,g.act,g.x,y,g.z,g.yaw,lod===1 ? 8.1 : lod===2 ? 17.1 : 46.1,.39*Math.sin(time*.61+g.id),0,0,0,undefined,1);
         if (dog) {
@@ -516,6 +523,11 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
   };
   return (t: number, night: number) => { time=t; closed=night>.58; };
 }
+
+const visit: NonNullable<Landmark['visit']> = (o,time,night,x,z,world) => {
+  if (o.visible && Math.hypot(x,z)<103) (o.userData.visit ??= saturday(o,world,o.userData.stands))(time,night);
+  return false;
+};
 
 function shed() {
   const stands: number[][] = [];
@@ -681,10 +693,17 @@ function second() {
   }
   const stoneName = new THREE.Mesh(join(names),new THREE.MeshStandardMaterial({map,alphaTest:.4}));
   stoneName.userData.ownMap=true;
-  const o = group(made(walls,'brick'),made(metal,'paint'),made(roof,'steel'),lights(lamps,0xffcd94),stoneName,sign);
+  const display = new Display(0), wood = new Batch(), trestles = new Batch(), stalls: Parts = [];
+  for (const [,x,z,i] of russell) stall(x,z,i,wood,trestles,display);
+  wood.finish(0,stalls,0); trestles.finish(0,metal,0);
+  const signs = display.mesh();
+  signs.userData.ownMap = signs.receiveShadow = signs.castShadow = true;
+  const o = group(made(walls,'brick'),made(metal,'paint'),made(roof,'steel'),lights(lamps,0xffcd94),stoneName,sign,made(stalls,'wood'),signs);
+  o.userData.stands = russell;
   o.userData.light = (night: number) => {
     flood(o,night,0xffc28b,.28,6); shine(o,night,4);
     sign.material.emissiveIntensity=.32+.68*night;
+    signs.material.emissiveIntensity=.13+.33*night;
   };
   return o;
 }
@@ -733,23 +752,20 @@ export default [
         return rows;
       });
     }),
-    visit(o,time,night,x,z,world) {
-      if (o.visible && Math.hypot(x,z)<103) (o.userData.visit ??= saturday(o,world,o.userData.stands))(time,night);
-      return false;
-    },
-    build: shed, move(o, _time, night) { o.userData.light(night); },
+    visit, build: shed, move(o, _time, night) { o.userData.light(night); },
   },
   {
     name: 'Shed 2', lat: 42.346436, lon: -83.039874, look: 244.1, clear: 4,
     frontage: { width: 0, noParking: 0, level: [0,0,34,32.1],
       free: [[0,-33,4.8],[0,33,4.8],[-35,0,4.8],[35,0,4.8]],
       lights: [[0,4,-27,45,12,0,0,1,.65,.37],[0,4,0,42,14,0,0,1,.65,.37]] },
-    // Open sheds. Only the red end piers and the cast iron columns have a footprint.
+    // Leave both arches clear of the tables.
     body: [32.1,34,32.1,34].flatMap((end,i) => {
       const c = [1,0,-1,0][i], s = [0,1,0,-1][i];
       const post = (x: number,d: number,r: number,l = r) =>
         [[x-r,d-l],[x+r,d-l],[x+r,d+l],[x-r,d+l]].map(([u,v]): [number,number] => [c*u+s*v,s*u-c*v]);
       const rows = [post(0,end-.32,.16)];
+      if (!i) for (const [,x,z] of russell) rows.push(post(x,-z,.6,1.6));
       for (const k of [-1,1]) {
         rows.push(post(k*4,end-.32,.67,.34));
         for (let j=0; j<=4; j++) {
@@ -765,6 +781,6 @@ export default [
         ...[-1,1].map(k=>[k*11,-11,k*34,-11,k*34,11,k*11,11])];
       return { x:0,z:0,own,kerbs:[],slabs:own.map(p=>({p,rgb:0x928879,kind:1,f:{x:0,z:0,dx:1,dz:0},up:.04,clear:true})) };
     },
-    build: second, move(o,_time,night) { o.userData.light(night); },
+    visit, build: second, move(o,_time,night) { o.userData.light(night); },
   },
 ] satisfies Landmark[];
