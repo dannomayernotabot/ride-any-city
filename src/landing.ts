@@ -2,6 +2,7 @@ import { footing, type Spot } from './drop';
 import type { Movers } from './rider';
 import type { Probe } from './shared/cars';
 import type { Start } from './shared/start';
+import { RISE } from './shared/types';
 import type { World } from './world';
 
 /** far: a way off, on the nearest shore. */
@@ -55,18 +56,29 @@ export function opening(w: World, at: Spot): Spot {
   let first: Spot | undefined, clear: Spot | undefined, limit = 6;
   for (let r = 0; r <= limit || (!first && r <= 10); r += r < 6 ? .25 : .5) {
     const n = r ? Math.ceil(6 + r * 12) : 1;
+    let lane: Spot | undefined;
     for (let i = 0; i < n; i++) {
       const a = yaw + i * 2 * Math.PI / n, u = x + Math.sin(a) * r, v = z - Math.cos(a) * r;
       if (!fits(w, u, v, yaw, over)) continue;
-      if (r && (!footing(w, u, v) || Math.abs(w.floor(u, v, f.y).y - f.y) > .8 || w.between(x, z, u, v, 0))) continue;
+      if (r && !footing(w, u, v)) continue;
+      const floor = r ? w.floor(u, v, f.y) : f;
+      if (r && (Math.abs(floor.y - f.y) > .8 || w.between(x, z, u, v, 0))) continue;
+      if (lane && floor.rise !== RISE.walk) continue;
       const p = r ? { ...at, x: u, z: v } : at;
       first ??= p;
       if (!behind(w, u, v, look, over)) continue;
       // Keep a clear pin. If we had to move, try up to another bike length
       // for a way out before settling for a view into a door.
-      if (!r || ahead(w, u, v, yaw, over)) return p;
+      if (!r) return p;
+      if (ahead(w, u, v, yaw, over)) {
+        // On opposite sides of a parked truck, take the pavement over
+        // a traffic lane at the same distance.
+        if (floor.rise !== RISE.road) return p;
+        lane = p;
+      }
       if (!clear) { clear = p; limit = Math.min(limit, r + 1.5); }
     }
+    if (lane) return lane;
   }
   return clear ?? first ?? at;
 }
