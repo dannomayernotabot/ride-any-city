@@ -37,7 +37,7 @@ export function grow(sheet: Sheet, { tx, ty, lod, locks, cut, local, x0, z0, siz
     // A tree pit dresses the pavement. It must not add a step to the riding surface.
     const raised = walk.raised;
     walk.raised = undefined;
-    plantTrue(cut?.clearWalks(known, tx, ty, g, mask) ?? known, g, mask, { trees, posts }, forms, x0, z0, walk, onRoad, playing, avoid);
+    plantTrue(cut?.clearWalks(known, tx, ty, g, mask) ?? known, g, mask, { trees, posts }, forms, x0, z0, walk, onRoad, playing, avoid, paved);
     walk.raised = raised;
     // Trunks measured in the street take precedence over crowns seen from above.
     local?.({ trees, posts }, forms);

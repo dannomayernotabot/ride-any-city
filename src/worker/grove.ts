@@ -1,7 +1,7 @@
 import { hash, mercX, mercY, TILES } from '../shared/geo';
 import { FORM, SPECIES, speciesOf } from '../shared/species';
 import { PLOT, RISE, TREE } from '../shared/types';
-import { DIRT, Ground, HOUSE, Mask, PLAIN, ROAD, Surf, WATER, WOOD } from './geom';
+import { DIRT, Ground, HOUSE, Mask, PLAIN, ROAD, Surf, WATER, WOOD, YARD } from './geom';
 import type { Near } from './outside';
 import { clearBelow } from './spans';
 import type { Sheet } from './survey';
@@ -48,13 +48,15 @@ export function kindOf(t: Tree, mask: Mask): number {
   return t.h > 9 && (mask.at(t.x, t.z) & WOOD || [0, 1, 2, 3].some((q) => mask.at(t.x + [1, -1, 0, 0][q] * t.r * 0.8, t.z + [0, 0, 1, -1][q] * t.r * 0.8) & (ROAD | HOUSE))) ? TREE.tall : TREE.fir;
 }
 /** Plants what the survey knows, and nothing else. forms: see TileData; onRoad: where cars drive, without the pavements. */
-export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: number[]; posts: number[] }, forms: number[], x0: number, z0: number, floor: Surf, onRoad: (x: number, z: number) => boolean, playing: (x: number, z: number) => boolean, avoid?: Near) {
+export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: number[]; posts: number[] }, forms: number[], x0: number, z0: number, floor: Surf, onRoad: (x: number, z: number) => boolean, playing: (x: number, z: number) => boolean, avoid?: Near, paved?: ((x: number, z: number) => boolean) | null) {
   for (const t of trees) {
     let { x, z } = t;
     if (playing(x, z)) continue;
     // From the air one sees only the crown. If its middle lies above a roof, a path or a street, the trunk stands beside that. Trees along a street are where they were measured, unless a car would hit them.
     const radius = Math.max(0.09, t.trunk / 2), e = t.trunk / 2 + 0.65, open = (px: number, pz: number) => {
       if (t.known) return !(mask.at(px, pz) & (HOUSE | WATER)) && !onRoad(px, pz);
+      // An unmarked drive can still show up in the aerial beside the house.
+      if (mask.at(px, pz) & YARD && paved?.(px, pz)) return false;
       // At the edge a wider street on the next tile can reach beyond the mask.
       if (Math.min(px, pz, g.size - px, g.size - pz) < 11 && onRoad(px, pz)) return false;
       return ![[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => mask.at(px + a, pz + b) & (HOUSE | WATER | ROAD));
