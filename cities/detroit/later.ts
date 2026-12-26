@@ -69,7 +69,7 @@ export default [
     name: 'Eastern Market', lat: 42.347138, lon: -83.040286, look: 244.1, clear: 3,
     frontage: { width: 0, noParking: 0, level: [0, 0, 34.7, 37.3],
       // Parking is tested at the car centre, a couple of metres beyond the east walk.
-      free: [[0, -37.3, 5], [-34.7, -4.9, 4], [34.7, -4.9, 4], [-33.8, -36.3, 1.4],
+      free: [[0, -37.3, 5], [-34.7, -4.9, 4], [36, -4.9, 4.6], [-33.8, -36.3, 1.4],
         [-8, 40.5, 4.5], [0, 38.5, 5], [8, 40.5, 4.5]],
       lights: [[-4.8, -23.6], [4.8, -28.9], [0, -4.9], [4.8, 14], [-4.8, 29],
         [-23, 0], [-32, 0], [23, -9.7], [32, -9.7]]
@@ -81,7 +81,14 @@ export default [
         [-11.2,-20.9, 11.2,-20.9, 16,-16.1, 16,6.3, 11.2,11.1, -11.2,11.1, -16,6.3, -16,-16.1],
         ...[-1, 1].map(k => [k*16,-16.1, k*34.7,-16.1, k*34.7,6.3, k*16,6.3])];
       const f = { x: 0, z: -4.9, dx: 1, dz: 0 };
-      return { x: 0, z: 0, own, kerbs: [], slabs: own.map(p => ({ p, rgb: 0x938f87, kind: 1, f, up: .04, clear: true })) };
+      // Rise to the north sidewalk between the piers. Lay the ramp first so it cuts the hall floor.
+      const ramp = [31.7,-7.9, 34.7,-7.9, 34.7,-1.9, 31.7,-1.9];
+      const apron = [34.7,-7.9, 36,-7.9, 36,-1.9, 34.7,-1.9];
+      const slab = (p: number[], up: number | number[]) => ({ p, rgb: 0x938f87, kind: 1, f, up, clear: true });
+      return { x: 0, z: 0, own: [...own, apron],
+        slabs: [slab(ramp, [.04,.19,.19,.04]), slab(apron, .19), ...own.map(p => slab(p, .04))],
+        kerbs: [{ p: [36,-7.9, 34.7,-7.9, 31.7,-7.9], up: [.19,.19,.04], rgb: 0x938f87 },
+          { p: [31.7,-1.9, 34.7,-1.9, 36,-1.9], up: [.04,.19,.19], rgb: 0x938f87 }] };
     },
     // The four aisles meet 4.9 m towards Russell. Only the piers, posts and trestles stop the bike.
     body: [[32.4, 3], [34.7, 4], [42.1, 5], [34.7, 4]].flatMap(([end, bays], arm) => {
