@@ -8,6 +8,7 @@ import { box, neighbours, type Raw, type Use } from './facts';
 import { areaOf, inRing } from './rings';
 import { bulb, columns, dome, door as portal, type Grand, grandOf, nave, pagoda, type Plan, point, type Site, steeple, stoneOf, sweep, timber } from './grand';
 import { crest, crestOf } from './crest';
+import { grade, stepWing } from './hillside';
 import { attic, hipped, wings } from './roofs';
 import { flight, type Spot, Trim } from './trim';
 import { EXT, Pieces, type Way } from './ways';
@@ -21,6 +22,7 @@ export interface House {
   rings: number[][]; h: number; min: number; area: number; seed: number;
   style: number; rgb: number; roof: number; shop: boolean; ghost: boolean; ref: number;
   street?: string; book?: Front; lodge?: boolean; villa?: boolean;
+  datum?: number; stepped?: boolean; measured?: number;
   deck?: Raw['deck'];
   profile?: Raw['profile'];
   podium?: number[];
@@ -159,6 +161,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         if (!o.hi && !o.measured && !o.floors && !floors && !book?.height) house.h = 8.4 + r2 * 1.45;
       }
       if (lodge && !o.profile?.rise) { house.lodge = true; house.crest = false; house.attic = o.shape === 'mansard' || o.shape === 'gambrel'; }
+      if (o.measured && plain) house.measured = o.measured;
       if (o.profile && plain) house.profile = o.profile;
       if (o.podium) house.podium = o.podium;
       if (plain && o.deck) house.deck = o.deck;
@@ -542,13 +545,28 @@ export function houseStreets(named: { name: string; p: number[] }[], lines: { ra
 }
 
 export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad, towards?: ReturnType<typeof houseStreets>, reservedFront?: ReservedFront) {
-  const faces: number[] = [];
+  const faces: number[] = [], corners: number[] = [];
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
-  for (const b of list) {
+  for (let index = 0; index < list.length; index++) {
+    const b = list[index];
     const foot = b.podium ?? b.rings[0];
     let low = Infinity, high = -Infinity;
-    for (let i = 0; i < foot.length; i += 2) { const y = g.height(foot[i], foot[i + 1]); low = Math.min(low, y); high = Math.max(high, y); }
+    for (let i = 0; i < foot.length; i += 2) { const y = corners[i] = g.height(foot[i], foot[i + 1]); low = Math.min(low, y); high = Math.max(high, y); }
+    const corner = high;
+    let bottom = low;
+    const lived = !b.min && !b.cover && !b.podium && !b.ghost && b.use !== 'small' && b.use !== 'stand' && b.use !== 'parking';
+    const fixed = b.profile || b.deck || b.measured || b.book?.height;
+    if (lived) for (const r of b.rings) {
+      const span = grade(r, g, r !== foot);
+      bottom = Math.min(bottom, span.low);
+      high = Math.max(high, span.high);
+    }
+    if (!fixed && bottom < low - 3) low = bottom;
+    if (lived && high - low > 4.8 && high - low > b.h - 1 && b.area > 420 && !b.stepped && !fixed && !b.book && !b.grand && !b.shop && !b.attic && !b.crest && b.rings.length === 1) {
+      const wing = stepWing(b, g);
+      if (wing) { list.push(wing); index--; continue; }
+    }
     // Brick row houses stand on a high ground floor with steps up to the door.
     // A street survey must leave that step where it was. A relative
     // profile already accounts for the step in its measured footing.
@@ -557,8 +575,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const home = near && b.style === HOME && !b.min && !b.shop && !b.ghost && !b.cover && !b.grand && b.use !== 'small';
     const face = home ? towards?.(b) : undefined;
     // A few steps up under the porch, where the lawn is deep and level.
-    const raised = face && face.d > 12 && high - low < .4 && !b.profile && !b.deck && !region.snow && (b.villa || (!b.book && region.porch >= .5 && b.seed * 31 % 1 < region.stoops));
-    const ref = (b.ref = b.use === 'bridge' ? high : low + Math.min(high - low, 2.5) * 0.6 + (row ? 0.75 : raised ? (b.villa ? .66 : .46) : 0)), base = ref + b.min;
+    const raised = face && face.d > 12 && corner - low < .4 && !b.profile && !b.deck && !region.snow && (b.villa || (!b.book && region.porch >= .5 && b.seed * 31 % 1 < region.stoops));
+    const ref = (b.ref = b.use === 'bridge' ? high : (b.datum ?? low + Math.min(corner - low, 2.5) * 0.6) + (row ? 0.75 : raised ? (b.villa ? .66 : .46) : 0)), base = ref + b.min;
     // Keep the measured peak and both eaves together. Only translate a
     // street survey once, after the actual uphill corner and shops are known.
     if (b.profile) {
@@ -580,12 +598,36 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const set = tightest && b.rings.length === 1 ? wings(b.rings[0], b.area, tightest, b.villa ? face : undefined) : [], steep = b.villa || region.alpine ? .68 + ((b.seed * 23.7) % 1) * .28 : region.cc === 'us' || region.cc === 'ca' ? 0.42 + ((b.seed * 23.7) % 1) * 0.3 : 0.62;
     const shaped = near && b.crest ? crestOf(b.rings[0], Math.sign(areaOf(b.rings[0])) || 1, b.seed, region.steps, (x, z) => mask.at(x, z)) : null;
     const chalet = near && b.lodge && !b.shape && b.rings.length === 1 && !b.profile ? gable(b, 16, .83) : null;
-    const pitched = chalet || (near && b.book?.top === 'gable' ? gable(b, 1e3, 0.5) : church ? plan : shaped ? null : set.length && set[0].w < 11 ? set[0] : near && !b.min && !b.cover && b.shape !== 'flat' && !b.attic && ((b.style === HOME && b.area > 35 && (b.seed < region.gable || !!b.shape)) || (['gabled', 'hipped', 'pyramidal', 'half-hipped'].includes(b.shape) && b.h < 24)) ? gable(b, b.shape ? 14 : 9) : null), hip = !!pitched && !church && !chalet && (b.shape ? b.shape !== 'gabled' : (b.seed * 17.9) % 1 < region.hip), loft = b.attic && !shaped ? clamp(b.h * 0.2, 2.3, 3.4) : 0;
+    const surveyed = !b.profile && (b.book?.height || b.measured);
+    let pitched = chalet || (near && b.book?.top === 'gable' ? gable(b, 1e3, 0.5) : church ? plan : shaped ? null : set.length && set[0].w < 11 ? set[0] : near && !b.min && !b.cover && b.shape !== 'flat' && !b.attic && ((b.style === HOME && b.area > 35 && (b.seed < region.gable || !!b.shape)) || (['gabled', 'hipped', 'pyramidal', 'half-hipped'].includes(b.shape) && b.h < 24)) ? gable(b, b.shape ? 14 : 9) : null);
+    const hip = !!pitched && !church && !chalet && (b.shape ? b.shape !== 'gabled' : (b.seed * 17.9) % 1 < region.hip), loft = b.attic && !shaped ? Math.min(clamp(b.h * 0.2, 2.3, 3.4), surveyed ? Math.max(0, ref + b.h - high - 2.75) : Infinity) : 0;
+    let rise = chalet ? Math.min(chalet.w * .48, b.h * .17, 4.2) : church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? b.profile?.rise ?? clamp(pitched.w * (hip ? steep * 0.9 : steep), 1, b.style === HOME && !region.alpine && !b.villa ? 3.7 : 5) : 0;
+    if (surveyed && pitched) rise = Math.min(rise, Math.max(0, ref + b.h - high - 2.47));
+    // Prefer a measured flat deck when the guessed pitch would bury the eaves.
+    if (b.deck && pitched && ref + b.h - rise * .55 < high + 2.47 && b.deck.base + b.deck.h >= high + 2.4) {
+      pitched = null; rise = 0;
+      b.h = Math.min(b.h, b.deck.base + b.deck.h - ref);
+    }
     const fitted = b.deck && !pitched && !shaped && !loft ? fitDeck(b, ref, high) : undefined;
     // A supporting deck has to meet the walls above it, even inside the parapet.
-    const flat = b.podium && !b.min ? 0 : b.book?.top === 'flat' || (b.lodge && !b.profile) ? 0.02 : b.book?.top === 'parapet' ? 0.85 : b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
-    const rise = chalet ? Math.min(chalet.w * .48, b.h * .17, 4.2) : church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? b.profile?.rise ?? clamp(pitched.w * (hip ? steep * 0.9 : steep), 1, b.style === HOME && !region.alpine && !b.villa ? 3.7 : 5) : 0;
-    const top = chalet ? ref + b.h - rise : b.profile ? ref + b.h + (pitched ? -rise : flat) : hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.6, b.h - rise * 0.55) : shaped ? Math.max(5.4, b.h - shaped.high * 0.6) : b.h - loft);
+    let flat = b.podium && !b.min ? 0 : b.book?.top === 'flat' || (b.lodge && !b.profile) ? 0.02 : b.book?.top === 'parapet' ? 0.85 : b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
+    if (fitted || surveyed || b.deck) {
+      const cap = b.deck && !fitted ? b.deck.base + b.deck.h : ref + b.h;
+      flat = Math.min(flat, Math.max(0, cap - high - 2.42));
+    }
+    let top = chalet || (surveyed && pitched) ? ref + b.h - rise : b.profile ? ref + b.h + (pitched ? -rise : flat) : hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.6, b.h - rise * 0.55) : shaped ? Math.max(5.4, b.h - shaped.high * 0.6) : b.h - loft);
+    // Keep the downhill floor and its steps. Add living space above it
+    // only where the ground would swallow the last storey at the back.
+    if (lived && !b.profile && !fitted && !surveyed) {
+      const drop = pitched ? .02 : loft || shaped ? .3 : flat;
+      const short = high + 2.45 + drop - top;
+      if (short > 0) {
+        const add = short + Math.min(.65, short * .4);
+        const limit = b.deck ? b.deck.base + b.deck.h - (pitched ? rise : 0) : Infinity;
+        const more = Math.max(0, Math.min(add, limit - top));
+        top += more; b.h += more;
+      }
+    }
     // A tall single storey under a measured gable can otherwise get two short rows of windows.
     const typical = b.profile ? clamp(FLOOR[b.style], 3.2, 3.8) : FLOOR[b.style];
     const levels = fitted?.levels ?? Math.min(255, b.book?.floors ? Math.max(1, b.book.floors - (loft ? 1 : 0)) : Math.max(1, Math.round((top - ref) / typical))), storey = fitted?.fh ?? (top - ref) / levels;
@@ -600,15 +642,17 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
         if (len < 0.15) continue;
         if ((ax < 0.01 && bx < 0.01) || (az < 0.01 && bz < 0.01) || (ax > size - 0.01 && bx > size - 0.01) || (az > size - 0.01 && bz > size - 0.01)) continue;
-        const nx = dz / len, nz = -dx / len, mx = (ax + bx) / 2, mz = (az + bz) / 2, ga = g.height(ax, az), gb = g.height(bx, bz);
-        const hidden = near && (!b.grand || b.whole) && (mask.at(mx + nx * 1.7, mz + nz * 1.7) & HOUSE) !== 0 && b.h < 40;
+        const nx = dz / len, nz = -dx / len, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+        const ga = r === foot ? corners[turn > 0 ? j : i] : g.height(ax, az), gb = r === foot ? corners[turn > 0 ? i : j] : g.height(bx, bz);
+        const join = b.stepped && i === 0;
+        const hidden = join || near && (!b.grand || b.whole) && (mask.at(mx + nx * 1.7, mz + nz * 1.7) & HOUSE) !== 0 && b.h < 40;
         let street = false;
-        if (near) for (let d = 1.5; d < (b.villa ? 60 : 15) && !street; d += 1.5) { const m = mask.at(mx + nx * d, mz + nz * d); if (m & ROAD) street = true; else if (d > 2 && m & HOUSE) break; }
+        if (near && !join) for (let d = 1.5; d < (b.villa ? 60 : 15) && !street; d += 1.5) { const m = mask.at(mx + nx * d, mz + nz * d); if (m & ROAD) street = true; else if (d > 2 && m & HOUSE) break; }
         if (!street && b.lettered && !hidden && b.shops?.some((s) => s.listed && Math.abs((s.x - ax) * nx + (s.z - az) * nz) < 5 && Math.abs((s.z - mz) * nx - (s.x - mx) * nz) < len / 2)) street = true;
         // A low shop can stand in front of the surveyed windows above it.
         const upper = street && ground && levels > 1 && b.book?.windows;
         const style = (hidden && !upper) || (!always && len < 1.7) ? BLANK : b.skin;
-        parts.push({ ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays: Math.max(1, Math.round(len / spacing)), outer: !ri, prev: parts.length - 1, next: parts.length + 1 });
+        parts.push({ ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays: Math.max(1, Math.round(len / spacing)), outer: !ri && !join, prev: parts.length - 1, next: parts.length + 1 });
       }
       // In the order in which the ring was drawn: its first and its last side meet.
       if (parts.length > first) { parts[first].prev = parts.length - 1; parts[parts.length - 1].next = first; }
@@ -641,9 +685,12 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const lower = near && (!home || !towards || face) && !b.ghost && !b.min && (!b.shop || solidShop) && !b.grand && (lobby || (b.use !== 'small' && b.style <= PLASTER)) ? doorOf(b, parts, g, ref, onRoad, lobby, mask, pavement, walk, face) : null;
     // The street can be a floor above the back yard. Leave the lower floor
     // visible downhill and put the door, lamp and steps on the uphill floor.
-    const upstairs = !lower && face && levels > 1 && high > ref + .4;
-    const entrance = upstairs ? ref + storey : ref;
-    const door = upstairs ? doorOf(b, parts, g, entrance, onRoad, false, mask, pavement, walk, face) : lower;
+    let landing = lower, upstairs = 0;
+    if (face) for (let i = 1; !landing && i < levels && high > ref + (i - 1) * storey + .4; i++) {
+      landing = doorOf(b, parts, g, ref + i * storey, onRoad, false, mask, pavement, walk, face);
+      if (landing) upstairs = i;
+    }
+    const door = landing, entrance = door?.atGrade ? door.ground : ref + upstairs * storey;
     const car = homely && !b.villa && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, Math.min(top, ref + storey * 1.32 - .15), trim, mask, drives, aprons, onRoad, face && region.porch >= .5 ? face : undefined) : false;
     const main = near && b.grand && !b.min ? parts.filter((p) => p.outer && p.street && p.style !== BLANK).sort((p, q) => q.len - p.len)[0] : null;
     for (const p of parts) {
@@ -652,9 +699,10 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       const ordinary = (foot >= BRICK && foot < SHED) || (foot >= PIERS && foot < SHINGLED);
       const convert = b.shops && b.use !== 'house' && (foot < BRICK || foot === SHED || foot >= SHINGLED || (b.lettered && b.book?.windows === 'none'));
       const shop = b.shop && street && len >= 1.2 && p.outer && !b.min && !b.grand && !b.cover && b.use !== 'parking' && (b.use !== 'small' || b.h > 6) && (ordinary || !!convert);
-      const here = door?.part === p, fh = storey, floors = here && upstairs ? levels - 1 : levels, ref = here ? entrance : b.ref;
+      const here = door?.part === p, fh = storey, floors = here ? levels - upstairs : levels, ref = here ? entrance : b.ref;
       const threshold = here && lobby ? door.ground : Infinity;
-      const y0 = b.min ? base : Math.min(ga, threshold) - 0.7, y1 = b.min ? base : Math.min(gb, threshold) - 0.7;
+      const sill = lived && len > g.cell / 2 ? Math.min(bottom, threshold) : threshold;
+      const y0 = b.min ? base : Math.min(ga, sill) - 0.7, y1 = b.min ? base : Math.min(gb, sill) - 0.7;
       const shopsHere = shop ? shops(wall, p, b, top, ref, fh, floors, baseRGB ?? b.rgb, foot, trim, onRoad, walk, mask) : null;
       // In a reflection the whole side shares one plane, even where a hill splits it into strips.
       if (near && !b.ghost && !b.cover && len >= 2.4) faces.push(ax, az, bx - ax, bz - az, ref, top, fh, b.min ? base : Math.min(ga, gb), b.rgb, Math.floor(style) + (shopsHere ? 16 : 0), b.seed, bays);
@@ -955,7 +1003,7 @@ function pathOf(x: number, z: number, nx: number, nz: number, out: number, mask:
 }
 
 /** Where the front door is: on the longest side that faces a street, in the bay where the fewest steps lead up to it. */
-function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, lobby: boolean, mask: Mask, pavement: Paved, walk: Walk, face?: { x: number; z: number }): { part: Part; bay: number; ground: number; path?: Path } | null {
+function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, lobby: boolean, mask: Mask, pavement: Paved, walk: Walk, face?: { x: number; z: number }): { part: Part; bay: number; ground: number; path?: Path; atGrade?: boolean } | null {
   const faces = (p: Part) => !face || p.nx * face.x + p.nz * face.z > .7;
   let front: Part | undefined, longest = 0;
   for (const p of parts) {
@@ -969,7 +1017,7 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
     if (score > longest) { front = p; longest = score; }
   }
   if (!front) return null;
-  let spare: { part: Part; bay: number; ground: number } | null = null, worst = 1e9;
+  let spare: ReturnType<typeof doorOf> = null, worst = 1e9;
   const door = bayOf(front);
   if (door || lobby) return door;
   // A wing may hide the whole front. Try another street face.
@@ -1003,8 +1051,10 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
       const over = clear === -Infinity, ground = over ? walk(x + nx * .5, z + nz * .5) : clear;
       const up = ref - ground, reach = up > .1 ? flight(up).reach : 0, uneven = over || up > 2.1 || up < -.4, spot = reach + (over ? 1.4 : .5);
       if (onRoad(x + nx * spot, z + nz * spot)) continue;
-      // Too high or too low for the whole landing, yet it may do in the middle.
-      if (uneven) { const middle = ref - g.height(x + nx * .5, z + nz * .5); if (middle > 2.1 || middle < -.4) continue; }
+      // The foot of a long flight can land a whole storey farther down
+      // the bank. Keep a flush entrance here as a last resort.
+      const sill = uneven ? g.height(x + nx * .5, z + nz * .5) + RISE.foot : ground;
+      if (ref - sill > 2.1 || ref - sill < -.4) continue;
       const far = Math.abs(up - .4) + penalty;
       if (far >= least) continue;
       let blocked = false;
@@ -1013,7 +1063,7 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
       const path = uneven ? undefined : pathOf(x, z, nx, nz, reach, mask, pavement);
       if (!path) {
         const poor = far + (over ? 4 : uneven ? 2 : 0);
-        if (poor + (front === spare?.part ? 0 : 1) < worst) { worst = poor; spare = { part: front, bay, ground }; }
+        if (poor + (front === spare?.part ? 0 : 1) < worst) { worst = poor; spare = up > 2.1 || up < -.4 ? { part: front, bay, ground: sill, atGrade: true } : { part: front, bay, ground }; }
         continue;
       }
       least = far; best = { part: front, bay, ground, path };

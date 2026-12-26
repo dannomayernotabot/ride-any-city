@@ -16,6 +16,7 @@ import { sortBits, Trim } from './trim';
 import { buildHouses, houseStreets, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, vacant, type Strew } from './yards';
+import { pads } from './hillside';
 import { gradeBanks, retainBanks } from './embankments';
 import { banks } from './banks';
 import { disc } from './kerbs';
@@ -415,6 +416,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const trodden = near ? lines.filter((l) => !l.rank && l.dirt).flatMap((l) => Array.from({ length: Math.ceil(l.len / 15) }, (_, i) => spot(l, i * 15))) : [];
   if (locks) for (const s of sheets) if (s.kind === MEADOW && locks.mown(s.rings[0])) { s.kind = GRASS; s.rgb = lawn; }
   const walksAt = highways ? roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size) : null;
+  if (near) pads(houses, g, occupied);
   const hills = gradeBanks(g, occupied, walksAt);
   // The finer banks get their own ground. Lawns laid on it still stop at a landmark's paving.
   if (hills !== g && paving.length) hills.keep(paving);

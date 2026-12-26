@@ -5,6 +5,7 @@ import { BRICK, buildHouses, readHouses } from '../src/worker/buildings';
 import { box, type Raw } from '../src/worker/facts';
 import { Ground, Mask, Surf } from '../src/worker/geom';
 import { readBank, readGround, readHeights, roofKey } from '../src/worker/heights';
+import { pads } from '../src/worker/hillside';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
 import { Pack } from '../tools/seattle/pack.mjs';
@@ -109,6 +110,33 @@ it('fits a ridge and eaves to the same sloping footing, only over the surveyed m
   expect(houses[0].ref).toBeCloseTo(25.2);
   expect(faces[5]).toBeCloseTo(25.2 + 6.2);
   expect(roof.mesh()!.pos.some((v, i) => i % 3 === 1 && Math.abs(v - 25.2 - 9.6) < .001)).toBe(true);
+});
+
+it('finds a bank between two low corners and grades it only for a surveyed roof', () => {
+  const region = regionFor(40.48, -106.83, 'us');
+  for (const measured of [false, true]) {
+    const raw = { ...outline(20, 5), floors: 1, shape: 'flat', profile: measured ? { h: 5, rise: 0 } : undefined };
+    const list = readHouses([raw], 100, region, 1, () => false, true);
+    const ground = new Ground(10, 100, new Float32Array(121));
+    ground.h[2 * 11 + 3] = 6;
+    pads(list, ground, () => false);
+    const { faces } = buildHouses(list, ground, new Mask(100), new Surf(true), new Surf(), region, true);
+    expect(list[0].ref).toBe(0);
+    expect(faces[5] - .25 - ground.height(30, 20)).toBeGreaterThanOrEqual(2.4);
+    if (measured) expect(faces[5] - .25).toBeCloseTo(5);
+    else expect(ground.height(30, 20)).toBe(6);
+  }
+});
+
+it('steps a long block without losing floor area or lifting the downhill floor', () => {
+  const region = regionFor(40.48, -106.83, 'us');
+  const list = readHouses([{ ...outline(60, 4), floors: 1 }], 100, region, 1, () => false, true);
+  const ground = new Ground(1, 100, new Float32Array([0, 15, 0, 15]));
+  buildHouses(list, ground, new Mask(100), new Surf(true), new Surf(), region, true);
+  expect(list).toHaveLength(2);
+  expect(list[0].area + list[1].area).toBeCloseTo(1200);
+  expect(Math.min(list[0].ref, list[1].ref)).toBeCloseTo(4.5);
+  expect(Math.abs(list[0].ref - list[1].ref)).toBeGreaterThan(2);
 });
 
 it('keeps the surveyed tower’s own storeys and the parent’s brick', () => {

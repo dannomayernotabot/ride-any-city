@@ -172,6 +172,8 @@ export class Ground {
 
   /** The measured hills, and what a landmark has filled up there. */
   bare(x: number, z: number) { const g = this.split?.[clamp(Math.floor(z / this.cell), 0, this.n - 1) * this.n + clamp(Math.floor(x / this.cell), 0, this.n - 1)] ? this.fine! : this; return gridHeight(g.h, g.n, x / g.cell, z / g.cell); }
+  /** For foundations that cross the edge of the tile. */
+  beyond?: (x: number, z: number) => number;
   fill?: (x: number, z: number, y: number) => number;
   /** Paving left on the ground after carrying the street and its paint up a bank. */
   offBank?: (poly: number[], paint?: number) => number[][];

@@ -2,7 +2,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { clamp, mix, smooth, TILES } from '../shared/geo';
 import { BASIN, LAKE, RIVER } from '../shared/region';
 import { areaOf, polygons } from './rings';
-import { Ground, LAWN, Mask, PLAIN, ROAD, STONE, Surf, WATER, WOOD, YARD } from './geom';
+import { gridHeight, Ground, LAWN, Mask, PLAIN, ROAD, STONE, Surf, WATER, WOOD, YARD } from './geom';
 import type { Elevation, Patch } from './sources';
 import type { Trim } from './trim';
 import { EXT, Pieces, RAIL, waysOf, type Way } from './ways';
@@ -215,9 +215,10 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
       }
     }
   }
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+  for (let j = -M; j <= n + M; j++) for (let i = -M; i <= n + M; i++) {
     const o = (j + M) * w + i + M, c = j * (n + 1) + i;
     let v = all[o] > 0 ? mix(fine[o], sum[o] / all[o], most[o]) : fine[o];
+    if (i < 0 || j < 0 || i > n || j > n) { fine[o] = v; continue; }
     const l = tall[o];
     if (l === l) {
       const d = toWater!.at(i, j);
@@ -225,7 +226,7 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
       v = Math.max(v, l + 0.3);
       if (!built[c]) v = d ? Math.min(v, l + 0.1 + d * Math.max(0.1, (v - l) / 24)) : l + 0.07;
     }
-    h[c] = v;
+    fine[o] = h[c] = v;
   }
   // Where a river runs into the sea or a lake, one colour turns into the other over some fifty metres.
   const kinds = [water.some((o) => o.sea), water.some((o) => o.muddy), water.some((o) => !o.sea && !o.muddy)], several = kinds.filter(Boolean).length > 1;
@@ -235,7 +236,11 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
     const pale = built[j * (n + 1) + i] && toBasin!.at(i, j) < 6 ? 1 : 0, shallow = 0.85 * (1 - smooth(8, 75, toSand!.at(i, j))) + 0.15 * (1 - smooth(8, 75, toLand!.at(i, j))), of = (c: number) => Math.round(pale ? (BASIN >> c) & 255 : (s * mix((deep >> c) & 255, (sand >> c) & 255, shallow) + m * ((RIVER >> c) & 255) + l * ((LAKE >> c) & 255)) / all) << c;
     return [of(16) | of(8) | of(0), pale ? 4 : s / all > 0.5 ? 0 : 2];
   };
-  return { g: new Ground(n, size, h), level, built, wet: new Set(), hue };
+  // A house belongs to its centre tile. Keep the roads and heights
+  // just outside it so a wall on the other side gets the right grade.
+  const g = new Ground(n, size, h);
+  g.beyond = (x, z) => gridHeight(fine, w - 1, x / cell + M, z / cell + M);
+  return { g, level, built, wet: new Set(), hue };
 }
 
 /** Cuts the water out of the squares of land that it runs through, and leaves out those that are nothing but water. */
