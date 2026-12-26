@@ -32,7 +32,7 @@ const KINDS: Record<string, Use> = { residential: 'flats', commercial: 'office',
 const FAITH: Record<string, string> = { church: 'christian', cathedral: 'christian', chapel: 'christian', monastery: 'christian', presbytery: '', mosque: 'muslim', temple: 'buddhist', shrine: 'shinto', synagogue: 'jewish' };
 export const useOf = (cls: string, sub: string): Use => USES[cls] ?? (cls ? 'public' : (KINDS[sub] ?? ''));
 
-const box = (r: number[]) => {
+export const box = (r: number[]) => {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let a = 0; a < r.length; a += 2) { x0 = Math.min(x0, r[a]); x1 = Math.max(x1, r[a]); z0 = Math.min(z0, r[a + 1]); z1 = Math.max(z1, r[a + 1]); }
   return { x0, x1, z0, z1 };

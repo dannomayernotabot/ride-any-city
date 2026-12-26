@@ -93,6 +93,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         if (own && own < high) floors = Math.max(1, Math.round(floors * own / high));
         if (!o.hi || (h < floors * 2.5 && !min)) h = floors * (o.use === 'house' ? 3.05 : 3.5) + 0.6;
       }
+      if (book?.height && page?.outline === o && plain) h = book.height;
       if (h - min < 1) h = min + (cover ? 0.4 : 2.5);
       if (!near && h < 14 && area < 1500) continue;
       const about = quarterOf(usual(o), small(o), region);

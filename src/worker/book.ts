@@ -1,18 +1,18 @@
 import { clamp, mercX, mercY, TILES } from '../shared/geo';
 import { RISE, type Emblem, type Named } from '../shared/types';
 import { clearsWalk, signBand, type House, type Wall } from './buildings';
-import type { Raw } from './facts';
-import type { Ground } from './geom';
+import { box, type Raw } from './facts';
+import { cut, type Ground } from './geom';
 import { areaOf, inRing } from './rings';
 
 type Finish = { wall?: 'brick' | 'painted brick' | 'stone' | 'terracotta' | 'concrete' | 'stucco' | 'glass' | 'metal' | 'wood' | 'shingle' | 'panels'; color?: string };
 export interface Front extends Finish {
-  trim?: string; floors?: number; ground?: Finish;
+  trim?: string; floors?: number; height?: number; ground?: Finish;
   windows?: 'punched' | 'ribbon' | 'arched' | 'loft' | 'bay' | 'curtain' | 'none';
   top?: 'cornice' | 'parapet' | 'gable' | 'flat' | 'mansard';
 }
 type Sign = Partial<Omit<Emblem, 'x' | 'y' | 'z' | 'nx' | 'nz'>> & { shape: Emblem['shape']; up?: number; street?: string };
-export interface Entry extends Front { at: [number, number]; name?: string; signs?: Sign[] }
+export interface Entry extends Front { at: [number, number]; name?: string; signs?: Sign[]; row?: number }
 export interface Page {
   outline: Raw; built: House[]; front?: Front; high: number;
   signs: { x: number; z: number; name?: string; sign: Sign; across?: boolean }[];
@@ -50,10 +50,41 @@ function partOf(o: Raw, whole: Raw) {
   return false;
 }
 
+/** Separate adjoining buildings mapped as one. Only surveyed rows have a bearing
+ * along the street and a pin in the middle of each frontage. Never cut a wing
+ * off a building with parts, a courtyard, or a cut that would cross it twice. */
+function divide(raw: Raw[], list: Entry[], tx: number, ty: number, size: number) {
+  const rows = new Map<Raw, { dx: number; dz: number; pins: number[] }>();
+  for (const { at, name, row } of list) {
+    if (row === undefined || !name) continue;
+    const x = (mercX(at[1]) * TILES - tx) * size, z = (mercY(at[0]) * TILES - ty) * size, o = find(raw, x, z);
+    if (!o || o.hidden || o.lo || o.rings.length !== 1 || !inside(o, x, z) || (o.group && raw.some(p => p !== o && p.group === o.group))) continue;
+    const a = row * Math.PI / 180, dx = Math.sin(a), dz = -Math.cos(a);
+    if (!rows.has(o)) rows.set(o, { dx, dz, pins: [] });
+    const r = rows.get(o)!;
+    if (r.dx === dx && r.dz === dz) r.pins.push(x * dx + z * dz);
+  }
+  for (const [o, { dx, dz, pins }] of rows) {
+    if (pins.length < 2) continue;
+    pins.sort((a, b) => a - b);
+    const pieces: number[][] = [];
+    let rest = o.rings[0];
+    for (let i = 1; i < pins.length; i++) {
+      if (pins[i] - pins[i - 1] < 3) break;
+      const mid = (pins[i - 1] + pins[i]) / 2;
+      const left = cut(rest, -dx, -dz, mid), right = cut(rest, dx, dz, -mid);
+      if (left.length + right.length > rest.length + 8 || Math.abs(areaOf(left)) < 6 || Math.abs(areaOf(right)) < 6) break;
+      pieces.push(left); rest = right;
+    }
+    if (pieces.length === pins.length - 1) raw.splice(raw.indexOf(o), 1, ...[...pieces, rest].map(r => ({ ...o, ...box(r), group: undefined, rings: [r] })));
+  }
+}
+
 /** A wall description and several shops at different points can all belong to one building. */
 export function readBook(raw: Raw[], list: Entry[], tx: number, ty: number, size: number) {
   const pages: Page[] = [];
-  for (const { at, name, signs, ...front } of list) {
+  if (list.some(e => e.row !== undefined)) divide(raw, list, tx, ty, size);
+  for (const { at, name, signs, row, ...front } of list) {
     const x = (mercX(at[1]) * TILES - tx) * size, z = (mercY(at[0]) * TILES - ty) * size, o = find(raw, x, z);
     if (!o) continue;
     let page = o.book;

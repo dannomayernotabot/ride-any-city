@@ -5,7 +5,8 @@ const shapes = ['blade', 'hanging', 'marquee', 'band', 'letters', 'awning', 'pai
 const text = (s) => typeof s === 'string' && !!s.trim(), color = (s) => text(s) && /^#[0-9a-f]{6}$/i.test(s);
 const size = (n) => Number.isFinite(n) && n > 0, finish = { wall: walls, color };
 const sign = { text: (s) => typeof s === 'string', shape: shapes, board: color, ink: color, light: lights, w: size, h: size, up: (n) => Number.isFinite(n) && n >= 0, street: text, thing: text };
-const front = { ...finish, trim: color, floors: (n) => Number.isInteger(n) && n > 0 && n < 256, windows, top: tops };
+const front = { ...finish, trim: color, floors: (n) => Number.isInteger(n) && n > 0 && n < 256, height: size,
+  row: (n) => Number.isFinite(n) && n >= 0 && n < 360, windows, top: tops };
 
 function fields(o, spec, check) {
   check(o && typeof o === 'object' && !Array.isArray(o), 'expected an object');

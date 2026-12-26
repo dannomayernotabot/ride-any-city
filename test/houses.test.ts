@@ -57,6 +57,20 @@ describe('what a building is', () => {
     });
     expect(counts).toEqual([0, 1]);
   });
+  it('divides a surveyed row at the party wall and keeps an ordinary shared building whole', () => {
+    const at = (x: number): [number, number] => [latOf(10 / 1024 / TILES), lonOf(x / 1024 / TILES)];
+    for (const row of [undefined, 90]) {
+      const list = [raw(0, 0, 20, { group: 'one' })];
+      readBook(list, [{ at: at(15), row, name: 'Bakery', wall: 'wood', height: 5 }, { at: at(5), row, name: 'Hotel', wall: 'brick', height: 9 }], 0, 0, 1024);
+      expect(list.map(o => o.book?.front?.wall)).toEqual(row ? ['brick', 'wood'] : ['brick']);
+      expect(list.reduce((a, o) => a + areaOf(o.rings[0]), 0)).toBeCloseTo(400);
+      if (row) {
+        expect(list[0].x1).toBeCloseTo(10);
+        expect(list[1].x0).toBeCloseTo(10);
+        expect(readHouses(list, 1024, regionFor(40, -106, 'us'), 7, () => false, true).map(h => h.h)).toEqual([9, 5]);
+      }
+    }
+  });
   it('shares a front across parts but not across a courtyard or a gap over six metres', () => {
     const outline = raw(0, 0, 60, { hidden: true, rings: [box(0, 0, 60), box(20, 20, 20)] }), left = raw(0, 0, 18), right = raw(42, 0, 18), shed = raw(25, 25, 10), next = raw(100, 0, 10);
     const at = (x: number, z: number): [number, number] => [latOf(z / 1024 / TILES), lonOf(x / 1024 / TILES)];
