@@ -1,7 +1,7 @@
 import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import { RISE, treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, CAST, cut, GRAVEL, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, STREET, type Surf, WATER, within } from './geom';
+import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, STREET, type Surf, WATER, within } from './geom';
 import { type Approach, type Edge, inside, minus, sides, turned, without } from './kerbs';
 import type { Span } from './levels';
 import { between, markLanes } from './roadwork';
@@ -443,17 +443,30 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     if (region.alpine) for (let j = 0, n = Math.ceil(Math.hypot(bx - ax, bz - az)); j <= n && !passage; j++) { const x = mix(ax, bx, j / n), z = mix(az, bz, j / n); passage = (mask.at(x, z) & ROAD) !== 0 || onLane(x, z, 0.2); }
     // Near its ends a bridge stands on solid walls, not on air. A street can pass under the low end too: there the side stays open.
     const over = !(w.bank && w.crossing) && high > 1.6 && (w.bank || low < look.thick + 2.1) && [0, 0.5, 1].some((t) => occupied(mix(ax, bx, t), mix(az, bz, t), 0.5)), thick = over && w.rank > 1 ? Math.min(0.4, look.thick) : look.thick;
-    const foot = (y: number, g: number, water: boolean) => (!passage && !over && (w.bank || (y - thick - g < 2.1 && !water)) ? Math.min(y - thick, g - 0.5) : y - thick), fa = foot(ay, ga, wa), fb = foot(by, gb, wb), solid = fa < ay - thick - 0.01 || fb < by - thick - 0.01;
+    const bank = w.bank && w.frontage && !!w.crossing;
+    // A retaining wall continues down through the fill, to the original hillside.
+    const g = site.ground, footing = (x: number, z: number, h: number) => bank && g.fine ? Math.min(h, gridHeight(g.h, g.n, x / g.cell, z / g.cell)) : h;
+    const foot = (y: number, g: number, water: boolean) => (!passage && !over && (w.bank || (y - thick - g < 2.1 && !water)) ? Math.min(y - thick, g - 0.5) : y - thick), fa = foot(ay, footing(ax, az, ga), wa), fb = foot(by, footing(bx, bz, gb), wb), solid = fa < ay - thick - 0.01 || fb < by - thick - 0.01;
     // Where a street on the ground passes, the way stays open.
     if (solid && high > 0.55 && low < 3 && ![0.1, 0.3, 0.5, 0.7, 0.9].some((t) => onLane(mix(ax, bx, t), mix(az, bz, t), -0.8))) out.solid.push(ax, az, bx, bz);
     // It rises from the street little by little, so that no wall begins in the middle of nowhere.
     // Close the exposed side of the retaining wall, keeping the turn into the street open.
     const open = w.crossing && w.bank && (!w.transverse || b.s < 9 || low < 0.6);
     const full = open ? 0.08 : look.steel ? 0.1 : look.guide ? 0.55 : w.rank > 5 ? 0.92 : w.rank ? (poured ? 0.78 : 0.3) : 0.2, rise = (tall: number, water: boolean) => (water ? full : 0.08 + (full - 0.08) * smooth(0.25, 0.9, tall)), ka = rise(ay - ga, wa), kb = rise(by - gb, wb), shut = Math.max(ka, kb) > 0.1;
+    // Two approaches can follow the very same edge, in different length pieces.
+    if (bank && !shut && rims.some(r => {
+      if (!r.bank || r.nx * nx + r.nz * nz < 0.999) return false;
+      const dx = r.bx - r.ax, dz = r.bz - r.az, len = dx * dx + dz * dz;
+      const covers = (x: number, z: number, y: number) => {
+        const t = clamp(((x - r.ax) * dx + (z - r.az) * dz) / len, 0, 1);
+        return Math.hypot(x - mix(r.ax, r.bx, t), z - mix(r.az, r.bz, t), y - mix(r.ay, r.by, t)) < 0.01;
+      };
+      return covers(ax, az, ay) && covers(bx, bz, by);
+    })) return;
     if (look.body === CAST && solid) { const h = 0.5; wall(deck, ax, az, ay - h, ay + ka, bx, bz, by - h, by + kb, nx, nz, u, look.side, CAST); wall(deck, ax, az, fa, ay - h, bx, bz, fb, by - h, nx, nz, u, look.side, STAND, Math.min(fa - ga, fb - gb)); }
     else wall(deck, ax, az, fa, ay + ka, bx, bz, fb, by + kb, nx, nz, u, look.side, look.body);
     if (b.float) hull(b, ax, az, bx, bz, nx, nz, u, Math.min(ay, by) - look.thick);
-    rims.push({ ax, az, ay, bx, bz, by, nx, nz, bank: w.bank && w.frontage && !!w.crossing, s: u, rank: w.rank, way: b.way, side, tall: low });
+    rims.push({ ax, az, ay, bx, bz, by, nx, nz, bank, s: u, rank: w.rank, way: b.way, side, tall: low });
     if (!shut) return;
     /** A strip along the edge, from so far inside and so high to so far inside and so high. */
     const ribbon = (o0: number, a0: number, b0: number, o1: number, a1: number, b1: number, up: number, rgb: number, kind: number, v0: number, v1: number) => face(deck, ax - nx * o0, ay + a0, az - nz * o0, bx - nx * o0, by + b0, bz - nz * o0, bx - nx * o1, by + b1, bz - nz * o1, ax - nx * o1, ay + a1, az - nz * o1, -nx * (1 - up), up, -nz * (1 - up), u, u + Math.hypot(bx - ax, bz - az), v0, v0, v1, v1, rgb, kind);
