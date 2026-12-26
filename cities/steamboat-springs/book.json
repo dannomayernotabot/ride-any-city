@@ -1,5 +1,10 @@
 [
   {
+    "at": [40.43812, -106.75954], "name": "Rendezvous Saddle Lodge",
+    "source": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer", "sure": 0.65,
+    "wall": "wood", "color": "#815d44", "windows": "punched", "top": "gable"
+  },
+  {
     "at": [40.482099, -106.828866], "name": "Rabbit Ears Motel",
     "source": "https://commons.wikimedia.org/wiki/File:DSCN7433_rabbitearsmotel_e_600.jpg · https://www.openstreetmap.org/way/153023728", "sure": 0.9,
     "wall": "stucco", "color": "#e2c6a3", "trim": "#d8738e", "floors": 2, "windows": "punched", "top": "parapet",
