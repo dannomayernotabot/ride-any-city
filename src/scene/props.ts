@@ -3,12 +3,11 @@ import * as THREE from 'three';
 import { grove, FORM, SPECIES, speciesOf as numberOf, type Species } from '../shared/species';
 import { PALMS, PLOT, THING, TREE, type TileData } from '../shared/types';
 import type { World } from '../world';
-import { world as shared } from './materials';
+import { bark, makeRoom, world as shared } from './materials';
 import { Fleet, kindOf, paintOf, standing } from './cars';
 import { back, moving } from './film/marks';
 import { Flora } from './flora';
 import { type Eye, Many } from './many';
-import { bark } from './materials';
 import { BARK, want } from './textures';
 import { GROWN, sprout } from './sprout';
 import { lamp, lantern, signal, signalLights } from './models';
@@ -57,6 +56,7 @@ export class Props {
 
   constructor(private world: World, eye: Eye) {
     const wood = bark(), region = world.region;
+    if (!region.snow) makeRoom(wood, true);
     this.flora = new Flora(region, () => { this.seen = -1; });
     this.group.add(this.flora.group);
     const leaves = (picture: number) => {
@@ -73,6 +73,7 @@ export class Props {
       };
       m.customProgramCacheKey = () => `leaves${picture}`;
       if (region.snow) frost(m, picture === BOUGH ? 'fir' : 'branch');
+      else makeRoom(m);
       return m;
     };
     // Around the Mediterranean and in Arabia grows the stout date palm, elsewhere the slim one of the tropics.
@@ -96,7 +97,7 @@ export class Props {
     this.group.add(this.middle.mesh, this.blossoms.mesh, ...this.plots.flatMap((p) => (p.far ? [p.near.mesh, p.far.mesh] : [p.near.mesh])));
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     this.fleet = new Fleet(this.group, eye, () => { world.parked = true; this.seen = -1; }, !!region.snow);
-    if (region.snow) { frost(rough); frost(iron); frost(wood, 'branch'); want(BARK); }
+    if (region.snow) { frost(rough); frost(iron); frost(wood, 'bark'); want(BARK); }
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     // Only the glass of a lamp has so much red.
     shining.onBeforeCompile = (s) => {

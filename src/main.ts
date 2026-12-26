@@ -626,8 +626,8 @@ function input(): Input {
 let rush = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** The faster the ride, the wider the view. */
-const fov = () => {
-  const tall = innerWidth < innerHeight, k = smooth(0, 1, rider.out);
+const fov = (tall = innerWidth < innerHeight) => {
+  const k = smooth(0, 1, rider.out);
   const base = (tall ? 82 : 70) * (1 - k) + (tall ? 72 : 55) * k;
   // The saddle looks four degrees higher. Ease back to normal as the camera drops.
   const extra = Math.max(0, wide + 8 * (1 - k) - base) * smooth(0, 1.4, rider.lift);
@@ -827,6 +827,8 @@ function step(dt: number, real: number) {
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);
+  if (mode === 'loading') shared.clear.value = 0;
+  else rider.part(dt, mode === 'flying' ? smooth(0.8, 0.92, fly) : 1);
   labels.update(dt, city, camera, rider, pins, !!city && !city.marks.indoors && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
@@ -926,4 +928,4 @@ if (stuck) { stage(''); ui.city(asked()); stopped('The page has stopped twice, e
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
-Object.assign(window, { ride: { rider, held, tips, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, drop, ui, camera, sound } });
+Object.assign(window, { ride: { rider, held, tips, fov, clear: shared.clear, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, drop, ui, camera, sound } });

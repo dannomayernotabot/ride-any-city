@@ -206,7 +206,7 @@ export class Twigs {
           eye_ = max(eye_ * step(.42, h21(c_)), .55 * smoothstep(.72, .9, vnoise(vec2(vSkin.x * 5., vSkin.y * 46.)))); diffuseColor.rgb *= 1. - .84 * eye_ * trunk_;
         }\n#include <alphamap_fragment>`).replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * RECIPROCAL_PI * lxLightOn(litAround, litTurn) * ${glsl(GLOW - 1)};\n#include <opaque_fragment>`);
     });
-    frost(wood, 'branch');
+    frost(wood, 'bark');
     near.forEach((m, k) => { m.mesh.geometry.dispose(); m.mesh.geometry = woodOf(trees[k], k); m.mesh.material = wood; });
   }
 

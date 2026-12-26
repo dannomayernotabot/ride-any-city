@@ -18,6 +18,7 @@ export const world = {
   /** From where a point lies in front of the camera now to where it was in the last picture. */ back: { value: new THREE.Matrix4() },
   /** How far the scanned plants have taken the place of the simple trees: from 0 to 1, then 2. */ come: { value: 0 },
   /** Leaves closer to the camera than this many metres make room for the view: see rider.ts. */ clear: { value: 0 },
+  /** From the rider's chest to the lens, in camera space. */ path: { value: new THREE.Vector3() },
   night: { value: 0 },
   wet: { value: 0 },
   snow: { value: 0 },
@@ -37,7 +38,34 @@ export const world = {
 };
 
 /** Right before the camera a plant can make room, point by point. */
-export const ROOM = 'if (uClear > 0. && sift_() > smoothstep(uClear - 1.3, uClear, length(vViewPosition))) discard;';
+const ROOM = 'if (vViewPosition.z < uClear && sift_() >= smoothstep(uClear - 1.3, uClear, length(vViewPosition))) discard;';
+
+// A trunk at the edge stays solid. Soften only the strip between lens and rider, wherever the chase camera swings.
+// Use the same grain at every depth, or a second layer of leaves or the back of a trunk would fill the gaps.
+const RIDER = /* glsl */ `
+  if (vViewPosition.z < uPath.z && uClear > 0.) {
+    float t = vViewPosition.z / uPath.z;
+    vec2 off = vViewPosition.xy - t * uPath.xy;
+    float side = length(off * vec2(1., .52));
+    float fade = smoothstep(0., .4, uPath.z - vViewPosition.z) * (1. - smoothstep(.32, .78, side));
+    if (sift_() >= 1. - fade) discard;
+  }`;
+
+/** Only for the colour pass. Even an invisible branch still shades the street. */
+export function makeRoom<M extends THREE.Material>(m: M, wood = false): M {
+  if (m.userData.plant) return m;
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => key + (wood ? '/stem' : '/leaves');
+  m.userData.plant = true;
+  m.onBeforeCompile = function (s, renderer) {
+    old.call(this, s, renderer);
+    s.uniforms.uClear = world.clear;
+    s.uniforms.uPath = world.path;
+    const at = '#include <clipping_planes_fragment>';
+    s.fragmentShader = 'uniform float uClear; uniform vec3 uPath;\n' + s.fragmentShader.replace(at, at + '\n' + (wood ? '' : ROOM) + RIDER);
+  };
+  return m;
+}
 
 export const NOISE = /* glsl */ `
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

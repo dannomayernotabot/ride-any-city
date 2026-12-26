@@ -178,14 +178,18 @@ export class Rider {
       this.ground.slerp(q.setFromEuler(e.set(slope(y(fx * l, fz * l) - y(-fx * l, -fz * l)), 0, slope(y(-fz * l, fx * l) - y(fz * l, -fx * l)))), 1 - Math.exp(-dt * 14));
     }
     if (done || (f.landed && !f.home && i.down && onSnow(world, this))) return true;
-    this.part(dt, !!f.home && f.high < 9);
     this.pose(0, dt);
     return false;
   }
-  /** Down in a wood one wants to see oneself land: leaves between the camera and the rider make room until the ride goes on. */
-  private part(dt: number, on: boolean) {
-    this.clear += ((on ? 1 : 0) - this.clear) * (1 - Math.exp(-dt * 4));
-    shared.clear.value = this.clear < 0.01 ? 0 : this.clear * (this.camera.getWorldPosition(p).distanceTo(up.set(this.x, this.y + 1, this.z)) + 0.4);
+  /** After the camera has moved. Open a little more room to see a landing in the woods. */
+  part(dt: number, approach: number) {
+    const f = this.flight, landing = f.on ? !!f.home && f.high < 9 : this.ridden - this.fresh < 5;
+    this.clear += ((landing ? 1 : 0) - this.clear) * (1 - Math.exp(-dt * 4));
+    const path = shared.path.value.set(this.x, this.y + 1, this.z).applyMatrix4(this.camera.matrixWorldInverse).negate();
+    const d = path.length(), near = Math.min(3, d) * smooth(0, 1, this.out);
+    shared.clear.value = this.skiing ? Math.max(2.5, d + 1.3) : Math.max(near, this.clear * (d + 0.4));
+    // Open the view on the way down, without cutting a path through the whole forest from above.
+    if (approach < 1) { path.multiplyScalar(approach); shared.clear.value *= approach; }
   }
 
   update(dt: number, i: Input, world: World, movers?: Movers) {
@@ -210,11 +214,8 @@ export class Rider {
       this.manner.ride.time += dt;
       this.chase.update(dt, this, world, movers, this.calm);
       this.move(dt); this.pose(0);
-      // Include the whole skier, even on a steep pitch or looking over a shoulder.
-      shared.clear.value = Math.max(2.5, this.camera.getWorldPosition(p).distanceTo(up.set(this.x, this.y + 1, this.z)) + 1.3);
       return;
     }
-    this.part(dt, this.ridden - this.fresh < 5);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     if (this.roof) world.gather(this.x, this.z, true);
     const a = this.below(world, this.x + fx * 0.8, this.z + fz * 0.8, this.y), b = this.below(world, this.x - fx * 0.8, this.z - fz * 0.8, this.y);

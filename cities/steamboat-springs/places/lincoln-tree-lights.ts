@@ -4,6 +4,7 @@ import type { World } from '../../../src/world';
 import { hash } from '../../../src/shared/geo';
 import { THING } from '../../../src/shared/types';
 import { group, type P3 } from '../../../src/landmarks/kit';
+import { makeRoom as clearView } from '../../../src/scene/materials';
 
 // The street trees of Lincoln Avenue and the lights that the town winds into them every fall.
 // Where they stand, how high they are and how far they reach was measured, tree by tree, in the public domain laser scan of the
@@ -312,7 +313,7 @@ function soft(m: THREE.MeshLambertMaterial, leaves: boolean) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
   };
   m.customProgramCacheKey = () => leaves ? 'lincoln leaves' : 'lincoln twigs';
-  return m;
+  return clearView(m);
 }
 
 /** The patch of light from the roadway to the houses: metres behind the kerb (none: as far as it reaches), above the ground of the map, and how much of the light gets there. */
@@ -339,6 +340,7 @@ function row() {
   // From afar lit bark between the lights would make one pale stick of them.
   trunks.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(1., .22, smoothstep(18., 80., length(vViewPosition)));'); };
   trunks.material.customProgramCacheKey = () => 'lincoln bark';
+  clearView(trunks.material, true);
   trunks.geometry.setDrawRange(0, snow.length + bark.length);
 
   const fine = twigPicture(), haze = new THREE.Mesh(all.twigs.geometry([all.cards], ['nor', 'uv']), soft(new THREE.MeshLambertMaterial({ map: fine, alphaToCoverage: true, side: THREE.DoubleSide, emissive: 0xffc27a, emissiveMap: fine, emissiveIntensity: 0 }), false));
@@ -349,15 +351,17 @@ function row() {
     s.uniforms.uClock = clock;
     // Far away a bulb never gets smaller than two points of the picture, or it would flicker. So there are fewer and fewer of them, with the dark between them,
     // and those that stay are as bright in the middle as one nearby, and a little more yellow.
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float phase; varying float vLit, vFar; uniform float uClock;')
-      .replace('#include <logdepthbuf_vertex>', `float px_ = gl_PointSize; gl_PointSize = max(px_, 2.); vFar = 1. - smoothstep(1.6, 4.5, px_);
+    // Points need the same camera position as the bark or bright bulbs hang in mid-air.
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float phase; varying float vLit, vFar; varying vec3 vViewPosition; uniform float uClock;')
+      .replace('#include <logdepthbuf_vertex>', `vViewPosition = -mvPosition.xyz;
+        float px_ = gl_PointSize; gl_PointSize = max(px_, 2.); vFar = 1. - smoothstep(1.6, 4.5, px_);
         float on_ = smoothstep(phase * .8, phase, clamp(pow(px_ / 1.9, 1.35), .075, 1.));
         vLit = on_ * pow(min(1., px_ / 2.), .72) * pow(4. / clamp(px_, 2., 4.), 1.6) * (1. + .09 * sin(uClock * (.7 + fract(phase * 57.) * 1.9) + phase * 400.));
         if (on_ < .01) gl_Position = vec4(2., 2., 2., 1.);\n#include <logdepthbuf_vertex>`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit, vFar;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor *= vLit; diffuseColor.rgb *= mix(vec3(1.), vec3(1.04, .76, .46), vFar);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit, vFar; varying vec3 vViewPosition;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor *= vLit; diffuseColor.rgb *= mix(vec3(1.), vec3(1.04, .76, .46), vFar);');
   };
   lamp.customProgramCacheKey = () => 'lincoln bulbs';
-  const bulbs = new THREE.Points(all.bulbs.geometry([], []), lamp); bulbs.renderOrder = 3;
+  const bulbs = new THREE.Points(all.bulbs.geometry([], []), clearView(lamp, true)); bulbs.renderOrder = 3;
   bulbs.geometry.setAttribute('phase', new THREE.BufferAttribute(new Float32Array(all.phase), 1));
 
   const pool = new THREE.Mesh(flat.geometry([floor], ['uv', 'col']), new THREE.MeshBasicMaterial({ map: patchPicture(), color: 0, vertexColors: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
