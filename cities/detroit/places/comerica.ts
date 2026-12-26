@@ -169,7 +169,6 @@ function park() {
     for (const t of [0,.33,.67]) { const post = between(a,b,t); deck.beam(steel,at(post,low),at(post,low+.65),.05); }
   }
 
-  const masts: P2[] = [];
   for (let i=0; i<bays.length; i++) for (let j=0; j<bays[i]; j++) {
     const span = (line: P2[], offset: number) => between(line[i],line[i+1], (j+offset)/bays[i]);
     const a = span(wall,0), b = span(wall,1), d = span(lower,0), c = span(lower,1), l = span(upper,0), r = span(upper,1);
@@ -236,7 +235,6 @@ function park() {
       const edge = (n: number) => at(between(u(lip),v(lip),n/8),top+(n%2 ? 3.95 : 4.78));
       deck.beam(trim,edge(k),edge(k+1),.055);
     }
-    if ((i === 2 && j%2 === 0) || (i === 4 || i === 7) || (i === 8 && j === 2)) masts.push(l);
 
     // Tie the back row and awning together above each flight.
     for (const h of [1.2,2.8]) deck.beam(trim,at(l,top+h),at(r,top+h),.04);
@@ -338,9 +336,20 @@ function park() {
   for (const y of [7.25,8.76]) deck.beam(trim,[101.23,y,-9.4],[101.23,y,-2.6],.09);
   for (const z of [-9.4,-2.6]) deck.beam(steel,[101.23,7.2,z],[101.23,8.8,z],.15);
   const board = scoreboard(beams,deck,lamps,brick);
-  for (const [x,z] of masts) {
-    beams.push(dye(box(3,.5,3,x,33.7,z),steel));
-    tower(deck, lamps, x, z, Math.atan2(-6-z, 10-x), 33.8);
+  // Two banks of three along each baseline, tied across the lamps and braced down to the roof.
+  for (const i of [2,3,8,9]) {
+    const rise = i === 9 ? 0 : 4.5;
+    const mast = (j: number) => between(upper[i],upper[i+1],(j+i%2)/bays[i]);
+    for (let j=0; j<3; j++) {
+      const a = mast(j), [x,z] = a;
+      beams.push(dye(box(3,.5,3,x,29.2+rise,z),steel));
+      tower(deck,lamps,x,z,Math.atan2(-6-z,10-x),29.3,rise);
+      if (!j) continue;
+      const b = mast(j-1);
+      deck.beam(steel,at(a,48.5+rise),at(b,48.5+rise),.32);
+      deck.beam(steel,at(a,33.8+rise),at(b,44+rise),.064);
+      deck.beam(steel,at(b,33.8+rise),at(a,44+rise),.064);
+    }
   }
   // The kit supplies the round poles and boxes as triangle lists. Share the indexed steel batch.
   for (const b of beams) b.setIndex(Array.from({length:b.attributes.position.count},(_,i)=>i));
@@ -352,10 +361,10 @@ function park() {
   return model;
 }
 
-// Keep the seven lattice floodlights. The two in left field rise behind the board, clear of the score.
-function tower(deck: Strips, lamps: Strips, x: number, z: number, aim: number, bottom: number) {
+// The two in left field rise behind the board, clear of the score.
+function tower(deck: Strips, lamps: Strips, x: number, z: number, aim: number, bottom: number, rise = 0) {
   const c = Math.cos(aim), s = Math.sin(aim);
-  const p = (dx: number, y: number, dz: number): P3 => [x+c*dx-s*dz, y, z+s*dx+c*dz];
+  const p = (dx: number, y: number, dz: number): P3 => [x+c*dx-s*dz, y+rise, z+s*dx+c*dz];
   const width = (y: number) => 1.4 - y / 62;
   for (const side of [-1,1]) {
     for (const t of [-1,1]) deck.beam(steel,p(side*width(bottom),bottom,t*width(bottom)),p(side*.66,46,t*.66),.17);
