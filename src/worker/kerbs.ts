@@ -1,7 +1,7 @@
 import { clamp } from '../shared/geo';
 import { RISE } from '../shared/types';
 import { area2, CHANNEL, type Ground, GUTTER, inside, KERBSTONE, minus, PLAIN, RILL, sides, SLABS, type Surf, turned, without } from './geom';
-import { drainage, mouth, type Point, runoff } from './runoff';
+import { drainage, fallsAcross, mouth, type Point, runoff } from './runoff';
 export { area2, inside, minus, sides, turned, without };
 import { type Court, type Line, type Spot, spot } from './streets';
 import { RAIL } from './ways';
@@ -237,18 +237,27 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
   const profiles = drainage(snow ? [] : plan.lines, (x, z) => g.bare(clamp(x, 0, g.size), clamp(z, 0, g.size))), drain = runoff(g, profiles);
   // Match the cut ends of the same side of a street, even when the map changes
   // lines at the crossing. A turn already has a gutter along the round kerb.
-  const ends = new Map<Point, { x: number; z: number; nx: number; nz: number; down: boolean }[]>(), w = 1.4;
+  const ends = new Map<Point, { x: number; z: number; nx: number; nz: number; down: boolean; of: Line }[]>(), w = 1.4;
   function across(l: Line, f: Spot, x: number, z: number, nx: number, nz: number, dir: number) {
     const samples = profiles.get(l);
     if (!samples) return;
     const join = mouth(samples, (x - f.x) * f.dx + (z - f.z) * f.dz, dir);
     if (!join) return;
+    // A bend can cut its own kerb. Don't reach round it to a nearby junction.
+    const at = spot(l, join.s);
+    if (Math.hypot(at.x - f.x - join.s * f.dx, at.z - f.z - join.s * f.dz) > .7) return;
     const list = ends.get(join.point) ?? [];
     const index = list.findIndex(p => p.down !== join.down && p.nx * nx + p.nz * nz > .9 &&
-      ((p.x - x) * f.dx + (p.z - z) * f.dz) * dir > .9 * Math.hypot(p.x - x, p.z - z));
-    if (index < 0) { list.push({ x, z, nx, nz, down: join.down }); ends.set(join.point, list); return; }
+      ((p.x - x) * f.dx + (p.z - z) * f.dz) * dir > .9 * Math.hypot(p.x - x, p.z - z) &&
+      Math.abs((p.x - x) * nx + (p.z - z) * nz) < .7 && Math.abs((p.x - x) * p.nx + (p.z - z) * p.nz) < .7);
+    if (index < 0) { list.push({ x, z, nx, nz, down: join.down, of: l }); ends.set(join.point, list); return; }
     const [a] = list.splice(index, 1);
     const dx = a.x - x, dz = a.z - z;
+    // Just beyond the missing kerb there must be a street joining on this side.
+    const mx = x + dx / 2 + nx * .5, mz = z + dz / 2 + nz * .5;
+    if (!plan.roads.at([mx, mz]).some(([p, sides]) => p.of !== l && p.of !== a.of &&
+      inside({ ax: mx, az: mz, bx: mx, bz: mz }, sides, 0) && profiles.get(p.of)?.some(s => s.point === join.point))) return;
+    if (!fallsAcross(g, x - nx * w / 2, z - nz * w / 2, a.x - a.nx * w / 2, a.z - a.nz * w / 2, a.down)) return;
     const band = [x, z, a.x, a.z, a.x - w * a.nx, a.z - w * a.nz, x - w * nx, z - w * nz], first = road.count;
     // Fraction along the crossing and metres across it, even when the ends are skew.
     const grid = (u: number, v: number): [number, number] => {

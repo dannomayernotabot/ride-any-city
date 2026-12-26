@@ -131,6 +131,20 @@ describe('rain in the gutter', () => {
       expect(Math.max(...across)).toBeCloseTo(64);
     }
   });
+  it('does not join two bends across the road just because a T is nearby', () => {
+    const lines = [street([10, 60, 50, 60, 50, 50, 70, 50, 70, 60, 110, 60]), street([60, 50, 60, 10])];
+    const g = new Ground(12, 120, new Float32Array(169).map((_, i) => 20 - i % 13)), road = new Surf();
+    findCrossings(lines);
+    layPavements(planStreets(lines), g, new Surf(), new Surf(), 0, 0, road);
+    for (let i = 0; i < road.count; i++) if (road.col.a[i * 4 + 3] === CHANNEL * 16) expect(road.pos.a[i * 3 + 2]).toBeLessThan(50);
+  });
+  it('leaves out a crossing where the street falls but its gutter rises', () => {
+    const lines = [street([10, 60, 110, 60]), street([60, 60, 60, 110])], road = new Surf();
+    const g = new Ground(60, 120, new Float32Array(61 * 61).map((_, i) => 20 + (i % 61 - 30) * (i < 31 * 61 ? -.2 : .2)));
+    findCrossings(lines);
+    layPavements(planStreets(lines), g, new Surf(), new Surf(), 0, 0, road);
+    for (let i = 0; i < road.count; i++) expect(road.col.a[i * 4 + 3]).not.toBe(CHANNEL * 16);
+  });
   it('gives the same stream to both tiles even when their roads end at different cuts', () => {
     const slope = heights((X) => 80 - (X * TILES - TX) * SIZE * .08);
     const seam = (tx: number, x: number, p: number[]) => {

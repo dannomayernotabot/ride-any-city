@@ -94,9 +94,21 @@ export function mouth(samples: Sample[], s: number, dir: number) {
     const arm = samples[i - dir]?.point;
     if (!arm || !point.metres || !point.down.length) return;
     const down = point.down.some(d => d.to === arm);
-    if (down || arm.down.some(d => d.to === point)) return { point, down };
+    if (down || arm.down.some(d => d.to === point)) return { point, down, s: at };
     return;
   }
+}
+
+/** The gutter can rise across a junction even when the middle of the street falls. */
+export function fallsAcross(g: Ground, x: number, z: number, u: number, v: number, down: boolean) {
+  const dx = u - x, dz = v - z, length = Math.hypot(dx, dz), n = Math.ceil(length);
+  let last = g.bare(x, z);
+  for (let i = 1; i <= n; i++) {
+    const y = g.bare(x + dx * i / n, z + dz * i / n);
+    if ((down ? last - y : y - last) <= LEVEL * length / n) return false;
+    last = y;
+  }
+  return true;
 }
 
 /** Follow the bends once per street, before the tile cuts the gutter into triangles. */

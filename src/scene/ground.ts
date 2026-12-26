@@ -185,11 +185,14 @@ void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool rill, bool cha
     water = max(water, vec2(gStream, still * gStream));
     slope = mix(slope, .36 * tilt, gStream);
     rough = mix(rough, mix(.17, .04, still), gStream);
-    // Seen from above, more of the bed shows through the water.
-    c = mix(c, vec3(.016, .019, .021), gStream * (.96 - .26 * smoothstep(.45, .95, dot(gEye, gUp))));
+    // A rill lies over the paving. Let the real joints show through it, as in a crossing.
+    float deep = 1. - smoothstep(0., width + e, edge);
+    float veil = (.42 + .34 * deep) * (1. - .16 * smoothstep(.45, .95, dot(gEye, gUp)));
+    if (rill) gStream *= veil;
+    else c = mix(c, vec3(.016, .019, .021), gStream * veil);
     float froth = smoothstep(.06, .22, grade) * (1. - .8 * smoothstep(.02, .18, edge));
-    float glint = smoothstep(.13, .48, -dot(tilt, gEye.xz) + .28 * wave.y) * smoothstep(-.06, .2, wave.y);
-    c += vec3(.81, .9, 1.) * gStream * (.025 * glint + .4 * wave.z * froth);
+    float glint = smoothstep(.05, .38, wave.y - dot(tilt, gEye.xz));
+    c += (rill ? 1. : gStream) * (uLow * (.035 * grazing + .28 * glint) + vec3(.81, .9, 1.) * .4 * wave.z * froth);
   }
 }
 `;
@@ -409,7 +412,7 @@ const SURFACE = /* glsl */ `
     slope = q.n * .7; sRough = .82; water = rain(wet, .34) * vec2(1., 1. - upright); soak(water, .55, c, slope, sRough);
   #ifndef DOUBLE_SIDED
   } else if (channel || rill) {
-    c = channel ? vec3(.077, .079, .08) : vec3(.036, .033, .031);
+    c = channel ? vec3(.077, .079, .08) : vec3(.016, .019, .021);
   } else if (kind < .5) {
     // On streets the colour carries other things: green the half width in eighths of a metre.
     bool street = sub > .5; float wide = street ? vTint.g * 255. / 8. : 5.;
