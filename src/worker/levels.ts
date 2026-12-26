@@ -227,7 +227,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   };
 }
 
-/** A short street bridge with opposing one-way drives along the sides of a freeway.
+/** A short street bridge with local drives along the sides of a freeway.
  * Follow the crossing beyond both abutments, including a gap between decks. */
 function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: Way[], streets: Way[], below: Pieces, cross: Cross[], raw: (x: number, y: number) => number, road: Roadbed, out: Span[], close: (w: Way, pad: number) => boolean) {
   const factor = 3, reach = 175;
@@ -251,9 +251,13 @@ function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: W
         if (d < -1 || d > 75 || t < -0.03 || t > 1.03 || (best && d >= best.d)) continue;
         best = { x: x + sign * d * dx / unit, y: y + sign * d * dy / unit, u: u / run, v: v / run, sign, d };
       }
-      return best;
+      // A drive may end at the junction, or serve only one side of a cutting.
+      // Without a mapped cross street, keep the landing square to the span.
+      return best ?? { x, y, u: -dy, v: dx, sign, d: undefined };
     });
-    if (!a || !b || a.u * b.u + a.v * b.v > -0.8) continue;
+    if ((a.d === undefined && b.d === undefined) || Math.abs(a.u * b.u + a.v * b.v) < 0.8) continue;
+    // At a ramp we need both banks mapped to tell the approach from the merge.
+    if ((a.d === undefined || b.d === undefined) && under.some((c) => c.low.ramp)) continue;
     if (under.some((c) => c.deck >= 0 || c.low.rank !== 7)) continue;
     // Leave room for the slab and for the smoothing of the roadbed beneath it.
     const high = Math.max(...under.map((c) => raw(c.x, c.y) + room(w, c.low))) + 0.9;
@@ -304,7 +308,8 @@ function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: W
     if (w.rank > 5 || w.steps || w.layer !== 1) continue;
     const y = w.y!.map((h, i) => {
       const [x, z] = local(w.p, i * 2), high = grade(x, z, h);
-      return high > h - 2 ? high : h;
+      // A higher span may be clearing another lane beyond this junction.
+      return Math.max(h, high);
     });
     if (!y.some((h, i) => h !== w.y![i])) continue;
     w.frontage = true;
@@ -360,7 +365,7 @@ function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: W
  * two halves already meet. Carry the side street up to their shared end. */
 function sideStreets(g: Ground, tx: number, ty: number, unit: number, list: { w: Way; i: number }[], out: Span[], streets: Way[], below: Pieces, cross: Cross[], land: (x: number, y: number) => number) {
   for (const [j, { w, i }] of list.entries()) {
-    if (out[j].frontage || w.rank < 2 || w.rank > 5 || w.oneway || w.bank || w.layer !== 1 || out[j].crossing || !cross.some((c) => c.up === i && c.low.rank === 7 && c.deck < 0)) continue;
+    if (w.rank < 2 || w.rank > 5 || w.oneway || w.bank || w.layer !== 1 || out[j].crossing || !cross.some((c) => c.up === i && c.low.rank === 7 && c.deck < 0)) continue;
     for (const e of ends(out[j])) {
       const { p, y } = out[j], x = p[e], z = p[e + 1], h = y![e / 2], q = e ? e - 2 : 2;
       if (Math.min(x - tx * EXT, (tx + 1) * EXT - x, z - ty * EXT, (ty + 1) * EXT - z) * unit < 100 || h < land(x, z) + 1.5) continue;
