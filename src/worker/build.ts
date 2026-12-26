@@ -51,6 +51,7 @@ import { habitsNear, serviceDrives, type Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
 import { planBridges } from './levels';
+import { channel } from './channel';
 import { underpasses } from './underpasses';
 import { buildSpans, clearBelow } from './spans';
 import { afloat, clipLine, EXT, finer, RAIL, type Way, waysOf } from './ways';
@@ -143,7 +144,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const cut = ty === 5719 && (tx === 2625 || tx === 2626) ? await import('./cut') : null;
   const undug = cut?.digCut(ground, origin, x0, z0);
   if (undug) g.resetSlopes();
-  if (water.length) cutShore(ground, mask);
+  const stream = tile && water.length ? channel(tile, ground, mask) : undefined;
+  if (water.length && !stream) cutShore(ground, mask);
   // Some landmarks pave their ground themselves. Nothing that the map would lay there gets through.
   const floors = near ? floorsIn(site.floors ?? [], x0, z0, size) : [];
   for (const f of floors) layBed(f, g);
@@ -251,7 +253,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const bowls = openStands(games, raw, g);
   const tunnels: Way[] = [], rawWays = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0, false, tunnels) : [];
   if (plan?.tunnels) rawWays.push(...plan.tunnels);
-  const ways = piste ? rawWays.flatMap(w => w.rank > 1 ? [w] : piste.outside(w.p, x0, z0, k).map(p => ({ ...w, p }))) : rawWays;
+  const ways = piste ? rawWays.flatMap(w => w.rank > 1 ? [w] : piste.outside(w.p, x0, z0, k).map(p => ({ ...w, p }))) : stream ? rawWays.filter(stream.keep) : rawWays;
   const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES), ways);
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
@@ -316,6 +318,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   const bricks = (region.bricked ?? []).map(([a, b, r, rank]) => { const [x, z] = toLocal(origin, a, b); return [x - x0, z - z0, r, rank]; }), bricked = (x: number, z: number, rank = 0) => bricks.some(([a, b, r, most]) => rank <= most && Math.hypot(a - x, b - z) < r);
   if (near) settle(lines, region, seed, bricked);
+  stream?.shape(occupied, bridges, tx, ty, k);
   // Nobody has laid a pavement where the shoulder of a freeway is.
   if (near && highways) {
     const fast = roadbed(lines.filter((l) => l.lay), size);
@@ -389,15 +392,16 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       if (near) guard(l, g, mask, (x, z) => occupied(x, z, 0.5, 1) || walksAt(x, z, 1, 1) || spans.over(x, z, 0.5) < g.height(x, z) + 1.5, deck, spans.solid);
     }
   }
-  if (near) washes(ground, water, mask, region.sea, wet);
+  if (near) washes(ground, water, mask, region.sea, wet, stream?.covers);
   const rims: number[] = [];
+  stream?.draw(wet, deck, trim, rims, spans.over, near);
   // Keep the lip of the quay under low road decks without moving the land or water.
   const shore = spans.landings.length ? new Ground(n, size, g.h) : g;
   // The railing follows a riverside trail down under the bridge.
   if (shore !== g && g.lowered) { shore.fine = g.fine; shore.split = g.split; }
   if (shore !== g) shore.fill = (x, z, y) => (g.fill?.(x, z, y) ?? 0) - (spans.landings.some((p) => Math.hypot(x - p.x, z - p.z) < p.half + 7) ? 0.5 : 0);
   quays({ ...ground, g: shore }, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
-    let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
+    let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; }, stream?.covers);
   for (const p of piers) pierSides(ground, p, trim, mask);
 
   // Names and shops.
@@ -730,6 +734,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const ride = g.fine ?? g, bank = hills !== g ? hills.fine?.h : undefined;
   return {
     faces: near ? f32(faces) : undefined,
+    ...stream && { channel: f32(stream.floors), abutments: world(stream.under) },
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, banks: pending ? bank?.slice() : bank, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),

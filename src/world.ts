@@ -55,6 +55,7 @@ const RING: [number, number][] = Array.from({ length: 25 }, (_, q): [number, num
 /** What there is under the wheels. */
 export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
 export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; drifts?: Cells; names: Names;
+  channel?: Cells;
   /** For whoever flies: roughly how high the houses are, the roofs, and the grid that is made from them once somebody is near. */
   relief?: Uint8Array; roofs?: Pick<Mesh, 'pos' | 'idx'>; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
 
@@ -378,6 +379,12 @@ export class World {
       deckSegs.push({ road, i });
     }
     const next: Loaded = { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, drifts, names: new Names(d.streets), relief, roofs };
+    if (d.channel) {
+      const p = d.channel, cells = next.channel = new Cells(5);
+      for (let i = 0; i < p.length; i += 10) cells.add(i, Math.min(p[i+1], p[i+4], p[i+7]), Math.min(p[i+3], p[i+6], p[i+9]), Math.max(p[i+1], p[i+4], p[i+7]), Math.max(p[i+3], p[i+6], p[i+9]), 0);
+      const a = d.abutments;
+      if (a) for (let i = 0; i < a.length; i += 4) cells.add(~i, a[i] - d.x, a[i+1] - d.z, a[i+2] - d.x, a[i+3] - d.z, 2);
+    }
     // A landmark that came late brings its own ground and has to stand on it.
     if (old && !old.data.lod && !d.lod && rider && !(before & REPLAN) && this.shifts(old, next, rider)) { d.map?.close(); return; }
     if (old) {
@@ -493,6 +500,23 @@ export class World {
     if (!test) this.fields.set(d, test = reserved(d.fields));
     return test(x - d.x, z - d.z);
   }
+  /** The street grid bridges the excavation. Below it use the actual triangles, including steps and stones. */
+  private channel(t: Loaded, x: number, z: number) {
+    const p = t.data.channel!;
+    x -= t.data.x; z -= t.data.z;
+    let hit;
+    for (const i of t.channel!.get(x, z)) {
+      if (i < 0) continue;
+      const ax = p[i+1], az = p[i+3], bx = p[i+4] - ax, bz = p[i+6] - az, cx = p[i+7] - ax, cz = p[i+9] - az;
+      const det = bx * cz - cx * bz;
+      if (!det) continue;
+      const u = ((x - ax) * cz - (z - az) * cx) / det, v = ((z - az) * bx - (x - ax) * bz) / det;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const y = p[i+2] * (1 - u - v) + p[i+5] * u + p[i+8] * v;
+      if (!hit || y > hit.y) hit = { y, wet: !!p[i] };
+    }
+    return hit;
+  }
   /** What landmarks have filled up between the hills and their streets. */
   private beds: { x: number; z: number; fill: ReturnType<typeof filling> }[];
   land(x: number, z: number): number {
@@ -503,6 +527,8 @@ export class World {
   private bare(x: number, z: number): number {
     const t = this.tile(x, z);
     if (!t) return 0;
+    const channel = t.channel && this.channel(t, x, z);
+    if (channel) return channel.y;
     const d = t.data, c = d.size / d.cells;
     const u = (x - d.x) / c, v = (z - d.z) / c, y = gridHeight(d.heights, d.cells, u, v);
     // A single triangle can carry both a street and the cut slope beside it.
@@ -514,13 +540,16 @@ export class World {
   }
   /** The ground, or the water where there is some. */
   bed(x: number, z: number): number {
-    const d = this.tile(x, z)?.data;
+    const t = this.tile(x, z), d = t?.data, channel = t?.channel && this.channel(t, x, z);
+    if (channel) return channel.y;
     // A finer road grid leaves the water at its original resolution.
     if (d?.level && this.wet(x, z)) { const w = Math.sqrt(d.level.length), v = d.level[Math.round(((z - d.z) / d.size) * (w - 1)) * w + Math.round(((x - d.x) / d.size) * (w - 1))]; if (v === v) return v; }
     return this.land(x, z);
   }
   /** How far the surface lies above the bare ground here: pavements are a step higher than the roadway. */
   rise(x: number, z: number): number {
+    const t = this.tile(x, z);
+    if (t?.channel && this.channel(t, x, z)) return 0;
     const own = this.floors.rise(x, z);
     return own ?? this.streetRise(x, z);
   }
@@ -552,6 +581,8 @@ export class World {
   }
   /** What the wheels roll on there. */
   surface(x: number, z: number): Surface {
+    const t = this.tile(x, z);
+    if (t?.channel && this.channel(t, x, z)) return 'slabs';
     const own = this.floors.find(x, z);
     if (own) return own.q.kind < SETTS ? 'walk' : 'setts';
     let on: Surface = 'open';
@@ -705,6 +736,8 @@ export class World {
   wet(x: number, z: number): boolean {
     const t = this.tile(x, z);
     if (!t) return false;
+    const channel = t.channel && this.channel(t, x, z);
+    if (channel) return channel.wet;
     const d = t.data, i = Math.floor(((x - d.x) / d.size) * WET), j = Math.floor(((z - d.z) / d.size) * WET);
     return d.wet[j * WET + i] === 1;
   }
@@ -786,14 +819,20 @@ export class World {
           if (above > -1e6 && above < Infinity) { const q = Math.sqrt(l), sx = (-dz / q) * 1.6, sz = (dx / q) * 1.6, mx = s[i] + dx * k, mz = s[i + 1] + dz * k; if (this.top(mx + sx, mz + sz) < above && this.top(mx - sx, mz - sz) < above) return; }
           deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
-      for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
-        const { solid, fixed } = t.data;
-        // Whoever rides on a deck is above fences and cars.
-        if (i >= t.data.firm ? clear >= 1.6 : above === Infinity) continue;
-        if (i < fixed) touch(solid, i);
-        else {
-          const car = this.carAt(t.data, i, p.x, p.z, r);
-          if (car && car.depth > deep) { deep = car.depth; nx = car.x; nz = car.z; }
+      for (const t of this.around(p.x, p.z, 60)) {
+        const { solid, fixed, abutments } = t.data;
+        // A wheel on the deck crosses the very wall that stops one underneath.
+        if (t.channel && abutments && clear < 1.6 && this.channel(t, p.x, p.z)) {
+          for (const i of t.channel.get(p.x - t.data.x, p.z - t.data.z)) if (i < 0) touch(abutments, ~i);
+        }
+        for (const i of t.walls.get(p.x, p.z)) {
+          // Whoever rides on a deck is above fences and cars.
+          if (i >= t.data.firm ? clear >= 1.6 : above === Infinity) continue;
+          if (i < fixed) touch(solid, i);
+          else {
+            const car = this.carAt(t.data, i, p.x, p.z, r);
+            if (car && car.depth > deep) { deep = car.depth; nx = car.x; nz = car.z; }
+          }
         }
       }
       if (above < Infinity) for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);

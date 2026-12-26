@@ -4,6 +4,7 @@ import { hash } from '../shared/geo';
 import { Pass, steps, WHERE } from './film/kit';
 import { LIT } from './light';
 import { Many } from './many';
+import { current } from './current';
 import { patch, world } from './materials';
 
 // Water is hardly ever seen itself. What one sees is the sky, the shore and the sun in thousands of small mirrors, the waves, and only where one
@@ -169,8 +170,8 @@ export function waterMaterial() {
   return patch(m, 'water', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'vTint = tint; vGrid = grid; vAt = (modelMatrix * vec4(position, 1.)).xyz;',
   ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55;', ''],
-  (s) => s.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}`).replace('#include <opaque_fragment>', /* glsl */ `
-    { float away_ = length(vViewPosition); vec3 v = normalize(cameraPosition - vAt), s = wavesAt(vAt.xz, mix(1., .12, vTint.a * 255. / 64.));
+  (s) => s.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}\n${current}`).replace('#include <opaque_fragment>', /* glsl */ `
+    { float away_ = length(vViewPosition); vec3 v = normalize(cameraPosition - vAt), s = wavesAt(vAt.xz, mix(1., .12, min(1., vTint.a * 255. / 64.)));
       vec3 under = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse * uLxAll[${LIT.apart}].rgb, white = under / max(diffuseColor.rgb, vec3(1e-3)), l = vec3(0., 1., 0.), sun = vec3(0.);
       #if NUM_DIR_LIGHTS > 0
         l = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix); sun = directionalLights[0].color;
@@ -181,8 +182,10 @@ export function waterMaterial() {
         for (int k = 0; k < 2; k++) { vec2 p = vAt.xz * (1.7 + float(k) * 1.1) + float(k) * 7.3, i = floor(p); float o = h21(i + float(k)), t = fract(uTime * .9 + o * 9.); vec2 d = fract(p) - .5 - (vec2(h21(i + 3.), h21(i + 5.)) - .5) * .5; float e = length(d) - t * .42;
           s.xy += d / (length(d) + .02) * sin(e * 60.) * exp(-e * e * 700.) * (1. - t) * .3 * uWet * (1. - smoothstep(12., 40., away_)); }
       }
+      bool running = vTint.a * 255. > 72.;
+      if (running) stream(vAt.xz, normalize(vGrid), abs(vTint.a * 255. - 88.) / 8., vTint.r, away_, white, s, under);
       outgoingLight = waterLight(vAt, v, away_, s, under, l, sun);
-      if (vGrid.y < 50.) { // where it runs up against the shore and drains off again
+      if (!running && vGrid.y < 50.) { // where it runs up against the shore and drains off again
         float d = vGrid.y, turn = uTime * .55 + vnoise(vec2(vGrid.x * .06, 3.)) * 9., reach = .5 + .75 * (.5 + .5 * sin(turn)) + .8 * vnoise(vec2(vGrid.x * .35, uTime * .12)), lace = vnoise(vAt.xz * 3.1 + s.xy * 4.) * .6 + vnoise(vAt.xz * 9.7 - uTime * .1) * .4;
         float foam = (1. - smoothstep(reach - .3, reach + .25, d)) * smoothstep(.36, .66, lace + .3 * (1. - smoothstep(0., .5, d))) + .55 * smoothstep(.62, .8, lace) * (1. - smoothstep(reach, reach * 2.8, d));
         outgoingLight = mix(outgoingLight, white * .62, clamp(foam, 0., .9) * (1. - smoothstep(45., 160., away_)));

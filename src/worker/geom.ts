@@ -168,6 +168,7 @@ const FLAT: Frame = { x: 0, z: 0, dx: 1, dz: 0 };
 export class Ground {
   readonly cell: number;
   /** Squares with water in them: what is left of each as flat shapes, none if it is all water. */ readonly dry = new Map<number, number[][]>();
+  /** Where the bank was cut back, even the pavement must stop at its edge. */ cuts?: Set<number>;
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
   /** The measured hills, and what a landmark has filled up there. */
@@ -278,8 +279,9 @@ export class Ground {
         if (z0 < j * cell) box = cut(box, 0, 1, -j * cell);
         if (box.length > 4 && z1 > (j + 1) * cell) box = cut(box, 0, -1, (j + 1) * cell);
         if (box.length < 6) continue;
+        const clip = ashore || (kind !== LAND && this.cuts?.has(j * n + i));
         if (this.split?.[j * n + i]) {
-          const parts = ashore && dry.get(j * n + i);
+          const parts = clip && dry.get(j * n + i);
           if (parts) for (const part of parts) this.fine!.drape(out, within(box, part), rgb, kind, lift, f);
           else this.fine!.drape(out, box, rgb, kind, lift, f);
           continue;
@@ -292,7 +294,7 @@ export class Ground {
           side = Math.sign(c - (box[0] + box[1]));
           for (let k = 2; k < box.length; k += 2) if (Math.sign(c - (box[k] + box[k + 1])) !== side) { side = 0; break; }
         }
-        const parts = ashore ? dry.get(j * n + i) : undefined;
+        const parts = clip ? dry.get(j * n + i) : undefined;
         for (let s = side || 1; s >= (side || -1); s -= 2) {
           const whole = side ? box : cut(box, -s, -s, s * c);
           if (whole.length < 6) continue;
