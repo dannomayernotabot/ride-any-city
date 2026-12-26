@@ -436,8 +436,9 @@ export class World {
   }
   /** The ground, or the water where there is some. */
   bed(x: number, z: number): number {
-    const d = this.tile(x, z)?.data, w = d ? d.cells + 1 : 0;
-    if (d?.level && this.wet(x, z)) { const v = d.level[Math.round(((z - d.z) / d.size) * d.cells) * w + Math.round(((x - d.x) / d.size) * d.cells)]; if (v === v) return v; }
+    const d = this.tile(x, z)?.data;
+    // A finer road grid leaves the water at its original resolution.
+    if (d?.level && this.wet(x, z)) { const w = Math.sqrt(d.level.length), v = d.level[Math.round(((z - d.z) / d.size) * (w - 1)) * w + Math.round(((x - d.x) / d.size) * (w - 1))]; if (v === v) return v; }
     return this.land(x, z);
   }
   /** How far the surface lies above the bare ground here: pavements are a step higher than the roadway. */

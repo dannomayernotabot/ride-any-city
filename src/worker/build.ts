@@ -130,7 +130,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   });
   const locks = tx === 2621 && (ty === 5717 || ty === 5718) ? (await import('./locks')).locksAt(tx, ty, size) : null;
   locks?.flood(mask);
-  const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g, h = g.h;
+  const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g;
   plan?.raise(g); locks?.shape(ground);
   for (const t of region.terraces ?? []) { const [x, z] = toLocal(origin, t.lat, t.lon); if (x > x0 && z > z0 && x < x0 + size && z < z0 + size) sink(t, g, x - x0, z - z0); }
   const cut = ty === 5719 && (tx === 2625 || tx === 2626) ? await import('./cut') : null;
@@ -286,7 +286,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const spanned = plan?.finish((x, y) => bed((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => {
     const a = (x - tx * EXT) * k, b = (y - ty * EXT) * k;
     return Math.max(undug?.(a, b) ?? g.height(a, b), below(a, b));
-  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k))?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
+  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k), occupied)?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
   let bridges = highways?.decks(spanned) ?? spanned;
   if (locks) bridges = locks.bridges(bridges, k);
   if (cut) bridges = cut.levelBridge(bridges, tx, ty, k, below);
@@ -363,7 +363,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) washes(ground, water, mask, region.sea, wet);
   const rims: number[] = [];
   // Keep the lip of the quay under low road decks without moving the land or water.
-  const shore = spans.landings.length ? new Ground(n, size, h) : g;
+  const shore = spans.landings.length ? new Ground(n, size, g.h) : g;
   if (shore !== g) shore.fill = (x, z, y) => (g.fill?.(x, z, y) ?? 0) - (spans.landings.some((p) => Math.hypot(x - p.x, z - p.z) < p.half + 7) ? 0.5 : 0);
   quays({ ...ground, g: shore }, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
     let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
@@ -670,9 +670,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const surface = land(g, base, pavingAt).mesh(size), finish = pending && photo ? cover?.slice() : cover;
   if (trails && finish) trails.paint(finish);
   // Keep the ground and paving for the late job when sending the buffers to the rider.
+  const ride = g.fine ?? g;
   return {
     faces: near ? f32(faces) : undefined,
-    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: pending ? h.slice() : h, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
+    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
       fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
@@ -745,7 +746,12 @@ function land(g: Ground, rgb: number, town: ((x: number, z: number) => number) |
     s.vert(x, g.h[j * w + i], z, nx, ny, nz, town ? town(x, z) : 0, 0, rgb, LAND);
   }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const o = j * w + i, parts = g.dry.get(j * n + i);
+    const o = j * w + i, cell = j * n + i;
+    let parts = g.dry.get(cell);
+    if (g.split?.[cell]) {
+      const c = g.cell, x = i * c, z = j * c;
+      parts = [[x, z, x, z + c, x + c, z + c, x + c, z]];
+    }
     if (!parts) { s.tri(o, o + w, o + 1); s.tri(o + 1, o + w, o + w + 1); continue; }
     // Beside water only what is dry, with the same pattern as the square would have had.
     const from = s.count, paved = s.uv.a[o * 2];

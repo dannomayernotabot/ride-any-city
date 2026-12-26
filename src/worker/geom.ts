@@ -168,7 +168,7 @@ export class Ground {
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
   /** The measured hills, and what a landmark has filled up there. */
-  bare(x: number, z: number) { return gridHeight(this.h, this.n, x / this.cell, z / this.cell); }
+  bare(x: number, z: number) { const g = this.split?.[Math.floor(z / this.cell) * this.n + Math.floor(x / this.cell)] ? this.fine! : this; return gridHeight(g.h, g.n, x / g.cell, z / g.cell); }
   fill?: (x: number, z: number, y: number) => number;
   height(x: number, z: number) { const y = this.bare(x, z); return this.fill ? y + this.fill(x, z, y) : y; }
 
@@ -177,7 +177,34 @@ export class Ground {
 
   // Roads, paint and pavements all interpolate the same slopes. Wait until the heights are final.
   private slopes?: Float64Array;
-  resetSlopes() { this.slopes = undefined; }
+  resetSlopes() { this.slopes = undefined; this.refresh?.(); }
+
+  // Where two streets at different heights share a grid square, split its triangles.
+  // Draw only the changed squares at that detail. The rider needs one continuous grid.
+  fine?: Ground;
+  split?: Uint8Array;
+  private refresh?: () => void;
+  refine(factor: number, tops: Map<number, number>) {
+    const n = this.n * factor, w = n + 1, split = new Uint8Array(this.n ** 2);
+    for (const o of tops.keys()) {
+      const a = (o % w) / factor, b = Math.floor(o / w) / factor;
+      // A point on a shared edge belongs to both squares. Leave shorelines alone.
+      const cells = [];
+      for (let j = Math.ceil(b) - 1; j <= b; j++) for (let i = Math.ceil(a) - 1; i <= a; i++) cells.push(j * this.n + i);
+      if (cells.some((c) => this.dry.has(c))) tops.delete(o);
+      else for (const c of cells) split[c] = 1;
+    }
+    if (!tops.size) return;
+    const h = new Float32Array(w * w), fine = new Ground(n, this.size, h);
+    this.fine = fine; this.split = split;
+    // The bridge planner and the ramps may still change the wider hills.
+    this.refresh = () => {
+      for (let j = 0, o = 0; j <= n; j++) for (let i = 0; i <= n; i++, o++) h[o] = gridHeight(this.h, this.n, i / factor, j / factor);
+      for (const [o, y] of tops) h[o] = Math.max(h[o], y);
+      fine.resetSlopes();
+    };
+    this.refresh();
+  }
   /** Ground that a landmark paves itself, in convex pieces, each with its box. Nothing of the map may lie there but the bare hills. */
   private kept: { p: number[]; planes: number[]; x0: number; z0: number; x1: number; z1: number }[] = [];
   keep(pieces: number[][]) { this.kept = pieces.map((q) => { const p = turned(q), x = p.filter((_, i) => !(i % 2)), z = p.filter((_, i) => i % 2); return { p, planes: sides(p), x0: Math.min(...x), z0: Math.min(...z), x1: Math.max(...x), z1: Math.max(...z) }; }); }
@@ -242,6 +269,7 @@ export class Ground {
         if (z0 < j * cell) box = cut(box, 0, 1, -j * cell);
         if (box.length > 4 && z1 > (j + 1) * cell) box = cut(box, 0, -1, (j + 1) * cell);
         if (box.length < 6) continue;
+        if (this.split?.[j * n + i]) { this.fine!.drape(out, box, rgb, kind, lift, f); continue; }
         const c = (i + j + 1) * cell, w = n + 1, o = j * w + i;
         // Flat cells use the first triangle throughout. On a fold, split only what reaches the diagonal.
         const flat = Math.abs(h[o] + h[o + w + 1] - h[o + w] - h[o + 1]) < 0.0001;

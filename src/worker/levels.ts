@@ -39,7 +39,8 @@ interface Knoll { x: number; y: number; high: number; flat: number; reach: numbe
 
 /** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
 export interface Span extends Way { crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean }
-export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean): Span[] }
+type Roadbed = (x: number, y: number, pad: number, least: number) => boolean;
+export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
 /** How high a footbridge over a street usually is. */
 const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
@@ -166,7 +167,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       const some = knolls.filter((k) => k.x + (k.reach + k.flat) / unit > tx * EXT && k.x - (k.reach + k.flat) / unit < (tx + 1) * EXT && k.y + (k.reach + k.flat) / unit > ty * EXT && k.y - (k.reach + k.flat) / unit < (ty + 1) * EXT);
       if (some.length) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) g.h[j * (n + 1) + i] += some.reduce((m, k) => Math.max(m, lift(k, tx * EXT + at(i), ty * EXT + at(j), unit)), 0);
     },
-    finish(bed, land, wet) {
+    finish(bed, land, wet, road) {
       // A pier or a tongue of land in the water does not lift the deck above it. Close to the edge of the tile nobody knows what lies beyond, so there it is left alone.
       const calm = (x: number, y: number, g: number) => {
         const r = 14 / unit;
@@ -177,7 +178,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       // The tile next door has to come to the same height, and neither knows how the other one shapes its ground. So toward the edge and beyond it only what was measured counts.
       const lies = (x: number, y: number) => { const t = smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit); return t > 0 ? mix(soil(x, y), bed(x, y), t) : soil(x, y); };
       const flush = (x: number, y: number) => mix(soil(x, y), land(x, y), smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit));
-      const between = serviceDrives(unit, list, streets, below, x);
+      const between = serviceDrives(grid, tx, ty, unit, list, streets, below, x, land, road);
       const out: Span[] = list.map(({ w, net: n, i }) => {
         const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1;
         let slope = steep(w) * unit;
@@ -224,8 +225,8 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
 
 /** A short street bridge with opposing one-way drives along the sides of a freeway.
  * Follow the crossing beyond both abutments, including a gap between decks. */
-function serviceDrives(unit: number, list: { w: Way; i: number }[], streets: Way[], below: Pieces, cross: Cross[]) {
-  const between = new Set<Way>();
+function serviceDrives(g: Ground | undefined, tx: number, ty: number, unit: number, list: { w: Way; i: number }[], streets: Way[], below: Pieces, cross: Cross[], land: (x: number, y: number) => number, road?: Roadbed) {
+  const between = new Set<Way>(), tops = new Map<number, number>(), factor = 3;
   for (const { w, i } of list) {
     if (w.rank < 2 || w.rank > 5 || w.ramp || w.bank || w.layer !== 1) continue;
     const [ax, ay] = w.p, bx = w.p.at(-2)!, by = w.p.at(-1)!, l = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / l, dy = (by - ay) / l, len = l * unit;
@@ -249,7 +250,30 @@ function serviceDrives(unit: number, list: { w: Way; i: number }[], streets: Way
     });
     if (!a || !b || a.u * b.u + a.v * b.v > -0.8) continue;
     between.add(w);
+    // Carry the level of the approach across a sunken motorway's service drive.
+    // Stay clear of interchanges and of the grid points carrying the lanes below.
+    if (!g || !road || g.fill || a.d > 35 || b.d > 35 || under.some((c) => c.deck >= 0 || c.low.rank !== 7) || under.filter((c) => !c.low.ramp).length !== 2) continue;
+    const n = g.n * factor, cell = g.cell / factor;
+    const low = Math.min(...under.map((c) => land(c.x, c.y)));
+    for (const { x, y, u, v, sign } of [a, b]) {
+      const cx = (x - tx * EXT) * unit, cy = (y - ty * EXT) * unit;
+      if (Math.min(cx, cy, g.size - cx, g.size - cy) < 100) continue;
+      const top = Math.min(land(x + sign * dx * 26 / unit, y + sign * dy * 26 / unit), land(x, y) + 1.6);
+      if (top < low + 2 || top > low + 7) continue;
+      const guard = cell * Math.SQRT2;
+      if ([-50, 0, 50].some((s) => road(cx + u * s, cy + v * s, guard + 10, 6))) continue;
+      for (let j = Math.ceil((cy - 100) / cell); j <= (cy + 100) / cell; j++) for (let k = Math.ceil((cx - 100) / cell); k <= (cx + 100) / cell; k++) {
+        const X = k * cell - cx, Y = j * cell - cy, along = X * u + Y * v, side = X * v - Y * u, o = j * (n + 1) + k;
+        const weight = (1 - smooth(11, 33, Math.abs(side))) * (1 - smooth(55, 90, Math.abs(along)));
+        if (!weight) continue;
+        const was = g.bare(k * cell, j * cell);
+        if (was >= top || road(k * cell, j * cell, guard, 6)) continue;
+        const level = mix(was, top, weight);
+        if (level > (tops.get(o) ?? was)) tops.set(o, level);
+      }
+    }
   }
+  if (tops.size) g?.refine(factor, tops);
   return between;
 }
 

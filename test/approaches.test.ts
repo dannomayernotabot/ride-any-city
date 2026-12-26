@@ -58,3 +58,16 @@ it('carries both sidewalks over the cutting even when one runs backwards', async
   expect(joints.some((j) => j.raised && j.pts[0] === 492 && j.pts[2] === 500)).toBe(true);
   expect(joints.some((j) => j.raised && j.pts[0] > 500 && j.pts[0] < 600)).toBe(false);
 });
+
+it('paves both sides of a shared grid edge at the height the rider feels', () => {
+  const g = new Ground(2, 12, new Float32Array(9));
+  g.refine(3, new Map([[7 + 3, 4]])); // x = 6, z = 2 on the finer grid
+  g.h.fill(1); g.resetSlopes();
+  expect(g.height(6, 2)).toBe(4);
+  expect(g.height(6, 6)).toBe(1);
+  for (const x of [0, 6]) {
+    const s = new Surf();
+    g.drape(s, [x, 0, x, 6, x + 6, 6, x + 6, 0], 0, 0, 0);
+    expect(s.pos.a.some((v, i) => i % 3 === 1 && v === 4)).toBe(true);
+  }
+});
