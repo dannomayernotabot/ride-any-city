@@ -93,7 +93,7 @@ Compare rows, crown heights, gaps and shade along each street. Try another view 
 
 ### 3. Get the buildings right before lettering
 
-Check 20–40 prominent houses and shops near the start and along your routes. Skip footprints reserved for models. Start with three neighbours. Verify heights and count storeys. In book.json, `floors` helps where height is missing. It cannot force an exact height in metres. Match materials, roofline, windows and the ground-floor shopfront.
+Check 20–40 prominent houses and shops near the start and along your routes. Skip footprints reserved for models. Start with three neighbours. Verify heights and count storeys. In book.json, `floors` helps where height is missing and `height` sets the metres you have a source for. Shops that share a wall are often mapped as one block. Give each shop its own entry with a `name`, `at` in the middle of its front and the same `row`, the bearing along the street, and the block is divided between them. Match materials, roofline, windows and the ground-floor shopfront.
 
 ```json
 [{ "at": [42.370285, -83.469676], "source": "https://www.openstreetmap.org/way/…", "sure": 0.8,
