@@ -48,6 +48,7 @@
 - Main Street Steamboat, https://steamboat.mainstreetsteamboat.com/gateway/, Steamboat Springs Chamber, https://www.steamboatchamber.com/listing/mambo/385/, Title Company of the Rockies, https://www.titlecorockies.com/locations/steamboatsprings and One Stop Ski & Cycle, https://onestopskiandcycle.com/contact/ (public business names and locations only). All lettering and fittings drawn here.
 
 - Square ground and roofs from USGS 3DEP (above) 13TCE4780/4680/4779/4679 and USDA NAIP 2023 https://planetarycomputer.microsoft.com/dataset/naip (public domain), OSM 1212362004/1212362003/915050169/237710146/237710156/1447994460 (ODbL), lodge gables from William J Sisti https://commons.wikimedia.org/?curid=142977445 (CC BY-SA 2.0, visual), storeys, finishes and balconies estimated.
+- Lodge finishes, gables and balconies estimated from USGS aerials (public domain, above), William J Sisti https://commons.wikimedia.org/?curid=142977472 (CC BY-SA 2.0, visual only) and © OpenStreetMap contributors (ODbL, https://osm.org/copyright) ways 237600663, 237600664, 237600650, 237600665, 237600645, 237710162 and 1508568716.
 
 ## How to read the book
 
@@ -60,6 +61,7 @@ On Lincoln, `row` gives the bearing along adjoining storefronts in degrees clock
 From Ninth and Lincoln look straight down Ninth for the jumps across the river. Check their run-outs from Howelsen, the moving cabins from Steamboat Square, the valley from Thunderhead, steam at Old Town Hot Springs and the Core Trail near Fifth. Switch seasons and check the same views at night. See docs/steamboat-springs.md for directions around town.
 
 The ride fetches models from places/ as you approach. The streets use later.ts to reserve space for them.
+The ride loads models in places/ on approach. Street data needed earlier lives in later.ts.
 
 ## Limits
 
