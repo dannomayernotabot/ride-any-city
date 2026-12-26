@@ -4,6 +4,7 @@
 
 - **detroit-breaks** — Checked crossings and rentals on w233004494 w220270511 w8740414 w105520942 n5005747027 n850894688 (© OpenStreetMap contributors https://osm.org/copyright ODbL 1.0), streets and the ballpark on USDA/USGS aerials https://basemap.nationalmap.gov (public domain), and estimated the concourse, doors, deck and tunnel heights.
 
+- Estimated forms from OSM (ODbL below) w112057847,769476105,780568670–2,58826126,69025246 r1553447,8874010 and https://commons.wikimedia.org/?curid=99640044 Fisher Andre Carrotflower, 70669711 DIA and 114596062 Old Main Michael Barera (CC BY-SA 4.0), 174893747 Fisher TheWxResearcher (CC0), 10490427 Library Andrew Jameson and crop 10969961 Beyond My Ken (CC BY-SA 3.0).
 - **detroit-market-day**. Estimated Saturday bustle, goods and lighting from Michael Barera https://commons.wikimedia.org/?curid=132926663, Shed 2 arches from Andrew Jameson https://commons.wikimedia.org/?curid=8786939 & 8786959 (CC BY-SA 3.0), Etx313 https://commons.wikimedia.org/?curid=34741674 (CC BY 4.0), plan w59440453 © OpenStreetMap contributors https://osm.org/copyright (ODbL).
 
 - **detroit-scott** — Plan, tags and approach © OpenStreetMap contributors https://osm.org/copyright (ODbL 1.0) w107194067 w107194267 r9146545 w106948981, with stone, heights and spray estimated by eye from Mkrajenke12 https://commons.wikimedia.org/?curid=50230562 and Drklinkert https://commons.wikimedia.org/?curid=62238688 (both CC BY-SA 4.0).
@@ -41,4 +42,4 @@ Start west of the survey at 42.3528076, -83.157. Continue east to Trumbull at -8
 
 The height map estimates foliage in Midtown and nearby neighbourhoods. It cannot identify species or the precise spot where a trunk meets the pavement. Other streets still use the game's ordinary planting. Map contributors have recorded wall materials on relatively few buildings. Shops still need individual research.
 
-The Ambassador Bridge uses three pieces. The Detroit Institute of Arts and Eastern Market still use the ordinary map buildings. New models should use the landmark kit and add collision outlines where the older models lack them.
+The Ambassador Bridge uses three pieces. New models should use the landmark kit and add collision outlines where the older models lack them.
