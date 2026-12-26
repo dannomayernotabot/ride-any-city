@@ -54,20 +54,13 @@ export class Flow {
   /** Learns the roads around. Whoever drives on one that has been replaced goes on on the new one. */
   learn(roads: Road[], left = false) {
     const mine = roads.filter(flows); if (mine.length === this.known.size && mine.every((r) => this.known.has(r))) return;
-    this.pieces = network(mine, left); this.wait = 0; this.beside = []; this.riders = [];
+    this.pieces = network(mine, left, roads.filter((r) => r.rank > 0 && !flows(r))); this.wait = 0; this.beside = []; this.riders = [];
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i], on = this.find(c.x, c.y, c.z, Math.sin(c.yaw), -Math.cos(c.yaw), 3); if (!on) { this.drop(c, i); continue; }
       this.settle(c, on.p, on.s, on.off); this.enlist(c);
     }
     for (const p of this.pieces) p.fresh = p.roads.filter((r) => !this.known.has(r));
     this.known = new Set(mine);
-    // Which of them end in town: where a street is close by and just as high. A ramp with one lane does so even if the street is farther away; a large road goes into a tunnel.
-    for (const p of this.pieces) { p.starts = p.n < 2 && !p.prev.length; p.stops = p.n < 2 && !p.next.length; }
-    const ends = this.pieces.filter((p) => p.n === 2 && p.mph < 45).flatMap((p) => [0, p.x.length - 1].filter((k) => !(k ? p.next : p.prev).length).map((k) => ({ p, k, x: p.x[k], y: p.y[k], z: p.z[k] })));
-    for (const r of roads) if (r.rank > 0 && !flows(r)) for (let i = 3, { pts } = r; i < pts.length; i += 3) for (const e of ends) {
-      const x = pts[i - 3], y = pts[i - 2], z = pts[i - 1], u = e.x - x, v = e.z - z; if (Math.abs(u) + Math.abs(v) > 300) continue;
-      const dx = pts[i] - x, dz = pts[i + 2] - z, t = clamp((u * dx + v * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(u - dx * t, v - dz * t) < 22 && Math.abs(y + (pts[i + 1] - y) * t - e.y) < 3) { if (e.k) e.p.stops = true; else e.p.starts = true; }
-    }
   }
   /** The piece that lies at a place and runs that way. */
   find(x: number, y: number, z: number, dx: number, dz: number, reach: number): { p: Piece; s: number; off: number } | null {
@@ -112,11 +105,13 @@ export class Flow {
     const { next, len } = c.p; c.to = next[0] ?? null; if (next.length < 2) return;
     let all = 0, best = -1; const left = len - c.s, open = (l: Link) => this.open(c, l);
     const w = next.map(({ map }, k) => { let d = 9; map.forEach((m, i) => { if (m >= 0) d = Math.min(d, Math.abs(i - c.lane)); }); return !open(next[k]) || (d && left < d * 220) ? 0 : (k ? (c.heavy ? 0.06 : 0.3) : 1) / (d ? 4 * d * d : 1); });
-    for (const v of w) all += v; if (!all) { const mine = (l: Link) => l.map[c.lane] >= 0; c.to = next.find((l) => open(l) && mine(l)) ?? (left > 150 ? next.find(open) : null) ?? next.find(mine) ?? next[0]; return; }
+    for (const v of w) all += v; if (!all) { const mine = (l: Link) => l.map[c.lane] >= 0; c.to = next.find((l) => open(l) && mine(l)) ?? (left > 150 || c.model ? next.find(open) : null) ?? next.find(mine) ?? next[0]; return; }
     let v = this.random() * all; w.forEach((u, k) => { if (best < 0 && u && (v -= u) <= 0) best = k; }); if (best >= 0) c.to = next[best];
   }
 
-  private open(c: Car, { to }: Link) { return !to.shut && !(c.heavy && to.low); }
+  // A lorry cannot be handed over to town traffic. Avoid the whole slip
+  // road at the fork, while there is still another way to go.
+  private open(c: Car, { to }: Link) { return !to.shut && !(c.heavy && to.low) && !(c.model && (to.stops || to.tall.every(Number.isFinite))); }
 
   private gap = 0; private lead = 0; /** How much of a gap one keeps on purpose to be able to steer out: behind the rider, and where a lane ends. */ private spare = 0; private soft = 0; private softLead = 0; /** How hard to brake for those who come in from beside, in m/s2. */ private yields = 9;
   /** Looks for whoever is next in a lane, across the ends of pieces too. from: how far the place is from the beginning of the piece. Sets gap (from middle to middle, less both halves) and lead (how fast that one goes); soft and softLead: the same for somebody whom one lets in. */
@@ -137,7 +132,8 @@ export class Flow {
       base += p.len; if (p.over[l]) this.take(base - p.over[l] - half, 0, berth(c));
       for (const t of p.merges[l]) if (base + t.mine < t.upto + ZIP) this.zip(c, base + t.mine, half, t);
       if (found) return;
-      if (!to) { if (p.stops) this.take(base - half - 2, 0); return; }
+      // Wait short of the crossing if town traffic has no room to take over yet.
+      if (!to) { if (p.stops) this.take(base - half - Math.min(12, p.len / 3), 0); return; }
       const m = to.map[l]; if (m < 0) { this.take(base - half, 0, berth(c)); return; }
       l = m; w = w < 0 ? -1 : to.map[w]; p = to.to; to = p.next[0];
     }
@@ -318,7 +314,8 @@ export class Flow {
     const R = this.reach, room = () => this.cars.length < scene.most * 1.15;
     for (const p of this.near) {
       const m = p.x.length - 1, out = (k: number) => Math.hypot(p.x[k] - scene.x, p.z[k] - scene.z) > R; let i = 0, j = m; while (i <= m && out(i)) i++; while (j > i && out(j)) j--; if (i > m) continue;
-      const start = p.fresh.length > 0, fresh = p.fresh.length === p.roads.length ? null : p.fresh.map(boxOf), source = !i && !p.prev.length, mouth = source && !p.starts, a = mouth ? -10 : i * p.step, b = j * p.step; if (p.shut || (!i && !source && !start && j === m)) continue; if (room()) p.fresh = [];
+      // Keep new cars off the crossing itself.
+      const start = p.fresh.length > 0, fresh = p.fresh.length === p.roads.length ? null : p.fresh.map(boxOf), source = !i && !p.prev.length, mouth = source && !p.starts, a = mouth ? -10 : Math.max(p.starts ? 20 : 0, i * p.step), b = Math.min(j * p.step, p.len - (p.stops ? 20 : 0)); if (b <= a || p.shut || (!i && !source && !start && j === m)) continue; if (room()) p.fresh = [];
       for (let l = 0; l < p.n && room(); l++) {
         // The one farthest behind, and the one farthest ahead.
         let back = Infinity, front = -Infinity, first = 0, last = 0; for (const c of p.cars) if ((c.lane === l || c.was === l) && c.s > a - 40 && c.s < b + 40) { if (c.s < back) { back = c.s; first = c.seed; } if (c.s > front) { front = c.s; last = c.seed; } }

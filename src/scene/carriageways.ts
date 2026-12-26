@@ -87,7 +87,7 @@ const meet = (a: { x: number[]; z: number[] }, b: { x: number[]; z: number[] }, 
 const known = new WeakMap<object, number[]>(), box = (l: { x: number[]; z: number[] }) => { let b = known.get(l); if (!b) known.set(l, (b = [Math.min(...l.x), Math.max(...l.x), Math.min(...l.z), Math.max(...l.z)])); return b; };
 
 /** Cuts lines where others leave or join them, and strings those together that simply go on. */
-export function network(roads: Road[], left = false): Piece[] {
+export function network(roads: Road[], left = false, streets: Road[] = []): Piece[] {
   let raws = roads.flatMap((r) => read(r, left));
   // Before a bridge its deck lies on top of the road. While it is not clearly higher the road is enough, and else it takes the place of the road.
   for (const r of raws.filter((r) => r.road.bridge)) {
@@ -150,7 +150,29 @@ export function network(roads: Road[], left = false): Piece[] {
     p.shut = p.n < 2 && p.len < 420 && by.some((q) => (q.n > 1 || q.len > p.len) && crosses(p, q, -2.4, 2.4)); p.low = by.some((q) => crosses(p, q, 1.5, 4.6));
   }
   for (let go = 0; go < 4; go++) for (const p of pieces) if (p.next.length) { if (!p.shut && p.next.every((l) => l.to.shut)) { if (p.n < 2 && p.len > 120) { for (const l of p.next) l.to.prev = l.to.prev.filter((k) => k !== l); p.next = []; } else p.shut = true; } p.low ||= p.next.length > 0 && p.next.every((l) => l.to.low); }
-  for (const p of pieces) { p.ends = Array(p.n).fill(Infinity); p.tall = Array(p.n).fill(Infinity); }
+  // One lane ends in town even if the map misses the street. A wide ramp
+  // can fan out at the lights, but needs a shared end at street level.
+  for (const p of pieces) {
+    p.starts = p.n < 2 && !p.prev.length; p.stops = p.n < 2 && !p.next.length;
+    if (p.n < 2 || p.mph >= 45) continue;
+    for (const k of [0, p.x.length - 1]) {
+      if ((k ? p.next : p.prev).length) continue;
+      const x = p.x[k], y = p.y[k], z = p.z[k];
+      const town = streets.some(({ pts: a, rank }) => {
+        const end = (i: number) => Math.abs(a[i] - x) < 5 && Math.abs(a[i + 1] - y) < 3 && Math.hypot(a[i] - x, a[i + 2] - z) < 5;
+        if (p.n > 2) return rank >= 2 && (end(0) || end(a.length - 3));
+        for (let i = 3; i < a.length; i += 3) {
+          const u = x - a[i - 3], v = z - a[i - 1]; if (Math.abs(u) + Math.abs(v) > 300) continue;
+          const dx = a[i] - a[i - 3], dz = a[i + 2] - a[i - 1], t = clamp((u * dx + v * dz) / (dx * dx + dz * dz || 1), 0, 1);
+          if (Math.hypot(u - dx * t, v - dz * t) < 22 && Math.abs(a[i - 2] + (a[i + 1] - a[i - 2]) * t - y) < 3) return true;
+        }
+        return false;
+      });
+      if (k) p.stops = town; else p.starts = town;
+    }
+  }
+  // Town traffic takes cars, but has no matching freeway lorries or coaches.
+  for (const p of pieces) { p.ends = Array(p.n).fill(Infinity); p.tall = Array(p.n).fill(p.stops ? p.len : Infinity); }
   for (let go = 0; go < 8; go++) for (const p of pieces) if (p.next.length) for (let i = 0; i < p.n; i++) for (const k of ['ends', 'tall'] as const)
     p[k][i] = p.len + Math.max(0, ...p.next.map(({ to, map }) => (map[i] < 0 || to.shut || (k === 'tall' && to.low) ? 0 : to[k][map[i]])));
   return pieces;

@@ -79,7 +79,7 @@ export class Transit {
   /** How far from the middle of the street they drive: buses at the kerb, trams where their rails are, and trains between the two halves of the street. */
   place(r: Road, dir: number, sort: Sort): number {
     if (sort === 'train') return r.oneway ? -r.half - 2.1 : dir * 1.9;
-    const left = this.streets.world.region.left ? -1 : 1; if (!r.oneway) return dir * left * (r.half > 5.8 ? r.half * 0.72 : Math.min(r.half * 0.45, Math.max(0.95, r.half - 3.15)));
+    const left = this.streets.world.region.left ? -1 : 1; if (!r.oneway) return dir * left * (r.half > 5.8 ? r.half * 0.72 : Math.min(r.half * 0.45, Math.max(1.4, r.half - 3.15)));
     const n = Math.max(1, Math.round((r.half * 2) / 3.4)); return left * (r.half - r.half / n);
   }
   /** Which row of the signs belongs to a line. -1: a line that isn't on the map; -2: out of service. */
