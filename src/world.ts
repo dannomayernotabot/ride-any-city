@@ -906,6 +906,24 @@ export class World {
   /** The street one rides along or, for somebody who stands across it, the one right here. */
   street(x: number, z: number, dx: number, dz: number): string { const n = this.tile(x, z)?.names; return n?.at(x, z, dx, dz, 22) || n?.at(x, z, dx, dz, 14, 0) || ''; }
 
+  /** At a fork favour the street straight ahead over one a little closer. A stop may look
+   * across its street. Then name that one and not a parallel to the view further off than
+   * half of the widest avenue. */
+  address(x: number, z: number, dx: number, dz: number, still = false) {
+    const names = this.tile(x, z)?.names, across = still && !names?.at(x, z, dx, dz, 16) && names?.at(x, z, dx, dz, 14, 0);
+    const street = names?.at(x, z, dx, dz, 4, 0.99) || across || this.street(x, z, dx, dz);
+    // "At" reaches as far as the corners, which can lie in the next square. Between two junctions name the closest.
+    let best = Infinity, cross = '', far = 160 ** 2, near = '';
+    if (street) for (const t of this.around(x, z, 160)) for (const k of t.data.corners) {
+      if (k.a !== street && k.b !== street) continue;
+      const d = (x - k.x) ** 2 + (z - k.z) ** 2, other = k.a === street ? k.b : k.a;
+      if (d < best && d <= k.reach ** 2) { best = d; cross = other; }
+      if (d < far) { far = d; near = other; }
+    }
+    if (street && !cross && names) cross = names.junction(x, z, street);
+    return { street, cross, near };
+  }
+
   ridingOffset(r: Road, back = false) { return ridingOffset(r, this.region.left, back); }
   crossing(x: number, z: number, heading?: number, named?: (dx: number, dz: number) => boolean) {
     const tiles = [...this.around(x, z, 12)];

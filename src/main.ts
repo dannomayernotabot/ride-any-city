@@ -449,12 +449,15 @@ function stand(w: World, x: number, z: number, look?: number, see = false, stop:
 }
 
 let focus: Spot | undefined;
+let wide = 0;
 function arrive(c: City, at: Spot) {
   focus = at;
   const target = bound && c.marks.find(bound.name);
   const [x, z] = bound && bound.look === undefined ? toLocal(c.world.origin, bound.lat, bound.lon) : [at.x, at.z];
   // Overlooks with a raised camera already show the view over the rider's head.
   const aim = at.aim ?? (bound && !bound.lift ? target ?? { x, z } : null);
+  // At a steep overlook keep a few degrees of street below the horizon.
+  wide = bound?.lift ? Math.min(86, 2 * up(at) - 5) : 0;
   const flying = rider.flight.on;
   rider.put(at.x, at.z, at.yaw, c.world, at.look, up(at), bound?.lift, aim ? { x: aim.x, z: aim.z, movers: c.life } : undefined, at.feet, at.level);
   if (flying && !rider.flight.on) landed();
@@ -618,7 +621,13 @@ function input(): Input {
 let rush = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** The faster the ride, the wider the view. */
-const fov = () => { const tall = innerWidth < innerHeight, k = smooth(0, 1, rider.out); return (tall ? 82 : 70) * (1 - k) + (tall ? 72 : 55) * k + rush * 11; };
+const fov = () => {
+  const tall = innerWidth < innerHeight, k = smooth(0, 1, rider.out);
+  const base = (tall ? 82 : 70) * (1 - k) + (tall ? 72 : 55) * k;
+  // The saddle looks four degrees higher. Ease back to normal as the camera drops.
+  const extra = Math.max(0, wide + 8 * (1 - k) - base) * smooth(0, 1.4, rider.lift);
+  return base + extra + rush * 11;
+};
 /** The picture is gone, and has to be made anew even while the city rests. */
 let blank = false;
 function size() {
@@ -850,23 +859,29 @@ function findArea(w: World): string {
   for (const o of w.tiles.values()) for (const a of o.data.areas) {
     const dx = a.x - rider.x, dz = a.z - rider.z;
     let d = Math.hypot(dx, dz), over = 0;
-    if (d >= best) continue;
+    if (d >= best || (a.reach !== undefined && d > a.reach)) continue;
     for (let k = 1; k < 20; k++) if (w.wet(rider.x + (dx * k) / 20, rider.z + (dz * k) / 20)) over++;
     if ((over * d) / 20 > 120) d += 1200;
     if (d < best) { best = d; name = a.name; }
   }
   // The quarters in the menu are where people know them to be. The map puts each name in one single spot, often far from its main street.
-  if (city?.world === w) for (const s of stopsOf(city.place)) if (s.kind === 'Neighborhood') {
+  if (city?.world === w) for (const s of stopsOf(city.place)) if (s.kind === 'Neighborhood' || s.kind === 'Square') {
     const [x, z] = toLocal(w.origin, s.lat, s.lon), d = Math.hypot(x - rider.x, z - rider.z);
-    if (d < Math.min(best, 700)) { best = d; name = s.name; }
+    if (d >= Math.min(best, 700)) continue;
+    // Right beside a public square, prefer its name to a distant quarter.
+    // A guide pin alone can be a viewpoint, so check for the park itself.
+    if (s.kind === 'Square') {
+      if (d > 70) continue;
+      const park = w.tile(x, z)?.data.locals.find(l => l.kind === 'Park' && (l.name === s.name || l.name.startsWith(s.name + ' ')));
+      if (!park || Math.hypot(park.x - rider.x, park.z - rider.z) > 70) continue;
+    }
+    best = d; name = s.name;
   }
   return name;
 }
 function showHud(c: City) {
-  const w = c.world, dx = Math.sin(rider.yaw), dz = -Math.cos(rider.yaw), street = w.street(rider.x, rider.z, dx, dz), t = w.tile(rider.x, rider.z)?.data;
-  let best = 160, cross = '';
+  const w = c.world, dx = Math.sin(rider.yaw), dz = -Math.cos(rider.yaw), { street, cross, near } = w.address(rider.x, rider.z, dx, dz, rider.waiting);
   if (areaWait-- <= 0) { areaWait = 8; area = findArea(w); }
-  for (const k of t?.corners ?? []) { const d = Math.hypot(k.x - rider.x, k.z - rider.z); if (d < best && (k.a === street || k.b === street)) { best = d; cross = k.a === street ? k.b : k.a; } }
   const f = rider.flight, mph = w.region.mph, high = f.on ? f.over : rider.roof ? rider.y - w.land(rider.x, rider.z) : 0, up = high > 3 ? high : 0;
   ui.height(up ? `${Math.round(up * (mph ? 3.281 : 1)).toLocaleString('en-US')} ${mph ? 'ft' : 'm'} up` : '');
   const speed = `${Math.round(Math.abs(rider.v) * (w.region.mph ? 2.237 : 3.6))}`, unit = w.region.mph ? 'mph' : 'km/h';
@@ -875,7 +890,7 @@ function showHud(c: City) {
   const run = up <= 60 && w.pistes?.at(rider.x, rider.z, dx, dz, rider.skiing ? rider.skis.trail : '');
   if (run && run.name) ui.hud(run.name, run.detail, speed, unit);
   else if (here) ui.hud(here, area || c.place.name, speed, unit);
-  else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross && `at ${cross}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
+  else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross ? `at ${cross}` : near && `near ${near}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
   rider.screenText(speed, unit);
   ui.drawMap(w, rider.x, rider.z, rider.yaw);
 }

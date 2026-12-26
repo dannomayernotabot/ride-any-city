@@ -4,7 +4,7 @@ import { readBook } from '../src/worker/book';
 import { BRICK, buildHouses, readHouses } from '../src/worker/buildings';
 import { box, type Raw } from '../src/worker/facts';
 import { Ground, Mask, Surf } from '../src/worker/geom';
-import { readGround, readHeights, roofKey } from '../src/worker/heights';
+import { readBank, readGround, readHeights, roofKey } from '../src/worker/heights';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
 import { Pack } from '../tools/seattle/pack.mjs';
@@ -74,6 +74,22 @@ it('fits surveyed ground only inside a matching grid and keeps the seam with the
     readGround(g, sheet);
     expect(g.h).toEqual(expected);
   }
+});
+
+it('raises a surveyed lane inside a triangle without lifting the street or the tile edge', async () => {
+  const g = new Ground(2, 32, new Float32Array(9).fill(40)), pack = new Pack();
+  pack.list('bank.cells').push(8);
+  pack.list('bank.i').push(9, 10, 11);
+  pack.list('bank.cm').push(4500, 4230, 3900);
+  const sheet = await unpack(new Uint8Array(pack.done()).buffer);
+  readBank(g, sheet);
+  expect(g.height(0, 4)).toBe(40);
+  expect(g.height(4, 4)).toBeCloseTo(42.3);
+  expect(g.height(8, 4)).toBe(40);
+  const cut = new Ground(2, 32, g.h);
+  cut.refine(4, new Map([[10, 38]]), true);
+  readBank(cut, sheet);
+  expect(cut.height(4, 4)).toBe(38);
 });
 
 it('fits a ridge and eaves to the same sloping footing, only over the surveyed map estimate', async () => {

@@ -2,6 +2,7 @@
 
 ## Sources
 
+- Bridge paint estimated from Steven Pavlov https://commons.wikimedia.org/?curid=157234349, Joe Mabel https://commons.wikimedia.org/?curid=125779287 (CC BY-SA 4.0).
 - Freeway reference, SounderBruce https://commons.wikimedia.org/wiki/File:I-5_northbound_from_Yesler_Way,_Seattle.jpg (CC BY 3.0).
 - Footway reference, Cumulus Clouds https://commons.wikimedia.org/wiki/File:SB_traffic_on_GW_Memorial_Bridge.jpg (CC BY-SA 3.0).
 - Jetpack City contributors, https://github.com/dannomayernotabot/jetpack-city/tree/main/tools/seattle/book (MIT). The local shopfront survey gives the source of each observation.

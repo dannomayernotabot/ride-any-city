@@ -14,7 +14,7 @@ const KINDS: Record<string, Kind> = {
 };
 const PLAIN = new Set('station halt college university school hospital post_office fire_station police ice_rink community_centre'.split(' '));
 /** Room numbers in the shop window shader. The point's own trade comes before its wider class. */
-export const WARES = { any: 0, table: 1, goods: 2, dress: 3, desk: 4, cafe: 5, bar: 6, books: 7, salon: 8, gallery: 9, market: 10 } as const;
+export const WARES = { any: 0, table: 1, goods: 2, dress: 3, desk: 4, cafe: 5, bar: 6, books: 7, salon: 8, gallery: 9, market: 10, bicycle: 11 } as const;
 const INSIDE = new Map<string, number>();
 function sells(kind: number, names: string) { for (const key of names.split(' ')) INSIDE.set(key, kind); }
 sells(WARES.table, 'restaurant fast_food deli food_court');
@@ -24,21 +24,22 @@ sells(WARES.books, 'books stationery newsagent');
 sells(WARES.salon, 'hairdresser beauty nail_salon barber');
 sells(WARES.gallery, 'art_gallery art gallery gift jewelry watches furniture interior_decoration antiques florist');
 sells(WARES.dress, 'clothing_store clothes shoes boutique fashion fashion_accessories bag leather fabric cosmetics perfumery second_hand wedding baby_goods');
-sells(WARES.desk, 'lodging hotel bank cinema theatre massage tattoo laundry dry_cleaning travel_agency estate_agent insurance optician copyshop car_repair tailor funeral_directors ticket telecommunication mobile_phone locksmith hearing_aids');
+sells(WARES.desk, 'lodging hotel bank cinema theatre massage yoga tattoo laundry dry_cleaning travel_agency estate_agent insurance optician copyshop car_repair tailor funeral_directors ticket telecommunication mobile_phone locksmith hearing_aids');
 sells(WARES.market, 'grocery supermarket greengrocer');
-sells(WARES.goods, 'convenience alcohol_shop alcohol wine beverages butcher seafood frozen_food kiosk paint photo camera hifi garden_centre wholesale toys hardware doityourself pharmacy chemist drugstore electronics computer sports outdoor pet variety_store department_store bicycle music video_games tobacco cannabis variety general');
+sells(WARES.goods, 'convenience alcohol_shop alcohol wine beverages butcher seafood frozen_food kiosk paint photo camera hifi garden_centre wholesale toys hardware doityourself pharmacy chemist drugstore electronics computer sports outdoor pet variety_store department_store music video_games tobacco cannabis variety general');
+sells(WARES.bicycle, 'bicycle bicycle_rental');
 /** The same by name, for the many that the map only calls a shop. */
 const NAMED: [number, RegExp][] = [
-  [WARES.cafe, /\b(coffee|caf[eéè]|espresso|bagels?|tea|donuts?|bakery|creamery|gelato|chocolates?|juice)(?!\p{L})/iu],
+  [WARES.cafe, /\b(coffee|caf[eéè]|espresso|bagels?|tea|donuts?|pastry|bakery|creamery|gelato|chocolates?|juice)(?!\p{L})/iu],
   [WARES.salon, /\b(nails?|salon|hair|barber(shop)?)\b/i],
   [WARES.bar, /\b(bar|pub|tavern|taproom|brewery|brewing)\b/i],
-  [WARES.table, /\b(restaurant|pizza|pizzeria|grill|kitchen|sushi|pho|burgers?|tacos?|taqueria|bistro)\b/i],
+  [WARES.table, /\b(restaurant|diner|taverna|pizza|pizzeria|grill|kitchen|sushi|pho|burgers?|tacos?|taqueria|bistro)\b/i],
   [WARES.books, /\b(books?|bookstore|bookshop|stationery)\b/i],
-  [WARES.desk, /\b(spa|clinic|dental|bank|credit union|tattoo|optical|vision|massage|cleaners|repair|insurance|realty|studio|hotel)\b/i],
-  [WARES.dress, /\b(boutique|vintage|consignment|shoes|apparel|clothing|fashion)\b/i],
-  [WARES.gallery, /\b(jewel(l?ery|ers?)|gifts?|flowers?|florist|antiques?|furniture|interiors|gallery)\b/i],
+  [WARES.desk, /\b(spa|clinic|dental|bank|credit union|tattoo|optical|vision|massage|cleaners|laundromat|cinema|law offices?|lawyers?|architects?|architecture|title company|repair|insurance|realty|studio|hotel)\b/i],
+  [WARES.dress, /\b(boutique|vintage|consignment|shoes?|leathers?|apparel|clothing|fashion)\b/i],
+  [WARES.gallery, /\b(jewel(l?ery|ers?)|gifts?|flowers?|florist|antiques?|furniture|mattress(es)?|interiors|gallery)\b/i],
   [WARES.market, /\b(market|grocery|foods?)\b/i],
-  [WARES.goods, /\b(hardware|pharmacy|drugs?|toys?|liquor|wines?|music|games?|bikes?|sports?|mart|supply|store)\b/i],
+  [WARES.goods, /\b(hardware|pharmacy|remedies|trading company|drugs?|toys?|liquor|wines?|music|games?|bikes?|sports?|mart|supply|store)\b/i],
 ];
 export function waresOf(cls: string, sub: string, name = ''): number {
   return INSIDE.get(sub) ?? INSIDE.get(cls) ?? NAMED.find(([, r]) => r.test(name))?.[0] ?? WARES.any;

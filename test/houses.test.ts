@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { latOf, lonOf, TILES } from '../src/shared/geo';
+import { WARES } from '../src/shared/locals';
 import { emblemsOf, readBook } from '../src/worker/book';
 import { regionFor } from '../src/shared/region';
 import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, houseStreets, MODERN, PLASTER, readHouses, SHED } from '../src/worker/buildings';
@@ -74,6 +75,23 @@ describe('what a building is', () => {
     expect(house.front?.path?.d).toBeGreaterThan(0);
     const i = fits.findIndex((v, i) => i % 13 === 10 && v >= 0);
     expect(fits[i - 4]).toBeCloseTo(house.ref + 3.3);
+  });
+  it('puts the mapped trade behind a painted sign even when its name suggests something else', () => {
+    const size = 1024, g = new Ground(1, size, new Float32Array(4)), mask = new Mask(size);
+    const list = [raw(100, 100, 14, { hi: 8, use: 'shop' })], name = 'Market Bistro';
+    const at: [number, number] = [latOf(103 / size / TILES), lonOf(107 / size / TILES)];
+    const pages = readBook(list, [{ at, name, signs: [{ shape: 'painted', text: 'MARKET', w: 7 }] }], 0, 0, size);
+    const houses = readHouses(list, size, regionFor(40.46, -106.8, 'us'), 7, () => false, true);
+    mask.fill([box(90, 90, 34, 9)], ROAD);
+    buildHouses(houses, g, mask, new Surf(true), new Surf(), regionFor(40.46, -106.8, 'us'), true);
+    const shop = { x: 107, z: 103, name, shop: true, wares: WARES.cafe };
+    const street = [{ name: '', pts: new Float32Array([60, 94, 160, 94]) }];
+    const signs = emblemsOf(pages, street, [shop], g, 0, 0);
+    expect([...signs.windows.values()]).toEqual([WARES.cafe, WARES.cafe]);
+    // The map can supply a trade even when the point didn't get its own sign.
+    const bike = emblemsOf(pages, street, [], g, 0, 0, [{ x: 107, z: 103, name, wares: WARES.bicycle }]);
+    expect([...bike.windows.values()]).toEqual([WARES.bicycle, WARES.bicycle]);
+    expect(emblemsOf(pages, street, [], g, 0, 0).windows.size).toBe(0);
   });
   it('hangs one board when the shop and its address belong to different tiles', () => {
     const size = 1649, region = regionFor(47.61, -122.34, 'us'), g = new Ground(1, size, new Float32Array(4));

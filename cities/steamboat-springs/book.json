@@ -432,7 +432,7 @@
   {
     "at": [40.484609, -106.834826], "name": "Yoga Center of Steamboat",
     "source": "https://www.openstreetmap.org/node/8861499577", "sure": 0.63,
-    "signs": [{"text": "YOGA CENTER OF STEAMBOAT", "shape": "hanging", "street": "Yampa Street", "board": "#176568", "ink": "#fff4d2", "light": "spots"}]
+    "signs": [{"text": "YOGA CENTER OF STEAMBOAT", "shape": "band", "street": "Yampa Street", "board": "#176568", "ink": "#fff4d2", "light": "spots"}]
   },
   {
     "at": [40.484919, -106.834477], "name": "Cypress",
@@ -624,6 +624,10 @@
     "source": "https://www.steamboatelevated.com/steamboat-springs-condos/bear-claw/ · https://www.openstreetmap.org/way/237710148", "sure": 0.69,
     "wall": "wood", "color": "#84513b", "trim": "#3f3329", "height": 13.8, "floors": 4, "windows": "punched", "top": "gable", "ground": {"wall": "stone", "color": "#b99e80"},
     "signs": [{"text": "BEAR CLAW I", "shape": "band", "street": "Ski Trail Lane", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
+  },
+  {
+    "at": [40.455922, -106.797323], "source": "https://www.openstreetmap.org/way/237730157", "sure": 0.6,
+    "wall": "wood", "color": "#80503b", "height": 11.8, "floors": 3
   },
   {
     "at": [40.455568, -106.798621], "name": "Mountainside Lodge",

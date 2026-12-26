@@ -71,7 +71,12 @@ export class Traffic {
   }
   /** Which lane it keeps to: buses drive at the kerb, trams on their rails, and those on two wheels to the side of the cars. */
   private place(c: Car, r: Road, dir: number, pick?: number): number {
-    if (r.pass) return r.pass[+(dir * (this.streets.world.region.left ? -1 : 1) > 0)];
+    if (r.pass) {
+      const side = +(dir * (this.streets.world.region.left ? -1 : 1) > 0);
+      if (r.bike?.[side] && (c.sort === 'bike' || c.sort === 'scooter')) return r.bike[side];
+      return r.pass[side];
+    }
+    if (r.count) return this.lane(r, dir, pick);
     if (c.make) return this.transit.place(r, dir, c.sort as Sort);
     if (c.sort === 'car') return this.lane(r, dir, pick);
     const side = this.streets.world.region.left ? -1 : 1; return (r.oneway ? 1 : dir) * side * Math.max(r.half * 0.4, r.half - (r.half > 5.8 ? 1.1 : r.half > 4.3 ? 2.75 : 1));
@@ -83,7 +88,11 @@ export class Traffic {
       const back = r.oneway ? 0 : side > 0 ? lanes.back : lanes.n - lanes.back, mine = Array.from({ length: lanes.n }, (_, i) => i).filter((i) => i >= back === (side > 0 ? dir > 0 : dir < 0) && lanes.kinds[i] !== 'c');
       if (mine.length) return lanes.first[lanes.first.length >> 1] + (mine[Math.min(mine.length - 1, Math.floor(pick * mine.length))] + 0.5) * lanes.wide;
     }
-    if (r.oneway) { const n = Math.max(1, Math.round((r.half * 2) / 3.4)), i = Math.min(n - 1, Math.floor(pick * n)); return -r.half + ((i + 0.5) * r.half * 2) / n; }
+    if (r.oneway) {
+      const n = r.count ?? Math.max(1, Math.round((r.half * 2) / 3.4)), i = Math.min(n - 1, Math.floor(pick * n));
+      const edge = r.count ? Math.min(r.half - .25, n * 1.8) : r.half;
+      return -edge + ((i + 0.5) * edge * 2) / n;
+    }
     return dir * side * (r.half > 5.8 && pick < 0.5 ? r.half * 0.72 : r.half > 5.8 || r.rank > 4 ? Math.min(r.half * 0.45, 2) : Math.min(r.half * 0.45, Math.max(0.95, r.half - 3.15)));
   }
   private spawn(c: Car, x: number, z: number, near: number, far: number, bustle: (x: number, z: number) => number) {
@@ -120,7 +129,7 @@ export class Traffic {
     if (!to) return null;
     const sharp = Math.abs(to.turn), r = to.p.road, straight = sharp < 0.35, same = straight && !r.pass && !p.road.pass && c.sort === 'car' && p.road.oneway === r.oneway && Math.abs(p.road.half - r.half) < 1.2 ? Math.abs(c.off) * Math.sign(this.lane(r, to.dir)) : null;
     // Whoever turns to the side of the kerb comes out at the kerb.
-    const off = same !== null && !r.oneway ? same : this.place(c, r, to.dir, straight ? 0.3 + Math.random() * 0.4 : r.oneway ? ((to.turn > 0 ? 1 : 0) ? 0.95 : 0.05) : 0.2), cut = Math.min(straight ? 5 : 3 + r.half + long * 0.25, p.len * 0.45), into = Math.min(straight ? 5 : 3 + p.road.half + long * 0.25, to.p.len * 0.45);
+    const off = straight && r.count && r.count === p.road.count ? c.off : same !== null && !r.oneway ? same : this.place(c, r, to.dir, straight ? 0.3 + Math.random() * 0.4 : r.oneway ? ((to.turn > 0 ? 1 : 0) ? 0.95 : 0.05) : 0.2), cut = Math.min(straight ? 5 : 3 + r.half + long * 0.25, p.len * 0.45), into = Math.min(straight ? 5 : 3 + p.road.half + long * 0.25, to.p.len * 0.45);
     const from = c.dir > 0 ? p.len - cut : cut, start = to.dir > 0 ? into : to.p.len - into, A = this.streets.at(p, from, c.off), B = this.streets.at(to.p, start, off), k = Math.hypot(B.x - A.x, B.z - A.z) * 0.42, curve: Curve = { was: p, x: [], z: [], s: [0], len: 0, to: to.p, dir: to.dir, off, from, turn: to.turn };
     for (let i = 0; i <= 12; i++) {
       const t = i / 12, u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; curve.x.push(A.x * a + (A.x + A.dx * c.dir * k) * b + (B.x - B.dx * to.dir * k) * d + B.x * e); curve.z.push(A.z * a + (A.z + A.dz * c.dir * k) * b + (B.z - B.dz * to.dir * k) * d + B.z * e);

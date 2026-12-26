@@ -171,7 +171,7 @@ export class Elevation {
           if (!BARE.has(this.cc) && this.z > 11) this.rough.add(key);
         }
       }
-      if (out && this.map && bumps(out, 256, this.step) > 0.66) this.rough.add(key);
+      if (out && this.map && bumpy(out, 256, this.step)) this.rough.add(key);
       // The clean pieces on either side were made without these readings.
       if (this.gaps.delete(key)) this.clean.clear();
       this.kept.set(key, out);
@@ -342,14 +342,19 @@ function blur(src: Float32Array, w: number, r: number, times: number): Float32Ar
   return from;
 }
 
-/** How bumpy the level land in a piece of height data is, in metres: heights of the bare ground are smooth there, roofs and radar are not. 0 where hardly any land is level. */
-export function bumps(h: Float32Array, w: number, step: number): number {
-  const e = Math.max(1, Math.round(60 / step)), r = Math.max(1, Math.round(110 / step)), near = blur(h, w, e, 1), wide = blur(h, w, r, 2), out: number[] = [];
+/** On level land, heights of the bare ground are smooth. Roofs and radar are not. */
+function bumpy(h: Float32Array, w: number, step: number): boolean {
+  const e = Math.max(1, Math.round(60 / step)), r = Math.max(1, Math.round(110 / step)), near = blur(h, w, e, 1), wide = blur(h, w, r, 2);
+  let count = 0, high = 0;
   for (let j = r + e; j < w - r - e; j += 2) for (let i = r + e; i < w - r - e; i++) {
     const o = j * w + i, d = Math.abs(h[o] - near[o]);
-    if (h[o] > 0.6 && d > 0.02 && Math.hypot(wide[o + e] - wide[o - e], wide[o + e * w] - wide[o - e * w]) < 0.06 * e * step) out.push(d);
+    if (h[o] > 0.6 && d > 0.02 && Math.hypot(wide[o + e] - wide[o - e], wide[o + e * w] - wide[o - e * w]) < 0.06 * e * step) {
+      count++;
+      if (d > 0.66) high++;
+    }
   }
-  return out.length < 800 ? 0 : out.sort((a, b) => a - b)[out.length >> 1];
+  // The upper median exceeds 66 cm exactly when at least half the samples do.
+  return count >= 800 && high * 2 >= count;
 }
 
 /** Points of the height data along one side of a map tile, and how many of them beyond a piece have a say in it. */

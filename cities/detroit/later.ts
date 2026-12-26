@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../src/landmarks';
-import { rect } from '../../src/landmarks/kit';
+import { ngon, rect } from '../../src/landmarks/kit';
 import station from './places/station';
 
 // The streets need clearings and solid outlines before the models arrive.
@@ -11,14 +11,17 @@ export const from = (load: () => Promise<{ default: Landmark[] }>, near: number,
 
 // From the narrow end at Grand River towards State, in metres from the middle of the lawn.
 const trees = [[-8,-31],[-10,-18],[2,-16],[-10,-6],[8,-5],[-10,6],[14,7],[-10,18],[19,18],[-5,28],[9,29],[24,31],[1,40]];
-const posts = [[-9,-13],[3,-13],[-9,-1],[10,-1],[-9,11],[16,11],[-9,23],[22,23]];
-const benches = [[-8,-8],[-8,1],[-8,10],[13,3],[13,12],[13,21]];
-const tables = [[-1,-15],[5,-10],[9,0],[-5,17],[2,18],[6,19],[5,26],[18,25]];
+const posts = [[-11,-28],[-4,-28],[-9,-13],[3,-13],[-9,-1],[10,-1],[-9,11],[16,11],[-9,23],[22,23]];
+const benches = [[-10,-33],[-10,-25],[-8,-8],[-8,1],[-8,10],[13,3],[13,12],[13,21]];
+const tables = [[-1,-15],[5,-10],[9,0],[-5,17],[2,18],[6,19],[5,26],[18,25],[-7,-25],[-4,-23]];
 
 export default [
   // Roosevelt Park. Reduced motion skips the flight, so load the station with the city.
   // station
   ...station,
+  ...from(() => import('./places/bagley'), 250, {
+    name: "Evie's Tamales", lat: 42.3231156, lon: -83.0857238, look: 156.5,
+  }),
   ...from(() => import('./places/ambassador'), 1860, {
     name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, high: true,
     spots: [[0, -282, 14], [0, 282, 14]],
@@ -37,11 +40,12 @@ export default [
       ...benches.map(([x,z]) => rect(.64, 2, x, z)), ...tables.map(([x,z]) => rect(1.75, 1.45, x, z))],
     floor() {
       // A brick border surrounds the turf. Both meet the concrete walk flush.
-      const park = [-12,-35, -6,-35, 29,31, 30,38, 26,46, -12,46];
+      const park = [-13,-47, -12.4,-47, -5.5,-35, 29,31, 30,38, 26,46, -12,46];
       const slab = (p: number[], rgb: number, kind: number) =>
         ({ p, rgb, kind, f: { x: 0, z: 0, dx: 1, dz: 0 }, up: .19, clear: true });
       const lawn = (r: number) => [-6-r,-9, -4,-11-r, 0,-11-r, 10+r,8, 10+r,12, 8,14+r, -4,14+r, -6-r,12];
       return { x: 0, z: 0, own: [park], kerbs: [], slabs: [
+        slab([-11.8,-37, -9,-37, -3.3,-26, -2,-22, -11.8,-22], 0xa2634e, 13.0625),
         slab(lawn(0), 0x769247, 2), slab(lawn(1.25), 0xa2634e, 13.0625),
         slab([-6,22, 5,22, 12,36, -6,36], 0x758e46, 2),
         slab([9,23, 20,23, 26,34, 15,34], 0x9a604e, 13.0625), slab(park, 0xb4aba0, 1),
@@ -85,15 +89,27 @@ export default [
   ...from(() => import('./places/comerica'), 1700, {
     name: 'Comerica Park', lat: 42.3391866, lon: -83.0487568, look: 60,
     // Extend the level floor through centre field, short of the street corners behind the bleachers.
-    frontage: { width: 0, noParking: 0, level: [13, -4, 82.5, 46] },
-    stadium: { floor: [52, 64], outline: [
+    frontage: { width: 0, noParking: 0, level: [0, 0, 95.5, 52] },
+    stadium: { floor: [52, 73], outline: [
       [-108.6,-132.1],[4.8,-124.3],[4.7,-121.8],[11.9,-121.3],[12.1,-123.9],[80.6,-120.3],[90,-110.8],[87,-108],
       [99,-96],[102,-99],[108,-93],[108,-61],[102,-54],[102,-44],[108,-44],[108.6,104],[105,119],[97,127],
       [88,130],[48,131],[40,133.6],[31,131],[-22,131],[-25,120],[-31,114],[-40,111.5],[-50,114],[-57,121],[-59,132],
       [-108,132],[-108.6,20],[-104,19],[-106,6],[-105,-7],[-102,-21],[-108,-22],
     ] },
+    floor() {
+      // Keep the map's own grass off the diamond and the warning track.
+      const field = [-53,-11,-23,-38,37,-74,54,-74,96,-31,96,29,46,74,30,74,-25,37,-53,11];
+      // Ease down from the sidewalk to a level landing at both banks of doors.
+      const rgb = 0xad8a75, f = { x:0,z:0,dx:1,dz:0 };
+      const slabs = [-102.5,-95.5].map((x,i) => ({
+        p: rect(7,33,x,-.5).flat(), rgb, kind: 1, f, up: .19, clear: true,
+        share: [i,1,1,i], level: i ? [10.6,10.6,10.6,10.6] : [10.93,10.6,10.6,10.93],
+      }));
+      const kerbs = [[-103.5,16,-99,16],[-99,-17,-103.5,-17]].map(p => ({ p, rgb, up: [.19,.19] }));
+      return { x: 0, z: 0, own: [field,rect(14,33,-99,-.5).flat()], kerbs, slabs };
+    },
     body: [
-      [[-102,-44.5],[-77,-44.5],[-77,-36.5],[-102,-36.5]],
+      [[-102.28,-44.5],[-77,-44.5],[-77,-36.5],[-102.28,-36.5]],
       [[53.3,-71.1],[37,-72],[25,-60],[-22.4,-34.6],[-47.2,-10.8],[-50,-6],[-51,0],[-50,6],[-47.3,10.5],
         [-23.5,35.3],[8,58],[18,58],[32,72.4],[39,72.2],[43,88],[36.3,104.1],[32.6,106.1],[17,106.1],[-6,106.1],[-53,72.1],
         [-84.4,39.7],[-91.4,29.4],[-97.1,-1],[-90.7,-28],[-82.1,-41.4],[-51.4,-71.1],[9.6,-106.1],[35,-104.4],[39,-89],[59,-88]],
@@ -203,7 +219,8 @@ export default [
     name: 'Detroit Institute of Arts', lat: 42.359395, lon: -83.0644905, look: 244, clear: 37,
     frontage: { width: 0, noParking: 0, free: [[0,-58,12],[13.9,-69,1.7],[-13.9,-69,1.7],[-15,-56,5.5]],
       lights: [[-6,6,-55,65,14,0,-1,1,.78,.47],[0,6,-55,65,14,0,-1,1,.78,.47],[6,6,-55,65,14,0,-1,1,.78,.47]] },
-    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]]],
+    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]],
+      rect(24,8.3,-.96,-83.4),ngon(5.32,24,0,33.14,-83.45),ngon(5.32,24,0,-35.1,-83.08)],
   }),
   ...from(() => import('./places/library'), 680, {
     name: 'Detroit Public Library', lat: 42.3584832, lon: -83.0669708, look: 64, clear: 31,

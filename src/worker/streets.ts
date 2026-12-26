@@ -1,3 +1,5 @@
+import type { Section, Turn } from './sections';
+import type { House } from './buildings';
 import type { Measured } from './local';
 import type { Photo } from './aerial';
 import { LANTERN } from '../../cities/steamboat-springs/lincoln';
@@ -6,22 +8,24 @@ import { standing } from '../shared/street';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
-import { belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
+import { type Approach, belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
 import type { Lay } from './highways';
+import { lanesAt, type Highway } from './lanes';
 import type { Near as Posts } from './outside';
 import { layers, madeOf, markLanes, mouths, type Piece, verges as shoulders, whole } from './roadwork';
 import { lengths, Pieces, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { tunnel?: boolean; service?: Way['service']; pavedAisle?: boolean; measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
+export interface Line { section?: Section; bike?: [number, number]; tunnel?: boolean; service?: Way['service']; pavedAisle?: boolean; measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
 /** What is known about a main street beyond the map, in metres from the corner of the tile: the corners with traffic lights, the bus stops, trees that the city itself plants, and the block paved with bricks, with a point on that side of the street. */
 export interface Main { narrow?: [number, number][]; lights: [number, number][]; stops: [number, number][]; trunks: [number, number][]; bricks?: { from: [number, number]; to: [number, number]; by: [number, number] } }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, tunnel: w.tunnel, service: w.service, pavedAisle: w.pavedAisle, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
+  // Keep the same fields on surveyed and ordinary streets in the hot searches.
+  return { p, s, len: s[s.length - 1], section: undefined, bike: undefined, pass: undefined, rank: w.rank, tunnel: w.tunnel, service: w.service, pavedAisle: w.pavedAisle, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
 }
 
 /** The point at s metres along, off metres to the right of it. */
@@ -83,9 +87,81 @@ export function mainStreet(l: Line, lines: Line[], mask: Mask, main: Main): Line
   if (to > l.len - 200) to = l.len;
   const at = [0, from, to, l.len].filter((v, i, a) => !i || v > a[i - 1]);
   return at.length < 3 ? [{ ...l, main }] : at.slice(1).map((b, i) => {
-    const a = at[i], q = spot(l, a), r = spot(l, b), p = [q.x, q.z, ...l.p.filter((_, k) => l.s[k >> 1] > a + 0.5 && l.s[k >> 1] < b - 0.5), r.x, r.z], s = lengths(p);
-    return { ...l, p, s, len: s[s.length - 1], cross: [], main: a >= from && b <= to ? main : undefined };
+    const a = at[i];
+    return { ...partOf(l, a, b), main: a >= from && b <= to ? main : undefined };
   });
+}
+
+function partOf(l: Line, a: number, b: number): Line {
+  const q = spot(l, a), r = spot(l, b), p = [q.x, q.z, ...l.p.filter((_, k) => l.s[k >> 1] > a + .5 && l.s[k >> 1] < b - .5), r.x, r.z], s = lengths(p);
+  return { ...l, p, s, len: s[s.length - 1], cross: [] };
+}
+
+/** The highway through town uses the street painter. Don't cut the main
+ * street at a change of paint: parking, bus stops and lamps run along it. */
+export function trunkLanes(l: Line, roads: Highway[], left: boolean): Line[] {
+  if (l.ramp || l.section) return [l];
+  const line = { p: l.p, rank: l.rank, ramp: false, oneway: l.oneway, bridge: false }, parts: Line[] = [], turns: Turn[] = [];
+  let from = 0;
+  for (let s = 0; s < l.len - .05;) {
+    const f = lanesAt(roads, line, s + .05);
+    s = Math.max(s + .1, f.till);
+    const { n, back, kinds } = f;
+    if (!f.known || (l.oneway ? back : !back)) continue;
+    const shared = kinds[back] === 'c', dir = back * 2 === n - 1 && kinds[back] === 'l' ? 1 : back * 2 === n + 1 && kinds[back - 1] === 'l' ? -1 : 0;
+    const turn = n >= 3 && (shared || dir) ? { from: f.from, till: f.till, n, back: back - +(dir < 0), dir } : undefined;
+    if (l.main && !l.oneway) { if (turn) turns.push(turn); continue; }
+    if (!turn && n !== 2 && (n !== 3 || l.oneway)) continue;
+    if (f.from > from + .05) parts.push(partOf(l, from, f.from));
+    const part = partOf(l, f.from, f.till);
+    part.section = { lanes: n, left: 0, right: 0, stone: false, divided: !!l.oneway };
+    if (turn) part.section.turns = [{ ...turn, from: 0, till: part.len }];
+    if (n === 3) part.section.third = (back === 1) !== left ? f.wide : -f.wide;
+    part.half = Math.min(l.half, f.wide * n / 2 + 1.5);
+    parts.push(part);
+    from = f.till;
+  }
+  if (turns.length) l.section = { lanes: turns[0].n, left: 0, right: 0, stone: false, turns };
+  if (!parts.length) return [l];
+  if (from < l.len - .05) parts.push(partOf(l, from, l.len));
+  return parts;
+}
+
+/** A projecting corner can fall between width samples. Take parking space
+ * out of that stretch only. A wall on the centre line is a map error. */
+export function clearCorners(lines: Line[], houses: House[]) {
+  const roads = lines.filter(l => l.rank >= 2 && l.rank <= 5 && !l.main && !l.measured && !l.section && !l.ramp && !l.tunnel && !l.dirt && !l.lay);
+  if (!roads.length || !houses.length) return false;
+  const parts = new Pieces(roads, 8, 32), cuts = new Map<Line, [number, number][]>();
+  for (const b of houses) if (b.min < 2.4) for (let i = 0, r = b.rings[0]; i < r.length; i += 2) {
+    const x = r[i], z = r[i + 1], c = parts.at(x, z);
+    for (let j = 0; j < c.length; j += 2) {
+      const l = roads[c[j]], k = c[j + 1], p = l.p, dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], u = x - p[k], v = z - p[k + 1];
+      const t = clamp((u * dx + v * dz) / (dx * dx + dz * dz || 1), 0, 1), d = (u - t * dx) ** 2 + (v - t * dz) ** 2;
+      if (d >= l.half ** 2 || d < Math.max(l.half - 1.8, l.oneway ? 1.7 : l.rank === 2 ? 2.35 : 3.1) ** 2) continue;
+      const list = cuts.get(l) ?? [];
+      list.push([l.s[k / 2] + t * (l.s[k / 2 + 1] - l.s[k / 2]), Math.sqrt(d) - .3]);
+      cuts.set(l, list);
+    }
+  }
+  for (const [l, list] of cuts) {
+    list.sort((a, b) => a[0] - b[0]);
+    const pieces: Line[] = [];
+    let from = 0;
+    for (let i = 0; i < list.length; i++) {
+      const [s, d] = list[i], a = s - from < 32 ? from : s - 16;
+      let half = d;
+      while (i + 1 < list.length && list[i + 1][0] - list[i][0] < 48) half = Math.min(half, list[++i][1]);
+      const end = list[i][0], b = end > l.len - 32 ? l.len : end + 16;
+      if (a > from) pieces.push(partOf(l, from, a));
+      pieces.push({ ...partOf(l, a, b), half, walk: l.walk ? l.walk + l.half - half : 0 });
+      from = b;
+    }
+    if (from < l.len) pieces.push(partOf(l, from, l.len));
+    lines[lines.indexOf(l)] = pieces[0];
+    lines.push(...pieces.slice(1));
+  }
+  return cuts.size > 0;
 }
 
 /** Streets are as wide as their class usually is, unless the houses beside them say otherwise. */
@@ -106,7 +182,7 @@ export function fitWidth(l: Line, mask: Mask) {
   l.lined = found.length > (looks - blind) * 0.55;
   // A street for walking goes from wall to wall.
   if (!l.rank) { if (l.lined && clear < 5.5) l.half = clear + 0.8; return; }
-  if (l.rank < 6) l.half = Math.min(l.half, Math.max(1.5, clear * 0.7));
+  if (l.rank < 6) l.half = Math.min(l.half, Math.max(1.5, l.section && !l.main ? clear - 1.8 : clear * 0.7));
   if (l.rank < 2 || l.rank > 5) return;
   const most = l.rank > 2 ? 4.2 : 2.4;
   l.walk = clear < 12 ? clamp(clear - l.half + 0.8, 0, 5) : most;
@@ -150,7 +226,7 @@ export function onlyGrass(lines: Line[], mask: Mask) {
   for (const road of roads) {
     const [n, on, town, close] = road.reduce<number[]>((a, l) => a.map((v, i) => v + seen.get(l)![i]), [0, 0, 0, 0]);
     if (town >= n * 0.3 || on >= n * 0.25 || (road[0].rank > 2 && close >= n * 0.3)) continue;
-    for (const l of road) { l.walk = l.verge = 0; if (l.rank === 3) l.half = Math.min(l.half, 3.7); }
+    for (const l of road) { l.walk = l.verge = 0; if (l.rank === 3 && !l.section) l.half = Math.min(l.half, 3.7); }
   }
 }
 /** Pieces of the same kind of road that go on where another one ends. */
@@ -171,15 +247,51 @@ function chains(lines: Line[]): Line[][] {
 /** Width of a sidewalk that lies behind a strip of lawn. */
 const SLAB = 1.6;
 
+const lanesOn = (w: number) => Math.max(1, Math.floor(Math.abs(w) / 3));
+
+/** Leave the kerb strip for parked cars or the surveyed bike lane. Paint
+ * and traffic both measure from the same edge of the remaining pavement. */
+function middleLane(l: Line, t: Turn, left: boolean) {
+  if (l.section?.third && l.pass) return { mid: 0, w: l.pass[1], before: 1 };
+  const edge = (side: number) => l.half - (l.bike ? Math.abs(side < 0 ? l.section!.left : l.section!.right) / 10 : l.main ? 2.1 : 0);
+  const a = edge(-1), w = (a + edge(1)) / t.n, before = left ? t.n - 1 - t.back : t.back;
+  return { w, mid: (before + .5) * w - a, before };
+}
+const turnAt = (l: Line, s: number) => l.section?.turns?.find(t => s >= t.from && s < t.till);
+const openRoad = (l: Line) => !l.main && !l.oneway && !l.bike && !l.stone && !l.walk && l.rank >= 4 && (l.section?.lanes === 2 || (l.section?.lanes === 0 && !Number.isFinite(l.clear)));
+
 /** Which streets of a town are not of asphalt. Old quarters are known by their narrow streets: see setts in region.ts. */
 export function settle(lines: Line[], region: Region, seed: number, bricked: (x: number, z: number, rank: number) => boolean) {
   // America pours some of its streets of concrete, and gutters along many of the others.
   if (region.yellow && !region.dry) for (const l of lines) { const m = spot(l, l.len / 2), h = hash(seed, Math.floor(m.x / 260), Math.floor(m.z / 260)); l.slabs = l.rank < 6 && !l.dirt && h < region.slabs; l.pan = h * 7 % 1 < 0.45; }
   if (region.bricked) for (const l of lines) if (l.rank < 6 && !l.dirt && !l.steps) { const m = spot(l, l.len / 2); if (bricked(m.x, m.z, l.rank)) { l.stone = true; l.slabs = false; } }
+  for (const l of lines) if (l.section) {
+    const { stone, left, right, third } = l.section;
+    if (third) {
+      const w = Math.min(Math.abs(third), (l.half - .25) / 1.5);
+      l.pass = [-w, w];
+      continue;
+    }
+    if (stone) { l.stone = true; l.slabs = false; }
+    if ((left || right) && l.half * 2 >= (Math.abs(left) + Math.abs(right)) / 10 + (l.oneway ? 2.6 : 4.8)) {
+      l.bike = [left ? .85 - l.half : 0, right ? l.half - .85 : 0];
+      const a = -l.half + Math.abs(left) / 10, b = l.half - Math.abs(right) / 10;
+      const n = Math.max(1, Math.round((b - a) / 3.3)), mid = a + (Math.floor(n / 2) + .5) * (b - a) / n;
+      l.pass = l.oneway ? [mid, mid] : [a / (2 * lanesOn(a)), b / (2 * lanesOn(b))];
+    }
+    if (l.section.turns) {
+      const { mid, w } = middleLane(l, l.section.turns[0], region.left);
+      l.pass = [mid - w, mid + w];
+    } else if (openRoad(l)) {
+      l.half = Math.min(l.half, 5.1);
+      const off = Math.min(1.8, l.half / 2);
+      l.pass = [-off, off];
+    }
+  }
   if (!region.setts) return;
   const [narrow, wide, share] = region.setts;
   // Neighbouring streets are mostly alike.
-  for (const l of lines) if (l.rank < 6 && !l.dirt && !l.steps && l.lined) { const m = spot(l, l.len / 2); l.stone = l.clear < narrow || (l.rank < 3 && l.clear < wide && hash(seed, Math.floor(m.x / 350), Math.floor(m.z / 350)) < share); }
+  for (const l of lines) if (l.rank < 6 && !l.dirt && !l.steps && !l.section?.stone && l.lined) { const m = spot(l, l.len / 2); l.stone = l.clear < narrow || (l.rank < 3 && l.clear < wide && hash(seed, Math.floor(m.x / 350), Math.floor(m.z / 350)) < share); }
 }
 
 /** Pavement that goes on from its usual edge up to the wall of a house: on which side of the street, from where to where along it, and how far from the middle of the street it ends. */
@@ -223,6 +335,36 @@ export function courtsOf(l: Line, mask: Mask, taken: Taken, paved: (x: number, z
     }
   }
   return out;
+}
+
+/** At a steep T junction keep the through road level across its lanes.
+ * Run the climb back along the side street, tapering into the hillside. */
+export function levelJunctions(lines: Line[], g: Ground) {
+  const { cell, size, n, h } = g;
+  for (const l of lines) if (l.rank === 5 && !l.main && !l.oneway && !l.ramp) for (const { s, other } of l.cross) {
+    const arm = lines[other], reach = Math.min(120, arm.len);
+    if (arm.rank >= l.rank || reach < 40 || Math.min(s, l.len - s) < 40) continue;
+    const { x, z, dx, dz } = spot(l, s), end = Math.hypot(x - arm.p[0], z - arm.p[1]) < 2 ? 0 : arm.len;
+    const a = spot(arm, end), sign = end ? -1 : 1;
+    if (Math.hypot(a.x - x, a.z - z) > 2 || Math.abs(dx * a.dx + dz * a.dz) > .5 || Math.min(x, z, size - x, size - z) < 40) continue;
+    const y = (d: number) => g.height(x - dz * d, z + dx * d);
+    if (Math.abs(y(l.half) - y(-l.half)) < .14 * l.half) continue;
+    const far = spot(arm, end + sign * reach), top = y(0), rise = g.height(far.x, far.z) - top;
+    const grade = (g.height(x + dx * 36, z + dz * 36) - g.height(x - dx * 36, z - dz * 36)) / 72;
+    const flat = l.half + cell * .65;
+    for (let j = Math.max(1, Math.ceil((z - reach) / cell)); j < n && j * cell < z + reach; j++)
+      for (let i = Math.max(1, Math.ceil((x - reach) / cell)); i < n && i * cell < x + reach; i++) {
+        const u = i * cell - x, v = j * cell - z, along = u * dx + v * dz, across = Math.abs(u * dz - v * dx);
+        const t = sign * (u * a.dx + v * a.dz), side = Math.abs(u * a.dz - v * a.dx);
+        const road = (1 - smooth(24, 55, Math.abs(along))) * (1 - smooth(flat, flat + 18, across));
+        const ramp = t > 0 ? (1 - smooth(cell, cell * 2, side)) * (1 - smooth(reach - cell, reach, t)) : 0;
+        const w = Math.max(road, ramp) * smooth(0, 28, Math.min(x + u, z + v, size - x - u, size - z - v));
+        if (!w) continue;
+        const o = j * (n + 1) + i, target = top + grade * along + rise * clamp((t - flat) / (reach - flat), 0, 1);
+        h[o] += w * (target - h[o]);
+      }
+    g.resetSlopes();
+  }
 }
 
 /** Finds where streets meet. The map often leaves out the shared point on a straight street, so this looks at the lines themselves. */
@@ -310,7 +452,10 @@ export function approachFill(lines: Line[], size: number, road: Occupied) {
     })) continue;
     joins.push({ x, z, other: roadbed(lines.filter(l => l.rank >= 6 && l !== lane), size) });
   }
-  return { road, fill(x: number, z: number, pad: number) {
+  // Carry the landing across the pavement too. Kerbs are fitted after grading.
+  return { road(x: number, z: number, pad: number, least: number) {
+    return road(x, z, pad, least, undefined, pad * Math.SQRT2 + 4.2);
+  }, fill(x: number, z: number, pad: number) {
     if (!road(x, z, pad, 6)) return 1;
     for (const j of joins) {
       const d = Math.hypot(j.x - x, j.z - z);
@@ -322,13 +467,18 @@ export function approachFill(lines: Line[], size: number, road: Occupied) {
 
 /** Space for a solid object. Count the round ends and every bend, even in the street it belongs to. */
 export function roadbed(lines: Line[], size: number, original?: Map<Line, number>) {
-  const roads = lines.filter((l) => l.rank && l.rank !== RAIL), widths = roads.map((l) => original?.get(l) ?? l.half);
+  // Pieces keeps this order in each cell. A search for streets can skip all the parking aisles at once.
+  const roads = lines.filter((l) => l.rank && (l.rank !== RAIL || l.tram)).sort((a, b) => b.rank - a.rank);
+  const widths = roads.map((l) => original?.get(l) ?? l.half);
   let parts: Pieces | undefined;
-  return (x: number, z: number, pad = 0, least = 2, parked?: Line) => {
+  return function occupied(x: number, z: number, pad = 0, least = 2, parked?: Line, avenuePad = pad) {
     const c = (parts ??= new Pieces(roads, 17, 32)).at(x, z);
     for (let i = 0; i < c.length; i += 2) {
-      const l = roads[c[i]], k = c[i + 1], p = l.p, width = widths[c[i]], h = l.lay?.half;
-      if (l.rank < least) continue;
+      const l = roads[c[i]];
+      if (l.rank < least) break;
+      // Trams keep parked cars away, but never count as freeways beneath a bridge.
+      if (l.tram && least >= 6) continue;
+      const k = c[i + 1], p = l.p, width = widths[c[i]], h = l.lay?.half;
       const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], u = x - p[k], v = z - p[k + 1];
       const t = clamp((u * dx + v * dz) / (dx * dx + dz * dz || 1), 0, 1);
       // The next tile may not have narrowed this street. Leave room for its round end.
@@ -337,7 +487,8 @@ export function roadbed(lines: Line[], size: number, original?: Map<Line, number
           if (s >= 0 && s <= 1 && (u - dx * s) ** 2 + (v - dz * s) ** 2 < (width + pad) ** 2) return true;
       }
       // Along its own kerb a car may stand in the outer strip.
-      const r = (h ? h[k / 2] + (h[k / 2 + 1] - h[k / 2]) * t : l.half) + (l === parked ? -1.5 : pad);
+      const extra = avenuePad !== pad && l.section && !l.main && l.rank > 2 && l.rank < 6 ? avenuePad : pad;
+      const r = (h ? h[k / 2] + (h[k / 2 + 1] - h[k / 2]) * t : l.half) + (l === parked ? -1.5 : extra);
       if ((u - dx * t) ** 2 + (v - dz * t) ** 2 < r * r) return true;
     }
     return false;
@@ -421,9 +572,11 @@ function round(x: number, z: number, r: number): number[] {
   return p;
 }
 /** The whole width of a street, with round ends and bends so that pieces join without gaps. */
-function ribbon(l: Line, half: number, put: Put, rgb: number, kind: number) {
+function ribbon(l: Approach, half: number, put: Put, rgb: number, kind: number, squareAtDeck = false) {
   strip(l, 0, l.len, 0, half * 2, put, rgb, kind);
   for (let i = 0; i < l.p.length; i += 2) {
+    // A rounded snow shoulder shows through the ploughed bank.
+    if (squareAtDeck && ((!i && l.startDeck) || (i === l.p.length - 2 && l.endDeck))) continue;
     if (i > 0 && i < l.p.length - 2) {
       const ax = l.p[i] - l.p[i - 2], az = l.p[i + 1] - l.p[i - 1], bx = l.p[i + 2] - l.p[i], bz = l.p[i + 3] - l.p[i + 1];
       if (Math.abs(ax * bz - az * bx) < 0.05 * Math.hypot(ax, az) * Math.hypot(bx, bz)) continue;
@@ -449,7 +602,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const street = (put: Put): Put => !off ? put : (p, rgb, kind, f) => {
     for (const q of off(p, put === mark ? rgb : undefined)) put(q, rgb, kind, f);
   };
-  const surface = street(road), stripes = street(mark), shoulder = street(curb);
+  const surface = street(road), stripes = street(mark), shoulder = street(curb), rail = into(s.mark, RISE.road + .028), symbol = street(into(s.mark, RISE.road + .019));
   let nth = 0;
   // A freeway has no pavements, and its lanes and shoulders come from its own plan.
   const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
@@ -457,7 +610,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     for (const l of lines) if (l.lay) for (const { roads, edges } of [layers(l), mouths(l, lines)]) { for (const p of roads) plan.roads.add(p); plan.kerbs.push(...edges); }
     layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road);
     // Where streets cross, one goes on and the others end at it: asphalt before setts, setts before earth, then the larger one.
-    const goes = new Map(lines.map((l) => [l, (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10])), order = (p: Piece) => (p.beside ? 150 : p.of.lay?.ramp ? 201 : goes.get(p.of)!);
+    const goes = new Map(lines.map((l) => [l, l.tram ? -1 : (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10])), order = (p: Piece) => (p.beside ? 150 : p.of.lay?.ramp ? 201 : goes.get(p.of)!);
     for (const [n, p] of (plan.roads.list as Piece[]).entries()) {
       const mine = order(p);
       for (const q of plan.roads.left(p.poly, (o: Piece, id) => { const v = order(o); return v > mine || (v === mine && id < n); })) if (p.of.lay) g.drape(s.road, q, ...madeOf(p.of, p.beside), RISE.road, p.f); else surface(q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? setts : p.of.slabs ? PANELS : STREET, p.f);
@@ -490,7 +643,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (l.rank === RAIL) {
       if (!near) continue;
       if (!l.tram) ribbon(l, 1.9, walk, 0x6d675f, PEBBLES);
-      for (const o of [-0.72, 0.72]) if (l.tram) strip(l, 0, l.len, o, 0.17, mark, 0x55565a, TRACK); else strip(l, 0, l.len, o, 0.1, curb, 0x8c8c8e, PLAIN);
+      for (const o of [-0.72, 0.72]) if (l.tram) strip(l, 0, l.len, o, 0.17, rail, 0x55565a, TRACK); else strip(l, 0, l.len, o, 0.1, curb, 0x8c8c8e, PLAIN);
       continue;
     }
     if (!near && l.rank < 3) continue;
@@ -499,9 +652,9 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
       continue;
     }
     if (l.measured) { l.gravel = edge + own; ribbon(l, l.half + .75, curb, 0x948b7a, PEBBLES); }
-    else if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, shoulder, 0x8d8778, DIRT);
+    else if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, shoulder, 0x8d8778, DIRT, !!region.snow);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? setts : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
-    if (taken && l.rank > 1 && !l.measured) paint(l, stripes, region, taken, (c) => { const m = l.main ?? lines[c.other].main; return m && lit(m, spot(l, c.s)) ? m : undefined; });
+    if (taken && l.rank > 1 && !l.measured) paint(l, stripes, symbol, q => marker(g, s.curb, q), region, taken, (c) => { const m = l.main ?? lines[c.other].main; return m && lit(m, spot(l, c.s)) ? m : undefined; });
     const m = l.measured;
     if (m?.crossings) for (const q of l.cross) {
       const p = spot(l, q.s), at = (p.x - m.x) * m.c + (p.z - m.z) * m.s;
@@ -566,7 +719,26 @@ function striped(l: Line, i: number, side: number, taken: Taken): boolean {
   const c = l.cross[i], from = c.s + side * (c.half + 0.6), next = l.cross[i + side], room = side < 0 ? from - (next ? next.s + next.half : 0) : (next ? next.s - next.half : l.len) - from;
   return Math.max(l.rank, c.rank) >= 3 && l.walk > 0 && c.rank >= 2 && room >= 13 && ![-0.7, 0, 0.7].some((k) => taken(l, from + side * 2.3, k * l.half, 0, 2));
 }
-function paint(l: Line, put: Put, region: Region, taken: Taken, /** Whether the zebras there are of bricks. */ red: (c: Cross) => Main | undefined) {
+/** A flexible white marker, with a dark rubber foot and a reflective collar.
+ * In the kerb mesh, so a row costs no extra draw. Keep driveways open. */
+function marker(g: Ground, out: Surf, { x, z }: Spot) {
+  if (x < 0 || z < 0 || x >= g.size || z >= g.size) return;
+  const y = g.height(x, z) + RISE.road;
+  const band = (a: number, b: number, r: number, rgb: number) => {
+    const first = out.count;
+    for (let j = 0; j < 5; j++) {
+      const t = j * Math.PI * .4, u = Math.cos(t), v = Math.sin(t);
+      for (const h of [a, b]) out.vert(x + u * r, y + h, z + v * r, u, 0, v, 0, h, rgb, PLAIN);
+      const i = first + j * 2, k = j === 4 ? first : i + 2;
+      out.quad(i, i + 1, k + 1, k);
+    }
+    out.tri(first + 1, first + 5, first + 3); out.tri(first + 1, first + 7, first + 5); out.tri(first + 1, first + 9, first + 7);
+  };
+  band(0, .055, .14, 0x393736); band(.055, .65, .052, 0xd9d5ca);
+  band(.65, .75, .052, 0x999b91); band(.75, .88, .052, 0xfaf9ef);
+}
+
+function paint(l: Line, put: Put, symbol: Put, post: (q: Spot) => void, region: Region, taken: Taken, /** Whether the zebras there are of bricks. */ red: (c: Cross) => Main | undefined) {
   // Where the paint stops: at every crossing, and before the zebra if there is one.
   const stops: [number, number][] = [[-1, 0]];
   l.cross.forEach((c, i) => {
@@ -582,29 +754,36 @@ function paint(l: Line, put: Put, region: Region, taken: Taken, /** Whether the 
       const enters = side < 0 || !l.oneway;
       if (enters && l.half > 2.6) {
         const sgn = (side < 0 ? 1 : -1) * (region.left ? -1 : 1);
-        const w = l.oneway ? l.half * 2 - 0.5 : l.half - 0.3;
-        strip(l, Math.min(to, to + side * 0.45), Math.max(to, to + side * 0.45), l.oneway ? 0 : (sgn * l.half) / 2, w, put, WHITE, PAINT);
+        const turn = turnAt(l, to);
+        let edge = 0;
+        if (turn) {
+          const { mid, w } = middleLane(l, turn, region.left);
+          edge = mid + sgn * (turn.dir === -side ? -.5 : .5) * w;
+        }
+        const w = l.oneway ? l.half * 2 - 0.5 : l.half - sgn * edge - 0.3;
+        strip(l, Math.min(to, to + side * 0.45), Math.max(to, to + side * 0.45), l.oneway ? 0 : (sgn * l.half + edge) / 2, w, put, WHITE, PAINT);
       }
       if (side < 0) a = to - 0.45; else b = to + 0.45;
     }
     stops.push([a, b]);
   });
   stops.push([l.len, l.len + 1]);
+  if (l.main) for (const t of l.section?.turns ?? []) stops.push([t.from, t.from], [t.till, t.till]);
   stops.sort((a, b) => a[0] - b[0]);
   const lanes = Math.max(1, Math.round((l.half * 2) / 3.4));
   let end = 0;
   for (const [a, b] of stops) {
-    if (a - end > 3) lane(l, end + 0.3, a - 0.3, lanes, put, region, taken);
+    if (a - end > 3) lane(l, end + 0.3, a - 0.3, lanes, put, region, taken, symbol, post);
     end = Math.max(end, b);
   }
 }
-export function lane(l: Line, a: number, b: number, lanes: number, put: Put, region: Region, taken: Taken) {
+export function lane(l: Line, a: number, b: number, lanes: number, put: Put, region: Region, taken: Taken, symbol = put, post?: (q: Spot) => void) {
   // Only the stretches that no other street covers.
-  const line = (off: number, w: number, rgb: number) => {
-    let from = a;
-    for (let s = a; s < b + 2; s += 2) { const e = Math.min(s + 2, b); if (s >= b || taken(l, (s + e) / 2, off, 0, 2)) { if (s > from) strip(l, from, Math.min(s, b), off, w, put, rgb, PAINT); from = e; } }
+  const line = (off: number, w: number, rgb: number, start = a, end = b) => {
+    let from = start;
+    for (let s = start; s < end + 2; s += 2) { const e = Math.min(s + 2, end); if (s >= end || taken(l, (s + e) / 2, off, 0, 2)) { if (s > from) strip(l, from, Math.min(s, end), off, w, put, rgb, PAINT); from = e; } }
   };
-  const dashes = (off: number, w: number) => { for (let s = a + 1; s + 3 < b; s += 9) if (!taken(l, s + 1.5, off, 0, 2)) strip(l, s, s + 3, off, w, put, WHITE, PAINT); };
+  const dashes = (off: number, w: number, rgb = WHITE, start = a, end = b) => { for (let s = start + 1; s + 3 < end; s += 9) if (!taken(l, s + 1.5, off, 0, 2)) strip(l, s, s + 3, off, w, put, rgb, PAINT); };
   if (l.piers) {
     for (const p of l.piers) {
       const from = Math.max(a, p.s - 12), to = Math.min(b, p.s + 12);
@@ -613,15 +792,131 @@ export function lane(l: Line, a: number, b: number, lanes: number, put: Put, reg
     }
     return;
   }
-  if (l.rank === 7) for (const e of [-1, 1]) line(e * (l.half - 0.5), 0.15, e < 0 && l.oneway && region.yellow ? YELLOW : WHITE);
+  if (l.bike && l.section) {
+    const { left, right } = l.section;
+    for (const side of [-1, 1]) {
+      const off = l.bike[+(side > 0)], width = side < 0 ? left : right;
+      if (!off) continue;
+      const buffer = Math.abs(width) / 10 - 1.7, edge = off - side * .85;
+      line(edge, .15, WHITE);
+      if (buffer > .25) line(edge - side * buffer, .13, WHITE);
+      if (width > 0 && post) for (let s = a + 2; s < b - 1; s += 7) {
+        const d = edge - side * buffer / 2;
+        if (!taken(l, s, d, 1)) post(spot(l, s, d));
+      }
+      // Green at the approaches, with a white directional arrow after the crossing.
+      const dir = side * (region.left ? -1 : 1);
+      const n = Math.ceil((b - a - 5) / 48);
+      for (let i = 0; i <= n && b - a > 11; i++) {
+        const start = a + 1 + (b - a - 5) * i / n;
+        if (taken(l, start + 1.5, off, 1.5)) continue;
+        if (width > 0 && (!i || i === n)) strip(l, start, start + 3, off, 1.48, put, 0x328768, PAINT);
+        if (dir > 0 ? i === n : !i) continue;
+        const q = spot(l, start + 1.5, off);
+        const arrow = (p: number[]) => symbol(p.map((v, i) => i % 2 ? q.z + dir * (q.dz * p[i - 1] + q.dx * v) : q.x + dir * (q.dx * v - q.dz * p[i + 1])), WHITE, PAINT, q);
+        arrow([-.94, -.09, .21, -.09, .21, .09, -.94, .09]);
+        arrow([.21, -.42, 1.05, 0, .21, .42]);
+      }
+    }
+    if (l.oneway) {
+      const low = -l.half + Math.abs(left) / 10, high = l.half - Math.abs(right) / 10;
+      lanes = Math.max(1, Math.round((high - low) / 3.3));
+      for (let i = 1; i < lanes; i++) dashes(low + (high - low) * i / lanes, .12);
+      return;
+    }
+  }
+  if (l.rank === 7 && !l.section?.divided) for (const e of [-1, 1]) line(e * (l.half - 0.5), 0.15, e < 0 && l.oneway && region.yellow ? YELLOW : WHITE);
   if (l.oneway) {
-    if (l.rank > 2) for (let i = 1; i < lanes; i++) dashes(-l.half + (l.half * 2 * i) / lanes, 0.12);
+    let edge = l.half;
+    if (l.section?.divided) {
+      lanes = l.section.lanes;
+      edge = Math.min(l.half - .25, lanes * 1.8);
+      for (const side of [-1, 1]) line(side * edge, .14, side * l.oneway < 0 && region.yellow ? YELLOW : WHITE);
+    }
+    if (l.rank > 2) for (let i = 1; i < lanes; i++) dashes(-edge + (edge * 2 * i) / lanes, 0.12);
     return;
   }
   if (l.rank < 3) return;
+  // Three-lane highways keep their shoulders even where the middle lane serves turns.
+  if (l.section?.third && l.pass) for (const side of [-1, 1]) line(side * l.pass[1] * 1.5, .14, WHITE);
+  const turns = l.section?.turns, layout = l.main ? turnAt(l, (a + b) / 2) : turns?.[0];
+  if (layout && turns) {
+    const { mid, w, before } = middleLane(l, layout, region.left), colour = region.yellow ? YELLOW : WHITE;
+    // The dividers and cycle tracks continue past changes of use in the middle.
+    for (let i = 1; i < layout.n; i++) if (i !== before && i !== before + 1) dashes(mid + (i - before - .5) * w, .12);
+    if (l.main) return pocket(layout, a, b);
+    let end = -Infinity;
+    for (const t of turns) {
+      if (t.till <= a) { end = t.till; continue; }
+      if (t.from > a) island(end, t.from);
+      if (t.from >= b) return;
+      pocket(t, Math.max(a, t.from), Math.min(b, t.till));
+      end = t.till;
+      if (end >= b) return;
+    }
+    island(end, Infinity);
+    return;
+
+    // A short painted island separates back-to-back pockets. On a longer
+    // stretch the two yellow edges taper to a double line over 24 metres.
+    function island(from: number, to: number) {
+      const half = (s: number) => .12 + w / 2 * (to - from < 48 ? 1 : 1 - smooth(0, 24, Math.min(s - from, to - s)));
+      const stripe = (s: number, u: number, e: number, v: number, width: number) => {
+        const p = spot(l, s, mid + u), q = spot(l, e, mid + v);
+        if (taken(l, (s + e) / 2, mid + (u + v) / 2, 0, 2)) return;
+        const x = q.x - p.x, z = q.z - p.z, k = width / (2 * Math.hypot(x, z) || 1);
+        put([p.x + z * k, p.z - x * k, q.x + z * k, q.z - x * k, q.x - z * k, q.z + x * k, p.x - z * k, p.z + x * k], colour, PAINT, p);
+      };
+      for (let s = Math.max(a, from); s < Math.min(b, to); s += 3) {
+        const e = Math.min(s + 3, b, to);
+        for (const side of [-1, 1]) stripe(s, side * half(s), e, side * half(e), .12);
+        if (e - s > 2 && Math.min(half(s), half(e)) > .6) stripe(s + .5, half(s) - .3, e - .5, .3 - half(e), .22);
+      }
+    }
+    function pocket(turn: Turn, a: number, b: number) {
+      for (const side of [-1, 1]) {
+        const edge = mid + side * w / 2;
+        if (turn.dir === side * (region.left ? -1 : 1)) line(edge, .15, WHITE, a, b);
+        else {
+          line(edge + side * .12, .12, colour, a, b);
+          if (turn.dir) line(edge - side * .12, .12, colour, a, b);
+          else dashes(edge - side * .12, .12, colour, a, b);
+        }
+      }
+      const arrow = (s: number, dir: number) => {
+        if (taken(l, s, mid, 2.5)) return;
+        const q = spot(l, s, mid), scale = Math.min(1, w / 2.9) * (region.left ? -1 : 1), extra = region.snow ? .08 : 0;
+        const part = (p: number[]) => symbol(p.map((v, i) => i % 2 ? q.z + dir * (q.dz * p[i - 1] + q.dx * v * scale) : q.x + dir * (q.dx * v - q.dz * p[i + 1] * scale)), region.snow ? 0xffffff : WHITE, PAINT, q);
+        part([-2.3, .32 - extra, .5, .32 - extra, .5, .64 + extra, -2.3, .64 + extra]);
+        part([.5, .32 - extra, 1 - extra, .19, 1.34 + extra, .47, .5, .64 + extra]);
+        part([1 - extra, .19, 1.24 - extra, -.26, 1.66 + extra, -.26, 1.34 + extra, .47]);
+        part([.51, -.26, 1.46, -1.12, 2.36, -.26]);
+      };
+      if (turn.dir && b - a > 7) arrow(turn.dir > 0 ? b - Math.min(8, (b - a) / 2) : a + Math.min(8, (b - a) / 2), turn.dir);
+      if (!turn.dir && b - a > 17) {
+        const n = Math.ceil((b - a) / 120);
+        for (let i = 0; i < n; i++) for (const dir of [-1, 1]) arrow(a + (i + .5) * (b - a) / n - dir * 3.6, dir);
+      }
+    }
+  }
+  if (l.section?.third && l.pass) {
+    const w = l.pass[1], mid = Math.sign(l.section.third) * w / 2;
+    if (region.yellow) for (const e of [-.13, .13]) line(e - mid, .11, YELLOW);
+    else line(-mid, .13, WHITE);
+    dashes(mid, .12);
+    return;
+  }
   if (region.yellow) for (const e of [-0.13, 0.13]) line(e, 0.11, YELLOW);
   else dashes(0, 0.13);
-  if (l.half > 6) for (const e of [-0.5, 0.5]) dashes(e * l.half, 0.12);
+  if (openRoad(l)) {
+    for (const side of [-1, 1]) line(side * Math.min(3.6, l.half - .25), .14, WHITE);
+  } else if (l.section && !l.main) {
+    for (const side of [-1, 1]) {
+      const gap = l.bike ? Math.abs(side < 0 ? l.section.left : l.section.right) / 10 : 0;
+      const w = l.half - gap, n = lanesOn(w);
+      for (let i = 1; i < n; i++) dashes(side * w * i / n, .12);
+    }
+  } else if (l.half > 6) for (const e of [-0.5, 0.5]) dashes(e * l.half, 0.12);
 }
 function zebra(l: Line, s: number, put: Put) {
   for (let o = -l.half + 0.55; o < l.half - 0.3; o += 1.1) strip(l, s, s + 2.8, o, 0.55, put, WHITE, PAINT);
@@ -653,6 +948,30 @@ export class Names {
       if (Math.abs(ux * dx + uz * dz) < along * l) continue;
       const t = clamp(((x - ax) * ux + (z - az) * uz) / (l * l), 0, 1), d = Math.hypot(ax + ux * t - x, az + uz * t - z);
       if (d < best) { best = d; name = n.name; }
+    }
+    return name;
+  }
+
+  /** Named alleys and forks can meet without a crossing in the traffic plan.
+   * Look only near the rider. Two through streets need a shared map point,
+   * otherwise one could be a bridge. A straight alley often has no bend there. */
+  junction(x: number, z: number, street: string) {
+    const near = this.cells.get(Math.floor(x / 64) * 65536 + Math.floor(z / 64));
+    if (!near) return '';
+    let best = 9 ** 2, name = '';
+    for (const [a, i] of near) if (a.road && a.name === street) {
+      const p = a.pts, dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1];
+      for (const [b, j] of near) if (b.road && b.name !== street) {
+        const q = b.pts, ux = q[j + 2] - q[j], uz = q[j + 3] - q[j + 1], det = dx * uz - dz * ux;
+        if (det * det <= 0.02 * (dx * dx + dz * dz) * (ux * ux + uz * uz)) continue;
+        const h = q[j] - p[i], v = q[j + 1] - p[i + 1], s = (h * uz - v * ux) / det, t = (h * dz - v * dx) / det;
+        const d = (p[i] + s * dx - x) ** 2 + (p[i + 1] + s * dz - z) ** 2;
+        if (d >= best) continue;
+        // Straightening a line and rounding it to the map grid can move the join a metre.
+        const m = Math.min(s, 1 - s) * Math.hypot(dx, dz), n = Math.min(t, 1 - t) * Math.hypot(ux, uz);
+        if (m < -1 || n < -1 || (m > 1 && n > 1 && a.road === 'street' && b.road === 'street')) continue;
+        name = b.name; best = d;
+      }
     }
     return name;
   }
@@ -748,7 +1067,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     // Cars park where there is room beside the houses. Nobody parks at the kerb in the lanes of an old town, in Japan, or on a road that passes homes at a distance; and before homes with drives there are few.
     const few = region.cc === 'jp' ? 0.04 : town > 0.35 ? 0.6 : old ? 0.5 : 0.17, lane = gap < (old ? 13.5 : 11) || (!old && l.rank > 2 && town < 0.3 && gap > 36);
     // On a highway only the surveyed, built-up part through town gets kerb parking.
-    const main = l.rank === 5 && l.half >= 8 && !l.oneway && !l.ramp && !l.lay && !l.pass && l.main;
+    const main = l.rank === 5 && l.half >= 8 && !l.oneway && !l.ramp && !l.lay && (!l.pass || l.section?.turns) && l.main;
     let from = Infinity, to = -Infinity;
     if (main) for (const [x, z] of main.stops) {
       const [s, d] = beside(l, x, z);
@@ -756,6 +1075,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     }
     const before = out.cars.length, kerb = l.half - (main ? 1.2 : 1.05);
     const park = (side: number, hydrants?: number[]) => {
+      if (l.bike?.[+(side > 0)]) return;
       if ((l.rank > 4 && !main) || l.half < 3.3 || lane) return;
       if (!main && (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4) || (old && gap < 17 && side === (r(31, 0) < 0.5 ? 1 : -1)))) return;
       if (l.pass?.some((off) => side * off > l.half - 3.4)) return;
@@ -829,7 +1149,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       park(side, hydrants);
     }
     // Where cars occupy the outer strip, keep even a passing coach inside the dashes.
-    if (main && out.cars.length > before) {
+    if (main && !l.pass && out.cars.length > before) {
       const pass = l.half / 2 - 1.5;
       l.pass = [-pass, pass];
     }
@@ -851,15 +1171,30 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
           post(q, 0.13, 9);
         }
       }
-      if (n > c.other || !l.walk) continue;
-      const a = spot(l, c.s), t = o.cross.find((k) => k.other === n), b = spot(o, t ? t.s : 0);
-      if (!inside(a)) continue;
-      const an = names.at(a.x, a.z, a.dx, a.dz), bn = names.at(a.x, a.z, b.dx, b.dz);
+    }
+  });
+  // Either street can have the sidewalk for a post. The rider gets both names even without one.
+  lines.forEach((l, n) => {
+    if (l.rank < 2 || l.rank > 5) return;
+    for (const c of l.cross) {
+      const o = lines[c.other], a = spot(l, c.s);
+      if (a.x < 0 || a.z < 0 || a.x >= g.size || a.z >= g.size) continue;
+      // At a fork only the main arm may have been kept on the other street.
+      const t = o.cross.find(k => {
+        if (k.other !== n) return false;
+        const q = spot(o, k.s);
+        return Math.hypot(q.x - a.x, q.z - a.z) < 3;
+      });
+      if (t && n > c.other) continue;
+      const s = t?.s ?? beside(o, a.x, a.z)[0], b = spot(o, s);
+      const an = names.at(a.x, a.z, a.dx, a.dz), bn = names.at(b.x, b.z, b.dx, b.dz);
       if (!an || !bn || an === bn) continue;
-      // Pieces of the same street often meet here. Keep the crossing even if there is no room for a post.
-      const x = a.x + x0, z = a.z + z0;
-      if (out.corners.some((k) => Math.hypot(k.x - x, k.z - z) < 3 && ((k.a === an && k.b === bn) || (k.a === bn && k.b === an)))) continue;
-      out.corners.push({ x, z, px: x, pz: z, y: 0, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
+      // Where the name changes across the street, use one centre and one post.
+      // Otherwise tiny differences in position make the two names trade places.
+      const at = out.corners.find(k => (k.x - x0 - a.x) ** 2 + (k.z - z0 - a.z) ** 2 < 9);
+      if (at && out.corners.some(k => k.x === at.x && k.z === at.z && ((k.a === an && k.b === bn) || (k.a === bn && k.b === an)))) continue;
+      const x = at?.x ?? a.x + x0, z = at?.z ?? a.z + z0, reach = at?.reach ?? Math.min(16, Math.hypot(l.half, c.half) + 2);
+      out.corners.push({ x, z, reach, px: x, pz: z, y: 0, noPost: !!at, a: an, b: bn, ax: a.dx, az: a.dz, bx: b.dx, bz: b.dz, plates: [] });
     }
   });
   return out;

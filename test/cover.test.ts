@@ -54,6 +54,23 @@ describe('car parks', () => {
     expect(bays.some((b) => b.car < 0)).toBe(true);
     expect(bays.some((b) => b.car >= 0)).toBe(true);
   });
+  it('keep the inside of a turn clear even where the aisle closes', () => {
+    const loop = [lineOf(way([0, 0, 60, 0, 60, 60, 0, 60, 0, 0], 1, 2.3), 1)];
+    const { bays } = baysOf(loop, () => true, roadways(loop), 7);
+    const inside = bays.filter(b => b.x > 0 && b.x < 60 && b.z > 0 && b.z < 60);
+    expect(inside.length).toBeGreaterThan(50);
+    expect(inside.every(b => Math.min(b.x, b.z, 60 - b.x, 60 - b.z) >= 5)).toBe(true);
+    expect(bays.some(b => b.x < 4 && b.z < 0)).toBe(true);
+  });
+  it('keep the returning lane of a hairpin clear past the tip', () => {
+    const a = Math.PI / 10, dx = Math.cos(a), dz = Math.sin(a);
+    const lane = [lineOf({ ...way([0, 0, 60, 0, 60 - 60 * dx, 60 * dz], 1, 2.3), service: 'parking_aisle' }, 1)];
+    const { bays, marks } = baysOf(lane, () => true, roadways(lane), 2);
+    const clear = (x: number, z: number) => Math.min(Math.abs(z), Math.abs((60 - x) * dz - z * dx));
+    expect(bays.every(b => clear(b.x, b.z) >= 5)).toBe(true);
+    expect(marks.every(([x, z, u, v]) => Math.min(clear(x, z), clear(u, v)) >= 2.3)).toBe(true);
+    expect(bays.some(b => b.x < 10 && b.z > 0 && b.dz > 0)).toBe(true);
+  });
   it('have none where there is no asphalt', () => {
     const { bays } = baysOf(lane, (_, z) => z > 50, roadways(lane), 7);
     expect(bays.length).toBeGreaterThan(20);
