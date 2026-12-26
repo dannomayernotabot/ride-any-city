@@ -53,7 +53,7 @@ import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
 import { planBridges } from './levels';
 import { underpasses } from './underpasses';
-import { buildSpans, clearBelow } from './spans';
+import { buildSpans, clearBelow, endAtBanks } from './spans';
 import { afloat, clipLine, EXT, finer, Pieces, RAIL, type Way, waysOf } from './ways';
 
 export interface Site { stadiums?: Stadium[]; floors?: Floor[]; frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; plain?: Setup['plain']; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
@@ -333,6 +333,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   let bridges = highways?.decks(spanned) ?? spanned;
   if (locks) bridges = locks.bridges(bridges, k);
   if (cut) bridges = cut.levelBridge(bridges, tx, ty, k, below);
+  if (endAtBanks(lines, bridges, tx, ty, k)) occupied = roadbed(lines, size);
   if (highways) highways.lower(bridges, g, (x, z, under) => !highways.free(x, z) || (!under && occupied(x, z)));
   if (near && !listed) blanket = woodFloor(g, mask, region.alpine ? 2 : 4);
   for (const l of lines) fitWidth(l, mask);

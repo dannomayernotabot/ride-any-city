@@ -155,6 +155,34 @@ function tramDecks(all: Span[], { tx, ty, k, lines }: Site) {
   return { joints, fitted };
 }
 
+/** A raised highway approach follows the ground line out from the span.
+ * End that same road at the foot of the bank, leaving crossings underneath. */
+export function endAtBanks(lines: Approach[], ways: Span[], tx: number, ty: number, k: number) {
+  let changed = false;
+  for (const w of ways) {
+    if (!w.bank || w.lay || w.rank < 6 || w.rank === RAIL) continue;
+    const p = w.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k), len = lengths(p).at(-1)!;
+    for (const [i, l] of lines.entries()) {
+      if (l.rank < 5 || l.rank === RAIL || l.lay || l.len < len - .1) continue;
+      const last = l.p.length - 2, back = l.p[last] === p[0] && l.p[last + 1] === p[1];
+      if (!back && (l.p[0] !== p[0] || l.p[1] !== p[1])) continue;
+      const at = back ? l.len - len : len, q = spot(l, at);
+      if (Math.hypot(q.x - p.at(-2)!, q.z - p.at(-1)!) > .1) continue;
+      changed = true;
+      if (l.len - len < .1) lines.splice(i, 1);
+      else {
+        const rest = l.p.filter((_, j) => back ? l.s[j >> 1] < at - .01 : l.s[j >> 1] > at + .01);
+        if (back) rest.push(q.x, q.z); else rest.unshift(q.x, q.z);
+        const s = lengths(rest);
+        lines[i] = { ...l, p: rest, s, len: s.at(-1)! };
+        lines[i][back ? 'endDeck' : 'startDeck'] = [-q.dz, q.dx];
+      }
+      break;
+    }
+  }
+  return changed;
+}
+
 export function buildSpans(ways: Span[], site: Site): Spans {
   const { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark } = site, bits: Bit[] = [], cells = new Map<number, number[]>(), C = 24, size = (EXT * k) | 0;
   const order = (w: Way) => (w.rank === RAIL ? (w.tram ? 9 : 8) : w.rank ? 7 - w.rank : 10), all = [...ways];
@@ -566,6 +594,9 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       const t = inside(e, o.planes, 0.02);
       if (t) { free = minus(free, t); bare = minus(bare, t); }
       if (Math.abs(o.dx * b.dx + o.dz * b.dz) > 0.8 && beyond(e, o) > 0.05) {
+        // A skew approach can point across the outside walk without reaching
+        // it. Only the actual slab can take over the rail above a passage.
+        if (!w.rank && local[o.way].w.passage && !o.poly.some((x, i) => !(i % 2) && (x - e.ax) * e.nx + (o.poly[i + 1] - e.az) * e.nz > .05)) continue;
         // On the approach the parapet starts where the sidewalk stops.
         // Leave room to join it sideways, not beyond its end.
         const gap = joins(b, o), planes = w.passage && !local[o.way].w.rank
