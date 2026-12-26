@@ -203,13 +203,33 @@ function dress(s:Row,front:Front,w:number,h:number,bays:number,snow:boolean){
       s.shack.rotation.setFromRotationMatrix(base); s.shack.rotateY(Math.PI);
     }
   }
-  if(id===95||id===68||id===553||id===-157||id===294||id===313)return;
+  if(id===154){
+    // Ruby Jane has two display cases with a rail of coats either side of the door.
+    for(const side of [-1,1]){
+      const mid=side*w/3;
+      box(bronze,mid,.61,.17,2.24,.2,.45);
+      box(bronze,mid,2.34,.17,2.24,.17,.45);
+      put(s.light,0xbb9879,mid,1.47,.046,2.13,1.63,.04);
+      for(const j of [-1,1])box(bronze,mid+j*1.08,1.48,.17,.08,1.63,.45);
+      box(iron,mid,2.11,.2,2.1,.04,.04);
+      for(let j=-1;j<=1;j++){
+        const x=mid+j*.61, col=j===side?pine:j===0?oxblood:blue;
+        box(iron,x,2.01,.2,.03,.21,.032);
+        box(col,x,1.46,.2,.38,j?.96:.81,.21);
+        for(const arm of [-1,1])box(col,x+arm*.215,1.6,.2,.13,.59,.16,0,arm*.15);
+        box(buff,x,1.49,.314,.025,.74,.03);
+      }
+    }
+  }
+  if([95,68,553,-157,294,313,154,-36,199,370,298,439].includes(id))return;
   // Warm divided transoms above the display glass, with a dark recessed surround.
   const a=(w-.61)/bays, head=id===-26||id===-52?2.35:2.56;
-  box(bronze,0,head,.048,w-.43,.38,.13);
+  const panes=cloth?2:id%2?1:3;
+  box(bronze,0,head,.048,w-.43,panes===1?.27:.38,.13);
   for(let i=0;i<bays;i++){
     const x=(i-(bays-1)/2)*a;
-    for(const side of [-1,1])put(s.light,(i+id)%3?0xe9ac6f:0xffd693,x+side*a*.24,head,.122,a*.44,.228,.036);
+    const col=panes===1?0xc48e5c:panes===3?0xddc29a:(i+id)%3?0xe9ac6f:0xffd693;
+    for(let j=0;j<panes;j++)put(s.light,col,x+((j+.5)/panes-.5)*a,head,.122,a*.87/panes,panes===1?.14:.228,.036);
   }
   if(!cloth)return;
   const pitch=id===177?.51:.36, span=(w-.54)/n, deep=id===164?1.84:1.48, hem=2.84;
