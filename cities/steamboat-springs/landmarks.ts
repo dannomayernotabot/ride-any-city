@@ -1784,8 +1784,9 @@ function riverBank(land:(x:number,z:number)=>number, gravel:Parts, shelves:Parts
           const dot=Math.max(.85,nz*dx-nx*dz);
           nx/=dot; nz/=dot;
         }
-        // Leave room for the deck along Fifth, including the wet gravel and winter ice.
-        const tuck=.85*Math.min(1,Math.max(0,(10-Math.abs(.777*a+.63*b+.8))/2));
+        // Leave room under Fifth and the trail bridge, including the wet gravel and winter ice.
+        const trail=Math.abs(a+878)<45 ? Math.abs(.685*(a+878)+.729*(b+708.5)) : Infinity;
+        const tuck=trail<9 ? 1.6*Math.min(1,(9-trail)/3) : .85*Math.min(1,Math.max(0,(10-Math.abs(.777*a+.63*b+.8))/2));
         const at=(d:number,y:number):P3=>[a+nx*d,y,b+nz*d];
         const bankHeight=Math.max(land(a-nx*2.95,b-nz*2.95),land(a-nx*.9,b-nz*.9));
         const water=Math.min(bankHeight,land(a+nx*3,b+nz*3),land(a+nx*4.6,b+nz*4.6));
@@ -1808,7 +1809,7 @@ function riverBank(land:(x:number,z:number)=>number, gravel:Parts, shelves:Parts
         const inside=at(foot-.32,water+.07-tuck), outside=at(foot+.18+rand(6)*.85+patch,water+.06+rand(7)*.055-tuck);
         if(lip && edge && rand(8)<.8)ice.push(...lip,...edge,...inside,...inside,...edge,...outside);
         lip=inside; edge=outside;
-        if(Math.abs(.79*a+.615*b)<8)continue;
+        if(trail<7 || Math.abs(.79*a+.615*b)<8)continue;
         if(rand(9)<(Math.abs(a)<180?.92:.46)){
           const r=.26+rand(10)**2*.91, mid=rand(16)<.39;
           cobble(mid?at(foot*.72,water+(crown-water)*.34):at(foot+.36,water+.05),r*1.2,r*.74,r,seed,shades[seed&3]);
@@ -1830,6 +1831,12 @@ function riverBank(land:(x:number,z:number)=>number, gravel:Parts, shelves:Parts
         }
       }
     }
+  }
+  // The stony mouth of Soda Creek, clear of the trail and its handrails.
+  for(let i=0;i<54;i++){
+    const x=-707-hash(i,5)*9, z=-566+(hash(i,18)-.5)*4.8;
+    const r=.21+.43*hash(i,7);
+    cobble([x,land(x,z),z],r*1.34,r*.79,r,i,shades[i%5]);
   }
   const slope=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
     .setAttribute('color',new THREE.Float32BufferAttribute(colours,3)).setIndex(faces);

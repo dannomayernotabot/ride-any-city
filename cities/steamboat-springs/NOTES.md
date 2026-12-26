@@ -2,9 +2,9 @@
 
 ## Sources
 
+- Core Trail, Walton Creek and Eleventh use OSM (ODbL, below) 255756171, 1174428834, 116674802, 229486223, 512710829, 512937461, 1163126779, 1163126777, 992558302, 237694553 and 622965425, USGS aerials and the Soda Creek photo below, with hill limits, clearance, creek banks, rails and crosswalk placement estimated.
 - Tree positions and species, beds and bay widths estimated from USDA/USGS aerials (public domain, below), © OpenStreetMap contributors (ODbL, below) 1006469295/229487486/260962405/462926474/470181635 and Meta & WRI [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), accessed 25 Dec 2026).
 - Roofs and slopes use USGS 3DEP [CO_CONMGaps_D24](https://www.sciencebase.gov/catalog/item/6ae3f3fa1ba49b37d81f5915) 13TCE4383/4482/4483/4484/4583/4679/4680/4779/4780 and [DEM](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) (public domain) on Overture outlines (ODbL), with fitted terrain, ridges, eaves, one height per stepped roof and estimated storeys.
-
 - Skier turns, poses, gear and spray estimated from woodypino (CC0, https://commons.wikimedia.org/wiki/File:Austrian_Skier_Demonstrating_Correct_carving_form.jpg) and Charles J Sharp (CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Skier-carving-a-turn.jpg), track shading from Chianti (CC BY 3.0, https://commons.wikimedia.org/wiki/File:Carving_tracks_snow.jpg).
 - Skiers use the ODbL run and lift survey and hill views below for spacing, and MarkBuckawicki, https://commons.wikimedia.org/wiki/File:Skiers_on_chairlift.JPG (CC0) for seating, with speeds, groups, loading areas, powder drag and Saturday turnout by day and night estimated.
 - Station clearings and grades from © OpenStreetMap contributors (ODbL, https://osm.org/copyright), ways 144863542, 51722279, 237539245, 237539248, 238465888, 252080854, 376743426, 376743443 and 376743436, and USGS aerials (public domain, https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer), with hut positions, dimensions, roofs, trim and ski detours estimated.

@@ -8,6 +8,8 @@ export const along = (a: number, c: number): [number, number] => [0.788 * a - 0.
 
 /** The corners with traffic lights: Thirteenth, Eleventh, Ninth, Eighth, Seventh, Fifth and Third. Only there a crosswalk leads over the avenue, and it is of red bricks. */
 export const LIGHTS = [-505, -230.8, 0, 114.6, 231.1, 462.5, 695.9];
+/** At Eleventh the corner shop leaves only two metres along the uphill kerb. */
+export const NARROW: [number, number][] = [[-230.8, -9]];
 /** The middle of each bus shelter. */
 export const STOPS: [number, number][] = [[739, 11], [649, -13.6], [495, 12], [419, -12], [265, 12], [186, -13], [37, 12], [-44.6, -11.6], [-183, 12.4], [-285, -10.9], [-479, 12.9]];
 /** Where the lit trees stand (places/lincoln-tree-lights.ts), in metres along the avenue: on the side of the courthouse, and on the side of the river. No lantern stands in front of a trunk. */
