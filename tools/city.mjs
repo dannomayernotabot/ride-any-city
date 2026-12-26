@@ -132,7 +132,8 @@ function inspect(slug, final) {
       if (!source) return;
       const mod = source.value, direct = type === 'ImportDeclaration';
       if (f.name === 'city.ts') need(direct && importKind === 'type', `Only import types in ${path}.`);
-      const shared = place ? /^\.\.\/\.\.\/\.\.\/src\/(landmarks(\/(index|kit|famous|seattle))?|scene\/models)$/.test(mod)
+      const shared = later ? mod === '../../src/landmarks/kit' || (importKind === 'type' && ['../../src/landmarks', '../../src/landmarks/index'].includes(mod))
+        : place ? /^\.\.\/\.\.\/\.\.\/src\/(landmarks(\/(index|kit|famous|seattle))?|scene\/models)$/.test(mod)
         : /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod);
       const local = aspen && (/^\.\/(houses|lots|fences|masonry|lincoln)$/.test(mod)
         || (f.name === 'streets.ts' && ['./aspen', '../../src/worker/local'].includes(mod))
