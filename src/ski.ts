@@ -31,6 +31,7 @@ export class Skis {
   /** The plane under both skis. */
   hill!: World; y = 0; pitch = 0; roll = 0; distance = 0;
   trail = '';
+  /** How deep the snow is here, from 0 on a packed slope to 1 in the woods. */ private deep = 0;
   private held = 0; private side = 1; private climb?: number; private rest = 1.2; private slip = 0;
 
   fit(w: World, r: Rider) {
@@ -81,8 +82,13 @@ export class Skis {
       a = Math.max(a + pole * (1 - smooth(2, 5, v)) * (1 - step), Math.min(pole, (1.3 - v) * 4));
     }
     r.v = r.waiting ? 0 : clamp(v + (r.air ? 0 : a * dt), 0, 27);
-    // In untracked snow shed the glide in a few metres, but leave the pole stroke alone.
-    if (!r.air && (!run || run.gladed) && r.v > 2) r.v = near(r.v, 2, dt, 3.8);
+    // Untracked snow lies deep between the trees and sheds the glide in a few metres, less on a gladed run. The pole stroke stays.
+    // Open slopes without a name are packed too: the tops of the lifts, where everybody arrives, belong to no run.
+    let trunks = 0;
+    if (!r.air && (!run || run.gladed)) for (const t of w.around(r.x, r.z, 60)) for (const _ of t.posts.get(r.x, r.z)) trunks++;
+    this.deep = near(this.deep, trunks > 1 ? 1 : 0, dt, 2.5);
+    const most = run?.gladed ? 5.5 : 2;
+    if (!r.air && r.v > most) r.v = near(r.v, most, dt, 3.8 * this.deep);
     // Look only a boot length ahead for a lip. The longer average under the skis would round off a small jump.
     const x = Math.sin(r.yaw + this.slip), z = -Math.cos(r.yaw + this.slip);
     const rise = r.v * clamp((w.land(r.x + 0.3 * x, r.z + 0.3 * z) - w.land(r.x, r.z)) / 0.3, -1, 1);
