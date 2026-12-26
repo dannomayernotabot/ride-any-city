@@ -288,6 +288,8 @@ function standing({ point, start, at: [px, pz] }) {
 
 // Also runs in Chrome. Inspect the actual lazy chunk, including models too distant to see at the start.
 async function measure(url) {
+  // The ride is over. Stop streaming tiles and animating the models we're about to rebuild.
+  window.dispatchEvent(new Event('city:leave'));
   const marks = (await import(url)).default;
   if (!Array.isArray(marks) || !marks.length) throw new Error('Export a default array of landmarks, or remove the empty landmarks.ts.');
   const results = [];
@@ -303,12 +305,12 @@ async function measure(url) {
       throw new Error(`Check the clearing, bearing and footprint of ${m.name}.`);
     const times = [];
     let draws = 0, triangles = 0, points = 0, instanced = 0;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       await new Promise(requestAnimationFrame);
-      const start = performance.now(), o = m.build();
+      const key = `build:${results.length}:${i}`, start = performance.mark(key), o = m.build();
       // Jumps, tree lines and paths take shape only once there is ground to fit them to.
       m.fit?.(o, () => 0);
-      times.push(performance.now() - start);
+      times.push({ key, elapsed: performance.mark(key + ':end').startTime - start.startTime });
       m.move?.(o, 1, 1);
       o.updateMatrixWorld(true);
       o.traverse((mesh) => {
@@ -327,7 +329,26 @@ async function measure(url) {
         for (const mat of [mesh.material].flat()) mat.dispose();
       });
     }
-    results.push({ name: m.name, triangles, instanced, points, draws, ms: times.sort((a, b) => a - b)[1], late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
+    results.push({ name: m.name, triangles, instanced, points, draws, times, late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
+  }
+  return results;
+}
+
+/** Chrome's thread clock (microseconds) stops when another job gets the CPU.
+ * Keep elapsed time on platforms without thread timestamps. */
+async function costs(browser, page, url) {
+  await browser.startTracing(page, { categories: ['-*', 'blink.user_timing'] });
+  let results, trace;
+  try { results = await page.evaluate(measure, url); }
+  finally { trace = await browser.stopTracing(); }
+  const ticks = new Map();
+  for (const e of JSON.parse(trace).traceEvents) if (e.name.startsWith('build:')) ticks.set(e.name, e.tts);
+  for (const m of results) {
+    const times = m.times.map(({ key, elapsed }) => {
+      const us = ticks.get(key + ':end') - ticks.get(key);
+      return us > 0 ? us / 1000 : elapsed;
+    });
+    m.ms = times.sort((a, b) => a - b)[Math.floor(times.length / 2)];
   }
   return results;
 }
@@ -528,7 +549,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
   if (broken) throw new Error(`Stopped early. The pages show what was done until then.\n${broken.message.split('\n')[0]}`);
   if (issues.length) throw new Error(issues[0]);
   if (chunk && !looking) {
-    const results = await page.evaluate(measure, '/' + chunk.fileName);
+    const results = await costs(browser, page, '/' + chunk.fileName);
     let draws = 0, triangles = 0, particles = 0, slowest = 0, bad = false, more = 0;
     for (const m of results) {
       m.triangles += Math.max(m.instanced, instances.get(m.name) ?? 0);
