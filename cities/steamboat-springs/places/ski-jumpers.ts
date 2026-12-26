@@ -289,8 +289,8 @@ const PLAIN = 112 / 255, BARE = 176 / 255, LAMPLIT = 1.14;
 const STEEP = Math.tan(33.5 * rad), EASE = 20;
 
 const p0 = vec(), p1 = vec(), qa = turn(), qb = turn();
-/** The big hill holds the meshes for both: one skin, one body of wood, one lot of twigs and one cloud of snow. */
-let chief: Show | null = null, guest: Show | null = null;
+/** The big hill holds the moving figures and flying snow for both. */
+let chief: Show | null = null;
 
 class Show {
   readonly group = new THREE.Group(); private runs: Run[] = []; private sizes: { round: number; k: number }[];
@@ -312,7 +312,7 @@ class Show {
     // From the back room of the start house around its corner and down to the stand.
     this.come = new Trail([[half - .5, len + 2.3], [door, len + 2.4], [door, len + 5.1], [-half - 2.2, len + 5.1], [-half - 2.95, len + 2.2], [-half - 2.95, len - 1.28]]);
     this.sizes = team.map(() => ({ round: NaN, k: 1 }));
-    if (!main) { guest = this; this.first = BIG.team.length + 1; return; }
+    if (!main) { this.first = BIG.team.length + 1; return; }
     chief = this;
     this.team = new Team([...team.map(({ dress, size }) => ({ dress, size })), { dress: COACH, size: 1.01, coach: true }, ...YOUNG.team.map(({ dress, size }) => ({ dress, size }))]); this.puffs = new Puffs(190);
     this.group.add(this.team.mesh, this.puffs.mesh);
@@ -354,7 +354,7 @@ class Show {
     }
     if (this.hill.main) this.heap();
     this.runs = this.hill.team.map((w) => this.run(w.far, w.size));
-    this.furnish(); this.ready = true; if (this.hill.main || this.free) chief?.gather();
+    this.furnish(); this.gather(); this.ready = true;
   }
 
   /** Below the edge of a real jump lies a knoll of earth and snow that follows the flight two to four metres below it, and is steep where they land. The map knows only the slope, so the knoll is laid on here, from the edge to a little beyond the K point. */
@@ -450,15 +450,13 @@ class Show {
       for (const side of [-1, 1]) { const x = side * (this.wide(z) - (hill.main ? 1.35 : .8)), u = z + (hash(n, side) - .5) * .8; this.twigs.push([x, this.land(x, u) - .05, u, .52 + .24 * hash(n, 5 + side), hash(n, 9 + side)]); }
     }
   }
-  /** Makes one mesh of the wood of both hills, and one of the twigs. */
+  /** Each hill keeps its own start house, rails and twigs, even if the other is out of view. */
   private gather() {
-    if (!this.ready && !this.wood.length) return;
     for (const m of this.still) { m.removeFromParent(); (m.material as THREE.Material).dispose(); m.geometry.dispose(); }
-    const all: Show[] = [this], g = guest; if (g?.free && g.o && this.o) { const m = (o: THREE.Object3D) => new THREE.Matrix4().compose(o.position, o.quaternion, size.set(1, 1, 1)); g.frame = m(this.o).invert().multiply(m(g.o)); all.push(g); }
-    const wood = made(all.flatMap((s) => s.frame ? s.wood.map((p) => p.clone().applyMatrix4(s.frame!)) : s.wood), 'wood'); frost(wood.material as THREE.Material);
-    const at = all.flatMap((s) => s.twigs.map((t): [Vec, number, number] => { const v = vec(t[0], t[1], t[2]); return [s.frame ? v.applyMatrix4(s.frame) : v, t[3], t[4]]; })), tree = new THREE.InstancedMesh(sprig(), needles(), at.length), m = new THREE.Matrix4();
+    const wood = made(this.wood, 'wood'); frost(wood.material as THREE.Material);
+    const tree = new THREE.InstancedMesh(sprig(), needles(), this.twigs.length), m = new THREE.Matrix4();
     // Tops cut from small firs, stuck into the snow a little askew.
-    at.forEach(([v, tall, h], i) => { tree.setMatrixAt(i, m.compose(v, qb.setFromAxisAngle(p1.set(Math.sin(h * 40), 0, Math.cos(h * 40)), .2 * h).multiply(q0.setFromAxisAngle(Y, h * 6.3)), size.set(tall, tall, tall))); });
+    this.twigs.forEach(([x, y, z, tall, h], i) => { tree.setMatrixAt(i, m.compose(p0.set(x,y,z), qb.setFromAxisAngle(p1.set(Math.sin(h * 40), 0, Math.cos(h * 40)), .2 * h).multiply(q0.setFromAxisAngle(Y, h * 6.3)), size.set(tall, tall, tall))); });
     frost(tree.material as THREE.Material, 'fir'); tree.castShadow = true; tree.userData.ownMap = tree.userData.needles = true;
     this.still = [wood, tree]; for (const q of this.still) (q.material as THREE.Material).userData.frosted = true; this.group.add(...this.still);
   }
@@ -467,7 +465,12 @@ class Show {
   see(world: World, x: number, z: number) {
     const { o } = this, here = !!o && world.region.snow > 0 && Math.hypot(x, z) < 3000; if (!here || !this.ready) { this.group.visible = false; return; }
     if (!this.laid) { this.laid = !!o.parent?.children.some((c) => c !== o && c.children.length > 0 && Math.abs(c.position.x - o.position.x) < .3 && Math.abs(c.position.z - o.position.z) < .3); this.checked = -1; }
-    if (this.checked !== world.version) { this.checked = world.version; const free = this.laid && !this.blocked(world); if (free !== this.free) { this.free = free; if (!this.hill.main) { this.hill.team.forEach((_, i) => chief?.team!.hide(this.first + i)); this.frame = null; chief?.gather(); } } }
+    if (this.checked !== world.version) { this.checked = world.version; const free = this.laid && !this.blocked(world); if (free !== this.free) { this.free = free; if (!this.hill.main) this.hill.team.forEach((_, i) => chief?.team!.hide(this.first + i)); } }
+    const big = chief?.o;
+    if (!this.hill.main && !this.frame && big && big.parent === o.parent && chief?.ready) {
+      big.updateMatrix(); o.updateMatrix();
+      this.frame = big.matrix.clone().invert().multiply(o.matrix);
+    }
     if (!this.filmed) this.eye.set(o.position.x + x, o.position.y, o.position.z + z);
     this.group.visible = this.free; if (this.hill.main && !this.lamps?.parent) this.lamps = o.parent?.children.find((c) => c.userData.lit) ?? null;
     if (this.hill.main && !this.ridden) {
