@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Probe } from '../shared/cars';
 import { plan } from '../machine';
 import { smooth } from '../shared/geo';
 import type { World } from '../world';
@@ -41,7 +42,7 @@ export class Life {
   get honk() { return Math.max(this.cars.honk, this.stream?.honk ?? 0); }
   /** How much traffic there is around here, from 0 to 1. */ get traffic() { return Math.min(1, this.cars.room / 40); }
   /** Keeps a point out of moving cars and people, as World.push does for whatever stands still. */
-  push(p: { x: number; z: number }, r: number, y: number): number { return Math.max(this.cars.push(p, r, y), this.stream?.push(p, r, y) ?? 0, this.walkers.push(p, r, y)); }
+  push(p: Probe, r: number, y: number): number { return Math.max(this.cars.push(p, r, y), this.stream?.push(p, r, y) ?? 0, this.transit.push(p, r, y), this.walkers.push(p, r, y)); }
   update(dt: number, me: Me, camera: THREE.Camera) {
     const alive = this.streets.learn();
     if (alive) { this.walkers.forget(alive); this.cars.forget(alive); }

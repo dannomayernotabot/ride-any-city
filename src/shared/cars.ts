@@ -26,6 +26,68 @@ export function kindOf(cc: string, seed: number, parked = false): number {
 }
 export const parkedBody = (cc: string, seed: number) => KINDS[kindOf(cc, Math.fround(seed), true)];
 
+/** A point for the camera, or the saddle with the direction of the bicycle. */
+export interface Probe { x: number; z: number; bike?: { yaw: number; lean?: number } }
+export const SHOULDER = .42;
+
+/** Project the bicycle onto both faces of a vehicle. The rear tyre reaches
+ * .88 m back. In front, the cables reach .91 m and the grips sweep out
+ * nearly .40 m either side of the steering axis when turned. Keep the old
+ * .42 m shoulder clearance riding straight alongside a parked car. */
+export function contact(p: Probe, r: number, x: number, z: number, yaw: number, half: number, wide: number) {
+  const dx = p.x - x, dz = p.z - z;
+  if (dx * dx + dz * dz > (half + 3) ** 2) return;
+  const fx = Math.sin(yaw), fz = -Math.cos(yaw);
+  let a = dx * fx + dz * fz, b = dz * fx - dx * fz, end = half + r, side = wide / 2 + r;
+  if (p.bike) {
+    // A round-ended strip from -.50 to .66. Test its own side too: a
+    // bumper just clear of the grips mustn't catch the rider on a slant.
+    const s = Math.sin(p.bike.yaw - yaw), c = Math.cos(p.bike.yaw - yaw);
+    const lean = Math.abs(p.bike.lean ?? 0);
+    const across = b * c - a * s, edge = r + lean + half * Math.abs(s) + wide / 2 * Math.abs(c) - Math.abs(across);
+    if (edge <= 0) return;
+    a += .08 * c; b += .08 * s;
+    end += .58 * Math.abs(c) + lean * Math.abs(s); side += .58 * Math.abs(s) + lean * Math.abs(c);
+    if (edge < Math.min(end - Math.abs(a), side - Math.abs(b))) {
+      const e = across < 0 ? -1 : 1;
+      return { depth: edge, x: Math.cos(p.bike.yaw) * e, z: Math.sin(p.bike.yaw) * e };
+    }
+  }
+  end -= Math.abs(a); side -= Math.abs(b);
+  if (end <= 0 || side <= 0) return;
+  const e = (end < side ? a : b) < 0 ? -1 : 1;
+  return end < side ? { depth: end, x: fx * e, z: fz * e } : { depth: side, x: -fz * e, z: fx * e };
+}
+
+// Metres back from the nose and out from each side, measured on the near
+// meshes. High mirrors clear the bars and shoulders unless the bike rises.
+type Side = [from: number, to: number, out: number, bottom?: number];
+const MIRRORS: Side[] = [
+  [1.4, 1.56, .06], [1.52, 1.77, .15], [1.36, 1.58, .13], [1.72, 1.89, .18], [1.46, 1.55, .15],
+  [.83, 1.1, .06], [0, 3.3, .12, 2.09], [1.32, 1.5, .14], [.9, 1.07, .09],
+];
+const EXTRA = {
+  bus: [-.24, .25, .23, 1.79], van: [.98, 1.16, .21], lorry: [1.66, 1.84, .18, 1.93],
+  garbage: [7.6, 9, .15], joint: null, other: null,
+} satisfies Record<string, Side | null>;
+/** Both the rider and the driver must stop at the same surface. The buses
+ * in coach.ts carry a rack ahead of the nose, the dustcart a bin behind. */
+export function movingContact(p: Probe, r: number, x: number, z: number, yaw: number, half: number, wide: number, model: number | keyof typeof EXTRA, rise = 0) {
+  if (!p.bike) return contact(p, r * .6, x, z, yaw, half, wide);
+  const front = model === 'bus' ? .27 : model === 'joint' ? 1.15 : .07, rear = model === 'garbage' ? .46 : .07, shift = (front - rear) / 2;
+  const fx = Math.sin(yaw), fz = -Math.cos(yaw), bx = x + fx * shift, bz = z + fz * shift, end = half + (front + rear) / 2;
+  const body = contact(p, r, bx, bz, yaw, end, wide);
+  const extra = typeof model === 'number' ? MIRRORS[model] : EXTRA[model];
+  if (!extra) return body;
+  const [from, to, out, bottom] = extra, at = half - (from + to) / 2;
+  if (bottom && rise + 1.65 < bottom) return body;
+  const side = contact(p, r, x + fx * at, z + fz * at, yaw, (to - from) / 2, wide + out * 2);
+  if (!side || !body) return side ?? body;
+  // At the join, sliding off the end of a mirror can leave the wheel
+  // inside the door. Clear both faces in one push.
+  return contact(p, r, bx, bz, yaw, end, wide + out * 2);
+}
+
 export const COLOURS = [0xe4e5e3, 0xe4e5e3, 0xe4e5e3, 0xdcdedd, 0xdedbd2, 0x101113, 0x101113, 0x15171a, 0x121416, 0x4b4f53, 0x4b4f53, 0x5d6165, 0x393c40, 0xa3a7aa, 0xa3a7aa, 0x8b9093, 0x1b2a40, 0x24374f, 0x3f566d, 0x5c1518, 0x7b1a1c, 0x2c3a33, 0x6f6759];
 export const paintIndex = (seed: number) => Math.floor(seed * 997 % COLOURS.length);
 

@@ -5,6 +5,7 @@ import { Flight } from './flight';
 import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
 import { cockpit } from './scene/cockpit';
+import { type Probe, SHOULDER } from './shared/cars';
 import { world as shared } from './scene/materials';
 import type { Cyclist } from './scene/cyclist';
 import type { Road } from './shared/types';
@@ -12,7 +13,7 @@ import type { Surface, World } from './world';
 
 export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean; /** With the jetpack. */ up?: boolean; down?: boolean; /** By thumb, which has no key for a sprint. */ thumb?: boolean }
 /** Whatever moves and must not be ridden through. */
-export interface Movers { push(p: { x: number; z: number }, r: number, y: number): number }
+export interface Movers { push(p: Probe, r: number, y: number): number }
 
 const EYE = 1.62, G = 9.81;
 /** How much each ground shakes, from 0 to 1. */
@@ -265,12 +266,13 @@ export class Rider {
     for (let k = 0; k < steps; k++) {
       this.yaw += this.rate * h;
       const x = Math.sin(this.yaw), z = -Math.cos(this.yaw), far = this.v * h;
-      const p = { x: this.x + x * far, z: this.z + z * far };
+      // Cars need the whole bike, including the bars and the rear wheel.
+      const p = { x: this.x + x * far, z: this.z + z * far, bike: this };
       // A shop floor over a hillside still has walls at the rider's height.
       const level = this.deck ? this.y - world.land(this.x, this.z) : 0;
       const high = level > 2.2 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
       const push = (p: { x: number; z: number }, r: number) => roof ? world.shove(p, r, this.y) : this.tunnel && level < -1.5 ? world.confine(p, r) : high ? 0 : world.push(p, r, clear);
-      let hit = Math.max(push(p, 0.42), movers?.push(p, 0.42, this.y) ?? 0);
+      let hit = Math.max(push(p, SHOULDER), movers?.push(p, SHOULDER, this.y) ?? 0);
       // The front wheel touches things long before the saddle does.
       const nx = p.x + x * 0.66, nz = p.z + z * 0.66, nose = { x: nx, z: nz };
       hit = Math.max(hit, push(nose, 0.28), movers?.push(nose, 0.28, this.y) ?? 0);
