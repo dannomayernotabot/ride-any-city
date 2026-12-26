@@ -169,6 +169,14 @@ export class Ground {
   readonly cell: number;
   /** Squares with water in them: what is left of each as flat shapes, none if it is all water. */ readonly dry = new Map<number, number[][]>();
   /** Where the bank was cut back, even the pavement must stop at its edge. */ cuts?: Set<number>;
+  /** The horizontal pavement uses dry. Its upright edges need the same cuts as intervals. */
+  private banks?: Map<number, Set<ReturnType<typeof sides>>>;
+  cutBank(cell: number, planes: ReturnType<typeof sides>) {
+    const banks = this.banks ??= new Map();
+    if (!banks.has(cell)) banks.set(cell, new Set());
+    banks.get(cell)!.add(planes);
+    (this.cuts ??= new Set()).add(cell);
+  }
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
   /** The measured hills, and what a landmark has filled up there. */
@@ -231,6 +239,19 @@ export class Ground {
   keeps(e: { ax: number; az: number; bx: number; bz: number }) {
     const parts: [number, number][] = [];
     for (const k of this.kept) { const t = inside(e, k.planes, -0.12); if (t) parts.push(t); }
+    if (this.banks) {
+      const cell = (v: number) => Math.min(this.n - 1, Math.max(0, Math.floor(v / this.cell)));
+      const seen = new Set<ReturnType<typeof sides>>();
+      for (let j = cell(Math.min(e.az, e.bz)); j <= cell(Math.max(e.az, e.bz)); j++)
+        for (let i = cell(Math.min(e.ax, e.bx)); i <= cell(Math.max(e.ax, e.bx)); i++) {
+          const cuts = this.banks.get(j * this.n + i);
+          if (cuts) for (const planes of cuts) if (!seen.has(planes)) {
+            seen.add(planes);
+            const t = inside(e, planes, 0);
+            if (t) parts.push(t);
+          }
+        }
+    }
     return parts;
   }
   private gradients() {

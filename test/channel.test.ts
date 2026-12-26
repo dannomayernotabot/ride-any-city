@@ -40,7 +40,7 @@ function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east 
     const k = i * 12, a = wet.pos.a;
     return { x: a[k], y: a[k + 1], left: a[k + 2], right: a[k + 5] };
   });
-  return { walls, sections, world, deck, paths: stream.promenades, end: wet.pos.a[wet.count * 3 - 1], levels: Array.from({ length: wet.count }, (_, i) => wet.pos.a[i * 3 + 1]), floors: stream.floors };
+  return { walls, sections, world, deck, g, paths: stream.promenades, end: wet.pos.a[wet.count * 3 - 1], levels: Array.from({ length: wet.count }, (_, i) => wet.pos.a[i * 3 + 1]), floors: stream.floors };
 }
 
 describe('a stream between lower walks', () => {
@@ -116,6 +116,12 @@ describe('a stream between lower walks', () => {
     }
     expect(slopes.length).toBeGreaterThan(0);
     expect(Math.max(...slopes)).toBeLessThan(.45);
+  });
+  it('cuts the upright street kerb at the planted bank, not beyond it', () => {
+    const { g } = reach()!;
+    const cuts = g.keeps({ ax: 60.2, az: 120, bx: 60.2, bz: 140 });
+    expect(cuts.some(([a, b]) => a <= .4 && b >= .4)).toBe(true);
+    expect(cuts.every(([, b]) => b < .6)).toBe(true);
   });
   it('keeps every stroll on the level pavement under the bridge and past the stairs', () => {
     const { world, paths, sections } = reach({ crossings: true })!, streets = new Streets(world);

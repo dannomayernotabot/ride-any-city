@@ -2,7 +2,7 @@ import type { VectorTileFeature } from '@mapbox/vector-tile';
 import { clamp, hash, mix, smooth } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { PLOT } from '../shared/types';
-import { DRIVE, GRANITE, type Ground, HOUSE, type Mask, PLAIN, ROAD, SLABS, type Surf, turned, WATER, without } from './geom';
+import { DRIVE, GRANITE, type Ground, HOUSE, type Mask, PLAIN, ROAD, sides, SLABS, type Surf, turned, WATER, without } from './geom';
 import type { Span } from './levels';
 import { Near } from './outside';
 import { type Occupied, type Props, spot, type Spot, streetTree, trunkOf } from './streets';
@@ -212,11 +212,12 @@ function profile(run: Section[], room: (a: Section, j: number, width: number) =>
     spread(run, fixed, 1);
     run.forEach((a, i) => {
       const b = a.sides[j], need = b.flight ? 3.8 : 2;
-      const want = clamp(b.width, need + LEDGE + Math.max(0, 2 - b.edge), 8 + LEDGE);
+      const end = Math.min(a.s - run[0].s, run.at(-1)!.s - a.s);
+      const want = clamp(mix(4 + LEDGE, b.width, smooth(0, 10, end)), need + LEDGE + Math.max(0, 2 - b.edge), 8 + LEDGE);
       const space = room(a, j, want + 2.5), wall = Math.min(space, want);
       const wave = j ? 1.65 * Math.sin(a.s * .105 + 2) + .55 * Math.sin(a.s * .21)
         : 1.8 * Math.sin(a.s * .091) + .55 * Math.sin(a.s * .176 + 1);
-      const swing = (1 - smooth(0, 8, fixed[i])) * (wave - .35) - inset[i] * smooth(0, 5, Math.min(a.s - run[0].s, run.at(-1)!.s - a.s));
+      const swing = (1 - smooth(0, 8, fixed[i])) * (wave - .35) - inset[i] * smooth(0, 5, end);
       const shift = Math.max(2 - b.edge, Math.min(wall - need, swing, Math.max(0, wall - need - LEDGE)));
       b.edge += shift;
       b.width = clamp(wall - shift, need, 8 + LEDGE);
@@ -254,12 +255,12 @@ function walks(run: Section[], out: Float32Array[]) {
 
 /** Clip only the squares directly under the walks and water. The street grid stays intact for bridges. */
 function dig(g: Ground, poly: number[]) {
-  const x = poly.filter((_, i) => !(i % 2)), z = poly.filter((_, i) => i % 2), c = g.cell, hole = turned(poly);
+  const x = poly.filter((_, i) => !(i % 2)), z = poly.filter((_, i) => i % 2), c = g.cell, hole = turned(poly), planes = sides(hole);
   for (let j = Math.max(0, Math.floor(Math.min(...z) / c)); j < Math.min(g.n, Math.ceil(Math.max(...z) / c)); j++)
     for (let i = Math.max(0, Math.floor(Math.min(...x) / c)); i < Math.min(g.n, Math.ceil(Math.max(...x) / c)); i++) {
       const cell = j * g.n + i, u = i * c, v = j * c, parts = g.dry.get(cell) ?? [[u, v, u + c, v, u + c, v + c, u, v + c]];
-      g.dry.set(cell, parts.flatMap(p => without(p, hole)));
-      (g.cuts ??= new Set()).add(cell);
+      g.dry.set(cell, parts.flatMap(p => without(p, hole, planes)));
+      g.cutBank(cell, planes);
     }
 }
 
