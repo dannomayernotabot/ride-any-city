@@ -170,6 +170,8 @@ export class Ground {
   /** The measured hills, and what a landmark has filled up there. */
   bare(x: number, z: number) { const g = this.split?.[clamp(Math.floor(z / this.cell), 0, this.n - 1) * this.n + clamp(Math.floor(x / this.cell), 0, this.n - 1)] ? this.fine! : this; return gridHeight(g.h, g.n, x / g.cell, z / g.cell); }
   fill?: (x: number, z: number, y: number) => number;
+  /** Paving left on the ground after carrying the street and its paint up a bank. */
+  offBank?: (poly: number[], paint?: number) => number[][];
   height(x: number, z: number) { const y = this.bare(x, z); return this.fill ? y + this.fill(x, z, y) : y; }
 
   /** How a car stands on its four wheels, heading (dx, dz): its height, its pitch and its lean. */

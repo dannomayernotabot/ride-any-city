@@ -445,6 +445,11 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   let own = 0;
   const into = (out: Surf, lift: number): Put => (poly, rgb, kind, f) => g.drape(out, poly, rgb, kind, lift + own, f);
   const edge = 0.045, walk = into(s.walk, 0.038), curb = into(s.curb, edge), road = into(s.road, RISE.road), mark = into(s.mark, RISE.road + 0.015);
+  const off = g.offBank;
+  const street = (put: Put): Put => !off ? put : (p, rgb, kind, f) => {
+    for (const q of off(p, put === mark ? rgb : undefined)) put(q, rgb, kind, f);
+  };
+  const surface = street(road), stripes = street(mark);
   let nth = 0;
   // A freeway has no pavements, and its lanes and shoulders come from its own plan.
   const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
@@ -455,7 +460,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     const goes = new Map(lines.map((l) => [l, (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10])), order = (p: Piece) => (p.beside ? 150 : p.of.lay?.ramp ? 201 : goes.get(p.of)!);
     for (const [n, p] of (plan.roads.list as Piece[]).entries()) {
       const mine = order(p);
-      for (const q of plan.roads.left(p.poly, (o: Piece, id) => { const v = order(o); return v > mine || (v === mine && id < n); })) if (p.of.lay) g.drape(s.road, q, ...madeOf(p.of, p.beside), RISE.road, p.f); else g.drape(s.road, q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? setts : p.of.slabs ? PANELS : STREET, RISE.road, p.f);
+      for (const q of plan.roads.left(p.poly, (o: Piece, id) => { const v = order(o); return v > mine || (v === mine && id < n); })) if (p.of.lay) g.drape(s.road, q, ...madeOf(p.of, p.beside), RISE.road, p.f); else surface(q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? setts : p.of.slabs ? PANELS : STREET, p.f);
     }
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
@@ -494,7 +499,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (l.measured) { l.gravel = edge + own; ribbon(l, l.half + .75, curb, 0x948b7a, PEBBLES); }
     else if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, curb, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? setts : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
-    if (taken && l.rank > 1 && !l.measured) paint(l, mark, region, taken, (c) => { const m = l.main ?? lines[c.other].main; return !!m && lit(m, spot(l, c.s)); });
+    if (taken && l.rank > 1 && !l.measured) paint(l, stripes, region, taken, (c) => { const m = l.main ?? lines[c.other].main; return !!m && lit(m, spot(l, c.s)); });
     const m = l.measured;
     if (m?.crossings) for (const q of l.cross) {
       const p = spot(l, q.s), at = (p.x - m.x) * m.c + (p.z - m.z) * m.s;

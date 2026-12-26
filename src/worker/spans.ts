@@ -1,7 +1,7 @@
 import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import { RISE, treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, CAST, cut, GRAVEL, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, type Surf, WATER } from './geom';
+import { ASPHALT, CAST, cut, GRAVEL, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, STREET, type Surf, WATER, within } from './geom';
 import { type Approach, type Edge, inside, minus, sides, turned, without } from './kerbs';
 import type { Span } from './levels';
 import { between, markLanes } from './roadwork';
@@ -261,7 +261,8 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     let tall = 0;
     for (let i = 0; i < x.length; i++) tall = Math.max(tall, y[i] - below(x[i], z[i]));
     const guide = guided(w), steel = !!w.metro && !guide, slab = poured && (w.rank > 5 || w.rank > 0 && to > from && bits[from].float > 0), thick = steel ? 1.15 : guide ? 0.5 : tall < 4.4 ? 0.42 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
-    return { guide, steel, thick, /** To the underside of the slab itself, between the girders. */ slab: w.rank > 1 && !guide ? Math.min(0.4, thick) : thick, top: guide || slab ? PALE : w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: guide || slab ? CAST : w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: steel ? STEEL : CONCRETE, body: steel ? PLAIN : CAST };
+    const street = w.frontage && w.rank && w.rank < 6;
+    return { guide, steel, thick, /** To the underside of the slab itself, between the girders. */ slab: w.rank > 1 && !guide ? Math.min(0.4, thick) : thick, top: street ? Math.round(w.half * 8) << 8 : guide || slab ? PALE : w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: street ? STREET : guide || slab ? CAST : w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: steel ? STEEL : CONCRETE, body: steel ? PLAIN : CAST };
   });
   const piers = new Map<number, Pier[]>(), rims = out.rims;
   /** What already closes a gap beside a bit, and for each side of a way the middle line of the last such piece. */
@@ -287,6 +288,19 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     // Girders below the slab, where somebody can ride beneath it.
     else if (near && w.rank > 1 && clear > 3.4 && parts.length && !b.float && look.thick > 0.5) { const n = Math.max(2, Math.round((b.half * 2) / 3.1)); for (let i = 0; i < n; i++) { const o = mix(-b.half + 0.55, b.half - 0.55, i / (n - 1)); beam(b.ax - b.dz * o, b.az + b.dx * o, b.ya - 0.4, b.bx - b.dz * o, b.bz + b.dx * o, b.yb - 0.4, 0.26, look.thick - 0.42, SHADE, false, CAST); } }
     for (const side of [-1, 1]) flank(b, side, others, look);
+    // Close the end of a raised bank against the span. Leave through lanes open.
+    if (w.bank && w.frontage && w.crossing) for (const s of [-1, 1]) {
+      if (s < 0 ? b.id !== local[b.way].from : b.id !== local[b.way].to - 1) continue;
+      const x = s < 0 ? b.ax : b.bx, z = s < 0 ? b.az : b.bz, y = s < 0 ? b.ya : b.yb;
+      if (y - below(x, z) < 1 || !others.some(o => {
+        const v = local[o.way].w;
+        return v.frontage && !v.bank && v.rank === w.rank && Math.abs(b.dx * o.dx + b.dz * o.dz) > 0.95 && holds(o.planes, x, z, 0.1);
+      })) continue;
+      const dx = -b.dz * b.half, dz = b.dx * b.half;
+      if ([-1, -0.5, 0, 0.5, 1].some(t => occupied(x + dx * t, z + dz * t, 0.5, 6))) continue;
+      const low = Math.min(below(x, z), below(x - dx, z - dz), below(x + dx, z + dz)) - 1;
+      wall(deck, x - dx, z - dz, low, y - 0.2, x + dx, z + dz, low, y - 0.2, s * b.dx, s * b.dz, 0, CONCRETE, STAND, -1);
+    }
   });
   if (near) { paint(); light(); }
   // Two carriageways on one deck have a barrier between them.
@@ -299,6 +313,22 @@ export function buildSpans(ways: Span[], site: Site): Spans {
   // The street below a raised approach still carries its traffic and furniture.
   // Place both on the new surface, leaving the freeway and its ramps alone.
   const ground = ways.find((w) => w.approaches)?.crossing?.g;
+  if (ground?.junctions) ground.offBank = (poly, rgb) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < poly.length; i += 2) {
+      x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]);
+      z0 = Math.min(z0, poly[i + 1]); z1 = Math.max(z1, poly[i + 1]);
+    }
+    let parts = [poly];
+    for (const b of near_(x0, z0, x1, z1)) {
+      const w = local[b.way].w;
+      if (!w.bank || !w.frontage || !w.crossing) continue;
+      if (rgb !== undefined) for (const p of parts) sheet(mark, turned(within(p, b.poly)), b, 0.095, 1, rgb, PAINT);
+      parts = parts.flatMap(p => without(p, b.poly, b.planes));
+      if (!parts.length) break;
+    }
+    return parts;
+  };
   if (ground) ground.fill = (x, z, y) => {
     const c = cells.get(Math.floor(x / C) * 4096 + Math.floor(z / C));
     let up = 0;
@@ -486,7 +516,8 @@ export function buildSpans(ways: Span[], site: Site): Spans {
   /** The same lines as on the ground, on every deck that no other one covers. */
   function paint() {
     local.forEach(({ w, half, from, to, shared, through, zebra }, way) => {
-      if (w.rank < 3 || w.rank === RAIL || to === from) return;
+      // The street plan supplies the lane lines, stop bars and crossings on these banks.
+      if (w.rank < 3 || w.rank === RAIL || to === from || (w.bank && w.frontage && w.crossing)) return;
       const l = lineOf({ ...w, half: half - 0.5, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
       if (w.lay) {
         const under = (x: number, z: number) => { let best = bits[from], least = Infinity; for (let i = from; i < to; i++) { const b = bits[i], t = clamp((x - b.ax) * b.dx + (z - b.az) * b.dz, 0, b.len), d = Math.hypot(b.ax + b.dx * t - x, b.az + b.dz * t - z); if (d < least) { least = d; best = b; } } return best; };
