@@ -265,6 +265,7 @@ type Kind = 'ski' | 'board' | 'wedge';
 interface Dress { jacket: THREE.Color; yoke: THREE.Color; trousers: THREE.Color; helmet: THREE.Color; gear: THREE.Color; boots: THREE.Color; size: number; child: boolean; kind: Kind; /** 1: the left foot in front, -1: the right one. */ side: number }
 /** What the body does right now. */
 interface Pose { lean: number; /** How the lean changes: which way the next turn goes. */ next: number; speed: number; /** Turned from the skis towards the valley. */ chest: number; push: number; cross: number; /** How steep the snow is ahead. */ steep: number; time: number; seed: number;
+  /** The plain mountain chairs have a higher bar. */ highBar?: boolean;
   /** 1: sits on a chair, whose seat is SEAT metres above the snow. */ sit: number; /** 1: leans against the plate of the Poma. */ hold: number; /** 1: stands shoulder to shoulder with others and looks out for the chair. */ tight: number }
 const SEAT = 1.08;
 
@@ -311,7 +312,7 @@ function skier(L: Dress, q: Pose) {
     const e = i ? 1 : -1, plant = (1 - Math.min(1, Math.abs(q.lean) / .3)) * smooth(.1, .8, q.next * e) * fast;
     const out = mix(mix(.42 + .05 * hard, .33, Math.max(still, q.push)), .2, tight), front = mix(.4 + .1 * plant, .3, still) + q.push * (.12 + .28 * beat), high = mix(.17 - .06 * plant, .2, still) + q.push * .16 * beat + (wedge ? .03 : 0);
     put(HAND + i, hx + sx * out * e + s * front, hy + sy * out * e * .6 + high, hz + sz * out * e - c * front);
-    lean(HAND + i, e * .15, seat + .32, -.33, sit); lean(HAND + i, e * .06, 1.2, -.2, hold);
+    lean(HAND + i, e * .15, seat + (q.highBar ? .55 / L.size : .32), q.highBar ? -.34 / L.size : -.33, sit); lean(HAND + i, e * .06, 1.2, -.2, hold);
     // Poles trail behind and outwards; standing, they are planted beside the boots.
     let px = mix(e * (.3 + .1 * hard) + s * -.75, e * .06, still), py = mix(-.56 - .1 * plant, -1, still), pz = mix(.86 - 1.05 * plant - q.push * .3, .02, still);
     const l = Math.hypot(px, py, pz), long = 1.14, x = J[HAND + i], y = J[HAND + i + 1], z = J[HAND + i + 2]; px /= l; py /= l; pz /= l;
@@ -498,7 +499,9 @@ const CREEP = 1.9;
 const SPACING = { six: 39, three: 24, poma: 24, plain: 50 }, FILLS: Record<number, number[]> = { 6: [0b111111, 0b110011, 0b011110], 3: [0b111, 0b101, 0b110] };
 /** Somebody on the way up. sx: how far to the side of the middle of the chair. */
 interface Guest { kind: 'ski' | 'board'; jacket: number; size: number; sx: number; yaw: number }
+interface Passenger { lift: Lift; chair: number; seat: number; guest: Guest; boarded?: boolean }
 class Lift {
+  cars?: THREE.InstancedMesh;
   readonly at: P2; readonly way: P2; readonly yaw: number; readonly long: number; readonly seats: number; readonly half: number; private count: number; private lap: number; private rate = 3.4;
   /** Where on the way passengers appear and are gone again, and how far they are behind the grip. */ readonly first: number; readonly last: number; readonly lag: number;
   constructor(readonly id: number, world: World, X: number, Z: number, a: P2, b: P2, readonly what: 'six' | 'three' | 'poma' | 'plain', readonly middle?: P2) {
@@ -512,7 +515,7 @@ class Lift {
       this.count = Math.round(this.lap / 3.4 / beat);
       this.rate = this.lap / this.count / beat;
     }
-    this.first = what === 'poma' ? 4 : .5; this.last = this.long - (what === 'six' ? 4 : what === 'three' ? 12 : 7); this.lag = what === 'poma' ? 1.5 : 0;
+    this.first = what === 'poma' ? 4 : .5; this.last = this.long - (what === 'six' ? 4 : what === 'three' ? 12 : what === 'plain' ? 1.5 : 7); this.lag = what === 'poma' ? 1.5 : 0;
   }
   /** Chair m, counted in the order in which they come: how far it is on its way up at this moment. */
   gone(m: number, time: number) { const n = Math.ceil(m / this.count); return (n * this.count - m) / this.count * this.lap + time * this.rate + (this.middle ? 21.5 : 0) - n * this.lap; }
@@ -548,6 +551,7 @@ const behind = (q: Queue, d: number, r = 0): P2 => [q.front[0] - Math.sin(q.yaw)
 
 interface One {
   id: number; look: Dress; worn: number; seed: number; night: boolean; phase: number;
+  ride?: Passenger;
   from?: Lift; to?: Queue; off?: [number, number, Guest]; on?: [number, number, Guest]; keys: number[];
   since: number; come: number; path?: Float32Array; work?: Generator<undefined, number[]>;
   after?: One; nth: number; far?: Float32Array; pair?: boolean;
@@ -580,7 +584,7 @@ function approach(l: Lift, q: Queue, top: boolean, id: number) {
   return new Float32Array(path);
 }
 
-interface Choice { key: number; d: number; phase: number; line?: Trail; q?: Queue; top?: boolean }
+interface Choice { key: number; d: number; phase: number; line?: Trail; q?: Queue; top?: boolean; ride?: Passenger }
 
 /** Choose nearby stretches of map lines, favouring the nearest party on each run. */
 class Runs {
@@ -605,7 +609,7 @@ class Runs {
     }
     for (const p of world.pistes!.forks) this.posts.push([p.x - X, p.z - Z]);
   }
-  close(x: number, z: number, land: Land, old: Map<number, One>, models: THREE.Object3D[]) {
+  close(x: number, z: number, land: Land, old: Map<number, One>, models: THREE.Object3D[], time: number) {
     const { world, X, Z } = this, pistes = world.pistes!, options: Choice[] = [], at: P3 = [0, 0, 0];
     const distance = (a: number, b: number) => Math.hypot(a - x, b - z);
     const near = pistes.within(X + x - RANGE, Z + z - RANGE, RANGE * 2, RANGE * 2);
@@ -631,22 +635,45 @@ class Runs {
       }
       if (first) first.d *= .6;
     }
-    for (const [i, q] of this.queues.entries()) for (const top of [true, false]) {
-      if (!top && q.lift.middle) continue;
-      const d = distance(...(top ? q.lift.spot(0, q.lift.long) : q.front));
-      if (d > (pocket ? 110 : 260)) continue;
+    for (const [i, q] of this.queues.entries()) {
       // On a small phone the station may be here before the tile at the middle of the cable.
       // Match the lower end of the actual lift before sending anybody to either station.
-      const [a, b] = q.lift.at;
-      if (!models.some(o => o.visible && o.userData.cable && o.userData.ends &&
-        Math.hypot(o.position.x + o.userData.ends[0] - X - a, o.position.z + o.userData.ends[1] - Z - b) < 1)) continue;
-      const count = top ? 4 : q.lift.seats + 4;
-      for (let j = 0; j < count; j++) options.push({ key: i * 50 + (top ? 20 : 0) + j, d: d + j * 3, phase: (j + .4) / count, q, top });
+      const l = q.lift, [a, b] = l.at, reach = pocket ? 110 : 260;
+      const along = clamp((x-a) * l.way[0] + (z-b) * l.way[1], 0, l.long);
+      if (distance(...l.spot(0, along)) > reach + 10) continue;
+      const model = models.find(o => o.visible && o.userData.cable && o.userData.ends &&
+        Math.hypot(o.position.x + o.userData.ends[0] - X - a, o.position.z + o.userData.ends[1] - Z - b) < 1);
+      if (!model) continue;
+      if (l.what === 'plain') {
+        l.cars = model.children.find(o => o instanceof THREE.InstancedMesh);
+        if (!l.cars) continue;
+      }
+      for (const top of [true, false]) {
+        if (!top && l.middle) continue;
+        const d = distance(...(top ? l.spot(0, l.long) : q.front));
+        if (d > reach) continue;
+        const count = top ? 4 : l.seats + 4;
+        for (let j = 0; j < count; j++) options.push({ key: i * 50 + (top ? 20 : 0) + j, d: d + j * 3, phase: (j + .4) / count, q, top });
+      }
+      // Only the plain mountain chairs lack their own passengers. Reserve the seats
+      // before the chair reaches the line, including a full refresh interval of travel.
+      if (l.what !== 'plain') continue;
+      const range = pocket ? 75 : 210, end = l.next(time, Math.max(l.first, along - range) - 6);
+      for (let m = l.next(time, Math.min(l.last, along + range)); m < end; m++) {
+        const d = distance(...l.spot(l.half, l.gone(m, time))), fill = l.full(m);
+        if (d > range + 6) continue;
+        for (let seat = 0; seat < l.seats; seat++) if (fill >> seat & 1)
+          options.push({ key: 1000000 + (m * 128 + i) * 8 + seat, phase: 0, d, ride: { lift: l, chair: m, seat, guest: l.guest(m, seat) } });
+      }
     }
     return options.sort((a, b) => a.d - b.d);
   }
-  start({ key, phase, q, line, top }: Choice, land: Land, left: number) {
+  start({ key, phase, q, line, top, ride }: Choice, land: Land, left: number) {
     const h = (k: number) => hash(key, k), outfit = (i: number, kind: Kind, child = false) => dress(i, kind, one(JACKETS, i, 17), child);
+    if (ride) {
+      const g = ride.guest;
+      return [somebody(key, dress(key, g.kind, JACKETS[g.jacket], false, g.size), { ride, night: false })];
+    }
     if (q) return [somebody(key, outfit(key, 'ski'), { phase, path: approach(q.lift, q, !!top, key), from: top ? q.lift : undefined, to: top ? undefined : q })];
     const trail = line!, easy = trail.pace < 6, school = left >= 5 && easy && trail.long > 170 && (h(2) < .045 || (trail.run.name === 'Stampede' && key % 1000 === 48));
     const pair = !school && left >= 2 && trail.long > 75 && h(3) < .19;
@@ -782,7 +809,7 @@ class Crowd {
       else groups.get(p.after)!.push(p);
     }
     const arrivals: One[] = [];
-    for (const choice of this.runs.close(x, z, this.local, old, this.root.parent?.children ?? [])) {
+    for (const choice of this.runs.close(x, z, this.local, old, this.root.parent?.children ?? [], this.time)) {
       const lead = old.get(choice.key);
       if (lead) {
         const party = groups.get(lead)!;
@@ -872,6 +899,27 @@ class Crowd {
 
   // ---- where everybody is
 
+  /** Follow the actual seat, including the cable sag and the sway of the bench.
+   * Missing spans are skipped by the lift, so match grips by position, not index. */
+  private seated(p: One, time: number) {
+    const ride = p.ride!, { lift: l, chair, seat, guest: g } = ride, cars = l.cars, far = l.gone(chair, time);
+    // At a watched station only occupied lanes send someone up the hill.
+    if (far <= l.first) { ride.boarded = this.taken.has(this.key(l, chair, seat)); return false; }
+    if (ride.boarded === false || !cars?.parent?.visible || far > l.last) return false;
+    const [x, z] = l.spot(l.half, far), a = cars.instanceMatrix.array, o = cars.parent.position, r = this.root.position;
+    for (let k = 0; k < cars.count * 16; k += 16) {
+      const u = a[k+12] + o.x - r.x, v = a[k+14] + o.z - r.z;
+      if (Math.abs(u-x) + Math.abs(v-z) > 1) continue;
+      const y = a[k+13] + o.y - r.y, h = -2.975;
+      p.now[0] = u + a[k]*g.sx + a[k+4]*h; p.now[1] = v + a[k+2]*g.sx + a[k+6]*h;
+      p.now[YAW] = l.yaw + g.yaw; p.now[SIT] = 1;
+      p.ground[0] = y + a[k+1]*g.sx + a[k+5]*h - SEAT; p.ground[1] = p.ground[2] = 0;
+      p.d = Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z);
+      return !this.unseen(x, y - 3, z);
+    }
+    return false;
+  }
+
   private floor(l: Lift, top: boolean) { const k = `${l.id}${top}`, had = this.floors.get(k); if (had !== undefined) return had; const h = l.floor(this.local, top); if (h !== null) this.floors.set(k, h); return h; }
   /** Finds where somebody is now. */
   private at(p: One, time: number): boolean {
@@ -958,6 +1006,7 @@ class Crowd {
       for (const [x,z] of o.userData.masts) this.posts.add(x + o.position.x - this.root.position.x, z + o.position.z - this.root.position.z, 1.7);
     }
     for (const p of this.people) {
+      if (p.ride) continue;
       if ((!p.night && late) || !this.at(p, time) || (late && !this.lit(S[0], S[1]))) { this.off(p); continue; }
       p.now.set(S);
       if (this.filmed && Math.abs(S[0] - eye.x) + Math.abs(S[1] - eye.z) > 125 && this.unseen(S[0], this.local(S[0], S[1]) ?? eye.y, S[1], 1e9)) {
@@ -1025,11 +1074,16 @@ class Crowd {
       here[n++] = p;
     }
     here.length = n;
+    // Passengers need neither ground contact nor collision avoidance.
+    for (const p of this.people) if (p.ride) {
+      if (!late && this.seated(p, time)) here.push(p); else this.off(p);
+    }
     // The nearest are drawn with all details. Whoever already is keeps that a little longer.
     for (const p of here) p.d -= p.team === fine ? 5 : 0; here.sort((a, b) => a.d - b.d);
     here.forEach((p, i) => { const want = i < fine.many && p.d < 70 ? fine : i < fine.many + mid.many - 2 && p.d < 255 ? mid : undefined; if (want !== p.team) this.off(p); });
     here.forEach((p, i) => { if (!p.team) { const want = i < fine.many && p.d < 70 ? fine : i < fine.many + mid.many - 2 && p.d < 255 ? mid : undefined, k = want?.place() ?? -1; if (want && k >= 0) { want.who[k] = p.id; p.team = want; p.slot = k; p.dressed = -1; } } });
     for (const p of here) {
+      if (p.ride && !p.team) continue;
       S.set(p.now); const x = S[0], z = S[1], y = p.ground[0] + S[ABOVE], yaw = S[YAW], w = p.was, l = p.look, on = p.seen === frame - 1 && Math.abs(x - w[0]) + Math.abs(z - w[2]) < 3;
       if (on) { D[0] = x - w[0]; D[1] = y - w[1]; D[2] = z - w[2]; D[3] = turned(yaw - w[3]); } else D.fill(0);
       w[0] = x; w[1] = y; w[2] = z; w[3] = yaw; p.seen = frame;
@@ -1038,6 +1092,7 @@ class Crowd {
       const blend = Math.max(S[SIT], S[HOLD]); if (p.dressed !== p.worn || Math.abs(blend - p.blend) > .08 || (blend !== p.blend && (blend === 0 || blend === 1))) { p.team.dress(p.slot, clothes(p.id, l, blend)); p.dressed = p.worn; p.blend = blend; }
       const q = POSE; q.lean = S[LEAN]; q.speed = S[SPEED]; q.chest = S[CHEST]; q.push = S[PUSH]; q.sit = S[SIT]; q.hold = S[HOLD]; q.tight = S[TIGHT]; q.steep = steep; q.cross = cross; q.time = time; q.seed = p.seed; q.next = 0;
       const path = p.path, t = time - p.since, going = path && !p.far && t < lasts(p); if (going && read(path, t + .3)) q.next = clamp((S[LEAN] - q.lean) * 5, -1, 1);
+      q.highBar = !!p.ride || p.to?.lift.what === 'plain' || p.from?.what === 'plain';
       figure(p.team, p.slot, l, q);
       if (p.team === fine && !q.sit) {
         if (l.kind === 'board') this.touch(B.board, 0, .122);
