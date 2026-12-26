@@ -7,10 +7,10 @@ import { EXT, type Way } from '../src/worker/ways';
 
 // A skew span with a junction inside it. The street is split into two features there.
 const rings = [[30, 12, 36, 14, 26, 38, 20, 38], [24, 2, 45, 2, 45, 17, 24, 10], [10, 38, 40, 38, 40, 55, 10, 55]];
-const layer = (span: object) => ({
-  extent: EXT, length: rings.length, feature: (i: number) => ({
+const layer = (span: object, outlines = rings) => ({
+  extent: EXT, length: outlines.length, feature: (i: number) => ({
     type: 3, properties: i ? { height: 16 } : span,
-    loadGeometry: () => [rings[i].filter((_, j) => !(j % 2)).map((x, j) => ({ x, y: rings[i][j * 2 + 1] }))],
+    loadGeometry: () => [outlines[i].filter((_, j) => !(j % 2)).map((x, j) => ({ x, y: outlines[i][j * 2 + 1] }))],
   }),
 });
 const facts = (q: object) => fromOverture({ layers: { building: layer(q) } } as never, EXT);
@@ -32,6 +32,17 @@ it('keeps one storey above the road with either map, respecting a measured botto
   expect(solid).toEqual([]);
   expect(faces.slice(4, 8)).toEqual([7, 11, 4, 7]);
   for (const s of [wall, roof]) expect(new Set(s.pos.done().filter((_, i) => i % 3 === 1))).toEqual(new Set([7, 11]));
+});
+
+it('rejects a crossing when either unmeasured end wall falls short of the floor', () => {
+  const strip = [21, 20, 25, 20, 25, 36, 21, 36], a = [20, 15, 26, 15, 26, 20, 20, 20], b = [20, 36, 26, 36, 26, 41, 20, 41];
+  for (const tall of [0, 1, 2]) {
+    const raw = fromStreets(layer({ render_height: 5 }, [strip, a, b]) as never, EXT);
+    if (tall) raw[tall].hi = 12;
+    const houses = read(raw, [{ ...roads[0], p: [0, 28, 50, 28], rank: 2, half: 4.1 }]);
+    expect(houses[tall === 1 ? 2 : 1].h).toBeLessThan(5);
+    expect(houses[0].min).toBe(0);
+  }
 });
 
 it('requires two attachments and an uninterrupted surface street, and leaves shops alone', () => {

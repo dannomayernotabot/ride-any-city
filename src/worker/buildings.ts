@@ -64,7 +64,17 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
   const out: House[] = [], edge = (62 / EXT) * size, { likely, usual, small } = neighbours(raw, tops);
   // Houses of prayer that the building data knows and the street map does not.
   const known = [...sights, ...raw.filter((o) => o.faith && !o.lo).map((o) => ({ x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2, cls: 'place_of_worship', sub: o.faith }))];
-  if (ways.length) skywalks(raw, ways, size, edge);
+  // An unmeasured wall must reach the walkway at the height we give it below.
+  const height = (o: Raw, area: number, s: number, steep = false, cover = false) => {
+    if (o.hi) return o.hi;
+    if (o.floors) return o.floors * (o.use === 'office' ? 3.6 : 3.15) + (steep && o.floors > 2 ? 2.8 : 0.6);
+    if (o.lo || cover || o.use === 'small') return o.lo ? o.lo + 3 : cover ? 3.6 : 2.8 + s * 0.6;
+    return (o.use === 'house' && area < 260 ? 0 : likely(o, area, s)) || guess(area, s);
+  };
+  if (ways.length) skywalks(raw, ways, size, edge, o => {
+    const area = Math.abs(areaOf(o.rings[0])), mx = (o.x0 + o.x1) / 2, mz = (o.z0 + o.z1) / 2;
+    return area < 6 ? 0 : height(o, area, hash(seed, Math.round(mx * grid), Math.round(mz * grid)));
+  });
   settle(raw);
   const kinds = near ? name(raw, known, region) : new Map<Raw, { kind: Grand; whole: boolean }>();
   for (const o of raw) {
@@ -86,7 +96,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       if (area < 6) continue;
       // A steep attic: where the map has one, or where most town houses have one.
       const steep = plain && area > 70 && area < 3000 && (['mansard', 'gambrel'].includes(o.shape) || (!['flat', 'gabled', 'hipped', 'skillion', 'dome', 'pyramidal'].includes(o.shape) && !['works', 'parking', 'small'].includes(o.use) && (s * 53.1) % 1 < region.attic));
-      let h = o.hi || (o.floors ? o.floors * (o.use === 'office' ? 3.6 : 3.15) + (steep && o.floors > 2 ? 2.8 : 0.6) : min ? min + 3 : cover ? 3.6 : o.use === 'small' ? 2.8 + s * 0.6 : (o.use === 'house' && area < 260 ? 0 : likely(o, area, s)) || guess(area, s));
+      let h = height(o, area, s, steep, cover);
       // One count for the whole building. A lower wing ends at the corresponding storey.
       let floors = book?.floors;
       if (floors) {
@@ -170,7 +180,7 @@ function through(r: number[], ways: Way[], near: number[], k: number) {
 
 /** Both maps can lose the bridge class. Require a narrow strip joining two different
  * buildings across an open street. The short faces can be cut at quite different angles. */
-function skywalks(raw: Raw[], ways: Way[], size: number, edge: number) {
+function skywalks(raw: Raw[], ways: Way[], size: number, edge: number, height: (o: Raw) => number) {
   const k = size / EXT;
   let streets: Pieces | undefined;
   const roads = ways.filter(w => w.rank >= 2 && w.rank <= 5 && !w.layer && !w.bridge && !w.tunnel && !w.ramp);
@@ -194,8 +204,9 @@ function skywalks(raw: Raw[], ways: Way[], size: number, edge: number) {
       const dx = r[i + 2] - r[i], dz = r[i + 3] - r[i + 1], out = turn * .5 / Math.hypot(dx, dz);
       const x = r[i] + dz * out, z = r[i + 1] - dx * out;
       const meets = (o: Raw, t: number) => holds(o, x + dx * t, z + dz * t) && !o.rings.some((h, j) => j && inRing(h, x + dx * t, z + dz * t));
-      const host = raw.find(o => o !== b && !o.lo && o.use !== 'cover' && o.use !== 'small' && (o.hi || o.floors * 3.2 || Infinity) > base + 1
-        && meets(o, .1) && meets(o, .5) && meets(o, .9) && !holds(o, r[i] + dx / 2 - dz * out, r[i + 1] + dz / 2 + dx * out));
+      const host = raw.find(o => o !== b && !o.lo && o.use !== 'cover' && o.use !== 'small'
+        && meets(o, .1) && meets(o, .5) && meets(o, .9) && !holds(o, r[i] + dx / 2 - dz * out, r[i + 1] + dz / 2 + dx * out)
+        && height(o) > base + 1);
       r[i] = x; r[i + 1] = z; r[i + 2] = x + dx; r[i + 3] = z + dz;
       return host;
     };
