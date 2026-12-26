@@ -15,7 +15,7 @@ import { sortBits, Trim } from './trim';
 import { buildHouses, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
-import { gradeBanks } from './embankments';
+import { gradeBanks, retainBanks } from './embankments';
 import { banks } from './banks';
 import { disc } from './kerbs';
 import { blocks } from './blocks';
@@ -169,12 +169,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // What covers the ground.
   const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), meadow = tint(0x86894f, 0xa89a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
   const uncut: number[] = [], use = new Surf(), wet = waterOf(ground, region.sea, region.snow ? mask : undefined);
-  const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number, ashore = true) => {
+  const spread = (out: Surf, rings: number[][], rgb: number, kind: number, lift: number, ashore = true, ground = g) => {
     const flat = rings.flat(), holes: number[] = [];
     for (let i = 1, at = rings[0].length / 2; i < rings.length; i++) { holes.push(at); at += rings[i].length / 2; }
     if (near && kind === MEADOW) { const xs = rings[0].filter((_, i) => i % 2 === 0), zs = rings[0].filter((_, i) => i % 2); uncut.push(Math.min(...xs) + x0, Math.min(...zs) + z0, Math.max(...xs) + x0, Math.max(...zs) + z0); }
     const t = earcut(flat, holes);
-    for (let i = 0; i < t.length; i += 3) g.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift, undefined, ashore);
+    for (let i = 0; i < t.length; i += 3) ground.drape(out, [0, 1, 2].flatMap((c) => [flat[t[i + c] * 2], flat[t[i + c] * 2 + 1]]), rgb, kind, lift, undefined, ashore);
   };
   let blanket: Surf | null = null;
   const map = near ? new Map2(size, region.alpine ? TRUNK - 1 : TRUNK) : null, fields: number[][][] = footprints.slice();
@@ -322,13 +322,15 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) for (const l of lines) if (l.rank < 3 && !l.dirt && !l.steps && l.clear < Infinity && !l.stone) { const q = spot(l, l.len / 2); l.stone = old[cellOf(q.z) * C + cellOf(q.x)] > 0; }
   const trodden = near ? lines.filter((l) => !l.rank && l.dirt).flatMap((l) => Array.from({ length: Math.ceil(l.len / 15) }, (_, i) => spot(l, i * 15))) : [];
   if (locks) for (const s of sheets) if (s.kind === MEADOW && locks.mown(s.rings[0])) { s.kind = GRASS; s.rgb = lawn; }
+  const walksAt = highways ? roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size) : null;
+  const hills = gradeBanks(g, occupied, walksAt);
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns and sand.
     if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === SAND || kind === STRAND))) continue;
     const [r] = rings, a = Math.abs(areaOf(r));
     // Nobody mows a large piece of grass that people only cross on trodden paths.
-    if (near && kind === GRASS && a > 25000 && !locks?.mown(r) && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02); continue; }
-    if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02);
+    if (near && kind === GRASS && a > 25000 && !locks?.mown(r) && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02, true, hills); continue; }
+    if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02, true, hills);
     else if (bricks.length && bricked(r[0], r[1])) spread(green, rings, BRICK, ARCS, 0.026);
     else if (region.setts && old[cellOf(r[1]) * C + cellOf(r[0])]) spread(green, rings, region.setts[3], ARCS, 0.026);
     else spread(green, rings, rgb, kind, 0.026);
@@ -354,11 +356,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
   }
   const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, ground: g, below, mask, lines, occupied, region, near, deck, roof, mark });
-  if (highways) {
-    const paths = roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size);
+  if (walksAt) {
     for (const l of lines) if (l.lay) {
       between(l, (x, z) => g.height(x, z) + RISE.road, deck, near, spans.solid);
-      if (near) guard(l, g, mask, (x, z) => occupied(x, z, 0.5, 1) || paths(x, z, 1, 1) || spans.over(x, z, 0.5) < g.height(x, z) + 1.5, deck, spans.solid);
+      if (near) guard(l, g, mask, (x, z) => occupied(x, z, 0.5, 1) || walksAt(x, z, 1, 1) || spans.over(x, z, 0.5) < g.height(x, z) + 1.5, deck, spans.solid);
     }
   }
   if (near) washes(ground, water, mask, region.sea, wet);
@@ -582,7 +583,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     floods.push(p[i], g.height(p[i] - x0, p[i + 1] - z0) + p[i + 3] - 0.4, p[i + 1], tall ? 140 : 54, tall ? 26 : 18, 0, 0, 1, 0.7, 0.4);
   }
   if (near) locks?.light(floods, g, x0, z0);
-  const hills = gradeBanks(g, occupied, spans, green, lawn);
+  retainBanks(g, occupied, spans, green, lawn);
   solid.push(...spans.solid);
   for (const v of rims) solid.push(v);
   const firm = solid.length;
@@ -661,7 +662,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const pavingAt = near ? (x: number, z: number) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe);
   const pending = !known && (missing & LATE) && late;
   if (known || pending) {
-    const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
+    const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
     if (known) {
       const add = grow(known, bare, walk);
       blanket = add.woods; props.trees = add.trees; forms = add.forms;
@@ -672,10 +673,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const surface = land(hills, base, pavingAt).mesh(size), finish = pending && photo ? cover?.slice() : cover;
   if (trails && finish) trails.paint(finish);
   // Keep the ground and paving for the late job when sending the buffers to the rider.
-  const ride = g.fine ?? g;
+  const ride = g.fine ?? g, bank = hills !== g ? hills.fine?.h : undefined;
   return {
     faces: near ? f32(faces) : undefined,
-    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
+    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, banks: pending ? bank?.slice() : bank, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
       fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),

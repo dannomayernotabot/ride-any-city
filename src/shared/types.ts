@@ -75,6 +75,7 @@ export interface TileData {
   /** Outlines where nobody walks, and light cast by the stands. */
   fields?: number[][][]; floods?: Float32Array;
   heights: Float32Array;
+  /** Grade of the open earth where it differs from the streets. */ banks?: Float32Array;
   /** Heights and colours of what stands here, for light: see reliefOf. */ relief?: Uint8Array;
   meshes: Partial<Record<Layer, Mesh>>;
   /** x, y, z, size, kind of TREE, turn */ trees: Float32Array; /** Where trees were surveyed, four more numbers for each: species (see species.ts), height, radius of the crown and width of the trunk in metres. */ forms?: Float32Array;

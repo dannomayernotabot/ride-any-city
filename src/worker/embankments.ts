@@ -4,7 +4,7 @@ import type { Occupied } from './streets';
 
 /** The grid under the two roads must keep every corner that can support a wheel.
  * Give the exposed earth its own grade, with the same edges as the adjoining hills. */
-export function gradeBanks(g: Ground, road: Occupied, spans: Spans, out: Surf, lawn: number) {
+export function gradeBanks(g: Ground, road: Occupied, paths: Occupied | null) {
   if (!g.fine || !g.split) return g;
   const { n, cell, h } = g.fine, w = n + 1, factor = n / g.n;
   const hills = new Ground(g.n, g.size, g.h), y = h.slice(), work: number[] = [];
@@ -12,6 +12,25 @@ export function gradeBanks(g: Ground, road: Occupied, spans: Spans, out: Surf, l
   hills.split = split;
   hills.fine = new Ground(n, g.size, y);
   for (const [k, p] of g.dry) hills.dry.set(k, p);
+  // Only the raised ground can change. Keep every edge shared with the coarser grid.
+  for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
+    const p = Math.floor(j / factor) * g.n + Math.floor(i / factor);
+    const a = i % factor ? 0 : 1, b = j % factor ? 0 : g.n;
+    if (!split[p] || !split[p - a] || !split[p - b] || !split[p - a - b]) continue;
+    const x = i * cell, z = j * cell;
+    // A path across the grass needs the earth beneath it even on the high side.
+    if (!road(x, z, cell * Math.SQRT2, 6) && !paths?.(x, z, 1, 1)) work.push(j * w + i);
+  }
+  // Cut back high points towards a plane. Leave the gentle crown of a street alone.
+  for (let pass = 0; pass < 6; pass++) for (const k of work) {
+    const plane = (y[k + 1] + y[k - 1] + y[k + w] + y[k - w]) / 4;
+    if (h[k] - plane > 0.08) y[k] = plane;
+  }
+  return hills;
+}
+
+export function retainBanks(g: Ground, road: Occupied, spans: Spans, out: Surf, lawn: number) {
+  if (!g.fine) return;
   const bank = (r: Rim) => retain(r, g, road, spans.solid, out, lawn);
   const walls: Rim[] = [];
   for (const r of spans.rims) if (r.bank && bank(r)) walls.push(r);
@@ -30,19 +49,6 @@ export function gradeBanks(g: Ground, road: Occupied, spans: Spans, out: Surf, l
     }
     if (next && gap > 0.1) bank({ ...r, ax: r.bx, az: r.bz, ay: r.by, bx: next.ax, bz: next.az, by: next.ay, s: r.s + Math.hypot(r.bx - r.ax, r.bz - r.az) });
   }
-  // Only the raised ground can change. Keep every edge shared with the coarser grid.
-  for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
-    const p = Math.floor(j / factor) * g.n + Math.floor(i / factor);
-    const a = i % factor ? 0 : 1, b = j % factor ? 0 : g.n;
-    if (!split[p] || !split[p - a] || !split[p - b] || !split[p - a - b]) continue;
-    if (!road(i * cell, j * cell, cell * Math.SQRT2, 6)) work.push(j * w + i);
-  }
-  // Cut back high points towards a plane. Leave the gentle crown of a street alone.
-  for (let pass = 0; pass < 6; pass++) for (const k of work) {
-    const plane = (y[k + 1] + y[k - 1] + y[k + w] + y[k - w]) / 4;
-    if (h[k] - plane > 0.08) y[k] = plane;
-  }
-  return hills;
 }
 
 /** Carry the earth up to the raised drive. Where the shoulder comes too close, a slab retains it. */

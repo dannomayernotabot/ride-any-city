@@ -432,7 +432,13 @@ export class World {
     const t = this.tile(x, z);
     if (!t) return 0;
     const d = t.data, c = d.size / d.cells;
-    return gridHeight(d.heights, d.cells, (x - d.x) / c, (z - d.z) / c);
+    const u = (x - d.x) / c, v = (z - d.z) / c, y = gridHeight(d.heights, d.cells, u, v);
+    // A single triangle can carry both a street and the cut slope beside it.
+    if (d.banks) {
+      const bank = gridHeight(d.banks, d.cells, u, v);
+      if (bank !== y && !this.floors.find(x, z) && !this.streetRise(x, z)) return bank;
+    }
+    return y;
   }
   /** The ground, or the water where there is some. */
   bed(x: number, z: number): number {
@@ -444,7 +450,9 @@ export class World {
   /** How far the surface lies above the bare ground here: pavements are a step higher than the roadway. */
   rise(x: number, z: number): number {
     const own = this.floors.rise(x, z);
-    if (own !== undefined) return own;
+    return own ?? this.streetRise(x, z);
+  }
+  private streetRise(x: number, z: number) {
     let up = 0;
     for (const [road, d, half] of this.lanesAt(x, z)) {
       if (road.rank && d < half) return RISE.road;
