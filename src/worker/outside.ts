@@ -73,7 +73,7 @@ export class Access {
     if (end && end.d > end.l.half) this.pave(x, z, end.u, end.v, .95, true);
   }
 
-  stops(sights: Sight[], paved: (x: number, z: number) => boolean) {
+  stops(sights: Sight[], paved: (x: number, z: number) => boolean, onRoad: (x: number, z: number) => boolean) {
     const pads = new Near();
     for (const { x, z, cls, sub } of sights) {
       if (cls !== 'bus' && sub !== 'bus_stop' && sub !== 'bus_station') continue;
@@ -81,8 +81,10 @@ export class Access {
       if (!paved(x, z) || pads.hit(x, z, 0)) continue;
       const lane = this.nearest(x, z, 11, true);
       if (!lane || lane.l.rank !== 1) continue;
-      // A twelve metre boarding edge along the aisle, from the kerb back past the shelter.
       const { dx, dz, u, v, d, l } = lane, side = (z - v) * dx < (x - u) * dz ? -1 : 1;
+      // A street stop can fall in the mouth of a driveway. A bus can't board across it.
+      if (d < l.half && [0, l.p.length - 2].some(i => Math.hypot(l.p[i] - x, l.p[i + 1] - z) < 12 && onRoad(l.p[i], l.p[i + 1]))) continue;
+      // A twelve metre boarding edge along the aisle, from the kerb back past the shelter.
       const half = Math.max(1.8, (d - l.half + 1.7) / 2), off = side * (l.half + half);
       const a = u - dz * off, b = v + dx * off;
       this.pave(a - 6 * dx, b - 6 * dz, a + 6 * dx, b + 6 * dz, half);
