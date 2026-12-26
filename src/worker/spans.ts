@@ -441,20 +441,29 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     between(l, (_x, _z, s) => { let i = 1; while (i < l.s.length - 1 && l.s[i] < s) i++; return mix(y[i - 1], y[i], clamp((s - l.s[i - 1]) / (l.s[i] - l.s[i - 1] || 1), 0, 1)) + 0.08; }, deck, near, null);
   }
   for (const i of local.keys()) { carry(i); if (near) overhead(i); }
-  if (near) for (const { w, x, z, y } of local) if (w.skywalk) {
+  if (near) for (const { w, x, z, y } of local) if (w.skywalk || w.shed) {
     const last = x.length - 1;
     for (const i of [0, last]) {
-      const a = x[i], b = z[i], h = y[i], u = x[last - i] - a, v = z[last - i] - b, len = Math.hypot(u, v);
+      const j = i ? i - 1 : 1, a = x[i], b = z[i], h = y[i], u = x[j] - a, v = z[j] - b, len = Math.hypot(u, v);
       const dx = u / len, dz = v / len, p = (d: number, s: number) => [a + dx * d - dz * s, b + dz * d + dx * s] as const;
       // Check the actual wall on both sides of the door. The mask includes
       // buildings replaced by landmarks, whose walls can stand well back.
       const rise = h - below(a, b);
-      if (rise < 2 || !site.houses?.some(o => !o.min && !o.ghost && o.h >= rise + 3 &&
+      if (rise < 2 || !site.houses?.some(o => !o.min && !o.ghost && o.h >= rise + (w.shed ? 4.5 : 3) &&
         [-1, 1].every(s => inRing(o.rings[0], ...p(-1, s)) && !inRing(o.rings[0], ...p(.9, s))))) continue;
       const across = (d: number, l: number, r: number, low: number, high: number, rgb: number, kind = PLAIN) => {
         const [ax, az] = p(d, l), [bx, bz] = p(d, r);
         wall(deck, ax, az, h + low, h + high, bx, bz, h + low, h + high, dx, dz, 0, rgb, kind);
       };
+      if (w.shed) {
+        // A high, shadowed opening at the end of a train shed.
+        const [ax, az] = p(.5, -2.35), [bx, bz] = p(.5, 2.35);
+        beam(ax, az, h + 4.5, bx, bz, h + 4.5, 1.2, .45, CONCRETE, true);
+        across(.65, -2.15, 2.15, .08, 4.05, 0x10151c);
+        across(.7, -1.2, 1.2, 3.8, 3.88, 0xffdfac, STRIP_LIGHT);
+        for (const s of [-1, 1]) across(.8, s * 2, s * 2.35, 0, 4.05, STEEL);
+        continue;
+      }
       const [ax, az] = p(.5, -1.46), [bx, bz] = p(.5, 1.46);
       beam(ax, az, h + 3, bx, bz, h + 3, 1.5, .28, 0x374442, true);
       across(1, -1.23, 1.23, 0, 2.75, DARK);

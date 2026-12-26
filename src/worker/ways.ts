@@ -157,7 +157,7 @@ export class BridgeNet {
   /** How far the ground at each end has to rise, and how it slopes up from there. */
   readonly rise: number[]; private climb: number[];
 
-  constructor(readonly ways: Way[], private unit: number, ground: (x: number, y: number) => number, open: (x: number, y: number) => boolean, above: (x: number, y: number) => number = () => 6, /** Whether a street ends at a point from which bridges lead away in these directions, and none goes on beside it. */ begins: (x: number, y: number, ways: [number, number][]) => boolean = () => false) {
+  constructor(readonly ways: Way[], private unit: number, ground: (x: number, y: number) => number, open: (x: number, y: number, end?: Way) => boolean, above: (x: number, y: number) => number = () => 6, /** Whether a street ends at a point from which bridges lead away in these directions, and none goes on beside it. */ begins: (x: number, y: number, ways: [number, number][]) => boolean = () => false) {
     const cum = ways.map((w) => lengths(w.p));
     const at = this.at = ways.map((w, i) => [
       { s: 0, node: this.node(w.p[0], w.p[1]) },
@@ -187,7 +187,7 @@ export class BridgeNet {
     const land = this.land = Array.from({ length: n }, (_, i) => ground(this.xy[i * 2], this.xy[i * 2 + 1]));
     const fixed = this.fixed = links.map((l, i) => {
       const x = this.xy[i * 2], y = this.xy[i * 2 + 1], dirs: [number, number][] = [];
-      if (open(x, y)) return false;
+      if (open(x, y, l.length === 1 ? ways[l[0].way] : undefined)) return false;
       if (l.length < 2) return true;
       // Two bridges can begin at the same end of a street.
       for (const { way } of l) {
