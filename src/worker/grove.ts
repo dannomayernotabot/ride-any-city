@@ -54,7 +54,12 @@ export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: nu
     if (playing(x, z)) continue;
     // From the air one sees only the crown. If its middle lies above a roof, a path or a street, the trunk stands beside that. Trees along a street are where they were measured, unless a car would hit them.
     const radius = Math.max(0.09, t.trunk / 2), e = t.trunk / 2 + 0.65, open = (px: number, pz: number) => {
-      if (t.known) return !(mask.at(px, pz) & (HOUSE | WATER)) && !onRoad(px, pz);
+      // The four corners of the iron rim must clear the kerb as well as the trunk.
+      if (t.known) {
+        if (mask.at(px, pz) & (HOUSE | WATER) || onRoad(px, pz)) return false;
+        const w = PIT + .14;
+        return !t.pit || !(onRoad(px - w, pz - w) || onRoad(px + w, pz - w) || onRoad(px + w, pz + w) || onRoad(px - w, pz + w));
+      }
       // An unmarked drive can still show up in the aerial beside the house.
       if (mask.at(px, pz) & YARD && paved?.(px, pz)) return false;
       // At the edge a wider street on the next tile can reach beyond the mask.
@@ -64,7 +69,8 @@ export function plantTrue(trees: Tree[], g: Ground, mask: Mask, out: { trees: nu
     const free = (px: number, pz: number) => open(px, pz) && !avoid?.hit(px, pz, radius);
     if (!free(x, z)) {
       let to: [number, number] | null = null;
-      for (let q = 0.8; q <= t.r + 1.2 && !to; q += 0.8) for (let a = 0; a < 8 && !to; a++) { const px = x + Math.cos(a * 0.785) * q, pz = z + Math.sin(a * 0.785) * q; if (free(px, pz)) to = [px, pz]; }
+      const step = t.known && t.pit ? .3 : .8;
+      for (let q = step; q <= t.r + 1.2 && !to; q += step) for (let a = 0; a < 8 && !to; a++) { const px = x + Math.cos(a * 0.785) * q, pz = z + Math.sin(a * 0.785) * q; if (free(px, pz)) to = [px, pz]; }
       if (!to || playing(...to)) continue;
       [x, z] = to;
     }
@@ -83,10 +89,11 @@ export function setTree(t: Tree, kind: number, x: number, y: number, z: number, 
   if (t.s !== SHRUB && t.h > 2.6) out.posts.push(x, z, Math.max(0.09, t.trunk / 2), 9);
 }
 
+const PIT = .72;
 /** The open soil around a street tree: downtown a square with a rim around it, elsewhere a round patch in the pavement or the grass. */
 function soil(x: number, z: number, g: Ground, floor: Surf, pit: boolean, rise: number) {
   if (!pit) { g.path(floor, [0, 1, 2, 3, 4, 5, 6].flatMap((a) => [x + Math.cos(a * 0.8976) * 0.58, z + Math.sin(a * 0.8976) * 0.58]), 0x57483a, DIRT, rise + 0.014, undefined, true); return; }
-  for (const [e, rgb, kind, up] of [[0.72, 0x6d6a63, PLAIN, 0.012], [0.62, 0x57483a, DIRT, 0.016]]) g.path(floor, [x - e, z - e, x + e, z - e, x + e, z + e, x - e, z + e], rgb, kind, rise + up, undefined, true);
+  for (const [e, rgb, kind, up] of [[PIT, 0x6d6a63, PLAIN, 0.012], [PIT - .1, 0x57483a, DIRT, 0.016]]) g.path(floor, [x - e, z - e, x + e, z - e, x + e, z + e, x - e, z + e], rgb, kind, rise + up, undefined, true);
 }
 
 // Keep the view from Kerry Park open from the Needle to the bay. The whole slope fits in one tile.
