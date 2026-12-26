@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { latOf, lonOf, TILES } from '../src/shared/geo';
 import { emblemsOf, readBook } from '../src/worker/book';
 import { regionFor } from '../src/shared/region';
-import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, MODERN, PLASTER, readHouses, SHED } from '../src/worker/buildings';
+import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, houseStreets, MODERN, PLASTER, readHouses, SHED } from '../src/worker/buildings';
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
 import { grandOf } from '../src/worker/grand';
 import { directory, find, tileId } from '../src/worker/overture';
@@ -54,6 +54,26 @@ describe('what a building is', () => {
     expect(front('').skin).toBe(front().skin);
     expect(front('').lodge).toBe(true);
     expect(front('office').lodge).toBeFalsy();
+  });
+  it('faces the addressed street on a corner, then the closest street, never the service lane', () => {
+    const front = houseStreets([{ name: 'Oak Street', p: [0, 30, 100, 30] }, { name: 'Elm Street', p: [70, 0, 70, 100] }], [{ rank: 1, p: [0, 62, 100, 62] }]);
+    const rings = [box(50, 50, 10)];
+    expect(front({ rings, street: 'OAK STREET' })).toMatchObject({ z: -1 });
+    expect(front({ rings })).toMatchObject({ x: 1 });
+    expect(front({ rings: [box(130, 90, 10)] })).toMatchObject({ x: -1 });
+    expect(houseStreets([], [{ rank: 1, p: [0, 62, 100, 62] }])({ rings })).toBeUndefined();
+  });
+  it('reaches the uphill street from the floor above a daylight basement', () => {
+    const region = regionFor(47.63, -122.36, 'us'), g = new Ground(1, 100, new Float32Array(4));
+    g.fill = x => Math.max(0, Math.min(3.5, (54 - x) / 4));
+    const [house] = readHouses([raw(40, 40, 14, { use: 'house', hi: 6.6, shape: 'flat' })], 100, region, 7, () => false, true);
+    const face = houseStreets([{ name: 'Oak', p: [27, 0, 27, 100] }], [{ rank: 1, p: [59, 0, 59, 100] }]);
+    const fits: number[] = [];
+    buildHouses([house], g, new Mask(100), new Surf(true), new Surf(), region, true, x => x < 31, [], undefined, fits, undefined, x => x < 34, face);
+    expect(house.front?.nx).toBe(-1);
+    expect(house.front?.path?.d).toBeGreaterThan(0);
+    const i = fits.findIndex((v, i) => i % 13 === 10 && v >= 0);
+    expect(fits[i - 4]).toBeCloseTo(house.ref + 3.3);
   });
   it('hangs one board when the shop and its address belong to different tiles', () => {
     const size = 1649, region = regionFor(47.61, -122.34, 'us'), g = new Ground(1, size, new Float32Array(4));

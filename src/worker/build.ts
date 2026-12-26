@@ -13,7 +13,7 @@ import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
-import { buildHouses, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
+import { buildHouses, houseStreets, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { gradeBanks, retainBanks } from './embankments';
@@ -398,6 +398,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const p of piers) pierSides(ground, p, trim, mask);
 
   // Names and shops.
+  const addresses: { name: string; p: number[] }[] = [];
   const streets: Named[] = [], areas: TileData['areas'] = [], pois: Poi[] = [], locals: TileData['locals'] = [];
   // The name of a highway in a tunnel is on the map as if the tunnel lay in the open. So it only counts where a highway was built.
   const high = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 16) * 8192 + Math.floor(z / 16);
@@ -411,6 +412,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const name = String(q.name).split(';')[0];
     for (const r of geo) if (r.length > 1) {
       const pts = r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s]);
+      if (near && region.cc === 'us' && ['minor', 'tertiary', 'secondary', 'primary'].includes(String(q.class)) && !/\balley\b/i.test(name)) addresses.push({ name, p: pts });
       if (piste && ['path','track','service','aerialway'].includes(String(q.class))) {
         for (const p of piste.outside(pts, x0, z0, 1)) streets.push({ name, pts: new Float32Array(p) });
         continue;
@@ -478,7 +480,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
   const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
-  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt, pavement);
+  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
