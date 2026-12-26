@@ -534,7 +534,7 @@ export class World {
     return top - floor;
   }
   /** The highest thing you can stand on that is not above your head: the ground, a pavement or a bridge. */
-  floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; snow?: number } {
+  floor(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; tunnel?: Road['tunnel']; snow?: number } {
     const own = this.floors.find(x, z);
     // A floor high above the hill is like a bridge: nothing down there is in the way.
     if (own) { const h = this.floors.rise(x, z)!; return { y: this.land(x, z) + h, deck: h > 0.6, rise: own.up(x, z) }; }
@@ -554,11 +554,16 @@ export class World {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
       const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l;
       // Cover the outside of a bend. Two streets meeting at an angle can leave a wider wedge.
-      const bend = road.raised && (k < 0 ? i > 0 : i + 6 < p.length), past = road.lanes ? 1.5 / Math.sqrt(l) : bend ? 0.8 / Math.sqrt(l) : road.raised && road.frontage ? 2.4 / Math.sqrt(l) : 0.05;
+      const bend = road.raised && (k < 0 ? i > 0 : i + 6 < p.length), past = road.tunnel ? (road.tunnel === 'ramp' ? 0.1 : 1.5) / Math.sqrt(l) : road.lanes ? 1.5 / Math.sqrt(l) : bend ? 0.8 / Math.sqrt(l) : road.raised && road.frontage ? 2.4 / Math.sqrt(l) : 0.05;
       if (k < -past || k > 1 + past) continue;
       const q = Math.min(1, Math.max(0, k)), off = Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z), half = halfOf(road, i, q);
       // Built land lifts nobody from the street beside it: for those below, it only counts where it really lies.
       if (off > half + 0.2 || (road.raised && (off > half || (q !== k && !road.frontage)) && p[i + 1] + (p[i + 4] - p[i + 1]) * q > y + 1.2)) continue;
+      if (road.tunnel) {
+        const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q;
+        if (road.tunnel === 'ramp' || y < h + 2.5) return { y: h, deck: true, rise: 0, tunnel: road.tunnel };
+        continue;
+      }
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
       // Where two sloping streets overlap, weight each by the distance left
       // to its edge. The extended ends only fill the outside of a high turn.
@@ -620,7 +625,7 @@ export class World {
     });
   }
   /** Like floor, but roofs and models count too. */
-  under(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; snow?: number; roof?: boolean } {
+  under(x: number, z: number, y: number): { y: number; deck: boolean; rise: number; tunnel?: Road['tunnel']; snow?: number; roof?: boolean } {
     const f = this.floor(x, z, y), h = this.perch.under(x, z, y + KNEE);
     return h > f.y + 0.03 ? { y: h, deck: true, rise: 0, roof: true } : f;
   }
@@ -666,6 +671,22 @@ export class World {
   readonly bystanders: { x: number; z: number; bodies: number[]; show?: (dt: number, walkers: Walkers, me: Me) => void }[] = [];
   /** The same as push for somebody on a roof, or falling from one, with the feet at y. */
   shove(p: { x: number; z: number }, r: number, y: number) { return Math.max(this.push(p, r, Math.max(0, y - this.land(p.x, p.z)), Infinity), this.perch.push(p, r, y)); }
+  /** Below the square the only obstacles are the sides of the passage. */
+  confine(p: { x: number; z: number }, r: number) {
+    let edge = Infinity, nx = 0, nz = 0;
+    for (const t of this.around(p.x, p.z, 12)) for (const id of t.decks.get(p.x, p.z)) {
+      const { road, i } = t.deckSegs[id];
+      if (!road.tunnel) continue;
+      const a = road.pts, dx = a[i + 3] - a[i], dz = a[i + 5] - a[i + 2];
+      const k = Math.max(0, Math.min(1, ((p.x - a[i]) * dx + (p.z - a[i + 2]) * dz) / (dx * dx + dz * dz || 1)));
+      const x = a[i] + dx * k - p.x, z = a[i + 2] + dz * k - p.z, d = Math.hypot(x, z);
+      if (d <= road.half - r) return 0;
+      if (d - road.half < edge) { edge = d - road.half; nx = x / d; nz = z / d; }
+    }
+    if (edge === Infinity) return 0;
+    p.x += nx * (edge + r); p.z += nz * (edge + r);
+    return edge + r;
+  }
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
   push(p: { x: number; z: number }, r: number, clear = 0, /** Walls that end below this height do not count. With Infinity those of houses never do. */ above = -Infinity): number {
     let hit = 0;

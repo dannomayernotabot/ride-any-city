@@ -508,12 +508,13 @@ async function pack() {
   if (!city || mode !== 'riding' || rider.keen) return;
   const w = city.world, f = rider.flight;
   if (!f.on) {
+    if (rider.tunnel === 'covered') { ui.say('Ride out of the tunnel to take off.', 2); return; }
     ui.flying(true); ui.keys(true); sound.ignite();
     // Whoever is very quick gets up on the pedals until the pack is there, but does not wait long for it.
     if (!rider.strapped) {
       const turn = turnOfCity;
       rider.keen = true; await Promise.race([strap(), new Promise((ok) => setTimeout(ok, 1500))]); rider.keen = false;
-      if (turn !== turnOfCity || mode !== 'riding') { ui.flying(false); return; }
+      if (turn !== turnOfCity || mode !== 'riding' || rider.tunnel) { ui.flying(false); return; }
     }
     aloft = 0;
     if (!drag) looked = 0;

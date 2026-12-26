@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Movers } from './rider';
 import { clamp, smooth } from './shared/geo';
+import type { Road } from './shared/types';
 import type { World } from './world';
 
 // The camera behind the rider: low and close, a little to one side, on a spring that swings out in bends.
@@ -11,7 +12,7 @@ const near = (a: number, b: number, dt: number, rate: number) => a + (b - a) * (
 const SWINGS = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
 
 /** Whom to follow. rate: radians a second to the right; knock: how hard the last kerb or landing was. */
-export interface Lead { skiing?: boolean; camera: THREE.PerspectiveCamera; gazing: boolean; waiting: boolean; x: number; y: number; z: number; v: number; yaw: number; rate: number; lean: number; slope: number; knock: number; deck: boolean; /** On a roof or falling from one, how fast upwards, how far above the ground, and how hard the landing after a long fall was just now. */ roof: boolean; vy: number; height: number; hard: number; look: { yaw: number; pitch: number } }
+export interface Lead { skiing?: boolean; camera: THREE.PerspectiveCamera; gazing: boolean; waiting: boolean; x: number; y: number; z: number; v: number; yaw: number; rate: number; lean: number; slope: number; knock: number; deck: boolean; tunnel?: Road['tunnel']; /** On a roof or falling from one, how fast upwards, how far above the ground, and how hard the landing after a long fall was just now. */ roof: boolean; vy: number; height: number; hard: number; look: { yaw: number; pitch: number } }
 
 export interface Sight { x: number; z: number; movers: Movers }
 
@@ -70,7 +71,12 @@ export class Chase {
   private room(r: Lead, world: World, swing: number) {
     const p = this.place(r, swing), y = this.y + 1.4, x = r.x + p.dx, z = r.z + p.dz;
     if (r.roof) return Math.max(0, world.perch.sight(r.x, y, r.z, x, y + p.up, z) - 0.08);
-    const free = r.deck && r.y > world.land(r.x, r.z) + 3 ? 1 : world.reach(r.x, r.z, x, z, 0.27);
+    const level = r.deck ? r.y - world.land(r.x, r.z) : 0;
+    if (r.tunnel && level < -1.5) {
+      for (let i = 1; i <= 8; i++) if (world.confine({ x: r.x + p.dx * i / 8, z: r.z + p.dz * i / 8 }, 0.27)) return (i - 1) / 8;
+      return 1;
+    }
+    const free = level > 3 ? 1 : world.reach(r.x, r.z, x, z, 0.27);
     return r.deck ? world.screens.reduce((least, wall) => Math.min(least, wall(r.x, r.z, x, z)), free) : free;
   }
   /** Straight behind if there is room, or else from where most of the rider can be seen. */
@@ -109,7 +115,9 @@ export class Chase {
     this.free = f < this.free ? Math.min(near(this.free, f, dt, 16), f + 0.05) : near(this.free, f, dt, 1.7);
     const p = this.place(r, this.swing), k = Math.max(0.16, this.free), tight = 1 - k, q = { x: r.x + p.dx * k, z: r.z + p.dz * k }, x = q.x, z = q.z;
     // Trees, posts and whoever comes by push it aside; over the roof of a car it goes up.
-    if (!r.roof) world.push(q, 0.24, r.deck && r.y > world.land(r.x, r.z) + 3 ? 99 : 0);
+    const level = r.deck ? r.y - world.land(r.x, r.z) : 0;
+    if (r.tunnel && level < -1.5) world.confine(q, 0.24);
+    else if (!r.roof) world.push(q, 0.24, level > 3 ? 99 : 0);
     const car = movers?.push(q, 0.4, r.y) ?? 0;
     this.off.x = near(this.off.x, clamp(q.x - x, -0.9, 0.9), dt, 8); this.off.z = near(this.off.z, clamp(q.z - z, -0.9, 0.9), dt, 8); this.over = near(this.over, car > 0.12 ? 0.95 : 0, dt, car > 0.12 ? 7 : 1.6);
     this.at.set(x + this.off.x, 0, z + this.off.z);
@@ -117,6 +125,7 @@ export class Chase {
     if (r.skiing) world.push(this.at, 0.28);
     const low = (r.roof ? world.under(this.at.x, this.at.z, r.y + 0.7) : world.floor(this.at.x, this.at.z, r.y + 0.7)).y + 0.42;
     this.at.y = Math.max(low, this.y + 1.4 - this.snow * 0.17 + p.up * k + tight * 0.75 + this.over + this.jolt);
+    if (r.tunnel && level < -1.5) this.at.y = Math.min(this.at.y, low + 3.5);
     // The camera goes to its knees with the rider.
     if (r.hard) { this.hit = r.hard; this.since = 0; }
     if (this.hit) { const s = (this.since += dt / 0.7); if (s < 1) this.at.y = Math.max(low, this.at.y - this.hit * (calm ? 0.1 : 0.45) * Math.sin(Math.PI * s) * (1 - s)); else this.hit = 0; }

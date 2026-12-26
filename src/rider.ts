@@ -7,6 +7,7 @@ import { clamp, smooth } from './shared/geo';
 import { cockpit } from './scene/cockpit';
 import { world as shared } from './scene/materials';
 import type { Cyclist } from './scene/cyclist';
+import type { Road } from './shared/types';
 import type { Surface, World } from './world';
 
 export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean; /** With the jetpack. */ up?: boolean; down?: boolean; /** By thumb, which has no key for a sprint. */ thumb?: boolean }
@@ -20,7 +21,7 @@ const ROUGH: Record<Surface, number> = { road: 0.1, deck: 0.16, walk: 0.3, slabs
 /** You, on the bike. */
 export class Rider {
   x = 0; y = 0; z = 0; yaw = 0; v = 0;
-  steer = 0; lean = 0; slope = 0; phase = 0; ridden = 0; deck = false; bump = 0;
+  steer = 0; lean = 0; slope = 0; phase = 0; ridden = 0; deck = false; tunnel?: Road['tunnel']; bump = 0;
   /** In the air, how fast upwards, and how hard the last landing or kerb was. */
   air = false; vy = 0; knock = 0;
   /** On a roof or a model, or falling from one: from landing there until the wheels touch the ground again. Only then roofs count as ground. */ roof = false;
@@ -124,7 +125,7 @@ export class Rider {
     // underneath can be several metres below the road, under water.
     // Out of the air it goes on right where the feet are, on a roof too. From the map it goes onto the highest deck, and not onto what stands on it.
     const f: ReturnType<World['under']> = feet !== undefined && feet < Infinity ? world.under(x, z, feet) : world.floor(x, z, feet ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3));
-    this.roof = !!f.roof; this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck;
+    this.roof = !!f.roof; this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck; this.tunnel = f.tunnel;
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;
     this.gazing = this.waiting = true; this.lift = lift;
@@ -168,7 +169,7 @@ export class Rider {
   /** In the air. True when it has come down by itself and the bicycle goes on. */
   private soar(dt: number, i: Input, world: World, movers?: Movers): boolean {
     const f = this.flight, done = f.update(dt, i, this, world, this.calm, movers);
-    this.v = f.speed; this.rate = f.rate; this.bump = this.hard = 0; this.knock = f.knock; this.deck = false; this.base = this.stands.y = this.y;
+    this.v = f.speed; this.rate = f.rate; this.bump = this.hard = 0; this.knock = f.knock; this.deck = false; this.tunnel = undefined; this.base = this.stands.y = this.y;
     this.move(dt); this.turning(dt);
     const a = this.alone;
     if (this.man?.left) { a.x += Math.sin(a.yaw) * a.v * dt; a.z -= Math.cos(a.yaw) * a.v * dt; a.v *= Math.exp(-dt * 0.8); a.lean *= Math.exp(-dt * 6); const y = a.y; this.touch(world, a, a); if (this.roof) { a.vy -= G * dt; const h = this.below(world, a.x, a.z, y); if (y + a.vy * dt > h + 0.1) a.y = y + a.vy * dt; else a.vy = 0; } }
@@ -267,8 +268,9 @@ export class Rider {
       const x = Math.sin(this.yaw), z = -Math.cos(this.yaw), far = this.v * h;
       const p = { x: this.x + x * far, z: this.z + z * far };
       // A shop floor over a hillside still has walls at the rider's height.
-      const high = this.deck && this.y > world.land(this.x, this.z) + 2.2 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
-      const push = (p: { x: number; z: number }, r: number) => roof ? world.shove(p, r, this.y) : high ? 0 : world.push(p, r, clear);
+      const level = this.deck ? this.y - world.land(this.x, this.z) : 0;
+      const high = level > 2.2 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
+      const push = (p: { x: number; z: number }, r: number) => roof ? world.shove(p, r, this.y) : this.tunnel && level < -1.5 ? world.confine(p, r) : high ? 0 : world.push(p, r, clear);
       let hit = Math.max(push(p, 0.42), movers?.push(p, 0.42, this.y) ?? 0);
       // The front wheel touches things long before the saddle does.
       const nx = p.x + x * 0.66, nz = p.z + z * 0.66, nose = { x: nx, z: nz };
@@ -292,7 +294,7 @@ export class Rider {
       // Over the edge of a roof it falls, as fast as it went.
       if (roof && !this.air && this.y - f.y > 0.5) { this.air = true; this.vy = clamp(this.climb, -4, 5); }
       const ledge = f.y - this.base;
-      this.x = p.x; this.z = p.z; this.deck = f.deck; this.base = f.y; this.roof = !!f.roof;
+      this.x = p.x; this.z = p.z; this.deck = f.deck; this.tunnel = f.tunnel; this.base = f.y; this.roof = !!f.roof;
       if (!this.air && f.snow) this.v *= Math.exp(-h * f.snow * 3);
       // Up or down a kerb.
       const up = roof ? (Math.abs(ledge) > 0.08 + moved ? ledge : 0) : f.rise - this.step;

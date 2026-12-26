@@ -7,6 +7,7 @@ export interface Road {
   /** x, y, z of every bend, in metres around the origin. */
   pts: Float32Array;
   /** A crossing between the two service drives of a freeway. */ frontage?: boolean;
+  /** Lower deck under a square, including its open approaches. */ tunnel?: 'ramp' | 'covered';
   rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean; /** Not a bridge but land that was built: nobody can be below it. */ raised?: boolean;
   /** Segments of an alley under a measured drive. */ drive?: number[];
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];

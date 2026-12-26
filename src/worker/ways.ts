@@ -29,7 +29,7 @@ const KINDS: Record<string, [number, number, number]> = {
   rail: [RAIL, 1.5, 1.5], transit: [RAIL, 1.5, 1.5],
 };
 
-export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolean, metres = 0, /** Only freeways and their ramps. */ high = false): Way[] {
+export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolean, metres = 0, /** Only freeways and their ramps. */ high = false, tunnels?: Way[]): Way[] {
   const layer = tile.layers.transportation, out: Way[] = [];
   if (!layer) return out;
   const k = EXT / layer.extent;
@@ -38,7 +38,9 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
     const kind = KINDS[String(q.class)];
     const tunnel = q.brunnel === 'tunnel';
     if (high && !(kind?.[0] > 5 && kind[0] < RAIL)) continue;
-    if (f.type !== 2 || !kind || (tunnel && (!metres || q.class !== 'path')) || (q.brunnel === 'bridge') !== bridges) continue;
+    if (f.type !== 2 || !kind || (q.brunnel === 'bridge') !== bridges) continue;
+    const street = tunnel && tunnels && kind[0] >= 2 && kind[0] <= 5 && q.layer === -1 && !q.oneway;
+    if (tunnel && !street && (!metres || q.class !== 'path')) continue;
     // The map also calls it an underground where it runs above the street, as in Chicago or Berlin.
     if (sub === 'corridor' || sub === 'platform' || (sub === 'subway' && !bridges) || sub === 'funicular') continue;
     const one = Number(q.oneway ?? 0), ramp = Number(q.ramp ?? 0) === 1, service = q.service ?? sub;
@@ -53,7 +55,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
       if (p.length < 4) continue;
       // Short river-trail underpasses already have the road or railway
       // above them on a deck. Reserve the ground underneath for the trail.
-      if (tunnel) {
+      if (tunnel && !street) {
         let length = 0;
         for (let j = 2; j < p.length; j += 2) length += Math.hypot(p[j] - p[j - 2], p[j + 1] - p[j - 1]);
         if (length * metres > 45) continue;
@@ -69,7 +71,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         if (lit === 'yes' || lit === 'true' || lit === '1') way.pathLight = 'lit';
         else if (!lit && paved) way.pathLight = 'paved';
       }
-      if (!bridges) { if (tunnel) way.tunnel = true; out.push(way); continue; }
+      if (!bridges) { if (tunnel) way.tunnel = true; (street ? tunnels : out).push(way); continue; }
       for (const part of clipLine(p, 0, 0, EXT, EXT)) {
         for (let a = 0; a < part.length; a += 2) { part[a] += tx * EXT; part[a + 1] += ty * EXT; }
         out.push({ ...way, p: part });
