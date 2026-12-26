@@ -1317,6 +1317,7 @@ function grove(name:string,lat:number,lon:number,spacing:number,area:'jumps'|'ba
         let kept=first;
         for(let i=first*16;i<trees.count*16;i+=16){
           const x=a[i+12],z=a[i+14], room=world.pistes.room(o.position.x+x,o.position.z+z);
+          if(area==='jumps' && x>90 && x<235 && z<162)continue; // individual firs beside the chair
           const wide=Math.max(Math.hypot(a[i],a[i+2]),Math.hypot(a[i+8],a[i+10]));
           const k=Math.min(1,1.85*room/wide);
           if(k<.42)continue;

@@ -260,8 +260,19 @@ function foliage(map: THREE.Texture, columns: number, step: number, colour: numb
 
 function wood(): THREE.Group {
   const { front, rest, aspens } = planted(), o = new THREE.Group(), m = new THREE.Matrix4(), size = new THREE.Vector3(), tone = new THREE.Color();
+  // The narrow finger beside the chair, from the same aerial slices as Howelsen woods.
+  // From above, a strip with five crowns here looked like a fence across the snow.
+  const finger: P2[] = [[196,-56],[220,-56],[212,20],[192,115],[172,153],[120,153],[156,115],[180,39]];
+  const summer = rest.length;
+  for (let j = -10; j < 26; j++) for (let i = 20; i < 37; i++) {
+    const x = (i + hash(i,j,51))*6, z = (j + hash(i,j,52))*6;
+    if (depth(finger,x,z) < hash(i,j,53)*4 || room(x,z) < 2 || away(x,z,[288,-10],[-11,285]) < 81) continue;
+    const h = 8 + 14*hash(i,j,54);
+    rest.push([x,z,h,.16*h+.5]);
+  }
   // The snow is in the picture, bough by bough. The needles of scene/snow.ts would lay it over whole cards, so these meshes do not ask for them.
   const needles = foliage(boughs(true), 5, COLUMN, 0xffffff, true), near = new THREE.InstancedMesh(crown(true), needles, front.length), deep = new THREE.InstancedMesh(crown(false), needles, rest.length);
+  deep.userData.summer = summer;
   const pale: number[][] = [[], [], [], []];
   for (let k = 0; k < 2; k++) {
     const c = Math.cos(k * 1.5 + .2), s = Math.sin(k * 1.5 + .2);
@@ -313,6 +324,8 @@ export default [{
     }
     if (o.userData.seen) return false;
     o.userData.seen = true;
+    const deep = o.children[1] as THREE.InstancedMesh;
+    if (!world.region.snow) deep.count = deep.userData.summer;
     // As with the other trees far away, only the widest shadow map asks for them.
     for (const mesh of o.children) mesh.layers.set(1);
     if (!world.region.snow) for (const [i, map] of [[0, boughs(false)], [2, aspen(true)]] as const) {
