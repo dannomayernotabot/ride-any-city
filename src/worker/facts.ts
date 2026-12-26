@@ -61,17 +61,20 @@ export function fromStreets(layer: VectorTileLayer | undefined, size: number): R
 const text = (v: unknown) => (v === undefined || v === null ? '' : String(v)), number = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
 /** Buildings and parts of buildings from Overture. A building that has parts is only an outline around them. */
 export function fromOverture(tile: VectorTile, size: number): Raw[] {
-  const out: Raw[] = [], whole = tile.layers.building, some = tile.layers.building_part, split = new Set<string>(), use = new Map<string, Use>();
+  const out: Raw[] = [], whole = tile.layers.building, some = tile.layers.building_part, split = new Set<string>(), parents = new Map<string, { use: Use; hotel: boolean }>();
   if (some) for (let i = 0; i < some.length; i++) { const q = some.feature(i).properties; if (!q.is_underground) split.add(text(q.building_id)); }
   for (const layer of [whole, some]) if (layer) for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i), q = f.properties, id = text(layer === whole ? q.id : q.building_id);
     if (f.type !== 3 || q.is_underground === true || q.is_underground === 'true') continue;
-    const kind = layer === whole ? useOf(text(q.class), text(q.subtype)) : (use.get(id) ?? '');
-    if (layer === whole) use.set(id, kind);
+    const parent = layer === some ? parents.get(id) : undefined;
+    const kind = layer === whole ? useOf(text(q.class), text(q.subtype)) : (parent?.use ?? '');
+    // Hotels share the office use. Keep the distinction when only the outline names the class.
+    const hotel = q.class === 'hotel' || (!q.class && !!parent?.hotel);
+    if (layer === whole && id && split.has(id)) parents.set(id, { use: kind, hotel });
     const floors = clamp(Math.round(number(q.num_floors)), 0, 160), min = number(q.min_height), first = min ? 0 : number(q.min_floor), lo = min || first * 3.3, hi = clamp(number(q.height), 0, 830);
     if (lo && (hi || floors * 3.3) && (hi || floors * 3.3) <= lo) continue;
     const span = q.class === 'bridge' || (layer === whole && !kind && !floors && (number(q.level) > 0 || lo > 0));
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, first, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, hotel: q.class === 'hotel', mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '', span });
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, first, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, hotel, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '', span });
   }
   return out;
 }

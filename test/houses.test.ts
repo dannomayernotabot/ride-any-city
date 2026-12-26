@@ -44,6 +44,17 @@ describe('what a building is', () => {
     const out = fromOverture({ layers: { building: layer([{ id: 'a', class: 'office', height: 90 }, { id: 'b', height: 5, is_underground: true }]), building_part: layer([{ building_id: 'a', height: 90, min_height: 20 }, { building_id: 'a', num_floors: 6 }]) } } as never, 4096);
     expect(out.map((o) => [o.hidden, o.use, o.lo, o.hi, o.floors])).toEqual([[true, 'office', 0, 90, 0], [false, 'office', 20, 90, 0], [false, 'office', 0, 0, 6]]);
   });
+  it('keeps the hotel front on an unlabelled wing but respects a different class on the wing', () => {
+    const front = (part?: string) => {
+      const building = layer([{ id: 'a', class: 'hotel', height: 13 }]);
+      const building_part = part === undefined ? undefined : layer([{ building_id: 'a', class: part, height: 13 }]);
+      const raw = fromOverture({ layers: { building, building_part } } as never, 1800);
+      return readHouses(raw, 1800, regionFor(40.46, -106.8, 'us'), 7, () => false, true)[0];
+    };
+    expect(front('').skin).toBe(front().skin);
+    expect(front('').lodge).toBe(true);
+    expect(front('office').lodge).toBeFalsy();
+  });
   it('hangs one board when the shop and its address belong to different tiles', () => {
     const size = 1649, region = regionFor(47.61, -122.34, 'us'), g = new Ground(1, size, new Float32Array(4));
     const at: [number, number] = [latOf((5721 + 504 / size) / TILES), lonOf((2625 - 2 / size) / TILES)];
