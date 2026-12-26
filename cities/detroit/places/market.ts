@@ -209,21 +209,38 @@ function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch) {
     wood.add(x+.27*k,.87,z,.09,.13,3.12,0x674432);
   }
   wood.add(x,.94,z,1.2,.09,3.2,pine);
-  const cloth = [0x7d392d,0x637255,0xd4ba86,0x49595f][seed%4];
-  wood.add(x,1,z,1.22,.04,1.42,cloth);
-  for (const k of sides) wood.add(x+.595*k,.8,z,.036,.41,1.42,cloth);
+  const cloth = [0x7d392d,0x637255,0xd4ba86,0x49595f][seed%4], long = seed%5 < 3;
+  const length = long ? 3.18 : 1.42, drop = long ? .76 : .41;
+  wood.add(x,1,z,1.22,.04,length,cloth);
+  for (const k of sides) {
+    wood.add(x+.595*k,1-drop/2,z,.036,drop,length,cloth);
+    if (long) wood.add(x+.615*k,.31,z,.01,.035,length,stone);
+  }
   for (let i = -1; i <= 1; i++) {
-    if (i === 1 && seed%3 === 0) continue;
     const v = z+i*.94, u = x+Math.sin(seed+i)*.1, fruit = [0xa52e20,0x859638,0xe48328,0x59373c][(seed+i+5)%4];
-    wood.add(u,1.09,v,.8,.22,.75,0x694129);
-    for (const k of sides) {
-      wood.add(u,1.125,v+k*.382,.83,.28,.04,pine);
-      for (let j = 0; j < 2; j++) wood.add(u+k*.402,1.07+j*.132,v,.036,.092,.76,j ? pine : 0x96633e);
+    if (i === 1 && seed%3 === 0) {
+      wood.add(u,1.14,v,.68,.3,.64,0x554334);
+      for (let j = 0; j < 7; j++) {
+        const a = j*2.4 + seed, r = .15+.04*Math.cos(a);
+        wood.add(u+.24*Math.sin(a),1.36+j*.035,v+.2*Math.cos(a),r,r,r,j%2 ? 0x53722e : 0x708e39,0,a,true);
+      }
+      continue;
     }
-    wood.add(u,1.205,v,.77,.04,.72,fruit);
+    // Turn spare crates over to make steps in the display.
+    const h = i === seed%3-1 && seed%5 !== 2 ? .29 : 0;
+    if (h) {
+      wood.add(u,1.14,v,.78,.28,.73,0x563c29);
+      for (const k of sides) for (let j = 0; j < 3; j++) wood.add(u+k*.4,1.05+j*.1,v,.04,.07,.75,pine);
+    }
+    wood.add(u,1.09+h,v,.8,.22,.75,0x694129);
+    for (const k of sides) {
+      wood.add(u,1.125+h,v+k*.382,.83,.28,.04,pine);
+      for (let j = 0; j < 2; j++) wood.add(u+k*.402,1.07+h+j*.132,v,.036,.092,.76,j ? pine : 0x96633e);
+    }
+    wood.add(u,1.205+h,v,.77,.04,.72,fruit);
     for (let j = -1; j <= 1; j++) for (let l = -1; l <= 1; l++) {
       const r = .114 + .024*Math.sin(seed*3+j+l*5);
-      wood.add(u+.235*j,1.235,v+.22*l,r,r,r,fruit,0,j+l,true);
+      wood.add(u+.235*j,1.235+h,v+.22*l,r,r,r,fruit,0,j+l,true);
     }
   }
 }
@@ -270,10 +287,12 @@ function shed() {
     pendant(0,5.9,-16-(bays-1)*step,3.04);
     pendant(0,7.42,-6.06,4);
     stall(4.8,-8.5,21+arm,wood,steelwork);
+    if (arm < 2) stall(-4.8,-8.5,26+arm,wood,steelwork);
     for (const k of sides) glow.add(3.91*k,3.4,-end-.26,.38,.075,.19,0xffdeac);
     for (let i = 0; i < bays; i++) {
       const z = -16-(i+.5)*step, k = (i+arm)%2 ? 1 : -1;
       stall(4.8*k,z,arm*5+i,wood,steelwork);
+      if (i === [0,1,3,2][arm]) stall(-4.1*k,z+.3,29+arm,wood,steelwork);
       pendant(4.8*k,4.34,z,1.95);
     }
     trim.finish(a,stonework); steelwork.finish(a,metal); roof.finish(a,roofs);
@@ -327,11 +346,12 @@ export default [
           .map(([u, v]): [number, number] => [c*u + s*v, s*u - c*v - 4.9]);
       return [-1, 1].flatMap(k => {
         const rows = [slab(7.025*k, end-.4, 8.45, .8), slab(4.8*k, 11.2, .42)];
-        if (k > 0) rows.push(slab(4.8, 8.5, 1.2, 3.2));
+        if (k > 0 || arm < 2) rows.push(slab(4.8*k, 8.5, 1.2, 3.2));
         for (let i = 0; i < bays; i++) {
           const d = 16 + i * step;
           rows.push(slab(11*k, d, .46), slab(4.8*k, d, .26));
           if (k === ((i + arm) % 2 ? 1 : -1)) rows.push(slab(4.8*k, d + step/2, 1.2, 3.2));
+          else if (i === [0,1,3,2][arm]) rows.push(slab(4.1*k, d + step/2 - .3, 1.2, 3.2));
         }
         return rows;
       });

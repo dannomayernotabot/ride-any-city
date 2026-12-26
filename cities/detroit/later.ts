@@ -98,11 +98,12 @@ export default [
           .map(([u, v]): [number, number] => [c*u + s*v, s*u - c*v - 4.9]);
       return [-1, 1].flatMap(k => {
         const rows = [slab(7.025*k, end-.4, 8.45, .8), slab(4.8*k, 11.2, .42)];
-        if (k > 0) rows.push(slab(4.8, 8.5, 1.2, 3.2));
+        if (k > 0 || arm < 2) rows.push(slab(4.8*k, 8.5, 1.2, 3.2));
         for (let i = 0; i < bays; i++) {
           const d = 16 + i * step;
           rows.push(slab(11*k, d, .46), slab(4.8*k, d, .26));
           if (k === ((i + arm) % 2 ? 1 : -1)) rows.push(slab(4.8*k, d + step/2, 1.2, 3.2));
+          else if (i === [0,1,3,2][arm]) rows.push(slab(4.1*k, d + step/2 - .3, 1.2, 3.2));
         }
         return rows;
       });
