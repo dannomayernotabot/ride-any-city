@@ -348,15 +348,25 @@ function suites(l: Lodge, p: P2[], bottom: number, top: number, floors: number, 
   l.wall();
 }
 
-export function sheraton(ring: P2[]) {
+export function sheraton(ring: P2[], grade: Grade = () => 0) {
   const l=new Lodge();
   const tip: P2=[12.5,45.5];
   lobby(l,[...ring.slice(0,34),tip,...ring.slice(37)],-2.61,6.95);
   lobby(l,[tip,...ring.slice(33,37)],-5.4,2.22);
   // Ballroom to the northwest, shops at the south end, tall spine and angled north wing between.
-  l.rooms.ring(rect(33,32,-33,-42),6.95,10.14,{style:'bands',bay:3.5,floor:3.19,colour:sand,above:true});
-  l.block('paint',zinc,33.8,.42,32.8,-33,10.23,-42);
-  for(const [x,z,a,y,w,n] of [[38.65,35.9,1.455,-3.39,22.58,6],[52.3,9.3,Math.PI/2,-2.3,28.6,7],[22.62,58.4,Math.PI,-5.35,19.6,5]]) {
+  // The bank reaches the lobby roof at the uphill end. The ballroom
+  // follows that wall right to the corner, at its surveyed height.
+  const hall: P2[]=[ring[ring.length-1],...ring.slice(0,5),[-24.9,-7.7],[-57.6,-7.7]];
+  l.rooms.ring(hall,6.95,10.14,{style:'bands',bay:3.5,floor:3.19,colour:sand,above:true});
+  l.part('paint',prism(hall,10.02,10.44,zinc));
+  for(let i=0;i<hall.length;i++) {
+    const [x,z]=hall[i], [u,v]=hall[(i+1)%hall.length], w=Math.hypot(u-x,v-z);
+    l.wall(x,z,Math.atan2(v-z,u-x));
+    l.block('wood',bark,w+.84,.32,.91,w/2,10.06,-.12);
+    l.block('paint',zinc,w+1,.19,1.08,w/2,10.34,-.12);
+  }
+  for(const [x,z,a,w,n] of [[38.65,35.9,1.455,22.58,6],[52.3,9.3,Math.PI/2,28.6,7],[22.62,58.4,Math.PI,19.6,5]]) {
+    const y=grade(x,z)+.05;
     l.wall(x,z,a);
     l.porch(0,-1.79,y,w,n);
     l.block('paint',zinc,w+1.4,.21,2.45,0,y+4.05,-1);
