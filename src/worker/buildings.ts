@@ -367,6 +367,7 @@ function frontOf(wall?: Front['wall'], windows?: Front['windows']) {
   if (windows === 'arched') return HALL;
   if (windows === 'curtain') return GLASS;
   if (windows === 'ribbon') return BANDS;
+  if (windows === 'piers') return PIERS;
   if (windows === 'loft') return LOFT;
   if (wall === 'brick' || wall === 'painted brick') return BRICK;
   if (wall === 'stone' || wall === 'terracotta') return coat(PLASTER, STONE);

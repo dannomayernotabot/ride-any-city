@@ -9,7 +9,7 @@ type Finish = { wall?: 'brick' | 'painted brick' | 'stone' | 'terracotta' | 'con
 export interface Front extends Finish {
   trim?: string; floors?: number; height?: number; year?: number; ground?: Finish;
   /** Parts that start above the street, such as a glazed span between wings. */ raised?: Finish;
-  windows?: 'punched' | 'ribbon' | 'arched' | 'loft' | 'bay' | 'curtain' | 'none';
+  windows?: 'punched' | 'piers' | 'ribbon' | 'arched' | 'loft' | 'bay' | 'curtain' | 'none';
   top?: 'cornice' | 'parapet' | 'gable' | 'flat' | 'mansard';
 }
 type Sign = Partial<Omit<Emblem, 'x' | 'y' | 'z' | 'nx' | 'nz'>> & { shape: Emblem['shape']; up?: number; street?: string };

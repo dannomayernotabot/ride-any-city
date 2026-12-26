@@ -1,6 +1,6 @@
 // The words a book of fronts may use, for tools/seattle/book.mjs and cities/*/book.json.
 const walls = ['brick', 'painted brick', 'stone', 'terracotta', 'concrete', 'stucco', 'glass', 'metal', 'wood', 'shingle', 'panels'];
-const windows = ['punched', 'ribbon', 'arched', 'loft', 'bay', 'curtain', 'none'], tops = ['cornice', 'parapet', 'gable', 'flat', 'mansard'];
+const windows = ['punched', 'piers', 'ribbon', 'arched', 'loft', 'bay', 'curtain', 'none'], tops = ['cornice', 'parapet', 'gable', 'flat', 'mansard'];
 const shapes = ['blade', 'hanging', 'marquee', 'band', 'letters', 'awning', 'painted', 'roof', 'round', 'window', 'pole', 'figure'], lights = ['none', 'lit', 'neon', 'bulbs', 'spots'];
 const text = (s) => typeof s === 'string' && !!s.trim(), color = (s) => text(s) && /^#[0-9a-f]{6}$/i.test(s);
 const size = (n) => Number.isFinite(n) && n > 0, finish = { wall: walls, color };
