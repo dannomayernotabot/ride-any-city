@@ -80,9 +80,11 @@ export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: nu
   });
 }
 
-const parking = import.meta.glob<number[]>('../../cities/*/places/parking.ts', { import: 'weights' });
-export function parkingNear(tx: number, ty: number) {
-  return nearby(parking, { lat: latOf((ty + .5) / TILES), lon: lonOf((tx + .5) / TILES) })[0]?.();
+/** What sets the ordinary blocks of a city apart. A city without this file gets the usual mix and no empty lots. */
+export interface Habits { /** Shares of the five parked bodies. */ parked?: number[]; /** Gaps between homes are old lots, some mown and some overgrown. */ vacant?: boolean }
+const habits = import.meta.glob<Habits>('../../cities/*/places/habits.ts', { import: 'habits' });
+export function habitsNear(tx: number, ty: number) {
+  return nearby(habits, { lat: latOf((ty + .5) / TILES), lon: lonOf((tx + .5) / TILES) })[0]?.();
 }
 
 // Small cities keep a single, lazy book alongside city.ts. The same 40 m

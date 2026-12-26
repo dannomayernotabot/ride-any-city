@@ -47,7 +47,7 @@ import type { Overture } from './overture';
 import { aged, C, HARD, OPEN_GRASS, OTHER, RESIDENTIAL, soilOf, SQUARE, townAt, WILD } from './soil';
 import { kerryView } from './grove';
 import { type Bare, grow, later } from './late';
-import { parkingNear, serviceDrives, type Survey } from './survey';
+import { habitsNear, serviceDrives, type Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
 import { planBridges } from './levels';
@@ -93,7 +93,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const kit = site.plain?.length ? await import('./local') : null, streetsHere = near && kit?.localStreets(origin, x0, z0, size, site.plain!);
   const local = streetsHere ? soon(SURVEY, streetsHere, performance.now() + 8000) : null;
   const roofs = lod < 2 ? soon(BOOK, site.survey.get('heights', tx, ty)) : null;
-  const localCars = near && region.cc === 'us' && parkingNear(tx, ty), weights = localCars && soon(BOOK, localCars);
+  const own = near && region.cc === 'us' && habitsNear(tx, ty), habits = own && soon(BOOK, own);
   const pages = site.survey.get('book', tx, ty), book = lod < 2 ? soon(BOOK, pages) : pages.catch(() => null);
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
@@ -192,7 +192,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) for (const { unlit } of site.frontages ?? []) if (unlit) dark.push([unlit.flatMap(([x, z]) => [x - x0, z - z0])]);
   each(layers, 'landuse', (q, geo, s) => {
     const c = String(q.class), paved = PAVED.has(c);
-    if (near && region.cc === 'us' && c === 'residential') for (const rings of polygons(geo, size / s)) soil.fill(rings, RESIDENTIAL);
+    if (own && c === 'residential') for (const rings of polygons(geo, size / s)) soil.fill(rings, RESIDENTIAL);
     if (near && (c === 'university' || c === 'college' || c === 'school')) campus.push(...polygons(geo, size / s));
     if (near && (c === 'park' || c === 'garden')) parks.push(...polygons(geo, size / s));
     if (!paved && !(c in GREEN)) return;
@@ -222,7 +222,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (near && (beds || sub === 'scrub' || sub === 'heath' || sub === 'allotments')) for (const rings of polygons(geo, size / s)) if (sub === 'allotments') shared.push(rings); else wild.push({ rings, every: beds ? 1.6 : sub === 'scrub' ? 9 : 40 });
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? (region.pebbles ? [0xb3a68c, STRAND, 0] : [0xd9c69a, SAND, 0]) : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
     for (const rings of polygons(geo, size / s)) {
-      if (near && region.cc === 'us' && sub === 'grass' && Math.abs(areaOf(rings[0])) > 5000) soil.fill(rings, OPEN_GRASS);
+      if (own && sub === 'grass' && Math.abs(areaOf(rings[0])) > 5000) soil.fill(rings, OPEN_GRASS);
       if (near && (sub === 'park' || sub === 'garden')) parks.push(rings);
       if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
       if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
@@ -489,7 +489,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
   const paths = near ? roadways(lines, true) : null;
   const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
-  const shares = weights ? await weights ?? undefined : undefined;
+  const custom = habits ? await habits ?? undefined : undefined, shares = custom?.parked;
   // Keep curb spaces separate from marked bays until all the clearances are known.
   const streetCars = props.cars;
   props.cars = [];
@@ -516,7 +516,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (const [a, b, r, turn] of region.blocks ?? []) { const [x, z] = toLocal(origin, a, b); if (x > x0 - r && z > z0 - r && x < x0 + size + r && z < z0 + size + r) fences.push(...blocks([x - x0, z - z0, r, turn], g, mask, seed, curb, green, bits, strew)); }
     for (const t of risen) { t.build(g, seed, lawn, meadow, { green, walk, stone: deck }, bits); fences.push(...t.solid); for (const [a, b, c, d] of t.tall) uncut.push(a + x0, b + z0, c + x0, d + z0); }
     yards(houses, mask);
-    if (region.cc === 'us' && !region.snow && region.dry < .5) {
+    if (custom?.vacant && !region.snow) {
       for (const rings of [...parks, ...campus, ...dark, ...shared]) soil.fill(rings, OTHER);
       vacant(lines, g, mask, soil, seed, green, x0, z0, props, listed, plots, fences, uncut, (x, z) => closed(x, z) || coverAt(x, z) > 150 || held.over(x, z) > .1);
     }
