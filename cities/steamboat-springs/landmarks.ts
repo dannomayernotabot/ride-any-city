@@ -1309,6 +1309,25 @@ function grove(name:string,lat:number,lon:number,spacing:number,area:'jumps'|'ba
       });
     },
     visit(o,_time,_night,_x,_z,world){
+      // Each stand spans two sprays of trees. Fit both inside the edge of the
+      // wood, including stands added as the next square of ground arrives.
+      if(world.pistes)for(const trees of o.children as THREE.InstancedMesh[]){
+        const a=trees.instanceMatrix.array, first=trees.userData.kept??0;
+        if(first===trees.count)continue;
+        let kept=first;
+        for(let i=first*16;i<trees.count*16;i+=16){
+          const x=a[i+12],z=a[i+14], room=world.pistes.room(o.position.x+x,o.position.z+z);
+          const wide=Math.max(Math.hypot(a[i],a[i+2]),Math.hypot(a[i+8],a[i+10]));
+          const k=Math.min(1,1.85*room/wide);
+          if(k<.42)continue;
+          for(const j of [0,2,8,10])a[i+j]*=k;
+          a[i+5]*=.55+.45*k;
+          if(kept*16!==i)a.copyWithin(kept*16,i,i+16);
+          kept++;
+        }
+        trees.count=trees.userData.kept=kept;
+        trees.instanceMatrix.needsUpdate=true; trees.boundingSphere=null;
+      }
       if(!world.region.snow && o.children[1] && !o.userData.leaves){
         const grove=o.children[1] as THREE.InstancedMesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
         grove.material.map?.dispose();

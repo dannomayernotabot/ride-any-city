@@ -53,7 +53,8 @@ export function pistes({ hills, woods }, ways, forest) {
       const r = area ? 0 : half || width(q, p[i - 1] ?? q, p[i + 1] ?? q, road ? 12.5 : fallback);
       line.push(...dm([...q, r]));
     }
-    runs.push({ name, zone, kind, grade, area, line });
+    const gladed = area && kind === 'run' && t.gladed === 'yes';
+    runs.push({ name, zone, kind, grade, area, gladed: gladed || undefined, line });
   }
   if (!runs.some(r => r.kind === 'run' || r.kind === 'nordic')) throw Error('No ski runs within these boundaries.');
   console.log(runs.length, 'ski ways');

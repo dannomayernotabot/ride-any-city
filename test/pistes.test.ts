@@ -3,6 +3,7 @@ import { originAt } from '../src/shared/geo';
 import { regionFor, skiTown } from '../src/shared/region';
 import { runsNear } from '../src/shared/ski';
 import { Pistes } from '../src/worker/pistes';
+import { Mask, WOOD } from '../src/worker/geom';
 
 it('signs a branch at a shared vertex, without signing a merge or a parallel run', () => {
   const at: [number, number] = [40, -106];
@@ -15,6 +16,21 @@ it('signs a branch at a shared vertex, without signing a merge or a parallel run
   ] }, originAt(...at));
   expect(hill.forks).toHaveLength(1);
   expect(hill.forks[0].boards.map(b => b.name)).toEqual(['Branch', 'Main']);
+});
+
+it('keeps individual trees in a glade but no stands or trunks across the run', () => {
+  const at: [number, number] = [40, -106], ring = [0,0, 1000,0, 1000,1000, 0,1000, 0,0];
+  const hill = new Pistes({ at, hills: [{ name: 'Hill', ring }], runs: [
+    { name: 'Trees', kind: 'run', zone: 0, grade: 4, area: true, gladed: true, line: [0,0,0, 1000,0,0, 1000,1000,0, 0,1000,0, 0,0,0] },
+    { name: 'Cut', kind: 'run', zone: 0, grade: 4, area: false, line: [500,0,160, 500,1000,160] },
+  ] }, originAt(...at));
+  const mask = new Mask(100, 100);
+  mask.a.fill(WOOD);
+  hill.trails(0,0,100,mask,true);
+  expect(mask.at(50,50)).toBe(0);
+  expect(mask.at(20,50)).toBe(WOOD);
+  expect(hill.room(20,50)).toBe(0);
+  expect(hill.room(112,50)).toBeCloseTo(12);
 });
 
 it('keeps both ends of a street crossing a ski area, even with no vertex inside', () => {

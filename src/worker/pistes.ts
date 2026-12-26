@@ -7,7 +7,7 @@ import { pull } from './pull';
 interface Survey {
   at: [number, number];
   hills: { name: string; ring: number[] }[];
-  runs: { name: string; zone: number; kind: 'run' | 'nordic' | 'jump' | 'track' | 'park'; grade: number; area: boolean; line: number[] }[];
+  runs: { name: string; zone: number; kind: 'run' | 'nordic' | 'jump' | 'track' | 'park'; grade: number; area: boolean; gladed?: boolean; line: number[] }[];
 }
 const cache = new WeakMap<Origin, Promise<Pistes>>();
 export function load(slug: string, origin: Origin) {
@@ -28,7 +28,7 @@ const grades = ['', 'Novice', 'Easy', 'Intermediate', 'Advanced', 'Expert'];
 const types = { run: 'run', nordic: 'Nordic trail', jump: 'Ski jump', track: 'Cat track', park: 'Terrain park' };
 interface Box { left: number; top: number; right: number; bottom: number }
 interface Run extends Box {
-  name: string; detail: string; grade: number; kind: keyof typeof types; area: boolean;
+  name: string; detail: string; grade: number; kind: keyof typeof types; area: boolean; gladed?: boolean;
   p: number[]; widths: number[];
 }
 const near = (r: Box, x: number, z: number, w = 0, h = 0) => r.left <= x + w && r.right >= x && r.top <= z + h && r.bottom >= z;
@@ -80,7 +80,7 @@ export class Pistes {
       return { ring, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...zs), bottom: Math.max(...zs) };
     });
     const places = new Map<string, { length: number; stop: Stop }>();
-    for (const { line, area, name, grade, kind, zone } of data.runs) {
+    for (const { line, area, gladed, name, grade, kind, zone } of data.runs) {
       const p: number[] = [], widths: number[] = [];
       let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, length = 0;
       for (let i = 0; i < line.length; i += 3) {
@@ -90,7 +90,7 @@ export class Pistes {
         left = Math.min(left, a - r); right = Math.max(right, a + r); top = Math.min(top, b - r); bottom = Math.max(bottom, b + r);
       }
       const hill = data.hills[zone].name, detail = [grades[grade], types[kind]].filter(Boolean).join(' ') + ', ' + hill;
-      const run = { name, detail, grade, area, p, widths, left, right, top, bottom, kind };
+      const run = { name, detail, grade, area, gladed, p, widths, left, right, top, bottom, kind };
       this.runs.push(run);
       // Some runs are split at each junction. Visit the longest piece, clear of the shared start.
       if (!name || length <= (places.get(name)?.length ?? 0)) continue;
@@ -139,6 +139,28 @@ export class Pistes {
   }
   within(x: number, z: number, w: number, h: number) { return this.runs.filter(r => near(r, x, z, w, h)); }
   hill(x: number, z: number) { return this.hills.some(r => near(r, x, z) && inRing(r.ring, x, z)); }
+
+  /** Space for a crown outside the snow. Stands of trees come in batches, many in one square. */
+  private squares = new Map<number, Run[]>();
+  room(x: number, z: number) {
+    const u = Math.floor(x/128), v = Math.floor(z/128), key = u*65536+v;
+    let runs = this.squares.get(key);
+    if (!runs) this.squares.set(key, runs = this.within(u*128-32, v*128-32, 192, 192));
+    let room = 32;
+    for (const r of runs) {
+      if (!near(r, x-room, z-room, 2*room, 2*room)) continue;
+      const { p, widths } = r;
+      if (r.area && inRing(p,x,z)) return 0;
+      for (let i = 2; i < p.length; i += 2) {
+        const dx = p[i]-p[i-2], dz = p[i+1]-p[i-1], a = x-p[i-2], b = z-p[i-1];
+        const t = clamp((a*dx+b*dz)/(dx*dx+dz*dz || 1), 0, 1);
+        const w = Math.max(widths[i/2-1], widths[i/2]);
+        room = Math.min(room, Math.sqrt((a-t*dx)**2 + (b-t*dz)**2) - w);
+        if (room <= 0) return 0;
+      }
+    }
+    return room;
+  }
 
   /** Cut at the ski boundary, even if the summer trail continues down a street in town. */
   outside(p: number[], x: number, z: number, k: number) {
@@ -194,7 +216,9 @@ export class Pistes {
  * interpolate the distance across the cut, not the individual grooming ribs. */
 function trails(runs: Run[], x: number, z: number, size: number, mask: Mask, near: boolean) {
   const n = mask.n / 2, step = size / n, outline = new Mask(size, n), cut = outline.a, across = near ? new Uint16Array(n*n) : null;
-  for (const { p, widths, area, grade, kind } of runs) {
+  for (const { p, widths, area, gladed, grade, kind } of runs) {
+    // In a glade keep individual trees between the runs, never a wall of crowns.
+    if (gladed) continue;
     if (area) {
       const ring = p.map((v, i) => v - (i % 2 ? z : x));
       outline.fill([ring], 1);
