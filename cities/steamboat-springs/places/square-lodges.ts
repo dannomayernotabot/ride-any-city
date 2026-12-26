@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { box, dye, Facade, made, prism, rect, type Made, type P2, type Parts } from '../../../src/landmarks/kit';
+import { sign } from '../../../src/landmarks/outdoors';
+import { box, dye, Facade, lights, made, prism, rect, type Made, type P2, type Parts } from '../../../src/landmarks/kit';
 
 // One batch per finish, even on the long rows of balconies. u runs along a wall, -v out into the air.
 const cube = box(1,1,1).toNonIndexed().attributes.position.array;
 const oak = 0x68412c, bark = 0x472e23, zinc = 0x343a3e, rail = 0x322f2a, sand = 0xa38b72;
 class Lodge {
   rooms = new Facade();
+  private lamps: Parts = [];
   private pieces = new Map<Made, Parts>();
   private beams = new Map<Made, { p: number[]; rgb: number[] }>();
   private ink = new THREE.Color();
@@ -37,9 +39,24 @@ class Lodge {
       g.computeVertexNormals(); this.part(m,g);
     }
     for (const [m,p] of this.pieces) o.add(made(p,m));
+    if (this.lamps.length) o.add(lights(this.lamps,0xffc785));
     const f = this.rooms.mesh();
     if (f.geometry.attributes.position.count) o.add(f);
     return o;
+  }
+  // Broad piers with small lanterns just below the lintel.
+  porch(x: number, z: number, y: number, w: number, bays: number) {
+    this.block('wood',bark,w+.8,.52,1.18,x,y+3.7,z);
+    this.block('paint',zinc,w+1.3,.17,1.76,x,y+4.03,z);
+    for (let i=0;i<=bays;i++) {
+      const a=x-w/2+i*w/bays;
+      this.block('wood',oak,.39,4,.4,a,y+1.71,z);
+      this.block('ashlar',sand,.69,4.6,.68,a,y-1.1,z);
+      this.block('paint',zinc,.79,.13,.79,a,y+1.25,z);
+      this.block('wood',0x885537,.79,.35,.65,a,y+3.31,z);
+      this.block('paint',rail,.25,.49,.21,a,y+2.61,z-.31);
+      this.lamps.push(dye(box(.17,.31,.14,a,y+2.6,z-.39),0xffe1ad));
+    }
   }
   // A cross gable has its ridge along z. The two rake boards come down past the eaves.
   ridge(x: number, z: number, w: number, d: number, y: number, rise: number, cross = false, colour = oak) {
@@ -129,5 +146,79 @@ export function store(ring: P2[]) {
     l.block('glass',0x587884,w-.26,.48,.14,x,1.78,-3.87);
     l.block('wood',oak,w+.64,.17,.85,x,3.11,-4);
   }
+  return l.finish();
+}
+
+// The long food hall at the south rail. The upper floor opens on a gallery under the ridge.
+export function range() {
+  const l=new Lodge();
+  l.block('ashlar',0x827666,47.1,5,14.45,0,-2.24,0);
+  l.rooms.ring(rect(47,14.4),0,4.65,{style:'loft',bay:3.9,floor:4.65,colour:oak,shop:true})
+    .ring(rect(43,10.5,0,1),4.65,10.5,{style:'loft',bay:3.44,floor:5.85,colour:0x785137,shop:true});
+  l.ridge(0,1,43,10.5,10.5,3.8);
+  l.porch(0,-7.42,.14,45.6,12);
+  l.block('wood',0x865131,47.5,.65,15.1,0,4.38,0);
+  l.block('paint',zinc,47.65,.16,15.2,0,4.74,0);
+  for(let j=-12;j<=12;j++) {
+    l.block('paint',rail,.09,1.14,.09,j*1.9,5.34,-7.36);
+    if (j%2===0) {
+      l.block('wood',oak,.28,5.91,.31,j*1.72,7.54,-4.57);
+      l.block('wood',bark,.29,.44,1.44,j*1.72,10.24,-4.59);
+    }
+  }
+  for(const y of [5.03,5.42,5.87]) {
+    l.block('paint',rail,45.8,.09,.11,0,y,-7.36);
+    for(const x of [-22.84,22.84]) l.block('paint',rail,.11,.09,14.6,x,y,-.09);
+  }
+  for(const x of [-22.84,22.84]) for(let i=1;i<=8;i++) l.block('paint',rail,.09,1.14,.09,x,5.34,i*1.82-7.36);
+  l.block('wood',oak,44,.45,.42,0,10.11,-4.62);
+  for(const x of [-13.3,-9.5,9.5,13.3,17.1]) {
+    l.block('wood',0x976749,1.64,.1,.77,x,5.52,-5.89);
+    for (const u of [-.59,.59]) l.block('paint',rail,.09,.72,.59,x+u,5.17,-5.89);
+  }
+  const o=l.finish(), name=sign('THE RANGE',9,1.05,-8.34,4.03,0x282927);
+  name.material.emissiveMap=name.material.map; name.material.emissive.setHex(0xb39775);
+  name.userData.lamp=true;
+  o.add(name);
+  return o;
+}
+
+// The western shops bend round a court. Their tower stands on the short wing, well in front of the long ridge.
+export function shops(ring: P2[]) {
+  const l=new Lodge();
+  l.part('ashlar',prism(ring,-10,-2.8,0x977d64));
+  l.rooms.ring(ring,-2.8,4.6,{style:'loft',bay:3.24,floor:3.7,shop:true,colour:0x88512e,seed:.64});
+  l.part('wood',prism(ring,4.55,4.84,bark));
+  for(const [x,z,w,d,h] of [[-23.5,3,37,16,11.2],[6.5,6.4,35,20.6,10.3],[24,-7.1,20,13.8,10.8]]) {
+    l.rooms.ring(rect(w,d,x,z),4.72,h,{style:'plaster',bay:3.25,floor:3.2,above:true,colour:0xbd996e,seed:x*.143});
+    l.ridge(x,z,w,d,h,3.85);
+    l.wall(x,z-d/2);
+    for(let j=-1;j<=1;j++) l.stack(j*w*.31,w*.23,4.94,(h-4.94)/2,2);
+  }
+  l.wall();
+  l.ridge(-13,-14,20,20,4.76,4.8,true);
+  l.porch(-13,-24.25,-3.5,18.9,5);
+  l.block('wood',bark,20.9,.49,.8,-13,4.47,-24.21);
+  for(let j=-3;j<=3;j++) {
+    const h=4.66-1.19*Math.abs(j);
+    l.block('wood',bark,.24,h,.42,-13+j*2.5,4.59+h/2,-24.2);
+  }
+  for(let j=-3;j<=3;j++) l.block('wood',bark,.22,4.08,.47,-13+j*20/6,2.45,-24.15);
+  l.porch(23.3,-14.27,-2.9,17.7,5);
+  l.porch(5.5,-5.28,-2.8,15.9,4);
+  const x=-13,z=-11;
+  l.block('stone',0xd3b591,7.4,15.3,7.6,x,11,z);
+  for(const h of [9.7,15.65,18.4]) l.block('wood',bark,7.87,.46,8.04,x,h,z);
+  for(const s of [-1,1]) {
+    l.block('glass',0x51493e,2.3,3.7,.2,x,12.65,z+s*3.81);
+    l.block('paint',rail,2.9,.41,1.2,x,14.58,z+s*4.21);
+    l.block('glass',0x51493e,.2,3.7,2.3,x+s*3.73,12.65,z);
+    l.block('paint',rail,1.2,.41,2.9,x+s*4.18,14.58,z);
+    for(const a of [-1.22,0,1.22]) {
+      l.block('wood',bark,.15,3.78,.33,x+a,12.65,z+s*3.92);
+      l.block('wood',bark,.33,3.78,.15,x+s*3.81,12.65,z+a);
+    }
+  }
+  l.part('paint',prism(rect(9,9,x,z),18.55,20.65,zinc,rect(.07,.07,x,z)));
   return l.finish();
 }
