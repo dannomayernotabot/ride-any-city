@@ -682,13 +682,13 @@
     "at": [40.484406, -106.832096], "name": "Mambo",
     "source": "https://www.steamboatchamber.com/listing/mambo/385/ · https://www.openstreetmap.org/way/234301623", "sure": 0.77,
     "wall": "wood", "color": "#955137", "trim": "#f4d499", "floors": 1, "height": 6.56, "windows": "punched", "top": "flat",
-    "signs": [{"text": "MAMBO", "shape": "round", "street": "Lincoln Avenue", "board": "#8b2f28", "ink": "#fff2ce", "light": "lit", "w": 3.05, "h": 1.79, "up": 3.22}, {"text": "MAMBO\nITALIAN", "shape": "painted", "street": "6th Street", "board": "#8b2f28", "ink": "#ffe4b7", "light": "spots", "w": 6.83, "h": 2.76, "up": 1.9}]
+    "signs": [{"text": "MAMBO", "shape": "band", "street": "Lincoln Avenue", "board": "#8b2f28", "ink": "#fff2ce", "light": "lit", "w": 5.25, "h": 0.92}, {"text": "MAMBO\nITALIAN", "shape": "painted", "street": "6th Street", "board": "#8b2f28", "ink": "#ffe4b7", "light": "spots", "w": 6.83, "h": 2.76, "up": 1.9}]
   },
   {
     "at": [40.484261, -106.831832], "name": "Title Company of the Rockies",
     "source": "https://www.titlecorockies.com/locations/steamboatsprings · https://www.openstreetmap.org/way/234301614", "sure": 0.71,
     "wall": "brick", "color": "#b96647", "trim": "#e6c997", "floors": 2, "height": 8.36, "windows": "punched", "top": "cornice",
-    "signs": [{"text": "TITLE\nCO.", "shape": "blade", "street": "Lincoln Avenue", "board": "#f5cf78", "ink": "#321d14", "light": "lit", "w": 3.45, "h": 2.02, "up": 3.69}]
+    "signs": [{"text": "TITLE CO.", "shape": "band", "street": "Lincoln Avenue", "board": "#f5cf78", "ink": "#321d14", "light": "lit", "w": 5.65, "h": 0.84}]
   },
   {
     "at": [40.483981, -106.830306], "name": "One Stop Ski & Cycle",
