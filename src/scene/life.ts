@@ -47,7 +47,7 @@ export class Life {
     if (alive) { this.walkers.forget(alive); this.cars.forget(alive); }
     if (this.streets.around(dt, me.x, me.z)) {
       this.busy = smooth(6, 62, this.streets.bustle(me.x, me.z)); this.transit.around(me.x, me.z); this.cars.count();
-      this.walkers.spots = this.transit.here.map((s) => ({ ...s, many: 2 + Math.round(this.busy * 5) })); this.walkers.count(this.busy);
+      this.walkers.spots = this.transit.here.map((s) => ({ ...s, many: 2 + Math.round(this.busy * 5) })); this.walkers.count(this.busy, me.x, me.z);
     }
     // Whoever rides a bike belongs to the traffic, but is drawn with all the other people.
     const { crowd } = this.walkers; this.eye.look(camera); crowd.begin(); this.wheels.begin(); this.wake.begin();

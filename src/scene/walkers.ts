@@ -1,23 +1,25 @@
 import * as THREE from 'three';
-import { clamp, hash } from '../shared/geo';
+import { phone } from '../machine';
+import { clamp, hash, smooth } from '../shared/geo';
 import { THING } from '../shared/types';
 import { Dogs, prams } from './animals';
 import type { Eye } from './many';
 import { world as shared } from './materials';
 import { Act, Crowd, dress, type Dress } from './people';
-import type { Doing } from './poses';
+import { type Doing, STRIDE } from './poses';
 import type { Props } from './props';
 import { band, type Path, pivot, sideOf, type Streets, turnTo, yawTo } from './streets';
 import { bit } from './wear';
 
 /** job: walks, runs, stands somewhere, or stands in a group and talks. */
-interface Walker { on: Path | null; job: 'walk' | 'run' | 'stand' | 'talk'; /** How they walk, and how they stand when they have to wait. */ way: Doing; rest: Doing; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; /** How far they still step to the side, out of your way. */ aside: number; halt: boolean; act: Act; dress: Dress; more: number; look: number; /** On which side they pass the cyclist, and for how many seconds they have found no way. */ side: number; stuck: number; /** How the ground slopes to the front and to the right. */ slope: [number, number]; /** Whom they stand with, and which one of them they are. */ mates: Walker[] }
+interface Walker { on: Path | null; job: 'walk' | 'run' | 'stand' | 'talk'; /** How they walk, and how they stand when they have to wait. */ way: Doing; rest: Doing; s: number; dir: number; x: number; y: number; z: number; yaw: number; v: number; want: number; off: number; seed: number; /** How far they still step to the side, out of your way. */ aside: number; halt: boolean; act: Act; dress: Dress; more: number; look: number; /** On which side they pass the cyclist, and for how many seconds they have found no way. */ side: number; stuck: number; /** How the ground slopes to the front and to the right. */ slope: [number, number]; slab?: number; /** Whom they stand with, and which one of them they are. */ mates: Walker[] }
 /** Somebody on a bench or a chair. They come with the seat, and go with it. */
 interface Sitter { x: number; y: number; z: number; yaw: number; act: Act; dress: Dress; more: number; look: number; seen: number; /** Who sits across the table. */ to?: Sitter; table: boolean; seed: number }
 /** A place where people wait for something, and what they look at. */
 export interface Spot { x: number; z: number; yaw: number; many: number }
 export interface Me { x: number; y: number; z: number; yaw: number; v: number; /** On a bridge. */ deck?: boolean }
 
+const CARRY = bit('skis') | bit('board');
 const REST: Partial<Record<Doing, Doing[]>> = { walk: ['standL', 'standR', 'standL', 'folded'], stroll: ['pockets'], sip: ['drink'], text: ['read'], leash: ['standL'], push: ['push'], shelter: ['brolly'], run: ['standR'] };
 export const HOLDS: Partial<Record<Doing, number>> = { sip: bit('cup'), drink: bit('cup'), sitCup: bit('cup'), curb: bit('cup'), text: bit('phone'), read: bit('phone'), sitText: bit('phone'), snap: bit('phone'), shelter: bit('umbrella'), brolly: bit('umbrella') };
 const one = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
@@ -28,43 +30,95 @@ export class Walkers {
   all: Walker[] = []; private sitters = new Map<string, Sitter>(); private dogs = new Dogs(24); private prams = prams(24);
   private tick = 0; private here = 0; private many = 0; private wait = 0; private time = 0;
   /** Where people wait: src/scene/transit.ts puts its stops here. */ spots: Spot[] = [];
+  private snow?: typeof import('./skiwear'); private lifts: [number, number][] = []; private paths: Path[] = [];
+  private night = false; private lastX = 0; private lastZ = 0;
   constructor(private streets: Streets, private props: Props, eye: Eye, private most: number, /** How many wear a jacket. */ readonly chill: number) {
-    this.crowd = new Crowd(most + 120, eye, () => { for (let i = 0; i < most; i++) this.all.push(this.blank(i)); });
+    const winter = !!streets.world.region.snow;
+    if (winter && most) void import('./skiwear').then(s => { this.snow = s; this.lifts = s.stations(streets.world.origin); });
+    this.crowd = new Crowd(most + 120, eye, () => { for (let i = 0; i < most; i++) this.all.push(this.blank(i)); }, winter);
     this.group.add(this.crowd.group, this.dogs.mesh, this.prams.mesh);
   }
   private blank(i: number): Walker { const seed = hash(i, 77); return { on: null, job: 'walk', way: 'walk', rest: 'standL', s: 0, dir: 1, x: 0, y: 0, z: 0, yaw: 0, v: 0, want: 0, off: 0, seed, aside: 0, halt: false, side: 0, stuck: 0, act: new Act(hash(i, 78)), dress: dress(seed, this.crowd.cast[i % this.crowd.cast.length], i % this.crowd.cast.length, this.chill), more: 0, look: 0, slope: [0, 0], mates: [] }; }
   forget(alive: (p: Path) => Path | null) { for (const m of this.all) if (m.on) m.on = alive(m.on); }
+  private resort(x: number, z: number) {
+    let d = 260 ** 2;
+    for (const [a, b] of this.lifts) d = Math.min(d, (x - a) ** 2 + (z - b) ** 2);
+    return 1 - smooth(145, 260, Math.sqrt(d));
+  }
   /** How many there should be: once a second, when the streets have been counted. */
-  count(busy: number) { this.many = this.streets.walks.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.walk > 2.4 || !p.road.rank ? 5 : 9), 0) * (0.7 + 2.3 * busy); }
+  count(busy: number, x: number, z: number) {
+    this.paths = this.streets.walks;
+    // At small hills the last stretch from the car park is a service lane without a sidewalk.
+    if (this.snow && !phone && !this.paths.length && this.resort(x, z)) {
+      this.paths = [];
+      for (const { data } of this.streets.world.around(x, z, 130)) for (const road of data.roads) {
+        if (road.rank !== 1 || road.bridge) continue;
+        const p = road.pts, s = [0]; let near = false;
+        for (let i = 3; i < p.length; i += 3) {
+          s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]));
+          if (Math.hypot(p[i] - x, p[i + 2] - z) < 125 && this.resort(p[i], p[i + 2])) near = true;
+        }
+        if (near && s[s.length - 1] > 8) this.paths.push({ road, s, len: s[s.length - 1] });
+      }
+    }
+    this.many = this.paths.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.rank === 1 && !p.road.walk ? 18 : p.road.walk > 2.4 || !p.road.rank ? 5 : 9), 0) * (0.7 + 2.3 * busy);
+  }
+  /** Put the load in the same hand through every step, stop and turn. */
+  private wrap(m: Walker) {
+    const { who } = m.dress, p = this.crowd.cast[who], walk = m.job === 'walk', here = this.resort(m.x, m.z), seed = m.seed;
+    if (!walk) {
+      m.way = 'walk';
+      if (m.rest === 'skisWait' || m.rest === 'boardWait') m.rest = 'pockets';
+    }
+    // Leave long street coats and hair that will not fit under a helmet with the other pedestrians.
+    const ski = !this.night && !p.wild && m.way !== 'leash' && hash(seed * 1e6, 40) < .89 * here;
+    m.dress = dress(seed, p, who, 1);
+    this.snow!.outfit(m.dress, p, seed, ski, hash(seed * 1e6, 41) < (walk ? .59 : .42));
+    if (m.dress.kit & CARRY) {
+      const board = !!(m.dress.kit & bit('board'));
+      m.way = board ? 'board' : 'skis'; m.rest = board ? 'boardWait' : 'skisWait';
+      if (walk) m.v = m.want = .76 + seed * .23;
+    } else if (m.way === 'skis' || m.way === 'board') {
+      m.way = 'stroll'; m.rest = 'pockets'; if (walk) m.want = 1.15;
+    }
+    m.slab = undefined; m.act = new Act(m.act.t, walk ? m.way : m.rest);
+  }
 
   private spawn(m: Walker, i: number, me: Me, near: number, far: number, busy: number) {
-    const { streets } = this, rain = shared.wet.value > 0.8;
+    const { streets, snow } = this, rain = !snow && shared.wet.value > 0.8;
     m.mates = []; m.more = 0; if (m.dress.head) m.dress = this.blank(i).dress;
     // Some wait for the bus.
-    const spot = this.spots.length && Math.random() < 0.2 ? one(this.spots) : null, there = spot && Math.hypot(spot.x - me.x, spot.z - me.z);
-    if (spot && there! > near && there! < far && this.all.filter((o) => o.on && Math.hypot(o.x - spot.x, o.z - spot.z) < 4).length < spot.many) {
+    const spot = this.spots.length && Math.random() < (snow && this.resort(me.x, me.z) ? .48 : .2) ? one(this.spots) : null, there = spot && Math.hypot(spot.x - me.x, spot.z - me.z);
+    if (spot && this.paths.length && there! > near && there! < far && this.all.filter((o) => o.on && Math.hypot(o.x - spot.x, o.z - spot.z) < 4).length < spot.many) {
       const a = (Math.random() - 0.5) * 5, b = Math.random() * 1.1, x = spot.x + Math.cos(spot.yaw) * a - Math.sin(spot.yaw) * b, z = spot.z + Math.sin(spot.yaw) * a + Math.cos(spot.yaw) * b;
-      if (this.free(x, z, m, 0.6)) { this.post(m, x, z, spot.yaw + (Math.random() - 0.5) * 1.2, rain && Math.random() < 0.6 ? 'brolly' : one<Doing>(['read', 'read', 'standL', 'pockets', 'drink', 'folded']), streets.walks[0]); return; }
+      if (this.free(x, z, m, snow ? 1.15 : 0.6)) { this.post(m, x, z, spot.yaw + (Math.random() - 0.5) * 1.2, rain && Math.random() < 0.6 ? 'brolly' : one<Doing>(['read', 'read', 'standL', 'pockets', 'drink', 'folded']), this.paths[0]); return; }
     }
-    for (let go = 0; go < 6 && streets.walks.length; go++) {
-      const p = one(streets.walks), r = p.road;
+    for (let go = 0; go < 6 && this.paths.length; go++) {
+      const p = one(this.paths), r = p.road, lane = snow && r.rank === 1 && !r.walk;
       // Where homes stand behind lawns few people are about.
       if (r.verge && Math.random() < 0.8) continue;
       const s = Math.random() * p.len, dir = Math.random() < 0.5 ? 1 : -1, [lo, hi] = band(r), off = !r.rank ? lo + Math.random() * (hi - lo) : (Math.random() < 0.5 ? 1 : -1) * (r.half + (r.verge ? r.verge + 0.35 + Math.random() * 0.8 : 0.5 + r.walk * (0.28 + Math.random() * (0.4 + 0.12 * busy)))), q = streets.at(p, s, off), d = Math.hypot(q.x - me.x, q.z - me.z);
-      if (d < near || d > far || !streets.paved(r, q.x, q.z)) continue;
-      const k = Math.random(), quiet = r.verge > 0 || busy < 0.12, side = Math.sign(off) || 1;
-      if (!quiet && k < 0.13 && r.walk > 2) { // Friends who have met: they stand in a ring.
+      if (d < near || d > far || (!lane && !streets.paved(r, q.x, q.z))) continue;
+      const base = snow && this.resort(q.x, q.z) > .25;
+      if (snow && (!this.free(q.x, q.z, m, base ? 1.45 : .8) || streets.world.push({ x: q.x, z: q.z }, .46))) continue;
+      if (lane && (streets.world.wet(q.x, q.z) || streets.world.indoors(q.x, q.z))) continue;
+      const k = Math.random(), quiet = !base && (r.verge > 0 || busy < 0.12), side = Math.sign(off) || 1;
+      if (!quiet && k < (base ? .22 : .13) && (r.walk > 2 || (base && !r.rank))) { // Friends who have met: they stand in a ring.
         const n = 2 + (Math.random() < 0.45 ? 1 : 0) + (Math.random() < 0.15 ? 1 : 0), turn = Math.random() * 6.28, group: Walker[] = [m];
-        for (let j = i + 1; group.length < n && j < this.all.length; j++) if (!this.all[j].on) group.push(this.all[j]);
-        const R = 0.36 + 0.1 * group.length;
-        if (group.every((_, j) => { const a = turn + (j / group.length) * 6.28; return streets.paved(r, q.x + Math.sin(a) * R, q.z - Math.cos(a) * R); })) { group.forEach((w, j) => { const a = turn + (j / group.length) * 6.28 + (Math.random() - 0.5) * 0.3; w.more = 0; this.post(w, q.x + Math.sin(a) * R, q.z - Math.cos(a) * R, a + Math.PI, one<Doing>(rain ? ['brolly', 'pockets'] : ['standL', 'standR', 'pockets', 'folded', 'drink']), p); w.job = 'talk'; w.mates = group; }); return; }
+        for (let j = i + 1; group.length < n && j < (snow ? Math.min(this.all.length, this.many, this.most * (.5 + .5 * busy)) : this.all.length); j++) if (!this.all[j].on) group.push(this.all[j]);
+        const R = (base ? .68 : .36) + .1 * group.length;
+        const room = group.every((_, j) => {
+          const a = turn + (j / group.length) * 6.28, x = q.x + Math.sin(a) * R, z = q.z - Math.cos(a) * R;
+          return streets.paved(r, x, z) && (!base || (this.free(x, z, m, 1.25) && !streets.world.push({ x, z }, .55)));
+        });
+        if (room && (!snow || group.length > 1)) { group.forEach((w, j) => { const a = turn + (j / group.length) * 6.28 + (Math.random() - 0.5) * 0.3; w.more = 0; this.post(w, q.x + Math.sin(a) * R, q.z - Math.cos(a) * R, a + Math.PI, one<Doing>(rain ? ['brolly', 'pockets'] : ['standL', 'standR', 'pockets', 'folded', 'drink']), p); w.job = 'talk'; w.mates = group; }); return; }
       }
-      if (!quiet && k < 0.24) { // Someone who stands at the wall or at the kerb.
+      if (!quiet && k < (base ? .34 : .24)) { // Someone who stands at the wall or at the kerb.
         const wall = Math.random() < 0.7, o = r.rank ? side * (wall ? r.half + r.walk - 0.35 : r.half + r.verge + 0.55) : off, at = streets.at(p, s, o), face = yawTo(at.dz * side, -at.dx * side) + (Math.random() - 0.5) * 1.4;
-        if (streets.paved(r, at.x, at.z) && this.free(at.x, at.z, m, 0.7)) { this.post(m, at.x, at.z, face, rain && Math.random() < 0.5 ? 'brolly' : one<Doing>(['read', 'read', 'drink', 'pockets', 'folded', 'standR']), p); return; }
+        if (streets.paved(r, at.x, at.z) && this.free(at.x, at.z, m, base ? 1.3 : .7) && (!base || !streets.world.push({ x: at.x, z: at.z }, .46))) { this.post(m, at.x, at.z, face, rain && Math.random() < 0.5 ? 'brolly' : one<Doing>(['read', 'read', 'drink', 'pockets', 'folded', 'standR']), p); return; }
       }
-      const run = !rain && Math.random() < (quiet ? 0.2 : 0.045), t = Math.random(), [a, b] = quiet ? [0.24, 0.31] : [0.05, 0.08];
-      m.way = run ? 'run' : t < a ? 'leash' : t < b ? 'push' : rain && t < 0.55 ? 'shelter' : t < 0.32 ? 'stroll' : t < 0.42 ? 'sip' : t < 0.53 ? 'text' : 'walk'; m.job = run ? 'run' : 'walk'; m.rest = one(REST[m.way]!);
+      const run = !snow && !rain && Math.random() < (quiet ? 0.2 : 0.045), t = Math.random(), [a, b] = quiet ? [0.24, 0.31] : [0.05, 0.08];
+      m.way = run ? 'run' : t < (snow ? .065 : a) ? 'leash' : !snow && t < b ? 'push' : rain && t < 0.55 ? 'shelter' : t < 0.32 ? 'stroll' : t < 0.42 ? 'sip' : t < 0.53 ? 'text' : 'walk'; m.job = run ? 'run' : 'walk'; m.rest = one(REST[m.way]!);
       const who = i % this.crowd.cast.length; if (Math.random() < 0.6) m.seed = Math.random(); m.dress = dress(m.seed, this.crowd.cast[who], who, this.chill, run);
       Object.assign(m, { on: p, s, dir, off, x: q.x, z: q.z, y: streets.ground(q.x, q.z), yaw: yawTo(q.dx * dir, q.dz * dir), aside: 0, halt: false, want: run ? 2.5 + Math.random() * 0.8 : (m.way === 'text' ? 0.9 : 1.1) + Math.random() * 0.5 }); m.v = m.want; m.act.to(m.way); return;
     }
@@ -97,9 +151,11 @@ export class Walkers {
   /** Goes along with somebody, side by side. */
   private join(m: Walker, o: Walker) {
     if (o.job !== 'walk' || !o.on || o.way === 'leash' || o.way === 'push' || o.way === 'shelter') return false;
-    const r = o.on.road, s = sideOf(r, o.off), [a, b] = band(r), way = s * o.off + 0.72 < b ? 1 : -1, off = o.off + s * way * 0.72;
-    if (s * o.off + way * 0.72 < a) return false;
-    const q = this.streets.at(o.on, o.s, off); Object.assign(m, { on: o.on, job: 'walk', way: one<Doing>(['walk', 'walk', 'stroll', 'sip']), s: o.s, dir: o.dir, off, x: q.x, y: o.y, z: q.z, yaw: o.yaw, v: o.v, want: o.want, aside: 0, halt: false, more: 0, mates: [m, o] });
+    const r = o.on.road, s = sideOf(r, o.off), [a, b] = band(r), space = this.snow ? .96 : .72, way = s * o.off + space < b ? 1 : -1, off = o.off + s * way * space;
+    if (s * o.off + way * space < a) return false;
+    const q = this.streets.at(o.on, o.s, off);
+    if (this.snow && (!this.free(q.x, q.z, m, .68) || this.streets.world.push({ x: q.x, z: q.z }, .46))) return false;
+    Object.assign(m, { on: o.on, job: 'walk', way: one<Doing>(['walk', 'walk', 'stroll', 'sip']), s: o.s, dir: o.dir, off, x: q.x, y: o.y, z: q.z, yaw: o.yaw, v: o.v, want: o.want, aside: 0, halt: false, more: 0, mates: [m, o] });
     m.rest = one(REST[m.way]!); m.act.to(m.way); return true;
   }
   /** Somebody who comes out of a door goes on along the street like everybody else. Says whether there is a way for them. */
@@ -114,6 +170,27 @@ export class Walkers {
     };
     const m = this.all.find((o) => !o.on), at = m && this.streets.walks.map(on).find((q) => q); if (!m || !at) return false;
     Object.assign(m, at, { job: 'walk', way, rest, x, y, z, yaw, v, want: 1.15, halt: false, more: 0, look: 0, mates: [], dress: who, act }); return true;
+  }
+  /** Go around people waiting on the way to the lift. Leave room for the tail behind their shoulder too. */
+  private pass(f: Walker) {
+    const p = f.on!, r = p.road, [lo, hi] = band(r);
+    if (hi <= lo || Math.abs(f.aside) > .1) return;
+    const q = this.streets.at(p, f.s, 0), side = sideOf(r, f.off);
+    let nearest = 2.7, move = 0;
+    for (const o of this.all) {
+      if (!o.on || o === f) continue;
+      const x = o.x - f.x, z = o.z - f.z;
+      if (Math.abs(x) > 3 || Math.abs(z) > 3) continue;
+      const d = (x * q.dx + z * q.dz) * f.dir, off = z * q.dx - x * q.dz;
+      if (d < 0 || d >= nearest || Math.abs(off) > .82) continue;
+      const out = Math.abs(off) < .2 ? f.dir : off < 0 ? 1 : -1;
+      for (const sign of [out, -out]) {
+        const by = off + sign * .99, at = side * (f.off + by);
+        if (at < lo || at > hi) continue;
+        nearest = d; move = by; break;
+      }
+    }
+    f.aside = move;
   }
   /** At the end of a street: go on along whichever leads most nearly straight ahead. */
   private onward(m: Walker): boolean {
@@ -156,8 +233,16 @@ export class Walkers {
 
   update(dt: number, me: Me, busy: number) {
     const { streets, crowd } = this, cast = crowd.cast;
+    if (this.snow) {
+      if (Math.hypot(me.x - this.lastX, me.z - this.lastZ) > 100) this.here = 0;
+      this.lastX = me.x; this.lastZ = me.z;
+      if (this.night !== (shared.night.value > .5)) {
+        this.night = shared.night.value > .5;
+        for (const f of this.all) if (f.on && (f.dress.ink[3] > 7 || (!this.night && this.resort(f.x, f.z)))) this.wrap(f);
+      }
+    }
     this.tick++; this.time += dt; this.dogs.n = 0; this.prams.n = 0;
-    if (cast.length && streets.walks.length) this.here++;
+    if (cast.length && this.paths.length) this.here++;
     const mx = Math.sin(me.yaw), mz = -Math.cos(me.yaw), riding = Math.abs(me.v) > 1.5;
     /** People look at whoever comes riding along, some longer than others. */
     const glance = (f: { x: number; z: number; yaw: number; seed: number }, away: number) => { if (away > 11 || (f.seed * 7) % 1 > 0.7) return 0; const t = -turnTo(f.yaw, yawTo(me.x - f.x, me.z - f.z)); return Math.abs(t) < 1.75 ? clamp(t, -1.15, 1.15) : 0; };
@@ -169,6 +254,7 @@ export class Walkers {
         const o = this.all[i - 1], least = this.here < 60 ? 6 : 62;
         if (!(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, i, me, least, i % 3 && busy > 0.2 && this.here < 60 ? 70 : 125, busy);
         if (!f.on) return;
+        if (this.snow) { if (f.job === 'talk') f.mates.forEach(w => this.wrap(w)); else this.wrap(f); }
       }
       const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), over = px * -mz + pz * mx, ahead = px * mx + pz * mz, coming = riding && ahead > 0 && ahead < 5.5 && Math.abs(over) < 1;
       let look = glance(f, away), doing = f.rest;
@@ -177,14 +263,18 @@ export class Walkers {
         if (level && (o.d < 0.72 || coming)) {
           // Away from the bike, or else to its other side: wherever there is pavement.
           const [x, z] = coming ? [over < 0 ? mz : -mz, over < 0 ? -mx : mx] : [o.x, o.z], to = [[x, z], [-z, x], [z, -x], [-x, -z]].find(([a, b]) => streets.paved(f.on!.road, f.x + a * 0.5, f.z + b * 0.5)), k = dt * (coming ? 1.3 : 0.9);
-          if (to) { f.x += to[0] * k; f.z += to[1] * k; steps = true; f.act.step(0, k / cast[f.dress.who].stride / f.dress.size); }
+          if (to) { f.x += to[0] * k; f.z += to[1] * k; steps = true; f.act.step(0, k / (f.dress.kit & CARRY ? STRIDE : cast[f.dress.who].stride) / f.dress.size); }
         }
         if (f.job === 'talk') { const n = f.mates.length, says = Math.floor(this.time / 5.5 + f.mates[0].seed * 9) % n, who = f.mates[says]; if (who === f) doing = 'talk'; else if (!look || f.seed < 0.5) look = clamp(-turnTo(f.yaw, yawTo(who.x - f.x, who.z - f.z)), -0.9, 0.9); if (who.on !== f.on) { f.on = null; return; } }
         else if (!look) look = 0.5 * Math.sin(this.time * 0.21 + f.seed * 40) * (doing === 'read' ? 0.1 : 1);
-        if (steps) doing = 'walk';
+        if (f.dress.kit & CARRY) doing = steps ? f.way : f.rest;
+        else if (steps) doing = 'walk';
       } else {
         const slow = !riding && away < 6.5 && Math.abs(f.y - me.y) < 1.3;
-        if ((this.tick + i) % 8 === 0) this.kerb(f);
+        if ((this.tick + i) % 8 === 0) {
+          this.kerb(f);
+          if (this.snow && !coming && away < 24 && (!f.on.road.rank || f.on.road.walk > 2)) this.pass(f);
+        }
         // People see you coming and make room.
         if (away < 5.5 && coming && Math.abs(f.aside) < 0.05) { const r = f.on.road, [w, e] = band(r), h = streets.at(f.on, clamp(f.s, 0, f.on.len), 0), way = (-h.dz * -mz + h.dx * mx) * (over < 0 ? -1 : 1) > 0 ? 1 : -1, s = sideOf(r, f.off); f.aside = s * clamp(s * (f.off + way * 0.9), w, Math.max(w, e)) - f.off; if (Math.abs(f.aside) < 0.3) f.aside = -way * 0.8; }
         const h = slow ? streets.at(f.on, clamp(f.s, 0, f.on.len), f.off) : null, go = h ? this.round(f, me, h.dx, h.dz, dt) : 1, most = (h ? 0.95 : 1.5) * dt, move = clamp(f.aside, -most, most), was = f.v, stop = f.halt || go === 0, across = Math.abs(move) > 0.25 * dt;
@@ -197,10 +287,19 @@ export class Walkers {
         const lean = f.v > 0.3 || across ? clamp(Math.atan2(move / dt, Math.max(h ? 0.35 : 0.8, f.v)), h ? -1.25 : -0.6, h ? 1.25 : 0.6) * f.dir : 0;
         const [by, feet] = pivot(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + lean, dt); f.yaw += by;
         if (f.v > 0.25 || across || feet > 0.12 * dt || (!stop && was <= f.v)) doing = f.way; else if (stop && !look) look = 0.7 * Math.sin(this.time * 0.6 + f.seed * 40);
-        f.act.step(0, Math.min(0.2, Math.max(Math.hypot(f.x - x0, f.z - z0), feet)) / (f.way === 'run' ? 2.03 : cast[f.dress.who].stride) / f.dress.size);
+        f.act.step(0, Math.min(0.2, Math.max(Math.hypot(f.x - x0, f.z - z0), feet)) / (f.way === 'run' ? 2.03 : f.dress.kit & CARRY ? STRIDE : cast[f.dress.who].stride) / f.dress.size);
       }
       if (streets.world.onField(f.x, f.z)) { f.on = null; return; }
-      const y = streets.ground(f.x, f.z); f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 12);
+      const y = streets.ground(f.x, f.z);
+      if (this.snow && away < 32) {
+        // A promenade slab can stand a step above a mapped path. Ignore roofs and furniture.
+        const w = streets.world;
+        if (f.slab === undefined || (this.tick + i) % 6 === 0) {
+          const top = f.on.road.rank ? w.floor(f.x, f.z, y).y : w.marks?.(f.x, f.z) ?? -Infinity;
+          f.slab = top > y && top < y + (f.on.road.rank ? .8 : .23) ? top - y : 0;
+        }
+        f.y = y + f.slab;
+      } else f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 12);
       if (away < 40 && (this.tick + i) % 6 === 0) { const l = streets.world, a = Math.sin(f.yaw), b = -Math.cos(f.yaw), h = l.land(f.x, f.z); f.slope = [(l.land(f.x + a * 0.4, f.z + b * 0.4) - h) / 0.4, (l.land(f.x - b * 0.3, f.z + a * 0.3) - h) / 0.3]; }
       f.act.to(doing, doing === 'talk' ? f.seed : undefined); f.act.step(dt, 0);
       f.look += clamp(look - f.look, -2.6 * dt, 2.6 * dt);

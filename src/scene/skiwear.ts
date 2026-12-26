@@ -103,12 +103,12 @@ export function outfit(d: Dress, person: Person, seed: number, ski: boolean, car
   const { ink } = d;
   if (!ski) {
     if (!person.wild && h(20) < .92) d.kit |= bit('beanie');
-    if (!(d.kit & bit('scarf'))) d.kit |= bit('collar');
+    if (person.wild) d.kit = (d.kit & ~bit('collar')) | bit('scarf');
+    else if (!(d.kit & bit('scarf'))) d.kit |= bit('collar');
     if (ink[3] === 7) ink[3] = 3;
     return;
   }
-  d.kit = bit('collar');
-  if (!person.wild) d.kit |= h(21) < .72 ? bit('goggles') : bit('beanie');
+  d.kit = bit('collar') | (h(21) < .72 ? bit('goggles') : bit('beanie'));
   dye.set(pick(JACKETS, 22)).toArray(ink, 0); ink[3] = h(23) < .48 ? 9 : 11;
   dye.set(pick(BIBS, 24)).toArray(ink, 4); ink[7] = 3;
   if (d.kit & bit('goggles')) ink[8] = pick(HELMETS, 25);
