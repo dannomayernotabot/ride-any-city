@@ -59,11 +59,13 @@ The lanterns, the lit trees, the wood, skiers and jumpers, the lamps over the ru
 
 ## Limits
 
-Along Lincoln the traffic lights, the bus stops and the surfaces are mapped. The lanterns, their spacing, the benches, the forks of the trees, the colour of the bulbs and their number are estimates. At the courthouse, the museums, the depot, the rodeo arena and the ice arena the outlines and heights are mapped or measured. No open photograph shows the History Museum, the rodeo stands or the ice arena closely enough, so their fronts are guesses in the style of the place.
+Whatever is not named as mapped or measured here is an estimate.
 
-The stations, towers and cabins of the lifts follow the mapped lines. Their fittings, colours and the number of people are estimates. Which runs are lit at night comes from OpenStreetMap (lit=yes). The masts, lamp heads and the lamps along the in-runs are estimates. Skiers and jumpers follow invented lines within the mapped runs and jumps. The real hours are not kept.
+Lincoln: traffic lights, bus stops and surfaces are mapped. Courthouse, museums, depot, rodeo and ice arena: outlines and heights are mapped or measured. No open photograph shows the History Museum, the rodeo stands or the ice arena closely enough, so their fronts are guesses in the style of the place.
 
-At Steamboat Square only the outlines are mapped. Boards, glass, fire pits, lamps and skaters are estimates. At the barn the outlines, roofs and trees are measured, and the doors, windows, boards, corral, gate and lamp are estimates. The shape of the falls was judged from the photographs and set on the mapped point, path and bridge. The amount of ice is a mild midwinter. Doors, colours and canopies of the everyday shops are estimates, and none of them shows a real logo.
+Lifts: stations, towers and cabins follow the mapped lines. Which runs are lit at night comes from OpenStreetMap (lit=yes). Skiers and jumpers follow invented lines within the mapped runs and jumps. The real hours are not kept.
+
+Steamboat Square: only the outlines are mapped. Barn: outlines, roofs and trees are measured. The falls were shaped after the photographs and set on the mapped point, path and bridge, with the ice of a mild midwinter. The everyday shops show no real logo.
 
 Lift tower spacing, jump profiles, building heights and colours are estimates. The Old Town outline predates parts of the renovation. Its flume routes, low service roof, entrance, deck heights and swimmers are estimates. The lap pool is squared off for eight lanes. The plan places the climbing wall inside. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
 
