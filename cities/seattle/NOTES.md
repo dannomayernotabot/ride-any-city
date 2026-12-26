@@ -6,6 +6,7 @@
 - Freeway lanes and exits © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL 1.0). Retrieved through https://overpass-api.de/api/interpreter and simplified for the game.
 - Corner Market on First Avenue by Joe Mabel, https://commons.wikimedia.org/wiki/File:Pike_Place_Market_-_First_Ave_side_of_Corner_Market_01.jpg (CC BY-SA 3.0). Comparison of the arches, clock and shopfronts only.
 - Downtown from the Space Needle by Greekafella, https://commons.wikimedia.org/wiki/File:View_of_Downtown_Seattle_from_Space_Needle.JPG (public domain). Skyline comparison only.
+- Flat roofs estimated from USGS WA_KingCo_1_2021 and aerials (PD, usgs.gov), OSM and Overture (ODbL, docs.overturemaps.org/attribution), checked against en.wikipedia.org (Seattle tallest buildings, Space Needle) (CC BY-SA 4) and commons.wikimedia.org/?curid=2488447/79496286 Mabel (BY-SA 3/4), 36695980 ragesoss (BY-SA 2), 18304173 Seattle Municipal Archives (BY 2), 42379573 Gephart (PD).
 
 ## Coverage
 
