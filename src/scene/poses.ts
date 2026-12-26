@@ -243,7 +243,7 @@ export const STRIDE = 0.88;
 function boots(hands: 'skis' | 'board' | 'free' | 'pockets' | 'cup' | 'phone', waiting = false): Clip {
   return { n: waiting ? 6 : 16, secs: waiting ? 4.6 : 0, make: (_, t, m) => {
     const b = m.stand(), sway = Math.sin(t * TURN), swing = Math.cos(t * TURN);
-    b.shift(sway * (waiting ? .012 : .032), waiting ? -.022 + .002 * sway : -.046 + .012 * sway ** 2, 0);
+    b.shift(sway * (waiting ? .012 : .032), waiting ? -.009 + .002 * sway : -.04 + .024 * sway ** 2, 0);
     b.bow(SPINE, 4); b.bow(NECK, -3); b.look(CHEST, (waiting ? 3 : 5) * swing);
     for (const s of [0, 1]) {
       const f = (t + s * .5) % 1, up = Math.max(0, -Math.sin(f * TURN)), step = f < .5 ? f - .25 : .25 - .5 * ease(2 * f - 1);

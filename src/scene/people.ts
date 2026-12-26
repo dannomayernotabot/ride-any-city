@@ -5,7 +5,7 @@ import { back, DRIFTED, moving } from './film/marks';
 import { Eye, type Many, place, send, since, Under } from './many';
 import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
-import { CLIPS, COLUMNS, column, type Doing, poses, ROWS, WINTER_COLUMNS } from './poses';
+import { CLIPS, COLUMNS, column, type Doing, LIMB, poses, ROWS, WINTER_COLUMNS } from './poses';
 import { NEARER } from './shade';
 import { turnTo, yawTo } from './streets';
 import { bit, type Extra, type Item, kit, KIT, skullOf, WINTER_KIT } from './wear';
@@ -51,6 +51,7 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
   if (winter) m.defines = { ...m.defines, WINTER: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, back);
+    if (winter) s.vertexShader = 'uniform float uToe;\n' + s.vertexShader;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying vec4 vMe;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         vec4 now_ = me_(0), top_ = me_(1), legs_ = me_(2), own_ = me_(3); mat4 pose = bend_(now_, own_.w);
@@ -84,7 +85,13 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
             bind += normal * .004; vKind.x = 5.;
           } else if (vBind.y < (style_ > 3.5 ? .26 : .12)) {
             bind.xz += normal.xz * (style_ > 3.5 ? .021 : .012);
-            if (style_ > 3.5) bind.y += max(0., normal.y) * .018 * (1. - smoothstep(.08,.12,vBind.y));
+            if (style_ > 3.5 && vBind.y < .12) {
+              // A broad toe box, even over narrow street shoes.
+              float toe = 1. - smoothstep(uToe, uToe + .105, vBind.z);
+              bind.x += normal.x * toe * .017;
+              bind.z += .68 * max(0., uToe - .008 * abs(normal.z) - bind.z);
+              bind.y += max(0., normal.y) * (.018 + .016 * toe) * (1. - smoothstep(.08,.12,vBind.y));
+            }
           } else if (vKind.x == 2.) bind.xz += normal.xz * (style_ > 3.5 ? .019 : .009);
           else if (vKind.x == 1.) bind += normal * .009;
         }
@@ -257,6 +264,7 @@ async function load(snow?: typeof import('./skiwear')): Promise<Person[]> {
     });
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
     const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(width, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
+    if (snow) uniforms.uToe = { value: at(LIMB[1].toe).z - .058 };
     out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i].catch(e => { source = undefined; throw e; }), uniforms, !!snow), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' || (!!snow && p.id === 'm023') /* hood already up */, young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
