@@ -470,7 +470,7 @@ function arrival(l:Lodge, grade:Grade, ceiling:number, a:number) {
   const turn=(g:THREE.BufferGeometry)=>g.rotateY(-a).translate(x,0,z);
   l.wall(x,z,a);
   l.block('ashlar',sand,14.4,12,.45,0,floor-6,0);
-  l.block('stone',0xb5a38c,11.8,1.4,5.6,0,floor-.7,-2.6);
+  l.block('stone',0xb5a38c,11.8,1.4,2.8,0,floor-.7,-1.2);
   l.block('paint',0x3d3430,5.6,.03,1.66,0,floor+.02,-1.15);
   // Tall lights over two pairs of glazed doors. The stone ends return to the bedrooms.
   l.block('wood',bark,14.4,ceiling-floor-5,.35,0,(ceiling+floor+5)/2,.13);

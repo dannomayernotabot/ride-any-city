@@ -287,7 +287,8 @@ town.push(
     [-58.1,19.3],[-57.6,-17.9],
   ]] }),
   atBase('grand', { name:'The Steamboat Grand', lat:40.458567, lon:-106.807009, clear:28,
-    frontage:{width:0,noParking:0,level:[8,-56.7,8.2,8.2],free:[[8,-57,8],[14,-64,8]],
+    // Level only the landing. The next row of terrain points carries the uphill drive.
+    frontage:{width:0,noParking:0,level:[1.5,-55.7,4.9,4.4],free:[[8,-57,8],[14,-64,8]],
       lights:[[6.6,3.6,-55.1,7,7,0,0,1,.69,.4],[13.2,4,-62.6,6,8,0,0,1,.69,.4]]},
     body:[[
     [10.7,-17.4],[-35.6,-58.8],[-80.1,-32.9],[-93.8,-56.0],[-87.0,-60.1],[-88.3,-62.8],[-86.5,-63.8],[-85.1,-68.7],
