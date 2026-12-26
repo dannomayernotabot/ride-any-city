@@ -76,7 +76,7 @@ export class Rider {
     if (this.man) return false;
     man.group.matrixAutoUpdate = false; this.rig.add(man.group); this.shade = shade(); this.red = red(); this.shade.add(this.red); this.rig.add(this.shade); this.man = man; this.seen = null;
     // The rider may already have taken off while the bicycle was loading.
-    if (this.flight.on || this.skiing) { man.change(this.flight.on, true, this.skiing); this.swap.t = 1; }
+    if (this.flight.on || this.skiing) { man.change(this.flight.on, true, this.skis.on); this.swap.t = 1; }
     this.pose(0);
     return true;
   }
@@ -98,7 +98,8 @@ export class Rider {
   fly(on: boolean, world: World, rise = 9) {
     if (on === this.flight.on) return;
     this.camera.getWorldPosition(this.cut.at); this.camera.getWorldQuaternion(this.cut.turn); this.cut.t = 0;
-    this.change(on ? (this.v < 1.5 ? 0.5 : 0.7) : 0.55); if (on) this.man?.change(true);
+    this.change(on ? (this.v < 1.5 ? 0.5 : 0.7) : 0.55); if (on) this.man?.change(true, false, this.skiing);
+    if (on && this.skiing) this.ground.setFromEuler(e.set(this.skis.pitch, 0, this.skis.roll, 'YXZ'));
     if (on) { Object.assign(this.alone, { x: this.x, y: this.stands.y, z: this.z, yaw: this.yaw, pitch: this.stands.pitch, lean: this.manner.ride.lean, v: Math.max(0, this.v), vy: this.vy }); this.flight.begin(this, Math.max(0, this.v), rise); if (this.roof && this.air) { this.alone.y = this.y; Object.assign(this.flight, { vy: this.vy, landed: false, stand: 0 }); } Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
     else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world, this.yaw, 0, 0, undefined, this.y); Object.assign(this.look, { yaw, pitch }); this.fresh = this.ridden; }
     this.seen = null; this.pose(0);
@@ -338,7 +339,7 @@ export class Rider {
       // Weight, wind, and the push of the pack: what an arm or a leg feels.
       const speed = Math.hypot(f.vx, f.vy, f.vz); pull.set(-f.gx, -G - f.gy, -f.gz).addScaledVector(p.set(f.vx, f.vy, f.vz), -0.0085 * speed).clampLength(0, 26).applyQuaternion(q.invert()); this.easing();
       const drag = clamp(Math.atan2(Math.sin(this.look.yaw), Math.cos(this.look.yaw)), -0.9, 0.9) * 0.6;
-      this.man.aloft(dt, { v: f.speed, thrust: f.thrust, tilt: clamp(f.pitch * 0.5, -0.2, 0.5), turn: clamp(f.rate * 0.6, -1, 1), high: f.high, wet: f.wet, stand: f.stand, ready: f.ready, crouch: f.crouch, run: f.run, pace: smooth(0.4, 1.8, f.speed), ground: this.ground, pull, lookYaw: drag + clamp(f.rate * 0.35, -0.5, 0.5), lookPitch: clamp(f.pitch * 0.75 + this.look.pitch * 0.5 - f.over * 0.0008 - f.ready * (1 - f.stand) * 0.45, -0.75, 0.7), time: this.manner.ride.time });
+      this.man.aloft(dt, { v: f.speed, thrust: f.thrust, tilt: clamp(f.pitch * 0.5, -0.2, 0.5), turn: clamp(f.rate * 0.6, -1, 1), high: f.high, wet: f.wet, stand: f.stand, ready: f.ready, crouch: f.crouch, run: f.run, pace: smooth(0.4, 1.8, f.speed), ground: this.ground, pull, lookYaw: drag + clamp(f.rate * 0.35, -0.5, 0.5), lookPitch: clamp(f.pitch * 0.75 + this.look.pitch * 0.5 - f.over * 0.0008 - f.ready * (1 - f.stand) * 0.45, -0.75, 0.7), time: this.manner.ride.time }, this.skis.on ? this.skis.hill : undefined, this.body);
       if (this.man.left) { const a = this.alone; e.set(a.pitch, -a.yaw, -a.lean, 'YXZ'); there.compose(p.set(a.x, a.y, a.z), q.setFromEuler(e), one); const g = this.man.bike.group; g.matrixAutoUpdate = false; g.matrix.copy(this.body).invert().multiply(there); for (const w of this.man.bike.wheels) w.rotation.x -= (a.v * dt) / WHEELS.wheel; }
       e.set(0, -this.yaw, 0); there.compose(p.set(this.x, this.y - f.high, this.z), q.setFromEuler(e), one); this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 0.6 / (1 + f.high * 5);
       if (this.man.pack) { there.compose(p.set(this.x, this.y - f.high, this.z), q.setFromEuler(e.set(0, -this.yaw, 0)).multiply(this.ground), one); this.man.pack.dust.matrix.multiplyMatrices(back, there); }
@@ -372,7 +373,7 @@ export class Rider {
       there.compose(p.set(this.x, this.y, this.z), q.setFromEuler(e).multiply(turned.setFromAxisAngle(up.set(0, 1, 0), -ski.skid)), one);
       this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
       this.red!.visible = false; this.man.light(there);
-      this.man.ski(ski, this.v, this.manner.ride.time, this.look.yaw);
+      this.man.ski(ski, this.v, this.manner.ride.time, this.look.yaw, this.body);
       e.set(ski.pitch, -this.yaw, ski.roll);
       there.compose(p.set(this.x, ski.y, this.z), q.setFromEuler(e), one);
       this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 0.26 / (1 + high * 7);
