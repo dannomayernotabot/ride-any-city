@@ -36,7 +36,9 @@ interface Cross { up: number; from: number; to: number; x: number; y: number; lo
 /** A gentle rise of the ground toward the end of a bridge. */
 interface Knoll { x: number; y: number; high: number; flat: number; reach: number; /** Pieces of the roads below, which stay where they are: both ends and half the width. */ low: number[] }
 
-export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean): Way[] }
+/** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
+export interface Span extends Way { crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean }
+export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean): Span[] }
 /** How high a footbridge over a street usually is. */
 const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
@@ -154,9 +156,11 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   const flat = (n: BridgeNet, i: number) => n.ways[i].bank || (n === walk && feet.up.has(n.ways[i])), own = (w: Way) => !drop.has(w) && (mine.has(w) || (w.bank || !w.bridge ? close(w, -1) : false));
   const list: { w: Way; net: BridgeNet; i: number }[] = [];
   for (const n of [net, walk]) n.ways.forEach((w, i) => { if (own(w)) list.push({ w, net: n, i }); });
+  let grid: Ground | undefined;
   return {
     ways: list.map((l) => l.w),
     raise(g) {
+      grid = g;
       const n = g.n, at = (i: number) => (i * g.cell) / unit;
       const some = knolls.filter((k) => k.x + (k.reach + k.flat) / unit > tx * EXT && k.x - (k.reach + k.flat) / unit < (tx + 1) * EXT && k.y + (k.reach + k.flat) / unit > ty * EXT && k.y - (k.reach + k.flat) / unit < (ty + 1) * EXT);
       if (some.length) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) g.h[j * (n + 1) + i] += some.reduce((m, k) => Math.max(m, lift(k, tx * EXT + at(i), ty * EXT + at(j), unit)), 0);
@@ -172,7 +176,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       // The tile next door has to come to the same height, and neither knows how the other one shapes its ground. So toward the edge and beyond it only what was measured counts.
       const lies = (x: number, y: number) => { const t = smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit); return t > 0 ? mix(soil(x, y), bed(x, y), t) : soil(x, y); };
       const flush = (x: number, y: number) => mix(soil(x, y), land(x, y), smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit));
-      return list.map(({ w, net: n, i }) => {
+      const out: Span[] = list.map(({ w, net: n, i }) => {
         const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1;
         let slope = steep(w) * unit;
         const bare = s.map((_, k) => lies(p[k * 2], p[k * 2 + 1])), away = s.map((v) => n.toLand(i, v));
@@ -210,8 +214,134 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         if (last) keep.push(last);
         return { ...w, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
       });
+      if (grid && !grid.fill && high.length >= 2) approaches(grid, tx, ty, unit, list, out, streets, walks, below, x, raw, land);
+      return out;
     },
   };
+}
+
+const TOE = 8;
+const ends = (w: Way) => [0, w.p.length - 2];
+const paved = (w: Way) => !w.steps && !w.dirt && !w.trail && !w.tunnel && !w.ramp;
+
+/** Follow a street out from either end. Stop if it turns off or runs out before the bank
+ * can meet the ground. A junction can split the street across two map lines. */
+function approach(o: Way, k: number, roads: Set<Way>, at: (x: number, y: number) => number, turn: boolean, unit: number) {
+  const p = [o.p[k], o.p[k + 1]], step = k ? -2 : 2;
+  let a = k, line = o.p;
+  for (const d of turn ? [11, 30, 42, 72] : [TOE, 20, 34]) {
+    for (;;) {
+      const x = line[a], y = line[a + 1], s = at(x, y);
+      if (a + step < 0 || a + step >= line.length) {
+        if (line !== o.p || !turn) return;
+        const next = [...roads].find((v) => {
+          const m = k ? v.p.length - 2 : 0;
+          return v !== o && paved(v) && v.rank === o.rank && v.oneway === o.oneway && !v.layer && Math.hypot(v.p[m] - x, v.p[m + 1] - y) < 2;
+        });
+        if (!next) return;
+        line = next.p; a = k ? line.length - 2 : 0;
+      }
+      a += step;
+      const u = line[a], v = line[a + 1], t = at(u, v);
+      if (t <= s || t - s < 0.94 * Math.hypot(u - x, v - y) * unit) return;
+      if (t < d) continue;
+      p.push(mix(x, u, (d - s) / (t - s)), mix(y, v, (d - s) / (t - s)));
+      a -= step;
+      break;
+    }
+  }
+  return { ...o, p, bank: true, bridge: true };
+}
+
+/** A short overpass flanked by two walks over the same cutting. The map can give us just
+ * one straight line for each, in either direction. Require a street across the approach
+ * and both walks to continue beside the road on land. Leave tile boundaries alone. */
+function approaches(g: Ground, tx: number, ty: number, unit: number, list: { w: Way; i: number }[], out: Span[], streets: Way[], walks: Way[], below: Pieces, cross: Cross[], raw: (x: number, y: number) => number, land: (x: number, y: number) => number) {
+  const inside = (x: number, y: number) => Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit > 85;
+  for (const [i, { w, i: deck }] of list.entries()) {
+    if (w.rank < 2 || w.rank > 5 || w.bank || w.ramp || w.oneway || w.layer !== 1 || w.p.length !== 4) continue;
+    const [ax, ay, bx, by] = w.p, len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len, L = len * unit;
+    if (L < 40 || L > 150 || !inside(ax, ay) || !inside(bx, by)) continue;
+    const under = cross.filter((c) => c.up === deck);
+    if (under.length < 2 || under.some((c) => c.deck >= 0 || c.low.rank < 6 || c.low.rank === RAIL)) continue;
+    const along = (x: number, y: number) => ((x - ax) * ux + (y - ay) * uy) * unit;
+    const side = (x: number, y: number) => ((y - ay) * ux - (x - ax) * uy) * unit;
+    if (list.some(({ w: o }) => o.bank && ends(o).some((k) => Math.min(Math.hypot(o.p[k] - ax, o.p[k + 1] - ay), Math.hypot(o.p[k] - bx, o.p[k + 1] - by)) < 4))) continue;
+    const group = [i];
+    for (const sign of [-1, 1]) {
+      const matches = list.flatMap(({ w: o }, j) => !o.rank && o.bridge && o.layer === w.layer && paved(o) && o.p.length === 4 && ends(o).every((k) => {
+        const x = o.p[k], y = o.p[k + 1], s = along(x, y), d = sign * side(x, y);
+        return d >= w.half && d < w.half + o.half + 5 && Math.min(Math.abs(s), Math.abs(s - L)) < 4;
+      }) && Math.abs(along(o.p[0], o.p[1]) - along(o.p[2], o.p[3])) > L - 8 ? [j] : []);
+      if (matches.length === 1) group.push(matches[0]);
+    }
+    // Leave a sound landing alone. A steep end on an unmarked walk would turn into stairs.
+    if (group.length !== 3 || !group.slice(1).some((j) => {
+      const { p, y } = out[j];
+      return y!.some((v, k) => k && Math.abs(v - y![k - 1]) > 0.28 * unit * Math.hypot(p[k * 2] - p[k * 2 - 2], p[k * 2 + 1] - p[k * 2 - 1]));
+    })) continue;
+    // Reach the clearance height at the first crossing. Carry the grade eight metres
+    // past the deck end, then meet the junction on the flat.
+    const grade = 0.085;
+    const high = Math.max(...under.map((c) => Math.max(raw(c.x, c.y), land(c.x, c.y)) + room(w, c.low)), ...group.flatMap((j) => out[j].y!));
+    const abutments = [-1, 1].map((sign) => {
+      const x = sign < 0 ? ax : bx, y = sign < 0 ? ay : by;
+      const s = (a: number, b: number) => sign * (along(a, b) - (sign < 0 ? 0 : L)), cut = Math.min(...under.map((c) => -s(c.x, c.y)));
+      const near = below.along(x - 110 / unit, y - 110 / unit, x + 110 / unit, y + 110 / unit), roads = new Set<Way>(), low: number[][] = [];
+      for (let k = 0; k < near.length; k += 2) {
+        const o = streets[near[k]], j = near[k + 1];
+        if (o.rank >= 6) low.push(o.p.slice(j, j + 4)); else roads.add(o);
+      }
+      const arms = group.map((j) => {
+        const p = list[j].w.p, m = s(p[0], p[1]) > s(p[2], p[3]) ? 0 : 2;
+        if (j !== i && walks.some((o) => o.steps && ends(o).some((k) => Math.hypot(o.p[k] - p[m], o.p[k + 1] - p[m + 1]) < 4))) return;
+        for (const o of j === i ? roads : walks) if (!o.layer && paved(o) && o.rank === list[j].w.rank) for (const k of ends(o)) {
+          if (Math.hypot(o.p[k] - p[m], o.p[k + 1] - p[m + 1]) < 3) return approach(o, k, roads, s, false, unit);
+        }
+      });
+      const turns: Span[] = [];
+      for (const o of roads) if (o.rank > 1 && o.rank < 6 && !o.layer && paved(o)) for (const k of ends(o)) {
+        const a = o.p[k], b = o.p[k + 1], d = s(a, b);
+        if (d < 5 || d > 18 || Math.abs(side(a, b)) > 1) continue;
+        const arm = approach(o, k, roads, (x, y) => Math.abs(side(x, y)), true, unit);
+        if (arm) turns.push(arm);
+      }
+      return { x, y, s, cut, h: high - grade * (TOE + cut), arms, turns, low };
+    });
+    if (!abutments.some((e) => e.turns.length === 2) || abutments.some((e) => e.arms.includes(undefined) || e.cut < 4 || e.cut > 16 || e.turns.length > 2)) continue;
+    const crossing = { g }, banks: Span[] = [];
+    const top = (x: number, y: number) => Math.min(high, ...abutments.map(({ s, h }) => h + grade * (TOE - s(x, y))));
+    for (const j of group) {
+      const o = out[j];
+      o.crossing = crossing;
+      // Break the slope at the same station across all three lines, even on the reversed walk.
+      const [x, y, u, v] = list[j].w.p, a = along(x, y), b = along(u, v);
+      const stations = [a, abutments[0].cut, L - abutments[1].cut, b].sort((s, t) => (s - t) * (b - a));
+      o.p = finer(stations.flatMap((s) => [mix(x, u, (s - a) / (b - a)), mix(y, v, (s - a) / (b - a))]), (o.rank ? 10 : 5) / unit);
+      o.y = lengths(o.p).map((_, k) => top(o.p[2 * k], o.p[2 * k + 1]) + (j === i ? 0 : 0.14));
+    }
+    for (const { x, y, s, h, arms, turns, low } of abutments) {
+      // Level only the safe corners of the coarse grid. Where a corner also carries
+      // the freeway, span the dip with the same surface used for the ride.
+      const { cell, n } = g, u = (x - tx * EXT) * unit / cell, v = (y - ty * EXT) * unit / cell, r = 80 / cell;
+      for (let a = Math.ceil(u - r); a <= u + r; a++) for (let b = Math.ceil(v - r); b <= v + r; b++) {
+        const px = tx * EXT + a * cell / unit, py = ty * EXT + b * cell / unit, d = s(px, py), t = Math.abs(side(px, py));
+        if (d < -6 || d > 50 || t > 70 || low.some((p) => spotOn(p, 0, px, py).d * unit < cell * Math.SQRT2 + 2)) continue;
+        const q = b * (n + 1) + a;
+        if (Math.abs(g.h[q] - h) > 5) continue;
+        g.h[q] = mix(g.h[q], h - 1.35 * smooth(13, 35, t), (1 - smooth(25, 50, d)) * (1 - smooth(22, 70, t)));
+      }
+      for (const o of [...arms, ...turns]) if (o) {
+        const p = o.p, end = land(p.at(-2)!, p.at(-1)!);
+        // Keep the full junction level, tapering to the original street at the far end.
+        const transverse = turns.includes(o), shoulder = Math.max(h - 1.45, Math.min(h, end));
+        const y = transverse ? [h, h, shoulder, shoulder, end] : [top(p[0], p[1]) + (o.rank ? 0 : 0.14), h, h, end];
+        banks.push({ ...o, crossing, transverse, y });
+      }
+    }
+    g.resetSlopes();
+    out[i].approaches = banks;
+  }
 }
 
 const box = (p: number[]) => {
