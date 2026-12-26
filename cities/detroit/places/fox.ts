@@ -268,29 +268,45 @@ function fox() {
   for (const [r,t,h,y] of [[1.13,.77,1.46,7.73],[.67,.51,.83,9.23],[.41,.14,.92,10.1]]) {
     neon.parts.push(front(dye(rod(r,t,h,0,y,-5.13,12),red)));
     for (const [radius,at] of [[r,y],[t,y+h]]) brass.parts.push(front(dye(rod(radius+.1,radius+.1,.15,0,at,-5.13,12),gold)));
+    bulbs.parts.push(front(dye(rod(t+.12,t+.12,.07,0,y+h+.04,-5.13,12),cream)));
   }
-  // The blade is narrow across the kerb. The two faces read in opposite directions.
-  metal.add(0,18.53,-2.86,.89,21.64,3.78,0x531810);
-  neon.add(0,18.53,-2.86,.95,21.35,3.61,red);
+  for (const k of batches) k.finish(fx,fz,turn);
+
+  // The faces meet at a narrow lit spine and open out towards the wall.
+  const blade: P2[] = [[-.3,-4.76],[.3,-4.76],[2.3,-.96],[-2.3,-.96]];
+  const edge = new Batch();
+  metal.parts.push(front(prism(blade,7.76,29.18,0x531810)));
+  brass.parts.push(front(prism(blade,29.18,29.38,gold)));
   for (const s of [-1,1]) {
+    const angle = s*(Math.PI/2+Math.atan2(2,3.8));
+    const mid = new THREE.Vector3(s*1.3,0,-2.86).applyAxisAngle(new THREE.Vector3(0,1,0),turn);
+    neon.add(0,18.8,.03,3.66,20.14,.08,red);
     for (const [i,g] of letters.entries()) {
-      const face = (w: number, h: number, x: number) => front(g.clone().scale(w,h,.14).rotateY(s*Math.PI/2).translate(s*x,23.76-5.4*i,-2.86));
-      metal.parts.push(dye(face(2.64,4.76,.47),0x521514));
-      name.parts.push(face(2.36,4.48,.59));
+      const face = (w: number, h: number, z: number) => g.clone().scale(w,h,.09).translate(0,23.76-5.4*i,z)
+        .rotateY(angle+turn).translate(fx+mid.x,0,fz+mid.z);
+      metal.parts.push(dye(face(2.95,4.81,.06),0x521514));
+      name.parts.push(face(2.64,4.48,.14));
     }
-    for (const z of [-4.76,-.96]) {
-      brass.add(s*.46,18.53,z,.24,21.8,.29,gold);
-      bulbs.add(s*.59,18.53,z,.11,21.52,.11,cream);
-      for (const y of [10.1,15.66,21.06,26.64,28.88]) brass.add(s*.49,y,z,.37,.19,.45,gold);
+    for (const u of [-2,2]) {
+      brass.add(u,18.8,.05,.25,20.83,.21,gold);
+      edge.add(u,18.8,.18,.12,20.46,.09,green);
     }
-    for (const y of [11.5,20,27.6]) metal.add(s*.29,y,-.44,.22,.34,1.92,iron);
-    for (let j = -3; j <= 3; j++) brass.add(s*.49,27.66,-2.86+j*.42,.13,1.53-.33*Math.abs(j),.18,gold);
+    for (const y of [8.6,29]) {
+      brass.add(0,y,.05,3.76,.22,.2,gold);
+      edge.add(0,y,.17,4,.12,.09,green);
+    }
+    for (let j = -3; j <= 3; j++) brass.add(j*.42,27.66,.1,.18,1.53-.33*Math.abs(j),.13,gold);
+    for (const k of [neon,brass,edge]) k.finish(fx+mid.x,fz+mid.z,angle+turn);
   }
-  neon.add(0,18.53,-4.85,.49,21.69,.14,red);
-  for (const y of [10.05,26.65,28.72]) brass.add(0,y,-2.86,1.08,.13,3.67,gold);
-  for (let k = 0; k < 44; k++) bulbs.add(0,8.14+k*.48,-4.96,.13,.14,-.14,cream);
-  for (const [y,w,d] of [[7.91,1.56,4.65],[8.31,1.28,4.34],[29.32,1.3,4.22],[29.72,1.06,3.31],[30.13,.78,2.46]])
-    brass.add(0,y,-2.86,w,.43,d,gold);
+  for (const s of [-1,1]) for (const y of [11.5,20,27.6]) metal.add(s*1.5,y,-.44,.22,.34,1.92,iron);
+  brass.add(0,20.11,-4.77,.61,20.42,.43,gold);
+  neon.add(0,19.94,-5,.45,19.86,.09,red);
+  for (let k = 0; k < 40; k++) bulbs.add(0,10.74+k*.47,-5.08,.16,.16,-.16,cream);
+  for (const y of [10.25,15.66,21.06,26.64,29.2,29.75,30.27]) {
+    const r = y > 29 ? .52 : .41;
+    bulbs.parts.push(front(dye(rod(r,r,.105,0,y,-4.77,12),cream)));
+  }
+  brass.parts.push(front(dye(rod(.35,.04,1.25,0,30.32,-4.77,12),gold)));
   for (const k of batches) k.finish(fx,fz,turn);
 
   // The sign over the north doors sits close to the parapet. Back each face
@@ -315,7 +331,8 @@ function fox() {
   const detail = group(glazing, made(brass.parts,'copper'), back.mesh());
   for (const m of detail.children) m.castShadow = false;
   return group(made(masonry.parts,'stone'), made(hall,'brick'), made(metal.parts,'paint'), detail,
-    lights(rooms.parts,0xffc881), lights(neon.parts,0xff1903), lights(name.parts,0xffdda1), lights(bulbs.parts,0xffb852));
+    lights(rooms.parts,0xffc881), lights(neon.parts,0xff1903), lights(name.parts,0xffdda1), lights(bulbs.parts,0xffb852),
+    lights(edge.parts,0x34dcff));
 }
 
 export default [
@@ -332,5 +349,6 @@ export default [
       shine(o.children[5],night,.32);
       shine(o.children[6],night,.77);
       shine(o.children[7],night,2.2);
+      shine(o.children[8],night,1.1);
     } },
 ] satisfies Landmark[];
