@@ -1,5 +1,11 @@
 /** Ordinary blocks: estimated shares of parked sedans, tall and small hatchbacks, pickups and SUVs, and old lots between the homes. */
 export const habits = { parked: [34, 7, 5, 28, 26], vacant: true,
+  // The streets of large prewar houses. Indian Village from Jefferson to
+  // Mack, Boston–Edison from Woodward to Linwood.
+  historicHomes: [
+    [[42.36792,-83.00412],[42.36965,-83.00003],[42.35505,-82.98936],[42.35269,-82.99315]],
+    [[42.37833,-83.11211],[42.38826,-83.08560],[42.38429,-83.08284],[42.37438,-83.10937]],
+  ],
   // The centre is a city point and the island is an outline. Neither is a
   // neighbourhood point, so Greektown and the mainland used to spill over.
   areas: [

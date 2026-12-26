@@ -120,6 +120,13 @@ describe('houses with corners', () => {
     expect(w).toHaveLength(1);
     expect([w[0].l, w[0].w]).toEqual([6, 4]);
   });
+  it('keeps a square roof parallel to the street despite rounding in either direction', () => {
+    for (const x of [8 - 1e-11, 8 + 1e-11]) {
+      const r = [-8, -8, x, -8, x, 8, -8, 8];
+      expect(wings(r, 256, box(8, 8), { x: 0, z: 1 })[0].ux).toBe(1);
+      expect(wings(r, 256, box(8, 8), { x: 1, z: 0 })[0].uz).toBe(1);
+    }
+  });
   it('gives a wing a gable to the front that runs into the main roof', () => {
     // A house of 14 by 8 metres with a garage of 6 by 5 in front of its left end.
     const w = wings([-7, -6.5, 7, -6.5, 7, 1.5, -1, 1.5, -1, 6.5, -7, 6.5], 142, box(7, 6.5));

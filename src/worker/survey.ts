@@ -84,6 +84,8 @@ export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: nu
 export interface Habits {
   /** Shares of the five parked bodies. */ parked?: number[];
   /** Gaps between homes are old lots, some mown and some overgrown. */ vacant?: boolean;
+  /** Districts of detached prewar houses, each a ring of latitude, longitude pairs. */
+  historicHomes?: number[][][];
   /** Quarters missing from the map's neighbourhood points, with their reach in metres. */
   areas?: { name: string; lat: number; lon: number; reach: number }[];
 }
