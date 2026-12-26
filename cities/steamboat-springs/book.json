@@ -326,13 +326,13 @@
     "at": [40.487276, -106.836156], "name": "Lorenz Building", "address": "928 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 928 Lincoln · https://www.steamboatcreates.org/lorenz-building/", "sure": 0.82,
     "wall": "brick", "color": "#935239", "trim": "#ddad74", "floors": 2, "height": 10, "windows": "punched", "top": "cornice",
-    "signs": [{"text": "LORENZ", "shape": "blade", "street": "Lincoln Avenue", "board": "#245147", "ink": "#fff3d4", "light": "lit", "w": 2.94, "h": 1.32, "up": 3.28}]
+    "signs": [{"text": "LORENZ", "shape": "blade", "street": "Lincoln Avenue", "board": "#245147", "ink": "#fff3d4", "light": "lit", "w": 2.94, "h": 1.32, "up": 5.9}]
   },
   {
     "at": [40.487115, -106.836701], "name": "Powder Day Donuts", "address": "941 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 941 Lincoln · https://steamboat.mainstreetsteamboat.com/old-west/", "sure": 0.75,
     "wall": "brick", "color": "#9a4c3b", "trim": "#efc68d", "floors": 3, "height": 11.4, "windows": "punched", "top": "cornice", "ground": {"wall": "stone", "color": "#bd9778"},
-    "signs": [{"text": "POWDER DAY\nDONUTS", "shape": "blade", "street": "Lincoln Avenue", "board": "#16405d", "ink": "#fff5d5", "light": "lit", "w": 3.04, "h": 2.2, "up": 4.2}]
+    "signs": [{"text": "POWDER DAY\nDONUTS", "shape": "blade", "street": "Lincoln Avenue", "board": "#16405d", "ink": "#fff5d5", "light": "lit", "w": 3.04, "h": 2.08, "up": 8.44}]
   },
   {
     "at": [40.487048, -106.836885], "name": "10th Street Barber Shop", "address": "941 Lincoln Avenue",
