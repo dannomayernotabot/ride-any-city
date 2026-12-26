@@ -36,7 +36,7 @@ import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf, mixParking } from './lots';
 import { reliefOf } from './relief';
 import { approachFill, BRICK, clearCorners, courtsOf, fitWidth, levelJunctions, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkLanes, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
-import { readGround, readHeights } from './heights';
+import { readBank, readGround, readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -382,6 +382,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const hills = gradeBanks(g, occupied, walksAt);
   // The finer banks get their own ground. Lawns laid on it still stop at a landmark's paving.
   if (hills !== g && paving.length) hills.keep(paving);
+  const raised = scanned && heights ? readBank(g, scanned) : undefined;
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns and sand.
     if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === SAND || kind === STRAND))) continue;
@@ -540,7 +541,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
   const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
-  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined);
+  // End a driveway at the service lane on the bank, before the drop to the street below.
+  const access = raised ? (x: number, z: number) => onRoad(x, z) || (!!raised[Math.floor(z / g.cell) * n + Math.floor(x / g.cell)] && lanes.holds(x, z)) : onRoad;
+  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, access, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0, trades) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
