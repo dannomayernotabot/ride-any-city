@@ -6,7 +6,7 @@ import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import { runsNear } from '../shared/ski';
 import { inSteamboat, type Region } from '../shared/region';
-import { sizeOf } from '../shared/street';
+import type { Numbers } from './plates';
 import { BOOK, BUSY, forFeet, LANES, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
 import { emblemsOf, gap, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
@@ -467,6 +467,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   // Names and shops.
   const addresses: { name: string; p: number[] }[] = [];
+  const other = new Map<string, string[]>();
   const streets: Named[] = [], pois: Poi[] = [], locals: TileData['locals'] = [];
   // The name of a highway in a tunnel is on the map as if the tunnel lay in the open. So it only counts where a highway was built.
   const high = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 16) * 8192 + Math.floor(z / 16);
@@ -477,7 +478,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (type !== 2 || !q.name || q.class === 'rail' || q.class === 'ferry' || q.subclass === 'platform' || q.subclass === 'corridor') return;
     // Shops on upper floors and platforms of stations come as names with a semicolon.
     if (q.class === 'path' && String(q.name).includes(';')) return;
-    const name = String(q.name).split(';')[0];
+    const [name, second] = String(q.name).split(';');
+    if (near && (q['name:latin'] || q.name_en || q['name:nonlatin'] || second)) {
+      const labels = [q['name:latin'], q.name_en, q['name:nonlatin'], second].map(v => String(v ?? '').split(';')[0].trim()).filter(s => s && s !== name);
+      if (labels.length) other.set(name, labels);
+    }
     // A pedestrian street can meet a road even though it carries no traffic.
     const street = q.subclass === 'pedestrian' || ['minor', 'tertiary', 'secondary', 'primary', 'trunk', 'busway'].includes(String(q.class));
     const road = q.class === 'service' ? 'service' : street ? 'street' : undefined;
@@ -571,7 +576,24 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // Keep curb spaces separate from marked bays until all the clearances are known.
   const streetCars = props.cars;
   props.cars = [];
-  if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, x0, z0, sizeOf);
+  if (props.corners.length) {
+    const { letter } = await import('./plates');
+    const atWall = await letter(props.corners, origin, region.cc, other, () => {
+      const numbers: Numbers = new Map(), nearest = new Names(streets, 52);
+      each(layers, 'housenumber', (q, geo, s, type) => {
+        if (type !== 1 || !/^\d+$/.test(String(q.housenumber))) return;
+        for (const r of geo) for (const p of r) {
+          const x = p.x * size / s, z = p.y * size / s, name = nearest.owner(x, z, 29);
+          if (!name) continue;
+          const list = numbers.get(name) ?? [];
+          list.push({ x: x + x0, z: z + z0, n: Number(q.housenumber) });
+          numbers.set(name, list);
+        }
+      });
+      return numbers;
+    });
+    if (atWall || region.street.plate.on === 'wall') hangPlates(props.corners, walls, x0, z0, atWall, [...shops, ...hangs]);
+  }
   const automatic = measured?.some((m) => m.poles) ? lines.filter((l) => !l.measured?.poles) : lines;
   const { poles, wires } = paths ? wire(automatic, g, mask, names, region, walls, props.posts, occupied, paths, under, x0, z0, seed) : { poles: [], wires: [] };
   if (measured) for (const m of measured) kit!.power(m, g, x0, z0, (x, z) => site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES), props, poles, wires);

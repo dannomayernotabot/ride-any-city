@@ -1,5 +1,6 @@
 import type { Floor } from './floor';
 import type { Local } from './locals';
+import type { Sign, StyleId } from '../signs';
 
 export interface Mesh { pos: Float32Array; nor: Int8Array; uv: Float32Array; col: Uint8Array; idx: Uint16Array | Uint32Array; runs?: Float32Array; info?: Float32Array }
 
@@ -30,8 +31,10 @@ export const FLOWER_ROWS = 3;
 export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
 /** One line of a green sign above a highway: its middle, the way it looks and its size. */
 export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }
+/** Measured once in the worker. Right on the front is (nz, -nx). */
+export interface StreetSign { style: StyleId; sign: Sign; w: number; h: number }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
-export interface Corner { reach: number; x: number; y: number; z: number; px: number; pz: number; noPost?: boolean; a: string; b: string; ax: number; az: number; bx: number; bz: number; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number }[] }
+export interface Corner { reach: number; x: number; y: number; z: number; px: number; pz: number; noPost?: boolean; a: string; b: string; ax: number; az: number; bx: number; bz: number; signs?: [StreetSign, StreetSign]; /** Names that found a wall of the corner house. The others hang on the post. */ plates: { name: string; x: number; y: number; z: number; nx: number; nz: number; metal?: StreetSign; /** Drawn for another corner. */ shared?: boolean }[] }
 /** A sign that stands out from a wall or hangs high on it, or a screen. n: which way it looks. */
 export interface Hang { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; deep: number; name: string; seed: number; /** Painted, with no lamp inside. */ dull?: boolean; screen?: boolean }
 /** A sign from the book of fronts. Its lower edge starts on the wall or the edge of the roof. */

@@ -34,7 +34,7 @@ export interface House {
 }
 /** One level shop. Distances run along the wall, clear is the first sill above it. */
 export interface Unit { at: number; mid: number; wide: number; floor: number; h: number; high: number; clear: number; board: number; door: number; cloth?: boolean; used?: boolean; wares?: number }
-export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; ref: number; fh: number; bays: number; /** A gap where a full shop would not fit. */ units?: (Unit | null)[] }
+export interface Wall { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; y: number; h: number; street: boolean; ref: number; fh: number; bays: number; sill?: number; pier?: number; /** A gap where a full shop would not fit. */ units?: (Unit | null)[] }
 
 export const shopAt = (w: Wall, t: number) => w.units?.[Math.floor(t * w.bays / w.len / 3)];
 
@@ -675,6 +675,11 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (near && b.min < 2.4 && !b.ghost) {
         solid.push(ax, az, bx, bz);
         if (len > 2.4 || shopsHere) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, ref, fh, bays: shopsHere?.bays ?? bays, units: shopsHere?.units }));
+        if (front && street && region.street.plate.on === 'wall') {
+          const kind = Math.floor(frontSkin), bare = kind === PLASTER && (Math.round(frontSkin * 16) & 3) === BARE;
+          front.sill = sill(frontSkin, fh, b.seed);
+          front.pier = (kind === GLASS || bays !== front.bays ? 0 : kind === BRICK || (kind === PLASTER && !bare) ? 0.46 : 0.18) * len / bays;
+        }
         if (front && (b.fronts || (shopsHere && b.shops))) (b.fronts ??= []).push(front);
         if (front && shopsHere && !b.lettered && len > 3 && (b.seed * 59) % 1 < 0.75) awnings(front, b.seed, trim, g, reservedFront);
       }
@@ -1197,20 +1202,23 @@ function dormers(trim: Trim, p: Pitch, y: number, rise: number, b: House, roof: 
 
 const LEDGES = [0x8f867a, 0x5d4334, 0x2f3b38, 0xb5ada0, 0x3a3634];
 const CLOTHS = [0x1f4a38, 0x2a3a5e, 0x8a2a22, 0x33363a, 0xa9702a, 0x1f5f66, 0x6d1f33];
+export function awningOf(u: Unit) {
+  const hem = Math.min(0.56, u.h * 0.13), drop = Math.min(0.5, u.h * 0.11 - hem / 2);
+  return { hem, drop, top: u.board + hem / 2 + drop, width: u.wide - 0.35, out: 1.15 };
+}
 /** The valance takes the place of the painted board. Both have the same centre. */
 function awnings(w: Wall, seed: number, trim: Trim, g: Ground, reservedFront?: ReservedFront) {
   const key = Math.floor(seed * 1e6);
   for (let c = 0; c < w.bays; c += 3) {
     const u = w.units?.[c / 3];
     if (!u || hash(key, c) >= 0.62) continue;
-    const { mid, wide, board, h } = u, band = signBand(u), hem = Math.min(0.56, h * 0.13), drop = Math.min(0.5, h * 0.11 - hem / 2);
-    if (wide < 2 || band.y - band.h / 2 > board - hem / 2 || board + hem / 2 + drop > u.clear || !clearsWalk(w, mid, wide, 1.15, board - hem / 2, g)) continue;
+    const { mid, wide, board } = u, band = signBand(u), { hem, drop, top, width, out } = awningOf(u);
+    if (wide < 2 || band.y - band.h / 2 > board - hem / 2 || top > u.clear || !clearsWalk(w, mid, wide, out, board - hem / 2, g)) continue;
     const q = { x: w.ax - w.nz * mid, z: w.az + w.nx * mid, tx: -w.nz, tz: w.nx, nx: w.nx, nz: w.nz };
     // A hand-built shop may cover only part of a long row of bays.
-    const width = wide - 0.35;
     if (reservedFront?.(q.x, q.z, width / 2)) continue;
     u.cloth = true;
-    trim.awning(q, width, board + hem / 2 + drop, CLOTHS[Math.floor(hash(key, c + 7) * CLOTHS.length)], hash(key, c + 3) < 0.5, drop, hem);
+    trim.awning(q, width, top, CLOTHS[Math.floor(hash(key, c + 7) * CLOTHS.length)], hash(key, c + 3) < 0.5, drop, hem, out);
   }
 }
 /** First projecting bay, then every third one. Reserve the rollers beneath them before splitting the wall. */

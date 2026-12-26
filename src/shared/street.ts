@@ -1,4 +1,4 @@
-import type { Corner } from './types';
+import type { Corner, StreetSign } from './types';
 
 // What stands and drives in the streets of a country and no map says: how street names and traffic lights look,
 // how shops hang their signs, what colour the taxis have, and whether wires run over the road. Written from general knowledge.
@@ -91,17 +91,51 @@ export function streetOf(lat: number, lon: number, cc: string): Street {
 /** How long a text is, in letters. Chinese, Japanese and Korean ones are twice as wide. */
 export const letters = (s: string) => { let n = 0; for (const c of s) n += c > '\u2e80' ? 1.75 : 1; return n; };
 /** Plates on walls: short names in one line, long ones in two. */
-export const sizeOf = (name: string) => { const n = letters(name); return n > 13 ? { w: Math.min(1.5, 0.35 + n * 0.042), h: 0.5 } : { w: 0.42 + n * 0.062, h: 0.36 }; };
+export const sizeOf = (name: string, metal?: StreetSign) => { if (metal) return { w: metal.w, h: metal.h }; const n = letters(name); return n > 13 ? { w: Math.min(1.5, 0.35 + n * 0.042), h: 0.5 } : { w: 0.42 + n * 0.062, h: 0.36 }; };
+
+export const onWall = (s: StreetSign) => s.style === 'london' || s.style === 'paris';
+export const onBlade = (s: StreetSign) => !onWall(s) && s.style !== 'hong-kong';
+export const END = 0.033 + 0.05;
+const outward = (x: number, z: number, dx: number, dz: number) => x * dx + z * dz < 0 ? -1 : 1;
+
+/** Try the end away from the crossing first. The street direction stays fixed for the block arrow. */
+export function blades(c: Corner, x: number, z: number, clear: (x: number, z: number) => boolean) {
+  if (!c.signs || !onBlade(c.signs[0])) return true;
+  return c.signs.every(({ sign, w }, i) => {
+    const dx = i ? c.bx : c.ax, dz = i ? c.bz : c.az, away = outward(x, z, dx, dz);
+    for (const dir of [away, -away]) {
+      let d = w + END;
+      while (d > 0 && clear(dx * dir * d, dz * dir * d)) d -= 0.4;
+      if (d <= 0) { sign.outer = dir > 0 ? 'right' : 'left'; return true; }
+    }
+    return false;
+  });
+}
 
 /** The names that found no wall share a tall post or stand on pairs of legs. */
-export function standing(c: Corner, plate: Plate, post: (x: number, z: number, h: number) => void, board?: (text: string, x: number, y: number, z: number, nx: number, nz: number, size: { w: number; h: number }) => void) {
+export function standing(c: Corner, plate: Plate, post: (x: number, z: number, h: number) => void, board?: (text: string, x: number, y: number, z: number, nx: number, nz: number, size: { w: number; h: number }, metal?: StreetSign) => void) {
   if (c.noPost) return;
-  const low = plate.on === 'legs' || (plate.on === 'wall' && plate.back === '#f3f2ec');
+  const low = c.signs ? ['london', 'hong-kong'].includes(c.signs[0].style) : plate.on === 'legs' || (plate.on === 'wall' && plate.back === '#f3f2ec');
   const rest = ([[c.a, c.ax, c.az], [c.b, c.bx, c.bz]] as [string, number, number][]).filter(([n]) => !c.plates.some((p) => p.name === n));
+  let top = c.signs ? onBlade(c.signs[0]) ? 2.68 : 1.72 : 0;
+  if (c.signs) for (const [text] of rest) top += c.signs[text === c.a ? 0 : 1].h + 0.07;
+  let y = top;
   rest.forEach(([text, vx, vz], i) => {
+    const metal = c.signs?.[text === c.a ? 0 : 1];
+    if (metal) {
+      const size = sizeOf(text, metal), blade = onBlade(metal);
+      const dir = metal.sign.outer ? (metal.sign.outer === 'left' ? -1 : 1) : outward(c.px - c.x, c.pz - c.z, vx, vz);
+      const away = blade ? dir * (END + size.w / 2) : low && i ? Math.max(1.6, size.w / 2 + 0.8) : 0;
+      // A centred post goes behind the enamel, not through the letters.
+      const out = low || blade ? 0 : 0.045, px = c.px + vx * away - vz * out, pz = c.pz + vz * away + vx * out;
+      y -= size.h + 0.07;
+      board?.(text, px, c.y + (low ? 0.72 : y + size.h / 2), pz, -vz, vx, size, metal);
+      if (low) for (const s of [-0.4, 0.4]) post(px + vx * size.w * s, pz + vz * size.w * s, 0.72 - size.h / 2);
+      return;
+    }
     const size = plate.on === 'blade' ? { w: Math.min(2.6, 0.6 + letters(text) * 0.105), h: 0.32 } : sizeOf(text), away = low && i ? 1.6 : 0, px = c.px + vx * away, pz = c.pz + vz * away;
     board?.(text, px, c.y + (low ? 0.72 : plate.on === 'blade' ? (i ? 2.85 : 3.2) : i ? 1.95 : 2.5), pz, -vz, vx, size);
     if (low) for (const s of [-0.4, 0.4]) post(px + vx * size.w * s, pz + vz * size.w * s, 0.9);
   });
-  if (!low && rest.length) post(c.px, c.pz, plate.on === 'blade' ? 3.4 : 2.8);
+  if (!low && rest.length) post(c.px, c.pz, top || (plate.on === 'blade' ? 3.4 : 2.8));
 }
