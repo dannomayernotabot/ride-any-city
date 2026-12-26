@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { build, createServer, preview } from 'vite';
+import { build, createServer, parseSync, preview, Visitor } from 'vite';
 import { checkData, data, generated, outputs, sources } from './city-data.mjs';
 import { entry } from './book-rules.mjs';
 import { outline, photos } from './city-research.mjs';
@@ -22,9 +22,9 @@ const usage = `Run npm run city -- followed by one of these.
   check <slug>                           check files, types, tests, stops and model costs
   hand-in <slug>                         prepare the pull request, publish nothing`;
 const HOME = 'dannomayernotabot/ride-any-city';
-// Steamboat Springs has more files: a street, the avenue, and places/ with models that come when the rider gets near.
-const street = { 'aspen.ts': 32, 'streets.ts': 8, 'fences.ts': 8, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8, 'later.ts': 16 };
-const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
+// Steamboat Springs has more files: a street and the avenue.
+const street = { 'aspen.ts': 32, 'streets.ts': 8, 'fences.ts': 8, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8 };
+const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'later.ts': 16, 'book.json': 128, 'NOTES.md': 16 };
 const folder = (slug) => `cities/${slug}`, pictures = (slug) => join('city-pictures', slug);
 const read = (path) => readFileSync(path, 'utf8');
 function need(ok, message) { if (!ok) throw new Error(message); }
@@ -80,6 +80,13 @@ function find(text, pattern) {
   return at < 0 ? '' : `line ${text.slice(0, at).split('\n').length}: “${text.match(pattern)[0]}”`;
 }
 
+// Only descend one level, and never through a link.
+function cityFiles(dir, dataOnly) {
+  const list = (path) => readdirSync(path, { withFileTypes: true }).filter((f) => f.name !== '.DS_Store');
+  return list(dir).flatMap((f) => f.name === 'places' && f.isDirectory() && !dataOnly
+    ? list(`${dir}/places`).map((p) => ({ name: `places/${p.name}`, file: p.isFile() })) : [{ name: f.name, file: f.isFile() }]);
+}
+
 // A quick screen for mistakes, not a substitute for reading the diff.
 function inspect(slug, final) {
   const dir = folder(slug);
@@ -87,15 +94,13 @@ function inspect(slug, final) {
   need(dataOnly || existsSync(`${dir}/city.ts`), `Missing ${dir}/city.ts. Check the slug or start with new.`);
   if (final && existsSync(`${dir}/data.json`)) need(existsSync(`${dir}/NOTES.md`), `Add source credits to ${dir}/NOTES.md.`);
   const aspen = slug === 'steamboat-springs', limits = aspen ? { ...sizes, ...street } : sizes;
-  const files = readdirSync(dir, { withFileTypes: true }).filter((f) => f.name !== '.DS_Store' && !(aspen && f.name === 'places'));
-  if (aspen && existsSync(`${dir}/places`)) for (const f of readdirSync(`${dir}/places`, { withFileTypes: true })) if (f.name !== '.DS_Store') {
-    f.name = `places/${f.name}`; limits[f.name] = /^places\/[a-z-]+\.ts$/.test(f.name) ? 128 : 0;
-    files.push(f);
-  }
+  const files = cityFiles(dir, dataOnly), names = new Set(files.filter((f) => f.file).map((f) => f.name));
+  const model = (mod) => /^\.\/places\/[a-z-]+$/.test(mod) && names.has(mod.slice(2) + '.ts');
   for (const f of files) {
-    const path = `${dir}/${f.name}`, place = f.name.startsWith('places/');
-    need(f.isFile() && Object.hasOwn(limits, f.name) && (!dataOnly || ['data.json', 'NOTES.md'].includes(f.name)), `Leave ${path} out. Use only city.ts, landmarks.ts, book.json, data.json and NOTES.md.`);
-    need(statSync(path).size <= limits[f.name] * 1024, `${path} exceeds ${limits[f.name]} KiB.`);
+    const path = `${dir}/${f.name}`, place = /^places\/[a-z-]+\.ts$/.test(f.name);
+    const limit = place ? 128 : Object.hasOwn(limits, f.name) && limits[f.name];
+    need(f.file && limit && (!dataOnly || ['data.json', 'NOTES.md'].includes(f.name)), `Leave ${path} out. Use only city.ts, landmarks.ts, later.ts, places/*.ts, book.json, data.json and NOTES.md.`);
+    need(statSync(path).size <= limit * 1024, `${path} exceeds ${limit} KiB.`);
     const text = read(path);
     // Plain words such as “street views” are fine. The product with capitals is not.
     const banned = find(text, /google\s*(maps|earth|street\s*view)|maps\.google|google\.\w+\/maps|maps\.app\.goo|\b(api[_-]?key|access[_-]?token|google-analytics|gtag)\b/i) || find(text, /\bStreet ?View\b/);
@@ -117,12 +122,36 @@ function inspect(slug, final) {
       if (final) need(/^## Sources\s*\n[^#\s]/m.test(text) && !/\bTODO\b/i.test(text), `Complete the Sources section and TODOs in ${path}.`);
       continue;
     }
-    let code = aspen && f.name === 'landmarks.ts' ? text.replace(/import\('\.\/(houses|aspen)'\)/g, '') : aspen && f.name === 'later.ts' ? text.replace(/import\('\.\/places\/[a-z-]+'\)/g, '') : text;
-    if (aspen && f.name === 'houses.ts') code = code.replace("import('../../src/landmarks/greeters')", '');
-    const reach = find(code, /https?:|\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|Worker|eval|require)\b|\bimport\s*[(.]/);
+    const reach = find(text, /https?:|\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|Worker|eval|require)\b/);
     need(!reach, `${path} ${reach} looks like a network call, storage, script or URL. Remove it.`);
-    for (const [, mod] of code.matchAll(/\b(?:from|import)\s*['"]([^'"]+)['"]/g))
-      need(mod === 'three' || (aspen && (/^\.\/(houses|lots|fences|masonry|lincoln|later)$/.test(mod) || (f.name === 'streets.ts' && ['./aspen', '../../src/worker/local'].includes(mod)) || (f.name === 'houses.ts' && ['../../src/world', '../../src/machine', '../../src/shared/ask'].includes(mod)))) || (place && /^\.\.\/(lincoln|\.\.\/\.\.\/src\/(landmarks|world|scene|shared)(\/[a-z]+)?)$/.test(mod)) || /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod), `Unexpected import “${mod}” in ${path}. Use three and the landmark kit.`);
+    // Check the actual imports, including re-exports and comments between tokens.
+    const { program, errors } = parseSync(path, text);
+    need(!errors.length, `${path} — ${errors[0]?.message}`);
+    const list = f.name === 'landmarks.ts', later = f.name === 'later.ts';
+    function check({ source, type, importKind }) {
+      if (!source) return;
+      const mod = source.value, direct = type === 'ImportDeclaration';
+      if (f.name === 'city.ts') need(direct && importKind === 'type', `Only import types in ${path}.`);
+      const shared = place ? /^\.\.\/\.\.\/\.\.\/src\/(landmarks(\/(index|kit|famous|seattle))?|scene\/models)$/.test(mod)
+        : /^\.\.\/\.\.\/src\/(city|landmarks(\/[a-z]+)?|scene\/models)$/.test(mod);
+      const local = aspen && (/^\.\/(houses|lots|fences|masonry|lincoln)$/.test(mod)
+        || (f.name === 'streets.ts' && ['./aspen', '../../src/worker/local'].includes(mod))
+        || (f.name === 'houses.ts' && ['../../src/world', '../../src/machine', '../../src/shared/ask'].includes(mod))
+        || (place && /^\.\.\/(lincoln|\.\.\/\.\.\/src\/(landmarks|world|scene|shared)(\/[a-z]+)?)$/.test(mod)));
+      const city = direct && ((list && mod === './later' && names.has('later.ts')) || (later && model(mod)));
+      need(mod === 'three' || shared || local || city, `Unexpected import “${mod}” in ${path}. Use three and the landmark kit.`);
+    }
+    new Visitor({
+      ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check,
+      MetaProperty({ meta }) { need(meta.name !== 'import', `Remove import.meta in ${path}.`); },
+      TSImportType() { need(false, `Use a static type import in ${path}.`); },
+      ImportExpression({ source, options }) {
+        const mod = source.value;
+        const local = aspen && ((list && ['./houses', './aspen'].includes(mod)) || (f.name === 'houses.ts' && mod === '../../src/landmarks/greeters'));
+        need(source.type === 'Literal' && !options && (local || ((list || later) && model(mod))),
+          `Unexpected lazy import in ${path}. Use a literal import('./places/name') in later.ts or landmarks.ts.`);
+      },
+    }).visit(program);
     if (f.name === 'city.ts') need(!/\bimport\s+(?!type\b)|\bexport\s+[^;]*\bfrom\s*['"]/.test(text), `Keep ${path} small. Only import types. Put models in landmarks.ts.`);
   }
   return files.map((f) => `${f.name} ${(statSync(`${dir}/${f.name}`).size / 1024).toFixed(1)} KiB`).join(', ');
@@ -370,6 +399,8 @@ function wanted(city) {
 const stamp = (slug) => {
   const sum = createHash('sha1');
   for (const name of Object.keys({ ...sizes, ...street })) if (existsSync(`${folder(slug)}/${name}`) && name !== 'NOTES.md') sum.update(name + read(`${folder(slug)}/${name}`).replace(/^\s*author:.*$/m, ''));
+  for (const name of cityFiles(folder(slug)).filter((f) => f.file && f.name.startsWith('places/')).map((f) => f.name).sort())
+    sum.update(name).update(readFileSync(`${folder(slug)}/${name}`));
   if (existsSync(`${folder(slug)}/data.json`)) for (const name of outputs(slug)) sum.update(name).update(readFileSync(`public/${slug}/${name}`));
   return sum.digest('hex');
 };
