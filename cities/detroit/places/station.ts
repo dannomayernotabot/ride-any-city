@@ -46,7 +46,7 @@ function arch(w: number, r: number, h: number, depth: number, colour: number) {
 
 function station() {
   const wall = new Batch(), detail = new Batch(), glass = new Batch(), metal = new Batch(), bulbs = new Batch(), sides = new Facade();
-  const mass = new Batch(), hall = new Batch(), offices = new Batch();
+  const mass = new Batch(), hall = new Batch(), offices = new Batch(), eaves = new Batch();
   const dark = 0x2a343a, pewter = 0xe4e8dc, roof = 0x687171;
 
   // Eighteen bays between the two deeper end pavilions. The upper arcade spans two floors.
@@ -86,9 +86,11 @@ function station() {
       detail.add(u, high + 8.25, z - 0.3, 1.15, 0.46, 0.72, trim);
     }
     for (const [y, h, out, colour] of [[high - 3.2, 0.24, 0.18, stone], [high, 0.64, 0.46, trim], [top - 3.3, 0.42, 0.48, trim],
-      [top - 2, 2.2, 0.16, stone], [top - 1, 0.5, 0.85, shade], [top - 0.42, 0.84, 1.45, trim]]) {
+      [top - 2, 2.2, 0.16, stone], [top - 0.42, 0.84, 1.45, trim]]) {
       detail.add(x, y, z + d / 2, w + out * 2, h, d + out * 2, colour);
     }
+    // Warm light catches the recessed stone between the brackets under each cornice.
+    eaves.add(x, top - 1.1, z + d / 2, w + 1.7, 0.72, d + 1.7, 0xab9a82);
     for (let j = 1; j < w / 1.45; j++) detail.add(x - w / 2 + j * 1.45, top - 1.24, z - 0.59, 0.36, 0.85, 1.1, stone);
   }
 
@@ -208,14 +210,25 @@ function station() {
     for (const s of [-1, 1]) detail.add(x + s * 0.64, 13.18, front - 1.51, 0.42, 0.58, 0.44, stone);
     detail.add(x, 13.65, front - 0.83, 1.96, 0.4, 2, trim);
   }
-  for (const [y, h, d, colour] of [[13.98, 0.34, 2.25, trim], [14.73, 1.16, 1.8, stone], [15.4, 0.32, 2.32, shade], [15.83, 0.56, 2.85, trim]]) {
+  for (const [y, h, d, colour] of [[13.98, 0.34, 2.25, trim], [14.73, 1.16, 1.8, stone], [15.83, 0.56, 2.85, trim]]) {
     detail.add(0, y, front - 0.46, 76.9, h, d, colour);
   }
+  eaves.add(0, 15.34, front - 0.46, 76.9, 0.46, 2.32, shade);
   for (let j = -49; j <= 49; j++) detail.add(j * 0.77, 15.36, front - 1.65, 0.29, 0.46, 0.38, stone);
+  // Shallow garlands and round bosses in the panels between pairs of columns.
+  const garland = dye(new THREE.TorusGeometry(1, 0.14, 6, 18, Math.PI).rotateZ(Math.PI).scale(1.55, 0.83, 1), stone);
+  const boss = dye(new THREE.TorusGeometry(0.27, 0.09, 5, 12), stone);
+  const leaf = dye(new THREE.OctahedronGeometry().scale(0.13, 0.25, 0.14), trim);
   for (const x of [-29.55, -9.85, 9.85, 29.55]) {
     for (const y of [8.6, 9.35, 12.74]) detail.add(x, y, front - 0.13, 6, 0.28, 0.42, stone);
-    detail.add(x, 11.08, front - 0.08, 4.46, 1.78, 0.2, shade);
-    detail.add(x, 11.08, front - 0.18, 4.08, 1.44, 0.18, stone);
+    detail.add(x, 11.08, front - 0.08, 4.46, 1.78, 0.2, 0xab9d88);
+    detail.parts.push(garland.clone().translate(x, 11.44, front - 0.22), boss.clone().translate(x, 11.25, front - 0.25));
+    for (const dx of [-1.55, 0, 1.55]) detail.parts.push(leaf.clone().translate(x + dx, dx ? 11.47 : 11.25, front - 0.27));
+    for (let i = -9; i <= 9; i++) {
+      const a = i * Math.PI / 18;
+      detail.parts.push(leaf.clone().rotateZ(a + (i % 2 ? 0.5 : -0.5))
+        .translate(x + 1.55 * Math.sin(a), 11.44 - 0.83 * Math.cos(a), front - 0.32));
+    }
   }
   detail.parts.push(prism(rect(76, 30.5, 0, -23.7), 16, 20.3, roof, rect(49, 1.7, 0, -23.7)));
   detail.add(0, 20.55, -23.7, 49.6, 0.56, 2, dark);
@@ -234,7 +247,8 @@ function station() {
     }
     for (const s of [-1, 1]) {
       detail.parts.push(dye(box(9.5, 0.65, 3.65).rotateZ(-s * 0.417).translate(x + s * 4.17, 18.04, front - 0.45), trim));
-      detail.parts.push(dye(box(7.4, 0.26, 0.24).rotateZ(-s * 0.417).translate(x + s * 3.3, 17.51, front - 1.83), stone));
+      eaves.parts.push(dye(box(7.4, 0.26, 0.24).rotateZ(-s * 0.417).translate(x + s * 3.3, 17.51, front - 1.83), 0x94836b));
+      for (let j = 1; j <= 9; j++) detail.add(x + s * j * 0.7, 18.98 - j * 0.31, front - 1.98, 0.23, 0.36, 0.33, stone);
     }
     detail.parts.push(dye(new THREE.CylinderGeometry(0.84, 0.84, 0.45, 16).rotateX(Math.PI / 2).translate(x, 17.56, front - 1.8), stone));
   }
@@ -265,7 +279,9 @@ function station() {
   const shell = group(sides.mesh(), made(wall.all(), 'ashlar'), made(detail.all(), 'stone'),
     made([...glass.all(), ...metal.all()], 'paint'), panes, lights(offices.all(), 0xf3be7a));
   for (const mesh of shell.children) mesh.castShadow = false;
-  return group(shell.translateZ(hallZ), made(mass.all(), 'stone').translateZ(hallZ), lights(bulbs.all(), 0xfff0ba).translateZ(hallZ));
+  const model = group(shell, made(mass.all(), 'stone'), lights(bulbs.all(), 0xfff0ba), made(eaves.all(), 'stone'));
+  for (const part of model.children) part.translateZ(hallZ);
+  return model;
 }
 
 // Rehearse the two finishes with the streets when there is no flight to hide their first draw.
@@ -287,7 +303,8 @@ export default [
       for (const mesh of samples) world.samples.add(new THREE.Mesh(mesh.geometry, mesh.material));
     },
     build: station, move(o, _, night) {
-      flood(o, night, 0xffd69c, 0.19, 26);
+      flood(o, night, 0xffdfb7, 0.105, 26);
+      flood(o.children[3], night, 0xffb355, 1.7, 95);
       shine(o.children[0], night, 0.23);
       shine(o.children[2], night, 3);
     } },
