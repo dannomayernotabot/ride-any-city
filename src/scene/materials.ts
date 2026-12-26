@@ -612,6 +612,9 @@ const FRONT = /* glsl */ `
         if (entry_ && lobby) { lit = 1.; sh = 1.; row_ = 1.; }
         if ((style < 2.5 || style > 8.5) && sh < .5) { vec2 k = q - go * .1; float open_ = .16 + .3 * fract(r2 * 5.); vec2 ku = (k - L) / w; if (r2 > .35) drape_ = step(open_, .5 - abs(ku.x - .5)) < .5 ? 1. : 0.; if (r1 > .62) drape_ = max(drape_, step(1. - .75 * fract(r1 * 11.), ku.y)); cloth *= .72 + .28 * sin(k.x * 70. + sin(k.y * 3.)); if (r1 > .62 && ku.y > 1. - .75 * fract(r1 * 11.)) cloth = vec3(.7, .67, .58) * (.8 + .2 * step(.25, fract(k.y / .05))); }
         float day = (1. - uNight) * mix(.03, .15, sh); vec3 warm = shop * ground > .5 ? mix(vec3(1., .57, .26), vec3(1., .8, .55), fract(who * 41.)) : desks > .5 ? mix(vec3(1., .8, .56), vec3(.9, .96, 1.), step(.45, fract(seed * 23. + step(.88, fract(by * 41.)) * .5))) * row_ : mix(vec3(1., .62, .3), vec3(1., .8, .58), step(.7, r2));
+        // When whole rooms fit in one pixel the averaged glass and the haze
+        // together swallow even the brightest windows across the water.
+        lit *= 1. + 7. * smoothstep(1600., 3800., dist) * (1. - seen);
         vec3 seenIn = mix(inside, cloth, drape_) * (day * mix(vec3(1.), uLow + .3, .5) * (drape_ > .5 ? 5. * (.35 + .65 * shade) : 1.) + lit * uNight * warm * (sh > .5 ? 1.5 : .95) + sh * .15 * (1. - uNight) * vec3(1., .85, .66));
         // One tilt per pane. Even a slight change within it bends the lines of the opposite wall.
         vec2 tilt = (vec2(h21(cell + 3.), h21(cell + 9.)) - .5) * vec2(.006, .004);

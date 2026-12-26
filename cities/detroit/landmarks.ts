@@ -116,6 +116,9 @@ export default [
     body: [ngon(18.3,64)],
   }),
   ...from(() => import('./places/renaissance'), 1250, center),
+  ...from(() => import('./places/crowns'), 4600, {
+    name: 'Renaissance Center lights', lat: 42.3289835, lon: -83.039758, look: 330.5, roaming: true,
+  }),
   ...from(() => import('./places/riverwalk'), 1160, riverWalk()),
   ...from(() => import('./places/guardian'), 1800, {
     name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240,
