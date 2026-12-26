@@ -19,6 +19,13 @@ it('keeps cars off tram tracks without cutting away their approach to a bridge',
   expect(fill(60, 20, 2)).toBe(0);
 });
 
+it('supports an unsurveyed sidewalk while grading cells but keeps the landing at the kerb', () => {
+  const street = lineOf({ p: [0, 20, 100, 20], rank: 3, half: 4.4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false }, 1);
+  const { road } = approachFill([street], 100, roadbed([street], 100));
+  expect(road(40, 32, 4.7, 2)).toBe(true);
+  expect(road(40, 27, 0, 2)).toBe(false);
+});
+
 it('keeps a protected lane on its own side when the tile reverses and joins two streets', async () => {
   const files = new Map(), tags = { highway: 'tertiary', 'cycleway:both': 'lane', 'cycleway:right:buffer': '0.9', 'cycleway:right:separation': 'bollard', 'cycleway:left': 'no' };
   streets([{ tags, geometry: [{ lat: 0, lon: 0 }, { lat: 0, lon: .001 }] }], 2000, files);

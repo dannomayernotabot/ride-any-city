@@ -493,8 +493,10 @@ export function roadbed(lines: Line[], size: number, original?: Map<Line, number
         for (const s of [-p[k] / dx, (size - p[k]) / dx, -p[k + 1] / dz, (size - p[k + 1]) / dz])
           if (s >= 0 && s <= 1 && (u - dx * s) ** 2 + (v - dz * s) ** 2 < (width + pad) ** 2) return true;
       }
+      // Allow for the walk on unsurveyed streets when grading grid cells.
+      // A point test at the end of a footbridge still needs the actual kerb.
+      const extra = avenuePad !== pad && !l.main && l.rank > 2 && l.rank < 6 && (l.section || (pad > 0 && !l.ramp)) ? avenuePad : pad;
       // Along its own kerb a car may stand in the outer strip.
-      const extra = avenuePad !== pad && l.section && !l.main && l.rank > 2 && l.rank < 6 ? avenuePad : pad;
       const r = (h ? h[k / 2] + (h[k / 2 + 1] - h[k / 2]) * t : l.half) + (l === parked ? -1.5 : extra);
       if ((u - dx * t) ** 2 + (v - dz * t) ** 2 < r * r) return true;
     }
