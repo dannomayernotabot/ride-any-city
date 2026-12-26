@@ -1,4 +1,4 @@
-import { clamp, standing } from '../shared/geo';
+import { clamp } from '../shared/geo';
 import { blocks } from '../shared/blocks';
 import type { Mesh } from '../shared/types';
 
@@ -217,9 +217,6 @@ export class Ground {
   /** Paving left on the ground after carrying the street and its paint up a bank. */
   offBank?: (poly: number[], paint?: number) => number[][];
   height(x: number, z: number) { const y = this.bare(x, z); return this.fill ? y + this.fill(x, z, y) : y; }
-
-  /** How a car stands on its four wheels, heading (dx, dz): its height, its pitch and its lean. */
-  stand(x: number, z: number, dx: number, dz: number): [number, number, number] { return standing((a, b) => this.height(x + dx * a - dz * b, z + dz * a + dx * b)); }
 
   // Roads, paint and pavements all interpolate the same slopes. Wait until the heights are final.
   private slopes?: Float64Array;

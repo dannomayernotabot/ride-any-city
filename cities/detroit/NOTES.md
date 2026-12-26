@@ -3,6 +3,7 @@
 ## Sources
 
 - Checked parking rows against USGS aerials (PD, https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer).
+- Parked SUV stance compared with w_lemay, https://commons.wikimedia.org/wiki/File:Carlton_Lofts,_John_R_Street,_Park,_Midtown,_Detroit,_MI.jpg (CC BY-SA 2.0).
 - Checked labels against OSM (ODbL) 58897794, 382924779 and photos by TracieMichelle https://commons.wikimedia.org/?curid=72842642, Michael Barera https://commons.wikimedia.org/?curid=46008451, Coreyfein01 https://commons.wikimedia.org/?curid=149223220 (CC BY-SA 4.0) and P199 https://commons.wikimedia.org/?curid=20284594 (CC BY-SA 3.0), estimating Midtown’s reach from the Woodward photo below.
 - Estimated mirror shape and reflections compared with [Storm clouds in mirror view](https://commons.wikimedia.org/wiki/File:Storm_clouds_in_mirror_view_%2852353810984%29.jpg) by Joshua Tree National Park (public domain).
 - Tree cover comparison at Boston Boulevard, w_lemay https://commons.wikimedia.org/?curid=159511856 (CC BY-SA 2.0).

@@ -89,8 +89,7 @@ export function park(road: Measured, g: Ground, x0: number, z0: number, floor: S
   const turn = Math.atan2(road.c, -road.s);
   function car([x, z]: number[], yaw: number, seed: number) {
     if (seed < 0 || x < 0 || z < 0 || x >= g.size || z >= g.size || walks.car(x, z, yaw)) return;
-    const [y, pitch, lean] = g.stand(x, z, Math.sin(yaw), -Math.cos(yaw));
-    out.cars.push(x + x0, y + RISE.road, z + z0, yaw, pitch, seed, lean);
+    out.cars.push(x + x0, 0, z + z0, yaw, 0, seed, 0);
   }
   for (const [u, v, angle, seed] of road.cars ?? []) car(road.at(u, v), turn + angle * Math.PI / 180, seed);
   for (const { corner: [u, v], depth: [a, b], step: [du, dv], cars } of road.bays ?? []) {

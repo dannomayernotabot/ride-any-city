@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { hash } from '../shared/geo';
 import { THING } from '../shared/types';
 import { bar as bar_, box, dye, join, rod as rod_ } from './models';
+import type { World } from '../world';
+import { stand } from './stance';
 import { TWO, Wheels } from './wheels';
 
 // What stands on the pavements. White parts take the colour of the one object, the rest keep their own.
@@ -118,6 +120,30 @@ function cafe() {
   under.computeVertexNormals();
   parts.push(dye(top, 0xffffff), dye(under, 0xffffff));
   return join([...parts, ...chairs()]);
+}
+
+// Front, back and half width at ground level. On the rack the tyres
+// touch a little farther out than the feet, .14 m to the right on average.
+const FEET = [
+  [.1, .1, .1], [.13, .13, .13], [.22, .27, .72], [.18, .18, .18],
+  [.52, .52, .76, .14], [.225, .225, .49], [.06, .06, .06],
+  [.19, .19, .87], [.19, .19, .87],
+];
+
+export function feet(w: World, a: Float32Array, i: number) {
+  const x = a[i], y = a[i + 1], z = a[i + 2], yaw = a[i + 3], k = a[i + 4];
+  if (k !== THING.bikes.id) return stand(w, x, z, yaw, y, FEET[k])!;
+  // The three bikes are a single mesh. From the height between each
+  // pair of tyres, fit a plane through the three staggered centres.
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  const pair = (u: number, v: number, turn: number) => {
+    const at = (d: number) => w.floor(x + s * u + c * v + Math.sin(yaw - turn) * d, z - c * u + s * v - Math.cos(yaw - turn) * d, y).y;
+    return (at(-.54) + at(.54)) / 2;
+  };
+  const front = pair(1.12, .16, -.07), mid = pair(-.02, -.1, 0), rear = pair(-1.14, .08, .07);
+  const over = ((front - mid) * 1.12 + (rear - mid) * 1.14) / (.26 * 1.12 + .18 * 1.14);
+  const cross = Math.max(-.3, Math.min(.3, over)), along = (front - rear - .08 * cross) / 2.26;
+  return [mid + .02 * along + .1 * cross, Math.atan(along), Math.atan(cross)];
 }
 
 /** All kinds, in the order of THING. */

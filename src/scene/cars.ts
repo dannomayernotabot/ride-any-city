@@ -305,9 +305,10 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     vAir = go.w; vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.);
     // Keep the sun direction in car space beside the brake and driver.
     vGo = vec4(dot(instanceMatrix[0].xyz, uSun), go.y, go.z - 4. * vCab, dot(instanceMatrix[2].xyz, uSun)); vWhich = floor(feel.w * .25 + .5);
-    if (part > 1.5 && part < 3.5) { float a = -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c);
-      // The front wheels steer.
-      if (hub.y < 0. && abs(feel.z) > .002) { vec2 o = vec2(sign(position.x) * uTrack, hub.y), w = transformed.xz - o; float k = cos(feel.z), m_ = sin(feel.z); transformed.xz = o + vec2(w.x * k - w.y * m_, w.x * m_ + w.y * k); } }
+    if (part > 1.5 && part < 3.5) { float a = vGo.z == 0. ? go.x : -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c);
+      // Parked wheels use the steering channel for suspension travel, in world metres.
+      if (vGo.z == 0.) transformed -= vec3(instanceMatrix[0].y, instanceMatrix[1].y, instanceMatrix[2].y) * (sign(position.x * hub.y) * feel.z);
+      else if (hub.y < 0. && abs(feel.z) > .002) { vec2 o = vec2(sign(position.x) * uTrack, hub.y), w = transformed.xz - o; float k = cos(feel.z), m_ = sin(feel.z); transformed.xz = o + vec2(w.x * k - w.y * m_, w.x * m_ + w.y * k); } }
     else {
       if (part == 0. && hub.x != 0.) {
         // The glass has its own plane, even where the casing curves away.
@@ -519,21 +520,21 @@ function cabSign(): [THREE.BufferGeometry, THREE.Material] {
 }
 
 /** A vehicle that stands or drives. rolled: how many metres it has driven. brake: 1 while it slows down. driver: which side someone sits on, -1 left, 1 right, 0 nobody. taxi: which one of the city's, from 1 on. dip, lean: how the body sits on its springs. blink: to the left -1, to the right 1. */
-export interface Vehicle { kind: number; seed: number; colour: THREE.Color; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; rolled: number; brake: number; driver: number; taxi: number; dip: number; lean: number; steer: number; blink: number; /** Who it is, for the way it has come. */ who?: object }
+export interface Vehicle { kind: number; seed: number; colour: THREE.Color; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; rolled: number; brake: number; driver: number; taxi: number; dip: number; lean: number; steer: number; travel?: number; blink: number; /** Who it is, for the way it has come. */ who?: object }
 export const standing = (kind: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, seed = hash(x * 10, z * 10, kind)): Vehicle => ({ kind, seed, colour, x, y, z, yaw, pitch, roll, rolled: 0, brake: 0, driver: 0, taxi: 0, dip: 0, lean: 0, steer: 0, blink: 0 });
 
 /** One kind of vehicle at one distance. */
 export class Row extends Many {
   readonly feel: THREE.InstancedBufferAttribute; private go: THREE.InstancedBufferAttribute;
-  constructor(g: THREE.BufferGeometry, m: THREE.Material, max: number) {
+  constructor(g: THREE.BufferGeometry, m: THREE.Material, max: number, private rest = 0) {
     super(g, m, max, false, true, undefined, true);
     const four = () => new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('go', this.go = four()); g.setAttribute('feel', this.feel = four());
   }
   put(v: Vehicle, air = 0) {
-    const i = this.add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll); this.tint(i, v.colour); this.go.setXYZW(i, v.rolled, v.brake, v.driver + 4 * v.taxi, air);
+    const i = this.add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll); this.tint(i, v.colour); this.go.setXYZW(i, v.driver ? v.rolled : this.rest, v.brake, v.driver + 4 * v.taxi, air);
     // Two low bits for the turn signal, leaving 22 for the serial in an exact float.
-    this.feel.setXYZW(i, v.dip, v.lean, v.steer, 4 * Math.floor(v.seed * 4194304) + v.blink); this.follow(i, v.who ?? null, v.yaw); return i;
+    this.feel.setXYZW(i, v.dip, v.lean, v.travel ?? v.steer, 4 * Math.floor(v.seed * 4194304) + v.blink); this.follow(i, v.who ?? null, v.yaw); return i;
   }
   done() { super.done(); if (this.n) { send(this.go, this.n); send(this.feel, this.n); } }
 }
@@ -600,7 +601,8 @@ export class Fleet {
           mat.customProgramCacheKey = c.look.customProgramCacheKey;
           frost(mat, 'car');
         }
-        return c.shapes.map((g, i) => new Row(g.clone(), mat, [20, 90, 260][i]));
+        // Put a vertex at six o'clock even on nine- and six-sided tyres.
+        return c.shapes.map((g, i) => new Row(g.clone(), mat, [20, 90, 260][i], [0, Math.PI / 18, Math.PI / 6][i]));
       });
       this.air = overhead(); group.add(this.air.mesh);
       this.roofs = all.map((c) => c.roof);

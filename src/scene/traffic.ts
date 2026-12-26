@@ -6,6 +6,7 @@ import type { Road } from '../shared/types';
 import { type Fleet, KINDS, kindOf, paintOf, trafficIn } from './cars';
 import type { Other } from './flow';
 import { flows } from './rush';
+import { stand, tyres } from './stance';
 import type { Eye } from './many';
 import { Act, type Crowd, dress, type Dress } from './people';
 import type { Props } from './props';
@@ -598,8 +599,16 @@ export class Traffic {
       const spin = c.v > 0.3 ? turned / (c.v * dt) : 0; c.steer += (clamp(Math.atan(spin * base * 2), -0.62, 0.62) - c.steer) * Math.min(1, dt * 7);
       // The body sits on springs: it dips when braking and leans out of the bend.
       const side = clamp(spin * c.v * c.v, -5, 5); c.dipV += (-force * 0.0085 * 60 - c.dip * 60 - c.dipV * 8.5) * dt; c.dip += c.dipV * dt; c.leanV += (-side * 0.011 * 55 - c.lean * 55 - c.leanV * 8) * dt; c.lean += c.leanV * dt;
-      const y0 = world.floor(c.rx, c.rz, c.y + 0.8).y, y1 = world.floor(c.fx, c.fz, c.y + 0.8).y, y = (y0 + y1) / 2; c.y += clamp(y - c.y, -6 * dt, 6 * dt); c.pitch += (Math.atan2(clamp(y1 - y0, -base, base), base * 2) - c.pitch) * Math.min(1, dt * 9);
-      const ox = Math.cos(c.yaw) * 0.8, oz = Math.sin(c.yaw) * 0.8; c.roll += ((Math.abs(y - world.land(c.x, c.z)) < 0.5 ? Math.atan2(world.land(c.x + ox, c.z + oz) - world.land(c.x - ox, c.z - oz), 1.6) : 0) - c.roll) * Math.min(1, dt * 6);
+      let y, pitch, roll = 0;
+      if (c.dress) {
+        const a = world.floor(c.rx, c.rz, c.y + .8).y, b = world.floor(c.fx, c.fz, c.y + .8).y;
+        y = (a + b) / 2; pitch = Math.atan2(b - a, base * 2);
+      } else {
+        [y, pitch, roll] = stand(world, c.x, c.z, c.yaw, c.y + .8, tyres[c.kind])!;
+      }
+      c.y += clamp(y - c.y, -6 * dt, 6 * dt);
+      c.pitch += (clamp(pitch, -.464, .464) - c.pitch) * Math.min(1, dt * 9);
+      c.roll += (clamp(roll, -.3, .3) - c.roll) * Math.min(1, dt * 6);
       if (this.jammed(c, i, dt)) return;
       const soon = c.curve ?? (c.next && Math.abs(c.next.from - c.s) < 32 ? c.next : null); c.blink = soon && Math.abs(soon.turn) > 0.5 ? Math.sign(soon.turn) : 0;
       c.parts[0] = c.x; c.parts[1] = c.z; c.parts[2] = c.yaw; c.parts[3] = c.len / 2;

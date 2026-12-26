@@ -128,7 +128,7 @@ function board(rows: string[]): THREE.CanvasTexture {
 }
 
 /** One vehicle: the trail of its leading axle, and what it shows. */
-export interface Ride { /** Who it is, for the way it has come; nobody, if it stands. */ who?: object; model: number; colour: THREE.Color; at: (behind: number) => V; rolled: number; brake: boolean; blink: number; row: number; /** Where the shoes meet the two wires behind it. */ poles?: (p: V, dx: number, dz: number) => [V, V] | null }
+export interface Ride { /** Who it is, for the way it has come; nobody, if it stands. */ who?: object; model: number; colour: THREE.Color; at: (behind: number) => V; roll?: number; rolled: number; brake: boolean; blink: number; row: number; /** Where the shoes meet the two wires behind it. */ poles?: (p: V, dx: number, dz: number) => [V, V] | null }
 /** All of them, of all models. Each frame only those in view are drawn. */
 export class Coaches {
   readonly group = new THREE.Group(); private rows: { s: Section; near: Many; far: Many; dark: Many }[][]; private under = new Under(60); private joints: Many; private sign: THREE.CanvasTexture; private poles: Many;
@@ -156,10 +156,10 @@ export class Coaches {
       const a = r.at(s.from), b = r.at(s.to), dx = a[0] - b[0], dz = a[2] - b[2], l = Math.hypot(dx, dz) || 1, yaw = Math.atan2(dx, -dz), pitch = Math.atan2(a[1] - b[1], l), mid = (s.ends[0] + s.ends[1]) / 2, x = a[0] - (dx / l) * mid, z = a[2] - (dz / l) * mid, away = Math.hypot(x - this.eye.at.x, z - this.eye.at.z), half = (s.ends[1] - s.ends[0]) / 2;
       if (last && i && sections[i - 1].s.style === 0 && !this.joints.full) { const half = last[1] + Math.atan2(Math.sin(yaw - last[1]), Math.cos(yaw - last[1])) / 2; this.joints.follow(this.joints.add(last[0][0], a[1], last[0][2], half, pitch), r.who ?? null, half, 20 + i); }
       last = [[a[0] - (dx / l) * s.ends[1], a[1], a[2] - (dz / l) * s.ends[1]], yaw, pitch];
-      if (away < 60 && !dark.full) dark.add(a[0], a[1], a[2], yaw, pitch);
+      if (away < 60 && !dark.full) dark.add(a[0], a[1], a[2], yaw, pitch, 1, r.roll);
       if (!this.eye.in(x, a[1] + 1.5, z, half + 1.5)) return;
-      const m = away < 34 && !near.full ? near : far; if (m.full) return; const k = m.add(a[0], a[1], a[2], yaw, pitch); m.tint(k, r.colour); m.own!.setXYZ(k, r.rolled, (r.brake ? 1 : 0) + 2 * (r.blink + 1), r.row + 0.5); m.follow(k, r.who ?? null, yaw, i);
-      if (away < 90) this.under.put(s.wide * 1.25, half * 2.1, 0.75, x, a[1], z, yaw, pitch);
+      const m = away < 34 && !near.full ? near : far; if (m.full) return; const k = m.add(a[0], a[1], a[2], yaw, pitch, 1, r.roll); m.tint(k, r.colour); m.own!.setXYZ(k, r.rolled, (r.brake ? 1 : 0) + 2 * (r.blink + 1), r.row + 0.5); m.follow(k, r.who ?? null, yaw, i);
+      if (away < 90) this.under.put(s.wide * 1.25, half * 2.1, 0.75, x, a[1], z, yaw, pitch, r.roll);
       if (r.poles && i === sections.length - 1 && away < 160) {
         const p = r.at(s.from + 7), q = r.at(s.from + 6), d = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
         const shoes = r.poles(p, (q[0] - p[0]) / d, (q[2] - p[2]) / d), t = this.poles;

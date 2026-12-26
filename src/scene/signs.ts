@@ -271,7 +271,11 @@ export class Signs {
         if (d > 110) continue;
         for (const p of c.plates) add({ ...p, ...sizeOf(p.name), deep: 0.03, kind: sort, text: p.name, face: plate, seed: 0, d: d * 0.75 }, name);
         // The others hang on a post, along the street that they name, or stand low on two legs.
-        standing(c, plate, (px, pz, h) => posts.push([px, c.y, pz, h]), (text, x, y, z, nx, nz, size) => {
+        const base = this.world.floor(c.px, c.pz, c.y).y;
+        standing({ ...c, y: base }, plate, (px, pz, h) => {
+          const y = this.world.floor(px, pz, base).y;
+          posts.push([px, y, pz, h + base - y]);
+        }, (text, x, y, z, nx, nz, size) => {
           add({ x, y, z, nx, nz, ...size, deep: 0.035, kind: sort, text, face: plate, seed: 0, d: d * 0.75 }, name);
         });
       }

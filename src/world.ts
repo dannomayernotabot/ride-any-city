@@ -1,5 +1,6 @@
 import { runsNear } from './shared/ski';
-import { clearWalls, contact, joinCurbs, parkedBody, parkedBox, type Probe } from './shared/cars';
+import { stand as stance, tyres } from './scene/stance';
+import { clearWalls, contact, joinCurbs, kindOf, parkedBody, parkedBox, type Probe } from './shared/cars';
 import type { Pistes } from './worker/pistes';
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
@@ -152,6 +153,7 @@ export class World {
     this.clear.push(...clear);
     this.frontages.push(...frontages);
     if (floors.length) {
+      this.springs = new WeakMap();
       this.paved.push(...floors);
       this.floors = new Floors(this.paved, (x, z) => this.land(x, z));
       this.beds.push(...bedsOf(floors));
@@ -654,9 +656,42 @@ export class World {
       if (h !== undefined && ((typeof h === 'number' ? h : h.y) >= ground || floor.cut)) return h;
     }
   }
+  // Fit only cars close enough to see or hit, once their make and the
+  // neighbouring streets are known. Keep the wheel travel beside each pose.
+  private springs = new WeakMap<Float32Array, Map<number, number | null>>();
+  canPark(cars: Float32Array, i: number) { return this.park(cars, i) !== null; }
+  park(cars: Float32Array, i: number) {
+    if (!this.space(cars, i)) return null;
+    let list = this.springs.get(cars);
+    if (!list) this.springs.set(cars, list = new Map());
+    const have = list.get(i);
+    if (have !== undefined) return have;
+    const x = cars[i], z = cars[i + 2], kind = kindOf(this.region.cc, cars[i + 5], true);
+    // A later square may bring the other end of a deck or the other axle.
+    const t = this.tile(x, z);
+    if (!t || t.data.lod) return null;
+    const d = t.data, a = d.cars;
+    // A parking aisle can extend past the map square that generated it.
+    // If both squares filled the bay, prefer the car from its own square.
+    let held = false;
+    if (cars !== a) for (const j of t.walls.get(x, z)) if (j >= d.fixed) {
+      const k = (j - d.fixed - 4) / 12 * 7;
+      if (a[k] === x && a[k + 2] === z && a[k + 5] === cars[i + 5]) { held = false; break; }
+      if ((a[k] - x) ** 2 + (a[k + 2] - z) ** 2 < 4) held = true;
+    }
+    if (held) return null;
+    const edge = Math.min(x - d.x, z - d.z, d.x + d.size - x, d.z + d.size - z) <= 12;
+    if (edge && !this.stands(x, z, 2.3)) return null;
+    const fit = stance(this, x, z, cars[i + 3], this.land(x, z) + RISE.road, tyres[kind], true);
+    if (fit) { cars[i + 1] = fit[0]; cars[i + 4] = fit[1]; cars[i + 6] = fit[2]; }
+    const travel = fit?.[3] ?? null;
+    if (!edge) list.set(i, travel);
+    return travel;
+  }
+
   /** A model's walkway replaces the map's parking spaces. Test the same car
    * when placing the model and when checking its three solid lines. */
-  canPark(cars: Float32Array, i: number) {
+  private space(cars: Float32Array, i: number) {
     if (this.shut?.(cars[i], cars[i + 2]) || this.floors.find(cars[i], cars[i + 2])?.q.clear) return false;
     if (this.indoorSpace(cars[i], cars[i + 2], cars, i)) return false;
     if (!this.walkways.length) return true;

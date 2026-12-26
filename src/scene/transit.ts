@@ -8,6 +8,7 @@ import { type Eye, Many } from './many';
 import { bar, box, dye, join, rod } from './models';
 import { type Path, pathOf, type Streets, yawTo } from './streets';
 import { TWO, type Wheels } from './wheels';
+import { stand } from './stance';
 import { Trolley } from './trolley';
 import { Wires } from './wires';
 
@@ -40,7 +41,7 @@ export class Transit {
   readonly trolley = new Trolley();
   readonly group = new THREE.Group(); lines: Line[] = []; /** The stops near the rider. */ here: Stop[] = []; coaches: Coaches | null = null;
   private all: [number, number][] = []; private along = new WeakMap<Road, { line: number; dir: number }[]>(); private wires = new Wires(1800, true); private masts: Many; private flags: Many; private huts: Many; private rails: THREE.Mesh; private key = ''; private gone = false;
-  private hires: { kind: number; colour: THREE.Color; x: number; y: number; z: number; yaw: number }[] = []; private food: { colour: THREE.Color; x: number; y: number; z: number; dx: number; dz: number; up: number }[] = [];
+  private hires: { kind: number; colour: THREE.Color; x: number; y: number; z: number; yaw: number; pitch: number }[] = []; private food: { colour: THREE.Color; x: number; y: number; z: number; dx: number; dz: number; up: number; roll: number }[] = [];
   constructor(readonly streets: Streets, private eye: Eye) {
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }), glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 });
     this.masts = new Many(join([dye(rod(0.13, 0.09, 7.4, 0, 0, 0, 9), 0x4b5552), dye(rod(0.2, 0.17, 0.35, 0, 0, 0, 9), 0x4b5552), dye(rod(0.1, 0.1, 0.06, 0, 6.9, 0, 9), 0x6d7472)]), iron, 160, true); this.flags = new Many(flag(), iron, 60, true); this.huts = new Many(hut(), glass, 24, true);
@@ -157,7 +158,7 @@ export class Transit {
       // Masts on both sides, with a wire across that carries the others.
       for (let s = Math.min(9, p.len / 2); s < p.len - 5; s += 34) {
         const mid = streets.at(p, s, 0); if (held(mid.x, mid.z)) continue;
-        const ends = [-1, 1].map((e) => { const q = streets.at(p, s, e * (r.half + 0.45)); return { x: q.x, y: streets.ground(q.x, q.z), z: q.z, on: this.mastSite(r, q.x, q.z), yaw: yawTo(q.dx, q.dz) }; });
+        const ends = [-1, 1].map((e) => { const q = streets.at(p, s, e * (r.half + 0.45)); return { x: q.x, y: world.floor(q.x, q.z, q.y).y, z: q.z, on: this.mastSite(r, q.x, q.z), yaw: yawTo(q.dx, q.dz) }; });
         for (const q of ends) if (q.on && !this.masts.full) this.masts.add(q.x, q.y - 0.05, q.z, q.yaw);
         if (ends[0].on && ends[1].on) wire([ends[0].x, ends[0].y + 6.9, ends[0].z], [ends[1].x, ends[1].y + 6.9, ends[1].z], 3);
       }
@@ -171,9 +172,12 @@ export class Transit {
     this.wires.done(); this.masts.done();
     this.rails.visible = index.length > 0; if (index.length) { this.rails.geometry.dispose(); const g = (this.rails.geometry = new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(rail, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3)); g.setIndex(index); }
     for (const s of this.here) if (s.street && !this.flags.full) {
-      const y = streets.ground(s.x, s.z); this.flags.add(s.x, y, s.z, s.yaw + Math.PI / 2);
+      const y = world.floor(s.x, s.z, world.land(s.x, s.z)).y; this.flags.add(s.x, y, s.z, s.yaw + Math.PI / 2);
       const h = !this.huts.full && this.shelter(s);
-      if (h) this.huts.add(h.x, streets.ground(h.x, h.z), h.z, h.yaw);
+      if (h) {
+        const [floor, pitch, roll] = stand(world, h.x, h.z, h.yaw, y, [.62, .66, 1.68])!;
+        this.huts.add(h.x, floor, h.z, h.yaw, pitch, 1, roll);
+      }
     }
     this.flags.done(); this.huts.done();
     const { food, hires } = this.park(x, z); this.food = food; this.hires = hires;
@@ -211,20 +215,29 @@ export class Transit {
       const s = 16 + h(2) * (p.len - 32), off = r.half - 1.28, q = streets.at(p, s, off); if (streets.bustle(q.x, q.z) < 4 || Math.hypot(q.x - x, q.z - z) > (nearby ? 28 : 250)) continue;
       // Only where no car is parked already. The hatch opens to the pavement.
       if ([-3, -1.5, 0, 1.5, 3].some((e) => { const w = streets.at(p, s + e, off); return world.push({ x: w.x, z: w.z }, 0.9, 0, -Infinity, true) > 0 || world.rise(w.x, w.z) > 0.12; })) continue;
-      const a = streets.at(p, s + 2.6, off), y = world.floor(a.x, a.z, a.y + 0.8).y; food.push({ colour: new THREE.Color(FOOD[Math.floor(h(3) * FOOD.length)]), x: a.x, y, z: a.z, dx: a.dx, dz: a.dz, up: (y - world.floor(a.x - a.dx * 4.4, a.z - a.dz * 4.4, a.y + 0.8).y) / 4.4 });
+      const a = streets.at(p, s + 2.6, off);
+      const [y, pitch, roll] = stand(world, a.x, a.z, yawTo(a.dx, a.dz), a.y + .8, [0, 4.4, .99])!;
+      food.push({ colour: new THREE.Color(FOOD[Math.floor(h(3) * FOOD.length)]), x: a.x, y, z: a.z, dx: a.dx, dz: a.dz, up: Math.tan(pitch), roll });
     }
     for (const p of paths) {
       const r = p.road; if (!r.rank || r.walk < 2.2 || r.verge > 0 || p.len < 30) continue;
       const seed = this.seed(r.pts[0], r.pts[2], 3.1, 1.7), h = (k: number) => hash(seed, k), side = h(1) < 0.5 ? -1 : 1, s = 12 + h(2) * (p.len - 24), q = streets.at(p, s, side * (r.half + 0.85)); if (h(3) > 0.34 || Math.hypot(q.x - x, q.z - z) > (nearby ? 28 : 240) || streets.bustle(q.x, q.z) < 2) continue;
       const n = 1 + Math.floor(h(4) * 4.4), scoot = h(5) < 0.5, kind = scoot ? TWO.scooter : TWO.hire, colour = HIRE[scoot ? 2 + Math.floor(h(6) * 2) : Math.floor(h(6) * 2)], yaw = yawTo(q.dz * side, -q.dx * side);
-      for (let i = 0; i < n; i++) { const w = streets.at(p, s + i * (scoot ? 0.55 : 0.72), side * (r.half + 0.95)); if (!streets.paved(r, w.x, w.z) || world.push({ x: w.x, z: w.z }, 0.3, 0, -Infinity, true)) continue; hires.push({ kind, colour, x: w.x, y: streets.ground(w.x, w.z), z: w.z, yaw: yaw + (h(10 + i) - 0.5) * 0.35 }); }
+      for (let i = 0; i < n; i++) {
+        const w = streets.at(p, s + i * (scoot ? 0.55 : 0.72), side * (r.half + 0.95));
+        if (!streets.paved(r, w.x, w.z) || world.push({ x: w.x, z: w.z }, 0.3, 0, -Infinity, true)) continue;
+        const turn = yaw + (h(10 + i) - 0.5) * 0.35, front = scoot ? .52 : .58, rear = scoot ? .46 : .5;
+        const at = (d: number) => world.floor(w.x + d * Math.sin(turn), w.z - d * Math.cos(turn), w.y).y;
+        const a = at(front), b = at(-rear);
+        hires.push({ kind, colour, x: w.x, y: (a * rear + b * front) / (front + rear), z: w.z, yaw: turn, pitch: Math.atan2(a - b, front + rear) });
+      }
     }
     return { food, hires };
   }
   /** Those for hire, drawn together with the bikes that are ridden. */
-  hired(wheels: Wheels) { for (const b of this.hires) { const away = Math.hypot(b.x - this.eye.at.x, b.z - this.eye.at.z); if (this.eye.in(b.x, b.y + 0.5, b.z, 1.2)) wheels.put(b.kind, b.colour, b.x, b.y, b.z, b.yaw, away, 0, 0.09, 0, 0.25, 0.35); } }
+  hired(wheels: Wheels) { for (const b of this.hires) { const away = Math.hypot(b.x - this.eye.at.x, b.z - this.eye.at.z); if (this.eye.in(b.x, b.y + 0.5, b.z, 1.2)) wheels.put(b.kind, b.colour, b.x, b.y, b.z, b.yaw, away, b.pitch, 0.09, 0, 0.25, 0.35); } }
   /** The food trucks, drawn together with the buses. */
-  stand(coaches: Coaches) { for (const f of this.food) coaches.put({ model: NAMES.indexOf('food'), colour: f.colour, at: (d) => [f.x - f.dx * d, f.y - f.up * d, f.z - f.dz * d], rolled: 0, brake: false, blink: 0, row: 0 }); }
+  stand(coaches: Coaches) { for (const f of this.food) coaches.put({ model: NAMES.indexOf('food'), colour: f.colour, roll: f.roll, at: (d) => [f.x - f.dx * d, f.y - f.up * d, f.z - f.dz * d], rolled: 0, brake: false, blink: 0, row: 0 }); }
   /** These trucks stand by the kerb but aren't in the map's parked cars. */
   push(p: Probe, r: number, y: number) {
     let hit = 0;

@@ -466,8 +466,8 @@ export function furnishFreeways(site: Site): { boards: Board[]; solid: number[] 
           first = false;
           const r = hash(seed + n, Math.round(s * 10) + side);
           if (r > 0.6) continue;
-          const nose = r < 0.42 ? 1 : -1, dx = -q.dz * side * nose, dz = q.dx * side * nose, S = Math.sin(yawOf(dx, dz)), C_ = -Math.cos(yawOf(dx, dz));
-          props.cars.push(q.x + x0, h + 0.01, q.z + z0, yawOf(dx, dz) + (r - 0.3) * 0.08, Math.atan2(g.height(q.x + S * 1.4, q.z + C_ * 1.4) - g.height(q.x - S * 1.4, q.z - C_ * 1.4), 2.8), hash(seed + n * 7, Math.round(s) * 2 + side), Math.atan2(g.height(q.x - C_ * 0.8, q.z + S * 0.8) - g.height(q.x + C_ * 0.8, q.z - S * 0.8), 1.6));
+          const nose = r < 0.42 ? 1 : -1, dx = -q.dz * side * nose, dz = q.dx * side * nose;
+          props.cars.push(q.x + x0, 0, q.z + z0, yawOf(dx, dz) + (r - 0.3) * 0.08, 0, hash(seed + n * 7, Math.round(s) * 2 + side), 0);
         }
       }
     });

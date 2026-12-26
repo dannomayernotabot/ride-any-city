@@ -1136,8 +1136,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         // The car is straight even where the kerb turns.
         if ([-2.8, -1.4, 0, 1.4, 2.8].some((e) => occupied(q.x + q.dx * e, q.z + q.dz * e, 1.2, 2, l))) continue;
         const ahead = side === drive || l.oneway ? 1 : -1, yaw = yawOf(q.dx * ahead, q.dz * ahead);
-        const [y, pitch, lean] = g.stand(q.x, q.z, q.dx * ahead, q.dz * ahead);
-        out.cars.push(q.x + x0, y + RISE.road, q.z + z0, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), lean);
+        out.cars.push(q.x + x0, 0, q.z + z0, yaw + (r(51 + side, s) - 0.5) * 0.05, 0, r(61 + side, s), 0);
       }
     };
     // A street without pavements only gets the lights where it meets the main street.

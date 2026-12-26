@@ -680,8 +680,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     const from = props.cars.length;
     for (const b of bays) if (b.car >= 0) {
       if (avoid) for (const d of [-1, 1]) avoid.add(b.x + b.dx * d, b.z + b.dz * d, 1.35);
-      const [y, pitch, lean] = g.stand(b.x, b.z, Math.sin(b.yaw), -Math.cos(b.yaw));
-      props.cars.push(b.x + x0, y + 0.01, b.z + z0, b.yaw, pitch, b.car, lean);
+      props.cars.push(b.x + x0, 0, b.z + z0, b.yaw, 0, b.car, 0);
     }
     if (region.cc === 'us') mixParking(props.cars, shares, from);
   }

@@ -4,6 +4,7 @@ import { clamp } from '../shared/geo';
 import type { Road } from '../shared/types';
 import { type Link, network, type Piece, spot, type Twin } from './carriageways';
 import { flows } from './rush';
+import { tyres } from './stance';
 
 // Who drives on a freeway, and where. Unlike the cars in town (traffic.ts) these know their lane and only look at whoever is next in it, so hundreds
 // cost less than a few dozen there. Nothing here draws: see stream.ts.
@@ -290,7 +291,19 @@ export class Flow {
     // Far away the height of the road every few metres will do. Beyond its ends, in the mouth of a tunnel, nobody asks how high the hill is.
     const k = clamp(s / p.step, 0, p.x.length - 1), i = Math.min(p.x.length - 2, Math.floor(k)), high = (j: number) => this.high(p, j, floor);
     let y0 = high(i), y1 = high(i + 1), run = p.step; const flat = y0 + (y1 - y0) * (k - i); let y = flat;
-    if (near && s > 3 && s < p.len - 3) { const b = c.long * 0.29, sx = Math.sin(c.yaw) * b, sz = -Math.cos(c.yaw) * b, was = Number.isNaN(c.y) ? flat : c.y; y0 = floor(c.x - sx, was + 0.8, c.z - sz); y1 = floor(c.x + sx, was + 0.8, c.z + sz); if (Math.abs(y0 - flat) > 1.5) y0 = flat; if (Math.abs(y1 - flat) > 1.5) y1 = flat; y = (y0 + y1) / 2; run = b * 2; }
+    let roll = 0;
+    if (near && s > 3 && s < p.len - 3) {
+      const [front, rear, w] = c.model ? [c.long * .29, c.long * .29, c.wide * .42] : tyres[c.kind];
+      const dx = Math.sin(c.yaw), dz = -Math.cos(c.yaw), was = Number.isNaN(c.y) ? flat : c.y;
+      const at = (u: number, v: number) => {
+        const h = floor(c.x + dx * u - dz * v, was + .8, c.z + dz * u + dx * v);
+        return Math.abs(h - flat) > 1.5 ? flat : h;
+      };
+      const a = at(-rear, -w), r = at(-rear, w), f = at(front, -w), d = at(front, w);
+      y0 = (a + r) / 2; y1 = (f + d) / 2; run = front + rear; y = (front * y0 + rear * y1) / run;
+      roll = Math.atan2(r + d - a - f, 4 * w);
+    }
+    c.roll += (clamp(roll, -.3, .3) - c.roll) * Math.min(1, dt * 6);
     c.y = Math.abs(c.y - y) < 4 ? c.y + clamp(y - c.y, -6 * dt, 6 * dt) : y; const pitch = Math.atan2(clamp(y1 - y0, -run / 2, run / 2), run); c.pitch = fresh ? pitch : c.pitch + (pitch - c.pitch) * Math.min(1, dt * 8);
     c.brake = clamp(c.brake + (c.a < -0.7 || c.v < 0.1 ? 7 : -5) * dt, 0, 1); c.dip += (clamp(-c.a * 0.008, -0.02, 0.05) - c.dip) * Math.min(1, dt * 5); c.lean += (clamp(-spin * c.v * c.v * 0.009, -0.04, 0.04) - c.lean) * Math.min(1, dt * 5);
     c.blink = c.ask >= 0 ? Math.sign(c.ask - c.lane) : c.was >= 0 ? Math.sign(c.lane - c.was) : c.to && p.next[0] !== c.to && p.len - s < 110 && c.to.map[c.lane] >= 0 ? Math.sign(c.lane * 2 + 1 - p.n) : 0;
