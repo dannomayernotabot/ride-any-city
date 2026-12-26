@@ -113,7 +113,7 @@ it('carries both mapped and inferred spans over a short street tunnel', async ()
   ] as const;
   const feature = (i: number) => {
     const [kind, p, brunnel, subclass] = ways[i];
-    return { type: 2, properties: { class: kind, subclass, brunnel, layer: brunnel === 'bridge' ? 1 : brunnel ? -1 : 0 },
+    return { type: 2, properties: { class: kind, subclass, brunnel, layer: brunnel === 'bridge' ? 1 : undefined },
       loadGeometry: () => [[{ x: p[0] * 2, y: p[1] * 2 }, { x: p[2] * 2, y: p[3] * 2 }]] };
   };
   const tile = { layers: { transportation: { extent: EXT, length: ways.length, feature } } } as unknown as VectorTile;

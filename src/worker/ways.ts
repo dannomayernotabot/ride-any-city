@@ -71,7 +71,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         [p[a], p[b]] = [p[b], p[a]];
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
-      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined, ramp };
+      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? (street ? -1 : +bridges)), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined, ramp };
       if (q.class === 'service' && (service === 'driveway' || service === 'parking_aisle')) way.service = service;
       if (way.service === 'parking_aisle' && q.surface === 'paved') way.pavedAisle = true;
       if (!bridges && !tunnel && !way.layer && !way.rank && !way.dirt && !way.steps && (trail || q.bicycle === 'yes' || q.bicycle === 'designated')) {
