@@ -36,6 +36,15 @@ function behind(w: World, x: number, z: number, look: number, over: number) {
   return true;
 }
 
+/** Room to pedal two metres without turning straight away. */
+function ahead(w: World, x: number, z: number, yaw: number, over: number) {
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  for (let d = .5; d <= 2; d += .5) {
+    if (blocked(w, { x: x + s * d, z: z - c * d, bike: { yaw } }, .45, over)) return false;
+  }
+  return true;
+}
+
 /** Map, link, search and the change from skis. Keep the requested view and the
  * same floor. In a tight corner let the camera swing before moving farther. */
 export function opening(w: World, at: Spot): Spot {
@@ -43,19 +52,23 @@ export function opening(w: World, at: Spot): Spot {
   const f = w.floor(x, z, at.feet ?? at.level ?? (w.wet(x, z) ? Infinity : w.land(x, z) + .3));
   const over = f.deck ? f.y - w.land(x, z) : 0;
   if (f.tunnel || over > 2.2) return at;
-  let first: Spot | undefined;
-  for (let r = 0; r <= 6 || (!first && r <= 10); r += r < 6 ? .25 : .5) {
+  let first: Spot | undefined, clear: Spot | undefined, limit = 6;
+  for (let r = 0; r <= limit || (!first && r <= 10); r += r < 6 ? .25 : .5) {
     const n = r ? Math.ceil(6 + r * 12) : 1;
     for (let i = 0; i < n; i++) {
       const a = yaw + i * 2 * Math.PI / n, u = x + Math.sin(a) * r, v = z - Math.cos(a) * r;
       if (!fits(w, u, v, yaw, over)) continue;
       if (r && (!footing(w, u, v) || Math.abs(w.floor(u, v, f.y).y - f.y) > .8 || w.between(x, z, u, v, 0))) continue;
       const p = r ? { ...at, x: u, z: v } : at;
-      if (behind(w, u, v, look, over)) return p;
       first ??= p;
+      if (!behind(w, u, v, look, over)) continue;
+      // Keep a clear pin. If we had to move, try up to another bike length
+      // for a way out before settling for a view into a door.
+      if (!r || ahead(w, u, v, yaw, over)) return p;
+      if (!clear) { clear = p; limit = Math.min(limit, r + 1.5); }
     }
   }
-  return first ?? at;
+  return clear ?? first ?? at;
 }
 
 /** Room for the bicycle on whatever is right below: ground, bridge, roof or stand, level or not. */
