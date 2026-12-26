@@ -538,27 +538,46 @@ export class World {
       }
       return fast === Infinity || (street < fast + 0.4 && street < 1.2);
     };
+    let sum = 0, weight = 0, inside = 0;
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false, end = -Infinity;
     for (const t of this.around(x, z, 12)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
       const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l;
-      // Cover the outside of a bend on a bank, without extending its ends.
-      const bend = road.raised && (k < 0 ? i > 0 : i + 6 < p.length), past = road.lanes ? 1.5 / Math.sqrt(l) : bend ? 0.8 / Math.sqrt(l) : 0.05;
+      // Cover the outside of a bend. Two streets meeting at an angle can leave a wider wedge.
+      const bend = road.raised && (k < 0 ? i > 0 : i + 6 < p.length), past = road.lanes ? 1.5 / Math.sqrt(l) : bend ? 0.8 / Math.sqrt(l) : road.raised && road.frontage ? 2.4 / Math.sqrt(l) : 0.05;
       if (k < -past || k > 1 + past) continue;
       const q = Math.min(1, Math.max(0, k)), off = Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z), half = halfOf(road, i, q);
       // Built land lifts nobody from the street beside it: for those below, it only counts where it really lies.
       if (off > half + 0.2 || (road.raised && (off > half || (q !== k && !road.frontage)) && p[i + 1] + (p[i + 4] - p[i + 1]) * q > y + 1.2)) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
+      // Where two sloping streets overlap, weight each by the distance left
+      // to its edge. The extended ends only fill the outside of a high turn.
+      if (road.raised && road.frontage) {
+        const beyond = Math.abs(q - k), pastEnd = !bend && beyond >= 0.05;
+        if (pastEnd && (off <= 3 || h <= best + 0.6)) continue;
+        if (h >= y + 1.3 && (pastEnd || !onStreet())) continue;
+        const tip = !i ? q : i + 6 >= p.length ? 1 - q : Infinity;
+        const inset = half + 0.2 - off, w = Math.min(inset ** 2, 0.001 + tip * tip * l) * Math.max(0, 1 - beyond / past);
+        sum += h * w; weight += w; inside = Math.max(inside, inset);
+        continue;
+      }
       // Past a steep joint use the end only to fill a gap. Otherwise its flat extension makes a step on the next slope.
-      if ((road.lanes || road.frontage || road.raised) && q !== k) { if (h < y + 1.3 || (road.raised && road.frontage && onStreet())) end = Math.max(end, h); continue; }
+      if ((road.lanes || road.frontage || road.raised) && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
       // A mapped pavement on the ground can extend into the first metres of a deck.
       if (!deck && road.frontage && road.rank && rise === RISE.walk && off < half && h >= best - rise) { best -= rise; rise = 0; }
-      if (h > best && (h < y + 1.3 || (road.raised && (!road.frontage || onStreet())))) { best = h; deck = true; rise = 0; }
+      if (h > best && (h < y + 1.3 || road.raised)) { best = h; deck = true; rise = 0; }
       // At the join the bank can be a little higher than the span between
       // two samples. A coarse water cell here must not cut off the trail.
       else if (this.region.alpine && !road.rank && h <= best && h > best - 1.2) deck = true;
       // The shore can stand a little above a low deck. That is still no water.
       else if (h > best - 1.5 && h < y + 1.3 && this.wet(x, z)) deck = true;
+    }
+    // Blend into the ground over the last 1.2 m of shallow fill. A bank
+    // over a drop of half a metre or more supports the wheel to its edge.
+    if (weight) {
+      const up = Math.max(0, sum / weight - best);
+      best += up * Math.min(1, weight / 1.2 ** 2 + up * Math.min(5, 2 + 3 * inside));
+      deck = true; rise = 0;
     }
     // On the outside of a bend two pieces of a deck leave a wedge between them, which only the end of one of them covers.
     if (end > best + (deck ? 0.35 : 0) || (!deck && end > best - 1.5 && this.wet(x, z))) { best = Math.max(best, end); deck = true; rise = 0; }
