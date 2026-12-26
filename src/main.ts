@@ -527,7 +527,7 @@ async function pack() {
   ui.say('Coming down…', clamp(f.high / 22, 0.7, 2.4));
 }
 /** Feet back on the ground. */
-function landed() { ui.flying(false); ui.keys(rider.skiing || rider.ridden < 60); sound.clack(); }
+function landed() { ui.flying(false); ui.keys(rider.skiing || rider.ridden < 60); if (rider.skiing) sound.snow(2); else sound.clack(); }
 let aloft = 0;
 const tips = new Tips($('tip'));
 
@@ -774,14 +774,14 @@ function step(dt: number, real: number) {
       if (f.on ? aloft > 45 : rider.skiing ? rider.skis.distance > 180 : rider.ridden > 90) ui.keys(false);
       // In the air the view stays where it was turned to, until the flight goes on.
       if (!drag && !thumb.looking && !rider.gazing && (looked -= dt) < 0 && (!f.on || (i.go && f.speed > 4))) admire(dt);
-      if (rider.bump > 1.5 && wasBump <= 1.5) sound.thud(rider.bump);
+      if (rider.bump > 1.5 && wasBump <= 1.5) rider.skiing ? sound.snow(rider.bump) : sound.thud(rider.bump);
       wasBump = rider.bump;
-      if (rider.knock > 0.8) sound.thud(rider.knock * 1.4, rider.hard);
+      if (rider.knock > 0.8) rider.skiing ? sound.snow(rider.knock) : sound.thud(rider.knock * 1.4, rider.hard);
     }
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     ui.skiing(rider.skiing, rider.outside);
     const m = rider.manner;
-    sound.update(dt, noise = { skiing: rider.skiing, v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
+    sound.update(dt, noise = { skiing: rider.skiing, edge: Math.min(1, rider.skis.spray + .35 * Math.abs(rider.skis.lean)), v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
     tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on, rider.skiing);
     c.world.update(rider.x, rider.z, { camera, flight: rider.flight.on ? rider.flight : undefined });
     c.world.grow(dt);

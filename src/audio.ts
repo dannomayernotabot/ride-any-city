@@ -6,7 +6,7 @@ import { rush } from './scene/rush';
 const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
 
 /** What there is to hear. push, brake, effort, stand: shares from 0 to 1. sea: how near open water is. */
-export interface Heard { skiing?: boolean; v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
+export interface Heard { skiing?: boolean; edge?: number; v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
 interface Layer { gain: GainNode; tone: BiquadFilterNode; loud: number }
 
 /** Metres between two joints, and how hard they hit. */
@@ -95,15 +95,27 @@ export class Sound {
   update(dt: number, h: Heard) {
     if (!this.ac || this.ac.state !== 'running') return;
     this.time += dt;
-    const jet = h.jet >= 0, s = h.flying ? 13 : Math.abs(h.v), k = Math.min(1.25, s / (jet ? 40 : 14)), t = this.time, down = !h.air && !h.flying && !jet && !h.skiing;
+    const jet = h.jet >= 0, s = h.flying ? 13 : Math.abs(h.v), k = Math.min(1.25, s / (jet ? 40 : h.skiing ? 23 : 14)), t = this.time, down = !h.air && !h.flying && !jet && !h.skiing;
     // Wind in the ears: it comes in gusts, and each ear hears its own.
     this.gust += ((Math.sin(t * 0.7) + Math.sin(t * 1.9 + 1) * 0.6 + Math.sin(t * 4.3 + 2) * 0.25) * 0.5 - this.gust) * Math.min(1, dt * 3);
     const wind = (0.012 + k * k * 0.3) * (h.outside ? 0.72 : 1);
     this.set('windL', wind * (1 + this.gust * 0.35), 320 + k * 560 + this.gust * 90, 0.15); this.set('windR', wind * (1 - this.gust * 0.3), 350 + k * 600 - this.gust * 80, 0.15); this.set('gale', k * k * k * 0.5, 0, 0.2);
-    // Tyres: a hum that rises with the speed, coarser off the asphalt, and spray in the wet.
-    const rough = { road: 0.12, deck: 0.3, walk: 0.3, slabs: 0.6, setts: 1, open: 0.8 }[h.surface], roll = down ? Math.min(1, s / 9) : 0;
-    this.set('roll', roll * (0.3 + rough * 0.34) * (h.surface === 'setts' ? 0.75 + Math.random() * 0.6 : 1), 170 + s * 16, h.surface === 'setts' ? 0.015 : 0.06); this.set('hum', roll * roll * 0.05 * (1 - rough * 0.5) * (1 - h.wet * 0.3), 380 + s * 34, 0.08); this.set('grit', roll * (h.surface === 'open' ? 0.075 : 0.012 + rough * 0.02), 1500 + s * 50, 0.06);
-    this.set('spray', down ? h.wet * Math.min(1, s / 9) ** 1.4 * 0.13 : 0, 2600 + s * 60, 0.1);
+    if (h.skiing) {
+      // Reuse the tyre noise. A soft hiss from the bases and a rougher, lower scrape as the steel bites.
+      const glide = h.air || h.flying || jet ? 0 : Math.sqrt(Math.min(1, s / 24));
+      const edge = glide * (h.edge ?? 0), chatter = 1 + .18 * Math.sin(t * 89) + .14 * Math.sin(t * 47) + .12 * Math.sin(t * 157);
+      this.set('spray', .048 * glide, 4100 - 1100 * glide, .055);
+      this.set('grit', .083 * glide + .12 * edge, 2050 + 950 * glide, .035);
+      this.set('brake', .29 * edge * chatter, 740 + 380 * glide + 150 * chatter, .016);
+      this.set('roll', .43 * edge, 210 + 220 * glide, .04);
+      this.set('hum', 0);
+    } else {
+      // Tyres: a hum that rises with the speed, coarser off the asphalt, and spray in the wet.
+      const rough = { road: 0.12, deck: 0.3, walk: 0.3, slabs: 0.6, setts: 1, open: 0.8 }[h.surface], roll = down ? Math.min(1, s / 9) : 0;
+      this.set('roll', roll * (0.3 + rough * 0.34) * (h.surface === 'setts' ? 0.75 + Math.random() * 0.6 : 1), 170 + s * 16, h.surface === 'setts' ? 0.015 : 0.06); this.set('hum', roll * roll * 0.05 * (1 - rough * 0.5) * (1 - h.wet * 0.3), 380 + s * 34, 0.08); this.set('grit', roll * (h.surface === 'open' ? 0.075 : 0.012 + rough * 0.02), 1500 + s * 50, 0.06);
+      this.set('spray', down ? h.wet * Math.min(1, s / 9) ** 1.4 * 0.13 : 0, 2600 + s * 60, 0.1);
+      this.set('brake', down ? h.brake * smooth(0.4, 4, s) * (0.045 + h.wet * 0.05) : 0, 1500 + s * 45 + Math.sin(t * 90) * 60, 0.03);
+    }
     const j = JOINTS[h.surface];
     if (j && down && s > 0.7) { this.joint += (s * dt) / j[0]; if (this.joint >= 1) { this.joint %= 1; const loud = j[1] * Math.min(1, 0.25 + s / 11) * 0.15; this.knock(loud, 150 + Math.random() * 50, 0.05); this.knock(loud * 0.7, 160 + Math.random() * 50, 0.05, Math.min(0.3, 1.115 / s)); } }
     // The chain runs over the teeth, louder when the leg pushes down. Whoever rolls along hears the hub tick.
@@ -111,7 +123,6 @@ export class Sound {
     this.set('chain', h.push > 0.05 && h.pace > 0.1 && down ? h.push * (0.006 + 0.013 * beat) * Math.min(1, h.pace) : 0, 2500 + h.pace * 700, 0.03);
     const rolls = !h.skiing && h.push < 0.3 && s > 0.6 && !h.flying && !jet ? s * CLICKS - Math.max(0, h.pace) * 30 : 0;
     if (rolls > 1) { let n = 0; for (this.hub += rolls * dt; this.hub >= 1 && n < 6; this.hub--, n++) this.play(this.click, (0.05 + Math.random() * 0.012) * smooth(0, 6, rolls), ((this.hub - 1) / rolls) * -1 + dt + 0.01, 0.94 + Math.random() * 0.1); if (this.hub > 1) this.hub %= 1; }
-    this.set('brake', down ? h.brake * smooth(0.4, 4, s) * (0.045 + h.wet * 0.05) : 0, 1500 + s * 45 + Math.sin(t * 90) * 60, 0.03);
     // Breath: in quickly and high, out slowly and low.
     this.breath = (this.breath + dt * (0.32 + h.effort * 0.42)) % 1;
     const b = this.breath, air = b < 0.38 ? Math.sin((b / 0.38) * Math.PI) * 0.7 : b < 0.92 ? Math.sin(((b - 0.38) / 0.54) * Math.PI) ** 0.7 : 0;
@@ -202,6 +213,8 @@ export class Sound {
     };
     one(this.white, big ? 760 : 1150, 0.7, loud * (big ? 0.2 : 0.15), 0.42); if (big) one(this.deep, 150, 0.5, loud * 0.9, 0.5);
   }
+  /** Soft landing on packed snow, without the rattle of the bike. */
+  snow(k: number) { if (this.ac) this.knock(clamp(k * .036, .055, .28), 94, .15); }
   /** Mudguards, chain and bell after a hard knock. */
   private rattle(k: number) { if (this.ac) for (let i = 0; i < 5; i++) this.play(this.click, k * 0.09 * (1 - i * 0.15), 0.012 + i * (0.024 + Math.random() * 0.02), 0.3 + Math.random() * 0.4, Math.random() * 0.6 - 0.3); }
 
