@@ -7,7 +7,7 @@ import type { World } from './world';
 
 interface Point { x: number; z: number }
 interface Way extends Point { dx: number; dz: number; half: number; curb: number; name: string; length: number; one: boolean; rank: number }
-interface Front extends Point { nx: number; nz: number; width: number; fitted?: boolean; door?: boolean; sign?: boolean; hanging?: boolean }
+interface Front extends Point { nx: number; nz: number; width: number; seed?: number; height?: number; corner?: number; fitted?: boolean; door?: boolean; sign?: boolean; hanging?: boolean }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const same = (name: string) => plain(name).replace(/\bcompany\b/g, 'co').replace(/ /g, '');
 
@@ -91,6 +91,7 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
   const box = site?.bounds, [west, north] = box ? toLocal(w.origin, box[1], box[0]) : [x, z], [east, south] = box ? toLocal(w.origin, box[3], box[2]) : [x, z];
   const size = Math.max(east - west, south - north) / 2, reach = reachOf(w.origin, stop);
   const ways: Way[] = [], fronts: Front[] = [], model = !park && !road && w.indoors(x, z);
+  const campus = !road && size >= 50 && !model && !park && !site?.shop, perimeter = new Map<number, number>();
   for (const t of [...w.around(x, z, reach)].sort((a, b) => a.data.ty - b.data.ty || a.data.tx - b.data.tx)) {
     const d = t.data;
     for (const r of d.roads) {
@@ -118,20 +119,33 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
     }
     if (model) continue;
     // Solid walls include churches and halls. The fittings also tell us which bay has the door.
-    const wall = (a: number, b: number, c: number, e: number, fitted = false, bay?: number) => {
+    const wall = (a: number, b: number, c: number, e: number, fitted = false, bay?: number, seed?: number, top?: number) => {
       const dx = c - a, dz = e - b, width = Math.hypot(dx, dz);
       if (width < 3) return;
-      const at = bay ?? 0.5, p = { x: a + dx * at, z: b + dz * at };
-      if (box ? p.x < west - 4 || p.x > east + 4 || p.z < north - 4 || p.z > south + 4 : distance(p, pin) > 32) return;
-      fronts.push({ ...p, width, nx: dz / width, nz: -dx / width, fitted, door: bay !== undefined });
+      // With neither a door nor windows, look round a corner to show both wings.
+      const corner = campus && !fitted && width > 16;
+      for (const at of corner ? [0.06, 0.94] : [bay ?? 0.5]) {
+        const p = { x: a + dx * at, z: b + dz * at };
+        if (box ? p.x < west - 4 || p.x > east + 4 || p.z < north - 4 || p.z > south + 4 : distance(p, pin) > 32) continue;
+        const height = campus && top !== undefined ? top - w.land(p.x, p.z) : undefined;
+        if (height !== undefined && height < 3.5) continue;
+        if (!fitted && seed !== undefined) perimeter.set(seed, (perimeter.get(seed) ?? 0) + (corner ? width / 2 : width));
+        fronts.push({ ...p, width, seed, height, corner: corner ? Math.sign(0.5 - at) : 0, nx: dz / width, nz: -dx / width, fitted, door: bay !== undefined });
+      }
     };
-    const a = d.solid, f = d.fits;
-    for (let i = 0; i < d.firm; i += 4) wall(a[i], a[i + 1], a[i + 2], a[i + 3]);
+    const a = d.solid, f = d.fits, faces = d.faces;
+    if (campus && faces) {
+      // The walls for reflections share a building seed and carry the actual roof height.
+      for (let i = 0; i < faces.length; i += 12) {
+        const u = d.x + faces[i], v = d.z + faces[i + 1];
+        wall(u, v, u + faces[i + 2], v + faces[i + 3], false, undefined, faces[i + 10], faces[i + 5]);
+      }
+    } else for (let i = 0; i < d.firm; i += 4) wall(a[i], a[i + 1], a[i + 2], a[i + 3]);
     if (f) for (let i = 0; i < f.length; i += FIT) {
       // On a steep hill a roof can be below the road. Prefer a wall with windows above ground.
       if (f[i + 7] < (f[i + 4] + f[i + 5]) / 2 + 1.8) continue;
       const door = f[i + 10] < 0 ? undefined : (f[i + 10] + 0.5) / f[i + 9];
-      wall(d.x + f[i], d.z + f[i + 1], d.x + f[i + 2], d.z + f[i + 3], true, door);
+      wall(d.x + f[i], d.z + f[i + 1], d.x + f[i + 2], d.z + f[i + 3], true, door, f[i + 12], f[i + 7]);
     }
   }
   if (road) return street(w, ways, address);
@@ -139,24 +153,36 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
   let best = Infinity, out: Spot | null = null;
   const named = address ? ways.filter((r) => r.name === address && r.rank !== 1) : [];
   const streets = named.length ? named : ways.filter((r) => r.rank !== 1);
+  // Prefer the main building to sheds and neighbours inside the same search bounds.
+  const main = [...perimeter].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const routes = campus ? ways.filter((r) => r.rank < 2 || !named.length || r.name === address) : streets;
+  // Even on a drive, stay on the address side of the site if the building is visible there.
+  const front = campus && named.length ? named.reduce((a, b) => distance(pin, a) < distance(pin, b) ? a : b) : null;
   // Start with the sign, or the strongest frontages. Large campuses can have thousands of pieces of wall.
-  const value = (f: Front) => distance(pin, f) * (box && size > 30 ? 0.24 : 1.6) - (f.sign ? 65 : (f.door ? 26 : f.fitted ? 19 : 0) + Math.min(50, f.width) * 0.55);
+  const value = (f: Front) => {
+    const weight = campus && !f.door ? 0.38 : box && size > 30 ? 0.24 : 1.6;
+    const detail = f.door ? (campus ? 85 : 26) : f.fitted ? 19 : 0;
+    return distance(pin, f) * weight - (f.sign ? 65 : detail + Math.min(50, f.width) * 0.55);
+  };
   const signs = fronts.filter((f) => f.sign);
-  for (const f of signs.length ? signs : fronts.sort((a, b) => value(a) - value(b)).slice(0, 40)) {
-    const small = site?.shop || f.hanging, ideal = f.hanging ? 7.5 : small ? 14 : clamp(f.width * 1.15, 19, 46);
-    const base = value(f);
+  const chosen = main === undefined ? fronts : fronts.filter((f) => f.seed === main);
+  for (const f of signs.length ? signs : chosen.sort((a, b) => value(a) - value(b)).slice(0, 40)) {
+    const small = site?.shop || f.hanging, ideal = f.hanging ? 7.5 : small ? 14 : model && box ? 32 + size * 0.55 : campus && f.door ? 17 : f.corner ? 24 : clamp(f.width * 1.15, 19, 46);
+    const base = value(f), angle = f.hanging ? 0.28 : campus && !f.door && (f.corner || f.fitted) ? 0.77 : 1;
     if (base >= best) continue;
-    for (const r of streets) {
+    for (const r of routes) {
       const gap = distance(r, f);
       if (!park && (gap > (small || !box ? 52 : 110 + (model ? size : 0)) || (!r.rank && !r.name && gap > ideal + 15))) continue;
-      const roadCost = r.name ? 0 : 18;
+      // A drive or path can reach a door set back from the road. Otherwise use it only if the postal side is hidden.
+      const side = r.rank === 1 || (named.length && r.name !== address);
+      const roadCost = side ? 13 + (front ? distance(front, r) * 0.16 : 0) : r.name ? 0 : 18;
       const along = (f.x - r.x) * r.dx + (f.z - r.z) * r.dz, end = r.length / 2;
       const half = f.hanging && r.rank ? r.curb + 0.3 : r.half;
       const steps = f.hanging ? [clamp(along - 7.5, -end, end), clamp(along + 7.5, -end, end)] : [clamp(along, -end, end), 0];
       for (const step of steps) for (const off of half ? [-half, half] : [0, -1.5, 1.5]) {
         const p = { x: r.x + step * r.dx - off * r.dz, z: r.z + step * r.dz + off * r.dx };
         const dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz);
-        if (d < (f.hanging ? 5 : 7)) continue;
+        if (d < (f.hanging ? 5 : campus ? 13 : 7)) continue;
         let score: number;
         if (park) {
           const rim = box ? Math.max(Math.abs(p.x - (west + east) / 2) / Math.max(5, (east - west) / 2), Math.abs(p.z - (north + south) / 2) / Math.max(5, (south - north) / 2)) : d / 35;
@@ -164,7 +190,9 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
         } else {
           const face = (dx * f.nx + dz * f.nz) / d;
           if ((f.nx || f.nz) && face < (f.hanging ? 0.08 : 0.3)) continue;
-          score = base + roadCost + Math.abs(d - ideal) * (f.hanging ? 8 : small ? 1.8 : 0.55) + Math.abs(face - (f.hanging ? 0.28 : 1)) * 38;
+          score = base + roadCost + Math.abs(d - ideal) * (f.hanging ? 8 : small ? 1.8 : 0.55) + Math.abs(face - angle) * 38;
+          if (f.corner && (dx * f.nz - dz * f.nx) * f.corner < 0) score += 16;
+          if (f.height !== undefined) score += Math.max(0, d - f.height * 7) * 1.5;
         }
         if (score >= best) continue;
         const aim = park ? { x: p.x - dx * Math.min(1, 30 / d), z: p.z - dz * Math.min(1, 30 / d) } : f;
@@ -175,21 +203,6 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
         const look = Math.atan2(-dx, dz), yaw = park ? look : Math.atan2(r.dx, -r.dz) + (along < step ? Math.PI : 0);
         const up = park ? 0 : f.hanging ? 18 : clamp(5 + Math.atan2(w.land(f.x, f.z) - w.land(p.x, p.z) + (small ? 0 : 2), d) * 57, -5, 20);
         out = { ...p, yaw, look, aim: { x: aim.x, z: aim.z, up } };
-      }
-    }
-  }
-  // A school can be set far back. Keep the same front, but come up the approach to its entrance.
-  if (out?.aim && !park && size >= 50 && distance(out, out.aim) > 52) {
-    const { aim, look } = out;
-    let near = Infinity;
-    for (const r of ways) if (r.rank < 2) for (const off of [-r.half, r.half]) {
-      const p = { x: r.x - off * r.dz, z: r.z + off * r.dx }, d = distance(p, aim);
-      const yaw = Math.atan2(aim.x - p.x, p.z - aim.z);
-      if (d < 17 || d > 44 || Math.cos(yaw - look) < 0.88) continue;
-      const cost = Math.abs(d - 24) + obstruction(w, p, aim, true);
-      if (cost < near) {
-        near = cost;
-        out = { ...p, yaw, look: yaw, aim: { ...aim, up: 5 + Math.atan2(w.land(aim.x, aim.z) - w.land(p.x, p.z) + 2, d) * 57 } };
       }
     }
   }
