@@ -498,9 +498,75 @@
     "signs": [{"text": "SWITCHBACK SPORTS", "shape": "band", "street": "11th Street", "board": "#292524", "ink": "#ffefc5", "light": "lit"}]
   },
   {
+    "at": [40.456981, -106.805149],
+    "source": "https://www.openstreetmap.org/way/237710131", "sure": 0.78,
+    "wall": "stone", "color": "#a68b6a", "trim": "#45372f", "height": 9.7, "floors": 2, "windows": "loft", "top": "gable",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.456586, -106.803401], "name": "Gravity Haus",
+    "source": "https://www.openstreetmap.org/way/237710162", "sure": 0.78,
+    "wall": "wood", "color": "#875e42", "trim": "#45372f", "height": 12.2, "floors": 3, "windows": "loft", "top": "mansard",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.456703, -106.802339],
+    "source": "https://www.openstreetmap.org/way/237710145", "sure": 0.78,
+    "wall": "stucco", "color": "#bc9d7a", "trim": "#45372f", "height": 15.7, "floors": 4, "windows": "punched", "top": "gable",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.456658, -106.801547],
+    "source": "https://www.openstreetmap.org/way/237710151", "sure": 0.78,
+    "wall": "wood", "color": "#855238", "trim": "#45372f", "height": 13.7, "floors": 4, "windows": "punched", "top": "mansard",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.457143, -106.801465],
+    "source": "https://www.openstreetmap.org/way/237710152", "sure": 0.78,
+    "wall": "wood", "color": "#966242", "trim": "#45372f", "height": 13.5, "floors": 4, "windows": "punched", "top": "gable",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.457026, -106.801099],
+    "source": "https://www.openstreetmap.org/way/237710143", "sure": 0.78,
+    "wall": "shingle", "color": "#815740", "trim": "#45372f", "height": 10.4, "floors": 3, "windows": "punched", "top": "gable",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.456568, -106.800863],
+    "source": "https://www.openstreetmap.org/way/237710141", "sure": 0.78,
+    "wall": "wood", "color": "#734831", "trim": "#45372f", "height": 10.8, "floors": 3, "windows": "punched", "top": "gable",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.456496, -106.805633],
+    "source": "https://www.openstreetmap.org/way/1508568716", "sure": 0.78,
+    "wall": "wood", "color": "#9b5c42", "trim": "#45372f", "height": 24.7, "floors": 6, "windows": "punched", "top": "mansard",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.459380, -106.803708],
+    "source": "https://www.openstreetmap.org/way/237600632", "sure": 0.78,
+    "wall": "wood", "color": "#794b34", "trim": "#45372f", "height": 13.4, "floors": 4, "windows": "punched", "top": "mansard",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.459434, -106.803141],
+    "source": "https://www.openstreetmap.org/way/237600646", "sure": 0.78,
+    "wall": "wood", "color": "#8a5a39", "trim": "#45372f", "height": 14.1, "floors": 4, "windows": "punched", "top": "mansard",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.459955, -106.802764],
+    "source": "https://www.openstreetmap.org/way/237600648", "sure": 0.78,
+    "wall": "stucco", "color": "#bfa480", "trim": "#45372f", "height": 21.6, "floors": 7, "windows": "punched", "top": "parapet",
+    "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
     "at": [40.45823, -106.805826], "name": "Gondola Square Parking Garage",
     "source": "https://www.openstreetmap.org/way/123683310", "sure": 0.67,
-    "wall": "concrete", "color": "#a49482", "trim": "#faf3d5", "floors": 4, "windows": "ribbon", "top": "flat",
+    "wall": "concrete", "color": "#a49482", "trim": "#625e59", "height": 3.8, "floors": 1, "windows": "ribbon", "top": "flat",
     "signs": [{"text": "GONDOLA SQUARE PARKING", "shape": "band", "street": "Mount Werner Circle", "board": "#274662", "ink": "#faf3d5", "light": "lit"}]
   },
   {
@@ -534,22 +600,10 @@
     "signs": [{"text": "T BAR", "shape": "band", "street": "Ski Time Square Drive", "board": "#292524", "ink": "#ffefc5", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
-    "at": [40.457871, -106.800054], "name": "Edgemont Building A",
-    "source": "https://www.openstreetmap.org/way/915050169", "sure": 0.67,
-    "wall": "stone", "color": "#b09579", "trim": "#f3c780", "floors": 6, "windows": "punched", "top": "gable", "ground": {"wall": "wood", "color": "#714331"},
-    "signs": [{"text": "EDGEMONT", "shape": "letters", "street": "Ski Trail Lane", "board": "#66342a", "ink": "#f3c780", "light": "lit"}]
-  },
-  {
     "at": [40.45852, -106.798198], "name": "Bear Claw I",
     "source": "https://www.steamboatelevated.com/steamboat-springs-condos/bear-claw/ · https://www.openstreetmap.org/way/237710148", "sure": 0.69,
-    "wall": "wood", "color": "#945c40", "trim": "#efdcaa", "floors": 5, "windows": "punched", "top": "gable", "ground": {"wall": "stone", "color": "#b99e80"},
+    "wall": "wood", "color": "#84513b", "trim": "#3f3329", "height": 13.8, "floors": 4, "windows": "punched", "top": "gable", "ground": {"wall": "stone", "color": "#b99e80"},
     "signs": [{"text": "BEAR CLAW I", "shape": "band", "street": "Ski Trail Lane", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
-  },
-  {
-    "at": [40.458213, -106.799093], "name": "Bear Claw II",
-    "source": "https://www.steamboatelevated.com/steamboat-springs-condos/bear-claw/ · https://www.openstreetmap.org/way/237710146", "sure": 0.69,
-    "wall": "stucco", "color": "#d2b98f", "trim": "#efdcaa", "floors": 5, "windows": "punched", "top": "gable", "ground": {"wall": "wood", "color": "#855438"},
-    "signs": [{"text": "BEAR CLAW II", "shape": "band", "street": "Ski Trail Lane", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
   },
   {
     "at": [40.455568, -106.798621], "name": "Mountainside Lodge",
