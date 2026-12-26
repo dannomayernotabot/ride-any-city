@@ -1,4 +1,5 @@
 import { clamp } from '../shared/geo';
+import { gap } from './book';
 import type { Part } from './buildings';
 import type { Raw } from './facts';
 import { HOUSE, type Mask, STRIP_LIGHT, WATER } from './geom';
@@ -92,23 +93,30 @@ export function publicDoor(parts: Part[], paths: Approach[], mask: Mask, top: nu
   return best;
 }
 
-export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number, walk: Walk, mask: Mask, road: (x: number, z: number) => boolean) {
+export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number, walk: Walk, mask: Mask, paths: Approach[]) {
   const t = (bay + .5) * p.len / p.bays, q = spot(p, t);
-  const half = Math.min(4.4, t - .08, p.len - t - .08), step = Math.min(half, 2.1);
-  const head = Math.min(top - .4, y + 3.18), out = half > 2.4 && open(q, mask, 3.3, half) ? 3.15 : 1.2;
+  // A parking aisle can touch the wall. Cantilever a smaller hood there.
+  let half = Math.min(4.4, t - .08, p.len - t - .08);
+  if (half > 2.4 && (!open(q, mask, 3.3, half) || [-1, 1].some(sign => {
+    const u = sign * (half - .36), x = q.x + q.tx * u + q.nx * 2.5, z = q.z + q.tz * u + q.nz * 2.5;
+    return paths.some(a => a.way.rank && gap(x, z, a.x, a.z, a.x + a.dx * a.len, a.z + a.dz * a.len) < a.way.half + .4);
+  }))) half = 2.3;
+  const step = Math.min(half, 2.1), head = Math.min(top - .4, y + 3.18), out = half > 2.4 ? 3.15 : 1.2;
   const edge = { ...q, x: q.x + q.nx * 1.2, z: q.z + q.nz * 1.2 };
   const foot = walk(edge.x + q.nx * .42, edge.z + q.nz * .42);
   trim.box(q, -step, step, Math.min(foot, y) - .45, y, -.02, 1.2, 0xb6afa1);
   if (foot < y - .1) trim.streetSteps(edge, y, foot, 2 * step, 0xb6afa1);
   if (head > y + 2.3) {
-    trim.box(q, -half, half, head, head + .31, -.08, out, 0x35565b);
-    trim.box(q, -half, half, head + .31, head + .4, -.08, out + .07, 0xd3c5ae);
+    // Only the centre meets the wall. Leave daylight at the classroom windows.
+    const join = Math.min(half, p.len / p.bays * .5);
+    trim.box(q, -join, join, head, head + .4, -.08, .5, 0x35565b);
+    trim.box(q, -half, half, head, head + .31, .5, out, 0x35565b);
+    trim.box(q, -half, half, head + .31, head + .4, .5, out + .07, 0xd3c5ae);
     for (const sign of [-1, 1]) {
       const u = sign * (half - .36), j = sign * 1.22;
       if (half > 1.45) trim.box(q, j - .09, j + .09, y - .15, head, 0, .22, 0xc8bba3);
       if (out < 2) continue;
       const x = q.x + q.tx * u + q.nx * 2.5, z = q.z + q.tz * u + q.nz * 2.5;
-      if (road(x, z)) continue;
       const base = walk(x, z);
       trim.box(q, u - .15, u + .15, base - .32, head, 2.35, 2.65, 0xd3c5ae);
       trim.box(q, u - .2, u + .2, base - .32, base + .55, 2.3, 2.7, 0x616260);

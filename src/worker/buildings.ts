@@ -831,8 +831,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       } else if (near && b.civic && p.outer && !b.ghost) {
         if (!b.grand && len > 2 && !pitched) trim.box({ x: ax, z: az, tx: -nz, tz: nx, nx, nz }, 0, len, top - .16, top + .04, -.28, .09, 0x53595a);
         if (p.engines) engines(trim, p, drives, publicWays, lights);
-        if (here && entry) {
-          const q = canopy(trim, p, door.bay, threshold, top, walk, mask, onRoad);
+        if (here && entry && b.paths) {
+          const q = canopy(trim, p, door.bay, threshold, top, walk, mask, b.paths);
           const d = clamp(p.drop?.reach ?? entry.reach, 3, 26);
           publicWays.push([q.x, q.z, q.x + d * nx, q.z + d * nz]);
           lights.push([q.x + nx, threshold + 2.45, q.z + nz]);
