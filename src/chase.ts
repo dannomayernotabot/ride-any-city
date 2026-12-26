@@ -48,7 +48,12 @@ export class Chase {
     for (const s of [1, -1]) {
       this.orbit = s * arc - aim;
       const p = this.place(r, 0), q = { x: r.x + p.dx, z: r.z + p.dz };
-      const score = this.room(r, world, 0) - world.push(q, 0.45) - sight.movers.push(q, 0.6, r.y) - Math.abs(this.orbit - r.look.yaw) * 0.1;
+      let score = this.room(r, world, 0) - world.push(q, 0.45) - sight.movers.push(q, 0.6, r.y) - Math.abs(this.orbit - r.look.yaw) * 0.1;
+      // A tree beside the bicycle can hide a nearby sign from just one shoulder.
+      if (known && d < 15) for (let i = 1; i < far + 2; i += 0.5) {
+        const f = i / (far + 3), x = q.x + f * (sight.x - q.x), z = q.z + f * (sight.z - q.z);
+        if (world.push({ x, z }, 0.45, 1.7)) { score -= 0.5; break; }
+      }
       if (score > best) { best = score; side = s; }
     }
     this.orbit = side * arc - aim; this.pan = side * third;

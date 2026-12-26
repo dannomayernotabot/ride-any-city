@@ -23,7 +23,9 @@ function obstruction(w: World, p: Point, aim: Point, wall: boolean, high = false
     if (!t) break;
     const { data: q, relief } = t, k = RELIEF / q.size;
     if (!high && relief?.[(Math.floor((b - q.z) * k) * RELIEF + Math.floor((a - q.x) * k)) * 4 + 1]) cost += i < 6 ? 15 : 4;
-    if (i !== 0 && i < 12 && w.push({ x: a, z: b }, high ? 1.25 : 0.8, high ? 1.6 : 0)) cost += i < 0 ? 25 : 9;
+    // Up close the camera swings to one side to see past the rider's shoulder.
+    const room = high ? (i < 0 ? 1.9 : 1.25) : 0.8;
+    if (i !== 0 && i < 12 && w.push({ x: a, z: b }, room, high ? 1.7 : 0)) cost += i < 0 ? 25 : 9;
     if (i > 0 && w.onField(a, b)) return Infinity;
   }
   return cost;
