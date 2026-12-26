@@ -174,7 +174,7 @@ export const grip = (what: 'throw' | 'catch' | 'offer', t: number): V => {
   return [x * Math.cos(a) - z * Math.sin(a), 1.44 + y, z * Math.cos(a) + x * Math.sin(a) - 0.06];
 };
 
-export const CLIPS = {
+const EVERYDAY = {
   walk: { n: 24, secs: 0, make: (_, t, m) => void m.walk(t) },
   /** With the hands in the pockets, a cup, a phone, a leash, a pram, an umbrella. */
   stroll: { n: 24, secs: 0, make: (_, t, m) => { const b = m.walk(t); pocket(b, 0, m.k); pocket(b, 1, m.k); b.bow(NECK, 3); } },
@@ -238,18 +238,36 @@ folded: { n: 10, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } 
   lead: { n: 6, secs: 4.4, make: (_, t, m) => given(lean(m, t, 1)) }, leadWalk: { n: 12, secs: 0, make: (_, t, m) => given(m.walk(t)) },
   led: { n: 6, secs: 3.4, make: (_, t, m) => taken(lean(m, t, 0)) }, ledWalk: { n: 12, secs: 0, make: (_, t, m) => taken(m.walk(t)) },
 } satisfies Record<string, Clip>;
+// Short, flat steps. The foot stays level in its shell and the weight moves over the planted boot.
+export const STRIDE = 0.88;
+function carry(board: boolean, waiting: boolean): Clip {
+  return { n: waiting ? 6 : 20, secs: waiting ? 4.6 : 0, make: (_, t, m) => {
+    const b = m.stand(), sway = Math.sin(t * TURN), swing = Math.cos(t * TURN);
+    b.shift(sway * (waiting ? .012 : .032), waiting ? -.022 + .002 * sway : -.046 + .012 * sway ** 2, 0);
+    b.bow(SPINE, 4); b.bow(NECK, -3); b.look(CHEST, (waiting ? 3 : 5) * swing);
+    for (const s of [0, 1]) {
+      const f = (t + s * .5) % 1, up = Math.max(0, -Math.sin(f * TURN)), step = f < .5 ? f - .25 : .25 - .5 * ease(2 * f - 1);
+      b.leg(s, [out(s) * .116, m.ankle + .004 + (waiting ? 0 : .074 * up), waiting ? out(s) * .052 : step * STRIDE], 2);
+    }
+    b.arm(0, from(b, 0, 1, .06, -.45, -.11 + (waiting ? .018 : .16) * swing), [-.35, -.3, 1], [.15, -1, -.4], [1, 0, .1], .32);
+    if (board) b.arm(1, [.336, .945 + .008 * sway, -.085], [1.2, 0, .8], [0, -1, 0], [-1, 0, 0], .72);
+    else b.arm(1, from(b, 1, 1, .056, .029, -.325), [.65, -1, .1], [0, 1, 0], [-1, 0, 0], .59);
+  } };
+}
+export const CLIPS = { ...EVERYDAY, skis: carry(false, false), board: carry(true, false), skisWait: carry(false, true), boardWait: carry(true, true) };
 export type Doing = keyof typeof CLIPS;
 
 const FIRST = new Map<Doing, number>();
 /** How many columns all poses need: each round once more with its first moment at the end, so that one can slide from the last to the first. */
-export const COLUMNS = (Object.keys(CLIPS) as Doing[]).reduce((a, k) => { FIRST.set(k, a); return a + CLIPS[k].n + 1; }, 0);
+export const WINTER_COLUMNS = (Object.keys(CLIPS) as Doing[]).reduce((a, k) => { FIRST.set(k, a); return a + CLIPS[k].n + 1; }, 0);
+export const COLUMNS = FIRST.get('skis')!;
 export const ROWS = N * 3;
 /** Which column shows this moment, from 0 to 1, of what someone does. */
 export const column = (what: Doing, t: number) => FIRST.get(what)! + 0.5 + (t - Math.floor(t)) * CLIPS[what].n;
 
 /** One person's poses, one column for each: three rows for every bone. put(i, v) gets each number. walk: the recorded walk and, after its frames, the way to stand. */
-export function poses(joints: ArrayLike<number>, walk: ArrayLike<number>, frames: number, put: (i: number, v: number) => void) {
-  return bake(joints, walk, frames, CLIPS, COLUMNS, put, false);
+export function poses(joints: ArrayLike<number>, walk: ArrayLike<number>, frames: number, put: (i: number, v: number) => void, winter = false) {
+  return winter ? bake(joints, walk, frames, CLIPS, WINTER_COLUMNS, put, false) : bake(joints, walk, frames, EVERYDAY, COLUMNS, put, false);
 }
 
 /** A visitor can add clips to the right of the old ones. After startup yield at every column, even in a long clip. */

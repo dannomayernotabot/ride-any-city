@@ -5,8 +5,10 @@ import { Body, BONES } from './poses';
 
 /** Each thing has a number, from 3 on in the zones of a body (see tools/people.mjs), and a bit that says who has it. What many have comes first: a drawing stops after the last thing that anybody has. */
 export const KIT = ['collar', 'hood', 'pack', 'beanie', 'cup', 'phone', 'purse', 'cap', 'scarf', 'helmet', 'umbrella', 'guitar', 'apron'] as const;
+// Visitors can use the last spot of the everyday kit for their own things.
+export const WINTER_KIT = [...KIT, 'goggles', 'skis', 'board'] as const;
 export type Item = (typeof KIT)[number];
-export const bit = (k: Item) => 1 << KIT.indexOf(k);
+export const bit = (k: (typeof WINTER_KIT)[number]) => 1 << WINTER_KIT.indexOf(k);
 /** Where a thing gets its colour from: the hat's, the bag's or the jacket's, or one of a few that never change. The shader in people.ts has the same list. */
 const HAT = 0, BAG = 1, TOP = 2, DARK = 3, PAPER = 4, KRAFT = 5, STEEL = 6, WOOD = 7, SCREEN = 8;
 
@@ -64,7 +66,7 @@ export function skullOf(s: Shape, joints: ArrayLike<number>): Skull {
 }
 
 /** Everything somebody could have. fine: with all details, or only what one can see across the street. */
-export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: readonly string[]): Extra {
+export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: readonly string[], snow?: (w: Sewing, head: Skull, b: Body, fine: boolean) => void): Extra {
   const w = new Sewing(), b = new Body(joints), k = skullOf(s, joints), j = (n: string): V => { const i = BONES.indexOf(n) * 3; return [joints[i], joints[i + 1], joints[i + 2]]; }, size = j('L_Thigh')[1] / 0.93;
   const start = (item: Item, on: string) => { w.zone = KIT.indexOf(item) + 3; w.joint = BONES.indexOf(on); return !only || only.includes(item); };
   /** A cap around the head: heights from the rim up, and how far it stands off. */
@@ -179,5 +181,6 @@ export function kit(s: Shape, joints: ArrayLike<number>, fine: boolean, only?: r
     w.net([0, 0.3, 0.65, 1].map((t) => Array.from({ length: fine ? 7 : 4 }, (_, i) => at(waist - 0.02 + t * (high - waist), (i / (fine ? 3 : 1.5) - 1) * (0.17 - 0.05 * t) * size))), BAG, 1, false);
     if (fine) for (const e of [-1, 1]) w.tube([at(high, e * 0.11 * size), at(high + 0.08, e * 0.105 * size), [e * 0.085 * size, neck[1] + 0.002, neck[2] - 0.03], [e * 0.05, neck[1] - 0.005, chest(neck[1] - 0.05, 1) + 0.01]], 0.011, BAG, 5, 0.4);
   }
+  snow?.(w, k, b, fine);
   return w.out;
 }
