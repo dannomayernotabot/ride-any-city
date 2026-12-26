@@ -1,6 +1,6 @@
 import { clamp, hash } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { HOUSE, type Mask, ROAD, WATER } from './geom';
+import { BLOCK, HOUSE, type Mask, ROAD, WATER } from './geom';
 import { type Lake, levelAt, type Terrain } from './terrain';
 
 const LOG = 3;
@@ -33,7 +33,8 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
       // Towards the land.
       const nx = l ? uz : -uz, nz = l ? -ux : ux, h = (q: number) => hash(seed + q, k), turn = Math.atan2(uz, ux);
       const at = (inland: number) => [x + nx * inland, z + nz * inland] as const, soft = beach(...at(4)) || beach(...at(9));
-      if (!soft && held(...at(7))) {
+      // A hotel right at the sea stands behind rock as well, even with a strip of grass in front of it.
+      if (!soft && (held(...at(7)) || [4, 10, 13].some((d) => mask.at(...at(d)) & BLOCK))) {
         for (let row = 0; row < 3; row++) {
           const [a, b] = at(-0.35 + row * 0.85 + (h(row) - 0.5) * 0.6), size = 0.42 + 0.55 * h(row + 5) ** 2, off = (h(row + 9) - 0.5) * 0.7;
           put(a + ux * off, b + uz * off, size * 0.3, h(row + 13) * 6.28, size, Math.floor(h(row + 17) * 3), h(row + 21));
