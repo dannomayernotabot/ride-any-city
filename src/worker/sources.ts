@@ -1,12 +1,27 @@
-import { VectorTile } from '@mapbox/vector-tile';
+import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { clamp, mix, smooth } from '../shared/geo';
+import { localOf } from '../shared/locals';
 import { decodePng, decodeWebp } from './png';
 import { middle, pull, unreadable, within } from './pull';
 import { areaOf, polygons } from './rings';
 
 export const PLANET = 'https://tiles.openfreemap.org/planet';
 const HEIGHTS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', LASER = 'https://tiles.mapterhorn.com';
+
+/** Keep the feature, but don't use an ownership note or access warning as its name. */
+const ownership = /^\s*(?:owned\s+by|property\s+of)\b/i;
+const warning = /^\s*do\s+not\b/i;
+const restricted = /^\s*private(?:\s+(?:property|beach|road|drive(?:way)?|access|parking|land|residence|trail))?\s*(?:$|[.!,:–—-])/i;
+export function mapTags(q: VectorTileFeature['properties']): VectorTileFeature['properties'] {
+  const name = q.name;
+  if (typeof name !== 'string') return q;
+  const prefix = ownership.exec(name);
+  if (!prefix && !warning.test(name) && !restricted.test(name)) return q;
+  // A shop can trade under a warning or an unfinished phrase. Never print an owner.
+  if (prefix && /[\p{L}\p{N}]/u.test(name.slice(prefix[0].length))) return { ...q, name: '' };
+  return localOf(String(q.class), String(q.subclass))?.shop ? q : { ...q, name: '' };
+}
 
 export function template(b: ArrayBuffer | null): string {
   if (!b) throw new Error('No map');

@@ -3,7 +3,7 @@ import { Crew } from '../src/crew';
 import { ask } from '../src/shared/ask';
 import { Net } from '../src/worker/net';
 import * as png from '../src/worker/png';
-import { Elevation, PLANET, template } from '../src/worker/sources';
+import { Elevation, mapTags, PLANET, template } from '../src/worker/sources';
 import { askEarly, coverage, Survey } from '../src/worker/survey';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -51,6 +51,19 @@ it('bounds a silent builder and cancels active and queued jobs on a switch', asy
     for (const r of await jobs) expect(r).toMatchObject({ status: 'rejected', reason: { name: stop ? 'AbortError' : 'Error' } });
     expect(vi.getTimerCount()).toBe(0);
     crew.stop();
+  }
+});
+
+it('keeps map features but leaves ownership and access notes unlabelled', () => {
+  for (const name of [' Owned by a club', 'PROPERTY OF the city', 'Private', 'Private beach', 'Private property – keep out', 'Do not enter']) {
+    expect(mapTags({ name, class: 'park' })).toEqual({ name: '', class: 'park' });
+  }
+  for (const name of ['Private Eye', 'Private Road Brewing', 'The Private School', 'Do Nothing Lane', 'Crowned By Design']) {
+    expect(mapTags({ name }).name).toBe(name);
+  }
+  expect(mapTags({ name: 'Owned by a club', class: 'shop' }).name).toBe('');
+  for (const shop of [{ name: 'Do Not Feed Alligators', class: 'cafe', subclass: 'cafe' }, { name: 'Property Of...', class: 'shop', subclass: 'bag' }]) {
+    expect(mapTags(shop)).toBe(shop);
   }
 });
 
