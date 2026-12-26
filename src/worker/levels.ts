@@ -178,7 +178,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       // The tile next door has to come to the same height, and neither knows how the other one shapes its ground. So toward the edge and beyond it only what was measured counts.
       const lies = (x: number, y: number) => { const t = smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit); return t > 0 ? mix(soil(x, y), bed(x, y), t) : soil(x, y); };
       const flush = (x: number, y: number) => mix(soil(x, y), land(x, y), smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit));
-      const between = serviceDrives(grid, tx, ty, unit, list, streets, below, x, land, road);
+
       const out: Span[] = list.map(({ w, net: n, i }) => {
         const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1;
         let slope = steep(w) * unit;
@@ -215,10 +215,13 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
           if (need) keep.push(k);
         }
         if (last) keep.push(last);
-        return { ...w, ...between.has(w) && { frontage: true }, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
+        return { ...w, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
       });
-      if (grid && !grid.fill && high.length >= 2) approaches(grid, tx, ty, unit, list, out, streets, walks, below, x, raw, land);
-      if (grid && !grid.fill) sideStreets(grid, tx, ty, unit, list, out, streets, below, x, land);
+      if (grid && !grid.fill) {
+        if (road) serviceDrives(grid, tx, ty, unit, decks, streets, below, x, raw, road, out, close);
+        if (high.length >= 2) approaches(grid, tx, ty, unit, list, out, streets, walks, below, x, raw, land);
+        if (road) sideStreets(grid, tx, ty, unit, list, out, streets, below, x, land);
+      }
       return out;
     },
   };
@@ -226,9 +229,10 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
 
 /** A short street bridge with opposing one-way drives along the sides of a freeway.
  * Follow the crossing beyond both abutments, including a gap between decks. */
-function serviceDrives(g: Ground | undefined, tx: number, ty: number, unit: number, list: { w: Way; i: number }[], streets: Way[], below: Pieces, cross: Cross[], land: (x: number, y: number) => number, road?: Roadbed) {
-  const between = new Set<Way>(), tops = new Map<number, number>(), factor = 3;
-  for (const { w, i } of list) {
+function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: Way[], streets: Way[], below: Pieces, cross: Cross[], raw: (x: number, y: number) => number, road: Roadbed, out: Span[], close: (w: Way, pad: number) => boolean) {
+  const factor = 3, reach = 175;
+  const pads: { x: number; y: number; u: number; v: number; high: number; side: number }[] = [];
+  for (const [i, w] of decks.entries()) {
     if (w.rank < 2 || w.rank > 5 || w.ramp || w.bank || w.layer !== 1) continue;
     const [ax, ay] = w.p, bx = w.p.at(-2)!, by = w.p.at(-1)!, l = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / l, dy = (by - ay) / l, len = l * unit;
     if (len < 15 || len > 180) continue;
@@ -250,42 +254,113 @@ function serviceDrives(g: Ground | undefined, tx: number, ty: number, unit: numb
       return best;
     });
     if (!a || !b || a.u * b.u + a.v * b.v > -0.8) continue;
-    between.add(w);
-    // Carry the level of the approach across a sunken motorway's service drive.
-    // Stay clear of interchanges and of the grid points carrying the lanes below.
-    if (!g || !road || g.fill || a.d > 35 || b.d > 35 || under.some((c) => c.deck >= 0 || c.low.rank !== 7) || under.filter((c) => !c.low.ramp).length !== 2) continue;
-    const n = g.n * factor, cell = g.cell / factor;
-    const low = Math.min(...under.map((c) => land(c.x, c.y)));
-    for (const { x, y, u, v, sign } of [a, b]) {
-      const cx = (x - tx * EXT) * unit, cy = (y - ty * EXT) * unit;
-      if (Math.min(cx, cy, g.size - cx, g.size - cy) < 100) continue;
-      const top = Math.min(land(x + sign * dx * 26 / unit, y + sign * dy * 26 / unit), land(x, y) + 1.6);
-      if (top < low + 2 || top > low + 7) continue;
-      const guard = cell * Math.SQRT2;
-      if ([-50, 0, 50].some((s) => road(cx + u * s, cy + v * s, guard + 10, 6))) continue;
-      for (let j = Math.ceil((cy - 100) / cell); j <= (cy + 100) / cell; j++) for (let k = Math.ceil((cx - 100) / cell); k <= (cx + 100) / cell; k++) {
-        const X = k * cell - cx, Y = j * cell - cy, along = X * u + Y * v, side = X * v - Y * u, o = j * (n + 1) + k;
-        const weight = (1 - smooth(11, 33, Math.abs(side))) * (1 - smooth(55, 90, Math.abs(along)));
-        if (!weight) continue;
-        const was = g.bare(k * cell, j * cell);
-        if (was >= top || road(k * cell, j * cell, guard, 6)) continue;
-        const level = mix(was, top, weight);
-        if (level > (tops.get(o) ?? was)) tops.set(o, level);
-      }
+    if (under.some((c) => c.deck >= 0 || c.low.rank !== 7)) continue;
+    // Leave room for the slab and for the smoothing of the roadbed beneath it.
+    const high = Math.max(...under.map((c) => raw(c.x, c.y) + room(w, c.low))) + 0.9;
+    for (const e of [a, b]) {
+      const x = (e.x - tx * EXT) * unit, y = (e.y - ty * EXT) * unit;
+      if (Math.min(x, y, g.size - x, g.size - y) >= -reach) pads.push({ x, y, u: e.u, v: e.v, high, side: Math.sign((dx * e.v - dy * e.u) * e.sign) });
     }
   }
-  if (tops.size) g?.refine(factor, tops);
-  // A continuation on a bank can have the steepest joint of the crossing.
-  const decks = [...between];
-  if (decks.length) for (const { w } of list) if (w.bank && decks.some((o) => o.rank === w.rank && ends(o).some((a) => ends(w).some((b) => o.p[a] === w.p[b] && o.p[a + 1] === w.p[b + 1])))) between.add(w);
-  return between;
+  if (!pads.length) return;
+  g.junctions = pads;
+  // Two adjacent bridges can share one junction.
+  const heights = pads.map((a) => Math.max(...pads.map((b) => Math.hypot(b.x - a.x, b.y - a.y) < 70 ? b.high : -Infinity)));
+  pads.forEach((a, i) => a.high = heights[i]);
+  // Work in metres from the tile corner. Both tiles see the same bridge and its two
+  // junctions. Carry the height over the carriageways, then taper into the neighbourhood.
+  const n = g.n * factor, cell = g.cell / factor, tops = new Map<number, number>();
+  const level = (e: typeof pads[number], x: number, z: number, base: number) => {
+    const along = Math.abs(x * e.u + z * e.v), across = Math.abs(z * e.u - x * e.v);
+    const h = e.high - Math.max(0, along - 45, across - 52) * 0.047;
+    return mix(h, base, smooth(125, reach, Math.hypot(x, z)));
+  };
+  const grade = (x: number, z: number, base: number) => {
+    let h = -Infinity;
+    for (const e of pads) {
+      const dx = x - e.x, dz = z - e.y;
+      if (dx * dx + dz * dz < reach * reach) h = Math.max(h, level(e, dx, dz, base));
+    }
+    return h;
+  };
+  // A lane or ramp under the crossing keeps every grid corner that can support it.
+  const range = (v: number) => [Math.max(0, Math.ceil((v - reach) / cell)), Math.min(n, Math.floor((v + reach) / cell))];
+  for (const e of pads) {
+    const [i0, i1] = range(e.x), [j0, j1] = range(e.y);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = i * cell, z = j * cell, o = j * (n + 1) + i;
+      // Keep the middle of the cutting low, including the islands between lanes.
+      const inside = ((z - e.y) * e.u - (x - e.x) * e.v) * e.side;
+      if (inside > 16 && !road(x, z, cell, 2)) continue;
+      const was = g.bare(x, z), h = level(e, x - e.x, z - e.y, was);
+      if (h <= (tops.get(o) ?? was) || road(x, z, cell * Math.SQRT2, 6)) continue;
+      tops.set(o, h);
+    }
+  }
+  const crossing = { g }, arms: Span[] = [];
+  let owner: Span | undefined;
+  const local = (p: number[], i: number) => [(p[i] - tx * EXT) * unit, (p[i + 1] - ty * EXT) * unit];
+  for (const w of out) {
+    if (w.rank > 5 || w.steps || w.layer !== 1) continue;
+    const y = w.y!.map((h, i) => {
+      const [x, z] = local(w.p, i * 2), high = grade(x, z, h);
+      return high > h - 2 ? high : h;
+    });
+    if (!y.some((h, i) => h !== w.y![i])) continue;
+    w.frontage = true;
+    w.y = y;
+    if (w.rank) owner = w;
+  }
+  if (tops.size) g.refine(factor, tops);
+  if (!owner) return;
+  // Only where a street and the cutting share a triangle does it take a separate bank
+  // to keep both wheel tracks at street height. It carries no extra traffic route.
+  const roads = new Set<Way>();
+  for (const e of pads) {
+    const x = tx * EXT + e.x / unit, z = ty * EXT + e.y / unit, r = reach / unit;
+    const near = below.along(x - r, z - r, x + r, z + r);
+    for (let i = 0; i < near.length; i += 2) {
+      const w = streets[near[i]];
+      if (w.rank > 1 && w.rank < 6 && !w.layer && !w.dirt && !w.tunnel && close(w, -1)) roads.add(w);
+    }
+  }
+  for (const w of roads) {
+    const p = finer(w.p, 5 / unit), y: number[] = [];
+    const limit = Math.min(11, Math.hypot(p.at(-2)! - p[0], p.at(-1)! - p[1]) * unit / 2);
+    const corners = ends(w).map((e) => {
+      const [x, z] = local(w.p, e), h = g.bare(x, z);
+      return { x, z, h: Math.max(h, grade(x, z, h)) };
+    });
+    let from = -1, extra = false;
+    for (let j = 0; j < p.length; j += 2) {
+      const [x, z] = local(p, j), k = j ? j - 2 : 2, i = j / 2;
+      const dx = p[k] - p[j], dz = p[k + 1] - p[j + 1], f = w.half / (Math.hypot(dx, dz) || 1);
+      const ground = g.bare(x, z), high = grade(x, z, ground);
+      // Carry a junction across the width of the incoming road.
+      let h = Math.max(ground, high);
+      if (h > ground + 0.02) for (const e of corners) {
+        const d = Math.hypot(e.x - x, e.z - z);
+        if (d < limit) h = Math.max(ground, mix(e.h, high, smooth(5, 11, d)));
+      }
+      y.push(h);
+      const need = high > ground + 0.018 || (high > ground - 1.5 && [-1, 1].some((s) => y[i] > g.bare(x - s * f * dz, z + s * f * dx) + w.half * 0.06));
+      // Leave a full grid cell beyond a steep edge, including on the inside of a bend.
+      if (need && from < 0) from = Math.max(0, i - (h > ground + 0.4 ? 2 : 1));
+      const keep = need || extra;
+      extra = need && h > ground + 0.4;
+      if (from < 0 || (keep && j + 2 < p.length)) continue;
+      arms.push({ ...w, p: p.slice(from * 2, j + 2), y: y.slice(from, i + 1), bridge: true, bank: true, transverse: true, frontage: true, crossing });
+      from = -1;
+    }
+  }
+  if (arms.length) { owner.approaches = arms; owner.crossing = crossing; }
 }
 
 /** Sometimes a bridge is split precisely where a side street ends on it. The
  * two halves already meet. Carry the side street up to their shared end. */
 function sideStreets(g: Ground, tx: number, ty: number, unit: number, list: { w: Way; i: number }[], out: Span[], streets: Way[], below: Pieces, cross: Cross[], land: (x: number, y: number) => number) {
   for (const [j, { w, i }] of list.entries()) {
-    if (w.rank < 2 || w.rank > 5 || w.oneway || w.bank || w.layer !== 1 || out[j].crossing || !cross.some((c) => c.up === i && c.low.rank === 7 && c.deck < 0)) continue;
+    if (out[j].frontage || w.rank < 2 || w.rank > 5 || w.oneway || w.bank || w.layer !== 1 || out[j].crossing || !cross.some((c) => c.up === i && c.low.rank === 7 && c.deck < 0)) continue;
     for (const e of ends(out[j])) {
       const { p, y } = out[j], x = p[e], z = p[e + 1], h = y![e / 2], q = e ? e - 2 : 2;
       if (Math.min(x - tx * EXT, (tx + 1) * EXT - x, z - ty * EXT, (ty + 1) * EXT - z) * unit < 100 || h < land(x, z) + 1.5) continue;
@@ -363,7 +438,7 @@ function approach(o: Way, k: number, roads: Set<Way>, at: (x: number, y: number)
 function approaches(g: Ground, tx: number, ty: number, unit: number, list: { w: Way; i: number }[], out: Span[], streets: Way[], walks: Way[], below: Pieces, cross: Cross[], raw: (x: number, y: number) => number, land: (x: number, y: number) => number) {
   const inside = (x: number, y: number) => Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit > 85;
   for (const [i, { w, i: deck }] of list.entries()) {
-    if (w.rank < 2 || w.rank > 5 || w.bank || w.ramp || w.oneway || w.layer !== 1 || w.p.length !== 4) continue;
+    if (out[i].frontage || w.rank < 2 || w.rank > 5 || w.bank || w.ramp || w.oneway || w.layer !== 1 || w.p.length !== 4) continue;
     const [ax, ay, bx, by] = w.p, len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len, L = len * unit;
     if (L < 40 || L > 150 || !inside(ax, ay) || !inside(bx, by)) continue;
     const under = cross.filter((c) => c.up === deck);

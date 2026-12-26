@@ -2,6 +2,7 @@ import type { City } from '../../src/city';
 
 export default {
   state: 'soon',
+  serviceDrives: true,
   author: 'dannomayernotabot',
   start: { name: 'Detroit', lat: 42.330648, lon: -83.076955, cc: 'us', look: 198, exact: true },
   stops: [

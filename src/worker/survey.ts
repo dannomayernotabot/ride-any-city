@@ -89,6 +89,11 @@ function localBook(tx: number, ty: number) {
     .map(({ source, sure, address, ...entry }) => entry));
 }
 
+export function serviceDrives(tx: number, ty: number) {
+  const slug = coverage(tx, ty, 'lanes')?.slug;
+  return slug && cities[`../../cities/${slug}/city.ts`]?.serviceDrives;
+}
+
 export class Survey {
   private kept = new Map<string, { data: Promise<Sheet | Entry[] | null>; local?: Promise<Entry[]> }>();
   private indexes = new Map<string, Promise<Set<string>>>();

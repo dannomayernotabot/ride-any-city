@@ -22,7 +22,7 @@ export interface Spans {
   /** Ends of low road bridges where a quay must fit below the roadway. */
   landings: { x: number; z: number; half: number }[];
   /** Height of the lowest underside over a point, or Infinity. */ over(x: number, z: number, pad: number): number;
-  /** What closes the gaps between two decks, to ride on: x, y, z of the middle line. */ joints: { pts: number[]; half: number; raised?: boolean }[];
+  /** What closes the gaps between two decks, to ride on: x, y, z of the middle line. */ joints: { pts: number[]; half: number; raised?: boolean; frontage?: boolean }[];
   /** Walls below the ends of bridges, and piers as x, z, radius, height. */ solid: number[]; posts: number[];
   /** The lamps on highways, as in TileData. */ lamps: number[]; /** Both ends of the wires above railways, and what kind they are. */ wires: number[]; /** All open edges. */ rims: Rim[];
 }
@@ -158,12 +158,12 @@ export function buildSpans(ways: Span[], site: Site): Spans {
         for (let j = 1; j <= count; j++) for (const a of [x, y, z]) pts.push(mix(a[i - 1], a[i], j / count));
       }
       // The bank carries the street itself. A rider starting here cannot be underneath it.
-      out.joints.push({ pts, half, raised: true });
+      out.joints.push({ pts, half, raised: true, frontage: w.frontage });
       if (w.rank && !w.transverse) me.zebra = landing(lines, x, z, w.rank);
     }
     me.from = bits.length;
     // Footways, trams and trains on a road bridge lie as high as its roadway does.
-    if (!w.crossing && (order(w) > 8 || guided(w))) for (let i = 0; i < n; i++) {
+    if (!w.frontage && !w.crossing && (order(w) > 8 || guided(w))) for (let i = 0; i < n; i++) {
       const far = guided(w) ? WIDE : JOIN;
       let best = far, to = y[i];
       for (const b of near_(x[i], z[i], x[i], z[i])) {

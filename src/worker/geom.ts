@@ -179,6 +179,9 @@ export class Ground {
   private slopes?: Float64Array;
   resetSlopes() { this.slopes = undefined; this.refresh?.(); }
 
+  /** Junctions with a service drive at the ends of the bridges. */
+  junctions?: { x: number; y: number }[];
+
   // Where two streets at different heights share a grid square, split its triangles.
   // Draw only the changed squares at that detail. The rider needs one continuous grid.
   fine?: Ground;

@@ -7,6 +7,8 @@ export interface City {
   state: 'soon' | 'ready';
   /** A public name or handle. */
   author: string;
+  /** Opposing service drives meet the bridges over sunken freeways at street level. */
+  serviceDrives?: boolean;
   /** A street to start on, looking this many degrees clockwise from north. */
   start: Pick<Place, 'name' | 'cc' | 'lat' | 'lon' | 'exact'> & { look: number };
   /** Where to stand and which way to look, in menu order. */
