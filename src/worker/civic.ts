@@ -1,5 +1,4 @@
-import { clamp } from '../shared/geo';
-import { gap } from './book';
+import { clamp, gap } from '../shared/geo';
 import type { Part } from './buildings';
 import type { Raw } from './facts';
 import { HOUSE, type Mask, STRIP_LIGHT, WATER } from './geom';

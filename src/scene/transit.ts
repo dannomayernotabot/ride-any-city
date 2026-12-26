@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { contact, type Probe } from '../shared/cars';
-import { hash, toLocal } from '../shared/geo';
+import { gap, hash, toLocal } from '../shared/geo';
 import type { Road } from '../shared/types';
 import { Coaches, MODELS, type Section, WORK } from './coach';
 import { type Eye, Many } from './many';
@@ -84,6 +84,15 @@ export class Transit {
   }
   /** Which row of the signs belongs to a line. -1: a line that isn't on the map; -2: out of service. */
   sign(line: number): number { return line >= 0 ? line : line < -1 ? this.lines.length : this.lines.length + 1 + Math.floor(Math.random() * 5); }
+  /** The apron crosses the sidewalk. Allow for a 4.3 m door and the foot of the mast. */
+  mastSite(r: Road, x: number, z: number) {
+    if (!this.streets.paved(r, x, z)) return false;
+    for (const { data } of this.streets.world.around(x, z, 60)) {
+      const p = data.publicWays;
+      if (p) for (let i = 0; i < p.length; i += 4) if (gap(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) < 2.65) return false;
+    }
+    return true;
+  }
   /** Once a second: puts up the wires and masts, the rails and the stops around the rider. */
   around(x: number, z: number) {
     const { streets } = this, { world } = streets; if (!this.lines.length) return;
@@ -103,7 +112,7 @@ export class Transit {
       // Masts on both sides, with a wire across that carries the others.
       for (let s = Math.min(9, p.len / 2); s < p.len - 5; s += 34) {
         const mid = streets.at(p, s, 0); if (held(mid.x, mid.z)) continue;
-        const ends = [-1, 1].map((e) => { const q = streets.at(p, s, e * (r.half + 0.45)); return { x: q.x, y: streets.ground(q.x, q.z), z: q.z, on: streets.paved(r, q.x, q.z), yaw: yawTo(q.dx, q.dz) }; });
+        const ends = [-1, 1].map((e) => { const q = streets.at(p, s, e * (r.half + 0.45)); return { x: q.x, y: streets.ground(q.x, q.z), z: q.z, on: this.mastSite(r, q.x, q.z), yaw: yawTo(q.dx, q.dz) }; });
         for (const q of ends) if (q.on && !this.masts.full) this.masts.add(q.x, q.y - 0.05, q.z, q.yaw);
         if (ends[0].on && ends[1].on) wire([ends[0].x, ends[0].y + 6.9, ends[0].z], [ends[1].x, ends[1].y + 6.9, ends[1].z], 3);
       }

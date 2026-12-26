@@ -56,6 +56,7 @@ export function placement(site: Site, origin: Origin, tx: number, ty: number) {
     move(d.cars, 7); move(d.lamps, 5); move(d.glows, 5); move(d.signals, 5); move(d.things, 6); move(d.floods, 10);
     move(d.solid, 2, 1); move(d.tall, 2, 1); move(d.strewn, 7); move(d.poles, 5); move(d.wires, 7); move(d.wires, 7, 2, 3);
     move(d.courts, 5, 1); move(d.courts, 5, 1, 2);
+    move(d.publicWays, 2, 1);
     for (const r of d.roads) {
       move(r.pts, 3);
       if (r.lanes) r.lanes.ends = r.lanes.ends.map((v, i) => v * k + (i % 2 ? dz : dx));

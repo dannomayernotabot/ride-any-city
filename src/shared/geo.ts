@@ -50,6 +50,12 @@ export function tint(a: number, b: number, t: number): number {
 /** Metres between two points, good enough within a city. */
 export const distance = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) * 111320;
 
+/** Distance to a segment, including its ends. */
+export function gap(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(ax + dx * t - x, az + dz * t - z);
+}
+
 /**
  * Lays a car on the ground. at: how high the ground is so far ahead and so far to the right of its middle. The body follows both axles, and is lifted
  * until no wheel is in the ground and the floor of the car clears the crest of a hill.

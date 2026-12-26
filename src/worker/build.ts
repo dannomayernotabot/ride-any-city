@@ -3,12 +3,12 @@ import { parkedLines } from '../shared/cars';
 import type { Aerial, Photo } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
-import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
+import { gap, hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
 import { runsNear } from '../shared/ski';
 import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
 import { BOOK, BUSY, forFeet, LANES, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
-import { emblemsOf, gap, readBook } from './book';
+import { emblemsOf, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { Access, type Door, Near, outside } from './outside';
 import { wire } from './wires';
@@ -861,6 +861,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const ride = g.fine ?? g, bank = hills !== g ? hills.fine?.h : undefined;
   return {
     faces: near ? f32(faces) : undefined,
+    publicWays: publicWays.length ? world(publicWays.flat()) : undefined,
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, banks: pending ? bank?.slice() : bank, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),

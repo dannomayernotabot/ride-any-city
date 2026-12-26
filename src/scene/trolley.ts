@@ -73,7 +73,7 @@ export class Trolley {
         if (r.bridge) return [x - v * sign * r.half, y + 6.9, z + u * sign * r.half];
         for (const s of [0, 3, -3, 6, -6, 9, -9]) for (let d = r.half + 0.55; d < r.half + 5; d += 0.8) {
           const a = x + u * s - v * sign * d, b = z + v * s + u * sign * d;
-          if (streets.paved(r, a, b) && !world.push({ x: a, z: b }, 0.26)) return [a, streets.ground(a, b) + 6.85, b];
+          if (transit.mastSite(r, a, b) && !world.push({ x: a, z: b }, 0.26)) return [a, streets.ground(a, b) + 6.85, b];
         }
         return null;
       };
