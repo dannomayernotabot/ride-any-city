@@ -2,7 +2,7 @@
 
 ## Sources
 
-- Downtown, Old Town and ski base roof heights use USGS 3DEP [CO_CONMGaps_D24](https://www.sciencebase.gov/catalog/item/6ae3f3fa1ba49b37d81f5915) (public domain, 13TCE4383/4482/4483/4484/4583/4679/4680/4779/4780) on Overture outlines (ODbL, below), with estimated footing, ridge and eaves, representative heights for stepped roofs and estimated storeys.
+- Roofs and slopes use USGS 3DEP [CO_CONMGaps_D24](https://www.sciencebase.gov/catalog/item/6ae3f3fa1ba49b37d81f5915) 13TCE4383/4482/4483/4484/4583/4679/4680/4779/4780 and [DEM](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) (public domain) on Overture outlines (ODbL), with fitted terrain, ridges, eaves, one height per stepped roof and estimated storeys.
 
 - Skier turns, poses, gear and spray estimated from woodypino (CC0, https://commons.wikimedia.org/wiki/File:Austrian_Skier_Demonstrating_Correct_carving_form.jpg) and Charles J Sharp (CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Skier-carving-a-turn.jpg), track shading from Chianti (CC BY 3.0, https://commons.wikimedia.org/wiki/File:Carving_tracks_snow.jpg).
 - Skiers use the ODbL run and lift survey and hill views below for spacing, and MarkBuckawicki, https://commons.wikimedia.org/wiki/File:Skiers_on_chairlift.JPG (CC0) for seating, with speeds, groups, loading areas, powder drag and Saturday turnout by day and night estimated.
