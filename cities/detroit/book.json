@@ -19,5 +19,7 @@
     "wall": "brick", "color": "#c37a5a", "trim": "#ebdfca", "floors": 5, "windows": "punched", "top": "parapet",
     "ground": { "wall": "painted brick", "color": "#6f3931" },
     "signs": [{"text": "The Whisky Parlor", "shape": "band", "street": "Woodward Avenue", "w": 4.8, "h": 0.66, "board": "#191b20", "ink": "#c3b6a3"}]
-  }
+  },
+  { "at": [42.332366, -83.046716], "source": "https://commons.wikimedia.org/?curid=6692519", "sure": 0.9,
+    "raised": { "wall": "glass" } }
 ]
