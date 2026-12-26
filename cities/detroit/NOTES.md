@@ -3,7 +3,7 @@
 ## Sources
 
 - Woodward junctions and park checked against OSM (ODbL, below) 8745237, 107339858, 526548802, 8746760, 107622369 and Michael Barera’s https://commons.wikimedia.org/wiki/File:Detroit_December_2021_61_(Columbia_Street).jpg (CC BY-SA 4.0).
-
+- Views, areas, doors, rims & lights estimated from USGS 2017, OSM (ODbL) n18994998 7903531256 r14903749 w107479960 419447165 557852369–71 419447171–4 107366471 69000290 747431037–9 400904485 747431044 747431046 747431053 & https://commons.wikimedia.org/?curid=134289002 w_lemay (CC BY-SA 2.0), 45728791 Jeff Dunn (CC BY 2.0), 183566430 City of Detroit (PD), 76181044 KOCHESSE80 (CC BY-SA 4.0).
 - Riverfront est. OSM n1215294644 w69706033 1307210646 419447156 107460363–4 107460367 107606558 30258238 419447165 69349404, https://commons.wikimedia.org/?curid=28188000 Al R & 159511096 w_lemay (CC BY-SA 2.0), 2180509 Mikerussell (CC BY-SA 3.0), 171076457 Chris Woodrich (CC BY-SA 4.0), 190858817–8 RuralResurrection (CC BY 4.0), 120895919 Notorious4life & 17552613 The Devil's Advocate (CC0).
 - Belle Isle © OpenStreetMap contributors https://osm.org/copyright (ODbL) r9185988 w107227702 w107227742 w32613907 n6184658996, bays, dock, garden & heights est. from https://commons.wikimedia.org/?curid=62238841 Drklinkert & 111382519 SigmaIota (CC BY-SA 4.0), 12986267 Rmhermen (CC BY-SA 3.0) & 202569254 TheWxResearcher (CC BY 4.0).
 - **detroit-houses** — Estimated porch placement, lot edges and car mix from Commons photos (https://commons.wikimedia.org/?curid= plus ID, CC BY-SA) by Stanthejeep (4556018, 2.5), Andrew Jameson (5993734, 4923075, 8786950, 3.0), Jtmichcock (10088465, 3.0) and Michael Barera (46008451, 4.0), using the street and building data credited below.

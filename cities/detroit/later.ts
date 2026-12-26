@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../src/landmarks';
-import { rect } from '../../src/landmarks/kit';
+import { ngon, rect } from '../../src/landmarks/kit';
 import station from './places/station';
 
 // The streets need clearings and solid outlines before the models arrive.
@@ -203,7 +203,8 @@ export default [
     name: 'Detroit Institute of Arts', lat: 42.359395, lon: -83.0644905, look: 244, clear: 37,
     frontage: { width: 0, noParking: 0, free: [[0,-58,12],[13.9,-69,1.7],[-13.9,-69,1.7],[-15,-56,5.5]],
       lights: [[-6,6,-55,65,14,0,-1,1,.78,.47],[0,6,-55,65,14,0,-1,1,.78,.47],[6,6,-55,65,14,0,-1,1,.78,.47]] },
-    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]]],
+    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]],
+      rect(24,8.3,-.96,-83.4),ngon(5.32,24,0,33.14,-83.45),ngon(5.32,24,0,-35.1,-83.08)],
   }),
   ...from(() => import('./places/library'), 680, {
     name: 'Detroit Public Library', lat: 42.3584832, lon: -83.0669708, look: 64, clear: 31,

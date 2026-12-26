@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../../src/landmarks';
-import { bar, box, dye, Facade, flood, group, join, lights, made, plate, prism, rect, rod, shine, type Parts } from '../../../src/landmarks/kit';
+import { bar, box, dye, Facade, flood, group, join, lathe, lights, made, ngon, plate, prism, rect, rod, shine, type Parts } from '../../../src/landmarks/kit';
 
 const white = 0xede8dd, marble = 0xd9d5cb, grey = 0xaaa397, iron = 0x292d37, brass = 0xa48455;
 const sides = [-1,1], block = (x: number,y: number,z: number,w: number,h: number,d: number,c: number) => dye(box(w,h,d,x,y,z),c);
@@ -28,6 +28,51 @@ function inscription() {
     new THREE.MeshStandardMaterial({map,alphaTest:.34,color:iron}));
   o.userData.ownMap = true;
   return o;
+}
+
+const mirrors = [[33.14,-83.45],[-35.1,-83.08]];
+// Three courses of paving follow the fall of the plaza around each level rim.
+function aprons() {
+  const pieces: Parts = [];
+  for (const [x,z] of mirrors) {
+    for (let i=0; i<3; i++) {
+      const r = 5.1+i*1.3;
+      pieces.push(lathe([[r+1.3,0],[r,0]],[0x978c80,0xa49787,0x9f9283][i],64).translate(x,0,z));
+    }
+    pieces.push(lathe([[9.28,-.23],[9.25,-.03],[9.16,0],[9,0]],0x786e64,64).translate(x,0,z));
+  }
+  const mesh = made(pieces,'stone'), p = mesh.geometry.attributes.position;
+  mesh.userData.offset = Float32Array.from({ length: p.count }, (_,i) => p.getY(i));
+  return mesh;
+}
+
+// The street mesh cuts the water out a triangle at a time. Carry the coping
+// over that rough edge and set each mirror of water just below its lip.
+function pools(stone: Parts) {
+  const y = .36, x = -.96, z = -83.4, water: Parts = [new THREE.PlaneGeometry(21.5,5.8).rotateX(-Math.PI/2).translate(x,y,z)];
+  for (const s of sides) {
+    stone.push(block(x,.1,z+s*3.47,24,.76,1.36,marble),block(x+s*11.32,.1,z,1.36,.76,5.58,marble));
+    for (let i=-7;i<=7;i++) stone.push(block(x+1.5*i,.48,z+s*3.47,.016,.006,1.36,grey));
+  }
+  for (const [u,v] of mirrors) {
+    stone.push(lathe([[5.27,-.4],[5.27,.37],[5.32,.4],[5.32,.45],[5.28,.48],[3.85,.48],[3.81,.44],[3.81,.19]],marble,64).translate(u,0,v));
+    for (let i=0;i<24;i++) stone.push(block(0,.48,4.56,.016,.006,1.43,grey).rotateY(i*Math.PI/12).translate(u,0,v));
+    water.push(new THREE.CircleGeometry(3.86,64).rotateX(-Math.PI/2).translate(u,y,v));
+  }
+  const m = new THREE.MeshStandardMaterial({color:0x416c72,roughness:.19,emissive:0x339bbd,emissiveIntensity:0});
+  const surface = new THREE.Mesh(join(water),m), time = {value:0};
+  m.onBeforeCompile = shader => {
+    shader.uniforms.seconds = time;
+    shader.vertexShader = 'varying vec2 p;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\np = position.xz;');
+    shader.fragmentShader = 'varying vec2 p; uniform float seconds;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+      vec2 q = p + .17*sin(2.1*p.yx + .47*seconds + sin(3.5*p));
+      vec2 ripple = .05*sin(q*7.+seconds+sin(9.*p.yx-seconds))+.04*sin(19.*q.yx+seconds+sin(p*14.));
+      normal = normalize(normal+mat3(viewMatrix)*vec3(ripple.x,.0,ripple.y));
+      totalEmissiveRadiance *= .8+3.*ripple.y;`);
+  };
+  surface.userData.flow = (t: number, night: number) => { time.value = t; m.emissiveIntensity = night*.22; };
+  surface.receiveShadow = true;
+  return surface;
 }
 
 function institute() {
@@ -106,7 +151,7 @@ function institute() {
   blocks.push(block(0,17.92,-28.05,28.4,5.12,31.9,marble));
   roof.push(prism(rect(29.7,43,0,-34),20.55,22.1,0x925039,rect(22,36,0,-34)));
   for (const r of [1.36,1.13,.85]) stone.push(dye(rod(r,r,.46,0,0,0,32).rotateX(Math.PI/2).translate(0,17.24,-54.78+r*.56),r===1.13?grey:white));
-  // The steps stop before the drive. Keep the pools and their walks in the street mesh.
+  // The steps stop before the drive.
   for (let i=0;i<13;i++) {
     const h = .36+.165*i;
     stone.push(block(0,(h-.75)/2,-64+i*.46,22.4,h+.75,.47,0xc0ac91),
@@ -152,11 +197,11 @@ function institute() {
       }
     } else { flag(22,2.04,0x1e3967); flag(19.46,1.9,white); }
   }
-  const windows = lights(panes,0xffc176);
+  const windows = lights(panes,0xffc176), water = pools(stone);
   windows.receiveShadow = true;
   (windows.material as THREE.MeshStandardMaterial).roughness = .76;
   return group(made(stone,'stone'),made(blocks,'ashlar'),rooms.mesh(),made(glass,'paint'),made(gates,'paint'),
-    made(roof,'tiles'),made(turf,'grass'),lights(lamps,0xffdc99),inscription(),windows);
+    made(roof,'tiles'),made(turf,'grass'),lights(lamps,0xffdc99),inscription(),windows,water,aprons());
 }
 
 export default [
@@ -164,19 +209,35 @@ export default [
     name: 'Detroit Institute of Arts', lat: 42.359395, lon: -83.0644905, look: 244, clear: 37,
     frontage: { width: 0, noParking: 0, free: [[0,-58,12],[13.9,-69,1.7],[-13.9,-69,1.7],[-15,-56,5.5]],
       lights: [[-6,6,-55,65,14,0,-1,1,.78,.47],[0,6,-55,65,14,0,-1,1,.78,.47],[6,6,-55,65,14,0,-1,1,.78,.47]] },
-    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]]],
+    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]],
+      rect(24,8.3,-.96,-83.4),ngon(5.32,24,0,33.14,-83.45),ngon(5.32,24,0,-35.1,-83.08)],
     build: institute,
     // Follow the drive at the foot of the stairs. Levelling it to the gallery floor floods the walk.
     fit(o, land) {
       const y = land(o.position.x-57.5,o.position.z+28);
-      if (y!==null) o.position.y = y;
+      if (y===null) return;
+      o.position.y = y;
+      const apron = o.children[11] as THREE.Mesh, p = apron.geometry.attributes.position;
+      const c = Math.cos(o.rotation.y), s = -Math.sin(o.rotation.y);
+      const heights = new Map<number,number>();
+      for (let i=0; i<p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i), key = Math.round(x*1000)*1e6+Math.round(z*1000);
+        let base = heights.get(key);
+        if (base===undefined) {
+          base = land(o.position.x+c*x-s*z,o.position.z+s*x+c*z) ?? y;
+          heights.set(key,base);
+        }
+        p.setY(i,base-y+.08+apron.userData.offset[i]);
+      }
+      p.needsUpdate = true; apron.geometry.computeBoundingSphere();
     },
-    move(o, _, night) {
+    move(o, t, night) {
       flood(o.children[0],night,0xffe1b2,.6,22);
       flood(o.children[1],night,0xffe4bb,.42,22);
       flood(o.children[2],night,0xffe3cb,.16);
       shine(o.children[7],night,3);
       shine(o.children[9],night,.29);
+      o.children[10].userData.flow(t,night);
     },
   },
 ] satisfies Landmark[];
