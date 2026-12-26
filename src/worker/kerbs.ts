@@ -248,10 +248,16 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
       ((p.x - x) * f.dx + (p.z - z) * f.dz) * dir > .9 * Math.hypot(p.x - x, p.z - z));
     if (index < 0) { list.push({ x, z, nx, nz, down: join.down }); ends.set(join.point, list); return; }
     const [a] = list.splice(index, 1);
-    const dx = a.x - x, dz = a.z - z, d = Math.hypot(dx, dz) * (dx * nz > dz * nx ? -1 : 1);
+    const dx = a.x - x, dz = a.z - z;
     const band = [x, z, a.x, a.z, a.x - w * a.nx, a.z - w * a.nz, x - w * nx, z - w * nz], first = road.count;
-    // The water must clear the rounded gutters, paint and tram rails it crosses.
-    for (const p of g.offBank?.(band) ?? [band]) g.drape(road, p, 0, CHANNEL, RISE.road + 0.03, { x, z, dx: dx / d, dz: dz / d });
+    // Fraction along the crossing and metres across it, even when the ends are skew.
+    const grid = (u: number, v: number): [number, number] => {
+      const start = Math.abs((u - x) * nz - (v - z) * nx), end = Math.abs((a.x - u) * a.nz - (a.z - v) * a.nx), t = start / Math.max(.001, start + end);
+      const width = (1 - t) * (dx * nz - dz * nx) + t * (dx * a.nz - dz * a.nx);
+      return [t, ((u - x) * dz - (v - z) * dx) / width];
+    };
+    // Keep the film close enough to the paving that it casts no speckled shadow.
+    for (const p of g.offBank?.(band) ?? [band]) g.drape(road, p, 0, CHANNEL, RISE.road + .002, grid);
     drain(road, first, l, f, true);
   }
   const off = (p: number[]) => { const [a, b, c, d] = box(p); return c < 0 || d < 0 || a > g.size || b > g.size; };

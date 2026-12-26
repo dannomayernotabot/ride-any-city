@@ -101,14 +101,14 @@ vec3 wakes_(vec2 p, vec2 along, bool deep) {
   return vec3(thread + .23 * broken, .35 * grain + .42 * bend + .29 * smoothstep(.27, .48, crest + .23 * grain) + .17 * broken,
               deep ? smoothstep(.42, .73, thread + .7 * broken) : 0.);
 }
-void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, float big, inout vec2 water, inout vec3 c, inout vec2 slope, inout float rough) {
+void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, bool channel, float big, inout vec2 water, inout vec3 c, inout vec2 slope, inout float rough) {
   bool gutter = kind == 0. && sub == 2., street = kind == 0. && sub > 0. || stoneRoad;
   float half_ = vTint.g * 255. / 8., edge = gutter ? vGrid.y : half_ - (bend ? vTint.r * half_ : abs(vGrid.y));
   vec2 step_ = vec2(dFdx(edge), dFdy(edge));
   vec3 dx = dFdx(vSpot), dy = dFdy(vSpot);
   if (gFar >= 48. || gUp.y < .5 || !(kind < 1.5 || kind == 13. || kind == 14.)) return;
   float near_ = 1. - smoothstep(9., mix(22., 48., uFine), gFar), film = (1. - gLevel) * uRunoff.x * near_;
-  float reach = uRunoff.y * near_ * float((gutter || bend || stoneRoad) && edge < 1.35);
+  float reach = uRunoff.y * near_ * float(channel || (gutter || bend || stoneRoad) && edge < 1.35);
   if (film + reach < .001) return;
   vec2 down = gUp.xz / max(.1, gUp.y), way = down / max(length(down), .001);
   float grade = 0., still = 0., width = 0., stream = 0.;
@@ -129,11 +129,20 @@ void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, float bi
       still = 1. - smoothstep(.006, .045, grade);
       float spread = .24 + .72 * vTint.b + .27 * still - .06 * smoothstep(.04, .32, grade);
       width = .04 + uRunoff.y * (min(spread, .76 + .3 * still) + .2 * (vnoise(at * 1.7) - .5) + .07 * (vnoise(at * 6.) - .5));
+      if (channel) {
+        // Away from the kerb both banks wander. Flare over the corner streams.
+        float end_ = min(vGrid.x, 1. - vGrid.x), corner = 1. - smoothstep(.03, .23, end_);
+        float centre = .69 - .18 * corner + .32 * (vnoise(at * .53 + 8.) - .5) + .09 * (vnoise(at * 2.4) - .5);
+        float wide = mix(.67, 1.33, smoothstep(.15, .85, vnoise(at * .72 + 21.)));
+        width *= .5 * mix(wide, 1.45, corner);
+        reach *= smoothstep(0., .09, end_) * smoothstep(0., .22, min(edge, 1.4 - edge));
+        edge = abs(edge - centre);
+      }
       stream = 1. - smoothstep(width, width + .17, edge);
     }
   }
   if (film + stream * reach < .001) return;
-  float detail = (1. - still * stream) * (1. - smoothstep(.012, .043, max(length(dx), length(dy))));
+  float detail = (1. - still * stream) * (1. - smoothstep(.012, channel ? .075 : .043, max(length(dx), length(dy))));
   vec3 wave = vec3(0.); vec2 axis = way;
   if (detail > .001) {
     float speed = min(1.05, .12 + 2.7 * length(down));
@@ -148,13 +157,22 @@ void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, float bi
     wave = detail * mix(wakes_(at + seed.x - travel * phase.x, axis, stream > 0.), wakes_(at + seed.y - travel * phase.y, axis, stream > 0.), blend);
     wave.xy *= inversesqrt(blend * blend + (1. - blend) * (1. - blend));
   }
+  float e = .055 + .6 * length(step_), rim = edge - width + .065 * wave.y;
+  vec2 tilt = wave.x * vec2(-axis.y, axis.x) + .62 * wave.y * axis;
+  if (channel) {
+    // Only a thin mirror. Leave the paving and its paint to the road underneath.
+    gStream = .48 * reach * (1. - smoothstep(-.18 - e, .14 + e, rim));
+    float glint = smoothstep(-.06, .23, wave.y - dot(tilt, gEye.xz));
+    c += normalize(uLow + 1e-5) * (.022 + .085 * glint);
+    slope = .27 * tilt;
+    rough = .04;
+    return;
+  }
   // The film fills the grain in patches. It shows in what it reflects, not in its colour.
   float depth = .72 * vnoise(at * .64 + 13.) + .28 * big + .28 * wave.x;
   float sheet = film * smoothstep(.12, .52, depth) * (kind == 1. ? .7 : 1.);
-  float e = .055 + .6 * length(step_), rim = edge - width + .065 * wave.y;
   float margin = reach * (1. - smoothstep(-e, .13 + e, rim));
   float cover_ = max(sheet, .86 * margin);
-  vec2 tilt = wave.x * vec2(-axis.y, axis.x) + .62 * wave.y * axis;
   slope = mix(slope, .09 * tilt, cover_);
   rough = mix(rough, min(rough, .095 + .07 * wave.x), cover_);
   c *= 1. - .33 * cover_;
@@ -378,6 +396,8 @@ const SURFACE = /* glsl */ `
     if (upright > .5) c *= .42 + .58 * smoothstep(.0, .13, vGrid.y + .05 * (vnoise(vec2(vGrid.x * 1.7, 3.)) - .5)); c = mix(c, vec3(.06, .08, .025), .45 * fine * smoothstep(.55, .8, vnoise(at * 2.3) * .6 + .4 * vnoise(at * .3 + 6.)) * (upright > .5 ? 1. - smoothstep(.02, .1, vGrid.y) : .4));
     slope = q.n * .7; sRough = .82; water = rain(wet, .34) * vec2(1., 1. - upright); soak(water, .55, c, slope, sRough);
   #ifndef DOUBLE_SIDED
+  } else if (channel) {
+    c = vec3(.077, .079, .08);
   } else if (kind < .5) {
     // On streets the colour carries other things: green the half width in eighths of a metre.
     bool street = sub > .5; float wide = street ? vTint.g * 255. / 8. : 5.;
@@ -447,8 +467,8 @@ const SURFACE = /* glsl */ `
     Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(wet, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
   }
   #ifndef DOUBLE_SIDED
-  if (uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, bend, big, water, c, slope, sRough);
-  if (channel && gStream <= 0.) discard;
+  if (uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, bend, channel, big, water, c, slope, sRough);
+  if (channel && gStream <= sift_()) discard;
   if (kind == 0. && gLevel > 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
   #endif
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
