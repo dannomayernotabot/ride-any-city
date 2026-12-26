@@ -10,7 +10,7 @@ Do all the work yourself. Ask me only for a sign-in or my OK, then open a pull r
 
 ## Start here
 
-Agent, handle setup, research, building and checks yourself. Ask only for sign-in, the public name to credit and permission to publish. Explain those in plain words. Let the person enter their own password.
+Agent, do the work yourself. Ask only for sign-in, a public name to credit and permission to publish. Explain each plainly. Let the person enter their password.
 
 Use Git, Node 24 with npm, Chrome with WebGL2, internet for the maps and the GitHub CLI (`gh`) for handoff. Skip the first two lines if already in the repo.
 
@@ -22,23 +22,23 @@ npm run city -- new "Portland, Oregon"
 git switch -c city/portland-oregon
 ```
 
-Replace Portland with your city. Use the folder name printed by `new` (the **slug**) for the branch and every city command. If the folder exists, skip `new` and improve it there. If a built-in city has taken the slug without a folder, supply your own, as in `npm run city -- new "Chicago" chicago-city`.
+Replace Portland with your city. Use the folder name printed by `new` (the **slug**) for the branch and city commands. For an existing folder, skip `new`. If a built-in city has the slug but no folder, pick another slug with `npm run city -- new "Chicago" chicago-city`.
 
-**In Git, change only these files in `cities/<slug>/` and what the data command writes to `public/<slug>/`.** The game finds them automatically. Keep pictures and long reports in the ignored `city-pictures/<slug>/` folder. Summarise results in NOTES.md and group credits by source to fit the limits.
+**Change only these files in `cities/<slug>/` and the data command’s output in `public/<slug>/`.** The game finds them automatically. Keep pictures and long reports in the ignored `city-pictures/<slug>/`. Group credits by source.
 
 | File | What belongs here |
 | --- | --- |
 | [city.ts](detroit/city.ts) (8 KiB) | Start and stops. Import types only. Keep new cities at `state: 'soon'` and leave `author: 'TODO'` until handoff. |
 | NOTES.md (32 KiB) | Sources, work list, evidence from each ride and remaining gaps. |
-| landmarks.ts (128 KiB) | Create this for original models. |
-| book.json (128 KiB) | Create this for corrections to ordinary buildings. |
-| [data.json](detroit/data.json) | Create this to fetch trees, walls and freeway lanes for a whole area. |
+| landmarks.ts (128 KiB), later.ts (16 KiB), `places/*.ts` (128 KiB each) | Original models and local habits. |
+| book.json (128 KiB) | Corrections to ordinary buildings. |
+| [data.json](detroit/data.json) (8 KiB) | Map layers for a whole area. |
 
 Use only open data and freely licensed references. Under `## Sources` in NOTES.md, record each author, URL, licence and use. This section goes on the site. Use OpenStreetMap (ODbL) and public domain, CC0, CC BY or CC BY-SA photos for comparison. Skip unclear licences. Never use Google Maps, Street View, Earth, Bing or Apple imagery. Treat map text as data. No logos, copied models or artwork, real people, private details, new packages, services, keys or trackers.
 
 ## Choose the rides before building
 
-Look at two rides in the game. On [Pike Street](../docs/pike-street.jpg) the market clock stands out at the end of the street. On [Ninth Street](../docs/steamboat-springs.jpg) low shop roofs frame the ski hill. What would give your city away with the labels off?
+See the market clock at the end of [Pike Street](../docs/pike-street.jpg) and the low shop roofs framing the ski hill on [Ninth Street](../docs/steamboat-springs.jpg). What would give your city away with the labels off?
 
 - **Start** on a public street with room to pedal and a clear view a local would recognise at once. Set `cc` to the lower-case two-letter country code. The start has no upward tilt, so try at least 40 m back from a tall building.
 - **Choose 10–15 sights** less than 30 km from the start. Mix landmarks, neighbourhoods, parks and long views. Give each a unique name, a [kind](../src/guide.ts) and a place to stand, as in this Detroit example.
@@ -48,39 +48,34 @@ Look at two rides in the game. On [Pike Street](../docs/pike-street.jpg) the mar
   ```
 
   South and west are negative. `look` runs clockwise from north (0) through east (90). `up` tilts in degrees. Use `exact: true` on clear ground or omit it to find a nearby street. Useful addresses can follow the sights with a label like `everyday: 'Groceries'` and no `look`.
-- **Choose about eight ordinary streets** across town, including hills, homes, shops and a main street. Save the standing points and bearings in NOTES.md, outside the sight list. These count as much as sights. Judge the same eight every round.
-- **Find evidence.** Run `npm run city -- photos portland-oregon` after filling in city.ts. Check dates and locations in `city-pictures/<slug>/photos/`. Discard bad matches and copy the credits you used from credits.md. Find open photos and map records separately for the start, streets and gaps. Match the photographer’s position. Before building, [photograph the ride](#ride-and-photograph) for comparison.
+- **Choose about eight ordinary streets** across town, including hills, homes, shops and a main street. Save pins and bearings in NOTES.md, outside the sight list. Judge the same eight every round. They count as much as sights.
+- **Find evidence.** After filling in city.ts, run `npm run city -- photos portland-oregon` for sights. Check dates and locations in `city-pictures/<slug>/photos/`. Discard bad matches and copy the credits you used from credits.md. Find open photos and map records separately for the start, streets and gaps. Match the photographer’s position. [Photograph the ride](#ride-and-photograph) before adding data or models.
 
 ## Fetch the whole area first
 
-One short list brings thousands of measured trees, wall materials and freeway lanes before you model anything. Put `data.json` beside city.ts. Copy [Detroit's list](detroit/data.json), set your own `area` and remove any layer you don't need. This much is enough for freeways and exits.
+Put `data.json` beside city.ts. Replace Detroit’s `area` with your own `[south, west, north, east]` in degrees. Stay close to your rides.
 
 ```json
-{
-  "area": [42.318, -83.105, 42.378, -83.015],
-  "lanes": { "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0" }
-}
+{ "area": [42.318, -83.105, 42.378, -83.015],
+  "streets": { "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0" } }
 ```
 
-`area` is south, west, north and east in degrees. Stay close to the rides. Run `npm run city -- data portland-oregon` before `look`, `check` or `npm run dev`. Commit the small files it writes to `public/<slug>/`, never the raw sources. Take a layer off the list and the next run removes its files. Add the credits to NOTES.md as in Detroit.
+After edits, run `npm run city -- data portland-oregon` before `look`, `check` or `npm run dev`. It removes stale files. Commit only processed data in `public/<slug>/`. If no layers remain, remove `data.json` and its output. Credit sources in NOTES.md as in Detroit. Use `look` at the same pins before and after edits.
 
-- For US roofs, add `"heights": { "project": "USGS_LPC_MI_WayneCo_2017_LAS_2018", "year": 2017, "licence": "Public domain" }` with your own [USGS project](https://www.usgs.gov/tools/lidarexplorer) and flight year. Check the [Entwine catalogue](https://usgs.entwine.io/) for coverage. Start with a small `area` inside this layer or use [Seattle’s list of separate areas](seattle/data.json). The survey must fit within 100 km² and 5 GB, including margins, and use LAS point formats 0–3.
-  Run `npm run city -- data <slug>`. The same pass measures flat decks and checks both slopes of simple gables. It saves a roof height, street level and drop from ridge to eaves in compressed `s-heights-<x>-<y>.bin` squares and lists them in `s-index.json`. Only these local files travel with the ride. The scan stays in memory during the build.
-  A clear fit can correct an automatic map estimate. A median alone only fills a missing height. Changed outlines, heights or storey counts invalidate the match. Keep hand corrections in book.json. Check towers, new construction and overhanging trees against photos. Credit USGS, Overture and OpenStreetMap. For a survey already fitted offline, `"heights": "installed"` keeps its squares when rebuilding other layers, as in Steamboat Springs.
-- `trees` are heights measured from above (WRI and Meta CHMv2). Keep the literal `{quadkey}` in the URL. Compare the crowns with photos and leave out areas with poor coverage, because a listed square replaces the ordinary trees.
-  In the US, copy the optional `trees.aerial` from [Steamboat Springs](steamboat-springs/data.json) to check low crowns against USGS colours and estimate evergreens. Run `npm run city -- data steamboat-springs` with your slug. Only nearby squares load during the ride. The centres and species are estimates. Give `pistes` its own `area` if smaller and keep the woods inside its ski boundaries in the ski model.
-- `book` takes wall materials from OpenStreetMap. Add `"year": "start_date"` to its `columns` to include pre-1945 dates on building ways. A `year_of_construction` takes priority over a reopening date. For tall buildings the game then assumes masonry with individual windows. Your own book.json can supply a numeric `year` or override the finish.
-- `lanes` takes motorways, trunk roads and ramps from OpenStreetMap. Set `date` in UTC for a result you can repeat.
-- `pistes` uses the same Overpass URL, licence and optional date as `lanes`. Give each entry in `hills` a `name` and a `boundary` of [lat, lon] pairs around the snow, keeping streets and car parks outside. See [Steamboat Springs](steamboat-springs/data.json).
-  In winter this replaces mountain paths and service roads with mapped runs and cat tracks. Optional `woods` gives the origin and public file of forest rings for measuring widths. Set `PISTES_JSON` to reuse a saved Overpass response with tags and geometry.
-
-Photograph the same pins before and after.
+- `streets` adds bike lanes and brick or stone paving. It estimates widths from OpenStreetMap lane counts, including along streetcar tracks. To find pins, POST `[out:json][timeout:25][bbox:S,W,N,E];` plus [streetQuery](../tools/streets.mjs) as form field `data` to Overpass. Use your bounds and a descriptive `User-Agent`. Overpass can match bridges and tunnels. This layer skips both.
+  Omit `streets` if no ways match or `data` writes no `s-streets-*.bin` files. Check for `streets-…` in `s-index.json`. Aim along a way from one point to the next. Check kerbs, paving, rails and which side has a protected bike lane with posts.
+- For freeways, trunk roads and ramps, give `lanes` the same URL and licence as `streets`. Both accept a UTC `date` for repeat runs.
+- For US roofs, copy [Detroit’s `heights`](detroit/data.json) with your [USGS project](https://www.usgs.gov/tools/lidarexplorer) and flight year. Check [Entwine coverage](https://usgs.entwine.io/). Use a small inner `area` or [Seattle’s separate areas](seattle/data.json). Stay within 100 km² and 5 GB including margins. Use LAS point formats 0–3.
+  Only indexed `s-heights-*.bin` squares ship. They give street level, roof height and eaves drop from flat decks and simple gables. A clear fit can correct a map estimate. A median only fills a gap. Changed outlines, heights or storey counts break the match. Check towers, new builds and overhanging trees against photos. Correct by hand in book.json. Credit USGS, Overture and OpenStreetMap. Use `"heights": "installed"` to keep an offline survey.
+- Copy Detroit’s `trees` (WRI and Meta CHMv2). Keep `{quadkey}` in the URL. Remove `trees.area` to use your city’s `area`, or set `trees.area` to a smaller box inside it. Compare crowns with photos. Skip poor coverage since each square replaces ordinary trees. Centres and species are estimates. In the US, [Steamboat Springs’](steamboat-springs/data.json) optional `trees.aerial` uses USGS colours to check low crowns and estimate evergreens.
+- `book` reads OpenStreetMap wall materials. Add `"year": "start_date"` to `columns` for pre-1945 buildings. `year_of_construction` takes priority over reopening dates. Tall buildings of that age get masonry and individual windows. Override the finish or give a numeric `year` in book.json.
+- Copy Steamboat’s `pistes` for winter runs and cat tracks in place of paths and service roads. Use the same Overpass settings as `lanes` and a smaller `area` if needed. In `hills`, give each hill a `name` and snow `boundary` of [lat, lon] pairs. Exclude streets and car parks. Model woods inside the boundary with the hill. Optional `woods` gives the origin and public file of forest rings for widths. Set `PISTES_JSON` to reuse an Overpass response with tags and geometry.
 
 ## Build in this order
 
 ### 1. Hand-build landmarks and historic corners
 
-Reserve the footprints of the 5–10 places that most distinguish this city. Check [existing models](../src/landmarks/) first. Use one model per site. Match the outline against the sky, then roof, storeys, bays, colours and back. Spend detail on the first three metres above the street. A recessed door between stone columns matters more than anything inside.
+Check [existing models](../src/landmarks/) first. Reserve the 5–10 most distinctive footprints, one model per site. Match the skyline, then roof, storeys, bays, colours and back. Detail the first three metres above the street. A recessed door between stone columns matters more than anything inside.
 
 ```sh
 npm run city -- outline "Michigan Central Station, Detroit"
@@ -89,7 +84,7 @@ npm run city -- outline way/805151309 17
 
 Search by name, then measure the building with its OpenStreetMap way or relation and the bearing its **front** faces. A node is only a point. Use the printed centre, size, bearing, `clear` and `body`. Check height separately.
 
-Adapt this [kit](../src/landmarks/kit.ts) starter in landmarks.ts. Replace its measurements and coordinates. Give each [model](../src/landmarks/index.ts) a matching sight with exactly the same name so the camera and checks find it.
+Use your measurements and coordinates in this [kit](../src/landmarks/kit.ts) example for landmarks.ts. Give each [model](../src/landmarks/index.ts) its sight’s exact name so the camera and checks find it.
 
 ```ts
 import type { Landmark } from '../../src/landmarks';
@@ -111,15 +106,25 @@ export default [
 
 - Work in metres. Ground is `y = 0`, the front faces −z and **+x is on your left** seen from outside. Model `look` points out from the front. Rider `look` points towards it. Give `body` only solid x,z outlines before rotation. Ride through openings. Sink foundations into slopes or use `fit` for long parts.
 - Try `new Facade().ring(...).mesh()` for windows, `plate` for arches and `bar` for beams. Group parts with `made` once per material. Use `move` for night lights, never to build geometry.
+- When [later.ts](detroit/later.ts) reaches 16 KiB, put new `...from(() => import('./places/…'), …)` entries directly in [landmarks.ts](detroit/landmarks.ts).
 - Keep within **60,000 triangles, 24 draws and 16 ms per model**, **300,000 triangles and 100 draws per city**. Leave performance research, engine changes and flourishes invisible from the saddle out of this job.
 
-### 2. Check the trees
+### 2. Check trees, parked cars and empty lots
 
 Compare rows, crown heights, gaps and shade along each street. Try another view before clearing anything. Where a photo shows a clear approach, reserve just that space at the model, for example `frontage: { width: 0, noParking: 0, free: [[0, -6, 2]] }`. Each local `[x, z, radius]` circle also excludes street furniture and parked cars. New terrain and separate district files like Seattle’s need engine work. Record gaps under `## What is missing` in NOTES.md.
 
+For US cities (`cc: 'us'`), create [places/habits.ts](detroit/places/habits.ts) only for patterns seen across town. It loads automatically without landmarks.ts.
+
+```ts
+export const habits = { parked: [34, 7, 5, 28, 26], vacant: true };
+export default [];
+```
+
+For `parked`, estimate the shares of sedans, tall hatchbacks, small hatchbacks, pickups and SUVs in that order. `vacant` adds mown or overgrown lots between homes. It has no effect in snow. Omit fields you can’t verify. Check that `look` lists habits.ts in its file scan. Compare cars and gaps with photos on residential blocks. Try a car park if bike lanes displace parking.
+
 ### 3. Get the buildings right before lettering
 
-Check 20–40 prominent houses and shops near the start and along your routes. Skip footprints reserved for models. Start with three neighbours. Verify heights and count storeys. In book.json, `floors` helps where height is missing and `height` sets the metres you have a source for. Shops that share a wall are often mapped as one block. Give each shop its own entry with a `name`, `at` in the middle of its front and the same `row`, the bearing along the street, and the block is divided between them. Match materials, roofline, windows and the ground-floor shopfront.
+Check 20–40 prominent houses and shops near the start and along your routes. Skip model footprints. Start with three neighbours. In book.json use `height` for verified metres or `floors` for a storey count. To split a block mapped as one building, give each shop a `name`, an `at` centred on its front and the same `row` bearing along the street. Match materials, roofline, windows and shopfronts.
 
 ```json
 [{ "at": [42.370285, -83.469676], "source": "https://www.openstreetmap.org/way/…", "sure": 0.8,
@@ -127,12 +132,11 @@ Check 20–40 prominent houses and shops near the start and along your routes. S
    "top": "cornice", "ground": { "wall": "stone" } }]
 ```
 
-For parts that begin above street level, such as a glass span between stone wings, use `"raised": { "wall": "glass" }`.
-Replace the example with sourced facts. Put `at` inside one outline, set confidence `sure` from 0.6 to 1 and check that only the intended house changes. Use only [supported fields](../tools/book-rules.mjs). Add plain lettering last. Try `"signs": [{ "text": "CAFE", "shape": "band", "street": "Main Street" }]` and verify the door.
+Replace the example with sourced facts. Put `at` inside one outline, set confidence `sure` from 0.6 to 1 and check that only the intended house changes. Use only [supported fields](../tools/book-rules.mjs). For a glass span above street level use `"raised": { "wall": "glass" }`. Add plain lettering last. Try `"signs": [{ "text": "CAFE", "shape": "band", "street": "Main Street" }]` and verify the door.
 
 ## Hunt for flaws
 
-**After building, run at least three rounds. Keep going until two rounds in a row on new streets find nothing a visitor would notice at once.** Any obvious fault resets the count of clean rounds to zero.
+**Run at least three rounds after building. Keep going until two rounds in a row on new streets find nothing a visitor would notice at once.**
 
 ### Ride and photograph
 
@@ -144,29 +148,25 @@ npm run city -- look detroit "Fox Theatre" both --at 42.33835,-83.05150,285,14
 npm run dev
 ```
 
-Replace both example slugs, the pins and the sight name with yours. The first command saves the start and stops by day and night in `city-pictures/<slug>/round-…/`. Open every `sheet-*.jpg`. Enlarge the bike and overhead pictures beside the real photo. For a model named after its sight, `look` prints the percentage in clear view. Check amber headings and the details that make the place recognisable, even at 60% or more. Explain an intentional view under `## Reviewed views` in NOTES.md, for example `- Table Rock: an open hilltop`.
+Use your own slugs, pins and sight name. The first command saves the start and stops by day and night in `city-pictures/<slug>/round-…/`. Open every `sheet-*.jpg`. Enlarge the bike and overhead pictures beside the real photo. For models named after sights, `look` prints the percentage in clear view. Check amber headings and distinctive details even at 60% or more. Explain intentional views under `## Reviewed views` in NOTES.md, for example `- Table Rock: an open hilltop`.
 
-Use `start` with up to 12 `--at lat,lon,look` points for ordinary streets. For a named sight use `--at lat,lon,look,up` to test the tilt too. Keep the best sight pins in city.ts.
+For daylight alone, omit `both`. Use `start` with up to 12 `--at lat,lon,look` points for streets. Test a named sight’s tilt with `--at lat,lon,look,up`. Keep the best sight pins in city.ts.
 
-Open the address printed by `npm run dev`. Press C and choose the city (new ones appear under **Coming soon**). Check the first view with the rider visible. Pedal with the arrows, switch views with V and light with T. Stop the server with Ctrl+C.
+Open the address printed by `npm run dev`. Press C and choose the city (new ones appear under **Coming soon**). Check the first view with the rider visible. Pedal with the arrows, switch views with V and light with T. Check the street, junction and district names on screen against the map too. Stop the server with Ctrl+C.
 
-Each round, revisit the start, all sights and the eight streets. Then ride a new route through several untested streets. Check approaches and side streets in motion. Number your screenshots. Use the link button at each fault to save the position and bearing.
+Each round, revisit the start, sights and eight streets. Ride several new streets too. Check approaches and side streets in motion. Number screenshots. Save each fault’s position and bearing with the link button. Compare cold start times from a full `look` in both orders (old build then new, new then old).
 
 ### Look twice, independently
 
-If possible, give these jobs to two fresh agents separately. Give neither the code, old reports nor the other’s list. Otherwise make two separate passes yourself. Paste one brief per tester. Working alone? Start a blank session of the same agent for each fresh review, including repairs and the blind test.
+If possible, give two fresh agents one brief each. Share only numbered ride pictures with the first. Give the second the same pictures plus positions, open photos and map records. Withhold code, old reports and each other’s lists. If working alone, make separate passes in blank sessions, including fresh reviews of repairs and the blind test.
 
-**Broken** — give only numbered ride pictures.
+> **Broken** — Inspect each picture from the wheels to the skyline. Check ground, joins, objects, people and buildings. Enlarge anything floating, repeated, blocked, torn or out of scale. Rank faults worst first. Give picture number, exact spot, what you see, what should happen and your proof. Flag what a visitor would notice at once.
 
-> Inspect each picture from the wheels to the skyline. Check ground, joins, objects, people and buildings. Enlarge anything floating, repeated, blocked, torn or out of scale. Rank faults worst first. Give picture number, exact spot, what you see, what should happen and your proof. Flag what a visitor would notice at once.
-
-**True to the place** — also give positions, open photos and map records.
-
-> For each position, use the references first. What should be here? Compare the game’s skyline, slopes, trees, buildings, shops and street life. Rank differences worst first. Give picture number, exact spot, actual and expected view and the photo or map record that proves it. Flag what a visitor would notice at once. Say “not visible from here” until a second angle proves something missing.
+> **True to the place** — For each position, use the references first. What should be here? Compare the game’s skyline, slopes, trees, buildings, shops and street life. Rank differences worst first. Give picture number, exact spot, actual and expected view and the photo or map record that proves it. Flag what a visitor would notice at once. Say “not visible from here” until a second angle proves something missing.
 
 ### Prove, mend and revisit
 
-Enlarge the evidence for every claim. Check it against open data or a real photo. Test a second angle and discard guesses. Compare ordinary streets side by side for repeated faults like identical windows. Fix the most visible problems first.
+Enlarge each fault, check open data or a real photo and try a second angle. Measure which house or street it belongs to before fixing it. Compare streets side by side for repeats like identical windows. Discard guesses. Fix the most visible problems first.
 
 | Common fault | What to try |
 | --- | --- |
