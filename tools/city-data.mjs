@@ -38,7 +38,10 @@ export function checkData(slug, { lanes, book, trees, pistes, heights }) {
     } else {
       const pack = gunzipSync(bytes, { maxOutputLength: 32 << 20 }), start = 4 + pack.readUInt32LE();
       const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : name.startsWith('s-heights-') ? 'roof.h' : 'tree.h';
-      if (key === 'roof.h') check(columns['roof.id']?.[0] === columns[key]?.[0], `Mismatched height columns in ${path}. ${fix}`);
+      if (key === 'roof.h') {
+        const n = columns[key]?.[0], rise = columns['roof.rise'];
+        check(columns['roof.id']?.[0] === n && (!rise || rise[0] === n), `Mismatched height columns in ${path}. ${fix}`);
+      }
       if (key === 'roof.h' && heights?.flatRoofs) check(columns['roof.base']?.[0] === columns[key]?.[0], `Missing street levels in ${path}. ${fix}`);
       check(columns[key]?.[0] > 0 && Object.values(columns).reduce((sum, [, n]) => sum + n, start) === pack.length, `Bad data in ${path}. ${fix}`);
     }
@@ -80,7 +83,7 @@ export function sources(slug) {
   if (trees && trees !== 'installed') {
     check(trees.url === 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif' && trees.licence === 'CC-BY-4.0', 'Use the CHMv2 height grid under CC-BY-4.0.');
   }
-  if (heights) {
+  if (heights && heights !== 'installed') {
     check(heights.flatRoofs === undefined || typeof heights.flatRoofs === 'boolean', 'Use true or false for flatRoofs.');
     check(typeof heights.project === 'string' && /^[a-zA-Z0-9_-]+$/.test(heights.project) && heights.licence === 'Public domain', 'Use a public domain USGS lidar project name.');
     check(Number.isInteger(heights.year) && heights.year >= 1990 && heights.year <= new Date().getUTCFullYear(), 'Give the year of the scan.');
@@ -154,12 +157,16 @@ export async function data(slug, vite) {
     const forest = ski.woods ? JSON.parse(fs.readFileSync('public/' + ski.woods.file)).woods : [];
     files.set('pistes.bin', pistes(ski, list, forest));
   }
-  if (trees === 'installed') {
-    const have = fs.readdirSync(out).filter(f => /^s-trees-\d+-\d+\.bin$/.test(f));
-    check(have.length, 'The installed tree survey is missing.');
-    console.log(`Keeping ${have.length} installed tree squares`);
-  } else if (trees) await canopy(trees, size, files);
-  if (laser) {
+  // Surveys made from local point clouds stay in place when other layers are rebuilt.
+  const keep = new Set();
+  for (const [kind, layer] of [['trees', trees], ['heights', laser]]) if (layer === 'installed') {
+    const have = outputs(slug).filter(f => f.startsWith(`s-${kind}-`));
+    check(have.length, `The installed ${kind} survey is missing.`);
+    for (const f of have) keep.add(f);
+    console.log(`Keeping ${have.length} installed ${kind} squares`);
+  }
+  if (trees && trees !== 'installed') await canopy(trees, size, files);
+  if (laser && laser !== 'installed') {
     const source = { url: 'https://overpass-api.de/api/interpreter', date: pages?.date ?? lanes?.date };
     const dated = await ways(source, laser.area, '(way["building"]["start_date"];relation["building"]["start_date"];);out tags center;', true);
     const newer = dated.filter(p => p.center && +p.tags.start_date.match(/\d{4}/)?.[0] >= laser.year).map(({ center: c }) => ({ x: mx(c.lon), z: my(c.lat) }));
@@ -170,7 +177,7 @@ export async function data(slug, vite) {
   for (const [name, body] of files) fs.writeFileSync(out + name, body);
   // Remove obsolete squares when the area shrinks or a source is dropped.
   for (const f of fs.readdirSync(out)) {
-    if (files.has(f) || (trees === 'installed' && f.startsWith('s-trees-'))) continue;
+    if (files.has(f) || keep.has(f)) continue;
     if (generated(f) && f !== 's-index.json') fs.unlinkSync(out + f);
   }
   if (pages || trees || laser) indexOfSquares(out);
