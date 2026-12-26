@@ -2,7 +2,7 @@
 
 ## Sources
 
-- **detroit-forecourts** — © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL 1.0). Checked the entrance paving https://www.openstreetmap.org/way/105615145, steps https://www.openstreetmap.org/way/557852373, driveway https://www.openstreetmap.org/way/68961607 and museum footprint https://www.openstreetmap.org/relation/1553447 against the ride. Michael Barera, https://commons.wikimedia.org/wiki/File:Detroit_Institute_of_Arts_July_2018_1.jpg (CC BY-SA 4.0), viewed only to check the open approach to the entrance.
+- **detroit-forecourts** — Estimated parking conflicts from the walk, steps, drive and museum outline (w105615145, w557852373, w68961607, r1553447, © OpenStreetMap contributors, https://www.openstreetmap.org/copyright, ODbL 1.0) and checked the open entrance against Michael Barera’s photo (https://commons.wikimedia.org/wiki/File:Detroit_Institute_of_Arts_July_2018_1.jpg, CC BY-SA 4.0).
 - Ride Any City contributors, https://github.com/dannomayernotabot/ride-any-city (MIT). The original Detroit models and viewpoints were moved here together.
 - Street map for the ride and the viewpoint checks © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL).
 - Detroit freeway lanes, ramp destinations and building finishes and storeys © OpenStreetMap contributors, https://www.openstreetmap.org/copyright, retrieved through https://overpass-api.de/api/interpreter on 25 December 2026. The simplified roads in detroit/lanes.bin and wall records in detroit/s-book-*.json remain under ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/.
