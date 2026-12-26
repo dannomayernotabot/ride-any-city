@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pylons } from '../../cities/steamboat-springs/places/pylons';
 import { stand as relight } from '../scene/around';
 import { carried, place } from '../scene/many';
 import { world } from '../scene/materials';
@@ -11,7 +12,7 @@ import { hash, originAt, toLocal, toLatLon, type Origin } from '../shared/geo';
 import { bar, box, dye, group, join, lathe, made, prism, rect, rod, type Parts, type P2, type P3 } from './kit';
 
 // OpenStreetMap via OpenFreeMap z14. Use the stations, including the turn on Christie,
-// for the alignment. Tower spacings are estimates. Heights follow the local terrain.
+// for the alignment. Winter towers follow the survey where known. Heights follow the local terrain.
 // Six seats on Christie Peak without footrests, three on Barrows, blue ten-seat cabins on Wild Blue and
 // blue eight-seat ones on the Steamboat Gondola are published facts. Shapes and measures are estimates.
 // The skiers of cities/steamboat-springs/places/slope-skiers.ts count on where the full chairs of Christie, Barrows
@@ -396,7 +397,7 @@ function panes(most: number) {
 interface Known { decks: Map<string, () => number>; hubs: Map<string, { x: number; y: number; z: number; yaw: number; spin: number }>; panes: ReturnType<typeof panes> }
 const keyOf = (l: Lift, part: number, last: boolean) => `${l.name} ${part} ${last}`;
 
-function lift(section: Lift, part: number, joint: boolean, known: Known): Landmark {
+function lift(section: Lift, part: number, joint: boolean, known: Known, towers?: number[]): Landmark {
   const start = section.points[part], end = section.points[part + 1], origin = originAt(...start), [ex, ez] = toLocal(origin, ...end), length = Math.hypot(ex, ez);
   const dx = ex / length, dz = ez / length, yaw = Math.atan2(-dx, -dz);
   const gondola = section.kind === 'gondola', poma = section.kind === 'platter', blue = section.name.includes('Blue'), seats = section.name.startsWith('Christie') ? 6 : section.name.startsWith('Barrows') ? 3 : 0, roofed = gondola || seats === 6, close = near(section);
@@ -405,9 +406,12 @@ function lift(section: Lift, part: number, joint: boolean, known: Known): Landma
   // station, where the wheels of both stand close together, their chairs pass by each other at a distance of 11 m.
   const lower = part ? 2 * (toLocal(origin, ...section.points[0]).reduce((a, b) => Math.hypot(a, b)) + arc) : 0, beat = lower / (2 * Math.ceil((lower / 2 - arc) / 39)) / 3.4;
   const n = Math.ceil(length / (gondola ? 87 : seats === 6 ? 39 : poma || seats ? 24 : 50)), count = part ? Math.round(lap / 3.4 / beat) : n * 2, speed = gondola ? 5 : part ? lap / count / beat : 3.4, shift = part ? 21.5 : 0;
-  // Towers stand at equal distances. At Barrows one more stands before the hill bends down towards the last wheel.
-  const evenly = Math.ceil(length / (poma ? 48 : 84)), stride = length / evenly, at = Array.from({ length: evenly + 1 }, (_, i) => i * stride), tall: number[] = at.map(() => (poma ? 3.5 : gondola ? 15 : 11));
-  if (seats === 3) { at.splice(evenly, 0, length - 30); tall.splice(evenly, 0, 7.5); }
+  // Keep the cable, its passengers and the solid feet on the same spans.
+  const evenly = Math.ceil(length / (poma ? 48 : 84)), stride = length / evenly, at = towers ? [0, ...towers, length] : Array.from({ length: evenly + 1 }, (_, i) => i * stride), tall: number[] = at.map(() => (poma ? 3.5 : gondola ? 15 : 11));
+  if (seats === 3) {
+    if (!towers) { at.splice(evenly, 0, length - 30); tall.splice(evenly, 0, 7.5); }
+    else tall[at.length - 2] = 7.5;
+  }
   // Under a roof the cable runs level, and at the top of Barrows from where one gets off.
   const spans = at.length - 1, level = [roofed ? LEVEL : 0, roofed ? LEVEL : seats === 3 ? 15 : 0];
   const [lat, lon] = toLatLon(origin, ex / 2, ez / 2), cos = Math.cos(yaw), sin = Math.sin(yaw);
@@ -547,7 +551,9 @@ function lift(section: Lift, part: number, joint: boolean, known: Known): Landma
         if (s >= 2 * length + arc) { const a = (s - 2 * length - arc) / half; d = 0; side = -half * Math.cos(a); ahead = -half * Math.sin(a); p.turn = Math.PI + a; }
         else if (s >= length + arc) { d = 2 * length + arc - s; side = -half; p.turn = Math.PI; }
         else if (s >= length) { const a = (s - length) / half; d = length; side = half * Math.cos(a); ahead = half * Math.sin(a); p.turn = a; }
-        let i = Math.min(spans - 1, Math.floor(d / stride)); if (i + 1 < spans && d >= at[i + 1]) i++;
+        let i = Math.min(spans - 1, Math.floor(d / stride));
+        while (i && d < at[i]) i--;
+        while (i + 1 < spans && d >= at[i + 1]) i++;
         const along = d - length / 2 + ahead; p.x = dx * along - dz * side; p.z = dz * along + dx * side; p.y = cable(i, (d - at[i]) / (at[i + 1] - at[i]));
         return Number.isFinite(p.y);
       };
@@ -702,7 +708,7 @@ const CUTS: Record<string, [number, number][]> = { 'Steamboat Gondola 0': [[0, 6
 /** A house of the map beside the foot of Christie, into which the chairs went. */
 const HOUSES: Record<string, [number, number, number][]> = { 'Christie Peak Express 0': [[8, -26, 9]] };
 
-export async function lifts() {
+export async function lifts(summer = false) {
   const { lines } = await mountain, tops = lines.filter((l) => l.kind === 'gondola').map((l) => String(l.points[l.points.length - 1])), benches = new Map<string, Landmark>(), known: Known = { decks: new Map(), hubs: new Map(), panes: panes(24) }, yards: Landmark[] = [], all: Landmark[] = [];
   // The hill climbs up to 17 % where most halls stand. Like the real ones they get a level bench cut into it. Two stand on flat ground already.
   // Along the edge the engine levels 20 m more than it is told, so that no corner of the grid sticks out of the floor: the numbers for the floor are what is left.
@@ -715,7 +721,7 @@ export async function lifts() {
   });
   for (const l of lines) l.points.slice(1).forEach((end, part) => {
     const start = l.points[part], [x, z] = toLocal(originAt(...start), ...end), look = Math.atan2(x, -z) * 180 / Math.PI, long = Math.hypot(x, z), key = `${l.name} ${part}`;
-    all.push(lift(l, part, tops.includes(String(start)), known));
+    all.push(lift(l, part, tops.includes(String(start)), known, summer ? undefined : pylons[key]));
     if (!near(l)) return;
     // The strip under the line, and more room around the stations.
     const spots: [number, number, number][] = [...(HOUSES[key] ?? [])]; for (const [a, b] of CUTS[key] ?? []) for (let s = a; s <= b; s += 8) spots.push([0, -s, 7.8]);

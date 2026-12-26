@@ -54,9 +54,9 @@ export interface Landmark {
 }
 
 /** Each file is fetched only by those who ride near one of its places. */
-interface File { at: [number, number][]; local?: boolean; load(): Promise<Record<string, unknown>> }
+interface File { at: [number, number][]; local?: boolean; load(summer?: boolean): Promise<Record<string, unknown>> }
 export const FILES: File[] = [
-  { at: [[40.48, -106.83]], load: () => import('./lifts').then(m => m.lifts()) },
+  { at: [[40.48, -106.83]], load: summer => import('./lifts').then(m => m.lifts(summer)) },
   ...districts,
   { at: [[47.66565, -122.3977]], local: true, load: () => import('./locks') },
   { at: [[40.75, -73.98]], load: () => import('./newyork') },
@@ -105,12 +105,12 @@ const placedIn = (files: Record<string, unknown>[], o: Origin): Placed[] => {
 };
 export interface Waiting { at: [number, number][]; load: File['load']; retry?: number }
 /** Files that take longer than ms are left out, the others count. */
-export async function landmarksNear(lat: number, lon: number, ms: number, waiting?: Waiting[]): Promise<Placed[]> {
+export async function landmarksNear(lat: number, lon: number, ms: number, waiting?: Waiting[], summer = false): Promise<Placed[]> {
   const o = originAt(lat, lon), far = (a: number, b: number) => Math.hypot(...toLocal(o, a, b));
   const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => {
     const at = f.local && f.at.map(([a, b]) => toLocal(o, a, b));
-    const file = !at || at.some(([x, z]) => close(x, z)) ? await within(f.load().catch((e) => { console.warn('landmarks', e); return null; }), ms) : null;
-    if (!file && at) waiting?.push({ at, load: f.load });
+    const file = !at || at.some(([x, z]) => close(x, z)) ? await within(f.load(summer).catch((e) => { console.warn('landmarks', e); return null; }), ms) : null;
+    if (!file && at) waiting?.push({ at, load: () => f.load(summer) });
     return file ?? {};
   }));
   return placedIn(files, o).filter((m) => Math.hypot(m.x, m.z) < REACH);
