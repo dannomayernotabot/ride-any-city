@@ -303,7 +303,7 @@ function hill(h: Hill): Landmark {
       rail.forEach((foot, i) => { const from = h.masts.length * nl + i * bulb; pieces.push({ ...l, from, to: from + bulb, foot }); });
 
       const o = group(poles, lamps, pool, halos), was = new Float32Array(feet.length).fill(NaN), eye = new THREE.Vector3(0, 2, 0), seen = new THREE.Vector3(Infinity, 0, 0);
-      o.userData.lit = lit;
+      o.userData.lit = lit; o.userData.masts = h.masts;
       let filmed = false, known = new Float32Array(0), late: Land = () => 0;
       const jobs = [work(), groom.job];
       /** Goes on with the light for so many milliseconds, so that no picture has to wait for all of it. */

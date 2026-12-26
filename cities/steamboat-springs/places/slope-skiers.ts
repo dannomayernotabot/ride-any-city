@@ -2,14 +2,13 @@ import * as THREE from 'three';
 import type { Landmark } from '../../../src/landmarks';
 import { box, dye, flood, made, type P2, type P3 } from '../../../src/landmarks/kit';
 import { carried, send } from '../../../src/scene/many';
-import { clamp, hash, mix, originAt, smooth, toLocal } from '../../../src/shared/geo';
+import { clamp, hash, mix, originAt, smooth, toLatLon, toLocal } from '../../../src/shared/geo';
 import type { World } from '../../../src/world';
+import { small as portable } from '../../../src/scene/pack';
+import { liftLines } from '../../../src/scene/skiwear';
 
-// People on skis and boards on the two hills of Steamboat: the Face of Howelsen, and the runs beside the Christie Peak lift
-// down to the snow beach. The lines of the runs are those of OpenStreetMap (piste:type=downhill). Who skis there, how fast,
-// and where somebody stops is made up. Everything is in metres east and south of the middle; a figure looks towards -z.
-// Nobody comes out of nothing: they get off a chair of src/landmarks/lifts.ts just when its passenger is taken away there, ski
-// down, queue, and sit down when the next passenger appears, in the same jacket. All others come and go only where nobody looks.
+// Both hills use the winter survey. x and z are east and south of the hill's pin, in metres.
+// At stations the chairs share their clock and their passengers' colours with lifts.ts.
 
 const RAD = Math.PI / 180, turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -261,7 +260,7 @@ function limbs(b: B, a: number, m: number, c: number, hx: number, hy: number, hz
   }
 }
 
-type Kind = 'ski' | 'board' | 'wedge' | 'step' | 'carry' | 'tuck-board';
+type Kind = 'ski' | 'board' | 'wedge';
 /** What somebody wears. */
 interface Dress { jacket: THREE.Color; yoke: THREE.Color; trousers: THREE.Color; helmet: THREE.Color; gear: THREE.Color; boots: THREE.Color; size: number; child: boolean; kind: Kind; /** 1: the left foot in front, -1: the right one. */ side: number }
 /** What the body does right now. */
@@ -296,17 +295,16 @@ function skier(L: Dress, q: Pose) {
   const idle = still * .03 * Math.sin(q.time * .7 + q.seed * 3) * (1 - tight), stance = wedge ? .19 - .05 * still : .125 + .02 * still, ground = Math.atan(q.cross), edge = tilt * 1.06 - ground * (1 - Math.min(1, Math.abs(tilt) * 3));
   put(HIP, Math.sin(tilt) * h + idle, Math.cos(tilt) * h, (.07 + .16 * flex + .03 * still) - still * h * q.steep - q.push * .1 * Math.max(0, Math.sin(q.time * 3.9 + q.seed)));
   lean(HIP, 0, seat + .02, .06, sit); lean(HIP, 0, .9, .05, hold);
-  const lift = L.kind === 'step' ? Math.max(0, Math.sin(q.time * 1.7 + q.seed)) : 0;
   for (const i of [0, 3]) {
-    const e = i ? 1 : -1, x = e * stance, ahead = e * Math.sign(tilt) * .07 * hard, up = i ? lift * .13 : 0;
+    const e = i ? 1 : -1, x = e * stance, ahead = e * Math.sign(tilt) * .07 * hard;
     // The inner ski runs a little ahead, and both lie on their inner edges. On the chair they hang below the knees.
-    const roll = edge - e * wedge * .16, ux = Math.sin(roll) * (1 - sit), uy = Math.cos(roll), uz = -.13 * sit, dx = -e * Math.sin(w), dy = -.13 * sit, dz = -Math.cos(w), ox = mix(x, e * .13, sit), oy = mix(x * q.cross + .012 + .05 * Math.abs(Math.sin(roll + ground)), seat - .52, sit), oz = mix(-ahead, -.5, sit);
+    const roll = edge - e * wedge * .16, ux = Math.sin(roll) * (1 - sit), uy = Math.cos(roll), uz = -.13 * sit, dx = -e * Math.sin(w), dy = -.13 * sit + dx * q.cross, dz = -Math.cos(w), ox = mix(x, e * .13, sit), oy = mix(x * q.cross + .004 + .042 * Math.abs(Math.sin(roll + ground)) / Math.cos(ground), seat - .52, sit), oz = mix(-ahead, -.5, sit);
     lay(i ? B.skiR : B.skiL, ox, oy, oz, dx, dy, dz, ux, uy, uz, L.child ? .94 : 1);
-    put(ANKLE + i, ox + ux * .15, oy + up + uy * .15, oz + uz * .15 - (i ? lift * .06 : 0));
-    lay(i ? B.footR : B.footL, J[ANKLE + i], J[ANKLE + i + 1], J[ANKLE + i + 2], dx, dy + up * 1.6, dz, ux, uy, uz);
+    put(ANKLE + i, ox + ux * .15, oy + uy * .15, oz + uz * .15);
+    lay(i ? B.footR : B.footL, J[ANKLE + i], J[ANKLE + i + 1], J[ANKLE + i + 2], dx, dy, dz, ux, uy, uz);
   }
   // The legs lean, the chest stays upright and looks down the valley.
-  const a = q.chest * (1 - still), c = Math.cos(a), s = Math.sin(a), side = tilt * .36 + idle, bow = mix(mix(mix(.34 + .42 * flex, .1 + (L.kind === 'step' ? .28 : 0), still) - wedge * .06 + q.push * (.18 + .22 * Math.sin(q.time * 3.9 + q.seed)), -.05, sit), -.1, hold);
+  const a = q.chest, c = Math.cos(a), s = Math.sin(a), side = tilt * .36 + idle, bow = mix(mix(mix(.34 + .42 * flex, .1, still) - wedge * .06 + q.push * (.18 + .22 * Math.sin(q.time * 3.9 + q.seed)), -.05, sit), -.1, hold);
   const cs = Math.cos(side), ss = Math.sin(side), cb = Math.cos(bow), sb = Math.sin(bow), sx = c * cs, sy = -ss, sz = s * cs, ux = c * ss, uy = cs, uz = s * ss, tx = ux * cb + s * sb, ty = uy * cb, tz = uz * cb - c * sb;
   const hx = J[HIP], hy = J[HIP + 1], hz = J[HIP + 2], beat = Math.sin(q.time * 3.9 + q.seed);
   for (const i of [0, 3]) {
@@ -323,14 +321,14 @@ function skier(L: Dress, q: Pose) {
     lay(i ? B.poleR : B.poleL, x, y, z, -px * pz, -py * pz, 1 - pz * pz, -px, -py, -pz, away);
   }
   const watch = still * (.7 * Math.sin(q.time * .31 + q.seed * 5) * smooth(.2, .6, Math.abs(Math.sin(q.time * .13 + q.seed))) * (1 - tight) + tight * 1.15 * (1 - sit));
-  body(L, tx, ty, tz, sx, sy, sz, 1, 0, a * 1.15 + watch, .06 + (L.kind === 'step' ? .55 : .1 * (1 - still)), 0, .1 + 2.4 * sit, -1, sit);
+  body(L, tx, ty, tz, sx, sy, sz, 1, 0, a * 1.15 + watch, .06 + .1 * (1 - still), 0, .1 + 2.4 * sit, -1, sit);
   bone(B.board, hx, hy, hz, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0);
 }
 
 function boarder(L: Dress, q: Pose) {
   // The board goes ahead, the body stands across it and looks over the shoulder in front.
   const g = L.side, { sit } = q, seat = SEAT / L.size, still = 1 - smooth(.25, 1.6, q.speed), hard = Math.min(1, Math.abs(q.lean) / .55), tilt = q.lean * (1 - still), toes = tilt * g, flex = mix(.35 + .5 * hard, .1, still) + .02 * Math.sin(q.time * 13 + q.seed) * (1 - still), h = .99 - .36 * flex;
-  const ground = Math.atan(q.cross), edge = tilt * 1.1 - ground * (1 - Math.min(1, Math.abs(tilt) * 3)), ux = Math.sin(edge) * (1 - sit), uy = Math.cos(edge), t = 1.05 * sit, dx = -Math.sin(t), dz = -Math.cos(t), oy = mix(.012 + .13 * Math.abs(Math.sin(edge + ground)), seat - .51, sit), oz = -.48 * sit;
+  const ground = Math.atan(q.cross), edge = tilt * 1.1 - ground * (1 - Math.min(1, Math.abs(tilt) * 3)), ux = Math.sin(edge) * (1 - sit), uy = Math.cos(edge), t = 1.05 * sit, dx = -Math.sin(t), dz = -Math.cos(t), oy = mix(.004 + .122 * Math.abs(Math.sin(edge + ground)) / Math.cos(ground), seat - .51, sit), oz = -.48 * sit;
   lay(B.board, 0, oy, oz, dx, 0, dz, ux, uy, 0);
   put(HIP, Math.sin(tilt) * h - g * (.04 + .1 * flex * (toes < 0 ? 1.5 : .6)), Math.cos(tilt) * h, .03 - still * h * q.steep); lean(HIP, 0, seat + .02, .06, sit);
   // Toes point across the board. Right is behind for those who ride with the left foot in front.
@@ -352,29 +350,8 @@ function boarder(L: Dress, q: Pose) {
   for (const b of [B.skiL, B.skiR, B.poleL, B.poleR]) bone(b, hx, hy, hz, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0);
 }
 
-/** On foot, with the skis over the right shoulder or the board under the arm. */
-function walker(L: Dress, q: Pose) {
-  const go = smooth(.1, .8, q.speed), p = q.time * 5.2 + q.seed, bob = .018 * Math.abs(Math.cos(p)) * go;
-  put(HIP, .012 * Math.sin(p) * go, .9 + bob, .02);
-  for (const i of [0, 3]) {
-    const e = i ? 1 : -1, a = p + (i ? Math.PI : 0), z = -.27 * Math.cos(a) * go, up = Math.max(0, Math.sin(a)) * .1 * go, toe = up * .5 - Math.max(0, Math.cos(a)) * .05 * go;
-    put(ANKLE + i, e * .1, .12 + up, z + .03); lay(i ? B.footR : B.footL, J[ANKLE + i], J[ANKLE + i + 1], J[ANKLE + i + 2], e * .05, -toe * 6, -1, 0, 1, 0);
-  }
-  const sway = .05 * Math.sin(p) * go, c = Math.cos(sway), s = Math.sin(sway), bow = .1, hx = J[HIP], hy = J[HIP + 1], hz = J[HIP + 2];
-  if (L.kind === 'tuck-board') {
-    put(HAND + 3, hx + .33, hy - .06, hz - .08); put(HAND, hx - .27, hy + .02, hz - .1 - .16 * Math.cos(p) * go); lay(B.board, hx + .27, hy + .1, hz - .06, .02, .1, -1, 1, .12, 0);
-    for (const b of [B.skiL, B.skiR, B.poleL, B.poleR]) bone(b, hx, hy, hz, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0);
-  } else {
-    put(HAND + 3, hx + .2, hy + .33, hz - .4); put(HAND, hx - .3, hy + .06, hz - .24 - .1 * Math.cos(p) * go);
-    // Base to base on the shoulder, tips ahead and down. Both poles in the other hand, like a stick.
-    for (const d of [-1, 1]) lay(d > 0 ? B.skiR : B.skiL, hx + .17 + d * .004, hy + .56, hz + .1, -.05, -.24, -1, d, 0, 0);
-    for (const d of [-1, 1]) lay(d > 0 ? B.poleR : B.poleL, J[HAND] + d * .015, J[HAND + 1], J[HAND + 2], 0, .16, 1, -d * .02, 1, -.16);
-    bone(B.board, hx, hy, hz, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0);
-  }
-  body(L, s * Math.sin(bow), Math.cos(bow), -c * Math.sin(bow), c, 0, s, 1, 0, .5 * Math.sin(q.time * .23 + q.seed) * smooth(.3, .8, Math.abs(Math.sin(q.time * .11 + q.seed))), .06, 0, .1, -1, 0);
-}
 /** Puts figure k of a team into its pose, where stand() has set it up. */
-function figure(T: Team, k: number, L: Dress, q: Pose) { E = T.next; O = k * BONES * 16; (L.kind === 'board' ? boarder : L.kind === 'carry' || L.kind === 'tuck-board' ? walker : skier)(L, q); }
+function figure(T: Team, k: number, L: Dress, q: Pose) { E = T.next; O = k * BONES * 16; (L.kind === 'board' ? boarder : skier)(L, q); }
 /** Where a figure stands, the way it looks, and how steep the snow is along that way. */
 function stand(x: number, y: number, z: number, yaw: number, steep: number, size: number) {
   const s = Math.sin(yaw), c = Math.cos(yaw), n = size / Math.sqrt(1 + steep * steep);
@@ -414,120 +391,140 @@ class Blocks {
   add(x: number, z: number, need: number) { const k = this.key(Math.floor(x / 12), Math.floor(z / 12)), c = this.cells.get(k); if (c) c.push(x, z, need); else this.cells.set(k, [x, z, need]); }
   /** All within so many squares, three numbers each. */
   around(x: number, z: number, n: number) { const { some } = this, a = Math.floor(x / 12), b = Math.floor(z / 12); some.length = 0; for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) { const c = this.cells.get(this.key(i, j)); if (c) for (const v of c) some.push(v); } return some; }
-  /** How much more room than needed a way leaves, at the narrowest place. */
-  gap(p: ArrayLike<number>) {
-    let near = 9; for (let i = 0; i < p.length; i += N) { const c = this.around(p[i], p[i + 1], 1); for (let k = 0; k < c.length; k += 3) { const d = Math.hypot(p[i] - c[k], p[i + 1] - c[k + 1]) - c[k + 2]; if (d < near && (i > 12 * N || c[k + 2] === WALL)) near = d; } }
-    return near;
+}
+
+// ---- The survey that also cuts the trees and draws the run on the map.
+
+type Land = (x: number, z: number) => number | null;
+type Run = NonNullable<World['pistes']>['runs'][number];
+const pocket = portable(), LIMIT = pocket ? 23 : 136, RANGE = pocket ? 320 : 940;
+const N = 7, STEP = .2, YAW = 2, LEAN = 3, CHEST = 4, SPEED = 5, PUSH = 6;
+const S = new Float64Array(11), SIT = 7, HOLD = 8, TIGHT = 9, ABOVE = 10;
+const POSE: Pose = { lean: 0, next: 0, speed: 0, chest: 0, push: 0, cross: 0, steep: 0, time: 0, seed: 0, sit: 0, hold: 0, tight: 0 };
+
+/** Glades have a boundary but no centre line. Take the longest chord through the middle along the fall line. */
+function glade(r: Run, x: number, z: number, land: Land) {
+  const { p } = r, cx = (r.left + r.right) / 2 - x, cz = (r.top + r.bottom) / 2 - z;
+  const dx = (land(cx - 35, cz) ?? 0) - (land(cx + 35, cz) ?? 0), dz = (land(cx, cz - 35) ?? 0) - (land(cx, cz + 35) ?? 0);
+  const d = Math.hypot(dx, dz), u = d ? dx / d : 0, v = d ? dz / d : 1, hits: number[] = [];
+  for (let i = 2; i < p.length; i += 2) {
+    const a = p[i - 2] - x - cx, b = p[i - 1] - z - cz, e = p[i] - x - cx, f = p[i + 1] - z - cz;
+    const l = b * u - a * v, m = f * u - e * v;
+    if (l > 0 !== m > 0) hits.push(mix(a * u + b * v, e * u + f * v, l / (l - m)));
+  }
+  hits.sort((a, b) => a - b);
+  let lo = 0, hi = 0;
+  for (let i = 1; i < hits.length; i += 2) if (hits[i] - hits[i - 1] > hi - lo) { lo = hits[i - 1]; hi = hits[i]; }
+  return [lo, hi].map((t): P3 => [cx + t * u, cz + t * v, 8]);
+}
+
+/** Distance down a run, not point number. A trail can have vertices 20 cm apart at a fork, 200 m apart below it. */
+class Trail {
+  pts: P3[]; at: number[] = [0]; long: number; pace: number; gap: number;
+  constructor(readonly run: Run, readonly id: number, X: number, Z: number, land: Land) {
+    const p = this.pts = run.area ? glade(run, X, Z, land) : run.widths.map((r, i): P3 => [run.p[i * 2] - X, run.p[i * 2 + 1] - Z, r]);
+    const hi = land(p[0][0], p[0][1]), lo = land(p.at(-1)![0], p.at(-1)![1]);
+    if (hi !== null && lo !== null && hi + 1 < lo) p.reverse();
+    for (let i = 1; i < p.length; i++) this.at.push(this.at[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+    this.long = this.at.at(-1)!;
+    const grade = run.grade || 3;
+    this.pace = grade <= 2 ? 5.2 : grade === 3 ? 8 : 12;
+    this.gap = (grade <= 2 ? 32 : grade === 3 ? 47 : 72) * (pocket ? 1.65 : 1);
+  }
+  sample(d: number, out: P3) {
+    let a = 0, b = this.at.length - 1;
+    while (b - a > 1) { const m = (a + b) >> 1; if (this.at[m] < d) a = m; else b = m; }
+    const k = clamp((d - this.at[a]) / (this.at[b] - this.at[a] || 1), 0, 1);
+    for (let j = 0; j < 3; j++) out[j] = mix(this.pts[a][j], this.pts[b][j], k);
   }
 }
-const POST = 1.9, TREE = 1.5, WALL = 2.6, /** Legs and masts of the lifts, from their edge. */ LEG = 1.5, /** Fences of ropes, lamps, racks for skis, people. */ ROPE = 1;
 
-// ---- The way down: laid out once, a point for every fifth of a second.
-
-/** x, z, half the width of the run there, and how fast one goes compared with the open slope. */
-type Way = [x: number, z: number, half: number, pace: number][];
-const STEP = .2, N = 7;
-/** Numbers of each point: x, z, the way of the skis, lean, turn of the chest, speed, push. */
-const YAW = 2, LEAN = 3, CHEST = 4, SPEED = 5, PUSH = 6;
-interface Trip { way: Way; speed: number; /** Radius of the turns, and seconds for each. */ radius: number; beat: number; lane: number; /** How far down one rests at the side, and for how long. */ rests: [at: number, long: number][]; /** Where one stops at the foot. */ spot?: P2; wait: number; /** From there on to the queue. */ back: P2[]; seed: number;
-  /** Comes off a lift: heading, metres straight on, and the radius of the first turn, to the right or (below 0) to the left. */ launch?: [yaw: number, on: number, r: number] }
-
-/** Lays out a way. It stops for breath every now and then, so that no picture has to wait for it. */
-function* trip(t: Trip, blocks: Blocks): Generator<undefined, number[]> {
-  const out: number[] = [], w = Math.PI / t.beat, way = t.way.map((p): Way[0] => [...p]), long: number[] = [], dir = (i: number) => Math.atan2(way[i + 1][0] - way[i][0], -(way[i + 1][1] - way[i][1]));
-  let [x, z] = way[0], go = dir(0), v = .3, tilt = 0, chest = 0, slip = 0, beat = t.seed * 6.28, i = 0, done = 0, age = 0, near: number[] = [], count = 0, swing = 0, shy = 0;
-  const point = (rate: number, push = 0, face = 0) => {
-    // As steep as speed and turn ask for, like a bicycle.
-    tilt += (clamp(Math.atan((v * rate) / 9.8) * 1.12 + slip * .42 * Math.min(1, v / 4), -.68, .68) - tilt) * .55; chest += (face - chest) * .4; out.push(x, z, go + slip, tilt, chest, v, push); age += STEP;
-  };
-  const step = () => { x += Math.sin(go) * v * STEP; z -= Math.cos(go) * v * STEP; };
-  // From one edge to the other takes its time.
-  const move = (want: number, tight: number) => { swing += clamp(clamp(turned(want - go) * 2.6, -tight, tight) - swing, -.34, .34); go += swing * STEP; step(); return swing; };
-  /** Keeps away from what stands ahead, on the side where one already is. */
-  const dodge = () => {
-    if (count++ % 3 === 0) near = blocks.around(x, z, 2).slice();
-    let a = 0; const s = Math.sin(go), c = -Math.cos(go);
-    for (let k = 0; k < near.length; k += 3) { const px = near[k] - x, pz = near[k + 1] - z, u = px * s + pz * c, r = px * -c + pz * s, wide = near[k + 2] + 2.3; if (u > -1 && u < 20 && r < wide && r > -wide) a += (r > 0 ? -1 : 1) * (1 - Math.abs(r) / (wide + .4)) * Math.min(1, (22 - u) / 11) * 1.3; }
-    return shy += (clamp(a, -1.5, 1.5) - shy) * .35;
-  };
-  /** Swings the skis across and stands. */
-  const brake = (side: number, rest: number) => {
-    while (v > .12) { v = Math.max(.1, v - 3.6 * STEP); slip += (side * 1.32 - slip) * .3; step(); point(0, 0, -slip * .5); }
-    v = 0; for (let k = 0; k < rest; k += STEP) point(0);
-  };
-  if (t.launch) {
-    const [yaw, on, r] = t.launch; go = yaw; v = 3.4; let far = 0; point(0);
-    for (let k = 0; k < 90; k++) {
-      const left = turned(Math.atan2(way[1][0] - x, -(way[1][1] - z)) - go); if (far > on && Math.abs(left) < .25) break;
-      v += clamp(4.3 - v, -STEP, 2.2 * STEP); const rate = far < on ? 0 : v / r; go += rate * STEP; step(); far += v * STEP; point(rate);
+interface Trip { line: Trail; seed: number; lane: number; pace: number; stop: number; school: boolean }
+/** Lay out the turns in metres. Slow and wide on green, quick changes of edge on black.
+ * Round the corners of the survey over several ski lengths before adding the turn. */
+function* carve(t: Trip, land: Land): Generator<undefined, number[]> {
+  const { line, seed, pace, stop, school } = t, a: P3 = [0, 0, 0], b: P3 = [0, 0, 0], m: P3 = [0, 0, 0], path: number[] = [];
+  const easy = line.pace < 6, hard = line.pace > 9, radius = school ? 4.3 : easy ? 6.3 : hard ? 1.9 : 4.5;
+  const wave = (hard ? 30 : 42) * (.9 + .22 * seed), side = t.lane > 0 ? 1 : -1;
+  let s = 0, v = pace, brake = stop, slip = 0, hold = 0, grade = 1;
+  for (let i = 0; i < 5000; i++) {
+    if (i % 96 === 95) yield;
+    line.sample(s - 8, a); line.sample(s, m); line.sample(s + 8, b);
+    const dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz) || 1;
+    if (!(i % 12)) {
+      const y = land(a[0], a[1]), h = land(b[0], b[1]);
+      if (y !== null && h !== null) grade = clamp(.75 + (y - h) / d, .5, 1.16);
     }
-    way[0][0] = x; way[0][1] = z; swing = v / r;
+    const turn = s * 6.28 / wave + seed * 6.28 + .42 * Math.sin(s * .075 + seed * 20);
+    const width = Math.max(0, Math.min(m[2], .5 * (a[2] + b[2])) - 2.4);
+    const fan = smooth(0, 18, s) * smooth(0, 16, line.long - s);
+    const swing = Math.min(width * .46, radius) * Math.sin(turn) * (.84 + .16 * Math.sin(.046 * s));
+    const aside = smooth(42, 3, stop - s) * (1 - smooth(1, 29, s - stop));
+    const u = mix(t.lane * width * .43 + swing, side * .83 * width, aside) * (.52 + .48 * fan);
+    const x = (a[0] + 4 * m[0] + b[0]) / 6 - u * dz / d, z = (a[1] + 4 * m[1] + b[1]) / 6 + u * dx / d;
+    const to = Math.min(brake > s ? brake : Infinity, line.long) - s;
+    const want = Math.min(pace * grade * (1 - .12 * Math.abs(Math.sin(turn))), Math.sqrt(5 * Math.max(0, to)));
+    v += clamp(want - v, -.62, .41);
+    if (hold) { v = 0; hold--; }
+    slip += ((to < 5 || hold ? side * 1.34 : 0) - slip) * .3;
+    path.push(x, z, Math.atan2(dx, -dz), slip, 0, v, 0);
+    if (s >= line.long) break;
+    if (hold) continue;
+    s += Math.max(.04, v * STEP);
+    if (s >= brake) { s = brake; brake = Infinity; hold = Math.floor((6 + 11 * seed) / STEP); v = 0; }
+    s = Math.min(s, line.long);
   }
-  for (let k = 0; k + 1 < way.length; k++) long.push(Math.hypot(way[k + 1][0] - way[k][0], way[k + 1][1] - way[k][1]));
-  const rests = [...t.rests], late = age;
-  for (let k = 0; k < 2400 && i < long.length; k++) {
-    if (k % 24 === 23) yield;
-    const a = way[i], b = way[i + 1], d = dir(i), s = Math.sin(d), c = -Math.cos(d), along = (x - a[0]) * s + (z - a[1]) * c, f = clamp(along / long[i], 0, 1); if (along > long[i]) { done += long[i++]; continue; }
-    const on = i + 1 < long.length ? d + turned(dir(i + 1) - d) * .5 * smooth(long[i] - 26, long[i], along) : d, was = i ? turned(dir(i - 1) - d) * .5 * (1 - smooth(0, 26, along)) : 0, half = mix(a[2], b[2], f), full = t.speed * mix(a[3], b[3], f);
-    const wide = Math.min(1.1, v / (t.radius * w)) * smooth(late, late + 4, age) * Math.min(1, (half + 1) / 8) * (.86 + .28 * hash(Math.floor(beat / Math.PI), t.seed * 999)), off = (x - a[0]) * -c + (z - a[1]) * s, mean = off + ((v * wide) / w) * Math.cos(beat) * .8, aside = rests.length > 0 && done + along > rests[0][0] - 45, lane = aside ? (t.lane > 0 ? 1.05 : -1.05) : t.lane;
-    if (rests.length && done + along > rests[0][0]) {
-      brake(Math.sin(beat) > 0 ? 1 : -1, rests.shift()![1]);
-      // Lets the skis run again.
-      for (let q = 0; q < 1.6; q += STEP) { v += 1.5 * STEP; slip *= .72; step(); point(0); }
-      slip = swing = 0; continue;
-    }
-    beat += w * STEP * (.9 + .2 * hash(Math.floor(age / 4), t.seed * 777)); v += clamp(full * (1 - .1 * Math.abs(Math.cos(beat))) - v, -2.4 * STEP, 1.9 * STEP);
-    const rate = move(on + was + wide * Math.sin(beat) + clamp((lane * half - mean) * .035, -.5, .5) + dodge(), Math.max(.5, v / 7.4)); point(rate, 0, clamp(turned(on + was - go) * .62, -.6, .6));
+  // Heading comes from the actual trace. Hold it through a stop. Don't interpolate a full turn at north.
+  let go = path[YAW], lean = 0;
+  for (let i = 0; i < path.length; i += N) {
+    const j = Math.max(0, i - N), k = Math.min(path.length - N, i + N);
+    const dx = path[k] - path[j], dz = path[k + 1] - path[j + 1], dist = Math.hypot(dx, dz);
+    const rate = dist > .01 ? turned(Math.atan2(dx, -dz) - go) : 0;
+    go += rate;
+    const speed = path[i + SPEED] = dist / ((k - j) / N * STEP);
+    lean += (clamp(Math.atan(rate * speed / (STEP * 9.81)), -.65, .65) - lean) * .64;
+    const yaw = go + path[i + LEAN];
+    path[i + CHEST] = clamp(turned(path[i + YAW] - yaw) * .65, -.8, .8);
+    path[i + YAW] = yaw; path[i + LEAN] = lean;
   }
-  // The last metres to a place of one's own on the flat.
-  if (t.spot) {
-    for (let k = 0; k < 400; k++) {
-      const dx = t.spot[0] - x, dz = t.spot[1] - z, d = Math.hypot(dx, dz); if (d < (v * v) / 7.2 + .4) break;
-      v += clamp(Math.min(t.speed * .62, Math.sqrt(6.4 * d)) - v, -2.6 * STEP, STEP); const sway = Math.min(.5, d / 60) * Math.sin(beat); beat += w * STEP;
-      point(move(Math.atan2(dx, -dz) + sway + dodge() * .6, v / Math.min(5, Math.max(.6, d * .3))));
-    }
-    brake(hash(t.seed * 555, 3) < .5 ? 1 : -1, t.wait); go += slip; slip = 0;
-  }
-  yield; stroll(out, [[x, z], ...t.back], go, 2.7, 1, v, tilt); return out;
+  return path;
 }
-/** From point to point at an even pace: pushing along on skis, or on foot. Skiers come to the last one still gliding. */
-function stroll(out: number[], line: P2[], go: number, pace: number, push: number, v = 0, tilt = 0) {
-  let [x, z] = line[0], i = 1;
-  for (let k = 0; k < 1800 && i < line.length; k++) {
-    const dx = line[i][0] - x, dz = line[i][1] - z, d = Math.hypot(dx, dz), last = i === line.length - 1, past = !last && dx * (line[i + 1][0] - line[i][0]) + dz * (line[i + 1][1] - line[i][1]) < 0 && d < 5; if (past || d < (last ? .3 : push ? 2.5 : 1.2)) { i++; continue; }
-    const want = turned(Math.atan2(dx, -dz) - go), rate = clamp(want * 1.8, -1.5, 1.5);
-    // Whoever has to turn round does that first.
-    v += clamp((Math.abs(want) > 1 ? .5 : last && d < 6 ? Math.min(pace, (push ? CREEP : .5) + d * .2) : pace) - v, -2 * STEP, 1.1 * STEP); go += rate * STEP; x += Math.sin(go) * v * STEP; z -= Math.cos(go) * v * STEP;
-    tilt += (clamp(v * rate * .1, -.2, .2) * push - tilt) * .5; out.push(x, z, go, tilt, 0, v, push * Math.min(1, v / 1.2) * (v < 3.2 ? 1 : 0));
-  }
-}
+
 /** How fast one glides into the queue. */
 const CREEP = 1.9;
 
 // ---- The lifts: the same numbers as in src/landmarks/lifts.ts, so that both know who sits where and when.
 
-const SPACING = { six: 39, three: 24, poma: 24 }, FILLS: Record<number, number[]> = { 6: [0b111111, 0b110011, 0b011110], 3: [0b111, 0b101, 0b110] };
+const SPACING = { six: 39, three: 24, poma: 24, plain: 50 }, FILLS: Record<number, number[]> = { 6: [0b111111, 0b110011, 0b011110], 3: [0b111, 0b101, 0b110] };
 /** Somebody on the way up. sx: how far to the side of the middle of the chair. */
 interface Guest { kind: 'ski' | 'board'; jacket: number; size: number; sx: number; yaw: number }
 class Lift {
   readonly at: P2; readonly way: P2; readonly yaw: number; readonly long: number; readonly seats: number; readonly half: number; private count: number; private lap: number; private rate = 3.4;
-  /** Where on the way passengers appear and are gone again, and how far they are behind the grip. */ readonly first: number; readonly last: number; readonly lag: number; readonly id: number; private static made = 0;
-  constructor(centre: P2, a: P2, b: P2, readonly what: 'six' | 'three' | 'poma') {
-    const from = originAt(...a), [ex, ez] = toLocal(from, ...b); this.id = Lift.made++; this.at = toLocal(originAt(...centre), ...a); this.long = Math.hypot(ex, ez); this.way = [ex / this.long, ez / this.long]; this.yaw = Math.atan2(ex, -ez);
-    this.seats = what === 'six' ? 6 : what === 'three' ? 3 : 1; this.half = what === 'poma' ? 1.2 : 2.55; this.count = Math.ceil(this.long / SPACING[what]) * 2; this.lap = 2 * (this.long + Math.PI * this.half);
+  /** Where on the way passengers appear and are gone again, and how far they are behind the grip. */ readonly first: number; readonly last: number; readonly lag: number;
+  constructor(readonly id: number, world: World, X: number, Z: number, a: P2, b: P2, readonly what: 'six' | 'three' | 'poma' | 'plain', readonly middle?: P2) {
+    const from = originAt(...a), [ex, ez] = toLocal(from, ...b);
+    const [x, z] = toLocal(world.origin, ...toLatLon(from, ex / 2, ez / 2));
+    this.at = [x - X - ex / 2, z - Z - ez / 2]; this.long = Math.hypot(ex, ez); this.way = [ex / this.long, ez / this.long]; this.yaw = Math.atan2(ex, -ez);
+    this.seats = what === 'six' ? 6 : what === 'poma' ? 1 : 3; this.half = what === 'poma' ? 1.2 : 2.55; this.count = Math.ceil(this.long / SPACING[what]) * 2; this.lap = 2 * (this.long + Math.PI * this.half);
+    if (middle) {
+      const base = Math.hypot(...toLocal(from, ...middle));
+      const beat = (base + Math.PI * this.half) / Math.ceil(base / 39) / 3.4;
+      this.count = Math.round(this.lap / 3.4 / beat);
+      this.rate = this.lap / this.count / beat;
+    }
     this.first = what === 'poma' ? 4 : .5; this.last = this.long - (what === 'six' ? 4 : what === 'three' ? 12 : 7); this.lag = what === 'poma' ? 1.5 : 0;
   }
   /** Chair m, counted in the order in which they come: how far it is on its way up at this moment. */
-  gone(m: number, time: number) { const n = Math.ceil(m / this.count); return (n * this.count - m) / this.count * this.lap + time * this.rate - n * this.lap; }
+  gone(m: number, time: number) { const n = Math.ceil(m / this.count); return (n * this.count - m) / this.count * this.lap + time * this.rate + (this.middle ? 21.5 : 0) - n * this.lap; }
   /** When it has come so far. */
-  when(m: number, far: number) { return (m / this.count * this.lap + far) / this.rate; }
+  when(m: number, far: number) { return (m / this.count * this.lap + far - (this.middle ? 21.5 : 0)) / this.rate; }
   /** The first one that comes to this place after that time. */
-  next(time: number, far: number) { return Math.floor((time * this.rate - far) / this.lap * this.count) + 1; }
+  next(time: number, far: number) { return Math.floor((time * this.rate + (this.middle ? 21.5 : 0) - far) / this.lap * this.count) + 1; }
   /** Which seats are taken, one bit each. */
   full(m: number) { const n = Math.ceil(m / this.count), who = hash(n * this.count - m, n, 5); return who >= .67 ? 0 : this.what === 'poma' ? 1 : FILLS[this.seats][Math.floor(who / .67 * 3)]; }
   guest(m: number, i: number): Guest {
     const n = Math.ceil(m / this.count), j = n * this.count - m, k = this.what === 'poma' ? j : j * 7 + i, h = (q: number) => hash(k, n, q);
-    return { kind: this.what === 'six' && h(1) > .74 ? 'board' : 'ski', jacket: Math.floor(h(3) * 11), size: this.what === 'poma' ? .94 + .1 * h(2) : (this.what === 'three' ? .84 : .93) + .11 * h(2), sx: this.what === 'poma' ? 0 : (i + .5 - this.seats / 2) * .52 + (h(8) - .5) * .05, yaw: this.what === 'poma' ? 0 : (h(9) - .5) * .16 };
+    return { kind: this.what === 'six' && !this.middle && h(1) > .74 ? 'board' : 'ski', jacket: Math.floor(h(3) * 11), size: this.what === 'poma' ? .94 + .1 * h(2) : (this.what === 'three' ? .84 : .93) + .11 * h(2), sx: this.what === 'poma' ? 0 : (i + .5 - this.seats / 2) * .52 + (h(8) - .5) * .05, yaw: this.what === 'poma' ? 0 : (h(9) - .5) * .16 };
   }
   /** A place beside the lift: to the right of the cable as one goes up, and along it. */
   spot(u: number, v: number): P2 { return [this.at[0] + this.way[0] * v - this.way[1] * u, this.at[1] + this.way[1] * v + this.way[0] * u]; }
@@ -547,23 +544,121 @@ const queue = (lift: Lift, front: P2, look: number, more: Omit<Queue, 'lift' | '
 /** So far behind the first row, and so far to the right of its middle. */
 const behind = (q: Queue, d: number, r = 0): P2 => [q.front[0] - Math.sin(q.yaw) * d + Math.cos(q.yaw) * r, q.front[1] + Math.cos(q.yaw) * d + Math.sin(q.yaw) * r];
 
-// ---- Everybody.
+// ---- Everybody. The chair's clock and the one on the slope use the same seconds.
 
-type Land = (x: number, z: number) => number | null;
-/** Somebody with a way of their own, or with a fixed place. */
 interface One {
-  id: number; look: Dress; /** Counts up when they wear something else. */ worn: number; night: boolean; seed: number;
-  /** Lays out the way; each try has another rhythm. */ plan?: (k: number) => Trip; tries: number; best: number[]; room: number; work?: Generator<undefined, number[]>; path?: Float32Array; /** How much of a round is over at the start. */ phase: number;
-  /** The lift from which they come, and the queue to which they go. Without them they come and go while nobody looks. */ from?: Lift; to?: Queue;
-  /** On foot, round and round. */ loop?: number[]; place?: [x: number, z: number, yaw: number]; /** Behind whom, and as which one. */ after?: One; nth: number; far?: Float32Array;
-  /** When this round began, and the chairs it begins and ends with. */ since: number; off?: [m: number, seat: number, g: Guest]; on?: [m: number, seat: number, g: Guest]; /** When they come to the end of the queue. */ come: number; keys: number[];
-  /** This picture: numbers of S, how far to step aside, distance. Then what is kept from the last one: how far they have stepped, and so on. */ now: Float64Array; x: number; z: number; d: number; aside: Float64Array; was: Float64Array; seen: number; ground: Float64Array; team?: Team; slot: number; dressed: number; blend: number;
+  id: number; look: Dress; worn: number; seed: number; night: boolean; phase: number;
+  from?: Lift; to?: Queue; off?: [number, number, Guest]; on?: [number, number, Guest]; keys: number[];
+  since: number; come: number; path?: Float32Array; work?: Generator<undefined, number[]>;
+  after?: One; nth: number; far?: Float32Array; pair?: boolean;
+  now: Float64Array; x: number; z: number; d: number; aside: Float64Array; was: Float64Array; seen: number;
+  ground: Float64Array; team?: Team; slot: number; dressed: number; blend: number;
 }
-const somebody = (id: number, look: Dress, more: Partial<One>): One => ({ id, look, worn: 0, night: id % 3 === 0, seed: id * 1.7, tries: 0, best: [], room: -99, phase: 0, nth: 0, since: NaN, come: 0, keys: [], now: new Float64Array(11), x: 0, z: 0, d: 0, aside: new Float64Array(2), was: new Float64Array(4), seen: -9, ground: new Float64Array(3).fill(NaN), slot: -1, dressed: -1, blend: 0, ...more });
-interface Hill { people(): One[]; posts: P2[]; ways: Way[]; /** How many with all details, how many plainer ones. */ near: number; mid: number }
+function somebody(id: number, look: Dress, more: Partial<One>): One {
+  return { id, look, worn: 0, night: true, seed: id * 1.7, phase: 0, nth: 0, since: NaN, come: 0, keys: [],
+    now: new Float64Array(11), x: 0, z: 0, d: 0, aside: new Float64Array(2), was: new Float64Array(4), seen: -9,
+    ground: new Float64Array(3).fill(NaN), slot: -1, dressed: -1, blend: 0, ...more };
+}
 
-/** What one does right now: the numbers of a point, then: sits, holds the plate, stands in the line, and metres above the snow. */
-const S = new Float64Array(11), SIT = 7, HOLD = 8, TIGHT = 9, ABOVE = 10;
+/** The last metres into the lanes and the first ones after getting off. */
+function approach(l: Lift, q: Queue, top: boolean, id: number) {
+  const path: number[] = [], side = hash(id, 40) < .5 ? -1 : 1;
+  if (top) {
+    let [x, z] = l.spot(l.half, l.last - l.lag), yaw = l.yaw;
+    const straight = l.long - l.last + l.lag + 3, radius = 4 + 4 * hash(id, 4);
+    for (let i = 0; i < 64; i++) {
+      const s = i * 3.4 * STEP, angle = clamp((s - straight) / radius, 0, 2.36);
+      const turn = angle > 0 && angle < 2.36 ? side * .25 : 0;
+      yaw = l.yaw + side * angle;
+      const v = 3.4 * smooth(64, 53, i);
+      path.push(x, z, yaw, turn, -.5 * turn, v, 0);
+      x += Math.sin(yaw) * v * STEP; z -= Math.cos(yaw) * v * STEP;
+    }
+  } else {
+    for (let i = 0; i <= 25; i++) path.push(...behind(q, DEEP + CREEP * STEP * (25 - i)), q.yaw, 0, 0, CREEP, .65);
+  }
+  return new Float32Array(path);
+}
+
+interface Choice { key: number; d: number; phase: number; line?: Trail; q?: Queue; top?: boolean }
+
+/** Choose nearby stretches of map lines, favouring the nearest party on each run. */
+class Runs {
+  private lines = new Map<Run, Trail>();
+  queues: Queue[] = [];
+  posts: P2[] = [];
+  constructor(private world: World, private X: number, private Z: number, private town: boolean, pylons: Record<string, number[]>) {
+    for (const { name, kind, points } of liftLines) {
+      const poma = kind === 'platter', barrows = name.startsWith('Barrows'), six = name.startsWith('Christie');
+      if (town !== (poma || barrows)) continue;
+      for (let i = 1; i < points.length; i++) {
+        const l = new Lift(this.queues.length, world, X, Z, points[i - 1], points[i], poma ? 'poma' : barrows ? 'three' : six ? 'six' : 'plain', i > 1 ? points[0] : undefined);
+        if (Math.abs(l.at[0]) > 5000 || Math.abs(l.at[1]) > 5000) continue;
+        const n = Math.ceil(l.long / (poma ? 48 : 84));
+        for (const v of pylons[name + ' ' + (i - 1)] ?? Array.from({ length: n - 1 }, (_, j) => (j + 1) * l.long / n))
+          this.posts.push(l.spot(0, v));
+        if (kind === 'gondola') continue;
+        this.queues.push(poma ? queue(l, [1.2, -2.2], 258, { gap: 2.1, wide: 0, go: 5.2, walk: 2.8, line: 1.3 })
+          : barrows ? queue(l, [2.55, -5.5], 265, { gap: 2.3, wide: .85, go: 5.7, walk: 3.2, line: -.35 })
+          : queue(l, [2.55, -5.6], six ? 35 : l.yaw / RAD, { gap: 2.3, wide: .8, go: 8, walk: 4.2, line: -.35 }));
+      }
+    }
+    for (const p of world.pistes!.forks) this.posts.push([p.x - X, p.z - Z]);
+  }
+  close(x: number, z: number, land: Land, old: Map<number, One>) {
+    const { world, X, Z } = this, pistes = world.pistes!, options: Choice[] = [], at: P3 = [0, 0, 0];
+    const distance = (a: number, b: number) => Math.hypot(a - x, b - z);
+    const near = pistes.within(X + x - RANGE, Z + z - RANGE, RANGE * 2, RANGE * 2);
+    for (const r of this.lines.keys()) if (!near.includes(r)) this.lines.delete(r);
+    for (const r of near) {
+      if (r.kind !== 'run' || (this.town ? r.left > X + 1500 : r.left < X - 4000)) continue;
+      let line = this.lines.get(r);
+      if (!line) {
+        line = new Trail(r, pistes.runs.indexOf(r), X, Z, land);
+        if (line.long < 4) continue;
+        this.lines.set(r, line);
+      }
+      const n = Math.max(1, Math.round(line.long / line.gap));
+      let first: Choice | undefined;
+      for (let j = 0; j < n; j++) {
+        const key = 10000 + line.id * 1000 + j * 8, was = old.get(key), phase = (j + .2 + .6 * hash(key, 7)) / n;
+        line.sample(line.long * phase, at);
+        const d = was?.path && Number.isFinite(was.since) ? distance(was.now[0], was.now[1]) : distance(at[0], at[1]);
+        if (d >= RANGE) continue;
+        const party = { key, d: d * (was ? .82 : 1), phase, line };
+        options.push(party);
+        if (!first || first.d > party.d) first = party;
+      }
+      if (first) first.d *= .6;
+    }
+    for (const [i, q] of this.queues.entries()) for (const top of [true, false]) {
+      if (!top && q.lift.middle) continue;
+      const d = distance(...(top ? q.lift.spot(0, q.lift.long) : q.front));
+      if (d > (pocket ? 110 : 260)) continue;
+      const count = top ? 4 : q.lift.seats + 4;
+      for (let j = 0; j < count; j++) options.push({ key: i * 50 + (top ? 20 : 0) + j, d: d + j * 3, phase: (j + .4) / count, q, top });
+    }
+    return options.sort((a, b) => a.d - b.d);
+  }
+  start({ key, phase, q, line, top }: Choice, land: Land, left: number) {
+    const h = (k: number) => hash(key, k), outfit = (i: number, kind: Kind, child = false) => dress(i, kind, one(JACKETS, i, 17), child);
+    if (q) return [somebody(key, outfit(key, 'ski'), { phase, path: approach(q.lift, q, !!top, key), from: top ? q.lift : undefined, to: top ? undefined : q })];
+    const trail = line!, easy = trail.pace < 6, school = left >= 5 && easy && trail.long > 170 && (h(2) < .045 || (trail.run.name === 'Stampede' && key % 1000 === 48));
+    const pair = !school && left >= 2 && trail.long > 75 && h(3) < .19;
+    const look = school ? dress(key, 'ski', JACKETS[11]) : outfit(key, h(4) < .27 ? 'board' : 'ski');
+    look.side = h(8) < .65 ? 1 : -1;
+    const trip = { line: trail, seed: h(10), lane: h(9) * 2 - 1, pace: school ? 3.35 : trail.pace * (.87 + .27 * h(6)),
+      stop: !school && trail.long > 145 && h(13) < .26 ? trail.long * (.32 + .36 * h(12)) : Infinity, school };
+    const lead = somebody(key, look, { phase, night: !school, work: carve(trip, land), pair, far: school || pair ? new Float32Array(0) : undefined });
+    const party = [lead];
+    for (let j = 1; j <= (school ? 4 : pair ? 1 : 0); j++) {
+      const id = key + j;
+      party.push(somebody(id, outfit(id, school ? 'wedge' : h(14) > .3 ? 'ski' : 'board', school), { after: lead, nth: j, night: !school }));
+    }
+    return party;
+  }
+}
+
 /** Reads a way at a time, smoothly between its points. False: before its start or after its end. */
 function read(p: ArrayLike<number>, t: number): boolean {
   const n = p.length / N, u = t / STEP, i = Math.floor(u), f = u - i; if (i < 0 || i + 1 >= n) return false;
@@ -578,64 +673,140 @@ const lasts = (p: One) => (p.path!.length / N - 1) * STEP;
 const BLIND = 330;
 /** So many seconds snow stays in the air. */
 const LIFE = .5;
+/** Each metre travelled leaves two narrow grooves, or one broad one. Keep a rolling strip of
+ * impressions in one draw. The two ends use the actual snow planes under the boots. */
+class Tracks {
+  private clock = { value: 0 };
+  private last = new WeakMap<One, Float64Array>();
+  private next = 0;
+  private max = pocket ? 460 : 1800;
+  readonly mesh: THREE.InstancedMesh;
+  constructor() {
+    const m = new THREE.ShaderMaterial({
+      uniforms: { clock: this.clock }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8,
+      // Shade the snow already there, including the lamplight. Tracks never shine in the dark.
+      blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: `
+        uniform float clock;
+        varying vec3 cut;
+        void main() {
+          float age = clock - instanceMatrix[3].x;
+          cut = vec3(position.x, instanceMatrix[3].y, (1. - smoothstep(3., 15., age)) * instanceMatrix[3].z);
+          vec3 a = instanceMatrix[0].xyz + position.x * instanceMatrix[1].xyz;
+          vec3 b = vec3(instanceMatrix[0].w, instanceMatrix[1].w, instanceMatrix[2].w) + position.x * instanceMatrix[2].xyz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(mix(a,b,uv.y),1.);
+        }`,
+      fragmentShader: `
+        varying vec3 cut;
+        void main() {
+          float x = abs(abs(cut.x) - cut.y), wide = cut.y > 0. ? .04 : .11;
+          float grain = max(.009, fwidth(cut.x));
+          float rut = 1. - smoothstep(wide - grain, wide + grain, x);
+          float lip = 1. - smoothstep(.006, .023 + grain, abs(x - wide - .019));
+          vec3 shade = vec3(-.29,-.26,-.21) * rut + vec3(.13) * lip;
+          gl_FragColor = vec4(1. + shade * cut.z * (1. - smoothstep(.05,.22,grain)), 1.);
+        }`,
+    });
+    m.forceSinglePass = true;
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1), m, this.max);
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.renderOrder = 10;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
+  mark(p: One, time: number) {
+    const [x,z,yaw,lean] = p.now, [y, east, south] = p.ground;
+    let last = this.last.get(p);
+    if (!last) this.last.set(p, last = new Float64Array(8).fill(-100));
+    const d = Math.hypot(x-last[0], z-last[2]);
+    if (d < (p.d < 25 ? .37 : .76)) return;
+    const u = Math.cos(yaw), v = Math.sin(yaw), h = east*u + south*v;
+    if (d < 3 && time - last[6] < .65) {
+      const mesh = this.mesh, i = this.next, a = mesh.instanceMatrix.array, j = 16*i;
+      a[j] = last[0]; a[j+1] = last[1]; a[j+2] = last[2]; a[j+3] = x;
+      a[j+4] = last[3]; a[j+5] = last[4]; a[j+6] = last[5]; a[j+7] = y + .012;
+      a[j+8] = u; a[j+9] = h; a[j+10] = v; a[j+11] = z;
+      last[7] = Math.min(1, last[7] + .23);
+      a[j+12] = time; a[j+13] = p.look.kind === 'board' ? 0 : .13*p.look.size; a[j+14] = (.41 + .65*Math.abs(lean)) * last[7];
+      mesh.count = Math.max(mesh.count, i+1);
+      mesh.instanceMatrix.addUpdateRange(j, 16); mesh.instanceMatrix.needsUpdate = true;
+      this.next = (i+1) % this.max;
+    } else last[7] = 0;
+    last.set([x, y + .012, z, u, h, v, time]);
+  }
+  tick(t: number) { this.clock.value = t; }
+}
+
 class Crowd {
-  readonly group = new THREE.Group(); private on = true; people: One[] = []; readonly fine: Team; readonly mid: Team; readonly dots = new Dots(72); readonly spray = new Spray(260); private here: One[] = [];
-  private land: Land | null = null; private local: Land = () => null; private blocks = new Blocks(); private tiles = new Map<string, { data: unknown; trees: unknown; points: number[]; sum: number }>(); private known = -1; private others = 0; private ready = false; private beside = new Set<number>(); todo: One[] = []; private frame = 0; private time = 0;
-  /** Seats that are spoken for, and when their owner comes to the queue. */ private taken = new Map<number, number>(); private floors = new Map<string, number>();
+  private tracks = new Tracks();
+  readonly group = new THREE.Group(); private on = true; people: One[] = []; readonly fine: Team; readonly mid: Team; readonly dots = new Dots(LIMIT); readonly spray = new Spray(260); private here: One[] = [];
+  private runs?: Runs; private world?: World;
+  private land: Land | null = null; private local: Land = () => null;
+  private rider = new THREE.Vector2(); private velocity = new THREE.Vector2(); private last = 0; private centre = new THREE.Vector2(Infinity, Infinity);
+  private refresh = 0; private time = 0; private frame = 0; private posts = new Blocks(); private masts = new WeakSet<THREE.Object3D>();
+  private taken = new Map<number, number>(); private floors = new Map<string, number>(); todo: One[] = [];
   private eye = new THREE.Vector3(0, 1.7, 0); private lens = new THREE.Matrix4(); private filmed = false; /** Points of the picture for somebody of one metre, one metre away: as last drawn, and calmed. */ private drawn = 0; private points = 900; /** The lamps on the slopes, and how much brighter they make the snow. */ private lamps: [THREE.Object3D, THREE.Color][] = [];
-  constructor(private hill: Hill, private root: THREE.Object3D) {
-    this.fine = new Team(true, hill.near); this.mid = new Team(false, hill.mid); this.group.add(this.fine.mesh, this.mid.mesh, this.dots.mesh, this.spray.mesh);
+  constructor(private town: boolean, private root: THREE.Object3D, private pylons: Record<string, number[]>) {
+    this.fine = new Team(true, pocket ? 4 : 11); this.mid = new Team(false, pocket ? 8 : 31); this.group.add(this.fine.mesh, this.mid.mesh, this.dots.mesh, this.spray.mesh, this.tracks.mesh);
     this.fine.mesh.onBeforeRender = (r, _s, camera) => { if (!(camera instanceof THREE.PerspectiveCamera)) return; if (r) this.drawn = Math.max(this.drawn, (r.getRenderTarget()?.height ?? r.domElement.height) * camera.projectionMatrix.elements[5] / 2); const p = this.root.position; this.eye.setFromMatrixPosition(camera.matrixWorld).sub(p); this.lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(new THREE.Matrix4().makeTranslation(p)); this.spray.face(camera); this.filmed = true; };
     root.add(this.group);
-    for (const w of hill.ways) for (let i = 1; i < w.length; i++) { const [a, b, r] = w[i - 1], [c, d, q] = w[i], n = Math.ceil(Math.hypot(c - a, d - b) / 16), far = Math.ceil((Math.max(r, q) + 26) / 24); for (let k = 0; k <= n; k++) { const x = Math.floor(mix(a, c, k / n) / 24), z = Math.floor(mix(b, d, k / n) / 24); for (let u = -far; u <= far; u++) for (let v = -far; v <= far; v++) this.beside.add((x + u + 512) * 1024 + z + v + 512); } }
-    this.sheet();
+    this.group.visible = false;
   }
-  /** Every pose side by side on flat ground, for the pictures of the model. */
-  private sheet() {
-    const all: [Kind, Partial<Pose>, boolean?][] = [['ski', { lean: .52, next: 0, speed: 9, chest: -.3 }], ['ski', { lean: -.52, speed: 9, chest: .3 }], ['ski', { lean: .05, next: 1, speed: 8 }], ['board', { lean: .45, speed: 8 }], ['board', { lean: -.45, speed: 8 }], ['wedge', { lean: .1, speed: 2.5 }, true], ['ski', { speed: 0 }], ['step', { speed: 0, seed: 1.9 }], ['ski', { speed: 2.4, push: 1 }], ['carry', { speed: 1.2 }], ['tuck-board', { speed: 1.2 }], ['ski', { sit: 1 }]];
-    all.slice(0, this.fine.many).forEach(([kind, q, child], i) => { const l = dress(i + 3, kind, JACKETS[i % 11], child); stand((i - 5.5) * 1.75, 0, (i % 2) * .9, 0, 0, l.size); this.fine.who[i] = i; this.fine.dress(i, clothes(i, l)); figure(this.fine, i, l, { ...REST, time: 3.3, seed: i, ...q }); });
-    [[2, 11.6], [0, 13]].forEach(([i, x], k) => { const [kind, q] = all[i], l = dress(i, kind, JACKETS[i + 2]); stand(x, 0, 0, 0, 0, 1); this.mid.who[k] = i; this.mid.dress(k, clothes(i, l)); figure(this.mid, k, l, { ...REST, time: 3.3, seed: i, ...q }); });
-    stand(-11.6, 0, 0, 0, 0, 1); this.dots.add(1, strong[3], 0, 1);
-    this.fine.done(); this.mid.done(); this.dots.done(); this.puff(0);
-  }
-  private puff(night: number) { for (let i = 0; i < 12; i++) this.spray.add(i % 4 === 3, -12.2 - i * .13, .08 + .03 * i, .4, .1 + .022 * i, .85 - .06 * i, -1.5, .7, 0, i % 2 > 0); this.spray.done(night); }
   fit(land: Land) { this.land = land; const { x, y, z } = this.root.position; this.local = (a, b) => { const h = land(a + x, b + z); return h === null ? null : h - y; }; this.floors.clear(); }
 
-  /** Trees come from photos and maps, walls from the map, square by square. One square with each picture. */
   see(x: number, z: number, world: World) {
-    this.on = world.region.snow > 0 && Math.hypot(x, z) < 1300; this.group.visible = this.on; if (!this.filmed) this.eye.set(x, 2, z); if (!this.on || (world.version === this.known && world.bystanders.length === this.others)) return;
-    const X = this.root.position.x, Z = this.root.position.z, near = (u: number, v: number) => this.beside.has((Math.floor(u / 24) + 512) * 1024 + Math.floor(v / 24) + 512);
-    /** A wall is a row of points. */
-    const wall = (to: number[], a: number, b: number, c: number, d: number, need = WALL) => { if (!near(a, b) && !near(c, d)) return; const n = Math.ceil(Math.hypot(c - a, d - b) / 1.6); for (let k = 0; k <= n; k++) to.push(mix(a, c, k / n), mix(b, d, k / n), need); };
-    if (!this.tiles.has('models')) { const s = world['bodies'], points: number[] = []; for (let i = 0; i + 3 < s.length; i += 4) wall(points, s[i] - X, s[i + 1] - Z, s[i + 2] - X, s[i + 3] - Z, Math.hypot(s[i + 2] - s[i], s[i + 3] - s[i + 1]) < 2.3 ? LEG : WALL); this.tiles.set('models', { data: null, trees: null, points, sum: points.length }); return; }
-    // What others put around the stations: fences, lamps, racks.
-    if (world.bystanders.length !== this.others) { this.others = world.bystanders.length; const points: number[] = []; for (const { bodies: b } of world.bystanders) for (let i = 0; i + 2 < b.length; i += 3) if (near(b[i] - X, b[i + 1] - Z)) points.push(b[i] - X, b[i + 1] - Z, b[i + 2] + ROPE); this.tiles.set('others', { data: null, trees: null, points, sum: 0 }); this.ready = false; this.known = -1; return; }
-    for (const [key, { data: d }] of world.tiles) {
-      const had = this.tiles.get(key); if (had?.data === d && had.trees === d.trees) continue;
-      const points: number[] = [], { solid: s, trees: t } = d; let sum = 0;
-      for (let k = 0; k + 5 < t.length; k += 6) { const u = t[k] - X, v = t[k + 2] - Z; if (near(u, v)) points.push(u, v, TREE); }
-      for (let k = 0; k < d.fixed; k += 4) wall(points, s[k] - X, s[k + 1] - Z, s[k + 2] - X, s[k + 3] - Z);
-      for (let k = 0; k < points.length; k++) sum += points[k] * (k % 7 + 1);
-      this.tiles.set(key, { data: d, trees: d.trees, points, sum }); if (Math.abs((had?.sum ?? 0) - sum) > .01) this.ready = false; return;
+    this.on = this.group.visible = !!world.pistes && world.region.snow > 0 && Math.hypot(x,z) < (this.town ? 1550 : 4100);
+    if (!this.on) return;
+    const { x: X, z: Z } = this.root.position;
+    const dt = this.time - this.last;
+    if (this.last && dt > 0 && dt < .15) this.velocity.set(x - this.rider.x, z - this.rider.y).multiplyScalar(1 / dt).clampLength(0, 27);
+    else this.velocity.set(0, 0);
+    this.rider.set(x, z); this.last = this.time;
+    if (!this.filmed) this.eye.set(x, (this.local(x,z) ?? 0) + 2, z);
+    if (!this.runs) {
+      this.world = world;
+      this.runs = new Runs(world, X, Z, this.town, this.pylons);
+      for (const [a, b] of this.runs.posts) this.posts.add(a, b, 1.85);
     }
-    for (const key of this.tiles.keys()) if (key !== 'models' && key !== 'others' && !world.tiles.has(key)) this.tiles.delete(key);
-    this.known = world.version; if (this.ready) return;
-    // Everything near the runs is known now. Whoever has a way that is still free keeps it.
-    this.ready = true; const b = this.blocks = new Blocks(); for (const [u, v] of this.hill.posts) b.add(u, v, POST); for (const { points: p } of this.tiles.values()) for (let k = 0; k < p.length; k += 3) b.add(p[k], p[k + 1], p[k + 2]);
-    if (!this.people.length) { this.people = this.hill.people(); for (const t of [this.fine, this.mid]) for (let k = 0; k < t.many; k++) t.leave(k); }
-    for (const p of this.people) if (p.plan && !this.todo.includes(p)) this.todo.push(p);
+    if (this.time < this.refresh && this.centre.distanceTo(this.rider) < 38) { this.group.visible = !!this.people.length; return; }
+    this.refresh = this.time + 1.5; this.centre.copy(this.rider);
+    const old = new Map(this.people.map(p => [p.id, p])), keep = new Set<One>();
+    const groups = new Map<One, One[]>();
+    for (const p of this.people) {
+      if (!p.after) groups.set(p, [p]);
+      else groups.get(p.after)!.push(p);
+    }
+    for (const choice of this.runs.close(x, z, this.local, old)) {
+      const lead = old.get(choice.key);
+      if (lead) {
+        const party = groups.get(lead)!;
+        if (party.length <= LIMIT - keep.size) for (const p of party) keep.add(p);
+      } else for (const p of this.runs.start(choice, this.local, LIMIT - keep.size)) {
+        keep.add(p);
+        if (p.path) this.begin(p, this.time - p.phase * (lasts(p) + (p.to ? 20 : 0)));
+      }
+      if (keep.size >= LIMIT) break;
+    }
+    for (const p of this.people) if (!keep.has(p)) { this.off(p); this.free(p); }
+    this.people = Array.from(keep); this.group.visible = !!keep.size;
+    this.todo = this.people.filter(p => p.work);
   }
-  /** Goes on with the ways that are not laid out yet, for a short while. */
   private lay(until: number) {
     do {
-      const p = this.todo[0]; if (p.path) { if (this.blocks.gap(p.path) > -.2) { this.todo.shift(); continue; } this.free(p); p.path = undefined; p.tries = 0; p.room = -99; }
-      p.work ??= trip(p.plan!(p.tries++), this.blocks); let r = p.work.next(); while (!r.done && performance.now() < until) r = p.work.next(); if (!r.done) return;
-      // One rhythm after the other, until the way keeps clear of everything.
-      p.work = undefined; const room = this.blocks.gap(r.value); if (room > p.room) { p.room = room; p.best = r.value; } if (p.room < (p.tries < 8 ? .5 : 0) && p.tries < 30) continue;
-      this.todo.shift(); if (p.room < -.4) continue; // no way past a wall: they stay at home
-      const a = p.path = new Float32Array(p.best); p.best = []; if (p.far) { const n = a.length / N, far = p.far = new Float32Array(n); for (let i = 1; i < n; i++) far[i] = far[i - 1] + Math.hypot(a[i * N] - a[i * N - N], a[i * N + 1] - a[i * N + 1 - N]); }
-      // Some already wait for the lift when one arrives.
-      this.begin(p, this.time - p.phase * (lasts(p) + (p.to ? 45 : 4)));
+      const p = this.todo[0], r = p.work!.next();
+      if (!r.done) continue;
+      this.todo.shift(); p.work = undefined;
+      const a = p.path = new Float32Array(r.value);
+      if (p.far) {
+        const n = a.length / N, far = p.far = new Float32Array(n);
+        for (let i = 1; i < n; i++) far[i] = far[i - 1] + Math.hypot(a[i * N] - a[i * N - N], a[i * N + 1] - a[i * N + 1 - N]);
+      }
+      // Space the first arrivals by metres. Time alone puts a cluster at every rest.
+      let length = 0;
+      for (let i = N; i < a.length; i += N) length += Math.hypot(a[i]-a[i-N], a[i+1]-a[i+1-N]);
+      let left = length * p.phase, i = 0;
+      while (left > 0 && i + N < a.length) { i += N; left -= Math.hypot(a[i]-a[i-N], a[i+1]-a[i+1-N]); }
+      this.begin(p, this.time - i / N * STEP);
     } while (this.todo.length && performance.now() < until);
   }
 
@@ -646,7 +817,7 @@ class Crowd {
     if (Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) > blind) return true; if (!this.filmed) return false;
     const e = this.lens.elements, w = e[3] * x + e[7] * y + e[11] * z + e[15]; return w < -3 || Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) > w * 1.08 + 4 || Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) > w * 1.08 + 4;
   }
-  private key(l: Lift, m: number, seat: number, top = false) { return ((m * 8 + seat) * 8 + l.id) * 2 + (top ? 1 : 0); }
+  private key(l: Lift, m: number, seat: number, top = false) { return ((m * 8 + seat) * 128 + l.id) * 2 + (top ? 1 : 0); }
   private free(p: One) { for (const k of p.keys) this.taken.delete(k); p.keys.length = 0; p.since = NaN; p.on = p.off = undefined; }
   private wears(p: One, g: Guest) { const old = p.look; p.look = { ...dress(p.id, g.kind, JACKETS[g.jacket], false, g.size), trousers: g.kind === 'board' && old.kind !== 'board' ? one(TROUSERS, p.id + 7, 1) : old.trousers }; p.worn++; }
   /** A round begins at that time. shown: somebody may be watching how it begins. */
@@ -671,11 +842,11 @@ class Crowd {
   /** Who has gone up starts again, and who stands at the foot goes when nobody looks. */
   private rounds(time: number) {
     for (const p of this.people) {
-      if (!p.path || p.after || p.loop) continue;
+      if (!p.path || p.after) continue;
       if (p.since === p.since) {
         const over = time - p.since - lasts(p);
         if (p.on) {
-          if (p.to!.lift.gone(p.on[0], time) > p.to!.lift.first) { this.free(p); p.phase = time + 6 * hash(p.id, p.on ? 1 : Math.round(time)); }
+          if (p.to!.lift.gone(p.on[0], time) > p.to!.lift.first) { this.free(p); p.phase = time + 6 * hash(p.id, Math.round(time)); }
           // Out of sight they change into what they have to wear on the lift.
           else if (time > p.since + 6 && (p.look.jacket !== JACKETS[p.on[2].jacket] || p.look.kind !== p.on[2].kind)) { if (this.unseen(p.now[0], p.ground[0] || 0, p.now[1], 220)) this.wears(p, p.on[2]); }
           continue;
@@ -688,15 +859,13 @@ class Crowd {
     }
   }
   /** Whether nobody sees somebody who has come to the end of their way, nor those behind. */
-  private gone(p: One, over: number) { if (over < 2) return false; const a = p.path!, n = a.length - N, y = p.ground[0] || 0; return this.unseen(a[n], y, a[n + 1]) && (!p.far || this.unseen(a[n - 60 * N], y, a[n + 1 - 60 * N])); }
+  private gone(p: One, over: number) { if (over < 2) return false; const a = p.path!, n = a.length - N, y = p.ground[0] || 0; return this.unseen(a[n], y, a[n + 1]) && (!p.far || this.unseen(a[Math.max(0,n - 60 * N)], y, a[Math.max(0,n - 60 * N) + 1])); }
 
   // ---- where everybody is
 
   private floor(l: Lift, top: boolean) { const k = `${l.id}${top}`, had = this.floors.get(k); if (had !== undefined) return had; const h = l.floor(this.local, top); if (h !== null) this.floors.set(k, h); return h; }
   /** Finds where somebody is now. */
   private at(p: One, time: number): boolean {
-    if (p.place) { S.fill(0); S[0] = p.place[0]; S[1] = p.place[1]; S[2] = p.place[2]; return true; }
-    if (p.loop) { const long = (p.loop.length / N - 1) * STEP; return read(p.loop, (time + p.phase * long) % long); }
     const lead = p.after ?? p, path = lead.path; if (!path || lead.since !== lead.since) return false; const t = time - lead.since, end = lasts(lead); if (t < 0) return false;
     if (lead.far) return this.school(p, lead, t);
     if (t >= end) { if (p.on) return this.wait(p, time, lead.since + end); read(path, end - 1e-6); S[SPEED] = 0; return true; }
@@ -731,39 +900,118 @@ class Crowd {
     if (w > 0) { const [x, z, yaw] = l.seat(far, g.sx); S[0] = mix(S[0], x, w); S[1] = mix(S[1], z, w); S[YAW] += turned(yaw + g.yaw - S[YAW]) * w; S[l.what === 'poma' ? HOLD : SIT] = w; const h = this.floor(l, false), y = this.local(S[0], S[1]); if (h !== null && y !== null && l.what !== 'poma') S[ABOVE] = Math.max(0, h - y) * w; }
     return true;
   }
-  /** A class behind its teacher: a second and a half from one to the next, and closer together where they wait. */
+  /** A pair, or a class behind its teacher: a second and a half from one to the next, and closer together where they wait. */
   private school(p: One, lead: One, t: number): boolean {
     const far = lead.far!, end = far.length - 1, all = far[end], first = Math.min(all, 14), start = this.find(far, first) * STEP, k = p.nth, run = (s: number) => { const u = (start + Math.max(0, s)) / STEP; if (u >= end) return all; const i = Math.floor(u); return far[i] + (far[i + 1] - far[i]) * (u - i); };
     // Each one keeps behind the one in front.
     const where = (s: number) => { let w = run(s); for (let i = 1; i <= k; i++) { const a = run(s - i * 1.45), b = w - 1.95, h = clamp(.5 + (b - a) / 1.6, 0, 1); w = mix(b, a, h) - .8 * h * (1 - h); } return Math.max(.01, w); }, s = t - 6, w = where(s);
-    if (!read(lead.path!, Math.min(end - 1e-4, this.find(far, w)) * STEP)) return false; S[SPEED] = Math.max(0, (w - where(s - .25)) * 4); S[LEAN] *= Math.min(1, S[SPEED] / 2); return true;
+    if (!read(lead.path!, Math.min(end - 1e-4, this.find(far, w)) * STEP)) return false; if (p.nth && lead.pair) { S[0] += 2.6 * Math.cos(S[YAW]); S[1] += 2.6 * Math.sin(S[YAW]); }
+    S[SPEED] = Math.max(0, (w - where(s - .25)) * 4); S[LEAN] *= Math.min(1, S[SPEED] / 2); return true;
   }
   /** At which point of a way so many metres are behind one. */
   private find(far: Float32Array, w: number) { let a = 0, b = far.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (far[m] < w) a = m; else b = m; } return a + clamp((w - far[a]) / Math.max(1e-6, far[b] - far[a]), 0, 1); }
 
+  /** Start the turn before the meeting. The uphill skier gives way. */
+  private room(p: One, x: number, z: number, wide: number, vx = 0, vz = 0) {
+    const a = p.now, dx = x - a[0], dz = z - a[1], s = Math.sin(a[YAW]), c = Math.cos(a[YAW]);
+    const ahead = dx * s - dz * c, side = dx * c + dz * s;
+    const v = a[SPEED] - (vx * s - vz * c);
+    if (ahead < -wide || ahead > v * .95 + wide || Math.abs(side) > wide + 12) return;
+    const r = side + (vx * c + vz * s) * clamp(ahead / Math.max(.1, v), 0, .9);
+    if (Math.abs(r) >= wide) return;
+    const u = (r > 0 ? -wide : wide) + r, k = smooth(Math.max(.5, v * .95) + wide, wide, ahead) * smooth(-wide, 0, ahead);
+    p.x += c * u * k; p.z += s * u * k;
+  }
+  private clear(p: One, x: number, z: number, wide: number) {
+    const { x: X, z: Z } = this.root.position, q = { x: x + X, z: z + Z };
+    this.world!.push(q, wide);
+    const posts = this.posts.around(x, z, 1);
+    for (let k = 0; k < posts.length; k += 3) {
+      const dx = q.x - X - posts[k], dz = q.z - Z - posts[k+1], d = Math.hypot(dx,dz);
+      if (!d) q.x += posts[k+2];
+      else if (d < posts[k+2]) { q.x += dx * (posts[k+2] / d - 1); q.z += dz * (posts[k+2] / d - 1); }
+    }
+    p.now[0] = q.x - X; p.now[1] = q.z - Z;
+  }
+
   // ---- each picture
 
   move(time: number, night: number) {
-    const soon = clamp((time - this.time) * 3.5, 0, 1); this.time = time; if (!this.land) this.puff(night); if (!this.land || !this.on || !this.people.length) return; if (this.todo.length && this.ready) this.lay(performance.now() + .35);
+    const dt = clamp(time - this.time, 0, .15), soon = dt * 4;
+    this.time = time;
+    if (!this.land || !this.on || !this.people.length) return;
+    if (this.todo.length) this.lay(performance.now() + .35);
     const { eye, fine, mid, here } = this, frame = ++this.frame, late = night > .5; this.rounds(time); here.length = 0;
     if (this.drawn) { this.points += (this.drawn - this.points) * .1; this.drawn = 0; }
-    if (frame % 30 === 1) this.lamps = night < .02 ? [] : (this.root.parent?.children ?? []).flatMap((o): [THREE.Object3D, THREE.Color][] => { const pool = o.userData.lit && o.children.find((m) => m.userData.light === 1); return pool ? [[o, ((pool as THREE.Mesh).material as THREE.MeshBasicMaterial).color]] : []; });
-    for (const p of this.people) {
-      if ((!p.night && late) || !this.at(p, time)) { this.off(p); continue; }
-      p.now.set(S); p.x = p.z = 0; here.push(p);
+    if (frame % 30 === 1) this.lamps = (this.root.parent?.children ?? []).flatMap((o): [THREE.Object3D, THREE.Color][] => { const pool = o.userData.lit && o.children.find((m) => m.userData.light === 1); return pool ? [[o, ((pool as THREE.Mesh).material as THREE.MeshBasicMaterial).color]] : []; });
+    for (const [o] of this.lamps) if (!this.masts.has(o)) {
+      this.masts.add(o);
+      for (const [x,z] of o.userData.masts) this.posts.add(x + o.position.x - this.root.position.x, z + o.position.z - this.root.position.z, 1.7);
     }
-    // Two who come close make room for each other, but not in the queue.
-    for (let i = 1; i < here.length; i++) for (let j = 0; j < i; j++) {
-      const a = here[i], b = here[j], dx = a.now[0] - b.now[0], dz = a.now[1] - b.now[1]; if (dx > 2.6 || dx < -2.6 || dz > 2.6 || dz < -2.6 || (a.after ?? a) === (b.after ?? b)) continue;
-      const d = Math.hypot(dx, dz), f = d < 2.6 ? (2.6 - d) * .36 / (d + .1) * this.loose(a, time) * this.loose(b, time) : 0; a.x += dx * f; a.z += dz * f; b.x -= dx * f; b.z -= dz * f;
+    for (const p of this.people) {
+      if ((!p.night && late) || !this.at(p, time) || (late && !this.lit(S[0], S[1]))) { this.off(p); continue; }
+      p.now.set(S);
+      if (this.filmed && Math.abs(S[0] - eye.x) + Math.abs(S[1] - eye.z) > 125 && this.unseen(S[0], this.local(S[0], S[1]) ?? eye.y, S[1], 1e9)) {
+        this.off(p); continue;
+      }
+      p.x = p.z = 0; here.push(p);
+    }
+    for (const p of here) {
+      if (!this.loose(p, time)) continue;
+      const a = p.now, x = a[0], z = a[1];
+      this.room(p, this.rider.x, this.rider.y, 2.65, this.velocity.x, this.velocity.y);
+      for (const b of here) {
+        if (p === b || (p.after ?? p) === (b.after ?? b)) continue;
+        const q = b.now;
+        if (Math.abs(x - q[0]) > 19 || Math.abs(z - q[1]) > 19) continue;
+        this.room(p, q[0], q[1], 2.15, Math.sin(q[YAW])*q[SPEED], -Math.cos(q[YAW])*q[SPEED]);
+      }
+      // Test the snow ahead for trunks and walls before the boots reach them.
+      if (a[SPEED] > 1 && Math.abs(x - eye.x) + Math.abs(z - eye.z) < 130) {
+        const { x: X, z: Z } = this.root.position, u = Math.sin(a[YAW]), v = -Math.cos(a[YAW]);
+        for (let d = 2; d <= Math.min(10, a[SPEED] + 2); d += 2) {
+          const bx = x + d * u, bz = z + d * v, point = { x: X + bx, z: Z + bz };
+          if (!this.world!.push(point, 1.75)) continue;
+          const dx = X + bx - point.x, dz = Z + bz - point.z, k = 1 / (Math.hypot(dx, dz) || 1);
+          this.room(p, bx + k * dx, bz + k * dz, 2.5);
+          break;
+        }
+      }
+      const posts = this.posts.around(x, z, 2);
+      for (let i = 0; i < posts.length; i += 3) this.room(p, posts[i], posts[i+1], 2.65);
     }
     let n = 0;
     for (const p of here) {
-      const e = p.aside, k = p.seen === frame - 1 ? soon : 1; e[0] += (p.x - e[0]) * k; e[1] += (p.z - e[1]) * k;
-      const x = p.now[0] += e[0], z = p.now[1] += e[1], g = p.ground, y = this.local(x, z); if (y === null) { this.off(p); continue; }
+      const e = p.aside, k = p.seen === frame - 1 ? soon : 1, free = this.loose(p, time);
+      const m = Math.min(free, 3.4 / (Math.hypot(p.x,p.z) || 1));
+      e[0] += (p.x * m - e[0]) * k; e[1] += (p.z * m - e[1]) * k;
+      // Approach a deflection from the same side on successive frames, even on a direct hit.
+      let a = p.now[0] + e[0], b = p.now[1] + e[1];
+      if (free && p.seen === frame - 1) {
+        const w = p.was, dx = a - w[0], dz = b - w[2], step = dt * (p.now[SPEED] + 5);
+        if (dx*dx + dz*dz > step*step) {
+          const t = Math.min(.85, step) / Math.hypot(dx, dz);
+          a = w[0] + t * dx; b = w[2] + t * dz;
+        }
+      }
+      this.clear(p, a, b, .35 + free * .75);
+      // Resolve the last metre even if the rider crosses from behind.
+      if (free) {
+        const avoid = (a: number, b: number, gap: number) => {
+          const dx = p.now[0]-a, dz = p.now[1]-b;
+          if (dx*dx+dz*dz >= gap*gap) return;
+          const d = Math.hypot(dx,dz) || .001;
+          this.clear(p, a + (dx || .001)*gap/d, b + dz*gap/d, 1);
+        };
+        avoid(this.rider.x + this.velocity.x * dt, this.rider.y + this.velocity.y * dt, 1.9);
+        for (let j = 0; j < n; j++) avoid(here[j].now[0], here[j].now[1], 1.55);
+      }
+      const x = p.now[0], z = p.now[1], g = p.ground, y = this.local(x, z);
+      if (y === null || (late && !this.lit(x, z)) || (p.seen !== frame - 1 && this.world!.indoors(x + this.root.position.x, z + this.root.position.z))) { this.off(p); continue; }
       const d = p.d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); g[0] = y;
       // How steep it is changes slowly, so for most this can wait a few pictures.
-      if (g[1] !== g[1] || d < 60 || (frame + p.id) % 5 === 0) { const e = this.local(x + .8, z), s = this.local(x, z + .8); if (e === null || s === null) { this.off(p); continue; } const k = g[1] !== g[1] ? 1 : .4; g[1] = mix(g[1] === g[1] ? g[1] : 0, (e - y) / .8, k); g[2] = mix(g[2] === g[2] ? g[2] : 0, (s - y) / .8, k); }
+      if (g[1] !== g[1] || d < 60 || (frame + p.id) % 5 === 0) { const e = this.local(x + .35, z), s = this.local(x, z + .35); if (e === null || s === null) { this.off(p); continue; } const k = g[1] !== g[1] || d < 35 ? 1 : .4; g[1] = mix(g[1] === g[1] ? g[1] : 0, (e - y) / .35, k); g[2] = mix(g[2] === g[2] ? g[2] : 0, (s - y) / .35, k); }
+      if (d < 90 && p.now[SPEED] > 1.6 && !p.now[SIT]) this.tracks.mark(p, time);
       if (this.filmed && d > 25 && this.unseen(x, y, z, 1e9)) { this.off(p); p.seen = frame; p.was[0] = x; p.was[1] = y; p.was[2] = z; p.was[3] = p.now[YAW]; continue; }
       here[n++] = p;
     }
@@ -776,16 +1024,34 @@ class Crowd {
       S.set(p.now); const x = S[0], z = S[1], y = p.ground[0] + S[ABOVE], yaw = S[YAW], w = p.was, l = p.look, on = p.seen === frame - 1 && Math.abs(x - w[0]) + Math.abs(z - w[2]) < 3;
       if (on) { D[0] = x - w[0]; D[1] = y - w[1]; D[2] = z - w[2]; D[3] = turned(yaw - w[3]); } else D.fill(0);
       w[0] = x; w[1] = y; w[2] = z; w[3] = yaw; p.seen = frame;
-      const s = Math.sin(yaw), c = Math.cos(yaw), foot = l.kind === 'carry' || l.kind === 'tuck-board', flat = foot ? 0 : 1 - S[SIT], steep = (p.ground[1] * s - p.ground[2] * c) * flat, cross = (p.ground[1] * c + p.ground[2] * s) * flat; stand(x, y, z, yaw, steep, l.size);
+      const s = Math.sin(yaw), c = Math.cos(yaw), flat = 1 - S[SIT], steep = (p.ground[1] * s - p.ground[2] * c) * flat, cross = (p.ground[1] * c + p.ground[2] * s) * flat / Math.sqrt(1 + steep*steep); stand(x, y, z, yaw, steep, l.size);
       if (!p.team) { if (p.dressed !== p.worn) { this.dots.forget(p.id); p.dressed = p.worn; } this.dots.add(p.id, strong[JACKETS.indexOf(l.jacket)] ?? l.jacket, S[LEAN], this.tall(p.d), this.wide(p.d)); continue; }
       const blend = Math.max(S[SIT], S[HOLD]); if (p.dressed !== p.worn || Math.abs(blend - p.blend) > .08 || (blend !== p.blend && (blend === 0 || blend === 1))) { p.team.dress(p.slot, clothes(p.id, l, blend)); p.dressed = p.worn; p.blend = blend; }
       const q = POSE; q.lean = S[LEAN]; q.speed = S[SPEED]; q.chest = S[CHEST]; q.push = S[PUSH]; q.sit = S[SIT]; q.hold = S[HOLD]; q.tight = S[TIGHT]; q.steep = steep; q.cross = cross; q.time = time; q.seed = p.seed; q.next = 0;
       const path = p.path, t = time - p.since, going = path && !p.far && t < lasts(p); if (going && read(path, t + .3)) q.next = clamp((S[LEAN] - q.lean) * 5, -1, 1);
-      figure(p.team, p.slot, l, q); if (going && p.d < 120 && q.speed > 3) this.dust(p, path, t, time);
+      figure(p.team, p.slot, l, q);
+      if (p.team === fine && !q.sit) {
+        if (l.kind === 'board') this.touch(B.board, 0, .122);
+        else { this.touch(B.skiL, -.095, .042); this.touch(B.skiR, .095, .042); }
+      }
+      if (going && p.d < 120 && q.speed > 3) this.dust(p, path, t, time);
     }
-    fine.done(); const m = mid.done(); mid.mesh.visible = m > 0; this.dots.done(); this.spray.done(night);
+    fine.done(); const m = mid.done(); mid.mesh.visible = m > 0; this.dots.done(); this.spray.done(night); this.tracks.tick(time);
     // film/marks.ts looks after a mesh once it has moved: it only has to be seen to do so.
     for (const o of [fine.mesh, mid.mesh]) { if (!(o.material as THREE.Material).defines?.MOVES) o.position.y = o.position.y ? 0 : 1e-4; flood(o, night, 0xffffff, .15); } (this.dots.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = .03 * night;
+  }
+  /** A binding can straddle two triangles of snow. Put the lower edge right on the surface,
+   * moving the boot with its ski. E and O still point at the figure just posed. */
+  private touch(b: B, x: number, width: number) {
+    const i = O + b * 16;
+    const gap = (u: number) => {
+      const h = this.local(E[i + 12] + u * E[i], E[i + 14] + u * E[i + 2]);
+      return h === null ? 0 : E[i + 13] + u * E[i + 1] - h;
+    };
+    const lift = .001 - Math.min(gap(x - width), gap(x + width));
+    E[i + 13] += lift;
+    if (b !== B.skiR) E[O + B.footL * 16 + 13] += lift;
+    if (b !== B.skiL) E[O + B.footR * 16 + 13] += lift;
   }
   private off(p: One) { if (p.team) { p.team.leave(p.slot); p.team = undefined; p.dressed = -1; } }
   // From far away somebody is thinner than one point of the picture, and the game's smoothing over time wipes that away. So a figure
@@ -796,6 +1062,10 @@ class Crowd {
   /** How free somebody is to step aside: not at all on the lift or in the queue. */
   private loose(p: One, time: number) { if (!p.path) return 1; const t = time - p.since; return (p.off ? smooth(3, 8, t) : 1) * (p.on ? smooth(-1, -5, t - lasts(p)) : 1); }
   /** The light of the slope lamps lies on the solid things only. Snow in the air gets as much of it as the snow below: night-skiing.ts knows how much that is at each place. */
+  private lit(x: number, z: number) {
+    const p = this.root.position;
+    return this.lamps.some(([o]) => o.userData.lit(x + p.x - o.position.x, z + p.z - o.position.z) > .06);
+  }
   private shine(x: number, z: number): ArrayLike<number> {
     if (!this.lamps.length) return DARK; SHINE.fill(1); const p = this.root.position;
     for (const [o, c] of this.lamps) { const k = 1.1 * o.userData.lit(x + p.x - o.position.x, z + p.z - o.position.z); SHINE[0] += c.r * k; SHINE[1] += c.g * k; SHINE[2] += c.b * k; } return SHINE;
@@ -805,109 +1075,25 @@ class Crowd {
     const many = p.d < 45 ? 22 : 10, [X, , Z] = p.was, [y, east, south] = p.ground;
     for (let k = 0; k < many; k++) {
       const turns = time / LIFE + k / many + p.seed, born = Math.floor(turns), age = turns - born, g = age * LIFE; if (!read(path, t - g)) continue;
-      const a = S[LEAN], v = S[SPEED], power = smooth(.22, .54, Math.abs(a)) * smooth(2.5, 8, v); if (power < .05) continue;
+      const a = S[LEAN], v = S[SPEED], power = smooth(.1, .46, Math.abs(a)) * smooth(2, 6.8, v); if (power < .05) continue;
       // Starts under the boot at the edge of the outer ski, keeps some of the speed, and falls again.
       // Neighbours in the row go different ways, so that the fan has no holes.
       const h = (k * .7549 + .3 * hash(born * 32 + k, p.id)) % 1, i = (k * .618 + .3 * hash(born * 32 + k, p.id, 3)) % 1, e = -Math.sign(a), s = Math.sin(S[YAW]), c = Math.cos(S[YAW]), side = e * (1.2 + 2.6 * h) * (.55 + .45 * power), ahead = v * (.66 + .2 * i), up = (.35 + 1.6 * i) * power, out = e * .2 + side * g, on = .5 - 1.1 * h + ahead * g;
-      const x = S[0] + c * out + s * on, z = S[1] + s * out - c * on, grains = k % 4 === 3, r = grains ? .13 + .3 * age : .1 + .34 * age ** .8 * (.55 + .45 * power);
+      const x = S[0] + p.aside[0] + c * out + s * on, z = S[1] + p.aside[1] + s * out - c * on, grains = k % 4 === 3, r = grains ? .13 + .3 * age : .1 + .34 * age ** .8 * (.55 + .45 * power);
       this.spray.add(grains, x, y + (x - X) * east + (z - Z) * south + r * .5 + up * g - 3.2 * g * g * i, z, r, (grains ? 1 : .8) * Math.sqrt(power) * Math.min(1, .4 + age * 9) * (1 - age), c * side + s * ahead * .4, up - 6 * g * i, s * side - c * ahead * .4, h > .5, this.shine(x, z));
     }
   }
 }
-const REST: Pose = { lean: 0, next: 0, speed: 0, chest: 0, push: 0, cross: 0, steep: 0, time: 0, seed: 0, sit: 0, hold: 0, tight: 0 }, POSE: Pose = { ...REST };
 
-// ---- Christie Peak. The middle is the snow beach. Lift stations as in public/steamboat/lifts.json.
-
-const BEACH: P2 = [40.45735, -106.80375], FOOT: P2 = [40.458095, -106.803144], BEND: P2 = [40.459164, -106.797811];
-const LOWER = new Lift(BEACH, FOOT, BEND, 'six'), UPPER = new Lift(BEACH, BEND, [40.455422, -106.788418], 'six'), WILD: P2[] = [[46.3, -117.9], [1335.9, -538.2]];
-/** A lift whose towers stand in the runs. */
-const towers = (a: P2, b: P2, gap: number): P2[] => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap); return Array.from({ length: n - 1 }, (_, i) => [mix(a[0], b[0], (i + 1) / n), mix(a[1], b[1], (i + 1) / n)]); };
-/** The towers of a lift, and the two legs under each of its halls. */
-const stands = (l: Lift, gap: number, legs = true): P2[] => [...towers(l.spot(0, 0), l.spot(0, l.long), gap), ...(legs ? [4.8, 13.2, l.long - 4.8, l.long - 13.2].map((v) => l.spot(0, v)) : [])];
-const POSTS: P2[] = [
-  // Masts of the night lights as in night-skiing.ts, metres from here.
-  [1201, -1], [1160, -30], [1132, -82], [1076, -66], [1041, -115], [986, -90], [950, -139], [895, -115], [859, -164], [804, -139], [769, -188], [713, -164], [678, -217], [620, -179], [588, -213], [686, -142], [646, -162], [759, -130], [796, -119], [1141, -10], [1085, -27], [1030, -45], [975, -60], [940, -75], [1184, -81], [552, -165], [493, -183], [452, -142], [396, -119], [349, -97], [301, -75], [253, -52], [203, -35], [151, -26], [100, -17], [407, -168], [340, -148], [289, -134], [239, -120], [190, -104], [140, -89], [91, -73], [405, -204], [349, -192], [294, -182], [239, -169], [188, -176], [132, -171], [72, -176],
-  [1346, 206], [1308, 163], [1311, 106], [1262, 76], [1254, 21], [867, -58], [826, -73], [1270, 125], [1218, 95], [1196, 38], [1154, 48], [1099, 31], [1044, 13], [989, -4], [930, -19], [1143, -120], [1160, -174], [1111, -191], [1102, -256], [1042, -258], [1015, -307], [959, -305], [923, -347], [877, -321], [823, -339], [784, -299],
-  ...stands(LOWER, 84), ...stands(UPPER, 84), ...towers(WILD[0], WILD[1], 84),
-];
-const OFF: Way[0] = [...LOWER.spot(LOWER.half, LOWER.last), 1, .5], WAYS: Way[] = [
-  // Stampede: around the station, along the lodges and down the broad slope to the beach.
-  [OFF, [484, -187, 2, .65], [460, -167, 5, .85], [436, -156, 10, .92], [370, -129, 14, .95], [300, -103, 13, 1], [252, -74, 16, 1], [205, -53, 17, 1], [150, -37, 18, 1], [106, -36, 18, .85]],
-  // Lil' Rodeo, right under the chairs.
-  [OFF, [484, -187, 2, .65], [460, -167, 5, .85], [436, -156, 9, .92], [377, -148, 11, .95], [334, -134, 13, 1], [240, -103, 16, 1], [151, -74, 18, 1], [108, -58, 14, .85]],
-  // Wild Blue Way, under the chairs, along the gondola and around its foot.
-  [OFF, [484, -187, 2, .65], [466, -184, 3, .75], [450, -192, 4, .85], [436, -196, 7, .9], [404, -191, 11, .95], [333, -176, 14, 1], [285, -168, 14, 1], [228, -153, 14, 1], [195, -153, 12, 1], [128, -159, 10, .95], [88, -162, 8, .9], [54, -158, 5, .85], [32, -147, 5, .75], [17, -127, 3, .65], [11, -106, 3, .6]],
-  // See Me, from high above the village.
-  [[1268, -54, 1, .5], [1236, -52, 4, .7], [1191, -40, 7, .8], [1093, -78, 10, 1], [905, -128, 14, 1.05], [760, -164, 9, 1.05], [690, -185, 9, 1], [619, -205, 8, .95], [566, -188, 9, .85], [500, -170, 8, .85], [436, -156, 11, .9], [370, -129, 14, .95], [300, -103, 13, 1], [252, -74, 16, 1], [205, -53, 17, 1], [150, -37, 18, 1], [106, -36, 18, .85]],
-];
-const SIX = queue(LOWER, [2.55, -5.6], 35, { gap: 2.3, wide: .8, go: 8, walk: 4.2, line: -.35 });
-const length = (w: Way) => w.reduce((s, p, k) => (k ? s + Math.hypot(p[0] - w[k - 1][0], p[1] - w[k - 1][1]) : 0), 0);
-const christie: Hill = {
-  posts: POSTS, ways: WAYS, near: 12, mid: 36,
-  people() {
-    const all: One[] = [], beach: P2[] = [], west: P2[] = [];
-    // Places to stop on the beach. The strip in the middle is left to the ski school.
-    for (let k = 0; k < 77; k++) { const x = 66 + (k % 7) * 5.4 + 1.8 * hash(k, 21), z = -65 + Math.floor(k / 7) * 5 + 1.8 * hash(k, 22); if (z < -51 || z > -37 || x < 72) beach.push([x, z]); }
-    for (let k = 0; k < 12; k++) west.push([10 + (k % 3) * 5 + 1.5 * hash(k, 23), -92 + Math.floor(k / 3) * 6 + 1.5 * hash(k, 24)]);
-    for (let i = 0; i < 48; i++) {
-      const r = (k: number) => hash(i, k, 31), w = i % 8 === 3 ? 3 : [0, 1, 2, 0, 1][i % 5], way = WAYS[w], long = length(way), stays = i % 7 < 2, speed = 6 + 5 * r(1) ** 1.2, to = behind(SIX, DEEP), before = behind(SIX, DEEP + 4.5);
-      const rests: [number, number][] = r(2) < .4 ? [[long * (.3 + .4 * r(3)), 7 + 16 * r(4)]] : [], home: P2[] = w === 2 ? [[25, -62.5], before, to] : [[62 + 2 * r(14), -60 + 2 * r(5)], [50, -57], [40.5, -58.5], before, to];
-      all.push(somebody(i, dress(i, 'ski', JACKETS[i % 11]), { phase: (i * .618) % 1, from: w === 3 ? undefined : LOWER, to: stays ? undefined : SIX, plan: (k) => ({ way, speed, radius: 8 + 6 * r(7), beat: 2.5 + r(8), lane: 2 * ((r(9) + (k > 5 ? k * .29 : 0)) % 1) - 1, rests, spot: w === 2 ? west[i % 12] : beach[(i * 23) % beach.length], wait: stays ? 0 : 2 + 8 * r(10), back: stays ? [] : home, seed: (r(11) + k * .137) % 1, launch: w === 3 ? undefined : [LOWER.yaw, .6, 3.1] }) }));
-    }
-    // The ski school: the teacher in front, six small children behind.
-    const way: Way = [[474, -174, .5, 1], [452, -163, 1, 1], ...WAYS[0].slice(3).map(([x, z, h]): Way[0] => [x, z, h * .2, 1])];
-    const lead = somebody(60, { ...dress(60, 'ski', JACKETS[11]), trousers: TROUSERS[0], helmet: HELMETS[5], size: 1 }, { phase: .62, far: new Float32Array(1), night: false, plan: (k) => ({ way, speed: 2.55, radius: 4.6, beat: 5, lane: .2, rests: [], spot: [80, -44], wait: 0, back: [], seed: (.35 + k * .137) % 1 }) });
-    all.push(lead); for (let k = 1; k <= 6; k++) all.push(somebody(60 + k, dress(60 + k * 3, 'wedge', JACKETS[[1, 5, 2, 7, 4, 3][k - 1]], true), { after: lead, nth: k, night: false }));
-    // On the beach: some get ready, some talk, three walk around with their things.
-    const stay = (id: number, kind: Kind, x: number, z: number, yaw: number, child = false) => all.push(somebody(id, dress(id, kind, JACKETS[id % JACKETS.length], child), { place: [x, z, yaw * RAD] }));
-    stay(70, 'step', 19, -32.5, 70); stay(71, 'ski', 21.6, -36, 215); stay(72, 'board', 23.8, -30.4, 300); stay(73, 'ski', 15.4, -3, 140); stay(74, 'ski', 17.6, -4.6, 250); stay(75, 'ski', 16.9, -1.2, 330, true); stay(76, 'ski', 27.6, -47, 110); stay(77, 'step', 29.8, -45.2, 285); stay(78, 'ski', 11.4, -40, 20); stay(79, 'board', 12.2, -43.4, 340);
-    const walks: [Kind, number, P2[][]][] = [['carry', 1.2, [[[9, 24], [6, 8], [8, -14], [14.5, -27]], [[14.5, -27], [9, -30], [5, -12], [4.5, 12], [9, 24]]]], ['carry', 1.3, [[[31, -52], [18, -52], [8, -36], [6, -22]], [[6, -22], [15, -21], [28, -34], [31, -52]]]], ['tuck-board', 1.25, [[[12, 14], [16, 4], [12.5, -9], [7, -26]], [[7, -26], [8, -47], [22, -41], [15.5, -24], [10.5, -4], [12, 14]]]]];
-    walks.forEach(([kind, pace, legs], k) => {
-      const loop: number[] = []; for (const line of legs) { const go = Math.atan2(line[1][0] - line[0][0], line[0][1] - line[1][1]); let yaw = loop.length ? loop[loop.length - N + YAW] : go; if (!loop.length) loop.push(line[0][0], line[0][1], go, 0, 0, 0, 0); const at: P2 = [loop[loop.length - N], loop[loop.length - N + 1]]; for (let t = 0; t < 7 + 3 * k; t += STEP) { yaw += turned(go - yaw) * (t > 4 ? .1 : 0); loop.push(at[0], at[1], yaw, 0, 0, 0, 0); } stroll(loop, [at, ...line.slice(1)], yaw, pace, 0); }
-      // The end runs into the beginning.
-      const n = loop.length - N, turn = turned(loop[YAW] - loop[n + YAW]); for (let i = 1; i <= 10; i++) loop.push(mix(loop[n], loop[0], i / 10), mix(loop[n + 1], loop[1], i / 10), loop[n + YAW] + turn * i / 10, 0, 0, 0, 0);
-      all.push(somebody(80 + k, dress(80 + k, kind, JACKETS[[8, 0, 10][k]]), { loop, phase: [.42, .5, .85][k] }));
-    });
-    return all;
-  },
-};
-
-// ---- Howelsen Hill. The middle is the foot of the Poma.
-
-const PLATTER: P2 = [40.483323, -106.838484], POMA = new Lift(PLATTER, PLATTER, [40.480259, -106.840619], 'poma'), BARROWS = new Lift(PLATTER, [40.482438, -106.836934], [40.47979, -106.840459], 'three');
-const FACE_POSTS: P2[] = [[-21, 20], [-51, 76], [-81, 133], [-111, 189], [-142, 246], [-172, 302], [24, 53], [15, 117], [0, 179], [-40, 237], [-94, 283], [-132, 331], [117, 129], [70, 175], [-114, 83], [-77, 42], [-158, 64], [-114, 15], ...stands(POMA, 48, false), POMA.spot(0, POMA.long), ...stands(BARROWS, 84, false), BARROWS.spot(0, 0), BARROWS.spot(0, BARROWS.long), BARROWS.spot(5.8, -1.4), BARROWS.spot(-5.8, BARROWS.long + 1.4)];
-const CREST: Way[0] = [...BARROWS.spot(BARROWS.half, BARROWS.last), 1, .5], FACE: Way = [[-134, 300, 8, .95], [-108, 277, 14, 1], [-72, 236, 21, 1], [-39, 191, 26, 1], [-29, 130, 22, 1], [-24, 88, 11, .9], [-14.5, 60, 4, .8], [-12, 42, 2.5, .7], [-6, 31, 3, .65]], SLOPES: Way[] = [
-  // The Face, from the top of the Poma around its last wheel.
-  [[...POMA.spot(POMA.half, POMA.last - POMA.lag), 1, .5], [-162, 339, 1.5, .6], [-150, 320, 3, .85], ...FACE],
-  // From the Barrows chair across the crest to the Face.
-  [CREST, [-140, 384, 2, .65], [-118, 352, 5, .85], [-96, 306, 12, .95], ...FACE.slice(2)],
-  // Town View, Wren's Run and East Side, back to the foot of the Barrows chair.
-  [CREST, [-140, 404, 3, .7], [-99, 420, 8, .9], [-60, 411, 11, 1], [-28, 398, 10, .95], [-10, 372, 10, .9], [-5, 347, 11, .95], [9, 325, 13, 1], [27, 289, 14, 1], [52, 243, 13, 1], [76, 214, 8, 1], [92, 204, 7, .95], [111, 193, 7, .95], [124, 179, 6, .95], [138, 152, 5, .85], [151, 135, 3, .7], [159.5, 122, 1.5, .55], [158, 108, 1.5, .5]],
-];
-const PULL = queue(POMA, [1.2, -2.2], 258, { gap: 2.1, wide: 0, go: 5.2, walk: 2.8, line: 1.3 }), THREE_ = queue(BARROWS, [2.55, -5.5], 265, { gap: 2.3, wide: .85, go: 5.7, walk: 3.2, line: -.35 });
-const howelsen: Hill = {
-  posts: FACE_POSTS, ways: SLOPES, near: 8, mid: 18,
-  people() {
-    return Array.from({ length: 21 }, (_, i) => {
-      const r = (k: number) => hash(i, k, 47), w = [0, 2, 0, 1, 2, 0, 1][i % 7], young = i % 4 === 3, to = w === 0 ? PULL : w === 2 ? THREE_ : undefined, way = SLOPES[w], spot: P2 = [-3 + (i % 4) * 4.4 + 2 * r(1), 11 + ((i * 5) % 6) * 3 + 1.6 * r(2)];
-      const back: P2[] = !to ? [] : w ? [[154, 97.5], behind(to, DEEP + 4.5), behind(to, DEEP)] : [[17, 12 + 2 * r(13)], [18.5, 2], behind(to, DEEP + 4.5), behind(to, DEEP)];
-      return somebody(i, dress(i + 5, 'ski', JACKETS[i % 11]), {
-        phase: (i * .618) % 1, from: w ? BARROWS : POMA, to,
-        plan: (k) => ({ way, speed: (young ? 8.5 : 6) + 3 * r(4), radius: 8 + 5.5 * r(5), beat: 2.5 + .9 * r(6), lane: 1.8 * ((r(7) + (k > 5 ? k * .29 : 0)) % 1) - .9, rests: r(8) < .45 ? [[120 + 160 * r(9), 6 + 14 * r(10)]] : [], spot: w === 2 ? undefined : spot, wait: to ? 2 + 7 * r(11) : 0, back, seed: (r(12) + k * .137) % 1, launch: w ? [BARROWS.yaw, 19, -7] : [POMA.yaw, 11, -5.5] }),
-      });
-    });
-  },
-};
-
-function hill(name: string, [lat, lon]: P2, h: Hill): Landmark {
+const HOWELSEN: P2 = [40.483323, -106.838484], WERNER: P2 = [40.455, -106.772];
+export function skiers(pylons: Record<string, number[]>) {
   const of = (o: THREE.Object3D) => o.userData.crowd as Crowd;
-  return {
-    name, lat, lon,
-    build() { const o = new THREE.Group(); o.userData.crowd = new Crowd(h, o); return o; },
+  const hill = (name: string, [lat, lon]: P2, town: boolean): Landmark => ({
+    name, lat, lon, high: true, roaming: true,
+    build() { const o = new THREE.Group(); o.userData.crowd = new Crowd(town, o, pylons); return o; },
     fit(o, land) { of(o).fit(land); },
     move(o, time, night) { of(o).move(time, night); },
     visit(o, _time, _night, x, z, world) { of(o).see(x, z, world); return false; },
-  };
+  });
+  return [hill('Skiers on Mount Werner', WERNER, false), hill('Skiers on Howelsen Hill', HOWELSEN, true)];
 }
-
-export default [hill('Skiers on Christie Peak', BEACH, christie), hill('Skiers on Howelsen Hill', PLATTER, howelsen)] satisfies Landmark[];

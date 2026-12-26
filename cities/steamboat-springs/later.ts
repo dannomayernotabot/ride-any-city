@@ -33,6 +33,10 @@ export function atBase(part: keyof Awaited<ReturnType<typeof lodges>>, plan: Omi
   } } };
 }
 
+const skiing = async () => {
+  const [{ skiers }, { pylons }] = await Promise.all([import('./places/slope-skiers'), import('./places/pylons')]);
+  return { default: skiers(pylons) };
+};
 export default [
   // Lincoln Avenue and Howelsen Hill, around the start.
   ...from(() => import('./places/lincoln-fronts'), 1000, { name: 'Lincoln Avenue storefronts', lat: 40.486779, lon: -106.835722, look: 0 }),
@@ -51,7 +55,7 @@ export default [
   ...from(() => import('./places/ski-jumpers'), 1300,
     { name: 'Howelsen ski jumpers', lat: 40.48261, lon: -106.84031, look: 39 },
     { name: 'Howelsen young jumpers', lat: 40.48292, lon: -106.84029, look: 40 }),
-  ...from(() => import('./places/slope-skiers'), 1500, { name: 'Skiers on Howelsen Hill', lat: 40.483323, lon: -106.838484 }),
+  ...from(skiing, 1500, { high: true, roaming: true, name: 'Skiers on Howelsen Hill', lat: 40.483323, lon: -106.838484 }),
   ...from(() => import('./places/night-skiing'), 3000, { name: 'Howelsen Hill night skiing', lat: 40.4815, lon: -106.839 }),
   // The mountain village and the way there.
   ...from(() => import('./places/transit-centres'), 700, ...[
@@ -69,7 +73,7 @@ export default [
         { ...paving, p, up: 0.16, share: [1,1,1,1], level: [0.16,0.16,0.16,0.16], under: 0.08 }, ...apron] };
     },
   }))),
-  ...from(() => import('./places/slope-skiers'), 1500, { name: 'Skiers on Christie Peak', lat: 40.45735, lon: -106.80375 }),
+  ...from(skiing, 3980, { high: true, roaming: true, name: 'Skiers on Mount Werner', lat: 40.455, lon: -106.772 }),
   ...from(() => import('./places/night-skiing'), 5000,
     { name: 'Christie Peak night skiing', lat: 40.458, lon: -106.796,
       spots: [[520,98,29],[493.8,90,29],[467.5,82,29],[441.3,74,29],[415,66,29],[386.7,57.3,29],[358.3,48.7,29],[330,40,29],[305.7,35.3,29],[281.3,30.7,29],[257,26,29],[649,196,17],[634.2,188.2,17],[619.3,180.3,17],[604.5,172.5,17],[589.7,164.7,17],[574.8,156.8,17],[560,149,17],[546.7,138.7,17],[533.3,128.3,17],[520,118,17],[250,24,15],[235.7,17,15],[221.4,10,15],[207.1,3,15],[192.9,-4,15],[178.6,-11,15],[164.3,-18,15],[150,-25,15],[135.7,-32,15],[121.4,-39,15],[107.1,-46,15],[92.9,-53,15],[78.6,-60,15],[64.3,-67,15],[50,-74,15],[674,262,14],[672,252,14],[670,242,14],[664.8,230.5,14],[659.5,219,14],[654.3,207.5,14],[649,196,14],[430,-12,20],[409.4,-17.6,20],[388.9,-23.1,20],[368.3,-28.7,20],[347.8,-34.2,20],[327.2,-39.8,20],[306.7,-45.3,20],[286.1,-50.9,20],[265.6,-56.4,20],[245,-62,20],[224.4,-67.6,20],[203.9,-73.1,20],[183.3,-78.7,20],[162.8,-84.2,20],[142.2,-89.8,20],[121.7,-95.3,20],[101.1,-100.9,20],[80.6,-106.4,20],[60,-112,20],[500,-60,15],[495.8,-75.2,15],[491.5,-90.5,15],[487.3,-105.7,15],[483,-121,15],[472.8,-132,15],[462.6,-143,15],[452.4,-154,15],[442.2,-165,15],[432,-176,15],[419.3,-183.5,15],[406.5,-191,15],[393.8,-198.5,15],[381,-206,15],[368.3,-213.5,15],[355.5,-221,15],[342.8,-228.5,15],[330,-236,15]] }),
