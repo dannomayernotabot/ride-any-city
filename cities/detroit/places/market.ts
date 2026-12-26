@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import { Dogs } from '../../../src/scene/animals';
+import { Act, dress, type Dress } from '../../../src/scene/people';
+import { type Doing, HAND, KID } from '../../../src/scene/poses';
+import { bit } from '../../../src/scene/wear';
 import type { Landmark } from '../../../src/landmarks';
-import { box, dye, flood, group, join, lathe, lights, made, plate, prism, rod, shine, type P2, type P3, type Parts } from '../../../src/landmarks/kit';
+import { box, dye, flood, group, join, lathe, lights, made, plate, prism, shine, type P2, type P3, type Parts } from '../../../src/landmarks/kit';
 
 const pi = Math.PI, iron = 0x27292a, steel = 0x45443e, red = 0x783e2b, buff = 0x988e7f, stone = 0xc0b8a3;
 const silver = 0xb1bdc1, lead = 0x646d70, glass = 0x658391, sides = [-1, 1];
@@ -12,7 +16,9 @@ class Batch {
   parts: Parts = [];
   rows: number[][] = [];
   add(x: number, y: number, z: number, w: number, h: number, d: number, colour: number, pitch = 0, turn = 0, fruit = false) {
-    this.rows.push([x, y, z, w, h, d, colour, pitch, turn, +fruit]);
+    // The ends of the long mullions, seams and rafters are inside a joint.
+    const skip = w>6*Math.max(h,d) ? 0 : h>6*Math.max(w,d) ? 36 : d>6*Math.max(w,h) ? 72 : -1;
+    this.rows.push([x, y, z, w, h, d, colour, pitch, turn, +fruit, skip]);
   }
   beam([x, y, z]: P3, [u, v, t]: P3, h: number, d: number, colour: number) {
     const l = Math.hypot(u-x, t-z);
@@ -28,16 +34,17 @@ class Batch {
     const move = new THREE.Matrix4().makeRotationY(turn).setPosition(0, 0, dz);
     for (const g of this.parts) into.push(g.applyMatrix4(move));
     if (this.rows.length) {
-      const size = this.rows.reduce((n, r) => n + (r[9] ? round : cube).position.array.length, 0);
+      const size = this.rows.reduce((n, r) => n + (r[9] ? 180 : r[10]>=0 ? 72 : 108), 0);
       const g = new THREE.BufferGeometry(), p = new Float32Array(size), nor = new Float32Array(size), rgb = new Float32Array(size);
       const c = new THREE.Color(), cs = Math.cos(turn), sn = Math.sin(turn);
       let i = 0;
-      for (const [x, y, z, w, h, d, colour, pitch, yaw, fruit] of this.rows) {
+      for (const [x, y, z, w, h, d, colour, pitch, yaw, fruit, skip] of this.rows) {
         const shape = fruit ? round : cube, unit = shape.position.array, n = shape.normal.array;
         const s = Math.sin(pitch), a = Math.cos(pitch), t = Math.sin(yaw+turn), b = Math.cos(yaw+turn);
         const X = cs*x + sn*z, Z = cs*z - sn*x + dz;
         c.setHex(colour);
         for (let j = 0; j < unit.length; j += 3, i += 3) {
+          if (j===skip) { j+=36; if (j===unit.length) break; }
           const u = unit[j]*w, v = unit[j+1]*h, r = unit[j+2]*d, q = a*u - s*v;
           p[i] = X + b*q + t*r; p[i+1] = y + s*u + a*v; p[i+2] = Z - t*q + b*r;
           // Box normals are axial and the fruit scales uniformly, so only rotation matters here.
@@ -259,25 +266,45 @@ function labels() {
   return new THREE.MeshStandardMaterial({map,alphaTest:.45,side:THREE.DoubleSide,emissiveMap:map,emissive:0xffe9c6});
 }
 
+const card = new THREE.PlaneGeometry(1,1);
 class Display {
-  parts: Parts = [];
-  constructor(private turn: number) {}
+  p: number[] = [];
+  n: number[] = [];
+  uv: number[] = [];
+  index: number[] = [];
+  turn = 0;
+  stamp(g: THREE.BufferGeometry,x: number,y: number,z: number,w: number,h: number,yaw: number,u: number,v: number,du: number,dv: number) {
+    const {position,normal,uv} = g.attributes, offset = this.p.length/3;
+    const a = Math.cos(this.turn), b = Math.sin(this.turn), c = Math.cos(yaw+this.turn), s = Math.sin(yaw+this.turn);
+    for (const i of g.index!.array) this.index.push(i+offset);
+    for (let i=0; i<position.count; i++) {
+      const X = position.getX(i)*w, Z = position.getZ(i), nx = normal.getX(i), nz = normal.getZ(i);
+      this.p.push(a*x+b*z+c*X+s*Z,y+position.getY(i)*h,a*z-b*x+c*Z-s*X-4.9);
+      this.n.push(c*nx+s*nz,normal.getY(i),c*nz-s*nx);
+      this.uv.push(u+du*uv.getX(i),v+dv*uv.getY(i));
+    }
+  }
+  mesh() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(this.n,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(this.uv,2));
+    g.setIndex(this.index);
+    return new THREE.Mesh(g,labels());
+  }
   goods(shape: THREE.BufferGeometry, tile: number, yaw: number, x: number, y: number, z: number) {
-    const g = shape.clone(), uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i,(tile+.02+.96*uv.getX(i))/4,.004+uv.getY(i)*.335);
-    this.parts.push(g.rotateY(yaw).translate(x,y,z).rotateY(this.turn).translate(0,0,-4.9));
+    this.stamp(shape,x,y,z,1,1,yaw,(tile+.02)/4,.004,.24,.335);
   }
   card(x: number, y: number, z: number, w: number, h: number, yaw: number, tile: number) {
-    const g = new THREE.PlaneGeometry(w,h), uv = g.attributes.uv;
-    for (let i = 0; i < 4; i++) uv.setXY(i, (tile%4+.005+.99*uv.getX(i))/4,
-      (tile < 8 ? 7-(tile>>2)+uv.getY(i)*.98+.01 : 3+uv.getY(i)*3)/8);
-    this.parts.push(g.rotateY(yaw).translate(x,y,z).rotateY(this.turn).translate(0,0,-4.9));
+    const price = tile < 8;
+    this.stamp(card,x,y,z,w,h,yaw,(tile%4+.005)/4,price ? (7.01-(tile>>2))/8 : .375,.2475,price ? .1225 : .375);
   }
 }
 
 const bucket = lathe([[.12,0],[.17,.3],[.18,.33],[0,.33]],0x82919c,8);
 const jar = new THREE.CylinderGeometry(.075,.078,.21,8,1,true);
-const lid = dye(new THREE.CircleGeometry(.075,8).rotateX(-pi/2),0xeabc5e);
+const lid = new THREE.CircleGeometry(.075,8).rotateX(-pi/2);
+for (let i=0; i<lid.attributes.uv.count; i++) lid.attributes.uv.setY(i,.97);
 const loaf = new THREE.SphereGeometry(1,8,3,0,2*pi,0,pi*.65).scale(.229,.122,.15);
 for (let i = 0; i < loaf.attributes.uv.count; i++) {
   const v = loaf.attributes.position;
@@ -332,7 +359,7 @@ function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch, di
       } else for (let j = -5; j <= 5; j++) {
         const u = a-k*.081+.023*Math.sin(j*4), b = z+j*.235;
         display.goods(jar,kind === 6 ? 2 : +(j<i),k*pi/2,u,y+.105,b);
-        wood.parts.push(lid.clone().translate(u,y+.21,b));
+        display.goods(lid,0,0,u,y+.21,b);
       }
     }
     return;
@@ -366,9 +393,120 @@ function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch, di
   }
 }
 
+type World = Parameters<NonNullable<Landmark['visit']>>[5];
+interface Guest {
+  suit?: Dress; act: Act; x: number; z: number; yaw: number; far: number; id: number;
+}
+const sell: Doing[] = ['sell','talk','sell','standL','hip','sell','folded'];
+const shop: Doing[] = ['clasp','standL','talk','folded','standR','pockets','hip'];
+const wings = [[32.4,3],[34.7,4],[42.1,5],[34.7,4]];
+
+// Each wing has its own pair of out-and-back walks. Even on the inside of a bend
+// the walkers are over a metre from the centre line. Nobody has to cross the junction.
+function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
+  const folk: World['bystanders'][number] = {x:o.position.x,z:o.position.z,bodies:[]};
+  world.bystanders.push(folk);
+  const all: Guest[] = [], visible: Guest[] = [];
+  const turn = -o.rotation.y, c = Math.cos(turn), s = Math.sin(turn);
+  let time = 0, closed = false, dogs: Dogs | undefined;
+  folk.show = (dt,{crowd,chill,all:walkers},me) => {
+    folk.bodies.length = visible.length = 0;
+    const y = o.position.y+.04;
+    if (!o.visible || !crowd.cast.length || Math.hypot(me.x-folk.x,me.z-folk.z)>102 || me.y-y>12) return;
+    const person = (id: number, arm: number, u: number, v: number, yaw: number, pose: Doing, speed = 0) => {
+      const a = arm*pi/2, x = u*Math.cos(a)-v*Math.sin(a), z = u*Math.sin(a)+v*Math.cos(a)-4.9;
+      const X = folk.x+c*x-s*z, Z = folk.z+s*x+c*z, far = Math.hypot(X-me.x,Z-me.z);
+      if (far>43) return;
+      if (far<6) {
+        folk.bodies.push(X,Z,.21);
+        if (pose==='leash') folk.bodies.push(X+.55*c+.96*s,Z+.55*s-.96*c,.18);
+      }
+      if (!crowd.sees(X,y,Z,.86)) return;
+      const g = all[id] ??= {id,act:new Act((id*.637)%1,pose),x:X,z:Z,yaw:0,far};
+      if (!g.suit) {
+        const kid = pose==='led', who = kid ? Math.max(0,crowd.cast.findIndex(p => p.young)) : (id*5+Math.floor(id/9))%crowd.cast.length;
+        const d = g.suit = dress((id*.7183+.35)%1,crowd.cast[who],who,chill);
+        if (pose==='lead' || pose==='leash') d.size=1;
+        if (kid) { d.size=KID; d.head=.26; }
+        if (id<40) {
+          new THREE.Color([0xc16128,0x5a8784,0x9a3834,0xc9b588,0x406079][id%5]).toArray(d.ink,0);
+          d.ink[3]=5;
+        }
+        // Leave room at the counter to reach across it. A few shoppers carry cloth bags.
+        d.kit = id>=40 && id%9===1 ? bit('purse') : id>=40 && id%5===2 ? bit('pack') : 0;
+        if (d.kit) d.ink[9]=[0xc7a362,0x884a2d,0x567d74][id%3];
+      }
+      g.x=X; g.z=Z; g.far=far; g.yaw=yaw+turn+a;
+      if (pose==='leash') g.act.t=.25;
+      g.act.to(pose); g.act.step(dt,speed*dt/(crowd.cast[g.suit.who].stride*g.suit.size));
+      visible.push(g);
+    };
+    for (const [arm,x,z,i] of stands) {
+      if (closed && i!==1 && i!==16) continue;
+      const k = Math.sign(x), face = k*pi/2, t = Math.floor(time/9+i*.7);
+      person(i,arm,x+k*1.04,z+(wares[i]%7===0 ? -1.58 : .74*Math.sin(i*4.9)),-face+.23*Math.cos(i),sell[(t+i)%sell.length]);
+      if (closed) continue;
+      const u = x-k*(1.14+.13*Math.sin(i*3)), v = z+.54*Math.cos(i*7);
+      if (i===29) {
+        person(69,arm,u,v,face,'lead');
+        person(78,arm,u,v-k*HAND,face,'led');
+      } else {
+        person(i+40,arm,u,v,face+.41*Math.cos(i*3),shop[t%shop.length]);
+        if (i%3===1) person(i+80,arm,u-.16*k,z+(v>z ? -.93 : .93),face+(v>z ? k : -k)*.48,shop[(t+3)%shop.length]);
+      }
+    }
+    if (!closed) {
+      person(119,0,-3.77,-13.34,.1,'leash');
+      for (let j=0; j<4; j++) {
+        person(160+j, j,3.92,-4.56,pi*.7,'talk');
+        person(164+j, j,4.81,-4.07,-pi*.29,'standR');
+      }
+      wings.forEach(([end],arm) => {
+        const length = end-9, radius = .455, half = length+pi*radius;
+        for (const k of sides) for (let i=0; i<5; i++) {
+          const id = 120+10*arm+(k>0 ? 5 : 0)+i, speed = .92+.12*Math.sin(arm*7+k);
+          const p = (time*speed+half*(i*.4+.22*k+arm*.4+1)+Math.sin(id)*2)%(2*half);
+          const back = p>=half, d = p%half, angle = (back ? pi : 0)+Math.max(0,d-length)/radius;
+          const x = k*(1.77-radius*Math.cos(angle)), z = -5.4-(back ? length-Math.min(d,length) : Math.min(d,length))-radius*Math.sin(angle);
+          person(id,arm,x,z,k*angle,id%3 ? 'walk' : 'stroll',speed);
+        }
+      });
+    }
+
+    // Spend detail from the saddle outwards. In a shared draw everybody pays for
+    // the longest accessory list, including people already drawn in the street.
+    visible.sort((a,b)=>a.far-b.far);
+    const budget = walkers.length<100 ? 17000 : 33000;
+    let left = budget;
+    for (const g of visible) {
+      const d = g.suit!, dog = g.id===119;
+      if (dog && !dogs) {
+        dogs = new Dogs(1);
+        crowd.props.set('market dog',dogs); crowd.group.add(dogs.mesh);
+      }
+      const lead = dog ? dogs!.mesh.geometry.index!.count/3 : 0;
+      const lods = crowd.sets[d.who].lods;
+      let lod = g.far<6.2 ? 1 : 2;
+      for (; lod<=2; lod++) {
+        const m = lods[lod], last = Math.max(m.last,32-Math.clz32(d.kit));
+        const cost = lead+2+(m.ends[last]+m.mesh.count*(m.ends[last]-m.ends[m.last]))/3;
+        if (cost>left || (lod===1 && left-cost<budget*.66)) continue;
+        left -= cost;
+        crowd.put(d,g.act,g.x,y,g.z,g.yaw,lod===1 ? 8.1 : Math.max(17.1,g.far*.7),.39*Math.sin(time*.61+g.id),0,0,0,undefined,1);
+        if (dog) {
+          dogs!.n=0; dogs!.walk(g.x,g.z,g.yaw,.54,0,dt,time,0,g,()=>y); dogs!.done();
+        }
+        break;
+      }
+    }
+  };
+  return (t: number, night: number) => { time=t; closed=night>.58; };
+}
+
 function shed() {
-  const bricks: Parts = [], stonework: Parts = [], metal: Parts = [], roofs: Parts = [], windows: Parts = [], stalls: Parts = [], cards: Parts = [], bulbs: Parts = [];
-  const frame = new Batch(), sign = signboard(frame);
+  const stands: number[][] = [];
+  const bricks: Parts = [], stonework: Parts = [], metal: Parts = [], roofs: Parts = [], windows: Parts = [], stalls: Parts = [], bulbs: Parts = [];
+  const display = new Display(), frame = new Batch(), sign = signboard(frame);
   const ends = [new Batch(), new Batch(), new Batch(), new Batch()] as const;
   endWall(0, ...ends);
   const face = ends.map(b => { const p: Parts = []; b.finish(0, p, 0); return join(p); });
@@ -389,11 +527,11 @@ function shed() {
   });
   frame.finish(0, metal);
 
-  const shade = lathe([[.35,0],[.35,.065],[.11,.27],[.09,.38],[0,.38]],iron,12);
-  const lamp = dye(rod(.3,.3,.04,0,-.02,0,12),0xffecd1);
-  for (const [arm,[end,bays]] of [[32.4,3],[34.7,4],[42.1,5],[34.7,4]].entries()) {
+  const shade = lathe([[.35,0],[.35,.065],[.11,.27],[.09,.38],[0,.38]],iron,8);
+  const lamp = dye(new THREE.CircleGeometry(.31,12).rotateX(pi/2).translate(0,-.018,0),0xffecd1);
+  for (const [arm,[end,bays]] of wings.entries()) {
     const trim = new Batch(), steelwork = new Batch(), roof = new Batch(), panes = new Batch(), wood = new Batch(), glow = new Batch();
-    const a = -arm*pi/2, display = new Display(a);
+    const a = -arm*pi/2; display.turn = a;
     const at = new THREE.Matrix4().makeRotationY(a).setPosition(-end*Math.sin(a),0,-4.9-end*Math.cos(a));
     [bricks,stonework,metal,windows].forEach((p,i) => p.push(face[i].clone().applyMatrix4(at)));
     corner(steelwork,trim,panes,roof);
@@ -407,16 +545,19 @@ function shed() {
     pendant(0,5.9,-16,3.04);
     pendant(0,5.9,-16-(bays-1)*step,3.04);
     pendant(0,7.42,-6.06,4);
-    stall(4.8,-8.5,21+arm,wood,steelwork,display);
-    if (arm < 2) stall(-4.8,-8.5,26+arm,wood,steelwork,display);
+    const table = (x: number,z: number,i: number) => {
+      stall(x,z,i,wood,steelwork,display);
+      stands.push([arm,x,z,i]);
+    };
+    table(4.8,-8.5,21+arm);
+    if (arm < 2) table(-4.8,-8.5,26+arm);
     for (const k of sides) glow.add(3.91*k,3.4,-end-.26,.38,.075,.19,0xffdeac);
     for (let i = 0; i < bays; i++) {
       const z = -16-(i+.5)*step, k = (i+arm)%2 ? 1 : -1;
-      stall(4.8*k,z,arm*5+i,wood,steelwork,display);
-      if (i === [0,1,3,2][arm]) stall(-4.1*k,z+.3,29+arm,wood,steelwork,display);
+      table(4.8*k,z,arm*5+i);
+      if (i === [0,1,3,2][arm]) table(-4.1*k,z+.3,29+arm);
       pendant(4.8*k,4.34,z,1.95);
     }
-    cards.push(...display.parts);
     trim.finish(a,stonework); steelwork.finish(a,metal); roof.finish(a,roofs);
     panes.finish(a,windows); wood.finish(a,stalls); glow.finish(a,bulbs);
   }
@@ -424,10 +565,11 @@ function shed() {
     vertexColors: true, roughness: .16, metalness: .3, transparent: true, opacity: .56, depthWrite: false, side: THREE.DoubleSide,
   }));
   glazing.material.forceSinglePass = true;
-  const tables = made(stalls,'wood'), signs = new THREE.Mesh(join(cards),labels());
+  const tables = made(stalls,'wood'), signs = display.mesh();
   signs.userData.ownMap = signs.receiveShadow = signs.castShadow = true;
   const inside = group(made(bricks,'brick'),made(stonework,'stone'),made(metal,'paint'),tables,lights(bulbs,0xffc579));
   const o = group(inside,made(roofs,'steel'),glazing,sign,signs);
+  o.userData.stands = stands;
   o.userData.light = (night: number) => {
     shine(inside,night,4); flood(inside,night,0xffc187,.26,5); flood(tables,night,0xffcb91,.54,4);
     signs.material.emissiveIntensity = .13+night*.33;
@@ -480,6 +622,10 @@ export default [
         return rows;
       });
     }),
+    visit(o,time,night,x,z,world) {
+      if (o.visible && Math.hypot(x,z)<103) (o.userData.visit ??= saturday(o,world,o.userData.stands))(time,night);
+      return false;
+    },
     build: shed, move(o, _time, night) { o.userData.light(night); },
   },
 ] satisfies Landmark[];
