@@ -406,7 +406,17 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       if (!rest.length) continue;
       // From the height of this deck to that of the other.
       const y = (x: number, z: number) => { const own = yOf(b, x, z), off = (x - e.ax) * e.nx + (z - e.az) * e.nz; if (off < 0.06) return own; const o = others.find((q) => holds(q.planes, x, z, 0.08)); return o ? yOf(o, x, z) : own; };
-      for (const q of rest) { sheet(deck, q, b, w.crossing ? 0.08 : 0.1, 1, dull || poured ? PALE : w.rank ? LIGHT : 0xb3aea3, dull || poured ? CAST : PLAIN, y); if (!(b.float && b.float < 5)) sheet(deck, q, b, -look.slab, -1, SHADE, CAST, y); }
+      for (const q of rest) {
+        sheet(deck, q, b, w.crossing ? 0.08 : 0.1, 1, dull || poured ? PALE : w.rank ? LIGHT : 0xb3aea3, dull || poured ? CAST : PLAIN, y);
+        if (!(b.float && b.float < 5)) sheet(deck, q, b, -look.slab, -1, SHADE, CAST, y);
+        // Close the exposed edges of the walk where it reaches past a bank.
+        if (site.ground.fine && w.rank && w.rank < 6) for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) {
+          const x = q[j], z = q[j + 1], X = q[i], Z = q[i + 1], a = y(x, z), c = y(X, Z);
+          if (Math.hypot(X - x, Z - z) < 0.01 || ((x + X) / 2 - ax) * e.nx + ((z + Z) / 2 - az) * e.nz < 0.02) continue;
+          const up = w.crossing ? 0.08 : 0.1;
+          wall(deck, x, z, a - look.slab, a + up, X, Z, c - look.slab, c + up, Z - z, x - X, b.s, CONCRETE, CAST);
+        }
+      }
       // Between the lanes and the rails stands a wall with a fence on it.
       if (near && w.rank > 5 && w.rank !== RAIL && dull && far > 0.5) divider(t0, t1, 0.2);
       // Whoever lies beside it finds the gap closed already.

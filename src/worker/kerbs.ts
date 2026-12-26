@@ -214,7 +214,12 @@ export function upright(g: Ground, out: Surf, e: Edge, t0: number, t1: number, l
     if ((t - s) * len < 0.01) continue;
     const x0 = e.ax + dx * s, z0 = e.az + dz * s, x1 = e.ax + dx * t, z1 = e.az + dz * t, h0 = high + (end - high) * s, h1 = high + (end - high) * t;
     if (Math.min(x0, x1) < 0 || Math.min(z0, z1) < 0 || Math.max(x0, x1) > g.size || Math.max(z0, z1) > g.size) continue;
-    const y0 = g.height(x0, z0), y1 = g.height(x1, z1), v = (x: number, y: number, z: number, k: number, w: number) => out.vert(x, y, z, nx, 0, nz, u + k * len, w, rgb, kind);
+    // Match the slabs above. Only the squares split under a raised street need finer cuts.
+    if (g.split?.[Math.floor((z0 + z1) / (2 * c)) * g.n + Math.floor((x0 + x1) / (2 * c))]) {
+      upright(g.fine!, out, e, s, t, low, high, nx, nz, rgb, kind, end, u);
+      continue;
+    }
+    const y0 = g.bare(x0, z0), y1 = g.bare(x1, z1), v = (x: number, y: number, z: number, k: number, w: number) => out.vert(x, y, z, nx, 0, nz, u + k * len, w, rgb, kind);
     const a = v(x0, y0 + low, z0, s, low), b = v(x1, y1 + low, z1, t, low), d = v(x1, y1 + h1, z1, t, h1), f = v(x0, y0 + h0, z0, s, h0);
     if (keep) out.quad(a, b, d, f); else out.quad(b, a, f, d);
   }
@@ -261,7 +266,8 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
       if (!l || !q || l.stone || l.dirt) continue;
       // Seen from the kerb the roadway lies on the side where v grows.
       const w = 1.4, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
-      g.drape(road, [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)], l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f);
+      const gutter = [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)];
+      for (const p of g.offBank?.(gutter) ?? [gutter]) g.drape(road, p, l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f);
     }
   }
   for (const e of plan.rims) if (!gone(e)) {
