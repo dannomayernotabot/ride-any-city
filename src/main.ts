@@ -9,6 +9,7 @@ import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, frontagesOf, Landmarks, landmarksNear, railsOf, stadiumsOf, type Waiting } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
+import { countCity, countVisit } from './count';
 import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
 import { inSteamboat } from './shared/region';
 import { Flurries, capLandmark } from './scene/snow';
@@ -405,6 +406,7 @@ async function load({ result, aim, ...place }: Place) {
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
     passed('ready'); stage('flying in');
+    soon(2000, () => { if (turn === turnOfCity) countCity(place); });
     if (phone && !calm.matches) ui.say('Tap to skip', 2.6);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) land();
   } catch (e) {
@@ -919,6 +921,7 @@ ui.machine(tells(), eased, less, () => { anew(); location.reload(); });
 // Let the test rider keep the street triangles before the first tile arrives.
 if ('rideRobot' in window && typeof window.rideRobot === 'function') window.rideRobot({ World, Cells, WHEELS, Ray: THREE.Ray, pack });
 dispatchEvent(new Event('city:started'));
+countVisit();
 if (stuck) { stage(''); ui.city(asked()); stopped('The page has stopped twice, even with the least detail. Close other tabs and apps, then try again.', () => void load(asked())); } else void load(readHash(location.hash) ?? HOME);
 requestAnimationFrame(frame);
 

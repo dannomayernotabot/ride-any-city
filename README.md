@@ -81,7 +81,9 @@ npm run dev
 
 ## Privacy
 
-This site sets no cookies and does no tracking, and its author sees nothing about you. Your browser keeps a few small notes for your next visit: your choices for sound, labels and view, and which hints you no longer need. A phone also notes how the last start went, so that the game can show less if the phone ran out of memory. These notes never leave your device.
+This site sets no cookies and shows no ads. It counts visits with [GoatCounter](https://www.goatcounter.com/help/privacy), so its author sees daily totals: how many people came, from which site and country, with which browser and screen size, and which cities they opened. A place that isn't in our city menu is only counted as "Another place". Where you ride in a city and what you search for are never part of the count. GoatCounter keeps your IP address in memory for up to eight hours, so that it counts you only once, and never stores it. A copy of the game on another address counts nothing.
+
+Your browser keeps a few small notes for your next visit: your choices for sound, labels and view, and which hints you no longer need. A phone also notes how the last start went, so that the game can show less if the phone ran out of memory. These notes never leave your device.
 
 The pages are hosted by GitHub Pages, and your browser talks directly to the services listed below. All of them see your IP address. The map services also see which parts of the map you load. The search service, Photon, sees what you type or the coordinates you enter. If you search on the large map, it also sees roughly where you are in the city. When we have no list of landmarks for a city, your browser also asks Wikipedia for the sights around you, so Wikipedia sees which area you are in.
 
