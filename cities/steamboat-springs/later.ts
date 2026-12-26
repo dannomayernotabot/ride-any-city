@@ -24,6 +24,7 @@ export default [
   ...from(() => import('./places/lincoln-lanterns'), 1400, { name: 'Lincoln Avenue lanterns', lat: 40.486779, lon: -106.835722, look: 0 }),
   ...from(() => import('./places/lincoln-tree-lights'), 2000, { name: 'Lincoln Avenue tree lights', lat: 40.486779, lon: -106.835722, look: 38 }),
   ...from(() => import('./places/howelsen-wood'), 3000, { name: 'Howelsen wood', lat: 40.48235, lon: -106.84033 }),
+  ...from(() => import('./places/howelsen-runout'), 600, { name: 'Howelsen landing snow', lat: 40.4834964, lon: -106.8391684 }),
   ...from(() => import('./places/ski-jumpers'), 1300,
     { name: 'Howelsen ski jumpers', lat: 40.48261, lon: -106.84031, look: 39 },
     { name: 'Howelsen young jumpers', lat: 40.48292, lon: -106.84029, look: 40 }),
