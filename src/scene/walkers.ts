@@ -93,10 +93,11 @@ export class Walkers {
   private spawn(m: Walker, i: number, me: Me, near: number, far: number, busy: number) {
     const { streets, snow } = this, rain = !snow && shared.wet.value > 0.8;
     m.mates = []; m.more = 0; if (m.dress.head) m.dress = this.blank(i).dress;
-    // Draw from the same pool as the street. Keep the gates clear for the rider.
+    // A station can load after the first street walkers. Fill empty places by
+    // the ramp even then, keeping the rider and the gates clear.
     while (this.queue.length && this.paths.length) {
       const { x, z, yaw } = this.queue.pop()!, d = Math.hypot(x - me.x, z - me.z), w = streets.world;
-      if (d < (this.here < 60 ? 3 : near) || d > far || !this.free(x, z, m, 1.6)) continue;
+      if (d < 3 || d > Math.min(far, 85) || !this.free(x, z, m, 1.6)) continue;
       if (w.wet(x, z) || w.indoors(x, z) || w.surface(x, z) === 'road' || w.push({ x, z }, 1)) continue;
       this.post(m, x, z, yaw, one<Doing>(['standL', 'pockets', 'read', 'folded']), this.paths[0]); return;
     }
