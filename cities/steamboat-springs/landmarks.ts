@@ -1210,16 +1210,21 @@ function stand(aspen:boolean, count:number) {
   // when the player sees the back of the same stand across a switchback.
   material.defines={SHEET:''};
   material.onBeforeCompile=s=>{
-    s.vertexShader='varying float lit_;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.uniforms.uClear={value:0}; // The winter coat supplies the camera clearance.
+    s.vertexShader='uniform float uClear; varying float lit_, stand_;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      // Close up, leave the individual trees. Fade a whole stand before
+      // the camera cuts through it and leaves pieces hanging in the air.
+      float room_ = length((modelMatrix * instanceMatrix[3]).xz - cameraPosition.xz) - .55 * length(instanceMatrix[0].xz);
+      stand_ = uClear > 0. ? smoothstep(uClear, uClear + 12., room_) : 1.;
       float height_ = fract(dot(instanceMatrix[3].xz, vec2(.319, .831)));
       lit_ = .14 + position.y * (.67 + .29*height_);
     `);
-    s.fragmentShader='varying float lit_;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader='varying float lit_, stand_;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float facing_ = abs(dot(normalize(vNormal), normalize(vViewPosition)));
       // Keep fine tips in the distant, downsampled texture.
-      diffuseColor.a *= smoothstep(.045, .32, facing_) * (1. + .43 * smoothstep(150., 830., length(vViewPosition)));
+      diffuseColor.a *= stand_ * smoothstep(.045, .32, facing_) * (1. + .43 * smoothstep(150., 830., length(vViewPosition)));
       diffuseColor.rgb *= .66 + .54 * lit_;
     `).replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
