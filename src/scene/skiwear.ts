@@ -76,8 +76,13 @@ export function sew(w: Sewing, head: Skull, b: Body, fine: boolean) {
           }
           w.net([.02, .08, .16].map(u => [-1, 0, 1].map(v => at(u, .116 - .026 * v * v, d + .059 * v))), BLACK, 1.65, false);
         } else {
-          block(s * .033, 0, d, .022, .034, .056, BLACK);
-          block(s * .058, 0, d, .012, .026, .036, WHITE);
+          // Low, forked toe jaws and a heel lever kicked up behind the boot.
+          const toe = e > 0;
+          const shell = (u: number, r: number, shift: number) => [[-1, -.6], [-.65, -1], [.65, -1], [1, -.6], [.85, 1], [-.85, 1]]
+            .map(([v, a]) => at(s * u, .04 * v * r, d + e * (.061 * a * r + shift)));
+          w.net([shell(.009, 1, 0), shell(toe ? .041 : .061, .76, toe ? .003 : -.015), shell(toe ? .052 : .074, 0, 0)], BLACK, 1, true, s === e);
+          if (toe) for (const v of [-1, 1]) w.tube([at(s * .034, v * .032, d - .04), at(s * .052, v * .022, d - .019), at(s * .048, v * .008, d + .025)], .012, WHITE, 3);
+          else w.tube([at(s * .062, 0, d + .014), at(s * .069, 0, d - .02), at(s * .096, 0, d - .067)], i => i === 1 ? .017 : .011, METAL, 6, 1.85, up);
         }
       }
     }
