@@ -112,6 +112,23 @@ export class Pistes {
     const runs = this.within(x,z,size,size);
     if (runs.length) return trails(runs, x, z, size, mask, close);
   }
+  signWidth(grade: number) { return grade === 5 ? 23 : 13; }
+  /** A tilted square would read as a diamond. Keep the marks upright even on a bend. */
+  sign(g: OffscreenCanvasRenderingContext2D, grade: number, x: number, y: number, turn: number) {
+    g.save();
+    g.translate(x+5, y);
+    g.beginPath();
+    for (let i = 0; i < (grade === 5 ? 2 : 1); i++) {
+      g.save(); g.translate(10*i, 0); g.rotate(-turn);
+      if (grade < 3) g.arc(0, 0, 4.5, 0, 2*Math.PI);
+      else if (grade === 3) g.rect(-4.5, -4.5, 9, 9);
+      else { g.moveTo(0, -6); g.lineTo(4.5, 0); g.lineTo(0, 6); g.lineTo(-4.5, 0); g.closePath(); }
+      g.restore();
+    }
+    g.strokeStyle = '#fff'; g.lineWidth = 2.6; g.stroke();
+    g.fillStyle = grade < 3 ? '#198044' : grade === 3 ? '#1766b3' : '#161c25'; g.fill();
+    g.restore();
+  }
   draw(g: OffscreenCanvasRenderingContext2D, x: number, z: number, k: number, w: number, h: number) {
     if (k < .023) return;
     const paths = [new Path2D(), new Path2D()], glades = new Path2D();

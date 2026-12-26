@@ -197,8 +197,11 @@ export class BigMap {
     this.left = b.left + c.offsetLeft; this.top = b.top + c.offsetTop; this.wide = c.clientWidth; this.high = c.clientHeight;
     this.cover(); this.view.k = this.wide / across; this.limit(); this.moved = performance.now();
   };
-  /** About five kilometres across a wide window, half of that on a phone. */
-  private usual() { return this.wide / (1400 + 2.57 * this.wide); }
+  /** About five kilometres across a wide window. On a hill leave room for trail names even on a phone. */
+  private usual() {
+    const k = this.wide / (1400 + 2.57 * this.wide);
+    return k < .27 && this.world?.pistes?.hill(this.middle.x, this.middle.z) ? .27 : k;
+  }
   private cover() { this.covers = this.ui.rest.map((e) => { const r = e.getBoundingClientRect(); return { x: r.left - this.left, y: r.top - this.top, w: r.width, h: r.height }; }); }
   private limit() {
     const v = this.view, long = Math.max(this.wide, this.high), fit = (p: number, mid: number, px: number) => clamp(p, mid - REACH + px / 2 / v.k, mid + REACH - px / 2 / v.k);

@@ -2,6 +2,7 @@ import type { VectorTile, VectorTileFeature } from '@mapbox/vector-tile';
 import { clamp, mix, tileCorner, tileSize, toLocal } from '../shared/geo';
 import type { MapAsk, MapName, MapPlace, MapSheet } from '../shared/types';
 import type { Site } from './build';
+import type { Pistes } from './pistes';
 import { runsNear } from '../shared/ski';
 import { within } from './pull';
 import { MapTiles } from './sources';
@@ -16,7 +17,7 @@ interface Square extends Point { tile: VectorTile; paint: boolean }
 interface Road { rank: number; width: number; kind: string; paths: Path2D[]; room: number }
 const PIECE = 2500;
 const RIVER = 9;
-interface Street { text: string; rank: number; ref: boolean; line: Point[]; length: number; along: number[] }
+interface Street { text: string; rank: number; ref: boolean; line: Point[]; length: number; along: number[]; grade?: number }
 const LAND = '#ece8df', GRASS = '#cbd9b1', WOOD = '#b3c797', WATER = '#9ac0ce', PAVED = '#f4f1ea';
 const cover = new Map(Object.entries({ grass: GRASS, wood: WOOD, sand: '#eadfba', rock: '#dbd7cd', wetland: '#b9ceba', ice: '#f2f6f7', farmland: '#dfdfbc' }));
 const green = new Set(['pitch', 'playground', 'cemetery', 'stadium', 'track', 'zoo', 'park', 'garden', 'recreation_ground', 'golf_course']);
@@ -202,7 +203,7 @@ const fonts: Record<Kind, [string, string, string]> = {
 };
 /** Neighbourhoods are written in small capitals. Rank 1 to 4 of an area: village or island, airport, town, great city. */
 const sizes: [string, number][] = [[fonts.area[0], 13], ['600 11.5px', 14], ['600 11px', 13], ['650 13px', 16], ['700 18px', 22]];
-interface Label { text: string; kind: Kind; rank?: number; lines: string[]; widths: number[]; width: number; height: number; line: number; font: string }
+interface Label { text: string; kind: Kind; rank?: number; grade?: number; lines: string[]; widths: number[]; width: number; height: number; line: number; font: string }
 interface Circle extends Point { r: number; gap: number }
 
 class Names {
@@ -211,7 +212,7 @@ class Names {
   private cells = new Map<number, Circle[]>();
   private seen = new Map<string, Point[]>();
   private k: number;
-  constructor(private g: Pen, private a: MapAsk) {
+  constructor(private g: Pen, private a: MapAsk, private piste?: Pistes) {
     this.k = a.k / a.dpr;
     g.textAlign = 'center'; g.textBaseline = 'middle';
   }
@@ -219,8 +220,8 @@ class Names {
     this.g.font = font;
     if ('letterSpacing' in this.g) this.g.letterSpacing = kind === 'area' && !rank ? '0.08em' : '0px';
   }
-  label(kind: Kind, text: string, rank?: number) {
-    const key = kind + rank + ':' + text, known = this.measured.get(key);
+  label(kind: Kind, text: string, rank?: number, grade?: number) {
+    const key = kind + rank + '/' + (grade || 0) + ':' + text, known = this.measured.get(key);
     if (known) return known;
     const main = rank === 4 || rank === 5, [usual, line] = kind === 'area' ? sizes[rank ?? 0] : [fonts[kind][0], kind === 'ref' ? 16 : 13];
     // Close up the streets are wide enough for larger names.
@@ -236,8 +237,8 @@ class Names {
         if (w < best) { best = width = w; lines = [left, right.replace(/^[·|/–-] /, '')]; }
       }
     }
-    const pad = kind === 'ref' ? 10 : 0;
-    const label = { text, kind, rank, font, line, lines, widths: lines.map(t => size(t) + pad), width: width + pad, height: lines.length * line };
+    const pad = kind === 'ref' ? 10 : grade && this.piste ? this.piste.signWidth(grade) : 0;
+    const label = { text, kind, rank, grade, font, line, lines, widths: lines.map(t => size(t) + pad), width: width + pad, height: lines.length * line };
     this.measured.set(key, label);
     return label;
   }
@@ -257,7 +258,7 @@ class Names {
     return false;
   }
   keep() {
-    for (const n of this.a.keep) this.put(this.label(n.kind, n.text, n.rank), (n.x-this.a.x)*this.k, (n.z-this.a.z)*this.k, n.turn, n.side, n);
+    for (const n of this.a.keep) this.put(this.label(n.kind, n.text, n.rank, n.grade), (n.x-this.a.x)*this.k, (n.z-this.a.z)*this.k, n.turn, n.side, n);
   }
   /** side: 1 for a name to the right of its dot, whose lines begin below each other, -1 for one to the left. */
   put(label: Label, x: number, y: number, turn = 0, side = 0, kept?: MapName) {
@@ -281,12 +282,16 @@ class Names {
     for (const c of circles) this.reserve(c);
     if (seen) seen.push({ x, y }); else this.seen.set(key, [{ x, y }]);
     if (kind === 'area') this.seen.set('#' + fold(text), [{ x, y }]);
-    this.placed.push(kept ?? { text, kind, x: a.x + x/this.k, z: a.z + y/this.k, turn, rank, side });
+    this.placed.push(kept ?? { text, kind, x: a.x + x/this.k, z: a.z + y/this.k, turn, rank, side, grade: label.grade });
     const snap = (v: number) => Math.round(v * a.dpr) / a.dpr;
     g.save(); this.font(kind, label.font, rank);
     if (turn) { g.translate(x, y); g.rotate(turn); x = y = 0; }
     else x = snap(x - side*width/2);
     g.textAlign = side ? side > 0 ? 'left' : 'right' : 'center';
+    if (label.grade && this.piste) {
+      this.piste.sign(g, label.grade, x-width/2, y, turn);
+      x += this.piste.signWidth(label.grade)/2;
+    }
     if (kind === 'ref') {
       g.beginPath(); g.roundRect(snap(x-width/2), snap(y-height/2), width, height, 3);
       g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1; g.strokeStyle = '#c9c2b4'; g.stroke();
@@ -328,8 +333,9 @@ class Names {
 
 // Work out both ends of each possible inscription, including bends between them.
 function nameStreet(names: Names, s: Street, mask: Mask) {
-  const { line, length, rank, ref, along } = s, label = names.label(ref ? 'ref' : rank === RIVER ? 'water' : 'street', s.text, rank);
-  const half = label.width/2 + 2;
+  const { line, length, rank, ref, along } = s, label = names.label(ref ? 'ref' : rank === RIVER ? 'water' : 'street', s.text, rank, s.grade);
+  // Let the symbol hang past the bend. The full inscription still reserves space.
+  const width = label.width - (s.grade ? 14 : 0), half = width/2 + 2, step = s.grade ? 12 : 30;
   if (length < 2*half) return;
   function at(d: number) {
     let lo = 0, hi = line.length-1;
@@ -338,12 +344,12 @@ function nameStreet(names: Names, s: Street, mask: Mask) {
     return { x: a.x+(b.x-a.x)*t, y: a.y+(b.y-a.y)*t, hi };
   }
   const middle = length/2;
-  for (let i = 0; i <= 2*Math.floor((middle-half)/30); i++) {
-    const d = middle + (i % 2 ? -1 : 1)*Math.ceil(i/2)*30;
+  for (let i = 0; i <= 2*Math.floor((middle-half)/step); i++) {
+    const d = middle + (i % 2 ? -1 : 1)*Math.ceil(i/2)*step;
     const a = at(d-half), b = at(d+half), dx = b.x-a.x, dy = b.y-a.y, span = Math.hypot(dx, dy);
-    if (span < label.width) continue;
+    if (span < width) continue;
     let straight = true;
-    for (let i = a.hi; i < b.hi; i++) if (Math.abs((line[i].x-a.x)*dy - (line[i].y-a.y)*dx) > 2.5*span) { straight = false; break; }
+    for (let i = a.hi; i < b.hi; i++) if (Math.abs((line[i].x-a.x)*dy - (line[i].y-a.y)*dx) > (s.grade ? 3 : 2.5)*span) { straight = false; break; }
     // Many a river of the map runs under the streets.
     const x = (a.x+b.x)/2, y = (a.y+b.y)/2, id = rank === RIVER && mask.water(x, y);
     // And a canal goes on as a line out on the sea.
@@ -541,11 +547,11 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
   });
   waters.push({ text: 'Puget Sound', line: puget(site).map(p => ({ x: (p.x-ask.x)*k, y: (p.y-ask.z)*k })), id: 0, reach: 2600*k });
   await pause();
-  function add(text: string, rank: number, ref: boolean, line: Point[]) {
+  function add(text: string, rank: number, ref: boolean, line: Point[], grade?: number) {
     const along = [0];
     for (let j = 1; j < line.length; j++) along.push(along[j-1] + Math.sqrt(distance2(line[j-1], line[j])));
     const length = along[along.length-1];
-    if (length > 12) streets.push({ text, rank, ref, line, length, along });
+    if (length > 12) streets.push({ text, rank, ref, line, length, along, grade });
   }
   const abbreviate = english.has(site.region.cc);
   each('transportation_name', true, (q, type, read) => {
@@ -565,11 +571,11 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
     if (!ref && abbreviate) text = shorten(text);
     for (const line of winter(kind, read())) add(text, rank, ref, line);
   });
-  if (piste && k > .15) for (const { name, kind, area, p } of piste.within(ask.x, ask.z, width/k, height/k)) {
+  if (piste && k > .15) for (const { name, kind, area, grade, p } of piste.within(ask.x, ask.z, width/k, height/k)) {
     if (!name || area || (kind !== 'run' && k < .5)) continue;
     const line: Point[] = [];
     for (let i = 0; i < p.length; i += 2) line.push({ x: (p[i]-ask.x)*k, y: (p[i+1]-ask.z)*k });
-    add(name, 3, false, line);
+    add(name, 3, false, line, kind === 'run' || kind === 'nordic' ? grade : undefined);
   }
   each('waterway', true, (q, type, read) => {
     if (type !== 2 || !q.name || below(q) || (q.class !== 'river' && q.class !== 'canal')) return;
@@ -577,7 +583,7 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
   });
   await pause();
 
-  const names = new Names(g, ask), far = k < .09, shown = far ? [] : dots.filter(p => !p.small || k > .25);
+  const names = new Names(g, ask, piste), far = k < .09, shown = far ? [] : dots.filter(p => !p.small || k > .25);
   const nameAreas = () => {
     const said = new Map<string, Point[]>();
     for (const p of areas.sort((a, b) => a.order-b.order)) {
