@@ -184,6 +184,17 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       const n = g.n, at = (i: number) => (i * g.cell) / unit;
       const some = knolls.filter((k) => k.x + (k.reach + k.flat) / unit > tx * EXT && k.x - (k.reach + k.flat) / unit < (tx + 1) * EXT && k.y + (k.reach + k.flat) / unit > ty * EXT && k.y - (k.reach + k.flat) / unit < (ty + 1) * EXT);
       if (some.length) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) g.h[j * (n + 1) + i] += some.reduce((m, k) => Math.max(m, lift(k, tx * EXT + at(i), ty * EXT + at(j), unit)), 0);
+      // Grading the street can fill a short tunnel on the trail underneath.
+      // Bring the bank back down towards the measured trail, fading out on either side.
+      if (pathsBelow) for (const c of x) if (c.low.tunnel && !c.along && !drop.has(decks[c.up])) {
+        const a = (c.x - tx * EXT) * unit / g.cell, b = (c.y - ty * EXT) * unit / g.cell;
+        const h = raw(c.x, c.y);
+        if (a < 1 || b < 1 || a > n - 1 || b > n - 1 || g.height(a * g.cell, b * g.cell) < h + 1) continue;
+        for (let j = Math.max(1, Math.ceil(b - 3)); j <= b + 3 && j < n; j++) for (let i = Math.max(1, Math.ceil(a - 3)); i <= a + 3 && i < n; i++) {
+          const o = j * (n + 1) + i;
+          g.h[o] -= clamp(g.h[o] - h, 0, 6) * (1 - smooth(1, 3, Math.hypot(a - i, b - j)));
+        }
+      }
     },
     finish(bed, land, wet, road) {
       // A pier or a tongue of land in the water does not lift the deck above it. Close to the edge of the tile nobody knows what lies beyond, so there it is left alone.
