@@ -536,7 +536,8 @@ export class World {
       // Built land lifts nobody from the street beside it: for those below, it only counts where it really lies.
       if (off > half + 0.2 || (road.raised && (q !== k || off > half) && p[i + 1] + (p[i + 4] - p[i + 1]) * q > y + 1.2)) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
-      if (road.lanes && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
+      // Past a steep joint use the end only to fill a gap. Otherwise its flat extension makes a step on the next slope.
+      if ((road.lanes || road.frontage) && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
       if (h > best && (h < y + 1.3 || road.raised)) { best = h; deck = true; rise = 0; }
       // At the join the bank can be a little higher than the span between
       // two samples. A coarse water cell here must not cut off the trail.

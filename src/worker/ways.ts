@@ -16,6 +16,7 @@ export interface Way {
   /** A paved way made for bicycles. */ trail?: boolean;
   /** The kind of transit line running above the street here. */ metro?: string;
   /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
+  /** A crossing between the two service drives of a freeway. */ frontage?: boolean;
   /** A short path under a bridge. */ tunnel?: boolean;
   /** Leads onto a freeway or off it. */ ramp?: boolean;
   /** What lies side by side on a freeway: see highways.ts. */ lay?: Lay;

@@ -639,7 +639,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const b of bridges) if (b.rank !== RAIL) {
     const pts = new Float32Array((b.p.length / 2) * 3);
     for (let i = 0; i < b.p.length / 2; i++) { pts[i * 3] = (b.p[i * 2] - tx * EXT) * k + x0; pts[i * 3 + 1] = b.y![i]; pts[i * 3 + 2] = (b.p[i * 2 + 1] - ty * EXT) * k + z0; }
-    roads.push({ pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true, lanes: b.lay && laid(b.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k), b.lay, pts, x0, z0) });
+    roads.push({ ...b.frontage && { frontage: true }, pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true, lanes: b.lay && laid(b.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k), b.lay, pts, x0, z0) });
   }
   for (const { pts, half, raised } of spans.joints) roads.push({ ...raised && { raised }, pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
   for (const { pts, half } of flights.ways) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });

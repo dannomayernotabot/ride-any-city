@@ -177,6 +177,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       // The tile next door has to come to the same height, and neither knows how the other one shapes its ground. So toward the edge and beyond it only what was measured counts.
       const lies = (x: number, y: number) => { const t = smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit); return t > 0 ? mix(soil(x, y), bed(x, y), t) : soil(x, y); };
       const flush = (x: number, y: number) => mix(soil(x, y), land(x, y), smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit));
+      const between = serviceDrives(unit, list, streets, below, x);
       const out: Span[] = list.map(({ w, net: n, i }) => {
         const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1;
         let slope = steep(w) * unit;
@@ -213,12 +214,43 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
           if (need) keep.push(k);
         }
         if (last) keep.push(last);
-        return { ...w, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
+        return { ...w, ...between.has(w) && { frontage: true }, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
       });
       if (grid && !grid.fill && high.length >= 2) approaches(grid, tx, ty, unit, list, out, streets, walks, below, x, raw, land);
       return out;
     },
   };
+}
+
+/** A short street bridge with opposing one-way drives along the sides of a freeway.
+ * Follow the crossing beyond both abutments, including a gap between decks. */
+function serviceDrives(unit: number, list: { w: Way; i: number }[], streets: Way[], below: Pieces, cross: Cross[]) {
+  const between = new Set<Way>();
+  for (const { w, i } of list) {
+    if (w.rank < 2 || w.rank > 5 || w.ramp || w.bank || w.layer !== 1) continue;
+    const [ax, ay] = w.p, bx = w.p.at(-2)!, by = w.p.at(-1)!, l = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / l, dy = (by - ay) / l, len = l * unit;
+    if (len < 15 || len > 180) continue;
+    const under = cross.filter((c) => c.up === i);
+    if (!under.some((c) => c.deck < 0 && c.low.rank === 7 && !c.low.ramp)) continue;
+    const [a, b] = [-1, 1].map((sign) => {
+      const x = sign < 0 ? ax : bx, y = sign < 0 ? ay : by, reach = sign * 75 / unit;
+      const near = below.along(x, y, x + dx * reach, y + dy * reach);
+      let best;
+      for (let j = 0; j < near.length; j += 2) {
+        const o = streets[near[j]], k = near[j + 1];
+        if (o.rank < 2 || o.rank > 5 || !o.oneway || !paved(o) || o.layer) continue;
+        const a = o.p[k] - x, b = o.p[k + 1] - y, u = o.p[k + 2] - o.p[k], v = o.p[k + 3] - o.p[k + 1], run = Math.hypot(u, v), det = dx * v - dy * u;
+        if (!run || Math.abs(det) < run * 0.7) continue;
+        const d = sign * (a * v - b * u) / det * unit, t = (a * dy - b * dx) / det;
+        if (d < -1 || d > 75 || t < -0.03 || t > 1.03 || (best && d >= best.d)) continue;
+        best = { x: x + sign * d * dx / unit, y: y + sign * d * dy / unit, u: u / run, v: v / run, sign, d };
+      }
+      return best;
+    });
+    if (!a || !b || a.u * b.u + a.v * b.v > -0.8) continue;
+    between.add(w);
+  }
+  return between;
 }
 
 const TOE = 8;
