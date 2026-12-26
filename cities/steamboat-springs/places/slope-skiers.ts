@@ -440,7 +440,7 @@ class Trail {
   }
 }
 
-interface Trip { line: Trail; seed: number; lane: number; pace: number; stop: number; school: boolean }
+interface Trip { line: Trail; seed: number; lane: number; pace: number; stop: number; school: boolean; queue?: Queue; pair: boolean }
 /** Lay out the turns in metres. Slow and wide on green, quick changes of edge on black.
  * Round the corners of the survey over several ski lengths before adding the turn. */
 function* carve(t: Trip, land: Land): Generator<undefined, number[]> {
@@ -463,17 +463,31 @@ function* carve(t: Trip, land: Land): Generator<undefined, number[]> {
     const aside = smooth(42, 3, stop - s) * (1 - smooth(1, 29, s - stop));
     const u = mix(t.lane * width * .43 + swing, side * .83 * width, aside) * (.52 + .48 * fan);
     const x = (a[0] + 4 * m[0] + b[0]) / 6 - u * dz / d, z = (a[1] + 4 * m[1] + b[1]) / 6 + u * dx / d;
-    const to = Math.min(brake > s ? brake : Infinity, line.long) - s;
+    const to = Math.min(brake > s ? brake : Infinity, line.long + (t.queue ? 1 : 0)) - s;
     const want = Math.min(pace * grade * (1 - .12 * Math.abs(Math.sin(turn))), Math.sqrt(5 * Math.max(0, to)));
     v += clamp(want - v, -.62, .41);
     if (hold) { v = 0; hold--; }
-    slip += ((to < 5 || hold ? side * 1.34 : 0) - slip) * .3;
+    const stopping = hold || (to < 5 && (!t.queue || brake < line.long));
+    slip += ((stopping ? side * 1.34 : 0) - slip) * .3;
     path.push(x, z, Math.atan2(dx, -dz), slip, 0, v, 0);
     if (s >= line.long) break;
     if (hold) continue;
     s += Math.max(.04, v * STEP);
     if (s >= brake) { s = brake; brake = Infinity; hold = Math.floor((6 + 11 * seed) / STEP); v = 0; }
     s = Math.min(s, line.long);
+  }
+  if (t.queue) {
+    // The survey stops in open snow. Round the corner towards Christie and
+    // approach its lanes from behind. Parties regroup to the side of the ropes.
+    const q = t.queue, party = school || t.pair, i = path.length - N, x = path[i], z = path[i+1], yaw = path[i+YAW];
+    const [u, v] = party ? behind(q, DEEP + 4 + seed * 10, -7 + t.lane * 5) : behind(q, DEEP);
+    const len = Math.hypot(u-x, v-z), n = Math.ceil(len / ((2.35 + .6 * seed) * STEP));
+    const turn = Math.min(len * .65, 17 + t.lane * 5), ax = x + turn * Math.sin(yaw), az = z - turn * Math.cos(yaw);
+    const tail = party ? 0 : n * STEP * CREEP / 3, bx = u - tail * Math.sin(q.yaw), bz = v + tail * Math.cos(q.yaw);
+    for (let j = 1; j <= n; j++) {
+      const f = j/n, a = 1-f, bend = (p: number, b: number, c: number, d: number) => a*a*a*p + 3*a*a*f*b + 3*a*f*f*c + f*f*f*d;
+      path.push(bend(x, ax, bx, u), bend(z, az, bz, v), yaw + turned(q.yaw - yaw) * f, 0, 0, 0, party ? 0 : .55);
+    }
   }
   // Heading comes from the actual trace. Hold it through a stop. Don't interpolate a full turn at north.
   let go = path[YAW], lean = 0;
@@ -679,9 +693,11 @@ class Runs {
     const pair = !school && left >= 2 && trail.long > 75 && h(3) < .19;
     const look = school ? dress(key, 'ski', JACKETS[11]) : outfit(key, h(4) < .27 ? 'board' : 'ski');
     look.side = h(8) < .65 ? 1 : -1;
+    const end = trail.pts.at(-1)!;
+    const queue = this.queues.find(q => q.lift.what === 'six' && !q.lift.middle && Math.hypot(q.front[0]-end[0], q.front[1]-end[1]) < 62);
     const trip = { line: trail, seed: h(10), lane: h(9) * 2 - 1, pace: school ? 3.35 : trail.pace * (.87 + .27 * h(6)),
-      stop: !school && trail.long > 145 && h(13) < .26 ? trail.long * (.32 + .36 * h(12)) : Infinity, school };
-    const lead = somebody(key, look, { phase, night: !school, work: carve(trip, land), pair, far: school || pair ? new Float32Array(0) : undefined });
+      stop: !school && trail.long > 145 && h(13) < .26 ? trail.long * (.32 + .36 * h(12)) : Infinity, school, pair, queue };
+    const lead = somebody(key, look, { phase, night: !school, work: carve(trip, land), pair, far: school || pair ? new Float32Array(0) : undefined, to: school || pair ? undefined : queue });
     const party = [lead];
     for (let j = 1; j <= (school ? 4 : pair ? 1 : 0); j++) {
       const id = key + j;
