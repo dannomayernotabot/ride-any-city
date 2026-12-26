@@ -4,7 +4,7 @@ import type { Measured } from './local';
 import type { Photo } from './aerial';
 import { LANTERN } from '../../cities/steamboat-springs/lincoln';
 import { hash, clamp, smooth } from '../shared/geo';
-import { standing } from '../shared/street';
+import { blades, standing } from '../shared/street';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
@@ -930,11 +930,11 @@ function crosswalk(l: Line, s: number, put: Put, width = 3.75) {
 /** Looks up which street a point is on. */
 export class Names {
   private cells = new Map<number, [Named, number][]>();
-  constructor(readonly list: Named[]) {
+  constructor(readonly list: Named[], reach = 14) {
     for (const n of list) for (let k = 0; k + 3 < n.pts.length; k += 2) {
       const [ax, az, bx, bz] = n.pts.subarray(k, k + 4);
-      for (let i = Math.floor((Math.min(ax, bx) - 14) / 64); i <= Math.floor((Math.max(ax, bx) + 14) / 64); i++)
-        for (let j = Math.floor((Math.min(az, bz) - 14) / 64); j <= Math.floor((Math.max(az, bz) + 14) / 64); j++) {
+      for (let i = Math.floor((Math.min(ax, bx) - reach) / 64); i <= Math.floor((Math.max(ax, bx) + reach) / 64); i++)
+        for (let j = Math.floor((Math.min(az, bz) - reach) / 64); j <= Math.floor((Math.max(az, bz) + reach) / 64); j++) {
           const id = i * 65536 + j, c = this.cells.get(id);
           if (c) c.push([n, k]); else this.cells.set(id, [[n, k]]);
         }
@@ -950,6 +950,17 @@ export class Names {
       if (d < best) { best = d; name = n.name; }
     }
     return name;
+  }
+  /** The street of a house. A house at a corner may belong to either one, so it has none. */
+  owner(x: number, z: number, reach: number) {
+    let name = '', best = reach, next = Infinity;
+    for (const [n, k] of this.cells.get(Math.floor(x / 64) * 65536 + Math.floor(z / 64)) ?? []) {
+      const [ax, az, bx, bz] = n.pts.subarray(k, k + 4), ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1), d = Math.hypot(ax + ux * t - x, az + uz * t - z);
+      if (n.name === name) best = Math.min(best, d);
+      else if (d < best) { if (name) next = best; name = n.name; best = d; }
+      else next = Math.min(next, d);
+    }
+    return next < best * 1.8 ? '' : name;
   }
 
   /** Named alleys and forks can meet without a crossing in the traffic plan.
@@ -1219,6 +1230,7 @@ export function namePosts(out: Props, plan: Plan, g: Ground, mask: Mask, region:
         if (l.verge && !taken(l, s - dir * 1.4, off, 0.3, 1, true)) continue;
         const q = spot(l, s, off);
         if (!feet.every(([dx, dz]) => free(q.x + dx, q.z + dz))) continue;
+        if (!blades(c, q.x - x, q.z - z, (a, b) => !(mask.at(q.x + a, q.z + b) & HOUSE) && !plan.roads.holds(q.x + a, q.z + b))) continue;
         c.px = q.x + x0; c.pz = q.z + z0; c.y = g.height(q.x, q.z) + RISE.walk;
         for (const [dx, dz, h] of feet) { out.posts.push(c.px + dx, c.pz + dz, 0.06, h); posts.add(q.x + dx, q.z + dz, 0.06); }
         continue next;

@@ -1,7 +1,8 @@
 import { hash, smooth } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { BUSY, type Corner, type Hang } from '../shared/types';
-import { shopAt, signBand, type Wall } from './buildings';
+import { onWall, sizeOf } from '../shared/street';
+import { BUSY, type Corner, type Hang, type Shop, SHOP_HEAD, type StreetSign } from '../shared/types';
+import { awningOf, shopAt, signBand, type Wall } from './buildings';
 import { HOUSE, type Mask } from './geom';
 import type { Trim } from './trim';
 
@@ -106,26 +107,84 @@ export function screens(walls: Wall[], shops: Map<Wall, Named[]>, region: Region
   return out;
 }
 
+type AtWall = (s: StreetSign, x: number, z: number) => StreetSign;
+
+/** Try the fascia, then the piers between windows. Allow for looking up under the projecting hem. */
+function fit(w: Wall, start: boolean, sign: StreetSign, x0: number, z0: number, boards: (Shop | Hang)[], atWall?: AtWall) {
+  const bay = w.len / w.bays, row = w.ref + Math.ceil((w.y + 2.5 - w.ref) / w.fh) * w.fh;
+  const blocks: { t: number; half: number; bottom: number; top: number }[] = [];
+  for (const b of boards) {
+    const x = b.x - x0 - w.ax, z = b.z - z0 - w.az, out = x * w.nx + z * w.nz;
+    if (out < -0.1 || out > 2.6 || b.y - b.h / 2 > w.y + 5.4) continue;
+    const t = (x * (w.bx - w.ax) + z * (w.bz - w.az)) / w.len;
+    if (t < -b.w || t > w.len + b.w) continue;
+    const deep = 'deep' in b ? b.deep : 0.06, half = (b.w * Math.abs(b.nx * w.nx + b.nz * w.nz) + deep * Math.abs(b.nx * w.nz - b.nz * w.nx)) / 2;
+    blocks.push({ t, half: half + 0.15, bottom: b.y - b.h / 2, top: b.y + b.h / 2 + out * 0.25 });
+  }
+  blocks.sort((a, b) => a.bottom - b.bottom);
+  // Rain pipes come down beside the ends of every shop, see scene/fittings.ts. Cross one only where nothing else is left.
+  for (const pipes of w.units && w.bays > 3 ? [true, false] : [false]) for (const scale of [1, 0.82, 0.68]) {
+    const half = sign.w * scale / 2 + 0.22, edge = Math.min(w.len / 2, half);
+    for (const d of [edge, bay, 1.5 * bay, 2 * bay, 3 * bay - half, 3 * bay + half]) {
+      if (d < edge || d > w.len - 0.1 || d > 5) continue;
+      const t = start ? d : w.len - d, p = along(w, t, 0.035), x = p.x + x0, z = p.z + z0;
+      const s = atWall?.(sign, x, z) ?? sign, k = Math.min(scale, (2 * Math.min(t, w.len - t) - 0.2) / s.w);
+      if (k < 0.55) continue;
+      if (pipes && Math.abs(t - Math.max(1, Math.min(Math.ceil(w.bays / 3) - 1, Math.round(t / bay / 3))) * 3 * bay) < s.w * k / 2 + 0.2) continue;
+      const width = s.w * k, h = s.h * k, pier = 2 * Math.abs(t - Math.round(t / bay) * bay) + width < (w.pier ?? 0.44 * bay);
+      const u = shopAt(w, t), floor = u?.floor ?? w.y;
+      let bottom = floor + 2.5 - h / 2, top = Math.min(floor + 5 + h / 2, w.y + w.h - 0.2);
+      if (!u && !pier) { bottom = Math.max(bottom, row - w.fh * 0.1); top = Math.min(top, row + (w.sill ?? 0.12 * w.fh)); }
+      for (const unit of w.units ?? []) if (unit && Math.abs(t - unit.mid) < (unit.wide + width) / 2) {
+        bottom = Math.max(bottom, unit.floor + Math.max(SHOP_HEAD, unit.h * 0.7) + 0.12);
+        if (!pier) top = Math.min(top, unit.clear);
+        if (unit.cloth) {
+          const a = awningOf(unit);
+          if (Math.abs(t - unit.mid) < (a.width + width) / 2 + 0.04) bottom = Math.max(bottom, a.top + 0.06 + Math.max(0, a.out * 0.65 - a.drop));
+        }
+      }
+      for (const b of blocks) if (Math.abs(t - b.t) < b.half + width / 2 && b.bottom < Math.max(floor + 3.9, bottom + h + 0.08)) bottom = Math.max(bottom, b.top + 0.08);
+      if (bottom + h <= top) return { x, y: bottom + h / 2, z, metal: k === 1 ? s : { ...s, w: width, h } };
+    }
+  }
+}
+
 /** The names of both streets on the houses at a corner. Each street has its plate on up to two of them, on opposite sides. */
-export function hangPlates(corners: Corner[], walls: Wall[], x0: number, z0: number, size: (name: string) => { w: number; h: number }) {
-  const C = 32, cells = new Map<number, Wall[]>();
+export function hangPlates(corners: Corner[], walls: Wall[], x0: number, z0: number, atWall?: AtWall, boards: (Shop | Hang)[] = []) {
+  const taken = [...boards], placed: Corner['plates'] = [], C = 32, cells = new Map<number, Wall[]>();
   for (const w of walls) if (w.street && w.h > 3.4 && w.len > 1.3) for (const [x, z] of [[w.ax, w.az], [w.bx, w.bz]]) { const k = Math.floor(x / C) * 4096 + Math.floor(z / C), c = cells.get(k); if (c) { if (!c.includes(w)) c.push(w); } else cells.set(k, [w]); }
   for (const c of corners) {
+    if (c.signs && !onWall(c.signs[0])) continue;
     const x = c.x - x0, z = c.z - z0;
     for (const [name, dx, dz] of [[c.a, c.ax, c.az], [c.b, c.bx, c.bz]] as [string, number, number][]) {
-      const found: { w: Wall; t: number; far: number; side: number; way: number }[] = [], s = size(name);
+      const metal = c.signs?.[name === c.a ? 0 : 1], s = sizeOf(name, metal);
+      const found: { w: Wall; start: boolean; far: number; side: number; way: number }[] = [];
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const w of cells.get((Math.floor(x / C) + i) * 4096 + Math.floor(z / C) + j) ?? []) {
-        if (Math.abs(w.nx * dx + w.nz * dz) > 0.35 || w.len < s.w + 0.2) continue; // it does not look onto this street
+        if (Math.abs(w.nx * dx + w.nz * dz) > 0.35 || (!metal && w.len < s.w + 0.2)) continue; // it does not look onto this street
         const [px, pz] = Math.hypot(w.ax - x, w.az - z) < Math.hypot(w.bx - x, w.bz - z) ? [w.ax, w.az] : [w.bx, w.bz], ex = px - x, ez = pz - z, a = ex * dx + ez * dz, o = ez * dx - ex * dz;
         // The end of the wall that is closer to the crossing, and the wall must look towards the street and not away from it.
         if (Math.abs(a) > 26 || Math.abs(o) > 24 || Math.abs(o) < 2 || (ex * w.nx + ez * w.nz) > 0) continue;
-        found.push({ w, t: (px === w.ax && pz === w.az ? 0 : w.len) + (px === w.ax && pz === w.az ? 1 : -1) * (s.w / 2 + 0.35), far: Math.abs(a) + Math.abs(o) * 0.5, side: Math.sign(o), way: Math.sign(a) });
+        found.push({ w, start: px === w.ax && pz === w.az, far: Math.abs(a) + Math.abs(o) * 0.5, side: Math.sign(o), way: Math.sign(a) });
       }
       found.sort((p, q) => p.far - q.far);
-      const first = found[0], second = first && found.find((f) => f.side !== first.side && f.way !== first.way);
-      for (const f of [first, second]) if (f) {
-        const { ref, fh } = f.w, p = along(f.w, f.t, 0.035), u = shopAt(f.w, f.t), y = Math.min(u ? Math.min(u.clear - s.h / 2, u.board + 0.14 * u.h + s.h / 2) : Math.max(f.w.y + 2.7, ref + fh * 0.98), f.w.y + f.w.h - 0.6);
-        c.plates.push({ name, x: p.x + x0, y, z: p.z + z0, nx: f.w.nx, nz: f.w.nz });
+      let first: typeof found[number] | undefined;
+      for (const f of found) {
+        if (first && (f.side === first.side || f.way === first.way)) continue;
+        if (metal) {
+          // Two crossings close together share the plates between them.
+          const [ex, ez] = f.start ? [f.w.ax + x0, f.w.az + z0] : [f.w.bx + x0, f.w.bz + z0], twin = placed.find((p) => p.name === name && p.nx * f.w.nx + p.nz * f.w.nz > 0.9 && Math.hypot(p.x - ex, p.z - ez) < 8);
+          if (twin) { c.plates.push({ ...twin, shared: true }); if (first) break; first = f; continue; }
+          const p = fit(f.w, f.start, metal, x0, z0, taken, atWall);
+          if (!p) continue;
+          const at = { name, ...p, nx: f.w.nx, nz: f.w.nz };
+          c.plates.push(at); placed.push(at); taken.push({ ...at, w: p.metal.w, h: p.metal.h, deep: 0.03, seed: 0 });
+        } else {
+          const t = f.start ? s.w / 2 + 0.35 : f.w.len - (s.w / 2 + 0.35);
+          const { ref, fh } = f.w, p = along(f.w, t, 0.035), u = shopAt(f.w, t), y = Math.min(u ? Math.min(u.clear - s.h / 2, u.board + 0.14 * u.h + s.h / 2) : Math.max(f.w.y + 2.7, ref + fh * 0.98), f.w.y + f.w.h - 0.6);
+          c.plates.push({ name, x: p.x + x0, y, z: p.z + z0, nx: f.w.nx, nz: f.w.nz });
+        }
+        if (first) break;
+        first = f;
       }
     }
   }

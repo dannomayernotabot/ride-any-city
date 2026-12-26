@@ -2,18 +2,20 @@ import { frost } from './snow';
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
 import { broad, LEFT, LOOK, type Mark, POLE, RIGHT, SHIELD } from '../shared/roadside';
-import { letters, type Plate, sizeOf, standing } from '../shared/street';
+import { END, letters, onBlade, type Plate, sizeOf, standing } from '../shared/street';
 import type { World } from '../world';
 import { Emblems } from './emblems';
+import { Layers } from './layers';
+import type { Placed, Plates } from './plates';
 import { patch } from './materials';
 import { bar, box, dye, join, rod } from './models';
-import { small } from './pack';
+import { once, small } from './pack';
 
 // Every name is written into one layer of a single large picture, 512 by 64 dots. So all signs of a street are one draw:
 // boards over the shops, light boxes on the walls, the names of the streets and the screens of the entertainment districts.
 // The picture only says where there is ink. The colours belong to the boards. What stands beside freeways is drawn with them, see shared/roadside.ts.
 
-const W = 512, H = 64, BYTES = W * H, MOST = 2200, TALL = 260;
+const W = 512, H = 64, MOST = 2200, TALL = 260;
 /** What a board is: a painted one, one with a lamp inside, a screen, a plate with a pointed end, one with a green border. Those of freeways have the numbers of LOOK. */
 const PAINTED = 0, LIT = 1, SCREEN = 2, POINTED = 3, FRAMED = 4;
 interface Board { x: number; y: number; z: number; /** The way its front looks. */ nx: number; nz: number; w: number; h: number; deep: number; kind: number; text: string; /** Which letters: a number for shops, or the plate that it is. */ face: number | Plate; seed: number; /** How far away it is, less for what matters more. */ d: number; /** The shape of its writing: how wide and how high. */ shape: [number, number]; tone: THREE.Color; ink: THREE.Color; key: string }
@@ -25,33 +27,9 @@ const FACE = ['Georgia, serif', '"Overpass Variable", sans-serif', '"Trebuchet M
 const BADGE = FACE.length;
 const HAN = /[\u3040-\u30fa\u3400-\u9fff\uac00-\ud7af\uff10-\uff5a]/;
 
-/** The large picture. Names that are no longer needed stay in it until their layer is wanted. */
-class Names {
-  readonly map: THREE.DataArrayTexture; readonly most = small() ? 112 : 240;
-  private g: CanvasRenderingContext2D; private at = new Map<string, number>(); private used: number[] = []; private keys: string[] = []; private turn = 0; private fresh = 0;
-  constructor() {
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    this.g = c.getContext('2d', { willReadFrequently: true })!;
-    this.map = new THREE.DataArrayTexture(new Uint8Array(BYTES * this.most), W, H, this.most);
-    Object.assign(this.map, { format: THREE.RedFormat, type: THREE.UnsignedByteType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
-  }
-  /** The layer that holds this text, or -1. */
-  layer(key: string) { return this.at.get(key) ?? -1; }
-  find(key: string) { const i = this.at.get(key); if (i === undefined) return -1; this.used[i] = this.turn; return i; }
-  next() { this.turn++; }
-  /** Writes a text into the layer that has not been wanted for the longest time. */
-  put(b: Board): boolean {
-    let i = this.keys.length;
-    if (i >= this.most) { i = 0; for (let k = 1; k < this.most; k++) if (this.used[k] < this.used[i]) i = k; if (this.used[i] === this.turn) return false; this.at.delete(this.keys[i]); }
-    this.keys[i] = b.key; this.at.set(b.key, i); this.used[i] = this.turn;
-    this.draw(b);
-    const from = this.g.getImageData(0, 0, W, H).data, to = this.map.image.data as Uint8Array;
-    for (let k = 0, o = i * BYTES; k < BYTES; k++) to[o + k] = from[k * 4];
-    this.map.addLayerUpdate(i); this.fresh++;
-    return true;
-  }
-  /** Sends what was written to the graphics card. */
-  send() { if (!this.fresh) return false; this.fresh = 0; this.map.needsUpdate = true; return true; }
+class Names extends Layers {
+  constructor() { super(W, H, small() ? 112 : 240); }
+  put(b: Board) { return this.write(b.key, () => this.draw(b)); }
   private draw({ text, shape: [w, h], face: of, seed, kind }: Board) {
     const g = this.g, wide = across(w, h) * W, plate = typeof of === 'number' ? null : of, edge = plate?.point ? 26 : plate ? 16 : 13;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -126,6 +104,7 @@ class Names {
 }
 /** Kept from city to city. */
 let written: Names | undefined;
+const enamel = once(() => import('./plates'));
 /** How much of a layer a board of this shape fills. */
 const across = (w: number, h: number) => Math.min(1, ((h > w * 1.5 ? h / w : w / h) * H) / W);
 /** A name in two lines of about the same length. */
@@ -210,6 +189,7 @@ const FACES = /* glsl */ `
 export class Signs {
   readonly group = new THREE.Group();
   private emblems = new Emblems();
+  private plates?: Plates; private stop?: () => void;
   private names = (written ??= new Names()); private mesh: THREE.InstancedMesh; private how: THREE.InstancedBufferAttribute; private tone: THREE.InstancedBufferAttribute; private ink: THREE.InstancedBufferAttribute;
   private posts: THREE.InstancedMesh; private tall: THREE.InstancedMesh; private all: Board[] = []; private todo: Board[] = []; private wait = 0; private hold = 0; private first = true;
   constructor(private world: World) {
@@ -228,6 +208,7 @@ export class Signs {
   update(dt: number, x: number, z: number) {
     if ((this.wait -= dt) <= 0) { this.wait = 0.45; this.look(x, z); }
     this.emblems.update(this.world);
+    this.plates?.update();
     // A few names in each frame, sent to the graphics card together.
     for (let n = this.first ? 60 : 3; n > 0 && this.todo.length; n--) { const b = this.todo.shift()!; if (this.names.find(b.key) < 0 && !this.names.put(b)) this.todo.length = 0; }
     if ((this.hold -= dt) <= 0 || !this.todo.length) { this.hold = 0.2; if (this.names.send()) { this.first = false; this.fill(); } }
@@ -236,6 +217,7 @@ export class Signs {
   private look(x: number, z: number) {
     this.emblems.look(this.world, x, z);
     const all: Board[] = [], { plate } = this.world.region.street, posts: [number, number, number, number][] = [];
+    const colour: Placed[] = [], clips: number[][] = [];
     const style = 'p' + [plate.cut, plate.point, plate.framed, plate.on === 'blade', plate.ink === '#16181a'].map((v) => +!!v).join('');
     const add = (b: Omit<Board, 'key' | 'tone' | 'ink' | 'deep' | 'shape'> & { deep?: number }, [back, ink]: [string | number, string | number]) => {
       const shape: [number, number] = b.kind === SCREEN ? [Math.min(8, Math.max(2.2, letters(b.text) * 0.6)), 1] : [b.w, b.h];
@@ -269,13 +251,28 @@ export class Signs {
       for (const c of t.data.corners) {
         const d = Math.hypot(c.px - x, c.pz - z);
         if (d > 110) continue;
-        for (const p of c.plates) add({ ...p, ...sizeOf(p.name), deep: 0.03, kind: sort, text: p.name, face: plate, seed: 0, d: d * 0.75 }, name);
+        for (const p of c.plates) if (!p.shared) {
+          if (p.metal) colour.push({ ...p, metal: p.metal, wall: true, d: Math.hypot(p.x - x, p.z - z) });
+          else add({ ...p, ...sizeOf(p.name), deep: 0.03, kind: sort, text: p.name, face: plate, seed: 0, d: d * 0.75 }, name);
+        }
         // The others hang on a post, along the street that they name, or stand low on two legs.
-        standing(c, plate, (px, pz, h) => posts.push([px, c.y, pz, h]), (text, x, y, z, nx, nz, size) => {
-          add({ x, y, z, nx, nz, ...size, deep: 0.035, kind: sort, text, face: plate, seed: 0, d: d * 0.75 }, name);
+        standing(c, plate, (px, pz, h) => posts.push([px, c.y, pz, h]), (text, x, y, z, nx, nz, size, metal) => {
+          if (!metal) add({ x, y, z, nx, nz, ...size, deep: 0.035, kind: sort, text, face: plate, seed: 0, d: d * 0.75 }, name);
+          else {
+            colour.push({ x, y, z, nx, nz, metal, d });
+            if (onBlade(metal)) {
+              const dir = metal.sign.outer === 'left' ? -1 : 1;
+              clips.push([c.px, y, c.pz, nz * dir, -nx * dir]);
+            }
+          }
         });
       }
     }
+    if (this.plates) this.plates.look(colour);
+    else if (colour.length) this.stop ??= enamel(({ Plates }) => {
+      this.plates = new Plates(this.world.region.snow > 0);
+      this.group.add(this.plates.mesh); this.wait = 0;
+    });
     // The signs of freeways are large and can be read from far away. Their backs are bare.
     const tall: [Mark, number][] = [];
     for (const t of this.world.around(x, z, 750)) for (const b of t.data.boards as Mark[]) {
@@ -296,6 +293,10 @@ export class Signs {
     const m = this.posts.instanceMatrix.array as Float32Array;
     this.posts.count = Math.min(160, posts.length);
     for (let i = 0; i < this.posts.count; i++) { const [px, py, pz, h] = posts[i]; m.fill(0, i * 16, i * 16 + 16); m[i * 16] = m[i * 16 + 10] = 0.033; m[i * 16 + 5] = h; m[i * 16 + 12] = px; m[i * 16 + 13] = py; m[i * 16 + 14] = pz; m[i * 16 + 15] = 1; }
+    for (const [x, y, z, dx, dz] of clips) {
+      if (this.posts.count === 160) break;
+      m.set([dz * 0.018, 0, -dx * 0.018, 0, dx * END, 0, dz * END, 0, 0, -0.018, 0, 0, x, y, z, 1], this.posts.count++ * 16);
+    }
     this.posts.instanceMatrix.needsUpdate = true;
     const l = this.tall.instanceMatrix.array as Float32Array;
     tall.forEach(([{ x, y, z, nx, nz }], i) => l.set([-nz, 0, nx, 0, 0, 1, 0, 0, -nx, 0, -nz, 0, x, y, z, 1], i * 16));
@@ -316,5 +317,5 @@ export class Signs {
     this.mesh.count = n; this.mesh.visible = n > 0;
     for (const a of [this.mesh.instanceMatrix, this.how, this.tone, this.ink]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
   }
-  close() { this.group.removeFromParent(); this.emblems.close(); for (const m of [this.mesh, this.posts, this.tall]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
+  close() { this.group.removeFromParent(); this.emblems.close(); this.stop?.(); this.plates?.close(); for (const m of [this.mesh, this.posts, this.tall]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
 }
