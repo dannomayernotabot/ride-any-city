@@ -52,6 +52,16 @@ it('fits a flat roof to the actual foundation unless the book or a newer map tak
   expect(list.slice(1).map(o => o.h)).toEqual([19, 18]);
 });
 
+it('keeps the top row over a shop under its surveyed roof', () => {
+  const region = regionFor(47.61, -122.34, 'us');
+  const shop = { ...outline(20, 18), deck: { base: 0, h: 6.4, floors: 2, recorded: true } };
+  const list = readHouses([shop], 100, region, 1, () => false, true);
+  list[0].style = BRICK;
+  list[0].shop = true;
+  buildHouses(list, new Ground(1, 100, new Float32Array(4)), new Mask(100), new Surf(true), new Surf(), region, true);
+  expect(list[0].h).toBeCloseTo(6.4);
+});
+
 it('seats a mapped start floor on its measured podium, even on a slope', () => {
   const region = regionFor(42.33, -83.05, 'us');
   const base = { ...outline(40), group: 'a', floors: 7, measured: 21.6 };

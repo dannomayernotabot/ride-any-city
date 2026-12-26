@@ -494,8 +494,8 @@ function fitDeck(b: House, ref: number, high: number) {
   const step = FLOOR[b.style];
   let levels = d.floors || Math.max(1, Math.round(h / step)), fh = h / levels, rise = h;
   if (b.shop) {
-    // Add or remove whole rows over the existing ground floor. Never cut
-    // into the sign band or change the height of the shop windows.
+    // Fit whole rows above the shop. Rounding up must not lift a
+    // measured roof. The shop below keeps its own minimum window height.
     const old = ref + b.h - ref;
     fh = old / Math.max(1, Math.round(old / step));
     levels = d.floors || Math.max(1, Math.round(h / fh));
@@ -503,6 +503,10 @@ function fitDeck(b: House, ref: number, high: number) {
     rise = levels === 1 ? Math.max(room, h) : levels * fh;
     if (Math.min(b.h, rise) < room || Math.abs(rise - h) > 2 || (b.use === 'small' && rise <= 6)) return;
     if (Math.abs(rise - h) >= Math.abs(b.h - h) || (levels === 1 && rise > 5)) return;
+    if (rise > h) {
+      levels = Math.min(levels, Math.floor(h / 2.5));
+      rise = h; fh = h / levels;
+    }
   }
   if (fh < 2.5 || fh > 5) return;
   b.h = rise;
