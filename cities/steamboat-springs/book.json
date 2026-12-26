@@ -15,7 +15,7 @@
     "at": [40.482981, -106.830019], "name": "Natural Grocers",
     "source": "https://www.openstreetmap.org/way/693593254", "sure": 0.79,
     "wall": "stucco", "color": "#d4ba91", "trim": "#efdcaa", "floors": 1, "windows": "punched", "top": "flat",
-    "signs": [{"text": "NATURAL GROCERS", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#efdcaa", "light": "lit", "h": 0.58, "up": 2.57}]
+    "signs": [{"text": "NATURAL GROCERS", "shape": "band", "street": "Lincoln Avenue", "board": "#214539", "ink": "#fff9e5", "light": "lit", "h": 0.58, "up": 2.57}]
   },
   {
     "at": [40.483156, -106.830314], "name": "Pedego",
