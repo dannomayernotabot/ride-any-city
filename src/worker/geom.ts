@@ -1,4 +1,4 @@
-import { standing } from '../shared/geo';
+import { clamp, standing } from '../shared/geo';
 import { blocks } from '../shared/blocks';
 import type { Mesh } from '../shared/types';
 
@@ -168,7 +168,7 @@ export class Ground {
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
   /** The measured hills, and what a landmark has filled up there. */
-  bare(x: number, z: number) { const g = this.split?.[Math.floor(z / this.cell) * this.n + Math.floor(x / this.cell)] ? this.fine! : this; return gridHeight(g.h, g.n, x / g.cell, z / g.cell); }
+  bare(x: number, z: number) { const g = this.split?.[clamp(Math.floor(z / this.cell), 0, this.n - 1) * this.n + clamp(Math.floor(x / this.cell), 0, this.n - 1)] ? this.fine! : this; return gridHeight(g.h, g.n, x / g.cell, z / g.cell); }
   fill?: (x: number, z: number, y: number) => number;
   height(x: number, z: number) { const y = this.bare(x, z); return this.fill ? y + this.fill(x, z, y) : y; }
 
@@ -190,7 +190,7 @@ export class Ground {
       const a = (o % w) / factor, b = Math.floor(o / w) / factor;
       // A point on a shared edge belongs to both squares. Leave shorelines alone.
       const cells = [];
-      for (let j = Math.ceil(b) - 1; j <= b; j++) for (let i = Math.ceil(a) - 1; i <= a; i++) cells.push(j * this.n + i);
+      for (let j = Math.max(0, Math.ceil(b) - 1); j <= b && j < this.n; j++) for (let i = Math.max(0, Math.ceil(a) - 1); i <= a && i < this.n; i++) cells.push(j * this.n + i);
       if (cells.some((c) => this.dry.has(c))) tops.delete(o);
       else for (const c of cells) split[c] = 1;
     }

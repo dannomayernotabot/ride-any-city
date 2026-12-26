@@ -71,3 +71,10 @@ it('paves both sides of a shared grid edge at the height the rider feels', () =>
     expect(s.pos.a.some((v, i) => i % 3 === 1 && v === 4)).toBe(true);
   }
 });
+
+it('keeps a raised tile edge out of the next row of ground squares', () => {
+  const g = new Ground(2, 12, new Float32Array(9));
+  g.refine(3, new Map([[7 + 6, 4]]));
+  expect(g.height(12, 2)).toBe(4);
+  expect([...g.split!]).toEqual([0, 1, 0, 0]);
+});
