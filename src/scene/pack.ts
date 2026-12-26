@@ -29,9 +29,18 @@ export function once<T>(make: () => Promise<T>, wanted = true) {
   let coming: Promise<T> | null = null;
   return (show: (v: T) => void) => {
     if (!wanted) return () => {};
-    coming ??= turn(make).catch((e) => { coming = null; throw e; });
-    coming.then((v) => show(v), (e) => console.warn('models', e));
+    let timer: ReturnType<typeof setTimeout>, closed = false, pause = 1500;
+    const load = () => {
+      coming ??= turn(make).catch((e) => { coming = null; throw e; });
+      coming.then((v) => show(v), (e) => {
+        if (closed) return;
+        console.warn('models', e);
+        timer = setTimeout(load, pause);
+        pause = Math.min(30000, pause * 2);
+      });
+    };
+    load();
     // A city may close before the first ride ever starts. Release its scene now.
-    return () => { show = () => {}; };
+    return () => { closed = true; clearTimeout(timer); show = () => {}; };
   };
 }
