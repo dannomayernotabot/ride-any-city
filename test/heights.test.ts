@@ -43,6 +43,15 @@ it('seats a mapped start floor on its measured podium, even on a slope', () => {
   expect(list[2].ref + list[2].min).toBe(list[3].ref + list[3].h);
 });
 
+it('keeps the surveyed tower’s own storeys and the parent’s brick', () => {
+  const whole = { ...outline(40), hidden: true, group: 'a', floors: 6 };
+  const tower = { ...outline(20), group: 'a', floors: 9, measured: 40.8 };
+  readBook([whole, tower], [{ at: [0, 0], wall: 'brick', floors: 6 }], 8191.7, 8191.7, 100);
+  const [house] = readHouses([whole, tower], 100, regionFor(42.33, -83.05, 'us'), 1, () => false, true);
+  expect(house).toMatchObject({ h: 40.8, book: { floors: 9, wall: 'brick' } });
+  expect(whole.book?.front?.floors).toBe(6);
+});
+
 it('measures a podium around its tower and skips a bare site or two distinct roofs', () => {
   const width = 80, ground = new Uint16Array(width ** 2).fill(1200), roof = new Uint16Array(width ** 2);
   const b = outline(20), tower = outline(10), get = (above: Raw[]) => measure({ width, height: width, ground, roof }, b, above, 0, 0);

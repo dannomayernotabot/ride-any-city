@@ -99,9 +99,11 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       // A steep attic: where the map has one, or where most town houses have one.
       const steep = plain && area > 70 && area < 3000 && (['mansard', 'gambrel'].includes(o.shape) || (!['flat', 'gabled', 'hipped', 'skillion', 'dome', 'pyramidal'].includes(o.shape) && !['works', 'parking', 'small'].includes(o.use) && (s * 53.1) % 1 < region.attic));
       let h = height(o, area, s, steep, cover);
-      // One count for the whole building. A lower wing ends at the corresponding storey.
+      // A survey matched to this part used its own storey count. The parent
+      // count can belong to a different wing, even when this is the only part.
       let floors = book?.floors;
-      if (floors) {
+      if (o.measured && o.floors && plain && (!floors || page?.outline.hidden)) floors = o.floors;
+      else if (floors) {
         const high = page!.high, own = o.hi || o.floors * 3.3;
         if (own && own < high) floors = Math.max(1, Math.round(floors * own / high));
         if ((!o.hi && !o.measured) || (h < floors * 2.5 && !min)) h = floors * (o.use === 'house' ? 3.05 : 3.5) + 0.6;
@@ -126,8 +128,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         roof: colour(o.tile) ?? region.roofs[Math.floor(r2 * 97) % region.roofs.length],
       };
       if (o.podium) house.podium = o.podium;
+      if (book || floors) house.book = floors === book?.floors ? book : { ...book, floors };
       if (book) {
-        house.book = floors === book.floors ? book : { ...book, floors };
         if (book.color) house.rgb = colour(book.color)!;
         if (book.top) {
           house.crest = false;
@@ -142,8 +144,6 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
           house.shop = true; (house.shops ??= []).push({ x: p.x, z: p.z, listed: true });
         }
       }
-      // A taller measured storey shouldn't turn into extra rows of windows.
-      if (o.measured && o.floors && !floors && plain) house.book = { ...book, floors: o.floors };
       page?.built.push(house);
       out.push(house);
   }
