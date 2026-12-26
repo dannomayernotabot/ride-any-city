@@ -287,6 +287,11 @@ export function emblemsOf<T extends Shop>(pages: Page[], streets: Named[], pois:
       if (!tenant && (shape === 'painted' || shape === 'roof')) continue;
       const trade = tenant?.wares || waresOf('', '', name) || waresOf('', '', text);
       if (trade) behind(page, emblem, trade, windows);
+      // A single shop in an otherwise blank shell can have glass around the corner too.
+      if (trade && onBoard(shape) && page.front?.windows === 'none' && page.signs.length === 1 &&
+          !pois.some(p => p.shop && !signed.has(p) && inside(page.outline, p.x, p.z))) {
+        for (const b of page.built) for (const w of b.fronts ?? []) for (const u of w.units ?? []) if (u) windows.set(u, trade);
+      }
     }
     for (const e of taken) { e.x += x0; e.z += z0; emblems.push(e); }
   }
