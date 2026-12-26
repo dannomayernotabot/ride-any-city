@@ -27,7 +27,8 @@ export interface Actions {
 }
 
 /** The pictures are the ones on the buttons. On a keyboard the key itself takes their place. */
-function lessons() {
+function lessons(skiing: boolean) {
+  $('lessons').querySelectorAll('section').forEach(s => s.remove());
   const group = (title: string, rows: [string, string][]) => {
     const section = el('section'), list = el('ul');
     for (const [sign, words] of rows) {
@@ -48,7 +49,12 @@ function lessons() {
     phone ? ['down', 'Tap the city name to switch cities'] : ['C', 'Search all cities'],
     phone ? ['more', 'Tap Time of day in the menu'] : ['T', 'Switch between day and night'],
   ]);
-  group('On the bike', phone ? [
+  if (skiing) group('On skis', phone ? [
+    ['hold', 'Hold to glide'], ['slide', 'Slide left or right to carve'], ['brake', 'Slide down to brake'], ['fast', 'Slide up to tuck'], ['Jump', 'Tap Jump'], ['pack', 'Double-tap to fly uphill'],
+  ] : [
+    ['W', 'Glide or push on the flat'], ['A D', 'Carve left or right'], ['S', 'Brake, hold to stop'], ['Shift', 'Tuck'], ['Space', 'Jump'], ['J', 'Fly uphill'],
+  ]);
+  else group('On the bike', phone ? [
     ['hold', 'Hold anywhere to pedal'], ['slide', 'Slide left or right to steer'], ['brake', 'Slide down to brake'], ['pack', 'Double-tap to fly'],
   ] : [
     ['W', 'Pedal'], ['A D', 'Steer left or right'], ['S', 'Brake'], ['Shift', 'Sprint'], ['Space', 'Hop'], ['J', 'Take off'],
@@ -76,7 +82,7 @@ export class Ui {
     $('help').onmousedown = (e) => e.preventDefault();
     $('help').onclick = () => {
       if (this.busy) return;
-      if (!how.querySelector('ul')) lessons();
+      lessons(this.onSkis);
       act.opened(true); how.showModal(); $('lessons').scrollTop = 0;
     };
     $('howclose').onclick = () => how.close();
@@ -294,7 +300,18 @@ export class Ui {
   }
   riding(on: boolean) { if (!on) { this.big?.close(true); this.how.close(); } else $('note').classList.remove('on'); document.body.classList.toggle('riding', on); }
   names(on: boolean) { $('names').setAttribute('aria-pressed', String(on)); $('tags').setAttribute('aria-checked', String(on)); }
-  view(outside: boolean) { swap('seat', outside ? 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : 'View: from the saddle'); }
+  private onSkis = false;
+  skiing(on: boolean, outside: boolean) {
+    if (on === this.onSkis) return;
+    this.onSkis = on; document.body.classList.toggle('skiing', on);
+    for (const e of document.querySelectorAll<HTMLElement>('[data-ski]')) {
+      e.dataset.bike ??= e.lastChild!.textContent!;
+      e.lastChild!.textContent = on ? e.dataset.ski! : e.dataset.bike;
+    }
+    $('view').setAttribute('aria-label', on ? 'Skiing down the mountain' : 'The city from the saddle of a bike');
+    this.view(outside); this.keys(true);
+  }
+  view(outside: boolean) { swap('seat', outside ? this.onSkis ? 'snow' : 'bike' : 'eye'); $('seat').setAttribute('aria-label', outside ? 'View: from behind' : this.onSkis ? 'View: on skis' : 'View: from the saddle'); }
   /** With the jetpack on, keys and buttons mean something else. */
   flying(on: boolean) {
     document.body.classList.toggle('aloft', on); $('pack').setAttribute('aria-pressed', String(on)); $('pack').setAttribute('aria-label', on ? 'Land' : 'Jetpack'); $('pack').dataset.tip = on ? 'Land' : 'Jetpack';

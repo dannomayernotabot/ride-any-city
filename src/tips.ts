@@ -6,6 +6,8 @@ import { phone } from './machine';
 interface Tip { id: string; button: string | null; key: string; before: string; after: string; touch: string; at: number; stay: number; loud?: boolean }
 
 const BIKE: Tip = { id: 'steer', button: null, key: '', before: '', after: '', touch: 'Hold to pedal, slide to steer', at: 0.6, stay: 20, loud: true };
+const CARVE = "You're on skis. Lean left and right to carve.";
+const SKI: Tip = { ...BIKE, id: 'ski', before: CARVE, touch: CARVE, stay: 4, loud: false };
 const FLY: Tip = { ...BIKE, id: 'flyforward', touch: 'Hold to fly forward, slide to steer', at: 1.5 };
 const LAND: Tip = { ...BIKE, id: 'land', touch: 'Double-tap to land', at: 0, stay: 5 };
 /** On the first flight ever, once one hangs in the air. What stands in brackets is a key. */
@@ -47,12 +49,19 @@ export class Tips {
   }
 
   /** free: on the way, with nothing open. flying: with the jetpack on. */
-  update(dt: number, free: boolean, flying: boolean) {
+  update(dt: number, free: boolean, flying: boolean, skiing = false) {
     if (flying !== this.flying) {
       this.flying = flying; this.aloft = 0; if (this.now) this.hide();
       if (flying) { this.keep('pack'); this.landing = phone && this.known.has(FLY.id); }
     }
     if (!free) { if (this.now) this.hide(); this.quiet = this.time ? 0 : PAUSE; return; }
+    if (skiing) {
+      if (this.now && this.now !== SKI) this.hide();
+      if (!this.known.has(SKI.id)) this.show(SKI);
+      else if (this.now && (this.left -= dt) <= 0) this.hide();
+      return;
+    }
+    if (this.now === SKI) this.hide();
     this.time += dt;
     if (flying) this.aloft += dt;
     if (this.now) { if (this.now === BIKE) this.pedaling -= dt; if ((this.left -= dt) <= 0) this.hide(); return; }

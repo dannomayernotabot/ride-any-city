@@ -417,7 +417,7 @@ function failed() {
   stage('');
   ui.status('The city could not be loaded. The free map service may be busy. Check your connection, or try again in a minute.', 0, true);
 }
-function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.ridden < 60); arrived(); soon(phone ? 9000 : 4500, strap); stage('riding'); if (phone) setTimeout(settle, 1500); }
+function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.skiing || rider.ridden < 60); arrived(); soon(phone ? 9000 : 4500, strap); stage('riding'); if (phone) setTimeout(settle, 1500); }
 /** Does something a while later, when there is a moment for it. */
 function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(() => f(), { timeout: 1500 }); else f(); }, ms); } // Safari does not know it
 /** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
@@ -453,7 +453,9 @@ function arrive(c: City, at: Spot) {
   const [x, z] = bound && bound.look === undefined ? toLocal(c.world.origin, bound.lat, bound.lon) : [at.x, at.z];
   // Overlooks with a raised camera already show the view over the rider's head.
   const aim = at.aim ?? (bound && !bound.lift ? target ?? { x, z } : null);
+  const flying = rider.flight.on;
   rider.put(at.x, at.z, at.yaw, c.world, at.look, up(at), bound?.lift, aim ? { x: aim.x, z: aim.z, movers: c.life } : undefined, at.feet);
+  if (flying && !rider.flight.on) landed();
 }
 /** Down to a point that was picked on the map: right there, see drop.ts. */
 async function drop(x: number, z: number, result?: Stop) {
@@ -523,8 +525,8 @@ async function pack() {
   // Gone before the feet touch down.
   ui.say('Coming down…', clamp(f.high / 22, 0.7, 2.4));
 }
-/** Back on two wheels. */
-function landed() { ui.flying(false); ui.keys(rider.ridden < 60); sound.clack(); }
+/** Feet back on the ground. */
+function landed() { ui.flying(false); ui.keys(rider.skiing || rider.ridden < 60); sound.clack(); }
 let aloft = 0;
 const tips = new Tips($('tip'));
 
@@ -546,7 +548,7 @@ const landing = () => rider.flight.on && !!rider.flight.home;
 const thumb = new Thumb({
   twice: () => { if (mode === 'riding' && !landing()) $('pack').click(); },
   look: lookBy,
-  rests: (left, steering) => { if (!rider.flight.on) document.body.classList.toggle('lefty', left); if (steering) tips.steered(rider.flight.on); },
+  rests: (left, steering) => { if (!rider.flight.on) document.body.classList.toggle('lefty', left); if (steering && !rider.skiing) tips.steered(rider.flight.on); },
 });
 // A gesture during loading can already unlock the speakers.
 let pictured = false, heard = false;
@@ -572,7 +574,7 @@ addEventListener('keydown', (e) => {
   held.add(e.code);
   if (mode === 'flying' && fly > 0.05 && /Space|Enter|KeyW|ArrowUp/.test(c)) fly = Math.max(fly, 0.8);
   if (c === 'Space' && mode === 'riding') hopped = true;
-  if (c === 'KeyB') sound.bell();
+  if (c === 'KeyB' && !rider.skiing) sound.bell();
   if (c === 'KeyR') reset();
   if (c === 'KeyT') $('light').click();
   if (c === 'KeyN') $('names').click();
@@ -607,7 +609,7 @@ function input(): Input {
   hopped = false;
   // On the way down to a street only the button for up stops it. A thumb that has just tapped still lies on the glass.
   const air = rider.flight.on, home = landing(), grip = home ? { go: 0, brake: 0, turn: 0 } : thumb.read(performance.now() / 1000, air ? rider.flight.speed : rider.v);
-  return { hop, up: on('Space', 'KeyE') || touch.up, down: on('KeyQ', 'KeyX') || (touch.down && !home), go: on('KeyW', 'ArrowUp') ? 1 : grip.go, brake: on('KeyS', 'ArrowDown') ? 1 : air ? 0 : grip.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + grip.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight'), thumb: phone };
+  return { hop, up: on('Space', 'KeyE') || touch.up, down: on('KeyQ', 'KeyX') || (touch.down && !home), go: on('KeyW', 'ArrowUp') ? 1 : grip.go, brake: on('KeyS', 'ArrowDown') ? 1 : air ? 0 : grip.brake, turn: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + grip.turn, -1, 1), sprint: on('ShiftLeft', 'ShiftRight') || (rider.skiing && thumb.tuck), thumb: phone };
 }
 
 let rush = 0;
@@ -768,7 +770,7 @@ function step(dt: number, real: number) {
       clip(above > 40 ? 1 : above > 8 ? 0.5 : 0.12);
       const wide = calm.matches ? 0 : clamp((rider.v - 9) / 13, 0, 1);
       rush += (wide - rush) * Math.min(1, dt * 2.2);
-      if (f.on ? aloft > 45 : rider.ridden > 90) ui.keys(false);
+      if (f.on ? aloft > 45 : rider.skiing ? rider.skis.distance > 180 : rider.ridden > 90) ui.keys(false);
       // In the air the view stays where it was turned to, until the flight goes on.
       if (!drag && !thumb.looking && !rider.gazing && (looked -= dt) < 0 && (!f.on || (i.go && f.speed > 4))) admire(dt);
       if (rider.bump > 1.5 && wasBump <= 1.5) sound.thud(rider.bump);
@@ -776,9 +778,10 @@ function step(dt: number, real: number) {
       if (rider.knock > 0.8) sound.thud(rider.knock * 1.4, rider.hard);
     }
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
+    ui.skiing(rider.skiing, rider.outside);
     const m = rider.manner;
-    sound.update(dt, noise = { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
-    tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on);
+    sound.update(dt, noise = { skiing: rider.skiing, v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
+    tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on, rider.skiing);
     c.world.update(rider.x, rider.z, { camera, flight: rider.flight.on ? rider.flight : undefined });
     c.world.grow(dt);
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }

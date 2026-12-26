@@ -205,12 +205,22 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 @keyframes glow { from { box-shadow: var(--float), 0 0 0 0 rgb(255 178 31 / 0); } to { box-shadow: var(--float), 0 0 0 4px rgb(255 178 31 / .85), 0 0 38px 6px rgb(255 178 31 / .55); } }
 @keyframes press { from { transform: none; } to { transform: scale(1.12); } }
 .tipped #keys { opacity: 0; }
+.skiing #bell, .skiing #pads #ring { display: none; }
+.skiing #tip { width: max-content; max-width: calc(100vw - 32px); height: auto; padding: 11px 18px; white-space: normal; text-align: center; text-wrap: balance; }
 #keys li { display: flex; align-items: center; gap: 4px; }
 #keys kbd:last-of-type { margin-right: 3px; }
 #keys li.air, .aloft #keys li.bike { display: none; } .aloft #keys li.air { display: flex; }
 #pack[aria-pressed=true] { background: var(--ink); color: #fff; }
 #keys .more { padding-left: 15px; border-left: 1px solid var(--line); height: 16px; }
 #spot > div { max-width: calc(50vw - 306px); }
+@media (max-width: 720px) {
+  .skiing #keys { gap: 8px; padding: 0 8px; height: 30px; font-size: 12px; }
+  .skiing #keys li:not(.bike, [data-ski]) { display: none; }
+}
+@media (max-width: 500px) {
+  .skiing #keys { gap: 4px; font-size: 11px; }
+  .skiing #keys kbd { padding: 0 2px; min-width: 14px; font-size: 10px; }
+}
 @media (max-width: 1120px) { #keys .more { display: none; } #spot > div { max-width: 46vw; } }
 #arrive { position: fixed; left: 50%; top: calc(var(--edge) - 4px); transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .7s, transform .9s var(--ease); text-shadow: 0 1px 3px rgb(10 16 26 / .5), 0 0 30px rgb(10 16 26 / .45); }
 #arrive.on { opacity: 1; transform: translate(-50%, 0); }

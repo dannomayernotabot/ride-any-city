@@ -38,6 +38,7 @@ export class Thumb {
     this.tapped = { at: now, x: f.x0, y: f.y0 };
   }
   clear() { this.first = this.second = this.tapped = null; }
+  get tuck() { return !!this.first && this.first.y0 - this.first.y > 45; }
   get looking() { return !!this.second; }
   private holds(f: Finger, now: number) { return f.moved || now - f.since >= TAP; }
 

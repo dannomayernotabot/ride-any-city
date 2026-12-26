@@ -6,7 +6,7 @@ import { rush } from './scene/rush';
 const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
 
 /** What there is to hear. push, brake, effort, stand: shares from 0 to 1. sea: how near open water is. */
-export interface Heard { v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
+export interface Heard { skiing?: boolean; v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
 interface Layer { gain: GainNode; tone: BiquadFilterNode; loud: number }
 
 /** Metres between two joints, and how hard they hit. */
@@ -95,7 +95,7 @@ export class Sound {
   update(dt: number, h: Heard) {
     if (!this.ac || this.ac.state !== 'running') return;
     this.time += dt;
-    const jet = h.jet >= 0, s = h.flying ? 13 : Math.abs(h.v), k = Math.min(1.25, s / (jet ? 40 : 14)), t = this.time, down = !h.air && !h.flying && !jet;
+    const jet = h.jet >= 0, s = h.flying ? 13 : Math.abs(h.v), k = Math.min(1.25, s / (jet ? 40 : 14)), t = this.time, down = !h.air && !h.flying && !jet && !h.skiing;
     // Wind in the ears: it comes in gusts, and each ear hears its own.
     this.gust += ((Math.sin(t * 0.7) + Math.sin(t * 1.9 + 1) * 0.6 + Math.sin(t * 4.3 + 2) * 0.25) * 0.5 - this.gust) * Math.min(1, dt * 3);
     const wind = (0.012 + k * k * 0.3) * (h.outside ? 0.72 : 1);
@@ -109,7 +109,7 @@ export class Sound {
     // The chain runs over the teeth, louder when the leg pushes down. Whoever rolls along hears the hub tick.
     const beat = Math.abs(Math.sin(h.phase));
     this.set('chain', h.push > 0.05 && h.pace > 0.1 && down ? h.push * (0.006 + 0.013 * beat) * Math.min(1, h.pace) : 0, 2500 + h.pace * 700, 0.03);
-    const rolls = h.push < 0.3 && s > 0.6 && !h.flying && !jet ? s * CLICKS - Math.max(0, h.pace) * 30 : 0;
+    const rolls = !h.skiing && h.push < 0.3 && s > 0.6 && !h.flying && !jet ? s * CLICKS - Math.max(0, h.pace) * 30 : 0;
     if (rolls > 1) { let n = 0; for (this.hub += rolls * dt; this.hub >= 1 && n < 6; this.hub--, n++) this.play(this.click, (0.05 + Math.random() * 0.012) * smooth(0, 6, rolls), ((this.hub - 1) / rolls) * -1 + dt + 0.01, 0.94 + Math.random() * 0.1); if (this.hub > 1) this.hub %= 1; }
     this.set('brake', down ? h.brake * smooth(0.4, 4, s) * (0.045 + h.wet * 0.05) : 0, 1500 + s * 45 + Math.sin(t * 90) * 60, 0.03);
     // Breath: in quickly and high, out slowly and low.
@@ -141,7 +141,7 @@ export class Sound {
     this.set('rain', h.wet > 0.6 ? 0.045 : 0, 0, 0.6);
     // Single drops on the helmet.
     if (h.wet > 0.6 && !h.flying && (this.drop -= dt) < 0) { this.drop = 0.03 + Math.random() * 0.16; this.play(this.click, 0.008 + Math.random() * 0.02, 0, 0.25 + Math.random() * 0.35, Math.random() * 1.6 - 0.8); }
-    if (this.wasAir && !h.air) this.rattle(0.5);
+    if (this.wasAir && !h.air && !h.skiing) this.rattle(0.5);
     this.wasAir = h.air;
   }
   /** No wind and no rain from a tab that nobody looks at. */

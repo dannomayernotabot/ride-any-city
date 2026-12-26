@@ -162,12 +162,12 @@
   </div>
   <p id="pace"><span id="high" hidden></span><span id="speed">0</span><span id="unit">mph</span></p>
   <ul id="keys">
-    <li class="bike"><kbd>W</kbd>Pedal</li><li class="air"><kbd>W</kbd>Fly</li><li><kbd>A</kbd><kbd>D</kbd>Steer</li><li class="bike"><kbd>S</kbd>Brake</li><li class="air"><kbd>Space</kbd>Up</li><li class="air"><kbd>Q</kbd>Down</li><li class="bike"><kbd>Shift</kbd>Sprint</li><li class="air"><kbd>Shift</kbd>Faster</li><li class="bike"><kbd>Space</kbd>Hop</li><li><kbd>V</kbd>View</li><li><kbd>N</kbd>Labels</li><li class="bike"><kbd>J</kbd>Jetpack</li><li class="air"><kbd>J</kbd>Land</li><li class="more">Drag to look around</li>
+    <li data-ski="Glide" class="bike"><kbd>W</kbd>Pedal</li><li class="air"><kbd>W</kbd>Fly</li><li data-ski="Carve"><kbd>A</kbd><kbd>D</kbd>Steer</li><li class="bike"><kbd>S</kbd>Brake</li><li class="air"><kbd>Space</kbd>Up</li><li class="air"><kbd>Q</kbd>Down</li><li data-ski="Tuck" class="bike"><kbd>Shift</kbd>Sprint</li><li class="air"><kbd>Shift</kbd>Faster</li><li data-ski="Jump" class="bike"><kbd>Space</kbd>Hop</li><li><kbd>V</kbd>View</li><li><kbd>N</kbd>Labels</li><li class="bike"><kbd>J</kbd>Jetpack</li><li class="air"><kbd>J</kbd>Land</li><li class="more">Drag to look around</li>
   </ul>
   <p id="arrive" role="status"><strong></strong><span></span></p>
   <div id="pads">
     <button id="fly" aria-label="Jetpack"><svg><use href="#i-pack"/></svg><span>Fly</span></button>
-    <button data-hold="hop" class="bike">Hop</button><button id="ring" class="bike" aria-label="Ring the bell"><svg><use href="#i-bell"/></svg></button>
+    <button data-ski="Jump" data-hold="hop" class="bike">Hop</button><button id="ring" class="bike" aria-label="Ring the bell"><svg><use href="#i-bell"/></svg></button>
     <button data-hold="up" class="air big"><svg><use href="#i-up"/></svg>Up</button><button data-hold="down" class="air big">Down<svg><use href="#i-down"/></svg></button>
   </div>
   <button id="help" type="button" aria-label="How to play" aria-haspopup="dialog" aria-controls="how">?</button>
