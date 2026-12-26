@@ -358,6 +358,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (Math.abs(d) < 0.01) return;
     const gx = (u * (cz - az) - v * (bz - az)) / d, gz = (v * (bx - ax) - u * (cx - ax)) / d;
     hills.drape(green, p, strandRgb, region.pebbles ? STRAND : WASHED, 0.03, (x, z) => [far[0] + gx * (x - ax) + gz * (z - az), 0], true);
+  }, (row) => {
+    const [a, b, c, d] = row.map(([x, y, z]) => green.vert(x, y, z, 0, 1, 0, 0, 0, strandRgb, region.pebbles ? STRAND : WASHED)), [p, q, , r] = row;
+    if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0) green.quad(a, b, c, d); else green.quad(d, c, b, a);
   });
   for (const t of risen) t.mark(mask);
   if (region.alpine) for (const b of bridges) if (!b.rank && !b.bank && b.y) {

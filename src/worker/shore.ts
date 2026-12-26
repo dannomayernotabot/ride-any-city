@@ -53,9 +53,9 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
 const GAP = 14, WASH = 5.5;
 /**
  * On the map a beach often ends a few metres before the water, or its outline cuts across a bay of it. What lies between is sand too, not lawn.
- * Hands out triangles from the water up to the beach, with how far each corner is from the water.
+ * Hands out triangles from the water up to the beach, with how far each corner is from the water, and rows of points for the slope on which the sand goes on below the water.
  */
-export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number, z: number) => boolean, lay: (triangle: number[], far: number[]) => void) {
+export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number, z: number) => boolean, lay: (triangle: number[], far: number[]) => void, foot?: (row: [number, number, number][]) => void) {
   const S = t.g.size, n = t.g.n, near = (v: number) => clamp(Math.round(v / t.g.cell), 0, n), wet = (x: number, z: number) => (mask.at(x, z) & WATER) !== 0;
   if (!t.level) return;
   for (const { rings, small } of water) if (!small) for (const r of rings) {
@@ -87,6 +87,11 @@ export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number,
       // It begins a little out in the water, which is cut away, so that no hairline of green is left.
       const at = (p: typeof a, d: number) => [p.x + p.nx * d, p.z + p.nz * d], p = at(a, -1.5), q = at(b, -1.5), u = at(b, b.far), v = at(a, a.far);
       lay([...p, ...q, ...u], [-1.5, -1.5, b.far]); lay([...p, ...u, ...v], [-1.5, b.far, a.far]);
+      // The land ends a hand or two above the water. Without a slope one could look in under it.
+      if (foot) for (const [from, to] of [[1, 0], [0, -1]]) foot([[a, from], [b, from], [b, to], [a, to]].map(([o, d]) => {
+        const e = o as typeof a, k = d as number, w = levelAt(t, e.x, e.z), y = t.g.height(clamp(e.x + e.nx * Math.max(0, k), 0, S), clamp(e.z + e.nz * Math.max(0, k), 0, S)), out = k < 0 ? -1 - 4 * Math.max(0, y - w) : k;
+        return [clamp(e.x + e.nx * out, 0, S), k < 0 ? w - 0.2 : y - 0.01, clamp(e.z + e.nz * out, 0, S)];
+      }));
     }
   }
 }
