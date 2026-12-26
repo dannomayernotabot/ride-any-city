@@ -385,7 +385,7 @@
     "at": [40.488607, -106.838357], "name": "Western Lodge",
     "source": "https://westernlodge-steamboat.com/ · https://www.openstreetmap.org/way/234177225", "sure": 0.79,
     "wall": "wood", "color": "#915033", "trim": "#ebd2a0", "floors": 1, "height": 4.8, "windows": "punched", "top": "flat",
-    "signs": [{"text": "WESTERN\nLODGE", "shape": "round", "street": "Lincoln Avenue", "board": "#873429", "ink": "#fff3ca", "light": "lit", "w": 3.2, "h": 2.02, "up": 3.03}]
+    "signs": [{"text": "WESTERN\nLODGE", "shape": "round", "street": "Lincoln Avenue", "board": "#873429", "ink": "#fff3ca", "light": "lit", "w": 3.2, "h": 1.78, "up": 4.1}]
   },
   {
     "at": [40.488309, -106.838949], "name": "Inclusions Bakery and Dessert Bar",
