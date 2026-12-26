@@ -32,7 +32,7 @@
 - Matthew Trump, https://commons.wikimedia.org/wiki/File:DSCN7433_rabbitearsmotel_e_600.jpg (CC BY-SA 3.0). Pink motel sign, reference only.
 - Main Street Steamboat, https://steamboat.mainstreetsteamboat.com/ and Steamboat Springs Chamber, https://www.steamboatchamber.com/ (business names and addresses only). The book cites individual directories, businesses and map features. No artwork or logos.
 - Miscellaneous contributor, https://commons.wikimedia.org/wiki/File:View_from_Mountain_at_Steamboat_Springs.jpg (CC0). Winter treeline and valley reference. The woodland strips use OSM forest edges and USGS imagery as above.
-- Carol M. Highsmith, Gates Frontiers Fund Colorado Collection, Library of Congress, https://commons.wikimedia.org/wiki/File:Tubing_on_the_Yampa_River_in_Steamboat_Springs,_Colorado_LCCN2015633724.tif (public domain). River width and floating posture.
+- Carol M. Highsmith, Gates Frontiers Fund Colorado Collection, Library of Congress, https://commons.wikimedia.org/wiki/File:Tubing_on_the_Yampa_River_in_Steamboat_Springs,_Colorado_LCCN2015633724.tif (public domain). River width and floating posture. Bridge paint, https://loc.gov/item/2015633725/ and 2015633727.
 - katkimchee, https://commons.wikimedia.org/wiki/File:Steamboat_Springs_C-Hole.jpg (CC BY 2.0). Exposed gravel and bank vegetation, visual reference only.
 - Dicklyon, https://commons.wikimedia.org/wiki/File:Soda_Creek_at_Yampa_River_confluence.jpg and Ranugad, https://commons.wikimedia.org/wiki/File:Richieweiss.jpg (CC BY-SA 4.0). Reference for rocks, railings and vegetation along the river.
 - USGS 3D Elevation Program, https://www.usgs.gov/3d-elevation-program, laser scan CO_CONMGaps_D24, tile 13TCE4483 (public domain). Roofs, porches and trees along Aspen Street.

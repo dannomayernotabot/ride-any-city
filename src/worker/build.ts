@@ -420,7 +420,14 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       }
     }
   }
-  const spans = buildSpans(bridges, { tx, ty, k, ground: g, below, mask, lines, occupied, region, near, houses, walk, deck, roof, mark });
+  const areas: TileData['areas'] = [];
+  let bigCity = false;
+  each(layers, 'place', (q, geo, s) => {
+    if (q.class === 'city' && Number(q.rank ?? 99) <= 4) bigCity = true;
+    if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
+    for (const r of geo) for (const p of r) areas.push({ name: String(q.name), x: (p.x * size) / s + x0, z: (p.y * size) / s + z0 });
+  });
+  const spans = buildSpans(bridges, { tx, ty, k, bigCity, ground: g, below, mask, lines, occupied, region, near, houses, walk, deck, roof, mark });
   if (walksAt) {
     for (const l of lines) if (l.lay) {
       between(l, (x, z) => g.height(x, z) + RISE.road, deck, near, spans.solid);
@@ -439,7 +446,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   // Names and shops.
   const addresses: { name: string; p: number[] }[] = [];
-  const streets: Named[] = [], areas: TileData['areas'] = [], pois: Poi[] = [], locals: TileData['locals'] = [];
+  const streets: Named[] = [], pois: Poi[] = [], locals: TileData['locals'] = [];
   // The name of a highway in a tunnel is on the map as if the tunnel lay in the open. So it only counts where a highway was built.
   const high = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 16) * 8192 + Math.floor(z / 16);
   const built = (x: number, z: number) => { for (const i of [-16, 0, 16]) for (const j of [-16, 0, 16]) high.add(cell(x + i, z + j)); };
@@ -467,10 +474,6 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       for (let i = 0; i < f.length; i += 2) if (high.has(cell(f[i], f[i + 1]))) run.push(f[i], f[i + 1]); else end();
       end();
     }
-  });
-  each(layers, 'place', (q, geo, s) => {
-    if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
-    for (const r of geo) for (const p of r) areas.push({ name: String(q.name), x: (p.x * size) / s + x0, z: (p.y * size) / s + z0 });
   });
   eachLocal(layers, size, (x, z, name, what, cls, sub) => {
       locals.push({ name, x: x + x0, z: z + z0, ...what });

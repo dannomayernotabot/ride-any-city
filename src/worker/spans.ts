@@ -1,7 +1,7 @@
-import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
+import { clamp, hash, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import { RISE, treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, PLANKS, ROAD, SLABS, STAND, STREET, STRIP_LIGHT, TRACK, type Surf, WATER, within } from './geom';
+import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PATCHED, PLAIN, PLANKS, ROAD, SLABS, STAND, STREET, STRIP_LIGHT, TRACK, type Surf, WATER, within } from './geom';
 import { type Approach, type Edge, inside, minus, sides, turned, without } from './kerbs';
 import type { House } from './buildings';
 import { inRing } from './rings';
@@ -19,7 +19,7 @@ export interface Bit { skew?: number; id: number; /** Around everything that may
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
 /** An open edge of a deck, with its direction to the outside. */
 export interface Rim { bank?: boolean; ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
-export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; houses?: House[]; walk?: Surf; deck: Surf; roof: Surf; mark: Surf }
+export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; bigCity?: boolean; houses?: House[]; walk?: Surf; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
   /** Ends of low road bridges where a quay must fit below the roadway. */
   landings: { x: number; z: number; half: number }[];
@@ -696,8 +696,17 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       };
       return covers(ax, az, ay) && covers(bx, bz, by);
     })) return;
-    if (look.body === CAST && solid) { const h = 0.5; wall(deck, ax, az, ay - h, ay + ka, bx, bz, by - h, by + kb, nx, nz, u, look.side, CAST); wall(deck, ax, az, fa, ay - h, bx, bz, fb, by - h, nx, nz, u, look.side, STAND, Math.min(fa - ga, fb - gb)); }
-    else wall(deck, ax, az, fa, ay + ka, bx, bz, fb, by + kb, nx, nz, u, look.side, look.body);
+    if (look.body === CAST && solid) {
+      const h = 0.5, from = Math.min(fa - ga, fb - gb);
+      wall(deck, ax, az, ay - h, ay + ka, bx, bz, by - h, by + kb, nx, nz, u, look.side, CAST);
+      // Only a few street-level walls near the centre of a large city have been painted over.
+      // Keep a whole patch on one face. The shader centres it five metres into a ten-metre run.
+      const len = Math.hypot(bx - ax, bz - az);
+      const paint = site.bigCity && !region.alpine && w.rank > 1 && w.rank < RAIL && !wa && !wb && Math.abs(ga - gb) < .5 &&
+        Math.min(ay - fa, by - fb) + from - h > 1.85 && len <= 10 && Math.abs((u + len / 2) % 10 - 5) + 1.1 < len / 2 &&
+        hash(Math.round((ax + bx) / (2 * k)), Math.round((az + bz) / (2 * k))) < .12;
+      wall(deck, ax, az, fa, ay - h, bx, bz, fb, by - h, nx, nz, u, look.side, paint ? PATCHED : STAND, from);
+    } else wall(deck, ax, az, fa, ay + ka, bx, bz, fb, by + kb, nx, nz, u, look.side, look.body);
     if (b.float) hull(b, ax, az, bx, bz, nx, nz, u, Math.min(ay, by) - look.thick);
     rims.push({ ax, az, ay, bx, bz, by, nx, nz, bank, s: u, rank: w.rank, way: b.way, side, tall: low });
     if (w.footbridge) {
