@@ -1,11 +1,12 @@
 import { clamp, hash } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { forFeet, RISE, THING } from '../shared/types';
-import { shopAt, type Unit, type Wall } from './buildings';
-import { GRASS, type Ground, HOUSE, LAWN, type Mask, ROAD, SLABS, type Surf, WATER } from './geom';
+import { shopAt, type Sight, type Unit, type Wall } from './buildings';
+import { cut, GRASS, type Ground, HOUSE, LAWN, type Mask, PAINT, ROAD, SLABS, type Surf, WATER } from './geom';
+import type { Near as Lanes } from './kerbs';
 import type { Walk } from './lots';
-import { Pieces } from './ways';
-import { type Line, type Props, SLAB_GREY, spot, yawOf } from './streets';
+import { Pieces, RAIL } from './ways';
+import { type Line, type Props, SLAB_GREY, spot, yawOf, YELLOW } from './streets';
 
 // What stands before the houses: the tables of cafés (benches in the snow), lamps on the walls of lanes that have no sidewalk, and parked bikes.
 
@@ -28,34 +29,69 @@ export class Near {
 export class Access {
   readonly strips: Walk[] = [];
   private pieces?: Pieces;
-  constructor(private lines: Line[], private g: Ground, private mask: Mask, readonly walk: Surf) {}
+  constructor(private lines: Line[], private g: Ground, private mask: Mask, readonly walk: Surf, private lanes: Lanes) {}
 
   pave(x: number, z: number, u: number, v: number, half: number, link = false) {
     this.strips.push({ p: [x, z, u, v], half });
     const len = Math.hypot(u - x, v - z), dx = (u - x) / len, dz = (v - z) / len, a = -dz * half, b = dx * half;
     const poly = [x + a, z + b, x - a, z - b, u - a, v - b, u + a, v + b];
     this.g.path(this.walk, poly, SLAB_GREY, SLABS, link ? .034 : .036, { x, z, dx, dz });
+    // Carry the paving over the slightly higher asphalt across an aisle.
+    if (link) for (const [, sides] of this.lanes.at(poly)) {
+      let slab = poly;
+      for (let i = 0; i < sides.length && slab.length; i += 3) slab = cut(slab, sides[i], sides[i + 1], sides[i + 2]);
+      if (slab.length >= 6) this.g.path(this.walk, slab, SLAB_GREY, SLABS, RISE.road + .006, { x, z, dx, dz });
+    }
     this.mask.fill([poly], ROAD);
   }
 
-  /** Closest point on a walk we can actually reach. */
-  connect(x: number, z: number, reach: number) {
+  /** Closest point on a walk we can actually reach, or on the lane serving a stop. */
+  private nearest(x: number, z: number, reach: number, lane = false) {
     this.pieces ??= new Pieces(this.lines, 0, 32);
     const near = this.pieces.along(x - reach, z - reach, x + reach, z + reach);
-    let end: number[] | undefined;
+    let end;
     for (let i = 0; i < near.length; i += 2) {
       const l = this.lines[near[i]], j = near[i + 1];
-      if (l.rank || l.tunnel) continue;
+      if (!!l.rank !== lane || l.tunnel || l.rank === RAIL || l.dirt && lane) continue;
       const a = l.p[j], b = l.p[j + 1], dx = l.p[j + 2] - a, dz = l.p[j + 3] - b;
       const t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1), 0, 1);
       const u = a + dx * t, v = b + dz * t, d = Math.hypot(u - x, v - z);
-      if (d >= reach) continue;
-      if (d < l.half) return;
+      if (d >= reach || !dx && !dz) continue;
       let free = true;
-      for (let s = .5; s < d; s += .6) if (this.mask.at(x + (u - x) * s / d, z + (v - z) * s / d) & (HOUSE | WATER)) { free = false; break; }
-      if (free) { end = [u, v]; reach = d; }
+      for (let s = .5; s < d && free; s += .6) for (const side of [-.7, 0, .7]) {
+        const a = x + ((u - x) * s - (v - z) * side) / d, b = z + ((v - z) * s + (u - x) * side) / d;
+        if (this.mask.at(a, b) & (HOUSE | WATER)) { free = false; break; }
+      }
+      if (free) {
+        const len = Math.hypot(dx, dz);
+        end = { u, v, d, dx: dx / len, dz: dz / len, l }; reach = d;
+      }
     }
-    if (end) this.pave(x, z, end[0], end[1], .95, true);
+    return end;
+  }
+  connect(x: number, z: number, reach: number) {
+    const end = this.nearest(x, z, reach);
+    if (end && end.d > end.l.half) this.pave(x, z, end.u, end.v, .95, true);
+  }
+
+  stops(sights: Sight[], paved: (x: number, z: number) => boolean) {
+    const pads = new Near();
+    for (const { x, z, cls, sub } of sights) {
+      if (cls !== 'bus' && sub !== 'bus_stop' && sub !== 'bus_station') continue;
+      this.strips.push({ p: [x, z, x, z], half: 2.5 });
+      if (!paved(x, z) || pads.hit(x, z, 0)) continue;
+      const lane = this.nearest(x, z, 11, true);
+      if (!lane || lane.l.rank !== 1) continue;
+      // A twelve metre boarding edge along the aisle, from the kerb back past the shelter.
+      const { dx, dz, u, v, d, l } = lane, side = (z - v) * dx < (x - u) * dz ? -1 : 1;
+      const half = Math.max(1.8, (d - l.half + 1.7) / 2), off = side * (l.half + half);
+      const a = u - dz * off, b = v + dx * off;
+      this.pave(a - 6 * dx, b - 6 * dz, a + 6 * dx, b + 6 * dz, half);
+      const edge = (t: number, w: number) => [u + dx * t - dz * side * (l.half + w), v + dz * t + dx * side * (l.half + w)];
+      this.g.drape(this.walk, [...edge(-6, .1), ...edge(6, .1), ...edge(6, .22), ...edge(-6, .22)], YELLOW, PAINT, .042);
+      pads.add(x, z, 4);
+      this.connect(a, b, 60);
+    }
   }
 }
 

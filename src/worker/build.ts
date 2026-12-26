@@ -609,7 +609,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const { poles, wires } = paths ? wire(automatic, g, mask, names, region, walls, props.posts, occupied, paths, under, x0, z0, seed) : { poles: [], wires: [] };
   if (measured) for (const m of measured) kit!.power(m, g, x0, z0, (x, z) => site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES), props, poles, wires);
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
-  const access = new Access(lines, g, mask, walk);
+  const access = new Access(lines, g, mask, walk, lanes);
   if (near) outside(lines, doors, walls, g, mask, region, free.length ? (x, z) => keptOpen(x, z) || onRoad(x, z) : onRoad, props, x0, z0, seed, access);
   // Reserve the spots that must stay clear even when the survey comes late.
   const avoid = near && listed ? new Near() : undefined;
@@ -657,6 +657,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   if (avoid) for (let i = signsAt; i < props.posts.length; i += 4) avoid.add(props.posts[i] - x0, props.posts[i + 1] - z0, 1.35);
 
   // Car parks.
+  if (near) access.stops(sights, paved ?? ((x, z) => !!parking?.holds(x, z)));
   const clearWalks = new Walks(lines, access.strips);
   if (measured) for (const m of measured) kit!.park(m, g, x0, z0, use, props, clearWalks);
   if (paved || parking) {
