@@ -50,7 +50,28 @@ export class Trim {
 
   /** Shops and public halls have no garden path to set the landing height. */
   streetSteps(q: Spot, y: number, ground: number, wide: number, rgb: number) {
-    const foot = this.walk ? stepGround(q, y, ground, this.walk, 2.4) : ground;
+    // Where the walk meets the door from the side, a flight straight ahead would disappear into the bank.
+    const walk = this.walk;
+    if (walk && wide < 2 && y - ground > .45) {
+      const w = wide / 2, at = (t: number, d: number) => walk(q.x + q.tx*t + q.nx*d, q.z + q.tz*t + q.nz*d);
+      for (const s of [-1, 1]) {
+        if (Math.abs(at(s*w, .42) - y) > .14 || Math.abs(at(s*w, 1.1) - y) > .16) continue;
+        const low = Math.min(at(-s*w, 0), at(-s*w, 1.2), at(0, 1.2));
+        this.box(q, -w, w, low - .35, y - .004, 0, 1.2, rgb);
+        // Wrap the rail around the drop, leaving the uphill side open.
+        const iron = 0x17191b, end = -s * (w - .05);
+        this.box(q, end - .024, end + .024, y + .95, y + 1, 0, 1.17, iron);
+        this.box(q, -w + .03, w - .03, y + .95, y + 1, 1.13, 1.17, iron);
+        for (let i = 0; i <= 8; i++) this.box(q, end - .017, end + .017, y - .01, y + .96, .02 + i*.14, .05 + i*.14, iron);
+        const count = Math.ceil((wide - .1) / .14);
+        for (let i = 1; i <= count; i++) {
+          const t = end * (1 - 2*i/count);
+          this.box(q, t - .017, t + .017, y - .01, y + .96, 1.13, 1.17, iron);
+        }
+        return;
+      }
+    }
+    const foot = walk ? stepGround(q, y, ground, walk, 2.4) : ground;
     this.stoop(q, y, foot === -Infinity ? ground : foot, wide, rgb);
   }
   /** Steps from the street up to a door, with iron railings when there are more than two. Returns how far they reach. */

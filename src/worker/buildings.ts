@@ -1043,6 +1043,12 @@ function shops(wall: Surf, p: Part, b: House, top: number, ref: number, fh: numb
         if (score < best) { door = k; floor = level; ground = y; foot = Math.min(left, right); best = score; }
       }
     }
+    // The sill spans the door, but the stone step is wider. Keep its uphill corner clear too.
+    if (floor - ground > .045 || floor - foot > .05) {
+      const t = (door + .5) * bay, w = half + .11;
+      const high = Math.max(at(t - w), at(t + w), at(t - w, .42), at(t + w, .42));
+      if (high < floor + .15 && high + 2.95 < top) floor = Math.max(floor, high + .04);
+    }
     // Lower the fascia a little when that saves a whole row of upstairs windows.
     const room = Math.min(top - floor, clamp(fh, 3.2, SHOP_HEIGHT)), above = Math.floor((floor + room - ref - ledge) / fh), fit = ref + above * fh + ledge - floor;
     const h = fit >= 3 && fit > room - 0.35 ? fit : room, ceiling = floor + h, t = (door + 0.5) * bay;
