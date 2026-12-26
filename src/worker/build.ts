@@ -548,7 +548,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) {
     for (const p of shared) patches(p, g, mask, seed, (x, z) => inRing(p[0], x, z), use, trim, strew);
     for (const w of wild) bushes(w.rings, g, mask, seed, (x, z) => inRing(w.rings[0], x, z) && !w.rings.slice(1).some((o) => inRing(o, x, z)), w.every, strew);
-    shoreline(ground, water, mask, region, seed, x0, z0, lying, (x, z) => sands.some((q) => inRing(q, x, z)), (x, z) => (mask.at(x, z) & (LAWN | ROAD | BLOCK | YARD)) !== 0 || (soil.at(x, z) & HARD) !== 0);
+    shoreline(ground, water, mask, region, seed, x0, z0, lying, (x, z) => sands.some((q) => inRing(q, x, z)), (x, z) => (mask.at(x, z) & (LAWN | ROAD | BLOCK | YARD)) !== 0 || (soil.at(x, z) & HARD) !== 0, sands.length > 0);
   }
   // Highways.
   let boards: Board[] = [];

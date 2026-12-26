@@ -11,7 +11,7 @@ const MOST = 5200;
  * What lies along the water where no wall holds the shore: broken rock where a town or a park needs it held, driftwood and single stones on a beach.
  * x, y, z, turn, size, kind and a number of its own for each. Kinds: 0 to 2 are rocks, 3 is a log.
  */
-export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region, seed: number, x0: number, z0: number, out: number[], beach: (x: number, z: number) => boolean, held: (x: number, z: number) => boolean) {
+export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region, seed: number, x0: number, z0: number, out: number[], beach: (x: number, z: number) => boolean, held: (x: number, z: number) => boolean, resort = false) {
   const { g } = t, S = g.size, n = g.n, wet = (x: number, z: number) => (mask.at(x, z) & WATER) !== 0;
   if (!t.level) return;
   const near = (v: number) => Math.min(n, Math.max(0, Math.round(v / g.cell))), built = (x: number, z: number) => t.built[near(z) * (n + 1) + near(x)] === 1;
@@ -20,6 +20,8 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
     const water = levelAt(t, x, z), y = (wet(x, z) ? water - 0.25 : g.height(x, z)) - sink;
     out.push(x + x0, y, z + z0, turn, size, kind, r * 0.999 + Math.floor(clamp((y - water) * 20, 0, 300)));
   };
+  // A hotel right at the sea stands behind rock as well, even with a strip of grass in front of it. Where there are beaches, that strip can be a whole garden.
+  const front = resort ? [4, 10, 13, 18, 24, 30, 36, 42] : [4, 10, 13];
   let nth = 0;
   for (const { rings, small } of water) if (!small) for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
     const dx = r[i] - r[j], dz = r[i + 1] - r[j + 1], len = Math.hypot(dx, dz);
@@ -33,8 +35,7 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
       // Towards the land.
       const nx = l ? uz : -uz, nz = l ? -ux : ux, h = (q: number) => hash(seed + q, k), turn = Math.atan2(uz, ux);
       const at = (inland: number) => [x + nx * inland, z + nz * inland] as const, soft = beach(...at(4)) || beach(...at(9));
-      // A hotel right at the sea stands behind rock as well, even with a strip of grass in front of it.
-      if (!soft && (held(...at(7)) || [4, 10, 13].some((d) => mask.at(...at(d)) & BLOCK))) {
+      if (!soft && (held(...at(7)) || front.some((d) => mask.at(...at(d)) & BLOCK))) {
         for (let row = 0; row < 3; row++) {
           const [a, b] = at(-0.35 + row * 0.85 + (h(row) - 0.5) * 0.6), size = 0.42 + 0.55 * h(row + 5) ** 2, off = (h(row + 9) - 0.5) * 0.7;
           put(a + ux * off, b + uz * off, size * 0.3, h(row + 13) * 6.28, size, Math.floor(h(row + 17) * 3), h(row + 21));
