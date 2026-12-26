@@ -117,6 +117,19 @@ const town: Landmark[] = [
   jump(40.48320,-106.84025,43,20,18,17), jump(40.48331,-106.84030,43,8,7,6.7),
 ];
 
+// Short chords round the reading rooms. The back steps away from the house to the north.
+function library(): Landmark {
+  const wall: P2[]=[[27.31,-4.86],[30.73,-.81],[13.79,13.52],[14.35,14.18],[6.11,21.15],[1.15,15.28],[-1.79,17.76],
+    [-15.8,1.18],[-24.05,5.37],[-27.86,-2.04],[-27.62,-6.36],[-25.04,-9.74],[-22.24,-6.42],[-16.2,-9.37],
+    [-9.83,-11.51],[-3.24,-12.82],[3.46,-13.25],[10.17,-12.81],[16.74,-11.52],[23.12,-9.37],[29.16,-6.42]];
+  const plan = { name:'Bud Werner Memorial Library',lat:40.488927,lon:-106.840329,look:204.92,clear:14,
+    body:[wall,rect(.7,.7,-1.58,-16.24),rect(.7,.7,8.5,-16.24)],
+    frontage:{width:0,noParking:0,free:[[3.46,-16.5,6.6]],lights:[[3.46,3,-15,6,6,0,0,1,.7,.43]]} } satisfies Partial<Landmark>;
+  return { ...plan,build:()=>new THREE.Group(),late:{near:850,async load(){
+    return { ...plan,...(await import('./places/library')).library(wall) };
+  }} };
+}
+
 type Details = (o: THREE.Group, p: Parts, front: number) => void;
 function house(name:string, lat:number, lon:number, look:number, w:number, d:number, h:number, tint:number,
     style:keyof typeof STYLE, detail:Details, shop=false, pitch=0):Landmark {
@@ -855,11 +868,7 @@ town.push(
     marquee.material.emissive.setScalar(.72);
     o.add(sign('CHIEF PLAZA',5.79,.87,z-.83,7.23,0x896945),marquee);
   },true),
-  house('Bud Werner Memorial Library',40.488927,-106.840329,227.7,54,32,8.8,0x914733,'loft',(o,p,z)=>{
-    for(let i=-22;i<=22;i+=4)p.push(block(0xd4b990,.5,8.7,.84,i,4.31,z));
-    p.push(block(iron,56,.42,34,0,9),block(timber,18,.54,3,0,4.35,z-1.42));
-    o.add(sign('BUD WERNER MEMORIAL LIBRARY',16,1.05,z-2.96,4.4));
-  }),
+  library(),
 );
 
 // Rabbit Ears, on the motel side of Lincoln. Plain lettering on both faces.
