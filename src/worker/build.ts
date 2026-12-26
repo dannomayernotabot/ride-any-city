@@ -188,6 +188,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   /** Lawns and squares. They can be drawn only once all are known, because a small one may lie in the middle of a large one. */
   const sheets: Sheet[] = [], plotsOfSport: Plot[] = [], sports: Sport[] = [];
   const parks: number[][][] = [], campus: number[][][] = [], dark: number[][][] = [];
+  if (near) for (const { unlit } of site.frontages ?? []) if (unlit) dark.push([unlit.flatMap(([x, z]) => [x - x0, z - z0])]);
   each(layers, 'landuse', (q, geo, s) => {
     const c = String(q.class), paved = PAVED.has(c);
     if (near && (c === 'university' || c === 'college' || c === 'school')) campus.push(...polygons(geo, size / s));

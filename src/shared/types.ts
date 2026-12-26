@@ -120,6 +120,7 @@ export interface Frontage {
   /** Label over the house and its height above ground. */ name?: { text: string; up: number };
   /** x, height above ground, z, strength, reach, direction x and z, red, green, blue. */ lights?: number[][];
   /** x, z, radius clear of trees, street furniture and parked cars. */ free?: [number, number, number][];
+  /** Outer edge of a garden whose paths should have no lamps. */ unlit?: [number, number][];
   /** A shop front, x, z to x, z. The street trees before it are cut back so that no bough grows into the house. */ wall?: [number, number, number, number];
   /** The house stands on level ground on a sloping lot: its middle and half sizes. */ level?: Pick<Stadium, 'x' | 'z' | 'look' | 'floor'>;
 }
