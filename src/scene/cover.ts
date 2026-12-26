@@ -7,9 +7,12 @@ export const PLOTS = small() ? 6 : 12;
 /** The mesh of the ground keeps the number of its layer. Should another square take the layer over, the shader sees that its points lie outside of it. */
 interface Plot { land: THREE.BufferGeometry; x: number; z: number }
 const plots: (Plot | null)[] = Array(PLOTS).fill(null);
+export const ALPINE_REACH = 405;
 export const cover = {
   /** The offset and scale from rider metres to the grid used for ground textures. */
   uGroundGrid: { value: new THREE.Vector3(0, 0, 1) },
+  /** Short tree range on steep ground. Crowns beyond it belong to the forest floor. */
+  uTreeRange: { value: 0 },
   uPlots: { value: null as THREE.DataArrayTexture | null },
   /** Corner of each square, inverse size and paving type. */
   uPlot: { value: Array.from({ length: PLOTS }, () => new THREE.Vector4()) },

@@ -1,3 +1,4 @@
+import { ALPINE_REACH } from './cover';
 import { frost } from './snow';
 import * as THREE from 'three';
 import { grove, FORM, SPECIES, speciesOf as numberOf, type Species } from '../shared/species';
@@ -237,7 +238,7 @@ export class Props {
     };
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
-    const reach = region.alpine ? 405 : high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
+    const reach = region.alpine ? ALPINE_REACH : high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
     flora.sort(p, high, blocks, high ? [] : this.blocks('yard', 8, p.x, p.z, 190), reach, WOODY, NAMED);
     const close = blocks.filter(([d]) => d <= CLOSE + BIN * 0.71);
     if (!high) this.each('trees', WOODY, p.x, p.z, CLOSE, (a, i, d) => { if (!lost(a, i, d)) first.push([d, a, i]); }, close);

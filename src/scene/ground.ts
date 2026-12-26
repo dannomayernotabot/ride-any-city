@@ -447,7 +447,34 @@ const RAILING = /* glsl */ `
     diffuseColor = vec4(vec3(.012, .013, .014), mix(cover, .3, far_)); sRough = .5; slope = vec2(0.);
   }
 `;
-const TILT = 'if (upright < .5) normal = normalize(normal + (viewMatrix * vec4(slope.x, 0., slope.y, 0.)).xyz);';
+const TILT = /* glsl */ `
+  // Between the last individual trees, shade the crowns in the wood itself.
+  // Looking across a slope one sees the tip farther up the hill than the trunk.
+  if (uTreeRange > 0. && kind == 3. && sub == 3. && dist > 40.) {
+    float wood = smoothstep(.32, .96, dist / uTreeRange), grain_ = vnoise(at * 1.45) * .64 + vnoise(at * 3.7) * .36;
+    vec2 p = at / 7.3 + .12 * vec2(big, grain_), lean = gEye.xz * min(1.95, 1.1 / max(.1, dot(gEye, gUp)));
+    vec2 cell = floor(p + lean * .5), side = vec2(0.);
+    float top = 0.;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 q = cell + vec2(i, j), d = p - q - .5 - (vec2(h21(q), h21(q + 24.)) - .5) * .87;
+      float r = h21(q + 51.), y = clamp(-dot(d, lean) / (.04 + dot(lean, lean)), 0., 1.);
+      vec2 e = d + lean * y;
+      float tip = y / (.43 + .61 * r);
+      float edge = length(e) * (1.3 - .3 * r) + .41 * tip + .46 * (grain_ - .5);
+      float bough = (1. - smoothstep(.36, .49, edge)) * (.46 + .22 * r + .32 * tip);
+      if (bough > top) { top = bough; side = e; }
+    }
+    #ifdef SNOW
+      vec3 tone = mix(vec3(.2,.25,.29), vec3(.77,.86,.93), top);
+    #else
+      vec3 tone = mix(vec3(.014,.024,.009), vec3(.068,.099,.026), top);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.034,.052,.012) * (.34 + .72 * big + .5 * grain_), smoothstep(40., 90., dist));
+      wood = max(wood, .56 * smoothstep(45., 105., dist));
+    #endif
+    diffuseColor.rgb = mix(diffuseColor.rgb, tone * (.17 + 1.08 * grain_ + .62 * big), wood);
+    slope += (side * 2. + vec2(grain_ - .5, .5 - grain_) * 1.3) * wood;
+  }
+  if (upright < .5) normal = normalize(normal + (viewMatrix * vec4(slope.x, 0., slope.y, 0.)).xyz);`;
 
 /** Ground, streets, pavements, paint and roofs. The kind of surface is in the colour's fourth byte. */
 export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
@@ -460,5 +487,5 @@ export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
   return patch(m, iron ? 'surface+iron' : 'surface', [
     'uniform vec3 uGroundGrid; attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;',
     'vTint = tint; vGrid = grid; vSpot = (modelMatrix * vec4(position, 1.)).xyz; vSpot.xz = vSpot.xz * uGroundGrid.z + uGroundGrid.xy;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot; uniform vec3 uStone;\n' + SOIL + LEAVES + GRASSY + STONES + KINDS, SURFACE + (iron ? RAILING + FENCE : ''), TILT], sunny, soils);
+  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot; uniform vec3 uStone; uniform float uTreeRange;\n' + SOIL + LEAVES + GRASSY + STONES + KINDS, SURFACE + (iron ? RAILING + FENCE : ''), TILT], sunny, soils);
 }
