@@ -5,7 +5,7 @@ import { type Lake, levelAt, type Terrain } from './terrain';
 
 const LOG = 3;
 /** What a tile may hold at most, so that no coast full of islands takes all the time. */
-const MOST = 5200;
+const MOST = 12000;
 
 /**
  * What lies along the water where no wall holds the shore: broken rock where a town or a park needs it held, driftwood and single stones on a beach.
@@ -35,6 +35,8 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
       // Towards the land.
       const nx = l ? uz : -uz, nz = l ? -ux : ux, h = (q: number) => hash(seed + q, k), turn = Math.atan2(uz, ux);
       const at = (inland: number) => [x + nx * inland, z + nz * inland] as const, soft = beach(...at(4)) || beach(...at(9));
+      // A sandbar or a spit that the map draws out over the water: this is not where the land ends.
+      if (beach(...at(-3))) continue;
       if (!soft && (held(...at(7)) || front.some((d) => mask.at(...at(d)) & BLOCK))) {
         for (let row = 0; row < 3; row++) {
           const [a, b] = at(-0.35 + row * 0.85 + (h(row) - 0.5) * 0.6), size = 0.42 + 0.55 * h(row + 5) ** 2, off = (h(row + 9) - 0.5) * 0.7;
