@@ -29,6 +29,8 @@ export const CAST = 12.25, STAND = 12.375, /** The same, overgrown with ivy. */ 
 export const STRIP_LIGHT = PLAIN + 2 / 16;
 /** A gutter across the mouth of a side street. Only the water is visible. */
 export const CHANNEL = GUTTER + 4 / 16;
+/** Water along an exposed kerb where there is no separate gutter slab. */
+export const RILL = 4 / 16;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));

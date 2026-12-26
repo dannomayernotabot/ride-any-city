@@ -1,5 +1,5 @@
 import { clamp, mix, smooth } from '../shared/geo';
-import type { Frame, Ground, Surf } from './geom';
+import { type Frame, type Ground, RILL, type Surf } from './geom';
 import { type Line, spot } from './streets';
 
 const LEVEL = 0.005;
@@ -99,17 +99,9 @@ export function mouth(samples: Sample[], s: number, dir: number) {
   }
 }
 
-/** Several discs can overlap on a hairpin. Only their outside rim is a kerb. */
-function radius(l: Line, bend: number, x: number, z: number) {
-  let r = l.half;
-  for (let i = bend; i >= 0 && l.s[bend] - l.s[i] < 2 * l.half; i--) r = Math.min(r, Math.hypot(x - l.p[i * 2], z - l.p[i * 2 + 1]));
-  for (let i = bend + 1; i < l.s.length && l.s[i] - l.s[bend] < 2 * l.half; i++) r = Math.min(r, Math.hypot(x - l.p[i * 2], z - l.p[i * 2 + 1]));
-  return r / l.half;
-}
-
 /** Follow the bends once per street, before the tile cuts the gutter into triangles. */
 export function runoff(g: Ground, profiles: Map<Line, Sample[]>) {
-  return (road: Surf, first: number, l: Line, f: Frame, gutter: boolean, bend?: number) => {
+  return (road: Surf, first: number, l: Line, f: Frame, gutter: boolean) => {
     const water = profiles.get(l);
     if (!water || first === road.count) return;
     for (let k = first; k < road.count; k++) {
@@ -124,15 +116,15 @@ export function runoff(g: Ground, profiles: Map<Line, Sample[]>) {
         const both = gather(Array.from({ length: 17 }, (_, j) => hill(x + (j - 8) * 5 * f.dx, z + (j - 8) * 5 * f.dz)), 5)[8];
         metres = mix(both.metres, metres, share); pool = mix(both.pool, pool, share);
       }
-      // Blue counts what came from uphill. Red on a gutter already says concrete,
-      // green on a road is its width. At a sharp bend red measures the radius.
+      // Blue counts what came from uphill. A rill needs both other bytes for its length.
       const c = road.col.a, j = k * 4;
       c[j + 2] = Math.round(255 * metres / (metres + 60));
+      if (c[j + 3] === RILL * 16) continue;
       if (gutter) c[j + 1] = Math.round(pool * 255);
       else {
         c[j + 1] = Math.round(l.half * 8);
-        c[j] = Math.round(255 * (bend === undefined ? pool : radius(l, bend, x, z)));
-        c[j + 3] += (l.stone ? 2 : 0) + (bend === undefined ? 0 : 4);
+        c[j] = Math.round(255 * pool);
+        c[j + 3] += 2;
       }
     }
   };

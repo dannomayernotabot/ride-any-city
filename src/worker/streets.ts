@@ -461,8 +461,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     for (const [n, p] of (plan.roads.list as Piece[]).entries()) {
       const mine = order(p), first = s.road.count;
       for (const q of plan.roads.left(p.poly, (o: Piece, id) => { const v = order(o); return v > mine || (v === mine && id < n); })) if (p.of.lay) g.drape(s.road, q, ...madeOf(p.of, p.beside), RISE.road, p.f); else surface(q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? setts : p.of.slabs ? PANELS : STREET, p.f);
-      // The stones go right up to the kerb, as does the road on a tight bend.
-      if (p.of.walk && !p.of.dirt && (p.of.stone || p.bend !== undefined)) drain(s.road, first, p.of, p.f, false, p.bend);
+      if (p.of.walk && !p.of.dirt && p.of.stone) drain(s.road, first, p.of, p.f, false);
     }
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.

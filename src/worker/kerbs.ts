@@ -1,6 +1,6 @@
 import { clamp } from '../shared/geo';
 import { RISE } from '../shared/types';
-import { area2, CHANNEL, type Ground, GUTTER, inside, KERBSTONE, minus, PLAIN, sides, SLABS, type Surf, turned, without } from './geom';
+import { area2, CHANNEL, type Ground, GUTTER, inside, KERBSTONE, minus, PLAIN, RILL, sides, SLABS, type Surf, turned, without } from './geom';
 import { drainage, mouth, type Point, runoff } from './runoff';
 export { area2, inside, minus, sides, turned, without };
 import { type Court, type Line, type Spot, spot } from './streets';
@@ -9,7 +9,7 @@ import { RAIL } from './ways';
 // Pavements stand a step above the roadway. So they must be cut out wherever any street passes, and every edge
 // that is left between the two gets a kerbstone. All shapes here are convex, which keeps the cutting simple.
 
-interface Piece { poly: number[]; f: Spot; own: number; /** What it is made of. */ of: Line; /** Which point of the street this bend rounds. */ bend?: number }
+interface Piece { poly: number[]; f: Spot; own: number; /** What it is made of. */ of: Line }
 export interface Edge { ax: number; az: number; bx: number; bz: number; /** Away from the shape it bounds. */ nx: number; nz: number; /** The way into the roadway at both ends, so that bands along a bend join. */ ins?: number[]; of?: Line; /** Along the street, not the short piece of kerb. */ street?: Spot }
 
 // A pavement may already be in many pieces. Collect the next cut in one list.
@@ -162,8 +162,8 @@ export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
     }
     for (let i = 0; i < l.p.length / 2; i++) if (!m[i]) {
       const x = l.p[i * 2], z = l.p[i * 2 + 1], q = spot(l, l.s[i]), f = { x: x - q.dx * l.s[i], z: z - q.dz * l.s[i], dx: q.dx, dz: q.dz }, a = disc(x, z, l.half, 18);
-      plan.roads.add({ poly: a, f, own, of, bend: i });
-      plan.kerbs.push(...round(a, x, z));
+      plan.roads.add({ poly: a, f, own, of });
+      for (const e of round(a, x, z)) { e.of = of; e.street = f; plan.kerbs.push(e); }
       if (l.walk) { const b = disc(x, z, all, 18); rounds.push({ poly: b, f, own, of }); plan.rims.push(...round(b, x, z)); }
     }
     // Rounded corners: the wedge between two streets that meet, up to a circle that touches both.
@@ -290,12 +290,23 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
       const [x0, z0, x1, z1] = [e.ax + dx * a, e.az + dz * a, e.ax + dx * b, e.az + dz * b], [ox, oz] = [e.nx * STONE, e.nz * STONE];
       g.drape(curb, [x0, z0, x1, z1, x1 + ox, z1 + oz, x0 + ox, z0 + oz], stone, KERBSTONE, RISE.walk + 0.018, f);
       const l = e.of, q = e.ins;
-      if (!l || !q || l.dirt) continue;
-      if (e.street && l.walk && l.cross.length && Math.abs(e.nx * e.street.dx + e.nz * e.street.dz) < .001) {
+      if (!l || l.dirt) continue;
+      if (q && e.street && l.walk && l.cross.length && Math.abs(e.nx * e.street.dx + e.nz * e.street.dz) < .001) {
         if (a > 0) across(l, e.street, x0, z0, e.nx, e.nz, -1);
         if (b < 1) across(l, e.street, x1, z1, e.nx, e.nz, 1);
       }
-      if (l.stone) continue;
+      if (l.stone || !q) {
+        if (!l.walk || !profiles.has(l)) continue;
+        // The road pieces overlap on a hairpin. Follow only the kerb left after cutting
+        // them, with room for the water to turn around either end of it.
+        const u = w * f.dx, v = w * f.dz, x = w * e.nx, z = w * e.nz, first = road.count;
+        const band = [x0 - u, z0 - v, x1 + u, z1 + v, x1 + u - x, z1 + v - z, x0 - u - x, z0 - v - z];
+        const mid = { ...f, x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+        const span = Math.round((b - a) * len * 32); // half length in 64ths of a metre, in red and green
+        for (const p of g.offBank?.(band) ?? [band]) g.drape(road, p, span << 8, RILL, RISE.road + .002, mid);
+        drain(road, first, l, e.street ?? f, true);
+        continue;
+      }
       // Seen from the kerb the roadway lies on the side where v grows.
       const by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
       const gutter = [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)];
