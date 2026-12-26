@@ -64,7 +64,9 @@ function forks(runs: Run[]) {
       const side = nz*dx - nx*dz;
       return { name, grade, side };
     }).sort((a,b) => a.side-b.side);
-    return { x: x - 7*nx + 6*nz, z: z - 7*nz - 6*nx, nx, nz, boards };
+    // Seven metres into the fork, leave room for the whole board beside the outer turn.
+    const side = boards[boards.length-1].side, out = clamp(3.5 + 7*side / Math.sqrt(Math.max(.01, 1-side*side)), 6, 10);
+    return { x: x - 7*nx + out*nz, z: z - 7*nz - out*nx, nx, nz, boards };
   });
 }
 
