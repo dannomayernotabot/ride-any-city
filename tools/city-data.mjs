@@ -74,7 +74,7 @@ export function sources(slug) {
   }
   if (book && !book.directory) {
     const tags = book.columns;
-    check(tags?.wall && Object.keys(tags).every(k => ['wall', 'color', 'floors'].includes(k) && typeof tags[k] === 'string' && /^[\w:]+$/.test(tags[k])), 'Check the wall, color and floors tags.');
+    check(tags?.wall && Object.keys(tags).every(k => ['wall', 'color', 'floors', 'year'].includes(k) && typeof tags[k] === 'string' && /^[\w:]+$/.test(tags[k])), 'Check the wall, color, floors and year tags.');
   }
   if (trees && trees !== 'installed') {
     check(trees.url === 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif' && trees.licence === 'CC-BY-4.0', 'Use the CHMv2 height grid under CC-BY-4.0.');
@@ -101,21 +101,29 @@ async function ways({ url, date }, area, query, optional = false) {
   return elements;
 }
 
-// Keep only measured wall finishes and storeys. No addresses, occupants or free text.
+// Keep only measured finishes, storeys and dates. No addresses, occupants or free text.
 async function fronts(source) {
   const { directory, columns, area } = source;
   if (directory) return fs.readdirSync(directory).sort().filter(f => /-(walls|signs)\.json$/.test(f)).map(f => [f, JSON.parse(fs.readFileSync(directory + '/' + f, 'utf8'))]);
-  const list = await ways(source, area, `way["building"]["${columns.wall}"];out tags geom;`);
+  const tagged = key => `way["building"]["${key}"];`;
+  const query = columns.year ? `(${tagged(columns.wall)}${tagged(columns.year)}${tagged('year_of_construction')});` : tagged(columns.wall);
+  const list = await ways(source, area, query + 'out tags geom;');
   const materials = new Map(Object.entries({ granite: 'stone', marble: 'stone', cement_block: 'concrete', mirror: 'glass' }));
   const rows = [];
   for (const { id, tags, geometry: g, bounds: b } of list) {
     const value = tags[columns.wall], wall = materials.get(value) ?? value;
-    if (!['brick', 'stone', 'concrete', 'glass', 'stucco', 'wood', 'metal'].includes(wall) || tags['building:part'] || tags.building === 'roof') continue;
+    const known = ['brick', 'stone', 'concrete', 'glass', 'stucco', 'wood', 'metal'].includes(wall);
+    // Skip ranges and multiple dates. Only pre-war dates help choose a finish.
+    const date = columns.year && (tags.year_of_construction ?? tags[columns.year]);
+    const year = Number(/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/.exec(date)?.[1]);
+    const old = year > 0 && year < 1945;
+    if ((!known && !old) || tags['building:part'] || tags.building === 'roof') continue;
     const lat = (b.minlat + b.maxlat) / 2, lon = (b.minlon + b.maxlon) / 2;
     if (lat < area[0] || lon < area[1] || lat > area[2] || lon > area[3] || !inside(g.map(p => [p.lon, p.lat]), lon, lat)) continue;
     const color = tags[columns.color], floors = +tags[columns.floors];
-    rows.push({ at: [+lat.toFixed(8), +lon.toFixed(8)], source: `https://www.openstreetmap.org/way/${id}`, sure: 0.8, wall,
-      ...(/^#[a-f0-9]{6}$/i.test(color) && { color }), ...(Number.isInteger(floors) && floors > 0 && floors < 256 && { floors }) });
+    rows.push({ at: [+lat.toFixed(8), +lon.toFixed(8)], source: `https://www.openstreetmap.org/way/${id}`, sure: 0.8,
+      ...(known && { wall }), ...(old && { year }), ...(/^#[a-f0-9]{6}$/i.test(color) && { color }),
+      ...(known && Number.isInteger(floors) && floors > 0 && floors < 256 && { floors }) });
   }
   console.log(`${list.length - rows.length} ways skipped for finish, location or outline`);
   return [['OpenStreetMap', rows]];

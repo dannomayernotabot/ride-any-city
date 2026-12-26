@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { latOf, lonOf, TILES } from '../src/shared/geo';
 import { emblemsOf, readBook } from '../src/worker/book';
 import { regionFor } from '../src/shared/region';
-import { BANDS, buildHouses, DECKS, GLASS, HOME, MODERN, readHouses, SHED } from '../src/worker/buildings';
+import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, MODERN, PLASTER, readHouses, SHED } from '../src/worker/buildings';
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
 import { grandOf } from '../src/worker/grand';
 import { directory, find, tileId } from '../src/worker/overture';
@@ -99,6 +99,16 @@ describe('what a building is', () => {
     expect(list[7].style).not.toBe(HOME);
     expect(list[8].style).toBe(HOME);
     expect([SHED, 10, 4]).toContain(list[9].style);
+  });
+  it('puts windows in masonry on prewar towers unless the book records another finish', () => {
+    const region = regionFor(42.33, -83.05, 'us');
+    const tower = (year?: number, wall?: 'glass', mat = '') => {
+      const o = raw(300, 300, 40, { hi: 100, use: 'office', given: '#5a81a0', mat });
+      if (year) o.book = { outline: o, built: [], high: 100, signs: [], front: { year, wall } };
+      return readHouses([o], 1800, region, 7, () => false, true)[0].style;
+    };
+    expect([tower(), tower(1945), tower(1920), tower(1920, undefined, 'brick'), tower(1920, 'glass')])
+      .toEqual([GLASS, GLASS, PLASTER, BRICK, GLASS]);
   });
   it('puts few new fronts between the old houses of Amsterdam, and more in Rotterdam', () => {
     const block = [...Array(400)].map((_, i) => raw(100 + (i % 20) * 60, 100 + Math.floor(i / 20) * 60, 25, { hi: 17, use: i % 2 ? 'office' : 'flats' }));

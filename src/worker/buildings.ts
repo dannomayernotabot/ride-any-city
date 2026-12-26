@@ -119,7 +119,11 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       if (style !== HOME && style !== SHED) style = given === '#5a81a0' ? (h > 20 ? GLASS : BANDS) : given === '#bd8161' && h < 90 ? BRICK : style;
       style = o.use === 'bridge' ? GLASS : grand ? (grand.kind === 'temple' ? BLANK : HALL) : local(style, h, s, region);
       const raised = min ? book?.raised : undefined;
-      const knownSkin = raised?.wall ? frontOf(raised.wall) : book && frontOf(book.wall, book.windows);
+      let knownSkin = raised?.wall ? frontOf(raised.wall) : book && frontOf(book.wall, book.windows);
+      // Before curtain walls, even the tallest offices had individual windows.
+      // A recorded front (including a later refacing) still wins.
+      if (knownSkin === undefined && book?.year && book.year < 1945 && h > 14 && !cover && !grand && o.use !== 'bridge' && style !== DECKS)
+        knownSkin = o.mat === 'brick' || given === '#bd8161' || style === BRICK ? BRICK : coat(PLASTER, STONE);
       const skin = knownSkin ?? skinOf(style, o.use, o.mat, h, area, s, region, about);
       if (knownSkin !== undefined) style = skin >= SHINGLED ? HOME : Math.floor(skin);
       const own = MATERIALS.has(given) ? -1 : (colour(given) ?? -1);
