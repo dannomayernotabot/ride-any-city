@@ -95,7 +95,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
   // A station can be just building=yes. Trust the point inside the building,
   // never the closest house to a school yard or the name of a business.
   for (const p of sights) {
-    const kind = civic(p.sub) ?? civic(p.cls);
+    const kind = civic(p.sub || p.cls);
     if (!kind || kind === 'hall') continue;
     const host = raw.find(o => !o.lo && o.use !== 'cover' && o.use !== 'bridge' && o.use !== 'parking' && o.use !== 'small' &&
       p.x > o.x0 && p.x < o.x1 && p.z > o.z0 && p.z < o.z1 && inPolygon(o.rings, p.x, p.z));
@@ -128,7 +128,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       // A house on the edge is in both tiles; the one that holds its middle draws it. Large ones are cut off instead, and both draw their part.
       const torn = x0 <= -edge || z0 <= -edge || x1 >= size + edge || z1 >= size + edge, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       if (keepOut(mx, mz, rings)) continue;
-      if (o.civic && o.use !== 'cover' && o.use !== 'bridge') o.use = 'public';
+      if (o.civic && o.civic !== 'hall' && o.use !== 'cover' && o.use !== 'bridge') o.use = 'public';
       const page = o.book, book = page?.front;
       const grand = book?.top || book?.windows ? undefined : kinds.get(o), cover = o.use === 'cover' && !grand, plain = !grand && !min && !cover;
       const signs = near && plain && page?.signs.length && !['parking', 'stand', 'small', 'house', 'public'].includes(o.use) ? page.signs : undefined;

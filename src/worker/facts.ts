@@ -42,8 +42,8 @@ export function civic(cls: unknown): Raw['civic'] {
   if (cls === 'school' || cls === 'kindergarten') return 'school';
   if (cls === 'fire_station') return 'fire';
   if (cls === 'police' || cls === 'police_station' || cls === 'prison' || cls === 'jail' || cls === 'courthouse' ||
-      cls === 'townhall' || cls === 'town_hall' || cls === 'hospital' || cls === 'library' || cls === 'clinic') return 'public';
-  if (cls === 'church' || cls === 'chapel') return 'hall';
+      cls === 'townhall' || cls === 'town_hall' || cls === 'hospital' || cls === 'library') return 'public';
+  if (cls === 'clinic' || cls === 'church' || cls === 'chapel') return 'hall';
 }
 const FAITH: Record<string, string> = { church: 'christian', cathedral: 'christian', chapel: 'christian', monastery: 'christian', presbytery: '', mosque: 'muslim', temple: 'buddhist', shrine: 'shinto', synagogue: 'jewish' };
 export const useOf = (cls: string, sub: string): Use => USES[cls] ?? (cls ? 'public' : (KINDS[sub] ?? ''));
