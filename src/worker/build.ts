@@ -10,7 +10,7 @@ import { sizeOf } from '../shared/street';
 import { BOOK, BUSY, forFeet, LANES, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
 import { emblemsOf, gap, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
-import { type Door, Near, outside } from './outside';
+import { Access, type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, houseStreets, clearsWalk, HOME, PIERS, readHouses, SHED, storageRows, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
@@ -581,11 +581,11 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     return hills.height(x, z) + RISE.foot;
   };
   // End a driveway at the service lane on the bank, before the drop to the street below.
-  const access = raised ? (x: number, z: number) => onRoad(x, z) || (!!raised[Math.floor(z / g.cell) * n + Math.floor(x / g.cell)] && lanes.holds(x, z)) : onRoad;
+  const driveway = raised ? (x: number, z: number) => onRoad(x, z) || (!!raised[Math.floor(z / g.cell) * n + Math.floor(x / g.cell)] && lanes.holds(x, z)) : onRoad;
   const shopFronts = near ? site.frontages?.flatMap(({ wall }) => wall && Math.max(wall[0], wall[2]) >= x0 - 10 && Math.min(wall[0], wall[2]) < x0 + size + 10 &&
     Math.max(wall[1], wall[3]) >= z0 - 10 && Math.min(wall[1], wall[3]) < z0 + size + 10 ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
   const reservedFront = shopFronts?.length ? (x: number, z: number, half: number) => shopFronts.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < half) : undefined;
-  const { solid, walls, drives, aprons, faces, entrances } = buildHouses(houses, g, mask, wall, roof, region, near, access, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
+  const { solid, walls, drives, aprons, faces, entrances } = buildHouses(houses, g, mask, wall, roof, region, near, driveway, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
   // Leave room for the far corner of a pickup and a 1.5 m walk along the doors.
   if (shopFronts) entrances.push(...shopFronts);
   const pathsIn = entrances.length ? beside(entrances, 4.75) : undefined;
@@ -609,7 +609,8 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const { poles, wires } = paths ? wire(automatic, g, mask, names, region, walls, props.posts, occupied, paths, under, x0, z0, seed) : { poles: [], wires: [] };
   if (measured) for (const m of measured) kit!.power(m, g, x0, z0, (x, z) => site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES), props, poles, wires);
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
-  if (near) outside(lines, doors, walls, g, mask, region, free.length ? (x, z) => keptOpen(x, z) || onRoad(x, z) : onRoad, props, x0, z0, seed);
+  const access = new Access(lines, g, mask, walk);
+  if (near) outside(lines, doors, walls, g, mask, region, free.length ? (x, z) => keptOpen(x, z) || onRoad(x, z) : onRoad, props, x0, z0, seed, access);
   // Reserve the spots that must stay clear even when the survey comes late.
   const avoid = near && listed ? new Near() : undefined;
   const growsNot = free.length ? (x: number, z: number) => keptOpen(x, z) || !!paved?.(x, z) : paved;
@@ -656,7 +657,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   if (avoid) for (let i = signsAt; i < props.posts.length; i += 4) avoid.add(props.posts[i] - x0, props.posts[i + 1] - z0, 1.35);
 
   // Car parks.
-  const clearWalks = new Walks(lines);
+  const clearWalks = new Walks(lines, access.strips);
   if (measured) for (const m of measured) kit!.park(m, g, x0, z0, use, props, clearWalks);
   if (paved || parking) {
     // Reserve the crossing where a shared footway connects two stretches of trail.

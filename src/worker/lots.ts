@@ -57,10 +57,11 @@ export type Walk = { p: number[]; half: number; steps?: boolean };
 export class Walks {
   private pieces?: Pieces;
   private paths: Walk[] = [];
-  constructor(private lines: Line[]) {}
+  constructor(private lines: Line[], private extra: Walk[] = []) {}
   private index() {
     if (!this.pieces) {
       for (const l of this.lines) if (!l.rank) this.paths.push(bends(l));
+      this.paths.push(...this.extra);
       this.pieces = new Pieces(this.paths, 10, 16);
     }
     return this.pieces;
@@ -101,6 +102,7 @@ export class Walks {
       const dx = (u - x) / len, dz = (v - z) / len, near = this.index().along(x, z, u, v);
       for (let j = 0; j < near.length; j += 2) {
         const path = this.paths[near[j]], p = path.p, a = near[j + 1];
+        if (path.steps === undefined) continue; // Only a mapped crossing identifies a drop-off.
         const ax = p[a] - x, az = p[a + 1] - z, bx = p[a + 2] - x, bz = p[a + 3] - z;
         const c = az * dx - ax * dz, d = bz * dx - bx * dz;
         if (Math.min(c, d) <= -far && Math.max(c, d) >= far) {

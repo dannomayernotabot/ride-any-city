@@ -1,9 +1,11 @@
-import { hash } from '../shared/geo';
+import { clamp, hash } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { forFeet, RISE, THING } from '../shared/types';
 import { shopAt, type Unit, type Wall } from './buildings';
-import { type Ground, HOUSE, type Mask, ROAD, WATER } from './geom';
-import { type Line, type Props, spot, yawOf } from './streets';
+import { GRASS, type Ground, HOUSE, LAWN, type Mask, ROAD, SLABS, type Surf, WATER } from './geom';
+import type { Walk } from './lots';
+import { Pieces } from './ways';
+import { type Line, type Props, SLAB_GREY, spot, yawOf } from './streets';
 
 // What stands before the houses: the tables of cafés (benches in the snow), lamps on the walls of lanes that have no sidewalk, and parked bikes.
 
@@ -22,7 +24,42 @@ export class Near {
   }
 }
 
-export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, mask: Mask, region: Region, onRoad: (x: number, z: number) => boolean, out: Props, x0: number, z0: number, seed: number) {
+/** The same strips of ground keep out both parked cars and meadow grass. */
+export class Access {
+  readonly strips: Walk[] = [];
+  private pieces?: Pieces;
+  constructor(private lines: Line[], private g: Ground, private mask: Mask, readonly walk: Surf) {}
+
+  pave(x: number, z: number, u: number, v: number, half: number, link = false) {
+    this.strips.push({ p: [x, z, u, v], half });
+    const len = Math.hypot(u - x, v - z), dx = (u - x) / len, dz = (v - z) / len, a = -dz * half, b = dx * half;
+    const poly = [x + a, z + b, x - a, z - b, u - a, v - b, u + a, v + b];
+    this.g.path(this.walk, poly, SLAB_GREY, SLABS, link ? .034 : .036, { x, z, dx, dz });
+    this.mask.fill([poly], ROAD);
+  }
+
+  /** Closest point on a walk we can actually reach. */
+  connect(x: number, z: number, reach: number) {
+    this.pieces ??= new Pieces(this.lines, 0, 32);
+    const near = this.pieces.along(x - reach, z - reach, x + reach, z + reach);
+    let end: number[] | undefined;
+    for (let i = 0; i < near.length; i += 2) {
+      const l = this.lines[near[i]], j = near[i + 1];
+      if (l.rank || l.tunnel) continue;
+      const a = l.p[j], b = l.p[j + 1], dx = l.p[j + 2] - a, dz = l.p[j + 3] - b;
+      const t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      const u = a + dx * t, v = b + dz * t, d = Math.hypot(u - x, v - z);
+      if (d >= reach) continue;
+      if (d < l.half) return;
+      let free = true;
+      for (let s = .5; s < d; s += .6) if (this.mask.at(x + (u - x) * s / d, z + (v - z) * s / d) & (HOUSE | WATER)) { free = false; break; }
+      if (free) { end = [u, v]; reach = d; }
+    }
+    if (end) this.pave(x, z, end[0], end[1], .95, true);
+  }
+}
+
+export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, mask: Mask, region: Region, onRoad: (x: number, z: number) => boolean, out: Props, x0: number, z0: number, seed: number, access: Access) {
   const { terrace, bikes } = region.street, full = new Near(), feet = new Near(), lit = new Near(), lanes = lines.filter((l) => forFeet(l) && !l.dirt && !l.steps);
   for (let i = 0; i < out.posts.length; i += 4) full.add(out.posts[i] - x0, out.posts[i + 1] - z0, out.posts[i + 2]);
   for (let i = 0; i < out.lamps.length; i += 5) lit.add(out.lamps[i] - x0, out.lamps[i + 2] - z0, 0);
@@ -59,13 +96,28 @@ export function outside(lines: Line[], doors: Door[], walls: Wall[], g: Ground, 
     let room = 0; for (let o = 0.6; o < 12; o += 0.4) { const q = p(at, o); if (blocked(q.x, q.z)) break; room = o; }
     if (room < 2.7) continue;
     const half = Math.min(3.6, wide / 2 - 0.65), rows = [0.72, ...(room > 5 ? [2.5] : []), ...(room > 8.5 ? [5.1] : [])], up = walk(p(at, 1).x, p(at, 1).z);
+    let left = mid - wide / 2, right = mid + wide / 2, depth = 0;
     rows.forEach((o, row) => { for (let t = mid - half; t <= mid + half; t += row ? 2.5 : 1.9) {
       // The door stays free.
       if (t < 0.7 || t > w.len - 0.7 || w.units?.some((u) => u && Math.abs(t - u.door) < 1.65)) continue;
       const q = p(t, o); if (full.hit(q.x, q.z, row ? 0.75 : 0.55) || feet.hit(q.x, q.z, row ? 2.3 : 1.7) || blocked(q.x, q.z)) continue;
       put(row ? THING.cafe : THING.table, q.x, q.z, yawOf(w.nx, w.nz) + (r(5 + Math.round(t * 3)) - 0.5) * 0.25, r(9), up);
       block(q.x, q.z, 0.62, 1);
+      // Chair backs reach .94 m, parasols 1.2 m. Leave another half metre.
+      const pad = row ? 1.75 : 1.5;
+      left = Math.min(left, t - pad); right = Math.max(right, t + pad); depth = Math.max(depth, o + pad);
     } });
+    if (depth) {
+      const a = p(left, depth / 2), b = p(right, depth / 2), door = p(at, depth - .3);
+      // A mown margin keeps long blades from bending over the approach.
+      if (mask.at(door.x, door.z) & LAWN) {
+        const edge = (t: number, d: number) => { const q = p(t, d); return [q.x, q.z]; };
+        const l = Math.max(0, left - 2), h = Math.min(w.len, right + 2);
+        g.drape(access.walk, [...edge(l, 0), ...edge(h, 0), ...edge(h, depth + 1), ...edge(l, depth + 1)], 0x788c54, GRASS, .033);
+      }
+      access.pave(a.x, a.z, b.x, b.z, depth / 2);
+      access.connect(door.x, door.z, 12);
+    }
   }
 
   // Lamps on the walls of lanes.
