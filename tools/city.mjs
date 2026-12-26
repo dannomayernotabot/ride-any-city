@@ -145,7 +145,13 @@ function standing({ point, start, at: [px, pz] }) {
   for (let i = 0; i < 50 && tile?.roofs && (!tile.tops || tile.topped); i++) w.soar(r.x, r.z);
   const wall = (x, z) => w.reach(x, z, x + 0.01, z, 0.35) < 1;
   if ((point.exact && wall(px, pz)) || wall(r.x, r.z)) errors.push('touching a wall or parked car');
-  if (!r.deck && w.top(r.x, r.z) > r.y + 2.5) errors.push('under a roof or inside a building');
+  if (!r.deck && w.top(r.x, r.z) > r.y + 2.5) {
+    // The flight grid also sees elevated tracks. Check the roofs and piers separately.
+    const above = marks.all.filter(m => m.tops?.get(r.x, r.z) > r.y + 2.5);
+    const open = tile?.tops && !tile.topped && tile.tops.get(r.x, r.z) <= r.y + 2.5 && !w.indoors(r.x, r.z);
+    if (open && above.length && above.every(m => m.mark.rail)) warnings.push('under elevated tracks, check the view');
+    else errors.push('under a roof or inside a building');
+  }
   const forward = camera.getWorldDirection(camera.position.clone());
   // A wall may fill the whole picture even when there is room for the bike.
   const ahead = Math.atan2(forward.x, -forward.z);
@@ -601,7 +607,13 @@ async function main() {
       return scaffold(arg.trim(), slug);
     }
     for (const id of slugs) {
-      if (command === 'lint' && !existsSync(`${folder(id)}/city.ts`)) continue;
+      // A built-in city already has a start and its own list of stops. Ride that list as it stands.
+      if (!existsSync(`${folder(id)}/city.ts`)) {
+        const start = places.CITIES.find(p => slugOf(p.name) === id);
+        need(start, `No built-in city named ${id}. Add ${folder(id)}/city.ts.`);
+        city = { start, stops: places.stopsOf(start) };
+        continue;
+      }
       city = places.FOLDERS.get(id);
       need(city, `No city found in ${folder(id)}.`);
       const sights = city.stops.filter((s) => !s.everyday).length;
