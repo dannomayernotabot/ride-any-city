@@ -3,6 +3,7 @@
 ## Sources
 
 - Estimated dry grass, lot edges and airstrip widths (30 m runway, 15 m taxiway) from USGS [aerials](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) (public domain) and [© OpenStreetMap contributors](https://osm.org/copyright) (ODbL), with lot checks in Detroit and Seattle.
+- Estimated low crowns, heights, spacing and species from Meta/WRI CHMv2 (CC BY 4.0, imagery © 2016 Vantor, accessed 26 Dec 2026), USDA/USGS aerials and 3DEP 13TCE4779/4484/4584 (public domain) and © OpenStreetMap contributors (ODbL, 17139054, 238388492, 238388537, 17137945, 234177243, 17136593, 17138854), linked below.
 - Estimated grades and banks on Burgess Creek Road, its service drive and BC Ski Way, plus the ski line and width, from USGS 3DEP and aerials (public domain, below) and © OpenStreetMap contributors (ODbL, below) 17139047, 17139479, 252080850 and 1303322157.
 - Lanes OSM (ODbL) 622965425 1264150715 1264150717 116674777 623347630 17140748, shared turns on 1436493347 from USDA NAIP 2023 (PD), widths and two lanes on 17140732 estimated from USDA/USGS (PD) and Beall (CC BY 4.0), all below.
 - Tree sites, heights & species estimated from Meta/WRI CHMv2 (CC BY 4.0), USGS aerials & 3DEP 13TCE4584/4589/4187 (public domain), OSM (ODbL, 17138854,17141107,17141111,17140732,17140748,623979477,17140874,255755674,17139533,273891628,1576344088).
