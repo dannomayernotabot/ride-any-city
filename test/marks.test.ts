@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { bodiesOf, type Landmark, Landmarks, landmarksNear, modelsOf, planOf } from '../src/landmarks';
+import { bodiesOf, FILES, type Waiting, type Landmark, Landmarks, landmarksNear, modelsOf, planOf } from '../src/landmarks';
 import { PLACES } from '../src/landmarks/places';
 import type { World } from '../src/world';
 
@@ -20,6 +20,34 @@ describe('landmarks', () => {
     expect(paris).toContain('Eiffel Tower');
     expect(paris).not.toContain('Big Ben');
     expect(await names(45, -40)).toEqual([]); // Open Atlantic. No city can ever stand here.
+  });
+  it('tries a missing city again during the same visit, with longer pauses and the same season', async () => {
+    const load = vi.fn(async (_summer?: boolean) => ({ A: [mark({ build: () => new THREE.Group() })] }))
+      .mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error());
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), waiting: Waiting[] = [];
+    const world = { origin: { lat: 0, lon: 0, x: .5, y: .5, scale: 4e7 }, reserve: vi.fn(), start: vi.fn(), tile: () => null } as unknown as World;
+    FILES.push({ at: [[0, 0]], load });
+    vi.useFakeTimers();
+    try {
+      const marks = new Landmarks(await landmarksNear(0, 0, 8000, waiting, true), undefined, undefined, waiting);
+      new THREE.Group().add(marks.group);
+      const ride = async (ms: number) => {
+        await vi.advanceTimersByTimeAsync(ms);
+        marks.update(0, 0, world, { x: 0, z: 0 });
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      await ride(0);
+      expect(load).toHaveBeenCalledTimes(1);
+      await ride(1500);
+      await ride(1500);
+      expect(load).toHaveBeenCalledTimes(2);
+      await ride(1500);
+      await ride(30000);
+      expect(load.mock.calls).toEqual([[true], [true], [true]]);
+      expect(marks.find('x')).toBeDefined();
+      expect(world.reserve).toHaveBeenCalledTimes(1);
+      marks.close();
+    } finally { FILES.pop(); vi.useRealTimers(); warn.mockRestore(); }
   });
   it('in places/ are what the short list says that the map gets at the start', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false })); // some files look at the window while they are read

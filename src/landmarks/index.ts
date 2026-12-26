@@ -105,15 +105,27 @@ const placedIn = (files: Record<string, unknown>[], o: Origin): Placed[] => {
   ]);
   return all.map((m) => { const [x, z] = toLocal(o, m.mark.lat, m.mark.lon); return { ...m, x, z }; });
 };
-export interface Waiting { at: [number, number][]; load: File['load']; retry?: number }
-/** Files that take longer than ms are left out, the others count. */
+interface Retry { retry?: number; pause?: number }
+function failed(f: Retry, e: unknown) {
+  console.warn('landmarks', e);
+  f.pause = Math.min(30000, (f.pause ?? 750) * 2);
+  f.retry = performance.now() + f.pause;
+}
+export interface Waiting extends Retry { at?: [number, number][]; load: File['load']; pending?: ReturnType<File['load']> }
+/** The deadline is for starting the ride. Keep listening to the files that miss it. */
 export async function landmarksNear(lat: number, lon: number, ms: number, waiting?: Waiting[], summer = false): Promise<Placed[]> {
   const o = originAt(lat, lon), far = (a: number, b: number) => Math.hypot(...toLocal(o, a, b));
   const files = await Promise.all(FILES.filter((f) => f.at.some(([a, b]) => far(a, b) < REACH + 15000)).map(async (f) => {
-    const at = f.local && f.at.map(([a, b]) => toLocal(o, a, b));
-    const file = !at || at.some(([x, z]) => close(x, z)) ? await within(f.load(summer).catch((e) => { console.warn('landmarks', e); return null; }), ms) : null;
-    if (!file && at) waiting?.push({ at, load: () => f.load(summer) });
-    return file ?? {};
+    const at = f.local ? f.at.map(([a, b]) => toLocal(o, a, b)) : undefined;
+    const next: Waiting = { at, load: () => f.load(summer) };
+    if (!at || at.some(([x, z]) => close(x, z))) {
+      try {
+        const file = await within(next.pending = next.load(), ms);
+        if (file) return file;
+      } catch (e) { next.pending = undefined; failed(next, e); }
+    }
+    waiting?.push(next);
+    return {};
   }));
   return placedIn(files, o).filter((m) => Math.hypot(m.x, m.z) < REACH);
 }
@@ -194,10 +206,10 @@ export class Landmarks {
   readonly group = new THREE.Group();
   private version = -1;
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf>;
-    /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ asked?: boolean; came?: boolean; rests?: boolean; wait?: number;
+    /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ asked?: boolean; retry?: number; pause?: number; came?: boolean; rests?: boolean; wait?: number;
     /** For places: the file it is in, what it has given to the world, and its own moving parts. */ from?: Source; given?: Set<unknown>; body?: Body }[]; private body = new Body(1);
   /** The files that were asked for, and when the next place may be built. */
-  private asked = new Set<Source>(); private next = 0;
+  private asked = new Map<Source, Retry>(); private next = 0;
   /** Builds the nearest ones at once, so that their materials are ready for the first picture. The rest follow one by one. */
   constructor(list: Placed[], private sound?: Sound, private finish?: (o: THREE.Object3D) => void, private waiting: Waiting[] = []) {
     this.all = list.map((m) => ({ ...m, o: null, placed: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
@@ -220,12 +232,14 @@ export class Landmarks {
     Object.assign(m, { o: null, placed: false, reach: undefined, tops: undefined, work: undefined, body: undefined });
   }
   private fetch(from: Source) {
-    if (this.asked.has(from)) return;
-    this.asked.add(from);
+    const job = this.asked.get(from) ?? {};
+    if ((job.retry ?? 0) > performance.now()) return;
+    job.retry = Infinity;
+    this.asked.set(from, job);
     void from.load().then((file) => {
       const models = modelsOf(file);
       for (const m of this.all) { const i = from.marks.indexOf(m.mark); if (models[i]) m.mark = careful(models[i], m.given = new Set()); }
-    }).catch((e) => { console.warn('landmarks', e); setTimeout(() => this.asked.delete(from), 15000); });
+    }).catch((e) => failed(job, e));
   }
   private make({ mark, x, z, from }: Placed): THREE.Object3D {
     const o = mark.build();
@@ -242,9 +256,9 @@ export class Landmarks {
   private here(m: Landmarks['all'][number], rider: { x: number; z: number }): boolean {
     const late = m.mark.late!, away = Math.hypot(m.x - rider.x, m.z - rider.z);
     if (!m.came) {
-      if (!m.asked && away < late.near) {
+      if (!m.asked && away < late.near && performance.now() >= (m.retry ?? 0)) {
         m.asked = true;
-        late.load().then((k) => { m.mark = { ...k, late }; m.came = true; }).catch((e) => { console.warn('landmark', m.mark.name, e); setTimeout(() => { m.asked = false; }, 8000); });
+        late.load().then((k) => { m.mark = { ...k, late }; m.came = true; }).catch((e) => { m.asked = false; failed(m, e); });
       }
       return false;
     }
@@ -256,11 +270,13 @@ export class Landmarks {
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
     const land = (x: number, z: number) => world.tile(x, z) ? world.bed(x, z) : null;
-    for (const f of this.waiting) if (time >= (f.retry ?? 0) && f.at.some(([x, z]) => close(x - rider.x, z - rider.z))) {
+    for (const f of this.waiting) if (performance.now() >= (f.retry ?? 0) && (!f.at || f.at.some(([x, z]) => close(x - rider.x, z - rider.z)))) {
       f.retry = Infinity;
-      f.load().then((file) => {
+      const job = f.pending ?? f.load();
+      f.pending = undefined;
+      job.then((file) => {
         if (!this.group.parent) return;
-        const more = placedIn([file], world.origin);
+        const more = placedIn([file], world.origin).filter((m) => f.at || Math.hypot(m.x, m.z) < REACH);
         world.reserve(clearingsOf(more), bodiesOf(more));
         for (const m of more) {
           m.mark.arrive?.(world, m.x, m.z);
@@ -268,7 +284,7 @@ export class Landmarks {
         }
         world.start(railsOf(this.all), stadiumsOf(this.all));
         this.waiting.splice(this.waiting.indexOf(f), 1);
-      }).catch((e) => { console.warn('landmarks', e); f.retry = time + 15; });
+      }, (e) => failed(f, e));
     }
     this.indoors = false;
     let built = false, busy = false, changed = false;
