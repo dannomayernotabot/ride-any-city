@@ -34,7 +34,7 @@ import { floorsIn, layBed, layFloor } from './floor';
 import { mapTags, type Elevation, type MapTiles } from './sources';
 import { along, BRICKS, LANTERN, LIGHTS, NARROW, NINTH, STOPS, TRUNKS } from '../../cities/steamboat-springs/lincoln';
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
-import { baysOf, mixParking } from './lots';
+import { baysOf, mixParking, Walks } from './lots';
 import { reliefOf } from './relief';
 import { approachFill, BRICK, clearCorners, courtsOf, fitWidth, levelJunctions, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkLanes, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { readBank, readGround, readHeights } from './heights';
@@ -656,7 +656,8 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   if (avoid) for (let i = signsAt; i < props.posts.length; i += 4) avoid.add(props.posts[i] - x0, props.posts[i + 1] - z0, 1.35);
 
   // Car parks.
-  if (measured) for (const m of measured) kit!.park(m, g, x0, z0, use, props);
+  const clearWalks = new Walks(lines);
+  if (measured) for (const m of measured) kit!.park(m, g, x0, z0, use, props, clearWalks);
   if (paved || parking) {
     // Reserve the crossing where a shared footway connects two stretches of trail.
     const ends = new Set<string>();
@@ -664,7 +665,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     const walks = ways.filter(({ bikes, p }) => bikes === 'footway' && [0, p.length - 2].every(i => ends.has(`${p[i]},${p[i + 1]}`)));
     const shared = walks.length ? roadbed(walks.map(w => lineOf({ ...w, rank: 1 }, k)), size) : null;
     const open = (x: number, z: number) => (paved ? paved(x, z) : parking!.holds(x, z) && !footways.holds(x, z)) && !occupied(x, z, 0.4) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8) && !shared?.(x, z, 0.3, 1);
-    const { bays, marks } = baysOf(lines, open, taken!, seed, noBay);
+    const { bays, marks } = baysOf(lines, open, taken!, seed, noBay, clearWalks);
     if (cleared) for (const b of bays) cleared.keep(disc(b.x, b.z, 3.2, 8));
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
     const from = props.cars.length;
@@ -761,6 +762,9 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
       if (x >= x0 && x < x0 + size && z >= z0 && z < z0 + size) locals.push({ name: name.text, x, z, kind: '', shop: false, up: name.up });
     }
     if (radius > 0) for (const cars of [streetCars, props.cars]) for (let i = cars.length - 7; i >= 0; i -= 7) if (Math.hypot(cars[i] - x, cars[i + 2] - z) < radius) cars.splice(i, 7);
+  }
+  for (let i = streetCars.length - 7; i >= 0; i -= 7) {
+    if (clearWalks.car(streetCars[i] - x0, streetCars[i + 2] - z0, streetCars[i + 3])) streetCars.splice(i, 7);
   }
   if (region.cc === 'us' && streetCars.length) mixParking(streetCars, shares);
   const kerb = region.cc === 'us' ? streetCars.length : 0;

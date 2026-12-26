@@ -7,6 +7,7 @@ import { ASPHALT, type Ground, type Mask, PAINT, type Surf } from './geom';
 import { kindOf, setTree } from './grove';
 import { clearBelow } from './spans';
 import { type Line, type Props, spot, WHITE } from './streets';
+import type { Walks } from './lots';
 import { lengths, RAIL } from './ways';
 
 /** Measured in the street frame: along from the first junction, then to the right. */
@@ -84,10 +85,10 @@ export function align(lines: Line[], plans: Measured[]) {
 }
 
 /** Angled spaces run from the street to the back of the pad, one step apart. */
-export function park(road: Measured, g: Ground, x0: number, z0: number, floor: Surf, out: Props) {
+export function park(road: Measured, g: Ground, x0: number, z0: number, floor: Surf, out: Props, walks: Walks) {
   const turn = Math.atan2(road.c, -road.s);
   function car([x, z]: number[], yaw: number, seed: number) {
-    if (seed < 0 || x < 0 || z < 0 || x >= g.size || z >= g.size) return;
+    if (seed < 0 || x < 0 || z < 0 || x >= g.size || z >= g.size || walks.car(x, z, yaw)) return;
     const [y, pitch, lean] = g.stand(x, z, Math.sin(yaw), -Math.cos(yaw));
     out.cars.push(x + x0, y + RISE.road, z + z0, yaw, pitch, seed, lean);
   }
@@ -97,7 +98,8 @@ export function park(road: Measured, g: Ground, x0: number, z0: number, floor: S
     const n = cars.length, yaw = turn + Math.atan2(b, a), [x, z] = at(0, 0), f = { x, z, dx: Math.sin(yaw), dz: -Math.cos(yaw) };
     g.drape(floor, [x, z, ...at(n, 0), ...at(n, 1), ...at(0, 1)], 0x626265, ASPHALT, RISE.road - .005, f);
     for (let i = 0; i <= n; i++) {
-      g.drape(floor, [...at(i - .015, .12), ...at(i + .015, .12), ...at(i + .015, .97), ...at(i - .015, .97)], WHITE, PAINT, RISE.road + .008, f);
+      const [ax, az] = at(i, .12), [bx, bz] = at(i, .97);
+      if (!walks.stripe(ax, az, bx, bz)) g.drape(floor, [...at(i - .015, .12), ...at(i + .015, .12), ...at(i + .015, .97), ...at(i - .015, .97)], WHITE, PAINT, RISE.road + .008, f);
       if (i < n) car(at(i + .5, .5), yaw, cars[i]);
     }
   }

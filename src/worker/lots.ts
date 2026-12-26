@@ -12,7 +12,7 @@ export interface Bay { /** The middle of the bay. */ x: number; z: number; /** W
 
 // A service loop comes back out towards the street. A driveway into a lot can cross the sidewalk too.
 function loop(l: Line) {
-  if (l.service === 'parking_aisle' || l.s.length < 4) return false;
+  if (l.service !== 'driveway' || l.s.length < 4) return false;
   const a = spot(l, 0), b = spot(l, l.len);
   return a.dx * b.dx + a.dz * b.dz < -0.7;
 }
@@ -50,70 +50,85 @@ function turns({ p, s, half }: Line) {
   return gaps;
 }
 
-/** Clip the walks to each strip of bays. Keep their full width at the ends too, where
- * a path can stop just short of the lane or catch only one corner of a bay. */
-function walks(l: Line, paths: Line[], pieces: Pieces) {
-  const gaps: [number, number, number][] = [], off = l.half + GAP, far = off + DEEP;
-  let across = false, steps = false;
-  for (let i = 1; i < l.s.length; i++) {
-    const k = i * 2, x = l.p[k - 2], z = l.p[k - 1], u = l.p[k], v = l.p[k + 1], len = l.s[i] - l.s[i - 1];
-    if (!len) continue;
-    const dx = (u - x) / len, dz = (v - z) / len, near = pieces.along(x, z, u, v), middle = i > 1 && i < l.s.length - 1;
-    for (let j = 0; j < near.length; j += 2) {
-      const path = paths[near[j]], p = path.p, a = near[j + 1], r = path.half + 0.05;
-      const ax = p[a] - x, az = p[a + 1] - z, bx = p[a + 2] - x, bz = p[a + 3] - z;
-      const s = ax * dx + az * dz, t = bx * dx + bz * dz;
-      if (Math.max(s, t) < -r || Math.min(s, t) > len + r) continue;
-      // A walk must cross both rows between the bends. A sidewalk across the mouths alone says little.
-      const c = az * dx - ax * dz, d = bz * dx - bx * dz;
-      if (middle && Math.min(c, d) <= -far && Math.max(c, d) >= far) {
-        const at = s + (t - s) * c / (c - d);
-        if (at > DEEP && at < len - DEEP) across = true;
-      }
-      for (const side of [-1, 1]) {
-        const nx = -dz * side, nz = dx * side;
-        const hit = inside({ ax, az, bx, bz }, [nx, nz, -off, -nx, -nz, far], -r);
-        if (!hit) continue;
-        const lo = s + (t - s) * hit[0], hi = s + (t - s) * hit[1];
-        const from = Math.max(0, Math.min(lo, hi) - r), to = Math.min(len, Math.max(lo, hi) + r);
-        if (to <= from) continue;
-        if (middle && path.steps) steps = true;
-        gaps.push([side, l.s[i - 1] + from, l.s[i - 1] + to]);
+export type Walk = { p: number[]; half: number; steps?: boolean };
+
+/** A path can end at the lane, run alongside it or just catch a corner.
+ * Test the actual rectangle against both its axes and the path's normal. */
+export class Walks {
+  private pieces?: Pieces;
+  private paths: Walk[] = [];
+  constructor(private lines: Line[]) {}
+  private index() {
+    if (!this.pieces) {
+      for (const l of this.lines) if (!l.rank) this.paths.push(bends(l));
+      this.pieces = new Pieces(this.paths, 10, 16);
+    }
+    return this.pieces;
+  }
+  hit(x: number, z: number, dx: number, dz: number, long: number, wide: number) {
+    const near = this.index().at(x, z);
+    for (let i = 0; i < near.length; i += 2) {
+      const { p, half } = this.paths[near[i]], j = near[i + 1];
+      const ax = p[j] - x, az = p[j + 1] - z, bx = p[j + 2] - x, bz = p[j + 3] - z;
+      const a = dx * ax + dz * az, b = dx * bx + dz * bz;
+      if (Math.min(a, b) > long + half || Math.max(a, b) < -long - half) continue;
+      const c = dx * az - dz * ax, d = dx * bz - dz * bx;
+      if (Math.min(c, d) > wide + half || Math.max(c, d) < -wide - half) continue;
+      if (Math.abs(a * d - b * c) <= long * Math.abs(d - c) + wide * Math.abs(b - a) + half * Math.hypot(b - a, d - c)) return true;
+    }
+    return false;
+  }
+
+  // The longest pickup may point slightly askew. The kind can change when
+  // the next tile arrives, so reserve its full reach even at the kerb.
+  car(x: number, z: number, yaw: number) {
+    return this.hit(x, z, Math.sin(yaw), -Math.cos(yaw), 2.9, 1.05);
+  }
+  stripe(ax: number, az: number, bx: number, bz: number) {
+    const len = Math.hypot(bx - ax, bz - az);
+    return this.hit((ax + bx) / 2, (az + bz) / 2, (bx - ax) / len, (bz - az) / len, len / 2, .06);
+  }
+
+  /** Only a return drive crossing the walk at steps is a drop-off. A sidewalk
+   * across its mouths alone leaves room to park around the bends. */
+  dropOff(l: Line) {
+    if (!loop(l)) return false;
+    const off = l.half + GAP, far = off + DEEP;
+    let across = false, steps = false;
+    for (let i = 2; i < l.s.length - 1; i++) {
+      const k = i * 2, x = l.p[k - 2], z = l.p[k - 1], u = l.p[k], v = l.p[k + 1], len = l.s[i] - l.s[i - 1];
+      if (!len) continue;
+      const dx = (u - x) / len, dz = (v - z) / len, near = this.index().along(x, z, u, v);
+      for (let j = 0; j < near.length; j += 2) {
+        const path = this.paths[near[j]], p = path.p, a = near[j + 1];
+        const ax = p[a] - x, az = p[a + 1] - z, bx = p[a + 2] - x, bz = p[a + 3] - z;
+        const c = az * dx - ax * dz, d = bz * dx - bx * dz;
+        if (Math.min(c, d) <= -far && Math.max(c, d) >= far) {
+          const at = ((bx * dx + bz * dz) * c - (ax * dx + az * dz) * d) / (c - d);
+          if (at > DEEP && at < len - DEEP) across = true;
+        }
+        if (path.steps) for (const side of [-1, 1]) {
+          const nx = -dz * side, nz = dx * side;
+          if (inside({ ax, az, bx, bz }, [nx, nz, -off, -nx, -nz, far, dx, dz, 0, -dx, -dz, len], -path.half - .05)) steps = true;
+        }
       }
     }
+    return across && steps;
   }
-  if (!across) return [];
-  // A driveway across the walk at entrance steps is a drop-off, including its turns.
-  return steps && l.service === 'driveway' ? null : gaps;
 }
 
 /** Parking bays on both sides of the lanes in a car park, where there is open asphalt beside them. The map knows the lanes, the aerial photo the asphalt.
  * Returns the bays and the lines between them, each from the lane outwards. */
-export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, taken: Taken, seed: number, reserved?: (x: number, z: number) => boolean): { bays: Bay[]; marks: [number, number, number, number][] } {
+export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, taken: Taken, seed: number, reserved?: (x: number, z: number) => boolean, walks = new Walks(lines)): { bays: Bay[]; marks: [number, number, number, number][] } {
   const bays: Bay[] = [], marks: [number, number, number, number][] = [], full = new Set<number>(), cell = (q: Spot) => Math.floor(q.x / 1.6) * 65536 + Math.floor(q.z / 1.6);
-  let paths: Line[] = [], pieces: Pieces | undefined;
-  function gapsAlong(l: Line) {
-    if (!pieces) {
-      paths = lines.filter((p) => !p.rank).map(bends);
-      pieces = new Pieces(paths, 8, 32);
-    }
-    return walks(l, paths, pieces);
-  }
   lines.forEach((l, n) => {
     if (l.rank !== 1 || l.dirt || l.len < 12) return;
-    const simple = bends(l), gaps = loop(l) ? gapsAlong(simple) : [];
-    if (!gaps) return;
-    const corners = turns(simple);
+    const simple = bends(l);
+    if (walks.dropOff(simple)) return;
+    const corners = turns(simple), start = bays.length, displaced: Bay[] = [];
     for (const side of [-1, 1]) {
       const off = (d: number) => side * (l.half + GAP + d), at = (s: number, d: number) => spot(l, s, off(d));
-      const corner = (s: number, d: number) => {
-        const q = at(s, d);
-        return open(q.x, q.z) && !taken(l, s, off(d), 0, 1, true);
-      };
       const free = (s: number) => {
-        // At an entrance, check both tips of both stripes as well as the inset paving samples.
-        if (gaps.length && (gaps.some(([dir, a, b]) => dir === side && s < b && s + WIDE > a) ||
-          ![s, s + WIDE].every((t) => corner(t, 0) && corner(t, DEEP)))) return false;
         for (const d of depths) for (const e of across) {
           const q = at(s + e, d);
           if (full.has(cell(q)) || !open(q.x, q.z) || taken(l, s + e, off(d), 0.3, 1, true)) return false;
@@ -130,8 +145,18 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
           for (const d of [0.4, 2, 3.4, DEEP - 0.3]) for (const e of [0.4, WIDE / 2, WIDE - 0.4]) full.add(cell(at(s + e, d)));
           if (reserved?.(q.x, q.z) || (corners.length && corners.some(([dir, a, b]) => dir === side && s < b && s + WIDE > a))) { first = true; continue; }
           const dx = -q.dz * side, dz = q.dx * side, r = hash(seed + n * 7 + side, i), nose = hash(seed + n, i * 3 + side) < 0.78 ? 1 : -1;
-          bays.push({ x: q.x, z: q.z, dx, dz, car: r < busy ? hash(seed + i, n * 5 + side) : -1, yaw: yawOf(dx * nose, dz * nose) + (hash(seed + i * 3, n + side) - 0.5) * 0.06 });
-          for (const e of first ? [0, WIDE] : [WIDE]) { const a = at(s + e, 0), b = at(s + e, DEEP); marks.push([a.x, a.z, b.x, b.z]); }
+          const bay = { x: q.x, z: q.z, dx, dz, car: r < busy ? hash(seed + i, n * 5 + side) : -1, yaw: yawOf(dx * nose, dz * nose) + (hash(seed + i * 3, n + side) - 0.5) * 0.06 };
+          // Allow for a pickup overhanging the paint, even in a vacant bay.
+          if (walks.hit(q.x, q.z, dx, dz, 2.92, WIDE / 2 + .06)) {
+            if (bay.car >= 0) displaced.push(bay);
+            first = true; continue;
+          }
+          bays.push(bay);
+          for (const e of first ? [0, WIDE] : [WIDE]) {
+            const a = at(s + e, 0), b = at(s + e, DEEP);
+            // On a bend the stripe need not be parallel to the car.
+            if (!walks.stripe(a.x, a.z, b.x, b.z)) marks.push([a.x, a.z, b.x, b.z]);
+          }
           first = false;
         }
         row.length = 0;
@@ -143,6 +168,15 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
         else end();
       }
       end();
+    }
+    // Try the nearest free space on this aisle, on either side.
+    for (const car of displaced) {
+      let best = -1, far = 35 ** 2;
+      for (let i = start; i < bays.length; i++) if (bays[i].car < 0) {
+        const d = (bays[i].x - car.x) ** 2 + (bays[i].z - car.z) ** 2;
+        if (d < far) { best = i; far = d; }
+      }
+      if (best >= 0) bays[best].car = car.car;
     }
   });
   return { bays, marks };

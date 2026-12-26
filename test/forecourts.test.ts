@@ -17,9 +17,10 @@ test('a return drive at steps, a parking aisle and a loop without a service tag'
     const lines = waysOf(tile, 0, 0, false).map((w) => lineOf(w, 1));
     return baysOf(lines, () => true, roadways(lines), 7);
   }
-  const plain = park(undefined, []);
   // Steps nearby, but the only crossing is a sidewalk across the two mouths.
-  expect(park('driveway', [paths[0], [-16, 24, 100, 24]])).toEqual(plain);
+  const mouth = park('driveway', [paths[0], [-16, 24, 100, 24]]);
+  expect(mouth.bays.some(b => b.z > 0 && b.x > 30 && b.x < 60)).toBe(true);
+  expect(mouth.marks.every(([, z]) => Math.abs(z - 24) >= 1.25)).toBe(true);
   const { bays, marks } = park();
   expect(bays.some((b) => b.z > 0 && Math.abs(b.x - 22.7) < 2)).toBe(false);
   expect(bays.some((b) => b.z > 0 && b.x > 43 && b.x < 68)).toBe(false);
@@ -31,6 +32,6 @@ test('a return drive at steps, a parking aisle and a loop without a service tag'
   for (const drive of [loop, [0, 30, 0, 0, 37, 0, 84, 0, 84, 30]]) for (const walks of [paths, split]) {
     expect(park('driveway', walks, drive)).toEqual({ bays: [], marks: [] });
     expect(park(undefined, walks, drive)).toEqual({ bays, marks });
-    expect(park('parking_aisle', walks, drive)).toEqual(plain);
+    expect(park('parking_aisle', walks, drive)).toEqual({ bays, marks });
   }
 });

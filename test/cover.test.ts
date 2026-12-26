@@ -78,6 +78,13 @@ describe('car parks', () => {
     expect(bays.some((b) => b.car < 0)).toBe(true);
     expect(bays.some((b) => b.car >= 0)).toBe(true);
   });
+  it('leave the full walk open at a T junction without clearing the opposite row', () => {
+    const lines = [...lane, lineOf(way([47.9, 50, 47.9, 66], 0, 1.2), 1)];
+    const { bays, marks } = baysOf(lines, () => true, roadways(lines), 7);
+    expect(bays.some(b => b.z < 50 && Math.abs(b.x - 47.9) < 1)).toBe(true);
+    expect(bays.filter(b => b.z > 50).every(b => Math.abs(b.x - 47.9) > 1.2 + 1.35)).toBe(true);
+    expect(marks.every(([x, z]) => z < 50 || Math.abs(x - 47.9) > 1.25)).toBe(true);
+  });
   it('keep the inside of a turn clear even where the aisle closes', () => {
     const loop = [lineOf(way([0, 0, 60, 0, 60, 60, 0, 60, 0, 0], 1, 2.3), 1)];
     const { bays } = baysOf(loop, () => true, roadways(loop), 7);
