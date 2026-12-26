@@ -48,12 +48,15 @@ export class Labels {
     const count = new Map<string, number>();
     const w = innerWidth, h = innerHeight, taken: [number, number, number, number][] = [...this.words, ...(hide ? [[hide[0] * w, hide[1] * h, hide[2] * w, hide[3] * h] as [number, number, number, number]] : [])];
     const keep = fresh ? new Map<string, Shown>() : this.shown;
+    // Distant directions can sit below the keys. Nearby names stay on their buildings.
+    const top = phone ? 74 : this.words.reduce((y, r) => Math.max(y, r[3] + 32), 74);
     let visible = 0;
     for (const s of fresh ? this.pick(world, camera, at, pins) : this.shown.values()) {
       // Keep the usual shortlist for turns. Refill gaps in a sparse view without crowding a busy one.
       const spare = fresh && keep.size >= MOST;
       if (spare && visible >= (this.high ? 4 : 2)) break;
-      const v = this.p.set(s.x, s.y, s.z).project(camera), px = ((v.x + 1) / 2) * w, py = Math.max(74, ((1 - v.y) / 2 - (s.far ? (at.lift ?? 0) * 0.06 : 0)) * h);
+      const v = this.p.set(s.x, s.y, s.z).project(camera), px = ((v.x + 1) / 2) * w;
+      const py = Math.max(s.far ? top : 74, ((1 - v.y) / 2 - (s.far ? (at.lift ?? 0) * 0.06 : 0)) * h);
       const group = s.kind || s.group, n = count.get(group) ?? 0;
       const limit = s.group === 'worship' || s.group === 'food' ? 1 : 2;
       const fits = n < limit && v.z < 1 && px > 0 && px < w && py < h * (this.high ? 0.8 : 0.62);
