@@ -320,7 +320,7 @@ export class Cyclist {
     this.dress();
   }
   /** Sets the light on the figure. body: where it is in the world. Returns how strongly the rear light shines. */
-  light(body: THREE.Matrix4) { const rear = this.on ? 0 : this.bike.show.value; readable(body, rear); return rear * world.night.value; }
+  light(body: THREE.Matrix4, flood = 0) { const rear = this.on ? 0 : this.bike.show.value; readable(body, rear, flood); return rear * world.night.value; }
   /** Whether the bicycle that was left behind can still be seen. */ get left() { return this.on && this.shown > 0; }
   private dress() {
     const b = this.bike, p = this.pack; b.show.value = smooth(0, 0.85, this.shown); b.group.visible = this.shown > 0;

@@ -27,10 +27,10 @@ export class Skis {
   }
 
   /** Stance for the figure. Shares from 0 to 1, lean and skid in radians to the right, phase for one push of the poles. */
-  tuck = 0; plough = 0; stop = 0; push = 0; phase = 0; lean = 0; skid = 0; spray = 0; crouch = 0;
+  tuck = 0; plough = 0; stop = 0; push = 0; phase = 0; lean = 0; skid = 0; spray = 0; crouch = 0; impact = 0; flood = 0;
   /** The plane under both skis. */
   hill!: World; y = 0; pitch = 0; roll = 0; distance = 0;
-  private held = 0; private side = 1; private climb?: number; private rest = 1.2; private slip = 0; private landing = 0;
+  private held = 0; private side = 1; private climb?: number; private rest = 1.2; private slip = 0;
 
   fit(w: World, r: Rider) {
     this.hill = w;
@@ -61,8 +61,8 @@ export class Skis {
     this.phase += dt * 6.5;
     this.spray = near(this.spray, r.air ? 0 : smooth(0, 8, v) * Math.min(1, edge * 0.28 + skid * 0.72 + this.plough * 0.5 + this.stop), dt, 12);
     // The knees give over the first few frames of a landing, then extend more slowly.
-    this.crouch = near(this.crouch, r.air ? .43 : this.landing, dt, this.landing > this.crouch ? 23 : 6);
-    this.landing *= Math.exp(-dt*4);
+    this.crouch = near(this.crouch, r.air ? .43 : this.impact, dt, this.impact > this.crouch ? 23 : 6);
+    this.impact *= Math.exp(-dt*4);
 
     const grade = w.pistes?.at(r.x, r.z)?.grade, green = grade === 1 || grade === 2;
     // Gravity along the skis, drag against the jacket and snow cut away in the turn.
@@ -117,7 +117,7 @@ export class Skis {
     }
     if (r.air) {
       r.y += (r.vy - G * dt / 2) * dt; r.vy -= G * dt;
-      if (r.y <= this.y) { r.knock = Math.max(0, rise - r.vy); this.landing = smooth(0, 4, r.knock); r.air = false; r.vy = 0; }
+      if (r.y <= this.y) { r.knock = Math.max(0, rise - r.vy); this.impact = smooth(0, 4, r.knock); r.air = false; r.vy = 0; }
     }
     if (!r.air) r.y = this.y;
     this.fit(w, r);

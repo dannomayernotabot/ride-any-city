@@ -5,6 +5,7 @@ import { clamp, smooth } from '../shared/geo';
 import { patch } from './materials';
 import { lights, READABLE } from './readable';
 import { ankle, equipment, goggles, staff } from './ski-kit';
+import { SkiSnow } from './ski-snow';
 import type { Aloft, Ride } from './cyclist';
 
 const Y = new THREE.Vector3(0,1,0), p = new THREE.Vector3();
@@ -14,6 +15,7 @@ const mix = THREE.MathUtils.lerp;
 export class Skier {
   readonly group = new THREE.Group();
   readonly show = { value: 0 };
+  private snow = new SkiSnow();
   private pair; private glasses; private held = false;
   constructor() {
     const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: true }), 'skis',
@@ -34,9 +36,10 @@ export class Skier {
         vec3 tint = mix(vec3(.9,.28,.12),vec3(.08,.6,.96),smoothstep(-.5,.35,r.y));
         sGlow = (street_(r) * .53 + (.08 + .19 * smoothstep(.1,.7,-r.y))) * tint;
       }`], lights, { ...READABLE, uShow: this.show });
-    const mesh = (g: THREE.BufferGeometry) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; this.group.add(o); return o; };
+    const mesh = (g: THREE.BufferGeometry) => { const o = new THREE.Mesh(g, m); o.renderOrder = 9; o.castShadow = o.receiveShadow = true; this.group.add(o); return o; };
     const { ski, cuff } = equipment(), pole = staff();
     this.pair = ([1,-1] as const).map(e => ({ e, ski: mesh(ski), cuff: mesh(cuff), pole: mesh(pole), was: new THREE.Matrix4() }));
+    this.group.add(this.snow.group);
     this.glasses = mesh(goggles()); this.glasses.matrixAutoUpdate = false;
   }
 
@@ -85,6 +88,7 @@ export class Skier {
       pole.visible = true;
     }
     this.settle(k,way,body,s.hill);
+    this.snow.update(s,body,this.pair,v,time);
     const grip = (e: 1 | -1) => {
       const { pole } = this.pair[e > 0 ? 0 : 1];
       const h = .17 + .071*fast - .075*tuck - e*lean*.19 + .13*plant - .067*stroke;
@@ -102,6 +106,7 @@ export class Skier {
 
   /** The hands go to the jetpack controls. Let the skis stream back together and level them before touchdown. */
   fly(s: Aloft, k: number, way: THREE.Matrix4, w: World, body: THREE.Matrix4) {
+    this.snow.group.visible = false;
     const up = smooth(.04,1.2,s.high), trail = up*(1-s.ready)*clamp(.15 + s.v*.014, .15,.56);
     for (const { e, ski, pole } of this.pair) {
       pole.visible = false;

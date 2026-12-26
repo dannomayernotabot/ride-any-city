@@ -796,6 +796,13 @@ function step(dt: number, real: number) {
     c.signs.update(dt, rider.x, rider.z);
     for (const e of c.extras) e.update(dt, rider);
     if (c.marks.update(time, shared.night.value, c.world, rider)) post.moving(c.marks.group, near, camera);
+    // Floodlights are painted onto the ground. Sample the same pool for the rider and the powder in the air.
+    if (rider.skiing) {
+      let light = 0;
+      if (shared.night.value) for (const o of c.marks.group.children) if (o.visible && typeof o.userData.lit === 'function')
+        light = Math.max(light, o.userData.lit(rider.x - o.position.x, rider.z - o.position.z));
+      rider.skis.flood = light * shared.night.value;
+    }
     // An indoor stop can put the chase camera through a wall. Borrow the saddle view
     // for the visit, and leave the player's saved choice alone.
     if (c.marks.indoors && bound?.exact && rider.outside) { restoreView = true; seat(false, false); ui.view(false); }

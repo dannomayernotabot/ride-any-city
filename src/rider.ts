@@ -372,7 +372,7 @@ export class Rider {
       e.set(ski.pitch * (1 - air) + clamp(this.vy * 0.026, -0.35, 0.15) * air, -this.yaw, ski.roll * (1 - air), 'YXZ');
       there.compose(p.set(this.x, this.y, this.z), q.setFromEuler(e).multiply(turned.setFromAxisAngle(up.set(0, 1, 0), -ski.skid)), one);
       this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
-      this.red!.visible = false; this.man.light(there);
+      this.red!.visible = false; this.man.light(there, ski.flood);
       this.man.ski(ski, this.v, this.manner.ride.time, this.look.yaw, this.body);
       e.set(ski.pitch, -this.yaw, ski.roll);
       there.compose(p.set(this.x, ski.y, this.z), q.setFromEuler(e), one);

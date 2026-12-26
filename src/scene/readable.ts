@@ -14,9 +14,10 @@ export const READABLE = { uLeast: least, uTint: tint, uEdge: edge, uSide: side, 
 const grey = (c: THREE.Color) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
 
 /** Sets all of it for the time of day. The colour is half that of the sky, or the light would look like a lamp of its own. body: where the rider is, rear: how much of the bicycle with its rear light is there. */
-export function readable(body: THREE.Matrix4, rear: number) {
+export function readable(body: THREE.Matrix4, rear: number, flood = 0) {
   least.value = THREE.MathUtils.lerp(look.day, look.night, world.night.value); edge.value = look.edge; side.value = look.side;
   below.value = world.snow.value ? THREE.MathUtils.lerp(look.snow, look.moon, world.night.value) : 0;
+  least.value += 1.35 * flood; below.value += 1.6 * flood;
   at.set(0, BIKE.tail[0], BIKE.tail[1]).applyMatrix4(body); tail.value.set(at.x, at.y, at.z, look.tail * world.night.value * rear); rear_.value.set(0, 0, 1).transformDirection(body);
   const low = world.low.value; tint.value.copy(low).multiplyScalar(1 / Math.max(grey(low), 1e-3)).lerp(WHITE, 0.5);
 }
