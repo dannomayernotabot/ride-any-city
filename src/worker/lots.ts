@@ -125,12 +125,13 @@ export class Walks {
 /** Parking bays on both sides of the lanes in a car park, where there is open asphalt beside them. The map knows the lanes, the aerial photo the asphalt.
  * Returns the bays and the lines between them, each from the lane outwards. */
 export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, taken: Taken, seed: number, reserved?: (x: number, z: number) => boolean, walks = new Walks(lines)): { bays: Bay[]; marks: [number, number, number, number][] } {
+  const displaced: Bay[] = [];
   const bays: Bay[] = [], marks: [number, number, number, number][] = [], full = new Set<number>(), cell = (q: Spot) => Math.floor(q.x / 1.6) * 65536 + Math.floor(q.z / 1.6);
   lines.forEach((l, n) => {
     if (l.rank !== 1 || l.dirt || l.len < 12) return;
     const simple = bends(l);
     if (walks.dropOff(simple)) return;
-    const corners = turns(simple), start = bays.length, displaced: Bay[] = [];
+    const corners = turns(simple);
     for (const side of [-1, 1]) {
       const off = (d: number) => side * (l.half + GAP + d), at = (s: number, d: number) => spot(l, s, off(d));
       const free = (s: number) => {
@@ -174,16 +175,24 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
       }
       end();
     }
-    // Try the nearest free space on this aisle, on either side.
-    for (const car of displaced) {
-      let best = -1, far = 35 ** 2;
-      for (let i = start; i < bays.length; i++) if (bays[i].car < 0) {
-        const d = (bays[i].x - car.x) ** 2 + (bays[i].z - car.z) ** 2;
-        if (d < far) { best = i; far = d; }
-      }
-      if (best >= 0) bays[best].car = car.car;
-    }
   });
+  // The nearest free space may be one row over, across the next aisle.
+  if (displaced.length) {
+    const reach = 25, key = (b: Bay) => Math.floor(b.x / reach) * 4096 + Math.floor(b.z / reach), free = new Map<number, Bay[]>();
+    for (const b of bays) if (b.car < 0) {
+      const k = key(b), row = free.get(k);
+      if (row) row.push(b); else free.set(k, [b]);
+    }
+    for (const car of displaced) {
+      const k = key(car);
+      let best: Bay | undefined, far = reach ** 2;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of free.get(k + i * 4096 + j) ?? []) if (b.car < 0) {
+        const d = (b.x - car.x) ** 2 + (b.z - car.z) ** 2;
+        if (d < far) { best = b; far = d; }
+      }
+      if (best) best.car = car.car;
+    }
+  }
   return { bays, marks };
 }
 
