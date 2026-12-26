@@ -3,7 +3,7 @@
 ## Sources
 
 - Estimated the junior booth, Ski Trail façade and tree positions, species and heights along banks and trails from Howelsen photos (CC BY-SA 2.0 and 3.0, visual only), USGS aerials (public domain), CHMv2 (CC BY 4.0) and OSM (ODbL, 234177409, 17138113, 17138902, 17141057, 17141238, 255756171, 1002206022, 376743422, 795362439, 238398866, 795427469, 237730157) below.
-
+- Trades from © OpenStreetMap contributors (ODbL, https://osm.org/copyright) 153023726, 8861499577 and 8861499599, with displays and doors estimated.
 - Core Trail, Walton Creek and Eleventh use OSM (ODbL, below) 255756171, 1174428834, 116674802, 229486223, 512710829, 512937461, 1163126779, 1163126777, 992558302, 237694553 and 622965425, USGS aerials and the Soda Creek photo below, with hill limits, clearance, creek banks, rails and crosswalk placement estimated.
 - Tree positions and species, beds and bay widths estimated from USDA/USGS aerials (public domain, below), © OpenStreetMap contributors (ODbL, below) 1006469295/229487486/260962405/462926474/470181635 and Meta & WRI [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), accessed 25 Dec 2026).
 - Roofs and slopes use USGS 3DEP [CO_CONMGaps_D24](https://www.sciencebase.gov/catalog/item/6ae3f3fa1ba49b37d81f5915) 13TCE4383/4482/4483/4484/4583/4679/4680/4779/4780 and [DEM](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) (public domain) on Overture outlines (ODbL), with fitted terrain, ridges, eaves, one height per stepped roof and estimated storeys.
@@ -53,23 +53,25 @@
 
 ## How to read the book
 
-Pins locate buildings or tenants. NRHP numbers refer to National Register inventory entries by address. Signs, finishes, heights, lighting and setbacks are estimates. Businesses can change. On Lincoln, `row` is the storefront bearing clockwise from north. Where shops share an outline, their dividing wall lies halfway between pins. Roof heights allow for the difference between the game terrain and sidewalk.
+Pins mark buildings or tenants. NRHP numbers refer to addresses in section 7. Directory dates vary, so signs can outlast tenants. The stepped pink sign uses plain text without the face. Colours, floors, openings, setbacks, lettering, lights and fittings are estimates.
+On Lincoln, `row` gives the street bearing clockwise from north. Party walls fall midway between pins on a shared outline. Shops without a bearing share the roof. Estimated `height` in metres adjusts roof returns for the difference between sidewalk and building ground levels.
 
 ## What to check
 
-Check the jumps from Ninth and Howelsen, cabins from the Square, valley from Thunderhead, steam at Old Town and Core Trail at Fifth in both seasons and at night. See docs/steamboat-springs.md. The ride loads models in places/ on approach. Street data needed earlier lives in later.ts.
+Look down Ninth from Lincoln at the jumps, then check the run-outs from Howelsen, gondolas from Steamboat Square, valley from Thunderhead, steam at Old Town Hot Springs and Core Trail at Fifth. Repeat at night and in both seasons. See docs/steamboat-springs.md.
+Models in places/ load on approach. Streets reserve space earlier using later.ts.
 
 ## Limits
 
-Whatever is not named as mapped or measured here is an estimate.
+Unless measured or mapped, details are estimates.
 
-Lincoln: traffic lights, bus stops and surfaces are mapped. Courthouse, museums, depot, rodeo and ice arena: outlines and heights are mapped or measured. No open photograph shows the History Museum, the rodeo stands or the ice arena closely enough, so their fronts are guesses in the style of the place.
+Lincoln signals, bus stops and surfaces are mapped. Courthouse, museums, depot, rodeo and ice arena use mapped or measured outlines and heights. History Museum, rodeo stands and ice arena fronts lack close open photos.
 
-Lifts: stations, towers and cabins follow the mapped lines. Which runs are lit at night comes from OpenStreetMap (lit=yes). Skiers and jumpers follow invented lines within the mapped runs and jumps. The real hours are not kept.
+Lift structures follow mapped lines. Lighting follows OSM lit=yes. Skier and jumper paths are invented. Hours and closures are omitted.
 
-Steamboat Square: only the outlines are mapped. Barn: outlines, roofs and trees are measured. The falls were shaped after the photographs and set on the mapped point, path and bridge, with the ice of a mild midwinter. The everyday shops show no real logo.
+Only Steamboat Square outlines are mapped. Barn outlines, roofs and trees are measured. Falls use photos and a mapped point, path and bridge, with mild midwinter ice. Shops omit logos.
 
-Lift tower spacing, jump profiles, building heights and colours are estimates. The Old Town outline predates parts of the renovation. Its flume routes, low service roof, entrance, deck heights and swimmers are estimates. The lap pool is squared off for eight lanes. The plan places the climbing wall inside. Snow depth, steam and cabin motion are illustrative. The ride does not track trail or lift closures.
+Lift spacing, jump profiles, heights and colours are estimates. The Old Town outline predates some renovations. Flumes, service roof, entrance, deck levels and swimmers are estimated. The eight-lane lap pool is squared off. The climbing wall is indoors per plan. Snow, steam and cabin motion are illustrative.
 
 Both seasons use the same distant woods. Crowns thin out edge-on. Positions, heights and the split between aspens and conifers are estimates.
 

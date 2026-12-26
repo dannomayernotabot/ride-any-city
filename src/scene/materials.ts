@@ -160,7 +160,8 @@ vec3 goods_(vec2 p, float k, float s, bool books) {
 /** The first row starts on either side of the entrance. The second can have a counter across the back. */
 vec4 stands_(float kind, vec2 p, bool rear, float r, float s, float aisle, float span, vec3 wood) {
   vec4 o = vec4(0.); float y = p.y, a = fract(r * 17.), b = fract(r * 31.);
-  // 1 dining, 2 retail, 3 clothes, 4 reception, 5 cafe, 6 bar, 7 books, 8 salon, 9 gallery, 10 groceries.
+  // 1 dining, 2 retail, 3 clothes, 4 reception, 5 cafe, 6 bar, 7 books, 8 salon, 9 gallery, 10 groceries, 11 bicycles.
+  if (kind == 11. && rear) kind = 4.; // Service counter behind the bikes.
   bool counter = rear && kind >= 4. && kind <= 6., dining = kind == 1. || kind == 5. || kind == 6., books = kind == 7.;
   if (y > (dining && !counter ? 4.6 : 2.24) + s) return o;
   float x, w, k, j;
@@ -178,7 +179,7 @@ vec4 stands_(float kind, vec2 p, bool rear, float r, float s, float aisle, float
     float gap = rear ? .58 : .76, run = (p.x < aisle ? aisle : span - aisle) - gap, fromDoor = abs(p.x - aisle) - gap;
     if (rear && span < 3.85) { run = span; fromDoor = p.x; }
     if (fromDoor < 0. || run < .68) return o;
-    float pitch = (dining ? 1.83 : 1.44) + .91 * fract(r * 13. + (rear ? .49 : 0.));
+    float pitch = kind == 11. ? 2.2 : (dining ? 1.83 : 1.44) + .91 * fract(r * 13. + (rear ? .49 : 0.));
     w = run / max(1., floor(run / pitch + .24));
     float u = fromDoor / w;
     k = h21(vec2(floor(u) + (p.x < aisle && run < span ? 7. : 0.) + (rear ? 13. : 0.),r * 57.)); j = fract(k * 21.);
@@ -251,6 +252,24 @@ vec4 stands_(float kind, vec2 p, bool rear, float r, float s, float aisle, float
         PUT(mix(vec3(.2,.28,.055),vec3(.55,.14,.042),j) * (.65 + v), oval_(vec2(off,y - h - .065), vec2(.085,.072 + .035 * v), s));
       }
     }
+  } else if (kind == 11.) {
+    // A bike on a low plinth, with the aisle clear between the displays.
+    if (w < 1.46) return o;
+    vec2 q = vec2(x * (p.x < aisle ? 1. : -1.),y - .61) / min(1.,w * .49);
+    if (q.y < 0.) return vec4(wood * (q.y > -.05 ? 1.6 : .7),1.);
+    float radius = length(vec2(abs(q.x) - .54,q.y - .35));
+    vec3 dark = vec3(.012), paint = j < .5 ? vec3(.74,.12,.024) : vec3(.015,.32,.35);
+    PUT(dark, 1. - smoothstep(-s,s,abs(radius - .316) - .036));
+    PUT(vec3(.31), 1. - smoothstep(-s,s,abs(radius - .285) - .008));
+    vec2 hub = vec2(-.54,.35), crank = vec2(-.1,.31), seat = vec2(-.23,.79), head = vec2(.34,.88);
+    PUT(dark, max(limb_(q,seat,vec2(-.27,.96),.02,s),limb_(q,head,vec2(.31,1.09),.021,s)));
+    PUT(dark, max(slab_(q - vec2(-.28,.96),vec2(.135,.033),s),slab_(q - vec2(.36,1.09),vec2(.082,.027),s)));
+    PUT(paint, max(limb_(q,hub,crank,.018,s),limb_(q,hub,seat,.018,s)));
+    PUT(paint, max(limb_(q,seat,head,.025,s),limb_(q,seat,crank,.029,s)));
+    PUT(paint, max(limb_(q,crank,head,.045,s),limb_(q,head,vec2(.54,.35),.027,s)));
+    PUT(dark, oval_(q - crank,vec2(.093),s));
+    PUT(vec3(.25), limb_(q,crank,crank + vec2(.11,-.11),.016,s));
+    PUT(dark, slab_(q - crank - vec2(.11,-.11),vec2(.06,.017),s));
   } else if (kind == 3.) {
     // Some windows mix a rail with the figures. The two never occupy the same spot.
     if (rear == (p.x < aisle && a > .58 && span >= 3.85)) {

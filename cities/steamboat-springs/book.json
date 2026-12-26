@@ -432,7 +432,7 @@
   {
     "at": [40.484609, -106.834826], "name": "Yoga Center of Steamboat",
     "source": "https://www.openstreetmap.org/node/8861499577", "sure": 0.63,
-    "signs": [{"text": "YOGA CENTER OF STEAMBOAT", "shape": "hanging", "street": "Yampa Street", "board": "#176568", "ink": "#fff4d2", "light": "spots"}]
+    "signs": [{"text": "YOGA CENTER OF STEAMBOAT", "shape": "band", "street": "Yampa Street", "board": "#176568", "ink": "#fff4d2", "light": "spots"}]
   },
   {
     "at": [40.484919, -106.834477], "name": "Cypress",

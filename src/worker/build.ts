@@ -247,12 +247,16 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const w of water) map?.area(w.rings, '#8fb6c6');
 
   // Houses go on the mask before the streets, so that streets can keep clear of them.
+  const trades: { x: number; z: number; name: string; wares: number }[] = [];
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
   if (near || plotsOfSport.length) each(layers, 'poi', (q, geo, s) => {
     const cls = String(q.class), sub = String(q.subclass ?? '');
     for (const r of geo) for (const p of r) {
       const x = p.x * size / s, z = p.y * size / s;
       if (near) sights.push({ x, z, cls, sub });
+      // Bike shops and yoga studios have their own map classes. Keep the trade
+      // for existing signs without adding new shops or doors to the street.
+      if (near && q.name && (cls === 'bicycle' || cls === 'yoga')) trades.push({ x, z, name: String(q.name), wares: waresOf(cls, sub) });
       if (cls === 'pitch' || cls === 'stadium' || cls === 'track') sports.push({ x, z, kind: cls, tag: String(q.sport ?? sub) });
     }
   });
@@ -518,8 +522,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
   const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, onRoad, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
-  const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0) : null;
+  const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0, trades) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
+  if (bookSigns) fillWindows(bookSigns.signed, bookSigns.windows, wall);
   const paths = near ? roadways(lines, true) : null;
   const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const custom = habits ? await habits ?? undefined : undefined, shares = custom?.parked;
@@ -946,9 +951,33 @@ interface Poi { house?: House; /** It is in no house, this is only the nearest o
 /** All four vertices of the unit carry the same trade. The first sign wins. */
 export function furnishShop(u: Unit, wall: Surf, wares: number) {
   if (!wares || u.wares) return;
+  setTrade(u, wall, wares);
+}
+function setTrade(u: Unit, wall: Surf, wares: number) {
+  const a = wall.info!.a, change = wares - (u.wares ?? 0);
+  for (let k = 0; k < 4; k++) a[u.at + k * 4 + 2] += change;
   u.wares = wares;
-  const a = wall.info!.a;
-  for (let k = 0; k < 4; k++) a[u.at + k * 4 + 2] += wares;
+}
+/** Two brackets sometimes point at the same door. Keep the signs and outdoor
+ * seating in place and use the spare window on the corresponding side. */
+function fillWindows(signed: Set<Poi>, windows: Map<Unit, number>, wall: Surf) {
+  const tenants = new Map<Unit, Poi>();
+  for (const p of signed) if (p.unit && p.wares) {
+    const { wall: w, index } = p.unit, u = w.units![index]!, other = tenants.get(u);
+    if (!other) { tenants.set(u, p); continue; }
+    if (other.wares === p.wares) continue;
+    const after = (p.z - other.z) * w.nx > (p.x - other.x) * w.nz;
+    for (const step of [-1, 1]) {
+      const next = w.units![index + step];
+      if (!next || next.used || next.wares || windows.has(next)) continue;
+      const move = after === (step > 0) ? p : other;
+      setTrade(next, wall, move.wares);
+      setTrade(u, wall, move === p ? other.wares : p.wares);
+      break;
+    }
+  }
+  // A shop with its own door takes precedence over lettering above it.
+  for (const [u, trade] of windows) furnishShop(u, wall, trade);
 }
 /** The canopy covers the door but stays inside the band of this shop, even on a steep street. */
 function marquee(w: Wall, u: Unit, width: number, height: number, bottom: number, g: Ground) {
