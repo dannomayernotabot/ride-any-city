@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, smooth } from '../shared/geo';
 import { Act, type Crowd, type Dress, material, type Person, shade } from '../scene/people';
-import { BONES, CLIPS, column, COLUMNS, ROWS } from '../scene/poses';
+import { BONES, CLIPS, column, ROWS } from '../scene/poses';
 import { LIFT, SWING, type Wave, WAVES, wavePoses } from '../scene/waves';
 import { turnTo, yawTo } from '../scene/streets';
 import { bit, KIT, Sewing } from '../scene/wear';
@@ -141,9 +141,9 @@ function hair(look: THREE.MeshStandardMaterial, id: string, colour: number) {
 const COUNT = LIFT + SWING + 1, START = column('standL', 0) - 0.5, OFFSET = START - COUNT;
 const WIDTH = column('talk', 0) + CLIPS.talk.n + 0.5 - OFFSET;
 function moves(p: Person, what: Wave) {
-  const old: Uint16Array = p.uniforms.uMove.value.image.data, data = new Uint16Array(ROWS * WIDTH * 4);
+  const { data: old, width } = p.uniforms.uMove.value.image, data = new Uint16Array(ROWS * WIDTH * 4);
   for (let i = 0; i < ROWS; i++) {
-    const start = (i * COLUMNS + START) * 4;
+    const start = (i * width + START) * 4;
     data.set(old.subarray(start, start + (WIDTH - COUNT) * 4), (i * WIDTH + COUNT) * 4);
   }
   wavePoses(p.joints, p.walk.subarray(p.frames * BONES.length * 7), what, WIDTH, (i, v) => { data[i] = THREE.DataUtils.toHalfFloat(v); });
