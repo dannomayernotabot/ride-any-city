@@ -188,6 +188,39 @@ export function range() {
   return o;
 }
 
+type Grade = (x: number, z: number) => number;
+// Set each sill above the high end of its bay. Only the stone below it cuts into the hill.
+function street(l: Lodge, p: P2[], grade: Grade, ceiling: number) {
+  for(let i=0;i<p.length;i++) {
+    const [x,z]=p[i], [u,v]=p[(i+1)%p.length], n=Math.hypot(u-x,v-z);
+    const bays=Math.max(1,Math.round(n/3.55)), span=n/bays;
+    l.wall(x,z,Math.atan2(v-z,u-x));
+    const at=(j:number):P2=>[x+(u-x)*j/bays,z+(v-z)*j/bays];
+    for(let j=0;j<bays;j++) {
+      const a=at(j), b=at(j+1), mid=(j+.5)*span;
+      const high=Math.max(grade(...a),grade(...b),grade(...at(j+.5)));
+      const sill=Math.max(-14,Math.ceil((high+.23)*4)/4), h=ceiling-sill;
+      const foot=h<2 ? ceiling : sill;
+      l.block('ashlar',0x927966,span,foot+26,.3,mid,foot/2-13,0,front|top|left|right);
+      if(h<2) continue;
+      // Only the first edge of this triangle is a window wall.
+      const inside:P2=[a[0]-(v-z)/n,a[1]+(u-x)/n];
+      const floors=Math.max(1,Math.round(h/3.3));
+      l.rooms.ring([a,b,inside],sill,ceiling,{skip:[1,2],style:'plaster',bay:span,floor:h/floors,above:true,colour:0xb9916e,seed:(i+j)*.37});
+      for(let k=1;k<floors;k++) l.block('wood',oak,span,.22,.24,mid,sill+k*h/floors,0);
+      l.block('wood',bark,span,.13,.4,mid,sill+.06,0);
+      if(j%2===0) {
+        l.block('ashlar',sand,.54,h+2,.58,j*span,sill+h/2-1,-.11);
+        l.block('wood',oak,.82,.29,.87,j*span,ceiling-.26,-.18);
+        l.block('ashlar',0x7c6451,.71,3,.78,j*span,sill-.83,-.11);
+        l.block('paint',rail,.77,.12,.83,j*span,sill+.71,-.11);
+      }
+    }
+    l.block('wood',bark,n+.4,.34,.93,n/2,ceiling-.12,-.22);
+  }
+  l.wall();
+}
+
 // The western shops bend round a court. Their tower stands on the short wing, well in front of the long ridge.
 export function shops(ring: P2[]) {
   const l=new Lodge();
@@ -319,11 +352,11 @@ export function one(ring: P2[]) {
   return l.finish();
 }
 
-export function grand(ring: P2[]) {
+export function grand(ring: P2[], grade: Grade = () => 0) {
   const l=new Lodge(), eave=14.4;
-  // The road in the game sits well above the surveyed driveway. Keep the six rows of rooms above it.
-  lobby(l,ring,-14.1,-5.55);
-  suites(l,ring,-5.55,eave-.15,6,0xb48561,9.1);
+  // Two window rows on the drive, four floors of balconies clear of the high courtyard.
+  street(l,ring,grade,1.95);
+  suites(l,ring,1.95,eave-.15,4,0xb48561,9.1);
   l.ridge(26,32,30.5,108,eave,4.16,true);
   l.ridge(26,-5,30.6,41,eave+.02,7.32,true);
   for(const z of [-19.5,22.6,51.2,81.3]) {

@@ -16,8 +16,17 @@ const stone = ([x, z, r]: number[]) => Array.from({ length: 6 }, (_, i): [number
 const lodges = () => import('./places/square-lodges');
 export function atBase(part: keyof Awaited<ReturnType<typeof lodges>>, plan: Omit<Landmark,'build'>): Landmark {
   return { ...plan, build: () => new THREE.Group(), late: { near: 1250, async load() {
-    const draw = (await lodges())[part];
-    return { ...plan, build: () => draw(plan.body![0]), move(o,_time,night) {
+    const draw = (await lodges())[part], ring=plan.body![0];
+    // The street can be several floors higher at the far end. Wait for both ends before laying the sills.
+    const fit: Landmark['fit'] = part==='grand' ? (o,land) => {
+      if (o.children.length) return;
+      const {x,y,z}=o.position, c=Math.cos(o.rotation.y), s=Math.sin(o.rotation.y);
+      const at=(u:number,v:number)=>land(x+c*u+s*v,z-s*u+c*v);
+      if (ring.some(([u,v])=>at(u,v)===null)) return;
+      o.add(draw(ring,(u,v)=>(at(u,v)??y)-y));
+      delete o.userData.dusk;
+    } : undefined;
+    return { ...plan, build: () => fit ? new THREE.Group() : draw(ring), fit, move(o,_time,night) {
       if (o.userData.dusk === night) return;
       o.userData.dusk = night; flood(o,night,0xffbd81,.38,13); shine(o,night,1.35);
     } };
