@@ -605,7 +605,7 @@ class Runs {
     }
     for (const p of world.pistes!.forks) this.posts.push([p.x - X, p.z - Z]);
   }
-  close(x: number, z: number, land: Land, old: Map<number, One>) {
+  close(x: number, z: number, land: Land, old: Map<number, One>, models: THREE.Object3D[]) {
     const { world, X, Z } = this, pistes = world.pistes!, options: Choice[] = [], at: P3 = [0, 0, 0];
     const distance = (a: number, b: number) => Math.hypot(a - x, b - z);
     const near = pistes.within(X + x - RANGE, Z + z - RANGE, RANGE * 2, RANGE * 2);
@@ -635,6 +635,11 @@ class Runs {
       if (!top && q.lift.middle) continue;
       const d = distance(...(top ? q.lift.spot(0, q.lift.long) : q.front));
       if (d > (pocket ? 110 : 260)) continue;
+      // On a small phone the station may be here before the tile at the middle of the cable.
+      // Match the lower end of the actual lift before sending anybody to either station.
+      const [a, b] = q.lift.at;
+      if (!models.some(o => o.visible && o.userData.cable && o.userData.ends &&
+        Math.hypot(o.position.x + o.userData.ends[0] - X - a, o.position.z + o.userData.ends[1] - Z - b) < 1)) continue;
       const count = top ? 4 : q.lift.seats + 4;
       for (let j = 0; j < count; j++) options.push({ key: i * 50 + (top ? 20 : 0) + j, d: d + j * 3, phase: (j + .4) / count, q, top });
     }
@@ -776,19 +781,23 @@ class Crowd {
       if (!p.after) groups.set(p, [p]);
       else groups.get(p.after)!.push(p);
     }
-    for (const choice of this.runs.close(x, z, this.local, old)) {
+    const arrivals: One[] = [];
+    for (const choice of this.runs.close(x, z, this.local, old, this.root.parent?.children ?? [])) {
       const lead = old.get(choice.key);
       if (lead) {
         const party = groups.get(lead)!;
         if (party.length <= LIMIT - keep.size) for (const p of party) keep.add(p);
       } else for (const p of this.runs.start(choice, this.local, LIMIT - keep.size)) {
         keep.add(p);
-        if (p.path) this.begin(p, this.time - p.phase * (lasts(p) + (p.to ? 20 : 0)));
+        if (p.path) arrivals.push(p);
       }
       if (keep.size >= LIMIT) break;
     }
     for (const p of this.people) if (!keep.has(p)) { this.off(p); this.free(p); }
     this.people = Array.from(keep); this.group.visible = !!keep.size;
+    // Allocate places from the front of each queue. Everyone already in that lane counts.
+    for (const p of arrivals.sort((a, b) => b.phase - a.phase))
+      this.begin(p, this.time - p.phase * (lasts(p) + (p.to ? 20 : 0)));
     this.todo = this.people.filter(p => p.work);
   }
   private lay(until: number) {
