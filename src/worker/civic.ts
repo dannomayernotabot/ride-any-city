@@ -100,10 +100,11 @@ export function publicDoor(parts: Part[], paths: Approach[], mask: Mask, top: nu
   return best;
 }
 
-export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number, walk: Walk, mask: Mask, paths: Approach[]) {
+export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number, walk: Walk, mask: Mask, paths: Approach[], kind: Raw['civic']) {
   const t = (bay + .5) * p.len / p.bays, q = spot(p, t);
+  const school = kind === 'school' && !p.drop, stone = kind === 'public';
   // Keep the office hood and landing inside one bay, clear of the engine lanes.
-  let half = Math.min(p.engines ? 2.1 : 4.4, t - .08, p.len - t - .08);
+  let half = Math.min(p.engines ? 2.1 : stone ? 2.3 : school ? 3.3 : 4.4, t - .08, p.len - t - .08);
   if (half > 2.4 && (!open(q, mask, 3.3, half) || [-1, 1].some(sign => {
     const u = sign * (half - .36), x = q.x + q.tx * u + q.nx * 2.5, z = q.z + q.tz * u + q.nz * 2.5;
     return paths.some(a => a.way.rank && gap(x, z, a.x, a.z, a.x + a.dx * a.len, a.z + a.dz * a.len) < a.way.half + .4);
@@ -116,19 +117,19 @@ export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number,
   if (head > y + 2.3) {
     // Only the centre meets the wall. Leave daylight at the classroom windows.
     const join = Math.min(half, p.len / p.bays * .5);
-    const paint = p.engines ? 0xa73329 : 0x35565b;
+    const paint = p.engines ? 0xa73329 : stone ? 0xc8bba3 : school ? 0xc6883d : 0x35565b;
     trim.box(q, -join, join, head, head + .4, -.08, .5, paint);
     trim.box(q, -half, half, head, head + .31, .5, out, paint);
-    trim.box(q, -half, half, head + .31, head + .4, .5, out + .07, 0xd3c5ae);
+    trim.box(q, -half, half, head + .31, head + .4, .5, out + .07, stone || school ? 0x454e51 : 0xd3c5ae);
     for (const sign of [-1, 1]) {
       const u = sign * (half - .36), j = sign * 1.22;
       if (half > 1.45) trim.box(q, j - .09, j + .09, y - .15, head, 0, .22, 0xc8bba3);
       if (out < 2) continue;
       const x = q.x + q.tx * u + q.nx * 2.5, z = q.z + q.tz * u + q.nz * 2.5;
       const base = walk(x, z);
-      trim.box(q, u - .15, u + .15, base - .32, head, 2.35, 2.65, 0xd3c5ae);
+      trim.box(q, u - .15, u + .15, base - .32, head, 2.35, 2.65, school ? 0x454e51 : 0xd3c5ae);
       trim.box(q, u - .2, u + .2, base - .32, base + .55, 2.3, 2.7, 0x616260);
-      trim.box(q, u - .31, u + .31, head - .16, head, 2.2, 2.8, 0x35565b);
+      trim.box(q, u - .31, u + .31, head - .16, head, 2.2, 2.8, paint);
     }
   }
   return q;
