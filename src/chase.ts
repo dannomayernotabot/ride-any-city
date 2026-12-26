@@ -11,13 +11,13 @@ const near = (a: number, b: number, dt: number, rate: number) => a + (b - a) * (
 const SWINGS = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
 
 /** Whom to follow. rate: radians a second to the right; knock: how hard the last kerb or landing was. */
-export interface Lead { camera: THREE.PerspectiveCamera; gazing: boolean; waiting: boolean; x: number; y: number; z: number; v: number; yaw: number; rate: number; lean: number; slope: number; knock: number; deck: boolean; /** On a roof or falling from one, how fast upwards, how far above the ground, and how hard the landing after a long fall was just now. */ roof: boolean; vy: number; height: number; hard: number; look: { yaw: number; pitch: number } }
+export interface Lead { skiing?: boolean; camera: THREE.PerspectiveCamera; gazing: boolean; waiting: boolean; x: number; y: number; z: number; v: number; yaw: number; rate: number; lean: number; slope: number; knock: number; deck: boolean; /** On a roof or falling from one, how fast upwards, how far above the ground, and how hard the landing after a long fall was just now. */ roof: boolean; vy: number; height: number; hard: number; look: { yaw: number; pitch: number } }
 
 export interface Sight { x: number; z: number; movers: Movers }
 
 export class Chase {
   /** Where the camera is and where it looks. */ readonly at = new THREE.Vector3(); readonly turn = new THREE.Quaternion();
-  private yaw = 0; private yawV = 0; private slope = 0; private y = 0; private free = 1; private swing = 0; private swingTo = 0; private wait = 0; private roll = 0; private off = { x: 0, z: 0 }; private over = 0; private jolt = 0; private joltV = 0; private ahead = 0; private time = 0; private fall = 0; /** How much it tilts with a street that climbs. */ private hill = 0.85; /** How hard the last long fall ended, and how long ago. */ private hit = 0; private since = 0;
+  private snow = 0; private yaw = 0; private yawV = 0; private slope = 0; private y = 0; private free = 1; private swing = 0; private swingTo = 0; private wait = 0; private roll = 0; private off = { x: 0, z: 0 }; private over = 0; private jolt = 0; private joltV = 0; private ahead = 0; private time = 0; private fall = 0; /** How much it tilts with a street that climbs. */ private hill = 0.85; /** How hard the last long fall ended, and how long ago. */ private hit = 0; private since = 0;
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
 
   private shot?: { x: number; z: number; aspect: number; yaw: number; pitch: number; t: number };
@@ -25,6 +25,7 @@ export class Chase {
   /** Jumps to its place at once. */
   put(r: Lead, world: World, sight?: Sight) {
     Object.assign(this, { yaw: r.yaw, yawV: 0, slope: r.slope, y: r.y, free: 1, swing: 0, roll: 0, over: 0, jolt: 0, joltV: 0, ahead: 0, wait: 0, fall: 0, hill: r.roof ? 0.5 : 0.85, hit: 0 });
+    this.snow = r.skiing ? 1 : 0;
     this.off.x = this.off.z = 0;
     this.frame = sight ? 1 : 0;
     this.shot = sight && { x: sight.x, z: sight.z, aspect: r.camera.aspect, t: 1, ...r.look };
@@ -60,7 +61,7 @@ export class Chase {
   }
 
   private place(r: Lead, swing: number) {
-    const fast = smooth(7, 20, Math.abs(r.v)), still = 1 - smooth(0.3, 3, Math.abs(r.v)), way = this.yaw + r.look.yaw + swing - this.orbit * this.frame, far = 3.1 - still * 0.15 + fast * 0.3 + this.frame * 0.35 + (0.85 - this.hill) * Math.max(0, this.slope) * 4;
+    const fast = smooth(7, 20, Math.abs(r.v)), still = 1 - smooth(0.3, 3, Math.abs(r.v)), way = this.yaw + r.look.yaw + swing - this.orbit * this.frame, far = 3.1 + this.snow * 0.95 - still * 0.15 + fast * 0.3 + this.frame * 0.35 + (0.85 - this.hill) * Math.max(0, this.slope) * 4;
     // Looking down, the camera climbs above the rider; looking up at something tall, it sinks to the street. Behind somebody who climbs a steep roof it stays higher and farther back, to keep head and wheels in the picture.
     const high = clamp(0.02 - this.slope * (this.slope > 0 ? this.hill : 0.85) + Math.max(0, -r.look.pitch) * 0.95 - Math.max(0, r.look.pitch) * 0.5, -0.6, 1.25), aside = (1 - this.frame) * 0.36 * (left ? 1 : -1) * Math.cos(clamp(swing, -1, 1));
     const fx = Math.sin(way), fz = -Math.cos(way), d = far * Math.cos(high);
@@ -84,6 +85,7 @@ export class Chase {
 
   update(dt: number, r: Lead, world: World, movers?: Movers, calm = false) {
     this.time += dt;
+    this.snow = near(this.snow, r.skiing ? 1 : 0, dt, 5);
     const shot = this.shot;
     if (shot) {
       if (!r.gazing || !r.waiting || shot.t < 1 || shot.yaw !== r.look.yaw || shot.pitch !== r.look.pitch) {
@@ -95,9 +97,9 @@ export class Chase {
     this.slope = near(this.slope, r.slope, dt, r.roof ? 7 : 3.2); this.roll = near(this.roll, -r.lean * 0.13, dt, 4); this.ahead = near(this.ahead, r.rate * 0.13 * smooth(2, 7, Math.abs(r.v)), dt, 3);
     this.hill = near(this.hill, r.roof ? 0.5 : 0.85, dt, 3);
     // In a long fall it stays right behind and looks down to where it goes. Just before the ground it looks ahead again.
-    this.y = r.roof ? r.y + clamp(near(this.y, r.y, dt, 9) - r.y, -0.2, 0.8) : Math.abs(this.y - r.y) > 2 ? r.y : near(this.y, r.y, dt, 9);
+    this.y = r.skiing ? r.y + clamp(near(this.y, r.y, dt, 14) - r.y, -0.22, 0.38) : r.roof ? r.y + clamp(near(this.y, r.y, dt, 9) - r.y, -0.2, 0.8) : Math.abs(this.y - r.y) > 2 ? r.y : near(this.y, r.y, dt, 9);
     const fall = r.roof && r.vy < 0 ? smooth(4, 20, -r.vy) * smooth(0.25, 0.85, r.height / -r.vy) * 0.5 : 0; this.fall = near(this.fall, fall, dt, fall < this.fall ? 7 : 2.5);
-    if (r.knock) this.joltV -= Math.min(2.4, r.knock) * (calm ? 0.03 : 0.12);
+    if (r.knock && !r.skiing) this.joltV -= Math.min(2.4, r.knock) * (calm ? 0.03 : 0.12);
     this.joltV += (-this.jolt * 170 - this.joltV * 15) * dt; this.jolt = clamp(this.jolt + this.joltV * dt, -0.12, 0.08);
 
     if ((this.wait -= dt) < 0) { this.wait = 0.2; this.pick(r, world); }
@@ -112,12 +114,12 @@ export class Chase {
     this.off.x = near(this.off.x, clamp(q.x - x, -0.9, 0.9), dt, 8); this.off.z = near(this.off.z, clamp(q.z - z, -0.9, 0.9), dt, 8); this.over = near(this.over, car > 0.12 ? 0.95 : 0, dt, car > 0.12 ? 7 : 1.6);
     this.at.set(x + this.off.x, 0, z + this.off.z);
     const low = (r.roof ? world.under(this.at.x, this.at.z, r.y + 0.7) : world.floor(this.at.x, this.at.z, r.y + 0.7)).y + 0.42;
-    this.at.y = Math.max(low, this.y + 1.4 + p.up * k + tight * 0.75 + this.over + this.jolt);
+    this.at.y = Math.max(low, this.y + 1.4 - this.snow * 0.17 + p.up * k + tight * 0.75 + this.over + this.jolt);
     // The camera goes to its knees with the rider.
     if (r.hard) { this.hit = r.hard; this.since = 0; }
     if (this.hit) { const s = (this.since += dt / 0.7); if (s < 1) this.at.y = Math.max(low, this.at.y - this.hit * (calm ? 0.1 : 0.45) * Math.sin(Math.PI * s) * (1 - s)); else this.hit = 0; }
 
-    const shake = calm ? 0 : smooth(10, 24, Math.abs(r.v)), t = this.time, hum = (a: number) => (Math.sin(t * 43 + a) * 0.5 + Math.sin(t * 71 + a * 2.3) * 0.3 + Math.sin(t * 17 + a * 4.1) * 0.6) * shake;
+    const shake = calm || r.skiing ? 0 : smooth(10, 24, Math.abs(r.v)), t = this.time, hum = (a: number) => (Math.sin(t * 43 + a) * 0.5 + Math.sin(t * 71 + a * 2.3) * 0.3 + Math.sin(t * 17 + a * 4.1) * 0.6) * shake;
     this.at.y += hum(1) * 0.004; this.at.x += hum(3) * 0.003;
     this.e.set(clamp(this.slope * (this.slope > 0 ? this.hill : 0.85) - 0.118 + r.look.pitch + this.frame * this.tilt - tight * 0.42 - this.over * 0.16 - this.fall + hum(5) * 0.0016, -1.45, 1.3), -(p.way + this.ahead) + hum(7) * 0.0014, this.roll + hum(9) * 0.0022);
     this.turn.setFromEuler(this.e);

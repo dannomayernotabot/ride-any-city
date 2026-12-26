@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clamp, smooth } from '../shared/geo';
 import { bicycle, BIKE, type Bike } from './bicycle';
+import type { Skis } from '../ski';
+import { Skier } from './skier';
 import { cloth } from './cloth';
 import { GRIP, type Jetpack } from './jetpack';
 import { type Piece, sheet, small, unpack } from './pack';
@@ -249,6 +251,15 @@ export class Cyclist {
   }
   /** On the way from one posture to the next: how far, from 0 to 1, and where the old one stood as seen from the new. */ eased = 1; readonly way = new THREE.Matrix4();
 
+  private skier?: Skier; private skiing = false; private snow = 0;
+  ski(s: Skis, v: number, time: number, look: number) {
+    const { ride, grip, free } = this.skier!.pose(s, v, time, look);
+    const f = this.figure;
+    f.pose(ride, this.sway.identity(), grip, side => f.foot(side), this.ground.identity(), free);
+    f.wind.value = clamp(v / 16, 0, 1.4);
+    f.ease(this.eased, this.way); f.settle(); this.wear();
+  }
+
   pack: Jetpack | null = null; private strapping: Promise<void> | null = null; private on = false; private open = 0; private shown = 1;
   private legs = ([1, -1] as const).map((side) => ({ side, thigh: swing(), shin: swing(), out: swing() })); private arms = [swing(), swing()]; private lift = swing(); private spine = swing(); private lean = swing();
   /** Fetches the jetpack. ready: gets the graphics card to prepare a part. Only after that it is there, so that no picture has to wait for it. */
@@ -264,19 +275,30 @@ export class Cyclist {
     }).catch((e) => { this.strapping = null; throw e; }));
   }
   /** Off the bicycle and into the straps, or back. The pack unfolds from the rucksack, and the bicycle fades away. at once: for a rider who appears somewhere else. */
-  change(aloft: boolean, now = false) {
+  change(aloft: boolean, now = false, skiing = false) {
+    this.skiing = skiing;
+    if (skiing && !this.skier) { this.skier = new Skier(); this.group.add(this.skier.group); }
     this.on = aloft; this.figure.hold();
     for (const l of [...this.legs.flatMap((l) => [l.thigh, l.shin, l.out]), ...this.arms, this.lift, this.spine, this.lean]) l.x = l.v = 0;
-    if (now) { this.open = aloft ? 1 : 0; this.shown = aloft ? 0 : 1; }
+    if (now) { this.open = aloft ? 1 : 0; this.shown = aloft || skiing ? 0 : 1; this.snow = skiing ? 1 : 0; }
     this.dress();
   }
   /** Goes on with the change. */
-  turn(dt: number) { this.open = clamp(this.open + (this.on ? dt / 0.5 : -dt / 0.38), 0, 1); this.shown = clamp(this.shown + (this.on ? -dt / 0.75 : dt / 0.4), 0, 1); this.dress(); }
+  turn(dt: number) {
+    this.open = clamp(this.open + (this.on ? dt / 0.5 : -dt / 0.38), 0, 1);
+    this.shown = clamp(this.shown + (this.on ? -dt / 0.75 : this.skiing ? -dt / 0.4 : dt / 0.4), 0, 1);
+    if (this.skier) this.snow = clamp(this.snow + (this.skiing ? dt : -dt) / 0.4, 0, 1);
+    this.dress();
+  }
   /** Sets the light on the figure. body: where it is in the world. Returns how strongly the rear light shines. */
   light(body: THREE.Matrix4) { const rear = this.on ? 0 : this.bike.show.value; readable(body, rear); return rear * world.night.value; }
   /** Whether the bicycle that was left behind can still be seen. */ get left() { return this.on && this.shown > 0; }
   private dress() {
     const b = this.bike, p = this.pack; b.show.value = smooth(0, 0.85, this.shown); b.group.visible = this.shown > 0;
+    if (this.skier) {
+      this.skier.show.value = smooth(0, 0.85, this.snow);
+      this.skier.group.visible = this.skier.show.value > 0;
+    }
     if (!p) this.open = 0;
     this.figure.bag(this.open < 0.3); if (p) { p.group.visible = this.open > 0.02; p.dust.visible = this.on; }
   }

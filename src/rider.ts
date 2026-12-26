@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Chase, keepLeft, type Sight } from './chase';
+import { Skis, onSnow } from './ski';
 import { Flight } from './flight';
 import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
@@ -43,6 +44,8 @@ export class Rider {
   /** No shaking for people who asked their computer for less motion. */ calm = false; /** Waits without moving. */ still = false;
   surface: Surface = 'road'; rate = 0;
   readonly manner: Manner; private chase = new Chase();
+  skis = new Skis();
+  get skiing() { return this.skis.on && !this.flight.on; }
   /** The jetpack, for as long as it is on. */ readonly flight = new Flight();
   /** The camera glides from where it was when bicycle and jetpack change places. */ private cut = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), t: 1 };
   /** The body goes from one posture to the other: how far it is, how long it takes, and how it was held before, measured from the rider. */ private swap = { t: 1, long: 0.6, was: new THREE.Matrix4() }; private body = new THREE.Matrix4();
@@ -73,7 +76,7 @@ export class Rider {
     if (this.man) return false;
     man.group.matrixAutoUpdate = false; this.rig.add(man.group); this.shade = shade(); this.red = red(); this.shade.add(this.red); this.rig.add(this.shade); this.man = man; this.seen = null;
     // The rider may already have taken off while the bicycle was loading.
-    if (this.flight.on) { man.change(true, true); this.swap.t = 1; }
+    if (this.flight.on || this.skiing) { man.change(this.flight.on, true, this.skiing); this.swap.t = 1; }
     this.pose(0);
     return true;
   }
@@ -88,11 +91,14 @@ export class Rider {
     this.front.traverse((o) => { o.frustumCulled = false; });
   }
 
+  private change(long: number) {
+    this.swap.was.copy(this.frame(there)).invert().multiply(this.body); this.swap.t = 0; this.swap.long = long;
+  }
   /** Changes to the jetpack, or back to the bicycle right where one stands. rise: how far it takes off by itself. */
   fly(on: boolean, world: World, rise = 9) {
     if (on === this.flight.on) return;
     this.camera.getWorldPosition(this.cut.at); this.camera.getWorldQuaternion(this.cut.turn); this.cut.t = 0;
-    this.swap.was.copy(this.frame(there)).invert().multiply(this.body); this.swap.t = 0; this.swap.long = on ? (this.v < 1.5 ? 0.5 : 0.7) : 0.55; this.man?.change(on);
+    this.change(on ? (this.v < 1.5 ? 0.5 : 0.7) : 0.55); if (on) this.man?.change(true);
     if (on) { Object.assign(this.alone, { x: this.x, y: this.stands.y, z: this.z, yaw: this.yaw, pitch: this.stands.pitch, lean: this.manner.ride.lean, v: Math.max(0, this.v), vy: this.vy }); this.flight.begin(this, Math.max(0, this.v), rise); if (this.roof && this.air) { this.alone.y = this.y; Object.assign(this.flight, { vy: this.vy, landed: false, stand: 0 }); } Object.assign(this, { air: false, lean: 0, steer: 0, dip: 0, dipV: 0, tilt: 0, gazing: false }); this.look.yaw = this.look.pitch = 0; }
     else { this.flight.on = false; const { yaw, pitch } = this.look; this.put(this.x, this.z, this.yaw, world, this.yaw, 0, 0, undefined, this.y); Object.assign(this.look, { yaw, pitch }); this.fresh = this.ridden; }
     this.seen = null; this.pose(0);
@@ -123,12 +129,25 @@ export class Rider {
     this.gazing = this.waiting = true; this.lift = lift;
     this.side = world.region.left ? -1 : 1; keepLeft(world.region.left);
     this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.feel(world);
+    const before = this.skiing, landing = feet !== undefined && feet < Infinity;
+    this.skis = new Skis(onSnow(world, this));
+    if (this.skis.on) {
+      this.flight.on = false; this.snow(world);
+    }
+    if (!this.flight.on && (landing || before !== this.skiing)) {
+      this.man?.change(false, !landing, this.skiing); this.seen = null;
+      if (!landing) this.swap.t = 1;
+    }
     this.manner.still(this.stands.y); this.chase.put(this, world, this.outside && !this.flight.on ? sight : undefined);
     // Whoever comes with the jetpack on hangs in the air there.
     if (this.flight.on) { this.y += 14; this.flight.begin(this, 0, 0); this.flight.landed = false; this.flight.stand = 0; this.flight.film(1, this, world, true); this.man?.change(true, true); this.swap.t = 1; }
     this.pose(0);
   }
 
+  private snow(world: World) {
+    this.skis.y = this.stands.y = this.y = this.base;
+    this.skis.fit(world, this); this.slope = this.stands.pitch = this.skis.pitch;
+  }
   /** What is below. Past the edge of a roof a wheel that is still held by the other one hangs where it was. */
   private below(world: World, x: number, z: number, y: number, held = -Infinity) {
     if (!this.roof) return world.floor(x, z, y).y;
@@ -156,7 +175,7 @@ export class Rider {
       const l = 0.32 + smooth(0.2, 1.2, f.high), fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), y = (x: number, z: number) => f.level(this.x + x, this.z + z, this.y, world), slope = (d: number) => clamp(Math.atan(d / (2 * l)), -0.4, 0.4);
       this.ground.slerp(q.setFromEuler(e.set(slope(y(fx * l, fz * l) - y(-fx * l, -fz * l)), 0, slope(y(-fz * l, fx * l) - y(fz * l, -fx * l)))), 1 - Math.exp(-dt * 14));
     }
-    if (done) return true;
+    if (done || (f.landed && !f.home && i.down && onSnow(world, this))) return true;
     this.part(dt, !!f.home && f.high < 9);
     this.pose(0, dt);
     return false;
@@ -169,7 +188,23 @@ export class Rider {
 
   update(dt: number, i: Input, world: World, movers?: Movers) {
     if (this.flight.on) { if (this.soar(dt, i, world, movers)) this.fly(false, world); return; }
+    if (world.pistes && !this.air && this.skis.change(onSnow(world, this), dt, Math.abs(this.v) * dt)) {
+      this.change(0.45);
+      this.man?.change(false, false, this.skiing); this.seen = null;
+      this.climb = this.dip = this.dipV = this.tilt = 0;
+      if (this.skiing) { this.skis = new Skis(true); this.snow(world); }
+      else { this.manner.still(this.y); this.step = world.floor(this.x, this.z, this.y).rise; }
+    }
     this.turning(dt); this.part(dt, this.ridden - this.fresh < 5);
+    if (this.skiing) {
+      const s = this.skis;
+      s.update(dt, i, this, world, movers);
+      this.base = this.stands.y = s.y; this.stands.pitch = s.pitch; this.feel(world);
+      this.manner.ride.time += dt;
+      this.chase.update(dt, this, world, movers, this.calm);
+      this.move(dt); this.pose(0);
+      return;
+    }
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     if (this.roof) world.gather(this.x, this.z, true);
     const a = this.below(world, this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5, this.y), b = this.below(world, this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5, this.y);
@@ -323,14 +358,25 @@ export class Rider {
 
   pose(effort: number, dt = 0) {
     if (this.flight.on) { this.hang(dt); return; }
+    const ski = this.skiing ? this.skis : null;
     const sway = Math.sin(this.phase) * 0.011 * effort, rough = Math.min(1, Math.abs(this.v) / 9) * (0.0014 + ROUGH[this.surface] * 0.006), roll = clamp(this.lean, -0.5, 0.5);
-    this.rig.position.set(this.x + Math.cos(this.yaw) * sway, this.y + EYE + this.dip + Math.abs(Math.cos(this.phase)) * 0.011 * effort + (Math.random() - 0.5) * rough, this.z + Math.sin(this.yaw) * sway);
+    this.rig.position.set(this.x + Math.cos(this.yaw) * sway, ski ? this.y + 1.5 - ski.tuck * 0.28 : this.y + EYE + this.dip + Math.abs(Math.cos(this.phase)) * 0.011 * effort + (Math.random() - 0.5) * rough, this.z + Math.sin(this.yaw) * sway);
     this.rig.rotation.set(this.slope * 0.82 + this.tilt - this.dip * 0.25, -this.yaw, -roll * 0.62 - sway * 0.5);
     this.camera.position.set(0, 0, 0);
     this.camera.rotation.set(this.look.pitch - 0.045, -this.look.yaw, 0);
     this.front.rotation.set(0.05 + this.dip * 0.9, -this.steer * 0.3 / (1 + Math.abs(this.v) * 0.12) - this.steer * 0.05, -roll * 0.25);
     this.rig.updateMatrix(); back.copy(this.rig.matrix).invert();
-    if (this.man) {
+    if (ski && this.man) {
+      const high = this.height, air = smooth(0, 0.5, high);
+      e.set(ski.pitch * (1 - air) + clamp(this.vy * 0.026, -0.35, 0.15) * air, -this.yaw, ski.roll * (1 - air), 'YXZ');
+      there.compose(p.set(this.x, this.y, this.z), q.setFromEuler(e).multiply(turned.setFromAxisAngle(up.set(0, 1, 0), -ski.skid)), one);
+      this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
+      this.red!.visible = false; this.man.light(there);
+      this.man.ski(ski, this.v, this.manner.ride.time, this.look.yaw);
+      e.set(ski.pitch, -this.yaw, ski.roll);
+      there.compose(p.set(this.x, ski.y, this.z), q.setFromEuler(e), one);
+      this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 0.26 / (1 + high * 7);
+    } else if (this.man) {
       const r = this.manner.ride, high = this.height, pitch = this.stands.pitch * (this.roof ? 1 : 1 - clamp(high * 3, 0, 1)) + this.tilt * 1.3, shiver = r.shake * 0.35;
       e.set(pitch, -this.yaw, -r.lean, 'YXZ'); there.compose(p.set(this.x, this.stands.y + high + shiver, this.z), q.setFromEuler(e), one);
       this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
@@ -362,7 +408,7 @@ export class Rider {
   /** From inside one sees only the handlebars; the rest still throws its shadow on the street. */
   private dress() {
     const seen = this.shown_ && this.out > 0.2;
-    this.front.visible = this.shown_ && !seen && !this.flight.on;
+    this.front.visible = this.shown_ && !seen && !this.flight.on && !this.skiing;
     if (!this.man || seen === this.seen) return;
     this.seen = seen;
     this.man.group.visible = this.shade!.visible = this.shown_;
