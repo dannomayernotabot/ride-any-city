@@ -108,11 +108,11 @@ export class Skis {
       r.yaw += r.rate * h;
       const way = r.yaw + this.slip, x = Math.sin(way), z = -Math.cos(way), d = r.v * h;
       const p = { x: r.x + x * d, z: r.z + z * d };
-      // At walking pace step the tips round a trunk. Only the boots anchor a pivot.
-      const reach = TIP * smooth(.65, 2, r.v);
-      const clear = Math.max(0, r.y - this.y), nx = p.x + reach * x, nz = p.z + reach * z, tips = { x: nx, z: nz };
+      // Keep the full length even at a crawl. If the tips are already beyond
+      // a trunk, pushing them forwards would drag the boots into it mid-turn.
+      const clear = Math.max(0, r.y - this.y), nx = p.x + TIP * x, nz = p.z + TIP * z, tips = { x: nx, z: nz };
       const front = w.push(tips, 0.35, clear);
-      p.x += tips.x - nx; p.z += tips.z - nz;
+      if ((tips.x - nx) * x + (tips.z - nz) * z < 0) { p.x += tips.x - nx; p.z += tips.z - nz; }
       const hit = Math.max(front, w.push(p, 0.52, clear), movers?.push(p, 0.52, r.y) ?? 0);
       const f = w.floor(p.x, p.z, r.y);
       if ((!f.deck && w.wet(p.x, p.z)) || this.y - f.y > 1.6 || !w.tile(p.x, p.z)) { r.v = 0; break; }
