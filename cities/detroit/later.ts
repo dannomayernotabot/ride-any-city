@@ -16,6 +16,12 @@ export default [
     name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, high: true,
     spots: [[0, -282, 14], [0, 282, 14]],
   }),
+  ...from(() => import('./places/monroe'), 540, {
+    name: 'Greektown', lat: 42.335107, lon: -83.0421024, look: 330,
+    frontage: { width: 0, noParking: 38, free: [[-26, 0, 11], [-7, 0, 11], [12, 0, 11], [31, 0, 11]],
+      lights: [-28, -13, 2, 17, 32, 47].flatMap(x => [-1, 1].map(s =>
+        [x, 3.1, s * 5.8, 15, 8, 0, -s, 1, .63, .32])) },
+  }),
   // Downtown
   // campus
   ...from(() => import('./places/campus'), 1100, {

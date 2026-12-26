@@ -10,6 +10,7 @@ export default {
     { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.32987, lon: -83.07729, look: 198, exact: true, up: 6 },
     { name: 'Guardian Building', kind: 'Tower', lat: 42.328576, lon: -83.046139, look: 8, exact: true, up: 38 },
     { name: 'Ambassador Bridge', kind: 'Bridge', lat: 42.315582, lon: -83.077801, look: 136, exact: true, up: 21, lift: 1.1 },
+    { name: 'Greektown', kind: 'Neighborhood', lat: 42.334932, lon: -83.042527, look: 56, exact: true, up: 11 },
     { name: 'Fox Theatre', kind: 'Stage', lat: 42.33835, lon: -83.05150, look: 285, exact: true, up: 14 },
     { name: 'Comerica Park', kind: 'Stadium', lat: 42.33945, lon: -83.04895, look: 148, exact: true, up: 4 },
     { name: 'Eastern Market', kind: 'Market', lat: 42.34668, lon: -83.04065, look: 28, exact: true, up: 2 },
