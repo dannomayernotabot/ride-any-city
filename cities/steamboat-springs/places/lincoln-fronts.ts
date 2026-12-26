@@ -28,6 +28,9 @@ const fronts:Front[]=[
 // The little signs in the book fix to a wall. These stand out on the forecourt.
 function board(text:string,w:number,h:number,y:number,col:number,both=true){
   const f=sign(text,w,h,-.145,y,col);
+  return faces(f,both);
+}
+function faces(f:ReturnType<typeof sign>,both=true){
   f.material.emissiveMap=f.material.map;
   const o=new THREE.Group();
   o.add(f);
@@ -37,6 +40,24 @@ function board(text:string,w:number,h:number,y:number,col:number,both=true){
     o.add(back);
   }
   return o;
+}
+// Both approaches read GAS from left to right. Only the centre box is raised.
+function gas(){
+  const c=document.createElement('canvas');
+  c.width=306; c.height=170;
+  const g=c.getContext('2d')!;
+  g.font='bold 106px sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  for(let j=0;j<3;j++){
+    const x=51+102*j,y=j===1?60:110;
+    g.fillStyle='#fffaf0'; g.fillRect(x-46,y-56,92,112);
+    g.fillStyle='#be1f19'; g.fillText('GAS'[j],x,y+5);
+  }
+  const map=new THREE.CanvasTexture(c);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const f=new THREE.Mesh(new THREE.PlaneGeometry(3.06,1.7).rotateY(Math.PI),new THREE.MeshLambertMaterial({map,alphaTest:.5}));
+  f.userData.ownMap=true;
+  f.position.set(0,4.5,-.145);
+  return faces(f);
 }
 function row(){
   const o=new THREE.Group(), paint=new THREE.MeshStandardMaterial({roughness:.73}), lamps=new THREE.MeshBasicMaterial();
@@ -61,7 +82,7 @@ function row(){
     [378,16.8,2.84,1.36,2.81,board('BMO',2.84,1.36,2.81,blue)],
     [245,-15,3.85,1.03,5.93,board('SPACE STATION',3.85,1.03,5.93,0xb12118)],
   ];
-  signs[2][5].add(board('G  A  S',2.49,1.32,4.63,brick));
+  signs[2][5].add(gas());
   o.add(shack,center,...signs.map(r=>r[5]));
   const lit=new Set<THREE.MeshLambertMaterial>();
   o.traverse(m=>{if(m instanceof THREE.Mesh&&m.material.emissiveMap)lit.add(m.material);});
@@ -226,7 +247,7 @@ function fit(o:THREE.Object3D,s:Row,world:World){
     if(world.region.snow)put(wood,white,0,y+h/2+.13,0,w+.14,.12,.34);
     if(a!==245)continue;
     // A simple starburst above the old stacked light boxes at Seventh.
-    put(wood,iron,0,4.63,0,2.61,1.42,.27);
+    for(let j=-1;j<=1;j++)put(wood,iron,j*1.02,j?4.25:4.75,0,1.02,1.21,.27);
     for(let j=0;j<10;j++){
       const t=j*Math.PI/5;
       put(wood,brick,.55*Math.cos(t),7.38+.55*Math.sin(t),0,1.1,.08,.1,0,t);
