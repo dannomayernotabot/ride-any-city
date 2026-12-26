@@ -46,10 +46,12 @@ function approach(q: Spot, paths: Approach[], mask: Mask) {
     const d = Math.hypot(u, v), out = u * q.nx + v * q.nz;
     if (d > 45 || out < -.6 || out < .7 * d - 1.6) continue;
     const cross = Math.abs(dx * q.nx + dz * q.nz);
-    const walk = !way.rank && d < 4 && cross > .55;
+    // A crossing can point at the next street just beyond the corner.
+    const aligned = Math.abs(u * q.nz - v * q.nx) < 2.6;
+    const walk = !way.rank && d < 4 && cross > .55 && aligned;
     const drive = way.rank === 1 && way.service !== 'parking_aisle';
     // A long driveway ending at a court points across it at the lobby.
-    const court = drive && len > 10 && cross > .91 && d < 26 && Math.abs(u * q.nz - v * q.nx) < 2.6 && (along === 0 || along === len);
+    const court = drive && len > 10 && cross > .91 && d < 26 && aligned && (along === 0 || along === len);
     const score = (walk ? 260 : court ? 220 : drive ? 155 : !way.rank ? 95 : way.rank > 1 ? 80 : 55)
       + (drive && way.oneway ? 10 : 0) - 2 * d - 3 * (d - out);
     if (!way.rank && d < 5 && open(q, mask, out, .5)) path = true;
@@ -65,8 +67,9 @@ export interface Entry { part: Part; bay: number; ground: number; reach: number 
 export function publicDoor(parts: Part[], paths: Approach[], mask: Mask, top: number, walk: Walk, campus: boolean) {
   let best: Entry | null = null, drop: Entry | null = null, high = -Infinity, drive = 115;
   for (const p of parts) {
-    if (!p.outer || p.engines || p.len < 2.4) continue;
+    if (!p.outer || p.len < 2.4) continue;
     for (let bay = 0; bay < p.bays; bay++) {
+      if (p.engines?.some(e => e.bay === bay)) continue;
       const t = (bay + .5) * p.len / p.bays, q = spot(p, t);
       if (!open(q, mask, 3, .95)) continue;
       let ground = walk(q.x, q.z);
@@ -75,7 +78,12 @@ export function publicDoor(parts: Part[], paths: Approach[], mask: Mask, top: nu
       if (top - ground < 2.5) continue;
       const { score, reach, loop, curb } = approach(q, paths, mask);
       const room = Math.min(8, t, p.len - t) * 2 + (p.street ? 6 : 0) - Math.abs(.5 - t / p.len);
-      if (score + room > high) { high = score + room; best = { part: p, bay, ground: ground + .035, reach }; }
+      // The office faces the apron unless a connected walk or drive points to another door.
+      const rank = (p.engines ? Math.max(170, score) : score) + room;
+      if (rank > high) {
+        const lane = p.engines && (bay < p.engines[0].bay ? p.engines[0] : p.engines[p.engines.length - 1]);
+        high = rank; best = { part: p, bay, ground: ground + .035, reach: lane ? Math.min(reach, lane.depth) : reach };
+      }
       if (campus && loop + room > drive) { drive = loop + room; drop = { part: p, bay, ground: ground + .035, reach: curb }; }
     }
   }
@@ -94,8 +102,8 @@ export function publicDoor(parts: Part[], paths: Approach[], mask: Mask, top: nu
 
 export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number, walk: Walk, mask: Mask, paths: Approach[]) {
   const t = (bay + .5) * p.len / p.bays, q = spot(p, t);
-  // A parking aisle can touch the wall. Cantilever a smaller hood there.
-  let half = Math.min(4.4, t - .08, p.len - t - .08);
+  // Keep the office hood and landing inside one bay, clear of the engine lanes.
+  let half = Math.min(p.engines ? 2.1 : 4.4, t - .08, p.len - t - .08);
   if (half > 2.4 && (!open(q, mask, 3.3, half) || [-1, 1].some(sign => {
     const u = sign * (half - .36), x = q.x + q.tx * u + q.nx * 2.5, z = q.z + q.tz * u + q.nz * 2.5;
     return paths.some(a => a.way.rank && gap(x, z, a.x, a.z, a.x + a.dx * a.len, a.z + a.dz * a.len) < a.way.half + .4);
@@ -108,8 +116,9 @@ export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number,
   if (head > y + 2.3) {
     // Only the centre meets the wall. Leave daylight at the classroom windows.
     const join = Math.min(half, p.len / p.bays * .5);
-    trim.box(q, -join, join, head, head + .4, -.08, .5, 0x35565b);
-    trim.box(q, -half, half, head, head + .31, .5, out, 0x35565b);
+    const paint = p.engines ? 0xa73329 : 0x35565b;
+    trim.box(q, -join, join, head, head + .4, -.08, .5, paint);
+    trim.box(q, -half, half, head, head + .31, .5, out, paint);
     trim.box(q, -half, half, head + .31, head + .4, .5, out + .07, 0xd3c5ae);
     for (const sign of [-1, 1]) {
       const u = sign * (half - .36), j = sign * 1.22;

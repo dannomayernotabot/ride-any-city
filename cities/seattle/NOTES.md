@@ -3,6 +3,7 @@
 ## Sources
 
 - Estimated lane wear compared with Aurora Avenue by Joe Mabel, https://commons.wikimedia.org/?curid=4393836 (CC BY-SA 3.0).
+- Station entrances (359629973, 160553204) estimated from photos by Joe Mabel (CC BY-SA 3.0) https://commons.wikimedia.org/?curid=2738065 and https://commons.wikimedia.org/?curid=21770802.
 - Tree cover comparison at MoPOP, philstyle https://commons.wikimedia.org/?curid=49069720 (CC BY 2.0).
 - Bridge paint estimated from Steven Pavlov https://commons.wikimedia.org/?curid=157234349, Joe Mabel https://commons.wikimedia.org/?curid=125779287 (CC BY-SA 4.0).
 - Freeway reference, SounderBruce https://commons.wikimedia.org/wiki/File:I-5_northbound_from_Yesler_Way,_Seattle.jpg (CC BY 3.0).
