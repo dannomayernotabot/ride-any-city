@@ -1,5 +1,6 @@
 // Written by tools/places.mjs. Do not change it by hand.
 import type { Source } from '..';
+export { default as stops } from '../../assets/seattle/stops.json';
 
 export const PLACES: Source[] = [
   { load: () => import('./cal-anderson'), marks: [

@@ -17,5 +17,5 @@ try {
     out.push(`  { load: () => import('${f}'), marks: [\n${plans.map((p) => `    ${JSON.stringify(p)},\n`).join('')}  ] },\n`);
     console.log(`${f}: ${plans.map((p) => p.name).join(', ')}`);
   }
-  writeFileSync(`${dir}index.ts`, `// Written by tools/places.mjs. Do not change it by hand.\nimport type { Source } from '..';\n\nexport const PLACES: Source[] = [\n${out.join('')}];\n`);
+  writeFileSync(`${dir}index.ts`, `// Written by tools/places.mjs. Do not change it by hand.\nimport type { Source } from '..';\nexport { default as stops } from '../../assets/seattle/stops.json';\n\nexport const PLACES: Source[] = [\n${out.join('')}];\n`);
 } finally { await vite.close(); }
