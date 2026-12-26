@@ -2,7 +2,7 @@ import earcut from 'earcut';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { RISE, SHOP_HEAD, SHOP_HEIGHT } from '../shared/types';
-import { GRAVEL, Ground, HOUSE, Mask, ROAD, SHINGLE, Surf, WATER, YARD } from './geom';
+import { DRIVE, GRAVEL, Ground, HOUSE, Mask, ROAD, SHINGLE, Surf, WATER, YARD } from './geom';
 import type { Front } from './book';
 import { box, neighbours, type Raw, type Use } from './facts';
 import { areaOf, inRing } from './rings';
@@ -449,6 +449,12 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     if (b.use === 'bridge') {
       soffit(b.rings[0], base, trim);
       lid(b.rings, top, 0x85888a, roof);
+      // Like a driveway this stays open to traffic but clear of poles.
+      // Give lamp heads the same margin as under a road deck in clearBelow.
+      if (near && b.min < 7.9) {
+        mask.fill(b.rings, DRIVE);
+        for (const p of parts) for (let t = 0; t < p.len; t++) mask.disc(p.ax - p.nz * t, p.az + p.nx * t, 1.2, DRIVE);
+      }
       for (const p of parts) {
         glazing(p, base, top, wall, near ? trim : undefined);
         if (near) faces.push(p.ax, p.az, p.bx - p.ax, p.bz - p.az, base, top, top - base, base, PANE, Math.floor(p.style), LIT, p.bays);
