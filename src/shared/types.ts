@@ -13,6 +13,7 @@ export interface Road {
   /** Centre of each bike lane. Zero where there is none. */ bike?: [number, number];
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean; /** Height of the gravel shoulder. */ gravel?: number;
+  /** Through lanes on a divided street with paved shoulders. */ count?: number;
   /** Only on freeways and their ramps. half is then the widest place, shoulders included. */ lanes?: Laid;
 }
 /** What lies side by side on a freeway, measured in metres to the right of the middle line, pts. */

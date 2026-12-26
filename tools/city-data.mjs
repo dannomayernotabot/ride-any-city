@@ -85,6 +85,7 @@ export function sources(slug) {
   if (lanes) {
     bounds(lanes.area ?? area);
     if (lanes.corner) check(Array.isArray(lanes.corner) && lanes.corner.length === 2 && lanes.corner.every(Number.isInteger), 'Use a zoom 14 tile corner.');
+    if (lanes.shared) check(Array.isArray(lanes.shared) && lanes.shared.every(Number.isSafeInteger), 'List shared turn lanes by way number.');
   }
   if (book && !book.directory) {
     const tags = book.columns;
@@ -159,6 +160,12 @@ export async function data(slug, vite) {
   if (lanes) {
     const box = lanes.area ?? area, corner = lanes.corner ?? tileAt(originAt(box[2], box[1]), 0, 0);
     const roads = await ways(lanes, box, 'way["highway"~"^(motorway|trunk)(_link)?$"]->.w;.w out tags geom;node(w.w)["highway"="motorway_junction"];out;');
+    // An aerial can settle an unlabelled third lane. Prefer a later survey
+    // with explicit directions over the photograph.
+    if (lanes.shared) for (const { type, id, tags } of roads) {
+      if (type === 'way' && lanes.shared.includes(id) && tags.lanes === '3' && tags.oneway !== 'yes' &&
+          !Object.keys(tags).some(k => /^(lanes:|turn:lanes)/.test(k))) tags['lanes:both_ways'] = '1';
+    }
     files.set('lanes.bin', freeways(roads, box, corner, latitude));
   }
   if (roads) streets(await ways(roads, roads.area ?? area, streetQuery(roads.twoLane)), size, files);

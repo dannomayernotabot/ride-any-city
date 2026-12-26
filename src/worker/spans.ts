@@ -6,6 +6,7 @@ import { type Approach, type Edge, inside, minus, sides, turned, without } from 
 import type { House } from './buildings';
 import { inRing } from './rings';
 import type { Span } from './levels';
+import { lanesAt, type Highway } from './lanes';
 import { between, markLanes } from './roadwork';
 import { lane, type Line, lineOf, PAVE, type Put, type Occupied, spot, strip, TAR, WHITE, yawOf } from './streets';
 import { buildFrames, framed, modelled } from './frames';
@@ -181,6 +182,19 @@ export function endAtBanks(lines: Approach[], ways: Span[], tx: number, ty: numb
     }
   }
   return changed;
+}
+
+/** Where a highway uses the street painter, match each carriageway before
+ * joining decks. Shoulders and the gap between them carry no traffic. */
+export function deckLanes(ways: Span[], roads: Highway[], tx: number, ty: number, k: number) {
+  for (const w of ways) if (w.rank >= 6 && w.rank < RAIL && w.oneway && !w.ramp && !w.lay) {
+    // Both banks are built out from the deck. One runs against traffic.
+    const p = w.p.map((v, i) => ((w.reversed ? w.p[w.p.length - 2 - i + (i % 2) * 2] : v) - (i % 2 ? ty : tx) * EXT) * k);
+    const f = lanesAt(roads, { p, rank: w.rank, ramp: false, oneway: true, bridge: !w.bank, layer: w.bank ? 0 : w.layer }, lengths(p).at(-1)! / 2);
+    if (!f.known || f.back) continue;
+    w.count = f.n;
+    w.half = Math.min(w.half, f.n * f.wide / 2 + 1.5);
+  }
 }
 
 export function buildSpans(ways: Span[], site: Site): Spans {
@@ -417,7 +431,8 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     let tall = 0;
     for (let i = 0; i < x.length; i++) tall = Math.max(tall, y[i] - below(x[i], z[i]));
     const walk = !w.rank && fitted.has(w), guide = guided(w), steel = !!w.metro && !guide, slab = poured && (w.rank > 5 || w.rank > 0 && to > from && bits[from].float > 0), thick = walk ? .5 : steel ? 1.15 : guide ? 0.5 : tall < 4.4 ? 0.42 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
-    const street = w.frontage && w.rank && w.rank < 6;
+    // Carry the ploughed surface and its tyre tracks up both banks and across the deck.
+    const street = (w.frontage && w.rank && w.rank < 6) || (w.count && region.snow);
     return { guide, steel, thick, /** To the underside of the slab itself, between the girders. */ slab: w.rank > 1 && !guide ? Math.min(0.4, thick) : thick, top: walk ? PAVE : street ? Math.round(w.half * 8) << 8 : guide || slab ? PALE : w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: walk ? SLABS : street ? STREET : guide || slab ? CAST : w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: steel ? STEEL : CONCRETE, body: steel ? PLAIN : CAST };
   });
   const piers = new Map<number, Pier[]>(), rims = out.rims;
@@ -804,7 +819,8 @@ export function buildSpans(ways: Span[], site: Site): Spans {
         strip(l, zebra + 4.6, zebra + 5.05, (region.left ? 1 : -1) * l.half / 2, l.half - 0.3, put, WHITE, PAINT);
       }
       const gap = through ? 0 : 0.02;
-      lane(l, zebra ? zebra + 5.35 : gap, l.len - gap, Math.max(1, Math.round((l.half * 2) / 3.4)), put, region, shared ? taken : () => false);
+      if (w.count) { l.oneway = w.reversed ? -1 : 1; l.section = { lanes: w.count, left: 0, right: 0, stone: false, divided: true }; }
+      lane(l, zebra ? zebra + 5.35 : gap, l.len - gap, w.count ?? Math.max(1, Math.round((l.half * 2) / 3.4)), put, region, shared ? taken : () => false);
     });
   }
   /** Heights of the lowest and the highest road deck near a point. */

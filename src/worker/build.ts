@@ -51,9 +51,9 @@ import { type Bare, grow, later } from './late';
 import { habitsNear, serviceDrives, type Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
-import { planBridges } from './levels';
+import { planBridges, type Span } from './levels';
 import { underpasses } from './underpasses';
-import { buildSpans, clearBelow, endAtBanks } from './spans';
+import { buildSpans, clearBelow, deckLanes, endAtBanks } from './spans';
 import { afloat, clipLine, EXT, finer, Pieces, RAIL, type Way, waysOf } from './ways';
 
 export interface Site { stadiums?: Stadium[]; floors?: Floor[]; frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; plain?: Setup['plain']; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
@@ -342,7 +342,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const a = (x - tx * EXT) * k, b = (y - ty * EXT) * k;
     return Math.max(undug?.(a, b) ?? g.height(a, b), below(a, b));
   }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k), approach)?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
-  let bridges = highways?.decks(spanned) ?? spanned;
+  let bridges: Span[] = highways?.decks(spanned) ?? spanned;
+  if (!highways && freeways?.length) deckLanes(bridges, freeways, tx, ty, k);
   if (locks) bridges = locks.bridges(bridges, k);
   if (cut) bridges = cut.levelBridge(bridges, tx, ty, k, below);
   if (endAtBanks(lines, bridges, tx, ty, k)) occupied = roadbed(lines, size);
@@ -735,7 +736,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   else if (!listed) blanket = canopy(g, mask, region, tx, ty);
 
   for (const l of lines) if (l.rank !== RAIL && !l.steps) {
-    for (const p of clipLine(l.p, 0, 0, size, size)) { const pts = lifted(p, g, x0, z0); roads.push({ pts, rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt, pass: l.pass, ...l.bike && { bike: l.bike }, lanes: l.lay && laid(l.p, l.lay, pts, x0, z0), ...l.gravel && { gravel: l.gravel } }); }
+    for (const p of clipLine(l.p, 0, 0, size, size)) { const pts = lifted(p, g, x0, z0); roads.push({ pts, rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt, pass: l.pass, ...l.section?.divided && { count: l.section.lanes }, ...l.bike && { bike: l.bike }, lanes: l.lay && laid(l.p, l.lay, pts, x0, z0), ...l.gravel && { gravel: l.gravel } }); }
   }
   // An open drive may run out onto a paved alley. Keep its asphalt under the snow.
   for (const m of measured ?? []) for (const [kind, width, line, tip] of m.ways) if (tip && kind === 'drive' && line.length === 4) {
@@ -750,7 +751,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   for (const b of bridges) if (b.rank !== RAIL) {
     const pts = new Float32Array((b.p.length / 2) * 3);
-    for (let i = 0; i < b.p.length / 2; i++) { pts[i * 3] = (b.p[i * 2] - tx * EXT) * k + x0; pts[i * 3 + 1] = b.y![i]; pts[i * 3 + 2] = (b.p[i * 2 + 1] - ty * EXT) * k + z0; }
+    for (let i = 0; i < b.p.length / 2; i++) {
+      const j = b.count && b.reversed ? pts.length - 3 - i * 3 : i * 3;
+      pts[j] = (b.p[i * 2] - tx * EXT) * k + x0; pts[j + 1] = b.y![i]; pts[j + 2] = (b.p[i * 2 + 1] - ty * EXT) * k + z0;
+    }
     // Narrow paths normally ride on bare ground. At a landing both
     // wheels need the paving height, including the one still on the path.
     if (b.footbridge) for (const r of roads) if (!r.rank && !r.bridge && !r.dirt && !forFeet(r)) {
@@ -760,7 +764,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
         if (p[end] === pts[i] && p[end + 2] === pts[i + 2]) (r.drive ??= []).push(end - 3);
       }
     }
-    roads.push({ ...b.frontage && { frontage: true }, pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true, lanes: b.lay && laid(b.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k), b.lay, pts, x0, z0) });
+    roads.push({ ...b.count && { count: b.count }, ...b.frontage && { frontage: true }, pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true, lanes: b.lay && laid(b.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k), b.lay, pts, x0, z0) });
   }
   for (const { pts, half, raised, frontage } of spans.joints) roads.push({ ...frontage && { frontage }, ...raised && { raised }, pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
   for (const { pts, half } of flights.ways) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });

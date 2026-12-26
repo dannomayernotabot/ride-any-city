@@ -52,7 +52,7 @@ interface Cross { up: number; from: number; to: number; x: number; y: number; lo
 interface Knoll { x: number; y: number; high: number; flat: number; reach: number; /** Pieces of the roads below, which stay where they are: both ends and half the width. */ low: number[] }
 
 /** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
-export interface Span extends Way { passage?: boolean; crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean; skywalk?: boolean; shed?: boolean }
+export interface Span extends Way { count?: number; reversed?: boolean; passage?: boolean; crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean; skywalk?: boolean; shed?: boolean }
 interface Roadbed { road(x: number, y: number, pad: number, least: number): boolean; fill(x: number, z: number, pad: number): number }
 export interface Plan { ways: Way[]; tunnels?: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
 /** How high a footbridge over a street usually is. */
@@ -796,7 +796,7 @@ function bankOf(e: { x: number; y: number; rise: number; way: Way }, streets: Wa
       if (other && (other.p[0] !== run[0] || other.p[1] !== run[1]) &&
         lengths(other.p).at(-1)! + lengths(run).at(-1)! >= lengths(p).at(-1)!) other.p = next.p;
       else {
-        const bank = { ...next, p: run, half: rail ? next.half : e.way.half, bridge: true, bank: true, layer: 1 };
+        const bank = { ...next, p: run, reversed: p !== next.p, half: rail ? next.half : e.way.half, bridge: true, bank: true, layer: 1 };
         if (!rail && next.rank > 1 && next.rank < 6) banks.set(next, bank);
         out.push(bank);
       }
