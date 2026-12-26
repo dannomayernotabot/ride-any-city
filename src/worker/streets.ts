@@ -205,16 +205,20 @@ export function onlyGrass(lines: Line[], mask: Mask) {
       n++;
       // Wide avenues have their fronts farther from the kerb.
       for (let d = l.half + 3; d < l.half + 16; d += 3) if ((mask.at(q.x - q.dz * d, q.z + q.dx * d) | mask.at(q.x + q.dz * d, q.z - q.dx * d)) & BLOCK) { town++; break; }
-      for (let d = l.half + 1; d < l.half + 8.5; d += 1.5) if ((mask.at(q.x - q.dz * d, q.z + q.dx * d) | mask.at(q.x + q.dz * d, q.z - q.dx * d)) & HOUSE) { close++; break; }
+      // Only the through streets use house proximity to decide whether to omit a walk.
+      if (l.rank > 2) for (let d = l.half + 1; d < l.half + 8.5; d += 1.5) if ((mask.at(q.x - q.dz * d, q.z + q.dx * d) | mask.at(q.x + q.dz * d, q.z - q.dx * d)) & HOUSE) { close++; break; }
+      const cell = id(q.x, q.z);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        const c = cells.get(id(q.x + i * C, q.z + j * C)) ?? [];
+        const c = cells.get(cell + i * 4096 + j);
+        if (!c) continue;
         for (let k = 0; k < c.length; k += 4) {
           const ox = c[k] - q.x, oz = c[k + 1] - q.z, a = ox * q.dx + oz * q.dz, o = oz * q.dx - ox * q.dz, e = +(o > 0);
           if (Math.abs(a) < 3 && Math.abs(o) > 2.5 && Math.abs(o) < 14 && Math.abs(c[k + 2] * q.dx + c[k + 3] * q.dz) > 0.9) side[e] = Math.min(side[e], Math.abs(o));
         }
       }
       if (Math.min(...side) < 12) on++;
-      away.push(...side.filter(Number.isFinite));
+      if (side[0] < Infinity) away.push(side[0]);
+      if (side[1] < Infinity) away.push(side[1]);
     }
     // At a tile edge the next houses can be out of sight. Two mapped walks
     // still carry the raised pavement through to the next block.
