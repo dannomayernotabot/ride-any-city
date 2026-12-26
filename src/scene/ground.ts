@@ -3,7 +3,7 @@ import { CONCRETE as POURED, FENCE } from './concrete';
 import { PLOTS } from './cover';
 import { MIRRORS } from './film/mirror';
 import { BEAMS, LIT, POINTS } from './light';
-import { patch } from './materials';
+import { patch, world } from './materials';
 import { soils } from './textures';
 
 // What lies under the wheels: asphalt, concrete, stone, lawn, earth, gravel, beach. Colours are honest linear ones, so that any light falls on them as it does outside:
@@ -75,6 +75,80 @@ vec2 rain(float wet, float hold) {
 float pool(vec2 at) { return gLevel * smoothstep(.44, .6, vnoise(at * .12 + 9.) * .8 + .2 * vnoise(at * .9)); }
 /** Water darkens what soaks it up, and smooths it. */
 void soak(vec2 w, float dark, inout vec3 c, inout vec2 slope, inout float rough) { c *= mix(1., dark, w.x) * mix(1., .72, w.y); slope *= 1. - .94 * w.y; rough = mix(mix(rough, .42, w.x * .85), .04, w.y); }
+`;
+
+const RUNOFF = /* glsl */ `
+uniform vec2 uRunoff;
+// Turn each patch of ripples about its own centre. Turning the
+// whole pattern about the origin would tear it apart where the slope changes.
+vec2 wakes_(vec2 p, vec2 along) {
+  if (uFine < .5) return vec2(vnoise(p * 2.) - .5);
+  vec2 cell = floor(p), f = fract(p), sum = vec2(0.);
+  float broken = vnoise(p * 5.) - .5;
+  for (int i = 0; i < 4; i++) {
+    vec2 k = vec2(i & 1, i >> 1); float h = h21(cell + k);
+    vec2 d = f - k + (vec2(h, fract(h * 17.)) - .5) * .5;
+    float x = dot(d, along), y = dot(d, vec2(-along.y, along.x)), weight = max(0., 1. - 1.8 * dot(d, d));
+    float ripple = step(.52, fract(h * 31.)), crest = mix(y + .45 * x * (h - .5), x + y * (y + h - .5), ripple);
+    float wave = sin(crest * (16. + 24. * fract(h * 9.)) + 43. * h + broken * (1.5 + ripple));
+    sum += vec2(1. - ripple, ripple) * wave * weight * weight;
+  }
+  return sum + .29 * broken;
+}
+void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, float big, inout vec3 c, inout vec2 slope, inout float rough) {
+  bool gutter = kind == 0. && sub == 2., street = kind == 0. && sub > 0. || stoneRoad;
+  float half_ = vTint.g * 255. / 8., edge = gutter ? vGrid.y : half_ - (bend ? vTint.r * half_ : abs(vGrid.y));
+  vec2 step_ = vec2(dFdx(edge), dFdy(edge));
+  vec3 dx = dFdx(vSpot), dy = dFdy(vSpot);
+  if (gFar >= 48. || gUp.y < .5 || !(kind < 1.5 || kind == 13. || kind == 14.)) return;
+  float near_ = 1. - smoothstep(9., mix(22., 48., uFine), gFar), film = (1. - gLevel) * uRunoff.x * near_;
+  float reach = uRunoff.y * near_ * float((gutter || bend || stoneRoad) && edge < 1.35);
+  if (film + reach < .001) return;
+  vec2 down = gUp.xz / max(.1, gUp.y), way = down / max(length(down), .001);
+  float grade = 0., still = 0., width = 0., stream = 0.;
+  vec2 along = vec2(0.);
+  if (street) {
+    // Follow a line at constant distance from the kerb, including its actual rise.
+    vec3 tangent = dx * step_.y - dy * step_.x;
+    along = tangent.xz / max(length(tangent.xz), 1e-8);
+    vec2 across = vec2(along.y, -along.x) * sign(dx.x * dy.z - dx.z * dy.x);
+    way = normalize(way + .34 * across * (gutter ? 1. : smoothstep(0., .8, half_ - edge)) + 1e-6);
+    if (reach > 0.) {
+      float fall = dot(down, along);
+      // The smooth normal can look past a crest. Never run against the actual grade.
+      if (fall * tangent.y >= 0.) fall = 0.;
+      along *= sign(fall);
+      float hollow = gutter ? vTint.g : bend ? 0. : vTint.r;
+      grade = abs(fall) * (1. - hollow);
+      still = 1. - smoothstep(.006, .045, grade);
+      float spread = .12 + .6 * vTint.b + .38 * still - .095 * smoothstep(.04, .32, grade);
+      width = (.035 + spread * uRunoff.y) * (.8 + .4 * vnoise(at * 1.7));
+      stream = 1. - smoothstep(width, width + .13, edge);
+    }
+  }
+  if (film + stream * reach < .001) return;
+  float detail = (1. - still * stream) * (1. - smoothstep(.018, .095, max(length(dx), length(dy))));
+  vec2 wave = vec2(0.), axis = way;
+  if (detail > .001) {
+    float speed = min(1.05, .12 + 2.7 * length(down));
+    float rush = (1. - still) * (.28 + 1.1 * min(grade * 3., 1.)) * (.72 + .66 * vTint.b) * (.55 + .45 * uRunoff.y);
+    vec2 velocity = mix(way * speed, along * rush, stream);
+    // Each pattern starts afresh while the other hides it. Even where the
+    // current changes speed, the ripples never stretch with the clock.
+    float phase = fract(uTime * .8 + .24 * big) - .5;
+    vec2 p = at * 3.1, travel = velocity * (3.1 / .8); axis = normalize(velocity + 1e-6);
+    wave = detail * mix(wakes_(p - travel * phase, axis), wakes_(p + 17. - travel * (fract(phase) - .5), axis), smoothstep(0., .5, abs(phase)));
+  }
+  float e = .009 + .6 * length(step_), rim = edge - width + .05 * wave.x;
+  float channel = reach * (1. - smoothstep(-e, e, rim)), lip = reach * ink(rim, .009, e);
+  float sheet = film * clamp(.62 + .33 * wave.x, .15, .95), cover_ = mix(sheet, 1., channel);
+  slope = mix(slope, .14 * wave.y * axis + .085 * wave.x * vec2(-axis.y, axis.x), cover_);
+  rough = mix(rough, .065, cover_);
+  c *= 1. - .22 * cover_ - .17 * channel;
+  float glint = smoothstep(.12, .82, wave.y + .25 * wave.x) * (.043 * sheet + .14 * channel);
+  float foam = smoothstep(.05, .24, grade) * channel * smoothstep(.42, .95, wave.x + .4 * wave.y);
+  c += vec3(.72, .88, 1.) * (glint + .045 * lip + .17 * foam + channel * .018);
+}
 `;
 
 /** Fallen leaves, blown together in heaps. */
@@ -222,7 +296,17 @@ Look woodland(vec2 at, bool close_) {
 const SURFACE = /* glsl */ `
   float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.);
   float byte_ = floor(vTint.a * 255. + .5), kind = floor(byte_ / 16. + .5), sub = byte_ - kind * 16., dist = length(vViewPosition);
-  vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
+  vec3 c = vTint.rgb; vec2 slope = vec2(0.); vec2 at = vSpot.xz;
+  #ifndef DOUBLE_SIDED
+  bool bend = (kind == 0. || kind == 13.) && sub >= 4.; if (bend) sub -= 4.;
+  bool stoneRoad = kind == 13. && sub >= 2.;
+  if (stoneRoad) {
+    // On these roads the colour bytes carry the gutter instead of the town's usual stones.
+    sub -= 2.;
+    c = (sub == 1. ? vec3(127., 82., 67.) : floor(sRGBTransferOETF(vec4(uStone, 1.)).rgb * 255. + .5)) / 255.;
+  }
+  #endif
+  c = pow(c, vec3(2.2));
   gUp = normalize(vNormal * mat3(viewMatrix)); gEye = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); gFar = dist;
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(gUp.y), .5); gLevel = 1. - smoothstep(.018, .06, length(gUp.xz) / max(gUp.y, .1));
   vec2 pp = fwidth(vGrid), atX = dFdx(at), atY = dFdy(at), gridX = dFdx(vGrid), gridY = dFdy(vGrid); bool close_ = dist < 170.; Skin s; s.rel = vec3(1.); s.n = vec2(0.); s.r = .85; gX = atX; gY = atY; pp = max(pp * .6, .0008);
@@ -289,7 +373,6 @@ const SURFACE = /* glsl */ `
       o.c *= 1. - .45 * (1. - smoothstep(0., .07, vGrid.y)); o.hold += max(.4 * in_ * in_, .8 * pool(at) * (1. - smoothstep(.7, 1.3, y + .5 * (vnoise(at * 1.3 + 7.) - .5)))); litter = many * .6 + in_ * in_ * (.2 + 1.2 * smoothstep(.35, .7, vnoise(at * .35 + 3.)));
     }
     c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
-    if (water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
   } else if (kind < 1.5) { // pavement: poured concrete, or slabs
     if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
     else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); }
@@ -340,6 +423,10 @@ const SURFACE = /* glsl */ `
     }
     Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(wet, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
   }
+  #ifndef DOUBLE_SIDED
+  if (uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, bend, big, c, slope, sRough);
+  if (kind == 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
+  #endif
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
   float flat_ = abs(normalize(vNormal * mat3(viewMatrix)).y), soil = float(kind > 8.5 && kind < 9.5 || kind > 1.5 && kind < 3.5), wild = kind > 15.5 ? 1. : soil * (1. - smoothstep(.7, .83, flat_ + (vnoise(at * .06) - .5) * .12)), town_ = kind > 8.5 && kind < 9.5 ? smoothstep(.35, .6, vGrid.x) * (1. - smoothstep(.92, .95, flat_)) : 0.;
   if (wild + town_ > .01) {
@@ -416,5 +503,5 @@ export function surface(step: number, side: THREE.Side = THREE.FrontSide) {
   return patch(m, iron ? 'surface+iron' : 'surface', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot;',
     'vTint = tint; vGrid = grid; vSpot = (modelMatrix * vec4(position, 1.)).xyz;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot; uniform vec3 uStone;\n' + SOIL + LEAVES + GRASSY + STONES + KINDS, SURFACE + (iron ? RAILING + FENCE : ''), TILT], sunny, soils);
+  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vSpot; uniform vec3 uStone;\n' + SOIL + (iron ? '' : RUNOFF) + LEAVES + GRASSY + STONES + KINDS, SURFACE + (iron ? RAILING + FENCE : ''), TILT], sunny, { ...soils, uRunoff: world.runoff });
 }

@@ -18,7 +18,21 @@ describe('a storm', () => {
   });
   it('is over in the next town if the sky there is clear', () => {
     const s = new Storm(); s.on = true; run(s, 60, 0.35); s.on = false; s.settle();
-    expect(s.update(0.05, 0.35)).toBe(0.35); expect(s.rain).toBe(0);
+    expect(s.update(0.05, 0.35)).toBe(0.35); expect(s.rain).toBe(0); expect(s.flow).toBe(0);
+  });
+  it('reaches the gutter after the first drops, then drains before the street dries', () => {
+    const s = new Storm(); s.on = true;
+    run(s, 2, 0.35); expect(s.rain).toBeGreaterThan(0); expect(s.flow).toBe(0);
+    run(s, 5, 0.35); expect(s.flow).toBeGreaterThan(0); expect(s.flow).toBeLessThan(0.5);
+    run(s, 30, 0.35); expect(s.flow).toBe(1);
+    s.on = false;
+    run(s, 12, 0.35); expect(s.rain).toBe(0); expect(s.flow).toBeGreaterThan(0); expect(s.flow).toBeLessThan(1);
+    expect(run(s, 18, 0.35)).toBeGreaterThan(0.35); expect(s.flow).toBe(0);
+  });
+  it('does not mistake a wet night for runoff', () => {
+    const s = new Storm();
+    expect(run(s, 30, 1)).toBe(1); expect(s.flow).toBe(0);
+    s.on = true; s.settle(); expect(s.flow).toBe(1);
   });
   it('has its place among the skies, but not where snow lies', () => {
     expect(skiesOf(town(0)).map((n) => lightFor(n, town(0)).name)).toEqual(['October afternoon', 'Rainy afternoon', 'Wet night', 'Rainy night']);

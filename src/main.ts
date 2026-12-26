@@ -236,7 +236,7 @@ function setLight(n: number) {
 
 function closeCity() {
   const old = city;
-  city = null; turnOfCity++; storm.settle();
+  city = null; turnOfCity++; storm.settle(); shared.runoff.value.set(0, 0);
   if (old) { old.flakes?.close(); old.downpour?.close(); old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); for (const e of old.extras) e.close(); old.horizon?.close(); old.world.close(); }
 }
 
@@ -757,6 +757,7 @@ function weather(dt: number) {
     void post.arrive(mesh, near, camera).then(() => { if (city === c) near.add(mesh); });
   }
   shared.wet.value = storm.update(dt, base); shared.rain.value = Math.max(storm.rain, base > 0.9 ? 0.5 : 0);
+  shared.runoff.value.set(storm.rain, storm.flow);
   if ((coverWait -= dt) > 0) return;
   // Under a bridge, in a tunnel or in a house no rain falls.
   coverWait = 0.25; covered = storm.rain > 0 && (c.marks.indoors || !!c.world.floor(rider.x, rider.z, rider.y + 0.5).tunnel || c.world.floor(rider.x, rider.z, Infinity).y > rider.y + 3);

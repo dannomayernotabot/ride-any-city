@@ -1,6 +1,7 @@
 import { clamp } from '../shared/geo';
 import { RISE } from '../shared/types';
 import { area2, type Ground, GUTTER, inside, KERBSTONE, minus, PLAIN, sides, SLABS, type Surf, turned, without } from './geom';
+import { runoff } from './runoff';
 export { area2, inside, minus, sides, turned, without };
 import { type Court, type Line, type Spot, spot } from './streets';
 import { RAIL } from './ways';
@@ -8,8 +9,8 @@ import { RAIL } from './ways';
 // Pavements stand a step above the roadway. So they must be cut out wherever any street passes, and every edge
 // that is left between the two gets a kerbstone. All shapes here are convex, which keeps the cutting simple.
 
-interface Piece { poly: number[]; f: Spot; own: number; /** What it is made of. */ of: Line }
-export interface Edge { ax: number; az: number; bx: number; bz: number; /** Away from the shape it bounds. */ nx: number; nz: number; /** The way into the roadway at both ends, so that bands along a bend join. */ ins?: number[]; of?: Line }
+interface Piece { poly: number[]; f: Spot; own: number; /** What it is made of. */ of: Line; /** Which point of the street this bend rounds. */ bend?: number }
+export interface Edge { ax: number; az: number; bx: number; bz: number; /** Away from the shape it bounds. */ nx: number; nz: number; /** The way into the roadway at both ends, so that bands along a bend join. */ ins?: number[]; of?: Line; /** Along the street, not the short piece of kerb. */ street?: Spot }
 
 // A pavement may already be in many pieces. Collect the next cut in one list.
 function subtract(parts: number[][], q: number[], s: number[]) {
@@ -138,7 +139,7 @@ export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
       if (d < 0.02) continue;
       const [ax, az, bx, bz] = l.p.slice(o, o + 4), dx = (bx - ax) / d, dz = (bz - az) / d, M = m[i - 1] ?? [-dz, dx], N = m[i] ?? [-dz, dx], f = { x: ax - dx * l.s[i - 1], z: az - dz * l.s[i - 1], dx, dz };
       const band = (a: number, b: number) => [ax + M[0] * a, az + M[1] * a, bx + N[0] * a, bz + N[1] * a, bx + N[0] * b, bz + N[1] * b, ax + M[0] * b, az + M[1] * b];
-      const edge = (a: number): Edge => { const s = Math.sign(a), e = band(a, a); return { ax: e[0], az: e[1], bx: e[2], bz: e[3], nx: -dz * s, nz: dx * s, ins: [-M[0] * s, -M[1] * s, -N[0] * s, -N[1] * s], of }; };
+      const edge = (a: number): Edge => { const s = Math.sign(a), e = band(a, a); return { ax: e[0], az: e[1], bx: e[2], bz: e[3], nx: -dz * s, nz: dx * s, ins: [-M[0] * s, -M[1] * s, -N[0] * s, -N[1] * s], of, street: f }; };
       plan.roads.add({ poly: band(-l.half, l.half), f, own, of });
       plan.kerbs.push(edge(-l.half), edge(l.half));
       if (l.walk) for (const s of [-1, 1]) {
@@ -161,7 +162,7 @@ export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
     }
     for (let i = 0; i < l.p.length / 2; i++) if (!m[i]) {
       const x = l.p[i * 2], z = l.p[i * 2 + 1], q = spot(l, l.s[i]), f = { x: x - q.dx * l.s[i], z: z - q.dz * l.s[i], dx: q.dx, dz: q.dz }, a = disc(x, z, l.half, 18);
-      plan.roads.add({ poly: a, f, own, of });
+      plan.roads.add({ poly: a, f, own, of, bend: i });
       plan.kerbs.push(...round(a, x, z));
       if (l.walk) { const b = disc(x, z, all, 18); rounds.push({ poly: b, f, own, of }); plan.rims.push(...round(b, x, z)); }
     }
@@ -188,7 +189,7 @@ export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
         for (let k = 0; k < n; k++) {
           const [px, pz] = at(k), [qx, qz] = at(k + 1), nx = mx - (px + qx) / 2, nz = mz - (pz + qz) / 2, w = Math.hypot(nx, nz) || 1;
           plan.roads.add({ poly: [tx, tz, px, pz, qx, qz], f, own: own + 0.0012, of: l.stone && !o.stone ? o : l });
-          plan.kerbs.push({ ax: px, az: pz, bx: qx, bz: qz, nx: nx / w, nz: nz / w, ins: [(px - mx) / r, (pz - mz) / r, (qx - mx) / r, (qz - mz) / r], of: l });
+          plan.kerbs.push({ ax: px, az: pz, bx: qx, bz: qz, nx: nx / w, nz: nz / w, ins: [(px - mx) / r, (pz - mz) / r, (qx - mx) / r, (qz - mz) / r], of: l, street: f });
         }
       }
     }
@@ -232,7 +233,7 @@ export function belongs(plan: Plan, x: number, z: number): boolean {
   for (let i = 0; i < 8 && n < 3; i++) if (paved(x + Math.cos(i * 0.785) * 0.7, z + Math.sin(i * 0.785) * 0.7)) n++;
   return n >= 3;
 }
-export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave: number, stone: number, road: Surf) {
+export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave: number, stone: number, road: Surf, drain = runoff(g)) {
   const off = (p: number[]) => { const [a, b, c, d] = box(p); return c < 0 || d < 0 || a > g.size || b > g.size; };
   for (const [n, w] of plan.walks.list.entries()) {
     let parts = [w.poly];
@@ -267,7 +268,9 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
       // Seen from the kerb the roadway lies on the side where v grows.
       const w = 1.4, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
       const gutter = [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)];
+      const first = road.count;
       for (const p of g.offBank?.(gutter) ?? [gutter]) g.drape(road, p, l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f);
+      drain(road, first, l, e.street ?? f, true);
     }
   }
   for (const e of plan.rims) if (!gone(e)) {

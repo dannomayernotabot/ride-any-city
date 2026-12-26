@@ -21,6 +21,7 @@ export const world = {
   night: { value: 0 },
   wet: { value: 0 },
   /** How hard drops fall into the puddles, 0 to 1. */ rain: { value: 0 },
+  /** Rain on the slope and water that has reached the gutter. */ runoff: { value: new THREE.Vector2() },
   snow: { value: 0 },
   /** Towards the sun, and the colours of the sky, for reflections in glass. */
   sun: { value: new THREE.Vector3(0, 1, 0) },

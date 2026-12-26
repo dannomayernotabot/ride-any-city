@@ -5,18 +5,23 @@ import { world } from './materials';
 
 /** Seconds until a storm rains its hardest, until it stops again, and until streets are soaked and dry. */
 const SWELL = 5, EASE = 4, SOAK = 28, DRY = 75;
+const DELAY = 3, FILL = 20, DRAIN = 26;
 
 /** A storm that somebody has chosen: how hard it rains, and how much water lies in the streets by now. */
 export class Storm {
   on = false; /** From 0 to 1. */ rain = 0; private soaked = 0;
+  private runoff = 0;
+  /** The first few seconds of rain have yet to reach the kerb. */
+  get flow() { return Math.max(0, this.runoff - DELAY) / FILL; }
   /** base: how wet the streets are at this time of day without a storm. Returns how wet they are now. */
   update(dt: number, base: number) {
     this.rain = clamp(this.rain + (this.on ? dt / SWELL : -dt / EASE), 0, 1);
+    this.runoff = clamp(this.runoff + (this.on ? dt : -dt * FILL / DRAIN), 0, DELAY + FILL);
     this.soaked = clamp(this.soaked + (this.on ? (this.rain * dt) / SOAK : this.rain ? 0 : -dt / DRY), base, 1);
     return this.soaked;
   }
   /** In another town it has rained for a while already, or not at all. */
-  settle() { this.rain = this.soaked = this.on ? 1 : 0; }
+  settle() { this.rain = this.soaked = this.on ? 1 : 0; this.runoff = this.on ? DELAY + FILL : 0; }
 }
 
 /** Metres in which the drops go round and round: those close by, and the longer curtain behind them. */

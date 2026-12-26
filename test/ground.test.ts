@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fits, join, suggest } from '../src/cities';
 import { TILES } from '../src/shared/geo';
-import { Ground, Mask, Surf, WATER } from '../src/worker/geom';
+import { regionFor } from '../src/shared/region';
+import { COURSES, Ground, GUTTER, Mask, Surf, WATER } from '../src/worker/geom';
+import { layPavements, planStreets } from '../src/worker/kerbs';
+import { gather } from '../src/worker/runoff';
+import { lineOf, paveStreets } from '../src/worker/streets';
 import { type Elevation, Patch, withoutRoofs } from '../src/worker/sources';
 import { cutShore, levelAt, terrainOf, waterOf } from '../src/worker/terrain';
 
@@ -63,6 +67,43 @@ const mapTile = (street: number[][] | null, water: number[][] | null, kind = 'ri
 };
 const N = 128, SIZE = 1650, TX = 2600, TY = 5700, NONE = null;
 const alone = (t: never) => [NONE, NONE, NONE, NONE, t, NONE, NONE, NONE, NONE];
+
+describe('rain in the gutter', () => {
+  it('grows downhill in either direction and does not carry water over a crest', () => {
+    const hill = [8, 7, 6, 5, 7, 9, 8], flow = gather(hill, 5);
+    expect(flow.map((p) => p.metres)).toEqual([0, 5, 10, 25, 5, 0, 5]);
+    expect(gather(hill.reverse(), 5).reverse()).toEqual(flow);
+  });
+  it('pools at a low point and stops on a flat stretch', () => {
+    const flow = gather([3, 2, 1, 2, 2, 2, 1], 4);
+    expect(flow[2]).toEqual({ metres: 12, pool: 1 });
+    expect(flow[4]).toEqual({ metres: 0, pool: 1 });
+    expect(flow[6]).toEqual({ metres: 4, pool: 0 });
+  });
+  const street = (p: number[]) => ({ ...lineOf({ p, rank: 2, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false }, 1), walk: 3 });
+  it('gives the same stream to both tiles even when their roads end at different cuts', () => {
+    const slope = heights((X) => 80 - (X * TILES - TX) * SIZE * .08);
+    const seam = (tx: number, x: number, p: number[]) => {
+      const g = terrainOf(alone(mapTile(null, null)), tx, TY, SIZE, N, slope, 0).g, road = new Surf();
+      layPavements(planStreets([street(p)]), g, new Surf(), new Surf(), 0, 0, road);
+      const out = new Set<number>();
+      for (let i = 0; i < road.count; i++) if (road.col.a[i * 4 + 3] === GUTTER * 16 && road.pos.a[i * 3] === x) out.add(road.col.a[i * 4 + 1] * 256 + road.col.a[i * 4 + 2]);
+      return [...out];
+    };
+    const left = seam(TX, SIZE, [SIZE - 200, 50, SIZE + 20, 50]), right = seam(TX + 1, 0, [140, 50, -8, 50]);
+    expect(left).toHaveLength(1); expect(left[0]).toBeGreaterThan(0); expect(left[0]).toBeLessThan(256);
+    expect(right).toEqual(left);
+  });
+  it('carries the width and incoming water on the bricks when there is no gutter strip', () => {
+    const g = new Ground(8, 80, new Float32Array(81).map((_, i) => 10 - i % 9)), road = new Surf();
+    paveStreets([{ ...street([5, 40, 75, 40]), stone: true }], g, { road, curb: new Surf(), walk: new Surf(), mark: new Surf(), lawn: 0 }, regionFor(37.8021, -122.4188, 'us'), true);
+    const at = (x: number) => {
+      for (let i = 0; i < road.count; i++) if (road.pos.a[i * 3] === x && road.col.a[i * 4 + 3] === COURSES * 16 + 2 && road.col.a[i * 4 + 1] === 32) return road.col.a[i * 4 + 2];
+      throw new Error(`No brick street at ${x}`);
+    };
+    expect(at(60)).toBeGreaterThan(at(20));
+  });
+});
 
 describe('the ground', () => {
   it('lays a street on a hillside level from side to side', () => {

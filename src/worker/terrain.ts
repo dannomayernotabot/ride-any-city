@@ -230,7 +230,9 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
     const pale = built[j * (n + 1) + i] && toBasin!.at(i, j) < 6 ? 1 : 0, shallow = 0.85 * (1 - smooth(8, 75, toSand!.at(i, j))) + 0.15 * (1 - smooth(8, 75, toLand!.at(i, j))), of = (c: number) => Math.round(pale ? (BASIN >> c) & 255 : (s * mix((deep >> c) & 255, (sand >> c) & 255, shallow) + m * ((RIVER >> c) & 255) + l * ((LAKE >> c) & 255)) / all) << c;
     return [of(16) | of(8) | of(0), pale ? 4 : s / all > 0.5 ? 0 : 2];
   };
-  return { g: new Ground(n, size, h), level, built, wet: new Set(), hue };
+  const g = new Ground(n, size, h);
+  g.around = read;
+  return { g, level, built, wet: new Set(), hue };
 }
 
 /** Cuts the water out of the squares of land that it runs through, and leaves out those that are nothing but water. */
