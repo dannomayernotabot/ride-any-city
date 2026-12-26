@@ -7,7 +7,6 @@ import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
 import { belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
-import { runoff } from './runoff';
 import type { Lay } from './highways';
 import type { Near as Posts } from './outside';
 import { layers, madeOf, markLanes, mouths, type Piece, verges as shoulders, whole } from './roadwork';
@@ -456,8 +455,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
   if (plan) {
     for (const l of lines) if (l.lay) for (const { roads, edges } of [layers(l), mouths(l, lines)]) { for (const p of roads) plan.roads.add(p); plan.kerbs.push(...edges); }
-    const drain = runoff(g, !!region.snow);
-    layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road, drain);
+    const drain = layPavements(plan, g, s.walk, s.curb, PAVE, KERB, s.road, !!region.snow);
     // Where streets cross, one goes on and the others end at it: asphalt before setts, setts before earth, then the larger one.
     const goes = new Map(lines.map((l) => [l, (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10])), order = (p: Piece) => (p.beside ? 150 : p.of.lay?.ramp ? 201 : goes.get(p.of)!);
     for (const [n, p] of (plan.roads.list as Piece[]).entries()) {

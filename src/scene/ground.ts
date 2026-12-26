@@ -320,6 +320,7 @@ const SURFACE = /* glsl */ `
   float byte_ = floor(vTint.a * 255. + .5), kind = floor(byte_ / 16. + .5), sub = byte_ - kind * 16., dist = length(vViewPosition);
   vec3 c = vTint.rgb; vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   #ifndef DOUBLE_SIDED
+  bool channel = kind == 0. && sub == 6.;
   bool bend = (kind == 0. || kind == 13.) && sub >= 4.; if (bend) sub -= 4.;
   bool stoneRoad = kind == 13. && sub >= 2.;
   if (stoneRoad) {
@@ -447,6 +448,7 @@ const SURFACE = /* glsl */ `
   }
   #ifndef DOUBLE_SIDED
   if (uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, bend, big, water, c, slope, sRough);
+  if (channel && gStream <= 0.) discard;
   if (kind == 0. && gLevel > 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
   #endif
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { fits, join, suggest } from '../src/cities';
 import { TILES } from '../src/shared/geo';
 import { regionFor } from '../src/shared/region';
-import { COURSES, Ground, GUTTER, Mask, Surf, WATER } from '../src/worker/geom';
+import { CHANNEL, COURSES, Ground, GUTTER, Mask, Surf, WATER } from '../src/worker/geom';
 import { layPavements, planStreets } from '../src/worker/kerbs';
-import { gather } from '../src/worker/runoff';
-import { lineOf, paveStreets } from '../src/worker/streets';
+import { drainage, gather } from '../src/worker/runoff';
+import { findCrossings, lineOf, paveStreets } from '../src/worker/streets';
 import { type Elevation, Patch, withoutRoofs } from '../src/worker/sources';
 import { cutShore, levelAt, terrainOf, waterOf } from '../src/worker/terrain';
 
@@ -81,6 +81,56 @@ describe('rain in the gutter', () => {
     expect(flow[6]).toEqual({ metres: 4, pool: 0 });
   });
   const street = (p: number[]) => ({ ...lineOf({ p, rank: 2, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false }, 1), walk: 3 });
+  function flow(height: (x: number, z: number) => number, ...paths: number[][]) {
+    const lines = paths.map(street);
+    findCrossings(lines);
+    const water = drainage(lines, height);
+    return lines.map(l => water.get(l)!.map(({ point: { metres, pool } }) => ({ metres, pool })));
+  }
+  it('counts one downhill street the same when the map splits and reverses a piece', () => {
+    const [whole] = flow(x => -x, [0, 0, 40, 0]);
+    const [a, b] = flow(x => -x, [0, 0, 20, 0], [40, 0, 20, 0]);
+    expect([...a, ...b.reverse().slice(1)]).toEqual(whole);
+    expect(whole.at(-1)?.metres).toBe(40);
+  });
+  it('does not jump a gap between two unconnected ends', () => {
+    const [, lower] = flow(x => -x, [0, 0, 20, 0], [21, 0, 40, 0]);
+    expect(lower.at(-1)?.metres).toBe(19);
+  });
+  it('shares the twelve metres above a T in proportion to the downhill grades', () => {
+    const [main, side] = flow((x, z) => -x - 2 * z, [0, 0, 30, 0], [12, 0, 12, 10]);
+    expect(main.at(-1)?.metres).toBeCloseTo(18 + 4);
+    expect(side.at(-1)?.metres).toBeCloseTo(10 + 8);
+  });
+  it('adds both uphill streets before carrying their water down the third', () => {
+    const [out] = flow((x, z) => -x - z, [20, 0, 40, 0], [0, 0, 20, 0], [20, -15, 20, 0]);
+    expect(out[0]).toEqual({ metres: 35, pool: 0 });
+    expect(out.at(-1)?.metres).toBe(55);
+  });
+  it('keeps all three arms in a hollow', () => {
+    const [, side] = flow((x, z) => Math.abs(x - 20) + z, [0, 0, 40, 0], [20, 0, 20, 15]);
+    expect(side[0]).toEqual({ metres: 55, pool: 1 });
+    expect(side.at(-1)?.metres).toBe(0);
+  });
+  it('counts the water above a block only once when the two ways round meet again', () => {
+    const [out] = flow((x, z) => -x - z, [10, 10, 20, 10], [-10, 0, 0, 0], [0, 0, 10, 0, 10, 10], [0, 0, 0, 10, 10, 10]);
+    expect(out.at(-1)?.metres).toBe(60);
+  });
+  it('bridges only the open side of a T, including across a split street', () => {
+    const g = new Ground(12, 120, new Float32Array(169).map((_, i) => 20 - i % 13));
+    for (const main of [[[10, 60, 110, 60]], [[10, 60, 60, 60], [110, 60, 60, 60]]]) {
+      const lines = [...main, [60, 60, 60, 110]].map(street), road = new Surf();
+      findCrossings(lines);
+      layPavements(planStreets(lines), g, new Surf(), new Surf(), 0, 0, road);
+      const across = [];
+      for (let i = 0; i < road.count; i++) if (road.col.a[i * 4 + 3] === CHANNEL * 16 && road.pos.a[i * 3] === 60) {
+        expect(road.col.a[i * 4 + 2]).toBeGreaterThan(0);
+        across.push(road.pos.a[i * 3 + 2]);
+      }
+      expect(Math.min(...across)).toBeCloseTo(62.6);
+      expect(Math.max(...across)).toBeCloseTo(64);
+    }
+  });
   it('gives the same stream to both tiles even when their roads end at different cuts', () => {
     const slope = heights((X) => 80 - (X * TILES - TX) * SIZE * .08);
     const seam = (tx: number, x: number, p: number[]) => {

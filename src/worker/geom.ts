@@ -27,6 +27,8 @@ export const STREET = 1 / 16, GUTTER = 2 / 16, /** A street of concrete slabs. *
 /** Concrete out of doors. What hangs measures its second pattern number down from its upper edge, what stands measures it up from the ground. And wire mesh. They are finer kinds of stone and of iron: there is room for such between two whole numbers. */
 export const CAST = 12.25, STAND = 12.375, /** The same, overgrown with ivy. */ GROWN = 12.5, MESH = 11.25;
 export const STRIP_LIGHT = PLAIN + 2 / 16;
+/** A gutter across the mouth of a side street. Only the water is visible. */
+export const CHANNEL = GUTTER + 4 / 16;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));

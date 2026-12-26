@@ -1,7 +1,7 @@
 import { clamp } from '../shared/geo';
 import { RISE } from '../shared/types';
-import { area2, type Ground, GUTTER, inside, KERBSTONE, minus, PLAIN, sides, SLABS, type Surf, turned, without } from './geom';
-import { runoff } from './runoff';
+import { area2, CHANNEL, type Ground, GUTTER, inside, KERBSTONE, minus, PLAIN, sides, SLABS, type Surf, turned, without } from './geom';
+import { drainage, mouth, type Point, runoff } from './runoff';
 export { area2, inside, minus, sides, turned, without };
 import { type Court, type Line, type Spot, spot } from './streets';
 import { RAIL } from './ways';
@@ -126,11 +126,11 @@ function bends(l: Approach): ([number, number] | null)[] {
   return out;
 }
 
-export interface Plan { roads: Near; walks: Near; kerbs: Edge[]; rims: Edge[] }
+export interface Plan { lines: Line[]; roads: Near; walks: Near; kerbs: Edge[]; rims: Edge[] }
 
 /** Works out all roadways, pavements and corners of a tile before anything is drawn. */
 export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
-  const plan: Plan = { roads: new Near(), walks: new Near(), kerbs: [], rims: [] }, rounds: Piece[] = [], more: Piece[] = [];
+  const plan: Plan = { lines, roads: new Near(), walks: new Near(), kerbs: [], rims: [] }, rounds: Piece[] = [], more: Piece[] = [];
   lines.forEach((l, nth) => {
     if (l.rank < 2 || l.rank === RAIL) return;
     const of = l, own = (nth % 5) * 0.0025, m = bends(l), all = l.half + l.walk;
@@ -233,7 +233,27 @@ export function belongs(plan: Plan, x: number, z: number): boolean {
   for (let i = 0; i < 8 && n < 3; i++) if (paved(x + Math.cos(i * 0.785) * 0.7, z + Math.sin(i * 0.785) * 0.7)) n++;
   return n >= 3;
 }
-export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave: number, stone: number, road: Surf, drain = runoff(g)) {
+export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave: number, stone: number, road: Surf, snow = false) {
+  const profiles = drainage(snow ? [] : plan.lines, (x, z) => g.bare(clamp(x, 0, g.size), clamp(z, 0, g.size))), drain = runoff(g, profiles);
+  // Match the cut ends of the same side of a street, even when the map changes
+  // lines at the crossing. A turn already has a gutter along the round kerb.
+  const ends = new Map<Point, { x: number; z: number; nx: number; nz: number; down: boolean }[]>(), w = 1.4;
+  function across(l: Line, f: Spot, x: number, z: number, nx: number, nz: number, dir: number) {
+    const samples = profiles.get(l);
+    if (!samples) return;
+    const join = mouth(samples, (x - f.x) * f.dx + (z - f.z) * f.dz, dir);
+    if (!join) return;
+    const list = ends.get(join.point) ?? [];
+    const index = list.findIndex(p => p.down !== join.down && p.nx * nx + p.nz * nz > .9 &&
+      ((p.x - x) * f.dx + (p.z - z) * f.dz) * dir > .9 * Math.hypot(p.x - x, p.z - z));
+    if (index < 0) { list.push({ x, z, nx, nz, down: join.down }); ends.set(join.point, list); return; }
+    const [a] = list.splice(index, 1);
+    const dx = a.x - x, dz = a.z - z, d = Math.hypot(dx, dz) * (dx * nz > dz * nx ? -1 : 1);
+    const band = [x, z, a.x, a.z, a.x - w * a.nx, a.z - w * a.nz, x - w * nx, z - w * nz], first = road.count;
+    // The water must clear the rounded gutters, paint and tram rails it crosses.
+    for (const p of g.offBank?.(band) ?? [band]) g.drape(road, p, 0, CHANNEL, RISE.road + 0.03, { x, z, dx: dx / d, dz: dz / d });
+    drain(road, first, l, f, true);
+  }
   const off = (p: number[]) => { const [a, b, c, d] = box(p); return c < 0 || d < 0 || a > g.size || b > g.size; };
   for (const [n, w] of plan.walks.list.entries()) {
     let parts = [w.poly];
@@ -264,9 +284,14 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
       const [x0, z0, x1, z1] = [e.ax + dx * a, e.az + dz * a, e.ax + dx * b, e.az + dz * b], [ox, oz] = [e.nx * STONE, e.nz * STONE];
       g.drape(curb, [x0, z0, x1, z1, x1 + ox, z1 + oz, x0 + ox, z0 + oz], stone, KERBSTONE, RISE.walk + 0.018, f);
       const l = e.of, q = e.ins;
-      if (!l || !q || l.stone || l.dirt) continue;
+      if (!l || !q || l.dirt) continue;
+      if (e.street && l.walk && l.cross.length && Math.abs(e.nx * e.street.dx + e.nz * e.street.dz) < .001) {
+        if (a > 0) across(l, e.street, x0, z0, e.nx, e.nz, -1);
+        if (b < 1) across(l, e.street, x1, z1, e.nx, e.nz, 1);
+      }
+      if (l.stone) continue;
       // Seen from the kerb the roadway lies on the side where v grows.
-      const w = 1.4, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
+      const by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
       const gutter = [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)];
       const first = road.count;
       for (const p of g.offBank?.(gutter) ?? [gutter]) g.drape(road, p, l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f);
@@ -278,4 +303,5 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
     if (free.length) free = plan.walks.open(e, 0.02, free);
     for (const [a, b] of free) upright(g, walk, e, a, b, -0.05, RISE.walk, e.nx, e.nz, pave, PLAIN);
   }
+  return drain;
 }
