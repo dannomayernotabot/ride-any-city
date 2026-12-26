@@ -10,6 +10,7 @@ import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
 import { belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
 import type { Lay } from './highways';
+import { lanesAt, type Highway } from './lanes';
 import type { Near as Posts } from './outside';
 import { layers, madeOf, markLanes, mouths, type Piece, verges as shoulders, whole } from './roadwork';
 import { lengths, Pieces, RAIL, type Way } from './ways';
@@ -94,6 +95,28 @@ export function mainStreet(l: Line, lines: Line[], mask: Mask, main: Main): Line
 function partOf(l: Line, a: number, b: number): Line {
   const q = spot(l, a), r = spot(l, b), p = [q.x, q.z, ...l.p.filter((_, k) => l.s[k >> 1] > a + .5 && l.s[k >> 1] < b - .5), r.x, r.z], s = lengths(p);
   return { ...l, p, s, len: s[s.length - 1], cross: [] };
+}
+
+/** An undivided highway through town uses the street painter. Keep its
+ * surveyed extra lane outside the main street, even on a reversed line. */
+export function trunkLanes(l: Line, roads: Highway[], left: boolean): Line[] {
+  if (l.main || l.ramp || l.oneway || l.section) return [l];
+  const line = { p: l.p, rank: l.rank, ramp: false, oneway: false, bridge: false }, parts: Line[] = [];
+  let from = 0;
+  for (let s = 0; s < l.len - .05;) {
+    const f = lanesAt(roads, line, s + .05);
+    s = Math.max(s + .1, f.till);
+    if (!f.known || f.n !== 3 || f.kinds.includes('c') || (f.back !== 1 && f.back !== 2)) continue;
+    if (f.from > from + .05) parts.push(partOf(l, from, f.from));
+    const part = partOf(l, f.from, f.till);
+    part.section = { lanes: 3, left: 0, right: 0, stone: false, third: (f.back === 1) !== left ? f.wide : -f.wide };
+    part.half = Math.min(l.half, f.wide * 1.5 + 1.5);
+    parts.push(part);
+    from = f.till;
+  }
+  if (!parts.length) return [l];
+  if (from < l.len - .05) parts.push(partOf(l, from, l.len));
+  return parts;
 }
 
 /** A projecting corner can fall between width samples. Take parking space
@@ -224,7 +247,12 @@ export function settle(lines: Line[], region: Region, seed: number, bricked: (x:
   if (region.yellow && !region.dry) for (const l of lines) { const m = spot(l, l.len / 2), h = hash(seed, Math.floor(m.x / 260), Math.floor(m.z / 260)); l.slabs = l.rank < 6 && !l.dirt && h < region.slabs; l.pan = h * 7 % 1 < 0.45; }
   if (region.bricked) for (const l of lines) if (l.rank < 6 && !l.dirt && !l.steps) { const m = spot(l, l.len / 2); if (bricked(m.x, m.z, l.rank)) { l.stone = true; l.slabs = false; } }
   for (const l of lines) if (l.section) {
-    const { stone, left, right } = l.section;
+    const { stone, left, right, third } = l.section;
+    if (third) {
+      const w = Math.min(Math.abs(third), (l.half - .25) / 1.5);
+      l.pass = [-w, w];
+      continue;
+    }
     if (stone) { l.stone = true; l.slabs = false; }
     if ((!left && !right) || l.half * 2 < (Math.abs(left) + Math.abs(right)) / 10 + (l.oneway ? 2.6 : 4.8)) continue;
     l.bike = [left ? .85 - l.half : 0, right ? l.half - .85 : 0];
@@ -767,6 +795,14 @@ export function lane(l: Line, a: number, b: number, lanes: number, put: Put, reg
     return;
   }
   if (l.rank < 3) return;
+  if (l.section?.third && l.pass) {
+    const w = l.pass[1], mid = Math.sign(l.section.third) * w / 2;
+    for (const side of [-1, 1]) line(side * w * 1.5, .14, WHITE);
+    if (region.yellow) for (const e of [-.13, .13]) line(e - mid, .11, YELLOW);
+    else line(-mid, .13, WHITE);
+    dashes(mid, .12);
+    return;
+  }
   if (region.yellow) for (const e of [-0.13, 0.13]) line(e, 0.11, YELLOW);
   else dashes(0, 0.13);
   if (l.section) {

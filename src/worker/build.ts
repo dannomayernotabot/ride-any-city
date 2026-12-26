@@ -35,7 +35,7 @@ import { along, BRICKS, LANTERN, LIGHTS, NARROW, NINTH, STOPS, TRUNKS } from '..
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf, mixParking } from './lots';
 import { reliefOf } from './relief';
-import { approachFill, BRICK, clearCorners, courtsOf, fitWidth, levelJunctions, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
+import { approachFill, BRICK, clearCorners, courtsOf, fitWidth, levelJunctions, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkLanes, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { readGround, readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
@@ -106,8 +106,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   });
   const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }, region.alpine, offHill) : null;
   if (!heights) missing |= 16384;
-  // Ask with lanesAt(freeways, line, s) how many lanes a freeway has. The first picture does not wait for the list.
-  const freeways = laned && await within(laned, first ? 0 : until - performance.now());
+  // Mountain streets use the lane count to grade the junction. Give it the
+  // street survey deadline, since a late change can move the rider's floor.
+  const freeways = laned && await within(laned, first && !region.alpine ? 0 : until - performance.now());
   if (laned && !freeways) missing |= LANES;
   const mask = new Mask(size), layers: VectorTile['layers'] = tile?.layers ?? {};
   const stadiums = (site.stadiums ?? []).filter(m => Math.abs(m.x - x0 - size / 2) < size / 2 + 220 && Math.abs(m.z - z0 - size / 2) < size / 2 + 220);
@@ -316,7 +317,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     return { narrow: NARROW.map(([a, c]) => at(a, c)), lights: LIGHTS.map((a) => at(a)), stops: STOPS.map(([a, c]) => at(a, c)), trunks: TRUNKS.flatMap((row, i) => row.map((a) => at(a, i ? 10.5 : -10.5))), bricks: { from: at(BRICKS.from), to: at(BRICKS.to), by: at((BRICKS.from + BRICKS.to) / 2, BRICKS.side * 12) } };
   };
   // A town in the mountains lies along its highway, and that is its main street: with pavements, shops and people, and without walls against the noise.
-  let lines = region.alpine ? drawn.flatMap((l) => (l.rank === TRUNK ? mainStreet({ ...l, rank: TRUNK - 1 }, drawn, mask, lincoln()) : [l])) : highways ? drawn.flatMap((l) => (l.rank > 5 && l.rank < RAIL ? highways.ground(l) : [l])) : drawn;
+  let lines = region.alpine ? drawn.flatMap(l => {
+    if (l.rank !== TRUNK) return [l];
+    const parts = mainStreet({ ...l, rank: TRUNK - 1 }, drawn, mask, lincoln());
+    return near && freeways?.length ? parts.flatMap(p => trunkLanes(p, freeways, region.left)) : parts;
+  }) : highways ? drawn.flatMap((l) => (l.rank > 5 && l.rank < RAIL ? highways.ground(l) : [l])) : drawn;
   const crossSections = await streetsFile;
   if (crossSections) lines = sections(lines, crossSections, size, region.left);
   let occupied = roadbed(lines, size);
@@ -757,7 +762,16 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const world = (a: number[]) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = a[i] + x0; o[i + 1] = a[i + 1] + z0; } return o; };
   for (const s of streets) s.pts = world([...s.pts]);
   // Even the shade of surveyed trees would change paths, parking and lamps. Finish the square first.
-  const pavingAt = near ? (x: number, z: number) => coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255 : townAt(mask, soil, region.europe);
+  // Bare highway cuts look paved from above. Don't build terraces on
+  // steep faces without buildings or mapped hard ground.
+  const roadside = photo && new Pieces(drawn.filter(l => l.rank === TRUNK && !l.oneway && !l.ramp), 50, G);
+  const pavingAt = near ? (x: number, z: number, ny: number) => {
+    if (ny < .95 && roadside?.at(x, z).length && !(soil.at(x, z) & (HARD | SQUARE))) {
+      const i = (Math.floor(z / G) * side + Math.floor(x / G)) * 2;
+      if (!kinds[i] && !kinds[i + 1]) return 0;
+    }
+    return coverAt(Math.min(size - 1, Math.max(1, x)), Math.min(size - 1, Math.max(1, z))) / 255;
+  } : townAt(mask, soil, region.europe);
   const pending = !known && (missing & LATE) && late;
   if (known || pending) {
     const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
@@ -845,11 +859,11 @@ function lifted(p: number[], g: Ground, x0: number, z0: number): Float32Array {
   return new Float32Array(out);
 }
 /** The bare ground. The first pattern number says how surely it is paved. Up close a finer picture says that better: see soilOf and coverIn. */
-function land(g: Ground, rgb: number, town: ((x: number, z: number) => number) | null): Surf {
+function land(g: Ground, rgb: number, town: (x: number, z: number, ny: number) => number): Surf {
   const s = new Surf(), n = g.n, w = n + 1;
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
     const x = i * g.cell, z = j * g.cell, [nx, ny, nz] = g.normal(x, z);
-    s.vert(x, g.h[j * w + i], z, nx, ny, nz, town ? town(x, z) : 0, 0, rgb, LAND);
+    s.vert(x, g.h[j * w + i], z, nx, ny, nz, town(x, z, ny), 0, rgb, LAND);
   }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const o = j * w + i, cell = j * n + i;

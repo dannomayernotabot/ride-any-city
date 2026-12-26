@@ -3,7 +3,7 @@ import { spot, type Line } from './streets';
 import { lengths, Pieces } from './ways';
 
 /** Width including the buffer, in decimetres. Positive on a side with posts. */
-export interface Section { left: number; right: number; lanes: number; stone: boolean }
+export interface Section { left: number; right: number; lanes: number; stone: boolean; /** Width of the third lane in metres, positive when it serves the right side. */ third?: number }
 
 /** The tiles join streets past changes of paving or bike lanes, and may turn them
  * round. Follow the original ways in both directions, ignoring crossing streets. */
@@ -26,7 +26,7 @@ export function sections(lines: Line[], sheet: Sheet, size: number, driveLeft: b
     return found;
   }
   return lines.flatMap(l => {
-    if (l.rank < 2 || l.rank > 5 || l.ramp || l.lay || l.main) return [l];
+    if (l.rank < 2 || l.rank > 5 || l.ramp || l.lay || l.main || l.section) return [l];
     const n = Math.ceil(l.len / 6), step = l.len / n, parts: Line[] = [];
     let a = 0, last = match(l, step / 2);
     for (let i = 1; i <= n; i++) {
@@ -45,7 +45,8 @@ export function sections(lines: Line[], sheet: Sheet, size: number, driveLeft: b
       if (last) {
         part.section = last;
         const space = (Math.abs(last.left) + Math.abs(last.right)) / 20;
-        part.half = Math.max(l.half, (last.lanes || (l.oneway ? 1 : 2)) * 1.65 + space);
+        // Two marked lanes with shoulders can be narrower than the class suggests.
+        part.half = last.lanes === 2 && !l.oneway && !space && !last.stone ? Math.min(l.half, 4.5) : Math.max(l.half, (last.lanes || (l.oneway ? 1 : 2)) * 1.65 + space);
       }
       parts.push(part);
       a = b; last = next;

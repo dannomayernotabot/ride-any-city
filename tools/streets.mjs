@@ -3,7 +3,8 @@
 import { Pack } from './seattle/pack.mjs';
 import { mx, my } from './seattle/shape.mjs';
 
-export const streetQuery = 'way[railway=tram][!service]->.t;(way[highway][~"^cycleway(:left|:right|:both)?$"~"^(opposite_)?(lane|track)$"];way[highway][surface~"^(sett|cobblestone|bricks)$"];way(around.t:14)[highway~"^(primary|secondary|tertiary)$"][lanes~"^[4-9]$"];);out tags geom;';
+export const streetQuery = twoLane => 'way[railway=tram][!service]->.t;(way[highway][~"^cycleway(:left|:right|:both)?$"~"^(opposite_)?(lane|track)$"];way[highway][surface~"^(sett|cobblestone|bricks)$"];way(around.t:14)[highway~"^(primary|secondary|tertiary)$"][lanes~"^[4-9]$"];' +
+  (twoLane ? 'way[highway~"^(primary|secondary)$"][lanes=2][oneway!~"^(yes|1|true|-1)$"];' : '') + ');out tags geom;';
 
 // Zero means no lane. Otherwise allow 1.7 m plus the buffer, in decimetres.
 // Positive for flexible posts, negative for paint alone.

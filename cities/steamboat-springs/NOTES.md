@@ -4,6 +4,7 @@
 
 - Estimated the junior booth, Ski Trail façade and tree positions, species and heights along banks and trails from Howelsen photos (CC BY-SA 2.0 and 3.0, visual only), USGS aerials (public domain), CHMv2 (CC BY 4.0) and OSM (ODbL, 234177409, 17138113, 17138902, 17141057, 17141238, 255756171, 1002206022, 376743422, 795362439, 238398866, 795427469, 237730157) below.
 - Trades from © OpenStreetMap contributors (ODbL, https://osm.org/copyright) 153023726, 8861499577 and 8861499599, with displays and doors estimated.
+- Roads from © OpenStreetMap contributors (ODbL, https://osm.org/copyright) 17140613, 1465436104, 17138990, 234462691, 622990993, 622991000, 623347605, 623347630 and 229486223, with widths, grades, rails and extra lane direction estimated from USGS aerials and USDA NAIP 2023 (both public domain, links below).
 - Core Trail, Walton Creek and Eleventh use OSM (ODbL, below) 255756171, 1174428834, 116674802, 229486223, 512710829, 512937461, 1163126779, 1163126777, 992558302, 237694553 and 622965425, USGS aerials and the Soda Creek photo below, with hill limits, clearance, creek banks, rails and crosswalk placement estimated.
 - Tree positions and species, beds and bay widths estimated from USDA/USGS aerials (public domain, below), © OpenStreetMap contributors (ODbL, below) 1006469295/229487486/260962405/462926474/470181635 and Meta & WRI [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), accessed 25 Dec 2026).
 - Roofs and slopes use USGS 3DEP [CO_CONMGaps_D24](https://www.sciencebase.gov/catalog/item/6ae3f3fa1ba49b37d81f5915) 13TCE4383/4482/4483/4484/4583/4679/4680/4779/4780 and [DEM](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) (public domain) on Overture outlines (ODbL), with fitted terrain, ridges, eaves, one height per stepped roof and estimated storeys.
@@ -74,11 +75,10 @@ Only Steamboat Square outlines are mapped. Barn outlines, roofs and trees are me
 Lift spacing, jump profiles, heights and colours are estimates. The Old Town outline predates some renovations. Flumes, service roof, entrance, deck levels and swimmers are estimated. The eight-lane lap pool is squared off. The climbing wall is indoors per plan. Snow, steam and cabin motion are illustrative.
 
 Both seasons use the same distant woods. Crowns thin out edge-on. Positions, heights and the split between aspens and conifers are estimates.
+Depot to Weiss Park gravel follows OSM. The hidden quay collision edge remains. Bridges may show seams. Willows, water levels, ice shelves, tubing and split rails are estimated.
 
-From the Depot to the two channels near Weiss Park a sloped gravel bank follows the OSM river outline. It covers the generic quay and leaves the mapped paths and bridge decks in place. The hidden collision edge remains, and short seams can show near bridges. Willow clumps, water levels, broken winter shelves, the summer tubing loop and the split rails beside the Core Trail are estimates.
+Aspen from Ninth to Sixth has no sidewalks. Roofs and trees were measured within about 10 cm. The 2016 aerial may miss newer drives and roofs. House and yard details are typical.
 
-On Aspen Street between Ninth and Sixth the house roofs and trees were measured, usually to within ten centimetres. Roof coverings and drives were read from an aerial of 2016, so later work may be missing. The street has no sidewalk on either side. House colours, wall materials, doors, windows, porch details and yard furnishings are typical for Old Town.
+School 234309727 uses laser samples every two metres for gables, wings and gym. Roof finishes, equipment, windows, entrances, paths and shortcuts are estimates.
 
-The 1940s brick school follows OpenStreetMap way 234309727. Heights sampled every two metres from the laser scan give the two gables, low wings and tall gym. The split between gravel and black sheet on the flat roofs, the roof equipment, windows, entrances, walks and winter shortcuts are estimates.
-
-Everyday stops use OSM points or building centres, one per Lincoln cross street from Third to Thirteenth. Shelter and bench sizes and fittings are estimated from the downtown photo. Schedules and service directions are omitted.
+Stops use OSM points or building centres per Lincoln cross street from Third to Thirteenth. Shelters and benches follow the photo. No schedules or directions.

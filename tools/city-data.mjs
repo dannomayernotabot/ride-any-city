@@ -155,7 +155,7 @@ export async function data(slug, vite) {
     const roads = await ways(lanes, box, 'way["highway"~"^(motorway|trunk)(_link)?$"]->.w;.w out tags geom;node(w.w)["highway"="motorway_junction"];out;');
     files.set('lanes.bin', freeways(roads, box, corner, latitude));
   }
-  if (roads) streets(await ways(roads, roads.area ?? area, streetQuery), size, files);
+  if (roads) streets(await ways(roads, roads.area ?? area, streetQuery(roads.twoLane)), size, files);
   if (ski) {
     const list = process.env.PISTES_JSON ? JSON.parse(fs.readFileSync(process.env.PISTES_JSON)).elements :
       await ways(ski, ski.area ?? area, '(way["piste:type"];way["highway"~"^(service|track)$"];);out tags geom;');
