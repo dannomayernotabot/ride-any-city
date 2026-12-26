@@ -3,6 +3,7 @@ import { clamp, mix, smooth, TILES } from '../shared/geo';
 import { RISE } from '../shared/types';
 import type { Ground } from './geom';
 import { inRing } from './rings';
+import { fromStreets } from './facts';
 import { within } from './pull';
 import type { Elevation, MapTiles } from './sources';
 import { BridgeNet, clipLine, connected, deckOver, EXT, finer, floats, lengths, Pieces, RAIL, steep, touches, touching, waysOf, type Way } from './ways';
@@ -40,7 +41,7 @@ interface Knoll { x: number; y: number; high: number; flat: number; reach: numbe
 /** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
 export interface Span extends Way { crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean }
 interface Roadbed { road(x: number, y: number, pad: number, least: number): boolean; fill(x: number, z: number, pad: number): number }
-export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed, indoors?: (x: number, z: number) => boolean): Span[] }
+export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
 /** How high a footbridge over a street usually is. */
 const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
@@ -98,6 +99,22 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   };
   const feet = afoot(paths, walks, streets, stands, decks, unit, below, cross);
   for (const w of feet.drop) drop.add(w);
+  // A sidewalk passing close to a skywalk isn't a landing. Use the outlines
+  // from the same map as the paths, including a tower drawn in separate parts.
+  // Check that both ends cross a wall within a metre. Never detach stairs.
+  let buildings: ReturnType<typeof fromStreets> | undefined;
+  const wall = (x: number, y: number, dx: number, dy: number) => {
+    buildings ??= fromStreets(area[4]?.layers.building, EXT).filter(b => b.hi >= 6 && !b.lo);
+    x -= tx * EXT; y -= ty * EXT;
+    return buildings.some(b => x + dx >= b.x0 && x + dx <= b.x1 && y + dy >= b.z0 && y + dy <= b.z1 &&
+      inRing(b.rings[0], x + dx, y + dy) && !inRing(b.rings[0], x - dx, y - dy));
+  };
+  for (const w of feet.single) if (mine.has(w)) {
+    const [x, y, u, v] = w.p, len = Math.hypot(u - x, v - y) * unit;
+    if (len < 6 || len > 90 || (feet.hang.has(`${x},${y}`) && feet.hang.has(`${u},${v}`))) continue;
+    const dx = (u - x) / len, dy = (v - y) / len;
+    if (wall(x, y, -dx, -dy) && wall(u, v, dx, dy)) { feet.hang.add(`${x},${y}`); feet.hang.add(`${u},${v}`); }
+  }
   let net = new BridgeNet(decks, unit, raw, open, above, begins), x = cross(decks, decks);
   // Of two decks above each other the lower one may be too short to dive below the other. Then only the upper one is there.
   const both = new Map<Way, [number, number]>();
@@ -151,9 +168,13 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   // Then everybody on foot. A footbridge that crosses a street is reached by stairs, or by a lift that the map does not show.
   const soil = (px: number, py: number) => raw(px, py) + bump(px, py), on = new Pieces(decks);
   const deckAt = (px: number, py: number) => { const c = on.at(px, py); for (let n = 0; n < c.length; n += 2) { const w = decks[c[n]], q = spotOn(w.p, c[n + 1], px, py); if (!drop.has(w) && q.d * unit < w.half + 1) return heightOf(net, c[n], q.s, px, py); } return null; };
-  const own = (w: Way) => !drop.has(w) && (mine.has(w) || (w.bank || !w.bridge ? close(w, -1) : false));
-  const list: { w: Way; i: number }[] = [];
-  for (const ways of [net.ways, feet.ways]) ways.forEach((w, i) => { if (own(w)) list.push({ w, i }); });
+  const walk = new BridgeNet(feet.ways, unit, (px, py) => (feet.tops.has(`${px},${py}`) ? deckAt(px, py) : null) ?? soil(px, py), (px, py) => open(px, py) || feet.hang.has(`${px},${py}`), (px, py) => (feet.lifted.has(`${px},${py}`) ? 0 : above(px, py)));
+  pinAll(walk, feet.over.filter((c) => c.deck < 0), walk);
+  pinAll(walk, feet.over.filter((c) => c.deck >= 0), net);
+
+  const flat = (n: BridgeNet, i: number) => n.ways[i].bank || (n === walk && feet.up.has(n.ways[i])), own = (w: Way) => !drop.has(w) && (mine.has(w) || (w.bank || !w.bridge ? close(w, -1) : false));
+  const list: { w: Way; net: BridgeNet; i: number }[] = [];
+  for (const n of [net, walk]) n.ways.forEach((w, i) => { if (own(w)) list.push({ w, net: n, i }); });
   let grid: Ground | undefined;
   return {
     ways: list.map((l) => l.w),
@@ -163,21 +184,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       const some = knolls.filter((k) => k.x + (k.reach + k.flat) / unit > tx * EXT && k.x - (k.reach + k.flat) / unit < (tx + 1) * EXT && k.y + (k.reach + k.flat) / unit > ty * EXT && k.y - (k.reach + k.flat) / unit < (ty + 1) * EXT);
       if (some.length) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) g.h[j * (n + 1) + i] += some.reduce((m, k) => Math.max(m, lift(k, tx * EXT + at(i), ty * EXT + at(j), unit)), 0);
     },
-    finish(bed, land, wet, road, indoors) {
-      // A sidewalk passing close to a skywalk isn't a landing. Look a metre through
-      // each facing wall, once the houses are known. Never detach mapped stairs.
-      if (indoors) for (const w of feet.single) {
-        const [x, y, u, v] = w.p, len = Math.hypot(u - x, v - y) * unit;
-        if (len < 6 || len > 90 || !mine.has(w)) continue;
-        const dx = (u - x) / len, dy = (v - y) / len;
-        if (indoors((x - dx - tx * EXT) * unit, (y - dy - ty * EXT) * unit) && indoors((u + dx - tx * EXT) * unit, (v + dy - ty * EXT) * unit)) {
-          feet.hang.add(`${x},${y}`); feet.hang.add(`${u},${v}`);
-        }
-      }
-      const walk = new BridgeNet(feet.ways, unit, (px, py) => (feet.tops.has(`${px},${py}`) ? deckAt(px, py) : null) ?? soil(px, py), (px, py) => open(px, py) || feet.hang.has(`${px},${py}`), (px, py) => (feet.lifted.has(`${px},${py}`) ? 0 : above(px, py)));
-      pinAll(walk, feet.over.filter((c) => c.deck < 0), walk);
-      pinAll(walk, feet.over.filter((c) => c.deck >= 0), net);
-      const flat = (n: BridgeNet, i: number) => n.ways[i].bank || (n === walk && feet.up.has(n.ways[i]));
+    finish(bed, land, wet, road) {
       // A pier or a tongue of land in the water does not lift the deck above it. Close to the edge of the tile nobody knows what lies beyond, so there it is left alone.
       const calm = (x: number, y: number, g: number) => {
         const r = 14 / unit;
@@ -189,8 +196,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       const lies = (x: number, y: number) => { const t = smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit); return t > 0 ? mix(soil(x, y), bed(x, y), t) : soil(x, y); };
       const flush = (x: number, y: number) => mix(soil(x, y), land(x, y), smooth(0, 40, Math.min(x - tx * EXT, (tx + 1) * EXT - x, y - ty * EXT, (ty + 1) * EXT - y) * unit));
 
-      const out: Span[] = list.map(({ w, i }) => {
-        const n = w.rank ? net : walk;
+      const out: Span[] = list.map(({ w, net: n, i }) => {
         const p = finer(w.p, (w.rank ? 10 : 5) / unit), s = lengths(p), last = s.length - 1;
         let slope = steep(w) * unit;
         const bare = s.map((_, k) => lies(p[k * 2], p[k * 2 + 1])), away = s.map((v) => n.toLand(i, v));
