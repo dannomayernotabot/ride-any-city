@@ -4,7 +4,7 @@ import { readBook } from '../src/worker/book';
 import { buildHouses, readHouses } from '../src/worker/buildings';
 import { box, type Raw } from '../src/worker/facts';
 import { Ground, Mask, Surf } from '../src/worker/geom';
-import { deckKey, readHeights, roofKey } from '../src/worker/heights';
+import { deckKey, readGround, readHeights, roofKey } from '../src/worker/heights';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
 import { Pack } from '../tools/seattle/pack.mjs';
@@ -56,6 +56,21 @@ it('seats a mapped start floor on its measured podium, even on a slope', () => {
   expect(list.map(h => h.min)).toEqual([7 * 3.3, 7 * 3.3, 21.6, 0]);
   buildHouses(list, new Ground(1, 100, new Float32Array([10, 0, 10, 0])), new Mask(100), new Surf(true), new Surf(), region, true);
   expect(list[2].ref + list[2].min).toBe(list[3].ref + list[3].h);
+});
+
+it('fits surveyed ground only inside a matching grid and keeps the seam with the next tile', async () => {
+  const pack = new Pack();
+  pack.list('ground.cells').push(3);
+  pack.list('ground.i').push(1, 5, 7, 8, 14);
+  pack.list('ground.cm').push(3100, 4215, 3000, 3000, 3000);
+  const sheet = await unpack(new Uint8Array(pack.done()).buffer);
+  for (const n of [3, 4]) {
+    const g = new Ground(n, 60, new Float32Array((n + 1) ** 2).fill(40));
+    const expected = g.h.slice();
+    if (n === 3) expected[5] = 42.15;
+    readGround(g, sheet);
+    expect(g.h).toEqual(expected);
+  }
 });
 
 it('fits a ridge and eaves to the same sloping footing, only over the surveyed map estimate', async () => {

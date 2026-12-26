@@ -1,5 +1,17 @@
 import type { Raw } from './facts';
+import type { Ground } from './geom';
 import type { Sheet } from './survey';
+
+// A street can flatten the bank behind a house. Restore surveyed ground
+// before laying roads and foundations, leaving shared tile edges alone.
+export function readGround(g: Ground, sheet: Sheet) {
+  if (sheet.list('ground.cells')[0] !== g.n) return;
+  const index = sheet.list('ground.i'), cm = sheet.list('ground.cm'), w = g.n + 1;
+  for (let k = 0; k < index.length && k < cm.length; k++) {
+    const i = index[k];
+    if (i >= w && i < g.h.length - w && i % w && i % w !== g.n) g.h[i] = cm[k] / 100;
+  }
+}
 
 // Map releases can move a wall or split a roof. Match the outline in tile
 // coordinates, including the holes and the bottom storey, never just a centre.

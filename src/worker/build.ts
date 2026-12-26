@@ -36,7 +36,7 @@ import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
 import { approachFill, BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
-import { readHeights } from './heights';
+import { readGround, readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -135,6 +135,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const locks = tx === 2621 && (ty === 5717 || ty === 5718) ? (await import('./locks')).locksAt(tx, ty, size) : null;
   locks?.flood(mask);
   const ground = terrainOf(area, tx, ty, size, n, site.elev, site.elev.floor), g = ground.g;
+  const scanned = await roofs;
+  if (scanned && heights) readGround(g, scanned);
   plan?.raise(g); locks?.shape(ground);
   for (const t of region.terraces ?? []) { const [x, z] = toLocal(origin, t.lat, t.lon); if (x > x0 && z > z0 && x < x0 + size && z < z0 + size) sink(t, g, x - x0, z - z0); }
   const cut = ty === 5719 && (tx === 2625 || tx === 2626) ? await import('./cut') : null;
@@ -241,7 +243,6 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size);
   const entries = await book ?? (missing & BOOK ? await site.survey.local(tx, ty) : null);
   const fronts = entries && readBook(raw, entries, tx, ty, size);
-  const scanned = await roofs;
   if (scanned && more) readHeights(raw, size, scanned);
   const bowls = openStands(games, raw, g);
   const tunnels: Way[] = [], rawWays = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0, false, tunnels) : [];
