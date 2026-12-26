@@ -525,6 +525,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const ground = b.min ? undefined : b.book?.ground ?? (b.lodge ? { wall: 'stone' as const, color: '#95816e' } : undefined);
     const baseSkin = b.lodge && ground?.wall === 'stone' ? coat(PLASTER, STONE + BARE) : ground && frontOf(ground.wall), baseRGB = ground?.color ? colour(ground.color) : undefined;
     const always = b.style === GLASS || b.style === BANDS, parts: Part[] = [];
+    const spacing = b.lodge ? 3.35 + (b.seed * 31 % 1) * .95 : BAY[b.style];
     b.rings.forEach((r, ri) => {
       const turn = Math.sign(areaOf(r)) === (ri ? -1 : 1) ? 1 : -1, first = parts.length;
       for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
@@ -538,7 +539,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         if (near) for (let d = 1.5; d < 15 && !street; d += 1.5) { const m = mask.at(mx + nx * d, mz + nz * d); if (m & ROAD) street = true; else if (d > 2 && m & HOUSE) break; }
         if (!street && b.lettered && !hidden && b.shops?.some((s) => s.listed && Math.abs((s.x - ax) * nx + (s.z - az) * nz) < 5 && Math.abs((s.z - mz) * nx - (s.x - mx) * nz) < len / 2)) street = true;
         const style = hidden || (!always && len < 1.7) ? BLANK : b.skin;
-        parts.push({ ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays: Math.max(1, Math.round(len / (b.lodge ? 3.65 : BAY[b.style]))), outer: !ri, prev: parts.length - 1, next: parts.length + 1 });
+        parts.push({ ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays: Math.max(1, Math.round(len / spacing)), outer: !ri, prev: parts.length - 1, next: parts.length + 1 });
       }
       // In the order in which the ring was drawn: its first and its last side meet.
       if (parts.length > first) { parts[first].prev = parts.length - 1; parts[parts.length - 1].next = first; }
@@ -1131,11 +1132,13 @@ function balconies(trim: Trim, b: House, p: Part, ref: number, top: number, fh: 
   if (len < 3.4 || floors < 2) return;
   if (!shop && clears(g, on(len / 2), len, .16, ref + fh - .1))
     trim.box(on(0), -.03, len + .03, ref + fh - .1, ref + fh + .04, -.03, .16, wood);
-  // Leave a bedroom between suites on long fronts. Split decks on a slope.
-  const pair = (b.seed * 29) % 1 >= .55 && bay < 4 && Math.abs(p.ga - p.gb) < .8;
-  const step = (pair ? 2 : 1) + (bays > 3 ? 1 : 0);
-  for (let i = 0; i < bays; i += step) {
-    const n = pair && i + 1 < bays ? 2 : 1, m = on((i + n / 2) * bay), w = Math.min(5.8, n * bay - .68);
+  // Leave bedroom windows clear even on short wings. Alternate suites and
+  // single rooms along a level front, with smaller decks on a slope.
+  const pair = bay < 4.3 && Math.abs(p.ga - p.gb) < len * .12;
+  const start = bays > 1 && nx + nz < 0 && (b.seed * 29) % 1 < .5 ? 1 : 0;
+  for (let i = start, stack = 0; i < bays; stack++) {
+    const n = pair && stack % 2 === 0 && i + 1 < bays ? 2 : 1, m = on((i + n / 2) * bay), w = Math.min(5.8, n * bay - .68);
+    i += n + 1;
     let bottom = top;
     for (let f = shop ? 2 : 1; f < floors; f++) {
       const y = ref + f * fh + .08;
@@ -1144,7 +1147,11 @@ function balconies(trim: Trim, b: House, p: Part, ref: number, top: number, fh: 
       trim.balcony(m, w, y, 1.32, wood);
       trim.box(m, -w / 2, w / 2, y + .94, y + 1.04, 1.2, 1.34, wood);
     }
-    if (bottom < top) for (const x of [-w / 2, w / 2]) trim.box(m, x - .07, x + .07, bottom - .15, top - fh + 1.11, 1.2, 1.34, wood);
+    if (bottom === top) continue;
+    // Carry the eaves over the wider decks without changing the surveyed roof.
+    const hood = n === 2 && !pitched && clears(g, m, w + .48, 1.72, top - .35, 2.2);
+    if (hood) trim.box(m, -w / 2 - .24, w / 2 + .24, top - .35, top - .05, 0, 1.72, wood);
+    for (const x of [-w / 2, w / 2]) trim.box(m, x - .07, x + .07, bottom - .15, hood ? top - .3 : top - fh + 1.11, 1.2, 1.34, wood);
   }
 }
 
