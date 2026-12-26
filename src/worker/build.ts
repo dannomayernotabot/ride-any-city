@@ -151,10 +151,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const floors = near ? floorsIn(site.floors ?? [], x0, z0, size) : [];
   for (const f of floors) layBed(f, g);
   if (floors.length) g.keep(floors.flatMap((f) => f.own));
-  const floods: number[] = [], green = new Surf();
+  const floods: number[] = [], green = new Surf(), slopes: ReturnType<typeof level>[] = [];
   for (const m of stadiums) {
     const x = m.x - x0, z = m.z - z0, y = site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES);
-    level(g, m, x, z, y); g.resetSlopes();
+    slopes.push(level(g, m, x, z, y)); g.resetSlopes();
     // The map for blades of grass sees the ground layers only, not the model above them.
     const [l, w] = m.floor, a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     if (!region.snow) g.drape(green, [[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]), 0x456149, PLAIN, .04);
@@ -331,10 +331,16 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
   // Keep the ends of the bridge up on the bank, even where the walks were dug out below them.
   const bed = undug ? (x: number, z: number) => wetAt(x, z) ? levelAt(ground, x, z) : undug(x, z) ?? g.height(x, z) : below;
+  const approach = plan && serviceDrives(tx, ty) ? approachFill(lines, size, occupied) : undefined;
+  // A bridge approach can reach well past the road, under the stands and onto a playing field.
+  if (approach && slopes.length) {
+    const { fill } = approach;
+    approach.fill = (x, z, pad) => slopes.reduce((v, slope) => Math.min(v, slope(x, z, pad)), fill(x, z, pad));
+  }
   const spanned = plan?.finish((x, y) => bed((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => {
     const a = (x - tx * EXT) * k, b = (y - ty * EXT) * k;
     return Math.max(undug?.(a, b) ?? g.height(a, b), below(a, b));
-  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k), serviceDrives(tx, ty) ? approachFill(lines, size, occupied) : undefined)?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
+  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k), approach)?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
   let bridges = highways?.decks(spanned) ?? spanned;
   if (locks) bridges = locks.bridges(bridges, k);
   if (cut) bridges = cut.levelBridge(bridges, tx, ty, k, below);

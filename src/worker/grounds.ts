@@ -4,17 +4,22 @@ import type { Ground } from './geom';
 import { inRing } from './rings';
 
 /** A stadium can straddle a tile edge. Both halves use the same reading at midfield.
- * Blend the edge back into the slope under the bleachers. */
+ * Blend the edge back into the slope under the bleachers. Return the same
+ * fraction of the slope for any finer grading done later. */
 export function level(g: Ground, m: Pick<Stadium, 'floor' | 'look'>, x: number, z: number, y: number, brim = g.cell * 1.42, ramp = 22) {
   const a = m.look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), [w, d] = m.floor;
   const reach = Math.hypot(w, d) + brim + ramp + g.cell, { cell, n, h } = g;
+  const slope = (px: number, pz: number, pad = brim) => {
+    const u = px - x, v = pz - z;
+    return smooth(pad, pad + ramp, Math.max(Math.abs(u * c + v * s) - w, Math.abs(v * c - u * s) - d));
+  };
   for (let j = Math.max(0, Math.floor((z - reach) / cell)); j <= n && j * cell < z + reach; j++) {
     for (let i = Math.max(0, Math.floor((x - reach) / cell)); i <= n && i * cell < x + reach; i++) {
-      const u = i * cell - x, v = j * cell - z, k = i + j * (n + 1);
-      const r = Math.max(Math.abs(u * c + v * s) - w, Math.abs(v * c - u * s) - d);
-      h[k] = mix(y, h[k], smooth(brim, brim + ramp, r));
+      const k = i + j * (n + 1);
+      h[k] = mix(y, h[k], slope(i * cell, j * cell));
     }
   }
+  return slope;
 }
 
 /** Keep the outside of a stadium free too, even where the building has a hole. */
