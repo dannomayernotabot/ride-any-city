@@ -7,7 +7,7 @@ export default {
   stops: [
     { name: 'Lincoln Avenue · Ninth Street', kind: 'Street', lat: 40.486779, lon: -106.835722, look: 218, exact: true, up: 4 },
     { name: 'Howelsen Hill ski jumps', kind: 'Viewpoint', lat: 40.48354, lon: -106.83913, look: 218, exact: true, up: 12 },
-    { name: 'Steamboat Square · Gondolas', kind: 'Square', lat: 40.45814, lon: -106.803786, look: 73, exact: true, up: 4 },
+    { name: 'Steamboat Square · Gondolas', kind: 'Square', lat: 40.458113, lon: -106.803779, look: 82, exact: true, up: 2, lift: 1 },
     { name: 'Mount Werner · Thunderhead', kind: 'Viewpoint', lat: 40.45321, lon: -106.77461, look: 291, exact: true, up: -5 },
     { name: 'Routt County Historic Courthouse', kind: 'Landmark', lat: 40.48462, lon: -106.831952, look: 44, exact: true, up: 6 },
     { name: 'Old Town Hot Springs', kind: 'Landmark', lat: 40.48209, lon: -106.82719, look: 305, up: 1, exact: true },
