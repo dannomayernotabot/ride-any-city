@@ -6,7 +6,7 @@ import { cpus, loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { build, createServer, preview } from 'vite';
-import { data, sources } from './city-data.mjs';
+import { checkData, data, generated, outputs, sources } from './city-data.mjs';
 import { entry } from './book-rules.mjs';
 import { outline, photos } from './city-research.mjs';
 
@@ -100,7 +100,11 @@ function inspect(slug, final) {
     // Plain words such as “street views” are fine. The product with capitals is not.
     const banned = find(text, /google\s*(maps|earth|street\s*view)|maps\.google|google\.\w+\/maps|maps\.app\.goo|\b(api[_-]?key|access[_-]?token|google-analytics|gtag)\b/i) || find(text, /\bStreet ?View\b/);
     need(!banned, `${path} ${banned} looks like a forbidden source, key or tracker. Remove it, or reword the line.`);
-    if (f.name === 'data.json') { sources(slug); continue; }
+    if (f.name === 'data.json') {
+      const list = sources(slug);
+      if (final || looking) row('Map data', checkData(slug, list));
+      continue;
+    }
     if (f.name === 'book.json') {
       let book;
       try { book = JSON.parse(text); } catch (e) { need(false, `${path} is not valid JSON. ${e.message}`); }
@@ -360,6 +364,7 @@ function wanted(city) {
 const stamp = (slug) => {
   const sum = createHash('sha1');
   for (const name of Object.keys({ ...sizes, ...street })) if (existsSync(`${folder(slug)}/${name}`) && name !== 'NOTES.md') sum.update(name + read(`${folder(slug)}/${name}`).replace(/^\s*author:.*$/m, ''));
+  if (existsSync(`${folder(slug)}/data.json`)) for (const name of outputs(slug)) sum.update(name).update(readFileSync(`public/${slug}/${name}`));
   return sum.digest('hex');
 };
 const rounds = (slug) => existsSync(pictures(slug)) ? readdirSync(pictures(slug)).filter((f) => /^round-\d+$/.test(f)).sort() : [];
@@ -515,15 +520,19 @@ const run = (bin, args, input) => execFileSync(bin, args, { encoding: 'utf8', in
 /** Writes the pull request and prints what to ask and what to run. Publishes nothing. */
 function handIn(slug, city) {
   const dir = folder(slug), name = city.start.name, checked = join(pictures(slug), 'check.md'), body = join(pictures(slug), 'pull-request.md');
-  need(existsSync(checked) && read(checked).startsWith(stamp(slug)), `Run npm run city -- check ${slug} first. The files have changed since the last one.`);
+  const current = stamp(slug);
+  need(existsSync(checked) && read(checked).startsWith(current), `Run npm run city -- check ${slug} first. The files have changed since the last one.`);
   const result = read(checked).split('\n').slice(1).join('\n').trim(), bad = result.split('\n').filter((l) => l.includes('FAIL'));
   need(bad.every((l) => l.startsWith('| Tests')), `Fix what check found first.\n${bad.join('\n')}`);
-  const round = rounds(slug).findLast((r) => ['day', 'night', 'stamp.txt'].every((f) => existsSync(join(pictures(slug), r, f))) && read(join(pictures(slug), r, 'stamp.txt')) === stamp(slug));
+  const round = rounds(slug).findLast((r) => ['day', 'night', 'stamp.txt'].every((f) => existsSync(join(pictures(slug), r, f))) && read(join(pictures(slug), r, 'stamp.txt')) === current);
   need(round, `Run npm run city -- look ${slug} both, so that the pictures show the city as it is now.`);
-  need(!run('git', ['status', '--porcelain', '--', dir]), `Commit your changes in ${dir} first.`);
-  const branch = run('git', ['branch', '--show-current']), strange = run('git', ['diff', '--name-only', 'origin/main...HEAD']).split('\n').filter((f) => f && !f.startsWith(dir + '/'));
+  const out = `public/${slug}/`, packed = existsSync(`${dir}/data.json`), scope = packed ? `${dir} and its generated files in ${out}` : dir;
+  need(!run('git', ['status', '--porcelain', '--', dir, ...(packed ? [out] : [])]), `Commit your changes in ${scope} first.`);
+  // Include deleted squares when the area shrinks. A move from another city must still show both paths.
+  const branch = run('git', ['branch', '--show-current']), paths = run('git', ['diff', '--no-renames', '--name-only', 'origin/main...HEAD']);
+  const strange = paths.split('\n').filter(f => f && !f.startsWith(dir + '/') && !(packed && f.startsWith(out) && generated(f.slice(out.length))));
   need(branch && branch !== 'main', `Work on a branch of your own: git switch -c city/${slug}`);
-  need(!strange.length, `Only ${dir} may change. Take these out: ${strange.join(', ')}`);
+  need(!strange.length, `Only ${scope} may change. Take these out: ${strange.join(', ')}`);
   let login = '';
   try { login = run('gh', ['api', 'user', '--jq', '.login']); } catch { /* not signed in, or no gh */ }
 
@@ -542,14 +551,14 @@ function handIn(slug, city) {
   form = form.replace(/^- \[ \] (.*)$/gm, (line, text) => old.includes(`- [x] ${text}`) ? `- [x] ${text}` : line);
   writeFileSync(body, form);
 
-  const author = city.author === 'TODO' ? '' : city.author, own = login && HOME.startsWith(login + '/'), to = own ? 'origin' : 'fork';
+  const author = city.author !== 'TODO', own = login && HOME.startsWith(login + '/'), to = own ? 'origin' : 'fork';
   console.log(`Wrote ${resolve(body)}. Read it, tick what is true and correct the rest.
 
 Nothing has been published. Ask your person this, in plain words and in one message:
 ${[
     !login && 'Sign in to GitHub with gh auth login. A free account is made at https://github.com/signup.',
     !author && `Which public name should be credited for the city?${login ? ` “${login}” would do.` : ' The GitHub name would do.'}`,
-    `Your ride through ${name} is ready. I would publish ${dir}, the credits, the text and these pictures from the account ${login || 'you sign in with'} to github.com/${HOME}. Everybody can see them there. Is that OK?`,
+    `Your ride through ${name} is ready. I would publish ${scope}, the credits, the text and these pictures from the account ${login || 'you sign in with'} to github.com/${HOME}. Everybody can see them there. Is that OK?`,
   ].filter(Boolean).map((q, i) => `  ${i + 1}. ${q}`).join('\n')}
 ${[body, ...sheets.map((s) => s.path)].map((p) => `     ${resolve(p)}`).join('\n')}
 `);

@@ -1,11 +1,11 @@
-<!-- For a city, npm run city -- hand-in <slug> fills this in. For a change outside cities/, replace all of it with what changed and how you tested it. -->
+<!-- For a city, npm run city -- hand-in <slug> fills this in. For other changes, replace all of it with what changed and how you tested it. -->
 ## The first view
 
 <!-- City, country, starting point and direction. -->
 
 ## City checklist
 
-- [ ] Only my city folder changed. The city is marked `soon`.
+- [ ] Only my city folder and its generated data changed. A new city is marked `soon`.
 - [ ] I looked at the start and every sight by day and by night. Nothing blocks the view or the first few metres.
 - [ ] I compared the landmarks with real photos, including size, direction, storeys, colours and the back.
 - [ ] Somebody who did not know the city, or a fresh agent, did the blind test. The result is in NOTES.md.

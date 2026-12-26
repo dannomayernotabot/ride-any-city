@@ -1,5 +1,6 @@
 // City sources stay on the build side. Only the small squares and the lane file go to the rider.
 import fs from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { originAt, tileAt, tileSize } from '../src/shared/geo.ts';
 import { canopy } from './canopy.mjs';
 import { book } from './seattle/book.mjs';
@@ -8,6 +9,36 @@ import { indexOfSquares } from './seattle/pack.mjs';
 import { inside } from './seattle/shape.mjs';
 
 function check(ok, reason) { if (!ok) throw Error(reason); }
+// Only these files belong to the data command. A city can also have unrelated art in public/.
+export const generated = name => /^(lanes\.bin|s-index\.json|s-book-\d+-\d+\.json|s-trees-\d+-\d+\.bin)$/.test(name);
+export function outputs(slug) {
+  const dir = `public/${slug}`;
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter(generated).sort() : [];
+}
+
+/** Check what ships without contacting the providers or changing the pictures under review. */
+export function checkData(slug, { lanes, book, trees }) {
+  const dir = `public/${slug}/`, files = outputs(slug), fix = `Run npm run city -- data ${slug}.`;
+  for (const [prefix, expected] of [['lanes.bin', lanes], ['s-index.json', book || trees], ['s-book-', book], ['s-trees-', trees]])
+    check(files.some(f => f.startsWith(prefix)) === !!expected, `Missing or stale ${dir}${prefix}. ${fix}`);
+  const squares = files.filter(f => f.startsWith('s-') && f !== 's-index.json').map(f => f.slice(2, f.indexOf('.'))).sort();
+  for (const name of files) {
+    const path = dir + name;
+    check(fs.lstatSync(path).isFile(), `Expected a regular file at ${path}.`);
+    const bytes = fs.readFileSync(path);
+    if (name === 's-index.json') check(JSON.stringify(JSON.parse(bytes)) === JSON.stringify(squares), `Wrong squares in ${path}. ${fix}`);
+    else if (name.endsWith('.json')) {
+      const list = JSON.parse(bytes);
+      check(Array.isArray(list) && list.length && list.every(e => Array.isArray(e?.at) && e.at.length === 2 && e.at.every(Number.isFinite)), `Bad fronts in ${path}. ${fix}`);
+    } else {
+      const pack = gunzipSync(bytes, { maxOutputLength: 32 << 20 }), start = 4 + pack.readUInt32LE();
+      const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : 'tree.h';
+      check(columns[key]?.[0] > 0 && Object.values(columns).reduce((sum, [, n]) => sum + n, start) === pack.length, `Bad data in ${path}. ${fix}`);
+    }
+  }
+  return `${files.length} files in ${dir}`;
+}
+
 function bounds(a) {
   check(Array.isArray(a) && a.length === 4 && a.every(Number.isFinite) && a[0] < a[2] && a[1] < a[3] && Math.max(Math.abs(a[0]), Math.abs(a[2])) <= 85 && a[1] >= -180 && a[3] <= 180, 'Use [south, west, north, east] in degrees.');
 }
@@ -95,7 +126,7 @@ export async function data(slug) {
   // Remove obsolete squares when the area shrinks or a source is dropped.
   for (const f of fs.readdirSync(out)) {
     if (files.has(f) || (trees === 'installed' && f.startsWith('s-trees-'))) continue;
-    if (/^(lanes\.bin|s-book-\d+-\d+\.json|s-trees-\d+-\d+\.bin)$/.test(f)) fs.unlinkSync(out + f);
+    if (generated(f) && f !== 's-index.json') fs.unlinkSync(out + f);
   }
   if (pages || trees) indexOfSquares(out);
   else fs.rmSync(out + 's-index.json', { force: true });
