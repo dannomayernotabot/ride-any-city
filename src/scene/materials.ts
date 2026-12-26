@@ -332,21 +332,43 @@ vec3 panel_(vec2 p, float kind, float r, float s, vec3 wood) {
     vec3 shelf = mix(vec3(1.35,.67,.24) * (1. - f.y * .86),glass,step(.14,one) * step(abs(f.x - .5),w) * step(f.y,h));
     return f.y < .082 ? wood : mix(shelf,vec3(.34,.17,.06),smoothstep(.024,.08,s));
   }
-  vec2 q = vec2(x, y - (kind == 5. ? 2.03 : 1.68));
-  vec2 frame = abs(q) - vec2(.17 + .17 * k,.62 - .3 * k);
-  if (kind == 5.) {
-    if (ax < .43 && abs(q.y) < .44) {
-      float line = step(.82,fract(q.y * 9.)) * step(.14,fract(x * 11. + floor(q.y * 9.) * .37));
-      return vec3(.04,.057,.051) + vec3(.54,.45,.32) * line * step(ax,.37) * step(abs(q.y),.34);
+  vec2 q = vec2(x * 2., y - 1.68);
+  if (kind == 2. || kind == 7. || kind == 10.) {
+    if (ax < .44 && y < 2.42) return goods_(p, k, s, kind == 7.);
+  } else if (kind == 1. || kind == 5.) {
+    // A printed list above the counter, chalk specials beside the tables.
+    bool cafe = kind == 5.;
+    q.y -= cafe ? .35 : .06;
+    float w = cafe ? .84 : .32 + .24 * k, h = cafe ? .42 : .53;
+    if (mod(floor(u), 3.) < 1. && abs(q.x) < w && abs(q.y) < h) {
+      if (abs(q.x) > w - .04 || abs(q.y) > h - .04) return wood;
+      float row = (q.y + h) * (7. + 4. * a), col = q.x / w;
+      float line = step(.78,fract(row)) * step(abs(q.y),h - .14) * step(abs(col),.82);
+      line *= step(col,.1 + .43 * fract(floor(row) * .38 + k)) + step(.63,col);
+      float ink = line + .8 * step(abs(q.y - h + .1),.023) * step(abs(col),.46);
+      if (cafe) return mix(vec3(.81,.65,.4), vec3(.21,.05,.025), ink);
+      return mix(vec3(.03,.06,.05), vec3(.14,.034,.02), r) + vec3(.69,.58,.43) * ink;
     }
-  } else if (k < .33 && kind != 9.) {
+  } else if (kind == 9.) {
+    // Only the gallery hangs prints. Neighbouring units alternate portrait and landscape.
+    vec2 halfSize = r < .5 ? vec2(.32 + .16*k,.64) : vec2(.75,.32 + .13*k);
+    vec2 edge = abs(q) - halfSize;
+    float rim = max(edge.x,edge.y);
+    if (rim < s) {
+      vec2 uv = q / halfSize;
+      vec2 at = uv - vec2(1.6*k - .8,1.8*a - .9);
+      float sweep = mod(floor(u),2.) < 1. ? length(at) : max(abs(at.x),abs(at.y));
+      vec3 art = mix(vec3(.75,.61,.42),cloth_(fract(k*5.)),step(sweep,.42 + .5*r));
+      if (uv.y < (a - .5)*uv.x + k - .64) art = mix(art,cloth_(fract(k*3. + r)),.79);
+      wall = mix(wall, rim > -.035 ? wood : rim > -.093 ? vec3(.8,.76,.66) : art, 1. - smoothstep(-s,s,rim));
+    }
+  } else if (kind == 11.) {
+    float rim = abs(length(q) - .34);
+    if (rim < .04 + s) wall = mix(vec3(.026),wall,smoothstep(.025,.04 + s,rim));
+  } else if ((kind == 8. || kind == 3.) && k > .23 && ax < .23 && y < 2.32) {
+    wall = ax > .21 || y > 2.27 ? wood : vec3(.26,.34,.36) + .13 * step(.42,fract(x - y*.54));
+  } else if (k < .56) {
     wall = mix(wood * .49,wood, smoothstep(.07,.18,fract(p.x * 12.)));
-  } else {
-    float edge = max(frame.x * 2., frame.y);
-    float shape = a < .5 ? step(q.y,.1 - abs(x + .16 - .32 * k) * 1.4) : step(length(q * vec2(1.6,1.)),.28);
-    vec3 art = mix(vec3(.75,.57,.34),cloth_(fract(k * 5.)),shape);
-    art *= 1. - .55 * step(q.y,-.12 + x * (a - .5));
-    wall = mix(wall, edge > -.035 ? wood : edge > -.093 ? vec3(.77,.71,.59) : art, 1. - smoothstep(-s,s,edge));
   }
   vec2 spot = vec2(x * 4., (y - 2.14) * .78);
   return wall * (.53 + 1.23 / (1. + 2.7 * dot(spot,spot)));
@@ -378,7 +400,8 @@ vec3 store_(vec2 q, vec2 size, vec3 d, float kind, float r, float s, float aisle
       c *= .55 + .45 * smoothstep(.0,.64,min(min(p.x,size.x - p.x),deep + p.z));
     }
   } else {
-    c = panel_(t == tb ? p.xy : vec2(-p.z,p.y), kind, r, s, wood);
+    // Continue around the corners instead of mirroring the same display on both sides.
+    c = panel_(t == tb ? p.xy : vec2(e.x < 0. ? -deep - p.z : size.x + deep + p.z,p.y), kind, r, s, wood);
     c *= (t == tb ? 1. : .8) * (.57 + .43 * smoothstep(0.,.6,min(size.y - p.y,p.y)));
   }
   return seen.rgb + (1. - seen.a) * c * (.36 + .64 * exp(-t * .21));
