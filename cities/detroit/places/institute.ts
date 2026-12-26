@@ -37,7 +37,7 @@ function institute() {
   for (const [x,z,w,d,h] of [[1,6,91,106,15.3],[-72,26,56,56,13.8],[73,12,54,32,14],[78,39,44,26,12.7]]) {
     const base = rect(w,d,x,z);
     rooms.ring(base,0,h,{style:'plaster',colour:marble,bay:6.6,floor:6.7,above:true,skip:x===1?[0]:[]});
-    stone.push(prism(base,-2,.66,grey),prism(rect(w+.7,d+.7,x,z),h-.39,h,white),prism(base,h,h+.24,0x928e86));
+    stone.push(prism(base,-4,.66,grey),prism(rect(w+.7,d+.7,x,z),h-.39,h,white),prism(base,h,h+.24,0x928e86));
     for (const n of sides) {
       const u = x+n*w*.24;
       stone.push(block(u,h+.72,z,w*.3,.96,d*.68,grey));
@@ -109,25 +109,28 @@ function institute() {
   // The steps stop before the drive. Keep the pools and their walks in the street mesh.
   for (let i=0;i<13;i++) {
     const h = .36+.165*i;
-    stone.push(block(0,(h-.75)/2,-64+i*.46,22.4,h+.75,.47,i%3?white:marble));
+    stone.push(block(0,(h-.75)/2,-64+i*.46,22.4,h+.75,.47,0xc0ac91),
+      block(0,h-.025,-64.025+i*.46,22.4,.055,.54,white));
   }
   stone.push(block(0,.7,-55,22.4,3.28,6.48,marble));
   for (const s of sides) {
-    stone.push(prism(rect(1.2,10,s*11.7,-59),-.8,.56,marble),
-      block(0,0,0,1.22,.88,6.39,white).rotateX(-.33).translate(s*11.7,1.58,-61.17));
+    stone.push(block(s*11.7,.84,-56.2,1.2,3.28,4.1,marble),
+      block(0,0,0,1.22,2.46,6.4,white).rotateX(-.33).translate(s*11.7,.79,-60.97));
     for (const i of [0,3,6,9,12]) gates.push(block(s*3.05,.81+i*.165,-64+i*.46,.07,.99,.07,iron));
     gates.push(dye(bar([s*3.05,1.3,-64.16],[s*3.05,3.34,-58.32],.055),iron));
     const x = s*13.65, z = -68.6;
-    turf.push(block(s*28.2,-.47,-58.2,31,1.23,16,0x668043));
+    turf.push(block(s*28.2,-.42,-58.2,31,1.32,16,0x668043));
+    stone.push(block(s*28.2,-.18,-66.22,31.2,.89,.17,grey));
+    for (const k of sides) stone.push(block(s*28.2+k*15.52,-.18,-58.2,.17,.89,16,grey));
     gates.push(dye(rod(.17,.072,22,x,-.7,z,10),iron),dye(rod(.54,.23,1.6,x,-.22,z),iron),dye(rod(.22,.06,.39,x,21.3,z),brass));
     // Strips follow the same folds, with the free edge falling away from the pole.
+    const fold = (i: number) => new THREE.Vector3(x-i*.46,-1-.048*i+.09*Math.sin(i*1.1),z+.33*Math.sin(i*.93));
     const flag = (y: number, h: number, c: number, first=0, last=8) => {
-      const at = (i: number) => [x-i*.46,z+.33*Math.sin(i*.93)] as [number,number];
       for (let i=first; i<last; i++) {
         const shape = new THREE.PlaneGeometry(1,1), a = shape.attributes.position;
         for (let j=0;j<4;j++) {
-          const k = i+j%2, [u,v] = at(k);
-          a.setXYZ(j,u,y-1-(j>1?h:0)-.048*k+.09*Math.sin(k*1.1),v);
+          const p = fold(i+j%2);
+          a.setXYZ(j,p.x,p.y+y-(j>1?h:0),p.z);
         }
         shape.computeVertexNormals(); gates.push(dye(shape,c));
       }
@@ -135,6 +138,18 @@ function institute() {
     if (s>0) {
       for (let j=0;j<13;j++) flag(22-j*.16,.16,j%2?white:0xad2333,j<7?3:0);
       flag(22,1.12,0x1d3359,0,3);
+      const star = new THREE.Shape();
+      for (let i=0;i<10;i++) {
+        const r = i%2?.024:.058, a = i*Math.PI/5;
+        if (!i) star.moveTo(0,r); else star.lineTo(r*Math.sin(a),r*Math.cos(a));
+      }
+      const stamp = dye(new THREE.ShapeGeometry(star),white);
+      for (let j=0;j<9;j++) for (let k=0;k<6-j%2;k++) {
+        const u = .25+k*.5+j%2*.25, i = Math.floor(u);
+        const p = fold(i).lerp(fold(i+1),u-i);
+        const angle = Math.atan2(fold(i+1).z-fold(i).z,.46);
+        for (const side of sides) gates.push(stamp.clone().rotateY(angle).translate(p.x,p.y+21.89-j*.112,p.z+side*.009));
+      }
     } else { flag(22,2.04,0x1e3967); flag(19.46,1.9,white); }
   }
   const windows = lights(panes,0xffc176);
@@ -147,10 +162,16 @@ function institute() {
 export default [
   {
     name: 'Detroit Institute of Arts', lat: 42.359395, lon: -83.0644905, look: 244, clear: 37,
-    frontage: { width: 0, noParking: 0, level: [0,-55,45,14], free: [[0,-58,12],[13.9,-69,1.7],[-13.9,-69,1.7],[-15,-56,5.5]],
+    frontage: { width: 0, noParking: 0, free: [[0,-58,12],[13.9,-69,1.7],[-13.9,-69,1.7],[-15,-56,5.5]],
       lights: [[-6,6,-55,65,14,0,-1,1,.78,.47],[0,6,-55,65,14,0,-1,1,.78,.47],[6,6,-55,65,14,0,-1,1,.78,.47]] },
     body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]]],
-    build: institute, move(o, _, night) {
+    build: institute,
+    // Follow the drive at the foot of the stairs. Levelling it to the gallery floor floods the walk.
+    fit(o, land) {
+      const y = land(o.position.x-57.5,o.position.z+28);
+      if (y!==null) o.position.y = y;
+    },
+    move(o, _, night) {
       flood(o.children[0],night,0xffe1b2,.6,22);
       flood(o.children[1],night,0xffe4bb,.42,22);
       flood(o.children[2],night,0xffe3cb,.16);
