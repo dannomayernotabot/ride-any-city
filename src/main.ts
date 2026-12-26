@@ -25,6 +25,7 @@ import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
 import { Turf } from './scene/turf';
 import { Tips } from './tips';
+import { approach } from './approach';
 import { ashore, footing, ground, type Spot } from './drop';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
@@ -89,7 +90,7 @@ const ui = new Ui({
   at: () => city && mode === 'riding' ? { world: city.world, x: rider.x, z: rider.z, yaw: rider.yaw, find: (name) => city!.marks.find(name) } : null,
   go,
   jump,
-  drop: (x, z) => void drop(x, z),
+  drop: (x, z, s) => void drop(x, z, s),
   season: () => {
     if (!city || mode !== 'riding') return;
     summer = !summer;
@@ -123,7 +124,10 @@ function go(p: Place) {
   dropped = false;
   if (bound && (bound.lat !== p.lat || bound.lon !== p.lon)) bound = null;
   const to = writeHash(p);
-  if (to === location.hash) void load(p); else location.hash = to;
+  // The link only holds the pin. Pass the postal street and bounds on in memory.
+  if (to !== location.hash && !p.result) { location.hash = to; return; }
+  if (to !== location.hash) history.pushState(null, '', to);
+  void load(p);
 }
 ui.sound(sound.muted);
 
@@ -203,7 +207,7 @@ const known = (p: Place): Known[] => stopsNear(p.lat, p.lon).flatMap((s) => { co
 /** Where you are bound for, until you get there. */
 let bound: Stop | null = null;
 /** How far to look up there, in degrees. */
-const up = () => bound?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
+const up = (at: Spot) => bound?.up ?? at.aim?.up ?? (bound?.kind === 'Tower' ? 11 : bound?.kind === 'Church' || bound?.kind === 'Monument' ? 5 : 0);
 function arrived() { if (bound) ui.arrive(bound.name, bound.everyday ?? say(bound.kind)); else if (dropped) void welcome(); bound = null; dropped = false; }
 /** On the way to a point of the map. */
 let dropped = false;
@@ -232,7 +236,7 @@ function closeCity() {
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
-async function load(place: Place) {
+async function load({ result, ...place }: Place) {
   const wasAlpine = city?.world.region.alpine;
   closeCity();
   const turn = turnOfCity, began = performance.now();
@@ -322,11 +326,17 @@ async function load(place: Place) {
       if (here && (world.stands(to.x, to.z, reach) || waited >= 3000 * slow)) {
         if (tried !== world.version) {
           tried = world.version;
-          s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, bound?.kind, place.exact, place.top);
+          s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, result ?? bound, place.exact, place.top);
         }
         if (s) {
           if (!stood) { stood = waited; passed('streets'); stage('the hills'); }
           if (now.horizon || waited > stood + (phone ? 12000 : 250) || waited >= 3000 * slow) break;
+        } else if (result?.kind === 'Water' && !place.exact && world.wet(to.x, to.z)) {
+          // A worldwide search can start farther from land than any of the loaded streets.
+          const [x, z] = await ashore(world, to.x, to.z).catch(() => [to.x, to.z]);
+          if (turn !== turnOfCity) return;
+          const [lat, lon] = toLatLon(origin, x, z);
+          return void load({ ...place, lat, lon, exact: true, result });
         } else {
           radius = search;
           if (world.stands(to.x, to.z, search)) break;
@@ -396,8 +406,8 @@ function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCa
 /** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
 async function strap() { try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. A point of the map, which is exact but looks nowhere, is taken as it is. */
-function stand(w: World, x: number, z: number, look?: number, see = false, kind?: Kind, exact = false, top = false): Spot | null {
-  if (exact && look === undefined) return ground(w, x, z);
+function stand(w: World, x: number, z: number, look?: number, see = false, stop: Stop | null = null, exact = false, top = false): Spot | null {
+  if (exact && look === undefined) return stop?.site ? approach(w, x, z, stop) : ground(w, x, z);
   if (exact && look !== undefined) {
     const to = (look * Math.PI) / 180, f = bound ? false : footing(w, x, z);
     if (f === null) return null;
@@ -408,6 +418,11 @@ function stand(w: World, x: number, z: number, look?: number, see = false, kind?
     return { ...p, yaw: to, look: to, feet: top || w.onPier(p.x, p.z) ? Infinity : undefined };
   }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
+  const kind = stop?.kind;
+  if (stop?.site) {
+    const at = approach(w, x, z, stop);
+    if (at) return at;
+  }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
   return s && { look: s.yaw, ...s };
 }
@@ -416,13 +431,14 @@ function arrive(c: City, at: Spot) {
   const target = bound && c.marks.find(bound.name);
   const [x, z] = bound && bound.look === undefined ? toLocal(c.world.origin, bound.lat, bound.lon) : [at.x, at.z];
   // Overlooks with a raised camera already show the view over the rider's head.
-  rider.put(at.x, at.z, at.yaw, c.world, at.look, up(), bound?.lift, bound && !bound.lift ? { x: target?.x ?? x, z: target?.z ?? z, movers: c.life } : undefined, at.feet);
+  const aim = at.aim ?? (bound && !bound.lift ? target ?? { x, z } : null);
+  rider.put(at.x, at.z, at.yaw, c.world, at.look, up(at), bound?.lift, aim ? { x: aim.x, z: aim.z, movers: c.life } : undefined, at.feet);
 }
 /** Down to a point that was picked on the map: right there, see drop.ts. */
-async function drop(x: number, z: number) {
+async function drop(x: number, z: number, result?: Stop) {
   const c = city;
   if (!c) return;
-  const w = c.world, at = Math.hypot(x, z) > 12000 ? null : ground(w, x, z), turn = turnOfCity;
+  const w = c.world, at = Math.hypot(x, z) > 12000 ? null : result ? approach(w, x, z, result) : ground(w, x, z), turn = turnOfCity;
   bound = null; dropped = true;
   // Down to the ground, also for whoever hangs in the air.
   if (rider.flight.on) { rider.fly(false, w); landed(); }
@@ -431,7 +447,7 @@ async function drop(x: number, z: number) {
   mode = 'loading'; ui.riding(false); ui.cover(true, 'Looking up the streets…');
   const wet = await w.mapPlace(x, z).then((p) => p.wet, () => false), [a, b] = wet ? await ashore(w, x, z).catch(() => [x, z]) : [x, z];
   if (turn !== turnOfCity) return;
-  const [lat, lon] = toLatLon(w.origin, a, b), to: Place = { ...c.place, lat, lon, look: undefined, see: undefined, town: undefined, exact: true, top: undefined };
+  const [lat, lon] = toLatLon(w.origin, a, b), to: Place = { ...c.place, result, lat, lon, look: undefined, see: undefined, town: undefined, exact: true, top: undefined };
   history.pushState(null, '', writeHash(to));
   void load(to);
 }
@@ -441,7 +457,7 @@ function jump(s: Stop) {
   bound = s;
   // Far from where the city was started the plane map gets less exact, so begin anew there. After a failed start there is no city at all.
   if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, top: undefined, town: undefined }); return; }
-  const at = stand(city.world, x, z, s.look, see, s.kind, s.exact);
+  const at = stand(city.world, x, z, s.look, see, s, s.exact);
   if (at) { arrive(city, at); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
 /** On with the jetpack and up, or straight down onto whatever is below. */

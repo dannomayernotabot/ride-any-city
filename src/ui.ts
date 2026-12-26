@@ -18,7 +18,7 @@ const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night':
 export interface Actions {
   at(): MapRide | null;
   firstMap(): boolean;
-  go(p: Place): void; jump(s: Stop): void; /** Right to a point of the city, in metres. */ drop(x: number, z: number): void; light(): void; season(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
+  go(p: Place): void; jump(s: Stop): void; /** Right to a point of the city, in metres. */ drop(x: number, z: number, result?: Stop): void; light(): void; season(): void; mute(): boolean; share(): string; reset(): void; opened(open: boolean): void; again(): void;
   /** Where the rider is, and whether distances are in miles. */ here(): { lat: number; lon: number; miles: boolean } | null;
   /** Looks for places again after it did not work. */ guide(): void;
   /** Shows or hides the name tags, and says which it is now. */ names(): boolean;
@@ -207,7 +207,7 @@ export class Ui {
     this.act.opened(open);
     if (open) { const i = $<HTMLInputElement>('search'); i.value = ''; this.eager = false; this.results([]); this.hint(why); if (!phone) i.focus(); } else { this.seek?.abort(); clearTimeout(this.wait); $('view').focus(); }
   }
-  private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town }); }
+  private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town, result: p.result }); }
   private hint(t: string) { $('hint').textContent = t; }
   private look(typed: string, wait = 250) {
     const text = typed.trim();

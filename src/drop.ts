@@ -4,7 +4,7 @@ import type { World } from './world';
 
 // Where somebody ends up who clicked a point of the map: right there. Only houses and water are in the way.
 
-export interface Spot { x: number; z: number; yaw: number; look: number; /** On a bridge or a pier one starts from above, or one would land below it. */ feet?: number }
+export interface Spot { x: number; z: number; yaw: number; look: number; /** Where the front is, which can be a long way from the pin. */ aim?: { x: number; z: number; up: number }; /** On a bridge or a pier one starts from above, or one would land below it. */ feet?: number }
 
 /** Whether a point is inside a house. The grid of heights is a few metres coarse, so beside a wall it matters on which side of it the point lies. */
 function inside(w: World, x: number, z: number): boolean {

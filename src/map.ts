@@ -11,7 +11,7 @@ import type { World } from './world';
 // It is made of whole pictures, painted by a worker for one piece of the city at one scale. Until the right one is there, the last ones are stretched.
 
 export interface MapRide { world: World; x: number; z: number; yaw: number; find(name: string): { x: number; z: number } | undefined }
-export interface MapActs { at(): MapRide | null; sights(): Stop[] | null; here(): { lat: number; lon: number; miles: boolean } | null; opened(open: boolean): void; firstMap(): boolean; drop(x: number, z: number): void; jump(s: Stop): void; /** Looks for a text among all the cities. */ world(text: string): void }
+export interface MapActs { at(): MapRide | null; sights(): Stop[] | null; here(): { lat: number; lon: number; miles: boolean } | null; opened(open: boolean): void; firstMap(): boolean; drop(x: number, z: number, result?: Stop): void; jump(s: Stop): void; /** Looks for a text among all the cities. */ world(text: string): void }
 /** The middle in metres, and CSS pixels for each metre. */
 interface View { x: number; z: number; k: number }
 /** far: the whole surroundings, always at the bottom. rough: a quick picture for while the map moves. sharp: what one looks at. */
@@ -232,9 +232,9 @@ export class BigMap {
     const r = this.act.at();
     if (!this.open || !r) return;
     const mark = r.find(s.name), [x, z] = mark ? [mark.x, mark.z] : toLocal(r.world.origin, s.lat, s.lon), v = this.view, k = Math.max(v.k, this.usual() * 1.6);
-    // Into a park or onto a beach, and in front of everything else. A landmark has its own best place to look from.
+    // Keep the original pin for a view into the park or across the water, even after finding the shore.
     const into = /^(Park|Water|Beach)$/.test(s.kind) && !this.act.sights()?.some((q) => q.name === s.name);
-    const then = () => this.land((x - this.view.x) * this.view.k + this.wide / 2, (z - this.view.z) * this.view.k + this.high / 2, () => { if (into) this.act.drop(x, z); else this.act.jump(s); });
+    const then = () => this.land((x - this.view.x) * this.view.k + this.wide / 2, (z - this.view.z) * this.view.k + this.high / 2, () => { if (into) this.act.drop(x, z, s); else this.act.jump(s); });
     this.aim = this.roll = null; this.look(null);
     // Far away there is nothing to see on the way there: then only the last bit.
     if (this.still || Math.hypot(x - v.x, z - v.z) * v.k > 3 * this.wide) { this.view = { x, z, k: this.still ? k : k * .55 }; this.limit(); this.moved = performance.now(); }

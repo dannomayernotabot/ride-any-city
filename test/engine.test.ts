@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mercX, mercY, originAt, tileAt, tileCorner, tileSize, TILES, toLatLon, toLocal } from '../src/shared/geo';
 import { regionFor } from '../src/shared/region';
+import { approach } from '../src/approach';
+import type { World } from '../src/world';
 import { pickStart } from '../src/shared/start';
 import type { Road } from '../src/shared/types';
 import { CITIES, readHash, writeHash } from '../src/places';
@@ -250,6 +252,14 @@ describe('the start', () => {
     const street = road([-100, 0, 30, 100, 0, 30]);
     const at = pickStart([road([-100, 0, 1, 100, 0, 1], { rank: 0 }), road([-100, 9, 2, 100, 9, 2], { bridge: true }), road([-100, 0, 3, 100, 0, 3], { rank: 7 }), street], 0, 0, false)!;
     expect(Math.abs(at.z - 30)).toBeLessThan(4);
+  });
+  it('faces the school from its postal street, even with a nearer street behind it', () => {
+    const data = { lod: 0, roads: [-12, 29].map((z) => road([-20, 0, z, 20, 0, z])), solid: [-10, -5, 10, -5, 10, 5, -10, 5], firm: 8, shops: [], emblems: [] };
+    const t = { data, names: { at: (_: number, z: number) => z > 0 ? 'Main' : 'Back' } }, no = () => false, zero = () => 0;
+    const w = { around: () => [t], tile: () => t, indoors: no, onPier: no, walkway: () => undefined, wet: no, onField: no, floor: () => ({ y: 0 }), land: zero, rise: zero, push: zero, between: zero } as unknown as World;
+    const at = approach(w, 0, 0, { name: 'School', lat: 0, lon: 0, kind: 'Address', site: { street: 'Main', shop: false } })!;
+    expect(at.z).toBeGreaterThan(20);
+    expect(Math.cos(at.look)).toBeCloseTo(1);
   });
   it('takes the footpath where there are no streets', () => expect(pickStart([road([-100, 0, 8, 100, 0, 8], { rank: 0, half: 1.4 })], 0, 0, false)!.z).toBeCloseTo(8));
   it('looks the way that was asked for, on the proper side', () => {

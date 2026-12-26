@@ -2,7 +2,7 @@ import { readCities, type City } from './city';
 import { distance } from './shared/geo';
 import type { Kind, Sight } from './guide';
 
-export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. Without a bearing the spot may be in a house or on water, and the nearest open ground is meant. */ exact?: boolean; /** Up on the bridge there, not below it. */ top?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean }
+export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. Without a bearing the spot may be in a house or on water, and the nearest open ground is meant. */ exact?: boolean; /** Up on the bridge there, not below it. */ top?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean; /** Keep the search result until the first streets are ready. */ result?: Stop }
 
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
@@ -35,7 +35,10 @@ export const SOON: Place[] = [...existing.filter((c) => NEXT.includes(c.name)), 
 export const CITIES: Place[] = [...new Set([...READY, ...existing, ...SOON])];
 
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
-export interface Stop extends Sight { /** Short description for a useful address after the sights. */ everyday?: string; look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** Raise the camera behind the rider this many metres until they set off. */ lift?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
+export interface Stop extends Sight {
+  /** From the search, separately from the words shown in the menu. Bounds run west, north, east, south. */
+  site?: { street?: string; shop: boolean; bounds?: number[] };
+  /** Short description for a useful address after the sights. */ everyday?: string; look?: number; /** Stand right there, even if it is not a street. */ exact?: boolean; /** Degrees to look up. */ up?: number; /** Raise the camera behind the rider this many metres until they set off. */ lift?: number; /** All low houses this many metres around belong to the temple. */ yard?: number }
 /** The best places of the cities above, picked by hand. Every other city gets its list from guide.ts. */
 export const STOPS: { lat: number; lon: number; list: Stop[] }[] = [
   {
@@ -290,7 +293,7 @@ export function stopsOf(p: Place): Stop[] {
   return !p.town || CITIES.some((c) => c.name === p.name) || list.some((s) => distance(s, p) < 1500) ? list : [];
 }
 
-interface Photon { features: { geometry: { coordinates: [number, number] }; properties: Record<string, string> }[] }
+interface Photon { features: { geometry: { coordinates: [number, number] }; properties: Partial<Record<'name' | 'housenumber' | 'street' | 'district' | 'city' | 'state' | 'country' | 'countrycode' | 'county' | 'osm_key' | 'osm_value', string>> & { extent?: number[] } }[] }
 
 /** The town and country of a point. The country decides the side of the road, the units and what the houses look like. */
 export async function whereIs(lat: number, lon: number, signal: AbortSignal): Promise<{ name: string; cc: string } | null> {
@@ -320,7 +323,7 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
     const detail = [p.name && p.street, p.city !== name && p.city, p.state !== name && p.state, p.country !== name && p.country].filter(Boolean).join(', ');
     if (seen.has(name + detail)) continue;
     seen.add(name + detail);
-    out.push({ name, detail, lat, lon, cc: (p.countrycode ?? '').toLowerCase(), ...(town(f) ? { town: true } : {}) });
+    out.push({ name, detail, lat, lon, cc: (p.countrycode ?? '').toLowerCase(), ...(kindOf(p) === 'Neighborhood' ? { town: true } : { result: destination(f, name) }) });
   }
   return out;
 }
@@ -328,20 +331,27 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
 /** Something that was looked up around the rider. detail: the street or the neighbourhood, to tell two of a name apart. */
 export interface Nearby extends Stop { detail: string }
 /** What it is decides how one gets there: onto the street, right into the park, or in front of the house. */
-function kindOf({ osm_key: k, osm_value: v }: Record<string, string>): Kind {
+function kindOf({ osm_key: k, osm_value: v = '' }: Photon['features'][number]['properties']): Kind {
+  if (k === 'place' && v === 'square') return 'Square';
   if (k === 'highway') return /stop|platform/.test(v) ? 'Address' : 'Street';
   if (k === 'boundary' || (k === 'place' && !/house|square/.test(v))) return 'Neighborhood';
   if (/^(park|garden|nature_reserve|common|golf_course|recreation_ground|playground|cemetery|wood|forest)$/.test(v)) return 'Park';
   return v === 'beach' ? 'Beach' : k === 'water' || k === 'waterway' || /^(water|bay|strait)$/.test(v) ? 'Water' : 'Address';
 }
+function destination({ properties: p, geometry: { coordinates: [lon, lat] } }: Photon['features'][number], name: string): Stop {
+  const shop = p.osm_key === 'shop' || /^(cafe|restaurant|fast_food|bar|pub|ice_cream|pharmacy)$/.test(p.osm_value ?? '');
+  const bounds = Array.isArray(p.extent) && p.extent.length === 4 && p.extent.every(Number.isFinite) ? p.extent : undefined;
+  return { name, lat, lon, kind: kindOf(p), site: { street: p.street, shop, bounds } };
+}
 /** Sorts what the search has answered: no place twice, and not every piece of the same street. */
 export function sift(features: Photon['features']): Nearby[] {
   const out: Nearby[] = [];
-  for (const { properties: p, geometry: { coordinates: [lon, lat] } } of features) {
+  for (const f of features) {
+    const { properties: p, geometry: { coordinates: [lon, lat] } } = f;
     const address = [p.housenumber, p.street].filter(Boolean).join(' '), name = p.name ?? address, kind = kindOf(p);
     const parts = [p.name && kind === 'Address' && address, p.district, p.city].filter((s): s is string => !!s && s !== name), detail = parts.join(', ');
     if (!name || out.some((o) => o.name === name && (o.detail === detail || distance(o, { lat, lon }) < 700))) continue;
-    out.push({ name, kind, lat, lon, detail, everyday: parts[0] ?? '' });
+    out.push({ ...destination(f, name), detail, everyday: parts[0] ?? '' });
   }
   return out;
 }

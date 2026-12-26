@@ -90,7 +90,11 @@ export class MapSearch {
       const s = (this.asked = new AbortController()), at = this.at < 0 ? null : this.picks[this.at];
       try {
         const more = await around(text, here, this.reach, s.signal), all = [...known];
-        for (const m of more) if (!all.some((o) => tight(o.name) === tight(m.name) && distance(o, m) < 700)) all.push(m);
+        for (const m of more) {
+          const match = all.find((o) => tight(o.name) === tight(m.name) && distance(o, m) < 700);
+          if (!match) all.push(m);
+          else if (!match.site && match.look === undefined && distance(match, m) < 100) match.site = m.site;
+        }
         this.fill(nearest(all, here).slice(0, MOST));
         if (at) { this.at = this.picks.indexOf(at); this.mark(); }
         this.note.textContent = all.length ? '' : 'Nothing found around here.';
@@ -120,6 +124,7 @@ export class MapSearch {
   private choose(p: Nearby) {
     this.halt(); this.input.value = p.name; this.rest();
     const { detail: _, ...stop } = p;
+    if (stop.look === undefined) stop.site ??= { shop: false };
     this.act.visit(stop);
   }
 }
