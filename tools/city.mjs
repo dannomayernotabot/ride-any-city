@@ -24,7 +24,7 @@ const usage = `Run npm run city -- followed by one of these.
 const HOME = 'dannomayernotabot/jetpack-city';
 // Steamboat Springs has more files: a street and the avenue.
 const street = { 'aspen.ts': 32, 'streets.ts': 8, 'fences.ts': 8, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8 };
-const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'later.ts': 16, 'book.json': 128, 'NOTES.md': 16 };
+const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'later.ts': 16, 'book.json': 128, 'NOTES.md': 32 };
 const folder = (slug) => `cities/${slug}`, pictures = (slug) => join('city-pictures', slug);
 const read = (path) => readFileSync(path, 'utf8');
 function need(ok, message) { if (!ok) throw new Error(message); }

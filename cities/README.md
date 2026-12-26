@@ -29,7 +29,7 @@ Replace Portland with your city. Use the folder name printed by `new` (the **slu
 | File | What belongs here |
 | --- | --- |
 | [city.ts](detroit/city.ts) (8 KiB) | Start and stops. Import types only. Keep new cities at `state: 'soon'` and leave `author: 'TODO'` until handoff. |
-| NOTES.md (16 KiB) | Sources, work list, evidence from each ride and remaining gaps. |
+| NOTES.md (32 KiB) | Sources, work list, evidence from each ride and remaining gaps. |
 | landmarks.ts (128 KiB) | Create this for original models. |
 | book.json (128 KiB) | Create this for corrections to ordinary buildings. |
 | [data.json](detroit/data.json) | Create this to fetch trees, walls and freeway lanes for a whole area. |
