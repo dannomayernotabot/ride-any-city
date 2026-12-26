@@ -228,7 +228,7 @@ function iceArena():Landmark {
   // The pavement lies this much below the middle of the lot.
   const w=45, d=88, F=-d/2, g=-1.12, tint=0x944437;
   return {
-    name:'Howelsen Ice Arena',lat:40.481162,lon:-106.831577,look:39,clear:14,spots:[[-15,-54,9],[0,-53,8],[15,-54,9]],body:[rect(w,d)],
+    name:'Howelsen Ice Arena',alias:'Howelson Ice Arena',lat:40.481162,lon:-106.831577,look:39,clear:14,spots:[[-15,-54,9],[0,-53,8],[15,-54,9]],body:[rect(w,d)],
     build(){
       const p:Parts=[], m=new Masonry(p), dark=0x25292b, hall:Hole={x:0,y:g+.04,w:11.4,h:4.05,deep:.3};
       const band=(x:number,y:number,id:number,level:number):Hole=>{
