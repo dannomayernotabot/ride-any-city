@@ -472,8 +472,7 @@
   {
     "at": [40.485673, -106.836591], "name": "Backdoor Sports",
     "source": "https://www.steamboatchamber.com/listing/backdoor-sports-ltd-of-steamboat/1357/ · https://www.openstreetmap.org/way/234301636", "sure": 0.82,
-    "wall": "wood", "color": "#ac7d56", "trim": "#faf3d5", "floors": 1, "windows": "punched", "top": "gable",
-    "signs": [{"text": "BACKDOOR SPORTS", "shape": "awning", "street": "Yampa Street", "board": "#274662", "ink": "#faf3d5", "light": "spots"}]
+    "wall": "wood", "color": "#ac7d56", "trim": "#faf3d5", "floors": 1, "windows": "punched", "top": "gable"
   },
   {
     "at": [40.487191, -106.838034], "name": "Steamboat Meat & Seafood Company",
