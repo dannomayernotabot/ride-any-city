@@ -225,7 +225,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
   });
   const games = pitches(plotsOfSport, sports, region.cc === 'us', inside);
-  const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size), entries = await book;
+  const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size);
+  const entries = await book ?? (missing & BOOK ? await site.survey.local(tx, ty) : null);
   const fronts = entries && readBook(raw, entries, tx, ty, size);
   const bowls = openStands(games, raw, g);
   const ways = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];

@@ -79,6 +79,8 @@ it('shares the Seattle survey under the page folder between the page and its wor
   net.close();
 });
 
+vi.mock('../cities/detroit/book.json', () => ({ default: [{ at: [42.33044, -83.04596], wall: 'stone', source: 'test', sure: 1 }] }));
+
 it('loads installed squares when the same ride enters a survey from the west', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json(['book-4412-6061'])).mockResolvedValueOnce(Response.json([{ wall: 'brick' }]));
   vi.stubEnv('BASE_URL', '/ride/');
@@ -89,8 +91,21 @@ it('loads installed squares when the same ride enters a survey from the west', a
   expect(await here.get('book', 4407, 6060)).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   expect(await here.get('trees', 4412, 6061)).toBeNull();
-  expect(await here.get('book', 4412, 6061)).toEqual([{ wall: 'brick' }]);
+  expect(await here.get('book', 4412, 6061)).toEqual([{ wall: 'brick' }, { at: [42.33044, -83.04596], wall: 'stone' }]);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/ride/detroit/s-index.json', '/ride/detroit/s-book-4412-6061.json']);
+});
+
+it('keeps local fronts while waiting for a packed square, then uses both in order', async () => {
+  let send!: (r: Response) => void;
+  const packed = new Promise<Response>((ok) => { send = ok; });
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(['book-4412-6061'])).mockReturnValueOnce(packed);
+  vi.stubGlobal('fetch', fetch);
+  const here = new Survey(), all = here.get('book', 4412, 6061), local = { at: [42.33044, -83.04596], wall: 'stone' };
+  await vi.waitFor(async () => expect(await here.local(4412, 6061)).toEqual([local]));
+  send(Response.json([{ wall: 'brick' }]));
+  expect(await all).toEqual([{ wall: 'brick' }, local]);
+  expect(here.get('book', 4412, 6061)).toBe(all);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('borrows heights across a missing edge until a retry supplies the real readings', async () => {

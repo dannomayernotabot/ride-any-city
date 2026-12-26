@@ -90,7 +90,7 @@ function localBook(tx: number, ty: number) {
 }
 
 export class Survey {
-  private kept = new Map<string, Promise<Sheet | Entry[] | null>>();
+  private kept = new Map<string, { data: Promise<Sheet | Entry[] | null>; local?: Promise<Entry[]> }>();
   private indexes = new Map<string, Promise<Set<string>>>();
   private async file(name: string, tx: number, ty: number) {
     const slug = coverage(tx, ty, 'survey')?.slug;
@@ -107,13 +107,18 @@ export class Survey {
     if (kind === 'book') return this.get('book', tx, ty).then(Boolean);
     return this.file(`${kind}-${tx}-${ty}`, tx, ty).then(Boolean);
   }
+  /** Use hand corrections already here when the packed fronts miss the deadline. */
+  local(tx: number, ty: number) {
+    const pages = this.kept.get(`book-${tx}-${ty}`)?.local;
+    return pages ? Promise.race([pages, null]) : null;
+  }
   /** The survey or the fronts of a square, or null if there is no file. */
   get(kind: 'book', tx: number, ty: number): Promise<Entry[] | null>;
   get(kind: 'streets' | 'trees', tx: number, ty: number): Promise<Sheet | null>;
   get(kind: 'streets' | 'trees' | 'book', tx: number, ty: number): Promise<Sheet | Entry[] | null> {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
-    if (have) return have;
-    const local = kind === 'book' && localBook(tx, ty);
+    if (have) return have.data;
+    const local = kind === 'book' ? localBook(tx, ty) : undefined;
     const p = this.file(name, tx, ty).then(async (file): Promise<Sheet | Entry[] | null> => {
       const r = file ? await pull(file) : null;
       if (r && !r.body && !local) throw new Error(`${name}: ${r.status}`);
@@ -126,7 +131,7 @@ export class Survey {
       return r?.body ? unpack(r.body) : null;
     });
     p.catch(() => this.kept.delete(name));
-    this.kept.set(name, p);
+    this.kept.set(name, { data: p, local });
     if (this.kept.size > 40) this.kept.delete(this.kept.keys().next().value!);
     return p;
   }
