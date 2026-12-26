@@ -67,7 +67,8 @@ export function sources(slug) {
     check(!source.date || /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(source.date), 'Use a UTC date.');
   }
   if (pistes) {
-    const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] >= area[0] && p[0] <= area[2] && p[1] >= area[1] && p[1] <= area[3];
+    const box = pistes.area ?? area;
+    const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3];
     check(pistes.hills?.length && pistes.hills.every(h => typeof h.name === 'string' && h.boundary?.length >= 3 && h.boundary.every(point)), 'Give each ski area a name and a boundary inside the survey.');
     const woods = pistes.woods;
     if (pistes.via) check(pistes.via.every(p => p.length === 4 && p.every(Number.isFinite) && Math.hypot(p[2], p[3]) <= 20), 'Give ski detours in local metres as [x, z, east, south], within 20 m of the line.');
@@ -82,6 +83,7 @@ export function sources(slug) {
     check(tags?.wall && Object.keys(tags).every(k => ['wall', 'color', 'floors', 'year'].includes(k) && typeof tags[k] === 'string' && /^[\w:]+$/.test(tags[k])), 'Check the wall, color, floors and year tags.');
   }
   if (trees && trees !== 'installed') {
+    if (trees.aerial) check(trees.aerial.url === 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export' && trees.aerial.licence === 'Public domain', 'Use public domain USGS aerial imagery.');
     check(trees.url === 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif' && trees.licence === 'CC-BY-4.0', 'Use the CHMv2 height grid under CC-BY-4.0.');
   }
   if (heights && heights !== 'installed') {
@@ -95,7 +97,7 @@ export function sources(slug) {
       heights.area = [0, 1, 2, 3].map(i => (i < 2 ? Math.min : Math.max)(...a.map(box => box[i])));
     }
   }
-  for (const layer of [book, trees, heights]) if (layer && layer !== 'installed') {
+  for (const layer of [book, trees, heights, pistes]) if (layer && layer !== 'installed') {
     layer.area ??= area;
     bounds(layer.area);
     const [s, w, n, e] = layer.area;
@@ -153,7 +155,7 @@ export async function data(slug, vite) {
   }
   if (ski) {
     const list = process.env.PISTES_JSON ? JSON.parse(fs.readFileSync(process.env.PISTES_JSON)).elements :
-      await ways(ski, area, '(way["piste:type"];way["highway"~"^(service|track)$"];);out tags geom;');
+      await ways(ski, ski.area ?? area, '(way["piste:type"];way["highway"~"^(service|track)$"];);out tags geom;');
     const forest = ski.woods ? JSON.parse(fs.readFileSync('public/' + ski.woods.file)).woods : [];
     files.set('pistes.bin', pistes(ski, list, forest));
   }
@@ -165,7 +167,7 @@ export async function data(slug, vite) {
     for (const f of have) keep.add(f);
     console.log(`Keeping ${have.length} installed ${kind} squares`);
   }
-  if (trees && trees !== 'installed') await canopy(trees, size, files);
+  if (trees && trees !== 'installed') await canopy(trees, size, files, ski?.hills);
   if (laser && laser !== 'installed') {
     const source = { url: 'https://overpass-api.de/api/interpreter', date: pages?.date ?? lanes?.date };
     const dated = await ways(source, laser.area, '(way["building"]["start_date"];relation["building"]["start_date"];);out tags center;', true);

@@ -1,7 +1,8 @@
 // WRI/Meta CHMv2. One zoom 10 file contains 16 by 16 game squares. Read only
 // four strips of compressed blocks per square, never the whole regional image.
 import { inflateSync } from 'node:zlib';
-import { mx, my } from './seattle/shape.mjs';
+import { decodePng } from '../src/worker/png.ts';
+import { inside, mx, my } from './seattle/shape.mjs';
 import { Pack } from './seattle/pack.mjs';
 import { treeSpots } from './seattle/trees.mjs';
 
@@ -42,10 +43,10 @@ async function grid(url) {
 
 // Heights are metres above ground. Find the strongest tops first, measure the
 // crown to half height and suppress smaller peaks within it. No trunk survey.
-function crowns(h, pixel) {
+function crowns(h, pixel, min) {
   const peaks = [], occupied = new Uint8Array(h.length), list = [];
   for (let z = 1; z < SIDE - 1; z++) for (let x = 1, i = z * SIDE + x; x < SIDE - 1; x++, i++) {
-    if (h[i] < 4 || h[i] > 60 || h[i] < h[i - 1] || h[i] < h[i + 1] || h[i] < h[i - SIDE] || h[i] < h[i + SIDE]) continue;
+    if (h[i] < min || h[i] > 60 || h[i] < h[i - 1] || h[i] < h[i + 1] || h[i] < h[i - SIDE] || h[i] < h[i + SIDE]) continue;
     const score = h[i] * 4 + h[i - 1] + h[i + 1] + h[i - SIDE] + h[i + SIDE];
     peaks.push({ x, z, i, score });
   }
@@ -79,15 +80,47 @@ function crowns(h, pixel) {
   return list;
 }
 
-export async function canopy({ url, area: [s, w, n, e] }, size, files) {
+// The National Map, north up, one pixel for every two height samples.
+// A low, pale patch can be grass or scrub. Darker, bluer crowns and narrow
+// peaks suggest evergreens. Neither survey identifies individual species.
+async function colour(url, x, y, size) {
+  const half = 20037508.342789244, d = half / 8192;
+  const bbox = [x * d - half, half - (y + 1) * d, (x + 1) * d - half, half - y * d].map(v => v.toFixed(3)).join(',');
+  const r = await fetch(`${url}?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=1024,1024&format=png24&f=image`, { signal: AbortSignal.timeout(90000) });
+  const b = Buffer.from(await r.arrayBuffer());
+  if (!r.ok || b.length > 6e6 || b.readUInt32BE() !== 0x89504e47 || b.readUInt32BE(16) !== 1024 || b.readUInt32BE(20) !== 1024) throw Error(`Bad aerial for ${x}/${y}`);
+  const { px, ch } = await decodePng(b.buffer);
+  return t => {
+    const i = Math.floor(t.x * 1024 / size), j = Math.floor(t.z * 1024 / size);
+    let green = 0, blue = 0, n = 0;
+    for (let v = Math.max(0, j - 1); v <= Math.min(1023, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(1023, i + 1); u++) {
+      const k = (v * 1024 + u) * ch;
+      green += px[k + 1]; blue += px[k + 2] - px[k]; n++;
+    }
+    if (t.h < 4 && (green > 89 * n || blue < -24 * n)) return false;
+    if (t.h < 7 && (green > 126 * n || blue < -34 * n)) return false;
+    if (t.h >= 6 && (blue > -4 * n && green < 102 * n || t.h > t.r * 4.2)) {
+      t.name = 'conifer';
+      t.r = Math.min(t.r, t.h * .27);
+    }
+    return true;
+  };
+}
+
+export async function canopy({ url, aerial, area: [s, w, n, e] }, size, files, hills = []) {
+  // The ski models already have woods with the runs and lift lines cut out.
+  const skip = hills.map(h => h.boundary.map(([lat, lon]) => [mx(lon), my(lat)]));
   const grids = new Map();
   for (let x = Math.floor(mx(w)); x < mx(e); x++) for (let y = Math.floor(my(n)); y < my(s); y++) {
     let key = '';
     for (let k = 13; k >= 4; k--) key += ((x >> k) & 1) + 2 * ((y >> k) & 1);
     if (!grids.has(key)) grids.set(key, await grid(url.replace('{quadkey}', key)));
-    const list = crowns(await grids.get(key)(x, y), size / SIDE);
-    // A nearly empty survey would erase the ordinary roadside planting.
-    if (list.length < 100) { console.log(`${x}/${y}: sparse canopy, keeping fallback`); continue; }
+    const keep = aerial && await colour(aerial.url, x, y, size);
+    const list = crowns(await grids.get(key)(x, y), size / SIDE, keep ? 3 : 4).filter(t =>
+      (!keep || keep(t)) && !skip.some(r => inside(r, x + t.x / size, y + t.z / size)));
+    // Count the usual four-metre tops. Low scrub alone must not displace
+    // a whole square of woods, especially at the edge of a ski area.
+    if (list.filter(t => t.h >= 4).length < 100) { console.log(`${x}/${y}: sparse canopy, keeping fallback`); continue; }
     const pack = new Pack(size);
     treeSpots(pack, list);
     files.set(`s-trees-${x}-${y}.bin`, pack.done());

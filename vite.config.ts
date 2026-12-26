@@ -17,7 +17,7 @@ function coverage() {
     const survey = names.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
     const corner = tileAt(originAt(roads[2], roads[1]), 0, 0);
     const map = lanes && existsSync(join(dir, 'lanes.bin')) ? [...corner, ...tileAt(originAt(roads[0], roads[3]), 0, 0), ...(lanes.corner ?? corner)] : null;
-    const snow = pistes && existsSync(join(dir, 'pistes.bin')) ? area : undefined;
+    const snow = pistes && existsSync(join(dir, 'pistes.bin')) ? pistes.area ?? area : undefined;
     return survey || map || snow ? [{ slug, survey, lanes: map, snow }] : [];
   });
 }
