@@ -331,6 +331,8 @@ async function load({ result, aim, ...place }: Place) {
       // The ridges, when ready, join the hills in the next microtask.
       queueMicrotask(() => { if (turn === turnOfCity) post.hills(far, farCamera); });
     }).catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); });
+    // On a ski hill a point is taken as it is, and that has to be known first.
+    if (world.slopes && !place.exact) { await within(world.slopes, 3000).catch(() => {}); if (turn !== turnOfCity) return; }
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
@@ -422,6 +424,8 @@ function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCa
 async function strap() { try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. A point of the map, which is exact but looks nowhere, is taken as it is. */
 function stand(w: World, x: number, z: number, look?: number, see = false, stop: Stop | null = null, exact = false, top = false, radius = 900): Spot | null {
+  // In winter the nearest street of a ski hill may be a mile away, down in the village.
+  exact ||= !!w.pistes?.hill(x, z);
   if (exact && look === undefined) return stop?.site ? approach(w, x, z, stop) : ground(w, x, z);
   if (exact && look !== undefined) {
     const to = (look * Math.PI) / 180, f = bound ? false : footing(w, x, z);
