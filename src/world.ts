@@ -870,12 +870,21 @@ export class World {
   crossing(x: number, z: number, heading?: number, named?: (dx: number, dz: number) => boolean) {
     const tiles = [...this.around(x, z, 12)];
     if (!tiles.some(t => t.decks.get(x, z).length)) return null;
-    const at = crossing(tiles.flatMap(t => t.data.roads), x, z, heading, named);
+    const roads = tiles.flatMap(t => t.data.roads), at = crossing(roads, x, z, heading, named);
     if (!at) return null;
+    // A sliver filling a gap between decks may hold the frame but neither tyre.
+    // In that case take the approach to the same street.
+    const dx = Math.sin(at.yaw), dz = -Math.cos(at.yaw), floor = this.floor(x, z, at.level);
+    if (floor.deck && [-WHEELS.rear, -WHEELS.front].some(s => Math.abs(this.floor(x + dx * s, z + dz * s, floor.y).y - floor.y) > 0.4)) {
+      const name = this.street(x, z, dx, dz);
+      const near = pickStart(roads, x, z, this.region.left, at.yaw, (a, b) =>
+        Math.hypot(a - x, b - z) < 15 && this.street(a, b, dx, dz) === name);
+      return near && { ...near, level: this.land(near.x, near.z) };
+    }
     // If the underpass is lower than the rider, start just outside it on the same path.
     const top = this.floor(x, z, Infinity), gap = top.y - at.level;
     if (top.deck && gap > 0.8 && gap < 2.5) {
-      const dx = Math.sin(at.yaw), dz = -Math.cos(at.yaw), name = this.street(x, z, dx, dz);
+      const name = this.street(x, z, dx, dz);
       for (const side of [-1, 1]) for (let i = 1; i <= 12; i++) {
         const a = x + side * i * dx, b = z + side * i * dz;
         if (this.wet(a, b) || this.indoors(a, b) || this.street(a, b, dx, dz) !== name || (!name && !this.rise(a, b))) break;
