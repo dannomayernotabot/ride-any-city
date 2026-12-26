@@ -400,7 +400,9 @@ export class Traffic {
       bounds[h] = c.on ? c.x : Infinity; bounds[h + 1] = c.z; bounds[h + 2] = LOOK + c.len;
       if (c.on) { bounds[h + 3] = Math.sin(c.yaw); bounds[h + 4] = -Math.cos(c.yaw); }
     };
-    this.all.forEach(note);
+    // Each move already leaves the last position here. Rebuild only for
+    // a larger fleet or when a freeway car joined between updates.
+    if (bounds.length !== this.all.length * 5) { bounds.length = this.all.length * 5; this.all.forEach(note); }
     const move = (c: Car, i: number) => {
       // Whoever has come down from a freeway goes as soon as nobody looks, so that the next one has room.
       if (c.slot >= DOWN && c.on && !flows(c.on.road) && !c.joins && Math.hypot(c.x - me.x, c.z - me.z) > 70 && !this.eye.in(c.x, c.y, c.z, 6)) c.on = null;
@@ -636,6 +638,7 @@ export class Traffic {
     if (!on) return false;
     const q = this.streets.at(on, s, 0), dir = q.dx * dx + q.dz * dz > 0 ? 1 : -1; c.kind = o.kind; c.seed = o.seed; c.taxi = o.taxi; this.fit(c); const b = c.base;
     Object.assign(c, { on, s: s + b * dir, dir, off, curve: null, next: null, asked: false, joins: false, x: o.x, y: o.y, z: o.z, fx: o.x + dx * b, fz: o.z + dz * b, rx: o.x - dx * b, rz: o.z - dz * b, yaw: o.yaw, v: o.v, want: Math.max(9, Math.min(15, o.v)), rolled: o.rolled, pitch: o.pitch, stuck: 0, blocked: 0, still: 0, give: 0, back: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [o.x, o.z, o.yaw, c.len / 2] });
+    this.bounds.length = 0;
     // The stream hands over after the other cars have already been drawn.
     this.draw(c); return true;
   }
