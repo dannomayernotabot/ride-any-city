@@ -16,7 +16,7 @@ import { EXT, floats, hangs, lengths, RAIL, steep, toCables, type Way } from './
 export interface Bit { id: number; /** Around everything that may belong to the same deck. */ box: number[]; poly: number[]; planes: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; /** Half its width: at its widest, and at both ends. */ half: number; ha: number; hb: number; /** Height above the water if it floats, or 0. */ float: number }
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
 /** An open edge of a deck, with its direction to the outside. */
-export interface Rim { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
+export interface Rim { bank?: boolean; ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
 export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
   /** Ends of low road bridges where a quay must fit below the roadway. */
@@ -453,7 +453,7 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     if (look.body === CAST && solid) { const h = 0.5; wall(deck, ax, az, ay - h, ay + ka, bx, bz, by - h, by + kb, nx, nz, u, look.side, CAST); wall(deck, ax, az, fa, ay - h, bx, bz, fb, by - h, nx, nz, u, look.side, STAND, Math.min(fa - ga, fb - gb)); }
     else wall(deck, ax, az, fa, ay + ka, bx, bz, fb, by + kb, nx, nz, u, look.side, look.body);
     if (b.float) hull(b, ax, az, bx, bz, nx, nz, u, Math.min(ay, by) - look.thick);
-    rims.push({ ax, az, ay, bx, bz, by, nx, nz, s: u, rank: w.rank, way: b.way, side, tall: low });
+    rims.push({ ax, az, ay, bx, bz, by, nx, nz, bank: w.bank && w.frontage && !!w.crossing, s: u, rank: w.rank, way: b.way, side, tall: low });
     if (!shut) return;
     /** A strip along the edge, from so far inside and so high to so far inside and so high. */
     const ribbon = (o0: number, a0: number, b0: number, o1: number, a1: number, b1: number, up: number, rgb: number, kind: number, v0: number, v1: number) => face(deck, ax - nx * o0, ay + a0, az - nz * o0, bx - nx * o0, by + b0, bz - nz * o0, bx - nx * o1, by + b1, bz - nz * o1, ax - nx * o1, ay + a1, az - nz * o1, -nx * (1 - up), up, -nz * (1 - up), u, u + Math.hypot(bx - ax, bz - az), v0, v0, v1, v1, rgb, kind);

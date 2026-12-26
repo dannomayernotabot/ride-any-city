@@ -15,6 +15,7 @@ import { sortBits, Trim } from './trim';
 import { buildHouses, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
 import { bushes, patches, type Strew } from './yards';
+import { gradeBanks } from './embankments';
 import { banks } from './banks';
 import { disc } from './kerbs';
 import { blocks } from './blocks';
@@ -581,6 +582,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     floods.push(p[i], g.height(p[i] - x0, p[i + 1] - z0) + p[i + 3] - 0.4, p[i + 1], tall ? 140 : 54, tall ? 26 : 18, 0, 0, 1, 0.7, 0.4);
   }
   if (near) locks?.light(floods, g, x0, z0);
+  const hills = gradeBanks(g, occupied, spans, green, lawn);
   solid.push(...spans.solid);
   for (const v of rims) solid.push(v);
   const firm = solid.length;
@@ -667,7 +669,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       for (const v of add.yard) plots.push(v);
     } else if (pending) pending(later(site.survey, bare));
   }
-  const surface = land(g, base, pavingAt).mesh(size), finish = pending && photo ? cover?.slice() : cover;
+  const surface = land(hills, base, pavingAt).mesh(size), finish = pending && photo ? cover?.slice() : cover;
   if (trails && finish) trails.paint(finish);
   // Keep the ground and paving for the late job when sending the buffers to the rider.
   const ride = g.fine ?? g;
