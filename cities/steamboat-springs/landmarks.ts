@@ -1997,5 +1997,15 @@ town.push({
   },
 });
 
+// Keep the ordinary school buildings and their walks. Only the roofs come on approach.
+function school(name:string,lat:number,lon:number,look:number,roof:'soda'|'high'):Landmark {
+  const plan={name,lat,lon,look};
+  return { ...plan,build:()=>new THREE.Group(),late:{near:850,async load(){
+    return { ...plan,build:(await import('./places/school-roofs'))[roof] };
+  }} };
+}
+town.push(school('Soda Creek Elementary School',40.491,-106.8295,318,'soda'),
+  school('Steamboat Springs High School',40.4856,-106.8231,1.65,'high'));
+
 // Everything else comes when the rider gets near.
 export default [...town,...later];
