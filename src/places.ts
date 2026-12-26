@@ -313,8 +313,10 @@ export async function search(text: string, signal: AbortSignal): Promise<(Place 
   }
   const r = await fetch(`https://photon.komoot.io/api/?limit=7&lang=en&q=${encodeURIComponent(text)}`, { signal });
   if (!r.ok) throw new Error(`search ${r.status}`);
-  // Whoever types a city means the city, not a station or a passage that is named after it.
-  const all = ((await r.json()) as Photon).features, town = (f: Photon['features'][0]) => f.properties.osm_key === 'place' || f.properties.osm_key === 'boundary', towns = new Set(all.filter(town).map((f) => f.properties.name?.toLowerCase()));
+  // A city outranks a station named for it. A neighbourhood needn't hide the lake or park it is named for.
+  const all = ((await r.json()) as Photon).features;
+  const town = ({ properties: p }: Photon['features'][0]) => p.osm_key === 'boundary' || (p.osm_key === 'place' && /^(city|town|village|hamlet|municipality)$/.test(p.osm_value ?? ''));
+  const towns = new Set(all.filter(town).map((f) => f.properties.name?.toLowerCase()));
   const list = all.filter((f) => town(f) || !towns.has(f.properties.name?.toLowerCase()));
   const seen = new Set<string>(), out: (Place & { detail: string })[] = [];
   for (const f of list) {
