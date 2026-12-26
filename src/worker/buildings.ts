@@ -644,7 +644,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       else if (b.grand === 'mosque') dome(s, roof);
       else if (hall) { if (tall) pagoda(s, wall, roof); else sweep(s, roof); }
     }
-    if (near && b.area > 380 && b.h > 11 && b.style !== SHED && !b.grand && !crown && !b.cover) boxes(b, top - flat, wall, roof);
+    if (near && b.area > 380 && b.h > 11 && b.style !== SHED && !b.grand && !crown && !b.cover && !b.profile?.rise) boxes(b, top - flat, wall, roof);
     if (near && region.tanks && (b.style === BRICK || b.style === PLASTER) && b.h > 17 && b.h < 90 && b.area > 160 && (b.seed * 83) % 1 < 0.5) {
       const r = b.rings[0], x = r.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (r.length / 2), z = r.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (r.length / 2);
       if (inRing(r, x, z) && !b.rings.slice(1).some((o) => inRing(o, x, z))) trim.tank(x, z, top - flat, b.seed);
