@@ -150,7 +150,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // Some landmarks pave their ground themselves. Nothing that the map would lay there gets through.
   const floors = near ? floorsIn(site.floors ?? [], x0, z0, size) : [];
   for (const f of floors) layBed(f, g);
-  if (floors.length) g.keep(floors.flatMap((f) => f.own));
+  const paving = floors.flatMap(f => f.own);
+  if (paving.length) g.keep(paving);
   const floods: number[] = [], green = new Surf(), slopes: ReturnType<typeof level>[] = [];
   for (const m of stadiums) {
     const x = m.x - x0, z = m.z - z0, y = site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES);
@@ -300,7 +301,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const quay = cut?.quayside(tx, ty, size); if (quay) plaza([quay], false);
   const deck = new Surf(), roads: Road[] = [], sides: number[] = [];
   const { cuts, clear: openings } = underpasses(tunnels, ways, k, g, soil, mask, deck, sides, roads, x0, z0, region.yellow);
-  if (cuts.length) g.keep([...floors.flatMap(f => f.own), ...cuts]);
+  if (cuts.length) g.keep([...paving, ...cuts]);
   for (const b of houses) if (b.use === 'stand') fields.push([b.rings[0]]);
   // The planting rules (including late surveys) all respect a building footprint.
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
@@ -379,6 +380,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (locks) for (const s of sheets) if (s.kind === MEADOW && locks.mown(s.rings[0])) { s.kind = GRASS; s.rgb = lawn; }
   const walksAt = highways ? roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size) : null;
   const hills = gradeBanks(g, occupied, walksAt);
+  // The finer banks get their own ground. Lawns laid on it still stop at a landmark's paving.
+  if (hills !== g && paving.length) hills.keep(paving);
   for (const { rings, rgb, kind, park } of sheets) {
     // The continuous snow cover already paints the lawns and sand.
     if ((park && photo) || (region.snow && (kind === GRASS || kind === MEADOW || kind === SAND || kind === STRAND))) continue;
