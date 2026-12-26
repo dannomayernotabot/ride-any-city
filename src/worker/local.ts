@@ -1,6 +1,6 @@
 // A street that somebody has measured. Comes only where there is one, so no other town has to load it.
-import { FOLDERS } from '../places';
-import { clamp, distance, type Origin, toLocal } from '../shared/geo';
+import { nearby } from './survey';
+import { clamp, type Origin, toLocal } from '../shared/geo';
 import { SPECIES, type Species, speciesOf } from '../shared/species';
 import { RISE, treeHeight } from '../shared/types';
 import { ASPHALT, type Ground, type Mask, PAINT, type Surf } from './geom';
@@ -31,10 +31,7 @@ const streets = import.meta.glob<StreetSurvey[]>('../../cities/*/streets.ts', { 
 export function localStreets(origin: Origin, x0: number, z0: number, size: number, plain: number[][]) {
   const near = (x: number, z: number, a: number, b: number) => Math.max(x, a) > -100 && Math.min(x, a) < size + 100 && Math.max(z, b) > -100 && Math.min(z, b) < size + 100;
   if (!plain.some(([x, z, a, b]) => near(x - x0, z - z0, a - x0, b - z0))) return null;
-  return Promise.all(Object.entries(streets).flatMap(([path, load]) => {
-    const city = FOLDERS.get(path.split('/').at(-2)!);
-    return city && distance(city.start, origin) < 50000 ? [load()] : [];
-  })).then(pages => pages.flat().flatMap((road) => {
+  return Promise.all(nearby(streets, origin).map(load => load())).then(pages => pages.flat().flatMap((road) => {
     const [a, b] = toLocal(origin, road.lat, road.lon), x = a - x0, z = b - z0, angle = road.look * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
     const at = (u: number, v: number): [number, number] => [x + u * c - v * s, z + u * s + v * c];
     if (!near(x, z, ...at(road.length, 0))) return [];

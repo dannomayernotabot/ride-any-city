@@ -1,6 +1,19 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
+import { originAt, tileAt } from './src/shared/geo.ts';
+
+// Leave source URLs, credits and column names out of both startup bundles.
+function coverage() {
+  return readdirSync('cities').sort().flatMap(slug => {
+    const path = join('cities', slug, 'data.json'), dir = join('public', slug);
+    if (!existsSync(path)) return [];
+    const { area, lanes } = JSON.parse(readFileSync(path, 'utf8')), roads = lanes?.area ?? area;
+    const survey = existsSync(join(dir, 's-index.json')) ? area : null;
+    const map = lanes && existsSync(join(dir, 'lanes.bin')) ? [...roads, ...(lanes.corner ?? tileAt(originAt(roads[2], roads[1]), 0, 0))] : null;
+    return survey || map ? [{ slug, survey, lanes: map }] : [];
+  });
+}
 
 // Keep the credits with each city. Serve the same public licences in development and on Pages.
 function licenses() {
@@ -23,6 +36,7 @@ function licenses() {
 // Relative paths, so the build works at any address (GitHub Pages serves it from /ride-any-city/).
 export default defineConfig({
   base: './',
+  define: { __CITY_DATA__: JSON.stringify(coverage()) },
   worker: { format: 'es' },
   // A busy computer needs longer than five seconds for the tests that build a piece of a city.
   test: { testTimeout: 30000 },

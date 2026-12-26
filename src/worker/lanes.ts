@@ -1,8 +1,8 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { again, pull } from './pull';
-import { type Sheet, unpack } from './survey';
+import { coverage, type Sheet, unpack } from './survey';
 
-// How many lanes a freeway has. The tiles of the map do not say, but OpenStreetMap knows. tools/seattle/freeways.mjs makes one small file of it for Seattle.
+// How many lanes a freeway has. The tiles of the map do not say, but OpenStreetMap knows. tools/seattle/freeways.mjs makes one small file per city.
 // Anywhere else the class of the road and its direction have to do.
 
 /** How wide a lane usually is, in metres. */
@@ -45,19 +45,24 @@ function usual({ rank, ramp, oneway, bridge }: Stretch): Facts {
   return { ...counted(kinds), back: oneway ? 0 : ramp ? 1 : 2, flips: false, to: [], refs: [], exit: '', wide: LANE, left, right, mph: 0, concrete: false, known: false };
 }
 
-/** Where there is such a list: south, west, north, east; and the square its points are counted from, 2048 to a square. */
-const TOWN = [47.475, -122.445, 47.75, -122.18], CORNER = [2618, 5710], STEPS = 2048;
-let list: Promise<Highway[]> | null = null;
+const STEPS = 2048;
+const lists = new Map<string, Promise<Highway[]>>();
 /** The roads of the list near a square of the map. None where there is no list, and nobody asks for it where the map shows no freeway. */
 export async function roadsNear(tile: VectorTile | null, { lat, lon }: { lat: number; lon: number }, tx: number, ty: number, size: number): Promise<Highway[]> {
-  if (lat < TOWN[0] - 0.05 || lon < TOWN[1] - 0.05 || lat > TOWN[2] + 0.05 || lon > TOWN[3] + 0.05) return [];
+  const pack = coverage(lat, lon, 'lanes');
+  if (!pack) return [];
   const map = tile?.layers.transportation;
   let any = false;
   for (let i = 0; map && !any && i < map.length; i++) { const c = map.feature(i).properties.class; any = c === 'motorway' || c === 'trunk'; }
   if (!any) return [];
-  list ??= again(() => pull({ url: `${import.meta.env.BASE_URL}seattle/lanes.bin`, ms: 20000 }), 3).then(async (r) => { if (!r.body) throw new Error(`lanes: ${r.status}`); return readRoads(await unpack(r.body)); });
-  list.catch(() => { list = null; });
-  return nearSquare(await list, tx, ty, size);
+  const { slug, box } = pack;
+  let list = lists.get(slug);
+  if (!list) {
+    list = again(() => pull({ url: `${import.meta.env.BASE_URL}${slug}/lanes.bin`, ms: 20000 }), 3).then(async (r) => { if (!r.body) throw new Error(`lanes: ${r.status}`); return readRoads(await unpack(r.body)); });
+    lists.set(slug, list);
+    list.catch(() => lists.delete(slug));
+  }
+  return nearSquare(await list, tx, ty, size, box[4], box[5]);
 }
 export function readRoads(s: Sheet): Highway[] {
   const [n, kind, sign, left, right, thin, xs, zs] = ['n', 'kind', 'sign', 'left', 'right', 'thin', 'x', 'z'].map((k) => s.list(k)), [kinds, signs] = JSON.parse(new TextDecoder().decode(Uint8Array.from(s.list('text')))) as string[][];
@@ -72,8 +77,8 @@ export function readRoads(s: Sheet): Highway[] {
   });
 }
 /** Those that touch a square, in metres from its corner. */
-export function nearSquare(all: Highway[], tx: number, ty: number, size: number): Highway[] {
-  const k = size / STEPS, x = (tx - CORNER[0]) * STEPS, z = (ty - CORNER[1]) * STEPS, pad = 100;
+export function nearSquare(all: Highway[], tx: number, ty: number, size: number, west: number, north: number): Highway[] {
+  const k = size / STEPS, x = (tx - west) * STEPS, z = (ty - north) * STEPS, pad = 100;
   return all.filter(({ box: b }) => b[2] > x - pad && b[0] < x + STEPS + pad && b[3] > z - pad && b[1] < z + STEPS + pad).map((r) => { const p = r.p.map((v, i) => (v - (i % 2 ? z : x)) * k); return { ...r, p, box: boxOf(p) }; });
 }
 function boxOf(p: number[]) {

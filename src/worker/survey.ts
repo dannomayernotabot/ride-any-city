@@ -1,15 +1,23 @@
 import type { Entry } from './book';
 import type { Net } from './net';
 import { again, type Answered, pull, type Wanted } from './pull';
-import { FOLDERS } from '../places';
+import type { City } from '../city';
 import { distance, mercX, mercY, originAt, tileSize, TILES } from '../shared/geo';
 
-// Seattle has surveyed its streets and trees and gives the survey to everybody. tools/seattle makes one small file of it for each square of the map.
-// Where there is no file, or it does not come in time, the square is built as anywhere else in the world.
-
 const STEPS = 65536;
-/** Where such files can be: south, west, north, east. */
-const TOWN = [47.45, -122.47, 47.76, -122.2];
+// Vite keeps only the bounds of installed packs. A ride can reach a little past its starting point.
+declare const __CITY_DATA__: { slug: string; survey: number[] | null; lanes: number[] | null }[];
+const installed = typeof __CITY_DATA__ === 'undefined' ? [] : __CITY_DATA__;
+export function coverage(lat: number, lon: number, layer: 'survey' | 'lanes') {
+  let best, least = 0.05;
+  for (const row of installed) {
+    const box = row[layer];
+    if (!box) continue;
+    const d = Math.max(box[0] - lat, box[1] - lon, lat - box[2], lon - box[3]);
+    if (d < least) { best = { slug: row.slug, box }; least = d; }
+  }
+  return best;
+}
 
 /** The lists of whole numbers in one file. tools/seattle/pack.mjs says how they are written. */
 export class Sheet {
@@ -44,18 +52,27 @@ export class Sheet {
 }
 
 export const unpack = async (b: ArrayBuffer) => new Sheet(new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
-const inTown = (lat: number, lon: number) => lat > TOWN[0] - 0.05 && lat < TOWN[2] + 0.05 && lon > TOWN[1] - 0.05 && lon < TOWN[3] + 0.05;
 // Let Net resolve the path from the page. On Pages the game is in a subfolder and the worker is in assets/ below it.
-const url = (name: string) => `${import.meta.env.BASE_URL}seattle/s-${name}`;
+const url = (slug: string, name: string) => `${import.meta.env.BASE_URL}${slug}/s-${name}`;
 /** The list of files saves asking for squares that have none. */
-const INDEX = (): Wanted => ({ url: url('index.json'), ms: 8000 }), listed = (r: Answered) => new Set(r.body ? (JSON.parse(new TextDecoder().decode(r.body)) as string[]) : []);
+const INDEX = (slug: string): Wanted => ({ url: url(slug, 'index.json'), ms: 8000 }), listed = (r: Answered) => new Set(r.body ? (JSON.parse(new TextDecoder().decode(r.body)) as string[]) : []);
 /** No square waits for its file longer than for anything else, but on a slow line it may still come later. */
-const FILE = (name: string, tx: number, ty: number): Wanted => ({ url: url(name + (name.startsWith('book') ? '.json' : '.bin')), ms: 60000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] });
+const FILE = (slug: string, name: string, tx: number, ty: number): Wanted => ({ url: url(slug, name + (name.startsWith('book') ? '.json' : '.bin')), ms: 60000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] });
 /** Asks for the trees of the first square together with the map, before there is a worker. */
 export async function askEarly(net: Net, lat: number, lon: number, tx: number, ty: number) {
-  if (!inTown(lat, lon)) return;
+  const slug = coverage(lat, lon, 'survey')?.slug;
+  if (!slug) return;
   const name = `trees-${tx}-${ty}`;
-  if (listed(await net.get(INDEX())).has(name)) await net.get(FILE(name, tx, ty));
+  if (listed(await net.get(INDEX(slug))).has(name)) await net.get(FILE(slug, name, tx, ty));
+}
+
+// A worker needs only the start, not the menu and its validation.
+const cities = import.meta.glob<City>('../../cities/*/city.ts', { eager: true, import: 'default' });
+export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: number; lon: number }) {
+  return Object.entries(files).flatMap(([path, load]) => {
+    const city = cities[path.replace(/[^/]+$/, 'city.ts')];
+    return city && distance(city.start, at) < 50000 ? [load] : [];
+  });
 }
 
 // Small cities keep a single, lazy book alongside city.ts. The same 40 m
@@ -63,26 +80,26 @@ export async function askEarly(net: Net, lat: number, lon: number, tx: number, t
 type Local = Entry & { source: string; sure: number; address?: string };
 const books = import.meta.glob<Local[]>('../../cities/*/book.json', { import: 'default' });
 function localBook(lat: number, lon: number) {
-  const nearby = Object.entries(books).filter(([path]) => {
-    const city = FOLDERS.get(path.split('/').at(-2)!);
-    return city && distance(city.start, { lat, lon }) < 50000;
-  });
-  if (!nearby.length) return;
-  const pages = Promise.all(nearby.map(([, load]) => load().catch(() => []))).then((lists) => lists.flat().map(({ source, sure, address, ...entry }) => entry));
+  const here = nearby(books, { lat, lon });
+  if (!here.length) return;
+  const pages = Promise.all(here.map((load) => load().catch(() => []))).then((lists) => lists.flat().map(({ source, sure, address, ...entry }) => entry));
   const pad = 40 / tileSize(originAt(lat, lon));
   return (tx: number, ty: number) => pages.then((list) => list.filter(({ at: [a, b] }) =>
     Math.abs(mercX(b) * TILES - tx - .5) <= .5 + pad && Math.abs(mercY(a) * TILES - ty - .5) <= .5 + pad));
 }
 
 export class Survey {
+  private readonly slug: string;
   private local: ReturnType<typeof localBook>;
   private kept = new Map<string, Promise<Sheet | Entry[] | null>>();
   private there: Promise<Set<string>>;
   readonly near: boolean;
   constructor(lat: number, lon: number) {
     this.local = localBook(lat, lon);
-    this.near = !!this.local || inTown(lat, lon);
-    this.there = inTown(lat, lon) ? again(() => pull(INDEX()), 3).then(listed, () => new Set<string>()) : Promise.resolve(new Set());
+    const slug = coverage(lat, lon, 'survey')?.slug ?? '';
+    this.slug = slug;
+    this.near = !!this.local || !!slug;
+    this.there = slug ? again(() => pull(INDEX(slug)), 3).then(listed).catch(() => new Set<string>()) : Promise.resolve(new Set());
   }
   /** Whether there is a file, even if it can't be had right now. */
   has(kind: 'streets' | 'trees' | 'book', tx: number, ty: number) {
@@ -95,13 +112,16 @@ export class Survey {
   get(kind: 'streets' | 'trees' | 'book', tx: number, ty: number): Promise<Sheet | Entry[] | null> {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
     if (have) return have;
-    const p = this.there.then((all) => (all.has(name) ? pull(FILE(name, tx, ty)) : null)).then(async (r): Promise<Sheet | Entry[] | null> => {
-      if (r && !r.body) throw new Error(`${name}: ${r.status}`);
-      if (!r?.body && kind === 'book' && this.local) {
-        const entries = await this.local(tx, ty);
+    const p = this.there.then(async (all): Promise<Sheet | Entry[] | null> => {
+      const r = all.has(name) ? await pull(FILE(this.slug, name, tx, ty)) : null;
+      if (r && !r.body && (kind !== 'book' || !this.local)) throw new Error(`${name}: ${r.status}`);
+      if (kind === 'book') {
+        // Hand corrections have the last word, also when the packed file is missing.
+        const entries: Entry[] = r?.body ? JSON.parse(new TextDecoder().decode(r.body)) : [];
+        if (this.local) entries.push(...await this.local(tx, ty));
         return entries.length ? entries : null;
       }
-      return !r?.body ? null : kind === 'book' ? JSON.parse(new TextDecoder().decode(r.body)) as Entry[] : unpack(r.body);
+      return r?.body ? unpack(r.body) : null;
     });
     p.catch(() => this.kept.delete(name));
     this.kept.set(name, p);
