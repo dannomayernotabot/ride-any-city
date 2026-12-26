@@ -1,4 +1,4 @@
-// Turns Seattle's open data into what the game needs for buses and trams: src/assets/seattle/transit.json.
+// Turns Seattle's open data into what the game needs for buses and trams: transit.json and stops.json in src/assets/seattle.
 // Take signals.ndjson (Traffic Signal Assemblies (Active)) and signs.ndjson (SDOT Street Signs) from data-seattlecitygis.opendata.arcgis.com, then: node tools/seattle/transit.mjs <folder>
 // City of Seattle open data, published for public access and use, no formal licence stated. Nothing here comes from King County, and it has to stay that way: their stops and wires may not be sold on.
 // The lines are written down here as the corners they pass. Between two corners they follow the street.
@@ -48,7 +48,8 @@ for (const s of rows('signs').filter((q) => q.attributes.SIGNTYPE?.startsWith('R
   if (!stops.some((o) => far(o.at, at) < (o.key === key ? 60 : 14))) stops.push({ at, key });
 }
 mkdirSync(to, { recursive: true });
-const text = JSON.stringify({ lines, stops: stops.flatMap(({ at }) => [+at[0].toFixed(5), +at[1].toFixed(5)]) });
+const text = JSON.stringify({ lines }), pins = JSON.stringify(stops.flatMap(({ at }) => [+at[0].toFixed(5), +at[1].toFixed(5)]));
 writeFileSync(`${to}/transit.json`, text);
-console.log(lines.length, 'lines', stops.length, 'stops', (text.length / 1024).toFixed(0), 'KB');
+writeFileSync(`${to}/stops.json`, pins);
+console.log(lines.length, 'lines', stops.length, 'stops', ((text.length + pins.length) / 1024).toFixed(0), 'KB');
 for (const l of lines) { let d = 0; for (let i = 2; i < l.at.length; i += 2) d += far([l.at[i], l.at[i + 1]], [l.at[i - 2], l.at[i - 1]]); console.log(l.id, l.to, (d / 1000).toFixed(1), 'km', l.at.length / 2); }

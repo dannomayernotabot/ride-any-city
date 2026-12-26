@@ -91,7 +91,7 @@ export class World {
   /** For traffic the models must be here. Arrivals can already use the boxes sent with the street. */
   parked = false;
   /** Street furniture placed by the transit lines, outside the map squares. */
-  shelter?: (p: Probe, r: number) => boolean;
+  curb?: (p: Probe, r: number) => boolean;
   /** Until when to wait before asking again. Infinity while the job runs. */
   private asked = new Map<string, number>();
   private crew: Crew;

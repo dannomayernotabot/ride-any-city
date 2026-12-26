@@ -16,7 +16,7 @@ const afloat = (w: World, x: number, z: number, f: ReturnType<World['under']>) =
 /** Test the whole bicycle, including the back wheel on a slant across a bumper.
  * The cars' boxes are in the street square even before the first car is drawn. */
 function blocked(w: World, p: Probe, r: number, over: number) {
-  return w.push(p, r, over, -Infinity, true) || (over < 2.5 && w.shelter?.(p, r));
+  return w.push(p, r, over, -Infinity, true) || (over < 2.5 && w.curb?.(p, r));
 }
 function fits(w: World, x: number, z: number, yaw: number, over: number) {
   if (blocked(w, { x, z, bike: { yaw } }, .56, over)) return false;

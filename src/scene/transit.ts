@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stops } from '../landmarks/districts';
 import { contact, type Probe } from '../shared/cars';
 import { gap, hash, toLocal } from '../shared/geo';
 import { DOOR_CLEARANCE, type Road } from '../shared/types';
@@ -14,7 +15,7 @@ import { Wires } from './wires';
 
 export interface Line { id: string; to: string; kind: 'trolley' | 'rapid' | 'tram' | 'train'; x: number[]; z: number[] }
 export interface Stop { x: number; z: number; /** What those who wait look at: the street. */ yaw: number; street: boolean }
-interface File { lines: { id: string; to: string; kind: string; at: number[] }[]; stops: number[] }
+interface File { lines: { id: string; to: string; kind: string; at: number[] }[] }
 /** How a kind of vehicle is built and driven. base: from the first axle to the one that says where its front part points. */
 export interface Make { model: number; /** From the middle of the front part to its nose. */ nose: number; long: number; base: number; wide: number; colours: number[]; wants: number }
 const ALL: Record<string, Section[]> = { ...MODELS, ...WORK }, NAMES = Object.keys(ALL);
@@ -41,32 +42,35 @@ export class Transit {
     this.rails = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x8d8f90, roughness: 0.32, metalness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); this.rails.frustumCulled = false; this.rails.receiveShadow = true; this.rails.visible = false;
     this.group.add(this.wires.mesh, this.masts.mesh, this.flags.mesh, this.huts.mesh, this.rails); for (const m of [this.masts, this.flags, this.huts]) m.done(); this.wires.done();
     const { origin } = streets.world;
-    if (seattle(origin)) void import('../assets/seattle/transit.json').then(({ default: d }: { default: File }) => {
+    if (!seattle(origin)) return;
+    for (let i = 0; i < stops.length; i += 2) this.all.push(toLocal(origin, stops[i + 1], stops[i]));
+    this.arrivals();
+    void import('../assets/seattle/transit.json').then(({ default: d }: { default: File }) => {
       if (this.gone) return;
       this.lines = d.lines.map((l) => { const x: number[] = [], z: number[] = []; for (let i = 0; i < l.at.length; i += 2) { const [a, b] = toLocal(origin, l.at[i + 1], l.at[i]); x.push(a); z.push(b); } return { id: l.id, to: l.to, kind: l.kind as Line['kind'], x, z }; });
-      for (let i = 0; i < d.stops.length; i += 2) this.all.push(toLocal(origin, d.stops[i + 1], d.stops[i]));
-      // A pin can get here before the first pass of around(). Only lay out
-      // the nearby stops, once for the whole search for a free place.
-      const { world } = streets;
-      let x = Infinity, z = Infinity, version = -1, near: { x: number; z: number; yaw: number }[] = [];
-      world.shelter = (p, r) => {
-        if (version !== world.version || Math.hypot(p.x - x, p.z - z) > 16) {
-          x = p.x; z = p.z; version = world.version; near = [];
-          const close = this.all.filter(([a, b]) => Math.hypot(x - a, z - b) < 28);
-          if (close.length) {
-            const paths = [...world.around(x, z, 48)].flatMap(t => t.data.roads.map(road => ({ road })));
-            for (const [a, b] of close) {
-              const s = this.stop(a, b, paths);
-              if (!s.street) continue;
-              const h = this.shelter(s);
-              if (h) near.push(h);
-            }
-          }
-        }
-        return near.some(h => contact(p, r, h.x, h.z, h.yaw + Math.PI / 2, 1.8, 1.6));
-      };
       this.along = new WeakMap(); this.coaches = new Coaches(NAMES.map((n) => ALL[n]), [...this.lines.map((l) => `${l.id}|${l.to}`), '|TO TERMINAL', '8|MOUNT BAKER', '40|NORTHGATE', '5|SHORELINE', '62|SAND POINT', '48|MOUNT BAKER'], eye); this.group.add(this.coaches.group);
     }, (e) => console.warn('No lines today.', e));
+  }
+  /** A pin can get here before the first pass of around(). Only lay out
+   * the nearby stops once for the whole search for a free place. */
+  private arrivals() {
+    const { world } = this.streets;
+    let x = Infinity, z = Infinity, version = -1, near: { x: number; z: number; yaw: number; half: number; wide: number }[] = [];
+    world.curb = (p, r) => {
+      if (version !== world.version || Math.hypot(p.x - x, p.z - z) > 16) {
+        x = p.x; z = p.z; version = world.version; near = [];
+        const paths = [...world.around(x, z, 48)].flatMap(t => t.data.roads.map(road => ({ road })));
+        for (const [a, b] of this.all) {
+          if (Math.hypot(x - a, z - b) >= 28) continue;
+          const s = this.stop(a, b, paths);
+          if (!s.street) continue;
+          near.push({ x: a, z: b, yaw: s.yaw, half: .23, wide: .14 });
+          const h = this.shelter(s);
+          if (h) near.push({ ...h, yaw: h.yaw + Math.PI / 2, half: 1.8, wide: 1.6 });
+        }
+      }
+      return near.some(q => contact(p, r, q.x, q.z, q.yaw, q.half, q.wide));
+    };
   }
   /** Stops and parked vehicles are chosen on the same grid as the streets. */
   private seed(x: number, z: number, a: number, b: number) {
