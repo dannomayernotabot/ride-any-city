@@ -3,7 +3,7 @@
 ## Sources
 
 - Riverfront est. OSM n1215294644 w69706033 1307210646 419447156 107460363–4 107460367 107606558 30258238 419447165 69349404, https://commons.wikimedia.org/?curid=28188000 Al R & 159511096 w_lemay (CC BY-SA 2.0), 2180509 Mikerussell (CC BY-SA 3.0), 171076457 Chris Woodrich (CC BY-SA 4.0), 190858817–8 RuralResurrection (CC BY 4.0), 120895919 Notorious4life & 17552613 The Devil's Advocate (CC0).
-
+- Belle Isle © OpenStreetMap contributors https://osm.org/copyright (ODbL) r9185988 w107227702 w107227742 w32613907 n6184658996, bays, dock, garden & heights est. from https://commons.wikimedia.org/?curid=62238841 Drklinkert & 111382519 SigmaIota (CC BY-SA 4.0), 12986267 Rmhermen (CC BY-SA 3.0) & 202569254 TheWxResearcher (CC BY 4.0).
 - **detroit-breaks** — Checked crossings and rentals on w233004494 w220270511 w8740414 w105520942 n5005747027 n850894688 (© OpenStreetMap contributors https://osm.org/copyright ODbL 1.0), streets and the ballpark on USDA/USGS aerials https://basemap.nationalmap.gov (public domain), and estimated the concourse, doors, deck and tunnel heights.
 
 - Estimates from OSM (ODbL) w112057847,769476105,780568670–2,58826126,69025246 r1553447,8874010 and https://commons.wikimedia.org/?curid=99640044 & 99636344 Fisher Andre Carrotflower, 70669711,37648870 DIA & 114596062–3 Old Main Michael Barera (CC BY-SA 4.0), 174893747 Fisher TheWxResearcher (CC0), Library 10490427 Andrew Jameson, 10969961 Beyond My Ken, 17009246 Mikerussell (CC BY-SA 3.0).
@@ -38,9 +38,13 @@
 
 The start is Campus Martius. Compare Michigan Central Station from the park, the Guardian Building from below and the Fox Theatre from across the street. The pale station arches, copper-coloured piers and vertical theatre sign should all be in frame.
 
-The Ambassador Bridge stop now looks out from Riverside Park. The Belle Isle pin is in water. The game found dry ground about 183 m away.
+The Ambassador Bridge stop now looks out from Riverside Park.
 
 Start west of the survey at 42.3528076, -83.157. Continue east to Trumbull at -83.0791383 and look 157° for the tree beside the shops. At 42.353829, -83.049863 look 154° along the four concrete lanes of the Chrysler Freeway toward the exit sign.
+
+## Reviewed views
+
+- Sunset Point: skyline across the river
 
 ## What is missing
 

@@ -17,6 +17,9 @@ export default {
     { name: 'Eastern Market', kind: 'Market', lat: 42.34668, lon: -83.04065, look: 28, exact: true, up: 2 },
     { name: 'Detroit Institute of Arts', kind: 'Museum', lat: 42.35895, lon: -83.0655, look: 62, exact: true, up: 3 },
     { name: 'Motown Museum', kind: 'Museum', lat: 42.36432, lon: -83.08857, look: 154, exact: true, up: 4 },
-    { name: 'Scott Fountain', kind: 'Monument', lat: 42.33548, lon: -82.99963, look: 154, exact: true, up: 3 },
+    { name: 'Belle Isle · Scott Fountain', kind: 'Monument', lat: 42.33532, lon: -82.99952, look: 154, exact: true, up: 5 },
+    { name: 'Sunset Point', kind: 'Viewpoint', lat: 42.33311, lon: -83.00492, look: 269, exact: true, up: 1 },
+    { name: 'Belle Isle Conservatory', kind: 'Landmark', lat: 42.3360994, lon: -82.9862176, look: 72.3, exact: true, up: 8 },
+    { name: 'Belle Isle Aquarium', kind: 'Museum', lat: 42.3367598, lon: -82.9854567, look: 142, exact: true, up: 9 },
   ],
 } satisfies City;

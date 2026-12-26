@@ -1,4 +1,5 @@
 import type { Landmark } from '../../src/landmarks';
+import { ngon, rect } from '../../src/landmarks/kit';
 import later, { from } from './later';
 
 // Clear the entrance, podium and winter garden. Leave the map towers in place.
@@ -91,6 +92,29 @@ function riverWalk(): Omit<Landmark,'build'|'late'> {
 
 export default [
   ...later,
+  // Belle Isle
+  ...from(() => import('./places/aquarium'), 730, {
+    name: 'Belle Isle Aquarium', lat: 42.3363056, lon: -82.9851841, look: 342.3, clear: 12,
+    frontage: { width: 0, noParking: 0, level: [0,0,9,41], free: [[0,-42,9]],
+      lights: [-2,2].map(x => [x,4,-41,36,10,0,-1,1,.8,.52]) },
+    body: [rect(13.2,77),rect(14.5,8.4,0,-34.8),rect(18.6,18,0,-4),rect(5.3,14,11.9,-4),
+      rect(23,10.5,.6,28.3),rect(16,5.4,.4,36.1),rect(4.6,1.3,0,-39.6)],
+  }),
+  ...from(() => import('./places/conservatory'), 970, {
+    name: 'Belle Isle Conservatory', lat: 42.3362496, lon: -82.9855809, look: 252.3, clear: 17,
+    spots: [[-24,0,13],[24,0,13],[0,17,6]],
+    frontage: { width: 0, noParking: 0, level: [0,-26,39,38],
+      free: [[-30,-6,12],[30,-6,12],[0,-15,23],[0,-43,22],[0,-71,22],[0,-104,22],[0,-136,22]],
+      lights: [-31,-5,5,31].map(x => [x,3.3,Math.abs(x)<10 ? -17 : -7,36,11,0,-1,1,.81,.52]) },
+    body: [ngon(11,32),rect(10,7,0,-13),rect(52.4,9.9),rect(22.4,9.8,0,17),rect(9.8,14,0,16.8),
+      ...[-1,1].flatMap(s => [rect(9.84,12.8,s*31),rect(5.5,9.68,s*38.55)])],
+  }),
+  ...from(() => import('./places/scott'), 1100, {
+    name: 'Belle Isle · Scott Fountain', lat: 42.3350274, lon: -82.9993271, look: 334, clear: 3,
+    frontage: { width: 0, noParking: 0, level: [0, 0, 18, 18],
+      lights: [[12,0],[-12,0],[0,12],[0,-12]].map(([x,z]) => [x, 1.2, z, 45, 11, 0, 0, .62, .88, 1]) },
+    body: [ngon(18.3,64)],
+  }),
   ...from(() => import('./places/renaissance'), 1250, center),
   ...from(() => import('./places/riverwalk'), 1160, riverWalk()),
   ...from(() => import('./places/guardian'), 1800, {
