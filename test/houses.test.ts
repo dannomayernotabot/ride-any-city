@@ -219,6 +219,14 @@ describe('what a building is', () => {
     expect(door(2)[1]).toBe(120);
     expect(door(1)[0]).toBe(100);
   });
+  it('reserves engine lanes all the way to the curb and leaves room for the office', () => {
+    const region = regionFor(42.33, -83.05, 'us'), size = 4096;
+    const ways = [{ p: [90, 139, 135, 139], rank: 1, half: 2.3, service: 'parking_aisle' }] as import('../src/worker/ways').Way[];
+    const houses = readHouses([raw(100, 100, 20, { civic: 'fire', hi: 3.5 })], size, region, 7, () => false, true, [], undefined, ways);
+    const { drives, entrances } = buildHouses(houses, new Ground(8, size, new Float32Array(81)), new Mask(size), new Surf(true), new Surf(), region, true);
+    expect(drives).toHaveLength(3);
+    expect(entrances.filter(([, z, , end]) => z === 120 && end > 136)).toHaveLength(3);
+  });
   it('only infers an outdoor field where the centre is open', () => {
     const ring = box(0, 0, 180, 150), field = box(32, 47, 116, 56);
     const arena = { ring, kind: 'stadium', tag: '' }, roof = raw(0, 0, 180, { rings: [ring], hidden: true });

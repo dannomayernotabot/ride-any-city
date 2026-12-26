@@ -1,7 +1,7 @@
 import { clamp } from '../shared/geo';
 import type { Part } from './buildings';
 import type { Raw } from './facts';
-import { HOUSE, type Mask, WATER } from './geom';
+import { HOUSE, type Mask, STRIP_LIGHT, WATER } from './geom';
 import type { Spot, Trim } from './trim';
 import type { Way } from './ways';
 
@@ -65,7 +65,7 @@ export interface Entry { part: Part; bay: number; ground: number; reach: number 
 export function publicDoor(parts: Part[], paths: Approach[], mask: Mask, top: number, walk: Walk, campus: boolean) {
   let best: Entry | null = null, drop: Entry | null = null, high = -Infinity, drive = 115;
   for (const p of parts) {
-    if (!p.outer || p.len < 2.4) continue;
+    if (!p.outer || p.engines || p.len < 2.4) continue;
     for (let bay = 0; bay < p.bays; bay++) {
       const t = (bay + .5) * p.len / p.bays, q = spot(p, t);
       if (!open(q, mask, 3, .95)) continue;
@@ -116,4 +116,93 @@ export function canopy(trim: Trim, p: Part, bay: number, y: number, top: number,
     }
   }
   return q;
+}
+
+export interface Engine { bay: number; wide: number; depth: number; y: number; head: number }
+
+/** A drive straight out of the station, a forecourt between two street
+ * ends, or the first lane across a clear apron. The lane can serve parking. */
+export function station(parts: Part[], paths: Approach[], mask: Mask, top: number, walk: Walk) {
+  let best = 0, front: Part | undefined, count = 0, doors: Engine[] = [];
+  for (const p of parts) {
+    if (!p.outer || p.len < 4.5) continue;
+    const n = Math.min(Math.floor(p.len / 4.5), Math.max(1, Math.round(p.len / 5.35)));
+    const pitch = p.len / n, wide = Math.min(4.3, pitch - 1), limit = Math.min(4, n > 2 ? n - 1 : n);
+    const lanes = paths.filter(a => a.way.rank).map(({ x, z, dx, dz, len, way }) => {
+      const t = (z - p.az) * p.nx - (x - p.ax) * p.nz, d = (x - p.ax) * p.nx + (z - p.az) * p.nz;
+      const across = dz * p.nx - dx * p.nz, out = dx * p.nx + dz * p.nz;
+      return { t, d, across, out, len, way };
+    });
+    // A street interrupted by a plaza has no centreline across the doors.
+    const end = (edge: number, sign: number) => lanes.some(a => [0, a.len].some(s => {
+      const t = (a.t + a.across * s - edge) * sign, d = a.d + a.out * s;
+      return Math.abs(a.across) > .9 && t > 0 && t < 19 && d > 4 && d < 19;
+    }));
+    const court = end(0, -1) && end(p.len, 1);
+    // Keep the end beside a footway for the office where the apron allows it.
+    const walkEnd = (t: number) => {
+      const q = spot(p, t);
+      return paths.some(a => {
+        if (a.way.rank) return false;
+        const x = q.x - a.x, z = q.z - a.z, s = clamp(x * a.dx + z * a.dz, 0, a.len);
+        return Math.hypot(x - a.dx * s, z - a.dz * s) < 12;
+      });
+    };
+    const left = walkEnd(0), right = walkEnd(p.len);
+    let run: Engine[] = [], scores: number[] = [];
+    for (let bay = 0; bay < n; bay++) {
+      const t = (bay + .5) * pitch, q = spot(p, t), y = walk(q.x, q.z), head = Math.min(top - .32, y + 4.25);
+      let depth = 30, drive = false, service = false;
+      for (const a of lanes) {
+        const s = Math.abs(a.across) > .05 ? clamp((t - a.t) / a.across, 0, a.len) : a.out > 0 ? 0 : a.len;
+        const d = a.d + a.out * s, gap = Math.abs(t - a.t - a.across * s);
+        if (gap > a.way.half || d < 0 || d - a.way.half >= depth) continue;
+        depth = Math.max(1, d - a.way.half);
+        service = a.way.rank === 1;
+        drive = service && Math.abs(a.out) > .75 && a.way.service !== 'parking_aisle';
+      }
+      const plaza = court && depth === 30;
+      if (plaza) depth = 13;
+      if (head - y < 3.55 || depth === 30 || !open(q, mask, Math.max(4, depth), wide / 2) ||
+          Math.abs(walk(q.x + q.nx * depth, q.z + q.nz * depth) - y) > .16 * depth + .4) {
+        run = []; scores = []; continue;
+      }
+      run.push({ bay, wide, depth, y, head });
+      scores.push((drive ? 85 : plaza ? 65 : service ? 36 : 22) + Math.min(13, depth) - Math.abs(14 - depth) * .45);
+      if (run.length > limit) { run.shift(); scores.shift(); }
+      const score = Math.max(...scores) + run.length * 8 + (left && run[0].bay ? 4 : 0) + (right && bay < n - 1 ? 4 : 0);
+      if (score > best) { best = score; front = p; count = n; doors = run.slice(); }
+    }
+  }
+  if (front) { front.bays = count; front.engines = doors; }
+}
+
+/** Sectional steel leaves, a glazed strip at eye level and protection for the jambs. */
+export function engines(trim: Trim, p: Part, drives: number[][], entrances: number[][], lights: number[][]) {
+  const pitch = p.len / p.bays;
+  for (const { bay, wide, y, head, depth } of p.engines!) {
+    const q = spot(p, (bay + .5) * pitch), { x, z, nx, nz } = q, r = wide / 2, h = (head - y) / 8;
+    const a = spot(p, bay * pitch), b = spot(p, (bay + 1) * pitch);
+    drives.push([a.x, a.z, b.x, b.z, b.x + nx * depth, b.z + nz * depth, a.x + nx * depth, a.z + nz * depth]);
+    entrances.push([x, z, x + nx * depth, z + nz * depth]);
+    lights.push([x + nx, head - .2, z + nz]);
+    trim.box(q, -r - .1, r + .1, y - .25, head + .08, -.04, .08, 0x2d3030);
+    trim.box(q, -r, r, y + .06, head - .06, .07, .15, 0xa73329);
+    for (let i = 1; i < 8; i++) trim.box(q, -r, r, y + i * h - .038, y + i * h, .14, .185, 0x692821);
+    for (let i = 0; i < 4; i++) {
+      const t = (i - 1.5) * r * .47, w = r * .21;
+      trim.box(q, t - w, t + w, y + 3 * h + .04, y + 4 * h - .07, .15, .18, 0x233134);
+      trim.box(q, t - w + .05, t + w - .05, y + 3 * h + .1, y + 4 * h - .12, .18, .19, 0x59717d);
+    }
+    trim.box(q, -r - .31, r + .31, head, head + .23, -.06, .4, 0xcaac8d);
+    trim.box(q, -.51, .51, head - .11, head, .15, .52, 0x303637);
+    const lens = (t: number, y: number): [number, number, number] => [x - nz * t + nx * .53, y, z + nx * t + nz * .53];
+    trim.face(lens(-.44, head - .1), lens(.44, head - .1), lens(.44, head - .02), lens(-.44, head - .02), [nx, 0, nz], 0xffe4b0, STRIP_LIGHT);
+    for (const sign of [-1, 1]) {
+      const t = sign * (r + .2);
+      trim.box(q, t - .11, t + .11, y - .32, head, -.06, .34, 0xbda58a);
+      trim.box(q, t - .085, t + .085, y - .36, y + .91, .67, .84, 0xf3ae39);
+      trim.box(q, t - .09, t + .09, y + .65, y + .76, .66, .85, 0x403735);
+    }
+  }
 }
