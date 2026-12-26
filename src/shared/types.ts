@@ -124,7 +124,7 @@ export interface Frontage {
   /** x, height above ground, z, strength, reach, direction x and z, red, green, blue. */ lights?: number[][];
   /** x, z, radius clear of trees, street furniture and parked cars. */ free?: [number, number, number][];
   /** Outer edge of a garden whose paths should have no lamps. */ unlit?: [number, number][];
-  /** A shop front, x, z to x, z. The street trees before it are cut back so that no bough grows into the house. */ wall?: [number, number, number, number];
+  /** A modelled shop front, x, z to x, z. Keep boughs and automatic awnings clear of it. */ wall?: [number, number, number, number];
   /** The house stands on level ground on a sloping lot: its middle and half sizes. */ level?: Pick<Stadium, 'x' | 'z' | 'look' | 'floor'>;
 }
 export interface Stadium { x: number; z: number; look: number; outline: number[]; floor: [number, number]; purple?: boolean }

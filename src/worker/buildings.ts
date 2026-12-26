@@ -509,6 +509,7 @@ const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
 type Walk = (x: number, z: number) => number;
 type Road = (x: number, z: number) => boolean;
+type ReservedFront = (x: number, z: number, half: number) => boolean;
 type Paved = (x: number, z: number) => boolean | 'grass';
 /** Use the address where the map gives it. A service lane or a walk beside
  * the house can be much closer than the street at the end of the lawn. */
@@ -540,7 +541,7 @@ export function houseStreets(named: { name: string; p: number[] }[], lines: { ra
   };
 }
 
-export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad, towards?: ReturnType<typeof houseStreets>) {
+export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad, towards?: ReturnType<typeof houseStreets>, reservedFront?: ReservedFront) {
   const faces: number[] = [];
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
@@ -675,7 +676,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         solid.push(ax, az, bx, bz);
         if (len > 2.4 || shopsHere) walls.push((front = { ax, az, bx, bz, nx, nz, len, y: (ga + gb) / 2, h: top - (ga + gb) / 2, street, ref, fh, bays: shopsHere?.bays ?? bays, units: shopsHere?.units }));
         if (front && (b.fronts || (shopsHere && b.shops))) (b.fronts ??= []).push(front);
-        if (front && shopsHere && !b.lettered && len > 3 && (b.seed * 59) % 1 < 0.75) awnings(front, b.seed, trim, g);
+        if (front && shopsHere && !b.lettered && len > 3 && (b.seed * 59) % 1 < 0.75) awnings(front, b.seed, trim, g, reservedFront);
       }
       if (near && b.grand && p.outer && !b.min && len > 2.6) {
         const q: Spot = { x: ax, z: az, tx: (bx - ax) / len, tz: (bz - az) / len, nx, nz }, ground = Math.min(ga, gb), free = !(mask.at((ax + bx) / 2 + nx * 1.7, (az + bz) / 2 + nz * 1.7) & HOUSE);
@@ -1197,7 +1198,7 @@ function dormers(trim: Trim, p: Pitch, y: number, rise: number, b: House, roof: 
 const LEDGES = [0x8f867a, 0x5d4334, 0x2f3b38, 0xb5ada0, 0x3a3634];
 const CLOTHS = [0x1f4a38, 0x2a3a5e, 0x8a2a22, 0x33363a, 0xa9702a, 0x1f5f66, 0x6d1f33];
 /** The valance takes the place of the painted board. Both have the same centre. */
-function awnings(w: Wall, seed: number, trim: Trim, g: Ground) {
+function awnings(w: Wall, seed: number, trim: Trim, g: Ground, reservedFront?: ReservedFront) {
   const key = Math.floor(seed * 1e6);
   for (let c = 0; c < w.bays; c += 3) {
     const u = w.units?.[c / 3];
@@ -1205,8 +1206,11 @@ function awnings(w: Wall, seed: number, trim: Trim, g: Ground) {
     const { mid, wide, board, h } = u, band = signBand(u), hem = Math.min(0.56, h * 0.13), drop = Math.min(0.5, h * 0.11 - hem / 2);
     if (wide < 2 || band.y - band.h / 2 > board - hem / 2 || board + hem / 2 + drop > u.clear || !clearsWalk(w, mid, wide, 1.15, board - hem / 2, g)) continue;
     const q = { x: w.ax - w.nz * mid, z: w.az + w.nx * mid, tx: -w.nz, tz: w.nx, nx: w.nx, nz: w.nz };
+    // A hand-built shop may cover only part of a long row of bays.
+    const width = wide - 0.35;
+    if (reservedFront?.(q.x, q.z, width / 2)) continue;
     u.cloth = true;
-    trim.awning(q, wide - 0.35, board + hem / 2 + drop, CLOTHS[Math.floor(hash(key, c + 7) * CLOTHS.length)], hash(key, c + 3) < 0.5, drop, hem);
+    trim.awning(q, width, board + hem / 2 + drop, CLOTHS[Math.floor(hash(key, c + 7) * CLOTHS.length)], hash(key, c + 3) < 0.5, drop, hem);
   }
 }
 /** First projecting bay, then every third one. Reserve the rollers beneath them before splitting the wall. */
