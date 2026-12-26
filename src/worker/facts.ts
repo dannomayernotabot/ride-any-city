@@ -5,13 +5,14 @@ import { areaOf, polygons } from './rings';
 
 // What is known about each building, from Overture Maps where it can be reached and otherwise from the street map.
 
-export type Use = '' | 'house' | 'flats' | 'office' | 'shop' | 'works' | 'parking' | 'small' | 'cover' | 'stand' | 'public';
+export type Use = '' | 'house' | 'flats' | 'office' | 'shop' | 'works' | 'parking' | 'small' | 'cover' | 'stand' | 'public' | 'bridge';
 export interface Raw {
   rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
   /** Height in metres, 0 if nobody knows. */ hi: number;
   /** Number of storeys, 0 if nobody knows. */ floors: number;
   given: string; hidden: boolean; use: Use; mat: string; shape: string; tile: string;
   /** Shared by an outline and all its parts. */ group?: string; book?: Page;
+  /** May be a connector. Even a positive level gives no clearance in metres. */ span?: boolean;
   /** Christian, muslim and so on for a house of prayer. */ faith: string;
 }
 
@@ -45,7 +46,8 @@ export function fromStreets(layer: VectorTileLayer | undefined, size: number): R
     const f = layer.feature(i), q = f.properties, high = Number(q.render_height ?? 5), lo = Number(q.render_min_height ?? 0);
     if (f.type !== 3 || (lo && high <= lo)) continue;
     // Five metres is what this map says when it does not know. One entry holds hundreds of houses that happen to have the same height and colour.
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), lo, hi: high === 5 && !lo ? 0 : high, floors: 0, given: String(q.colour ?? ''), hidden: !!q.hide_3d, use: '', mat: '', shape: '', tile: '', faith: '' });
+    const kind = q.building ?? q.class, span = kind === 'bridge' || (!kind && (lo > 0 || Number(q.layer) > 0 || (q.layer === undefined && high === 5)));
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), lo, hi: high === 5 && !lo ? 0 : high, floors: 0, given: String(q.colour ?? ''), hidden: !!q.hide_3d, use: '', mat: '', shape: '', tile: '', faith: '', span });
   }
   return out;
 }
@@ -62,7 +64,8 @@ export function fromOverture(tile: VectorTile, size: number): Raw[] {
     if (layer === whole) use.set(id, kind);
     const floors = clamp(Math.round(number(q.num_floors)), 0, 160), lo = number(q.min_height) || number(q.min_floor) * 3.3, hi = clamp(number(q.height), 0, 830);
     if (lo && (hi || floors * 3.3) && (hi || floors * 3.3) <= lo) continue;
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '' });
+    const span = q.class === 'bridge' || (layer === whole && !kind && !floors && (number(q.level) > 0 || lo > 0));
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '', span });
   }
   return out;
 }

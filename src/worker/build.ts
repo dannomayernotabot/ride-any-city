@@ -228,7 +228,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size), entries = await book;
   const fronts = entries && readBook(raw, entries, tx, ty, size);
   const bowls = openStands(games, raw, g);
-  const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
+  const ways = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];
+  const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES), ways);
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
   const risen = near ? (region.terraces ?? []).flatMap((t) => { const [x, z] = toLocal(origin, t.lat, t.lon); return x > x0 && z > z0 && x < x0 + size && z < z0 + size ? [new Terraces(t, x - x0, z - z0)] : []; }) : [];
@@ -250,7 +251,6 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
   const playing = reserved(fields), closed = free.length ? (x: number, z: number) => keptOpen(x, z) || playing(x, z) : playing;
   locks?.mow(mask);
-  const ways = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];
   const drawn: Line[] = (locks?.paths(ways, k) ?? cut?.endStairs(ways, tx, ty, k) ?? ways).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s))));
   // Freeways get their lanes and shoulders before anything asks how wide they are. Houses and streets beside them keep their room.
   const highways = !region.alpine && [...drawn, ...(plan?.ways ?? [])].some((w) => w.rank > 5 && w.rank < RAIL) ? new Highways(area, tx, ty, k, size, freeways) : null, small = highways && roadbed(drawn.filter((l) => l.rank < 6), size);
