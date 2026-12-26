@@ -52,22 +52,31 @@ export function buildSpans(ways: Way[], site: Site): Spans {
     if (!near || w.rank < 2 || w.rank > 5 || w.bank || w.dirt || w.lay || w.oneway || !x.some((a, i) => wet(a, z[i]))) return;
     const end = (i: number, j: number) => {
       if (Math.min(x[i], z[i], size - x[i], size - z[i]) < w.half + 1 || Math.abs(g.height(x[i], z[i]) - y[i]) > 0.2) return;
-      for (const l of lines) {
+      for (let n = 0; n < lines.length; n++) {
+        const l = lines[n];
         if (l.rank !== w.rank || l.half !== w.half || l.lay || l.dirt || l.oneway) continue;
         const p = l.p, s = p[0] === x[i] && p[1] === z[i] ? 0 : p[p.length - 2] === x[i] && p[p.length - 1] === z[i] ? l.len : -1;
         if (s < 0 || (s ? s - l.s[l.s.length - 2] : l.s[1]) < (l.half + l.walk) * 0.7) continue;
         const q = spot(l, s), u = x[j] - x[i], v = z[j] - z[i], d = (s ? 1 : -1) * Math.hypot(u, v);
-        if ((q.dx * u + q.dz * v) / d > 0.95) return { l, s, i, dx: u / d, dz: v / d };
+        if ((q.dx * u + q.dz * v) / d > 0.95) return { l, s, i, dx: u / d, dz: v / d, own: (n % 5) * 0.0025 };
       }
     };
     const a = end(0, 1), b = end(last, last - 1);
     if (!a || !b || !(a.l.walk || b.l.walk)) return;
-    for (const { l, s, i, dx, dz } of [a, b]) {
+    for (const { l, s, i, dx, dz, own } of [a, b]) {
       if (l.walk) l[s ? 'endDeck' : 'startDeck'] = [-dz, dx];
       landings.push({ x: x[i], z: z[i], half: l.half });
-      // Ground markings stop 30 cm short of a street end.
-      if (region.yellow && l.rank >= 3 && l.len > 3 && l.cross.every((c) => Math.abs(c.s - s) > c.half + 4))
-        lane(l, s ? s - 0.3 : 0, s || 0.3, 2, (p, rgb, kind, f) => g.drape(mark, p, rgb, kind, RISE.road + 0.015, f), region, () => false);
+      // Turn the last 30 cm of each stripe to meet the deck squarely.
+      // The small extra lift used by paveStreets goes to zero at the joint.
+      if (region.yellow && l.rank >= 3 && !l.piers && l.len > 3 && l.cross.every((c) => Math.abs(c.s - s) > c.half + 4)) {
+        lane(l, s ? s - 0.3 : 0, s || 0.3, 2, (p, rgb, kind, f) => {
+          for (const j of s ? [2, 4] : [0, 6]) {
+            const off = (p[j + 1] - z[i]) * f.dx - (p[j] - x[i]) * f.dz;
+            p[j] = x[i] - dz * off; p[j + 1] = z[i] + dx * off;
+          }
+          g.drape(mark, p, rgb, kind, (a, b) => RISE.road + 0.015 + own * smooth(0, 0.3, Math.abs((a - x[i]) * dx + (b - z[i]) * dz)), f);
+        }, region, () => false);
+      }
     }
     // The wheels still see the round pavement out to the width of the
     // approach. Clear it with a gentle crown, keeping both ends fixed.
@@ -78,7 +87,7 @@ export function buildSpans(ways: Way[], site: Site): Spans {
       const rise = (a.l.walk && first < 10) || (b.l.walk && far < 10) ? 0.5 : 0.35;
       y[i] = Math.max(y[i], Math.min(g.height(x[i], z[i]) + rise, y[i] + 0.6, limit(i - 1), limit(i + 1)));
     }
-    return { start: !!a.l.walk, end: !!b.l.walk };
+    return true;
   }
   const local = all.map((w) => {
     const x: number[] = [], z: number[] = [];
@@ -167,8 +176,8 @@ export function buildSpans(ways: Way[], site: Site): Spans {
           { x: b.ax - b.dx * b.s, z: b.az - b.dz * b.s, dx: b.dx, dz: b.dz });
         p = cut(p, dx, dz, -c);
       };
-      if (through.start && b.id === from) join(b.ax, b.az, b.dx, b.dz);
-      if (through.end && b.id === to - 1) join(b.bx, b.bz, -b.dx, -b.dz);
+      if (b.id === from) join(b.ax, b.az, b.dx, b.dz);
+      if (b.id === to - 1) join(b.bx, b.bz, -b.dx, -b.dz);
     }
     let first = -1, last = -1;
     for (let k = 0; k < p.length; k += 2) {
