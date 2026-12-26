@@ -871,7 +871,7 @@ function findArea(w: World): string {
   return name;
 }
 function showHud(c: City) {
-  const w = c.world, dx = Math.sin(rider.yaw), dz = -Math.cos(rider.yaw), { street, cross } = w.address(rider.x, rider.z, dx, dz);
+  const w = c.world, dx = Math.sin(rider.yaw), dz = -Math.cos(rider.yaw), { street, cross, near } = w.address(rider.x, rider.z, dx, dz);
   if (areaWait-- <= 0) { areaWait = 8; area = findArea(w); }
   const f = rider.flight, mph = w.region.mph, high = f.on ? f.over : rider.roof ? rider.y - w.land(rider.x, rider.z) : 0, up = high > 3 ? high : 0;
   ui.height(up ? `${Math.round(up * (mph ? 3.281 : 1)).toLocaleString('en-US')} ${mph ? 'ft' : 'm'} up` : '');
@@ -881,7 +881,7 @@ function showHud(c: City) {
   const run = up <= 60 && w.pistes?.at(rider.x, rider.z, dx, dz, rider.skiing ? rider.skis.trail : '');
   if (run && run.name) ui.hud(run.name, run.detail, speed, unit);
   else if (here) ui.hud(here, area || c.place.name, speed, unit);
-  else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross && `at ${cross}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
+  else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross ? `at ${cross}` : near && `near ${near}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
   rider.screenText(speed, unit);
   ui.drawMap(w, rider.x, rider.z, rider.yaw);
 }

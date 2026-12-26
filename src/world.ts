@@ -870,15 +870,16 @@ export class World {
   /** At a fork favour the street straight ahead over one a little closer. */
   address(x: number, z: number, dx: number, dz: number) {
     const names = this.tile(x, z)?.names, street = names?.at(x, z, dx, dz, 4, 0.99) || this.street(x, z, dx, dz);
-    // Only as far as the corners, which can lie in the next square.
-    let best = Infinity, cross = '';
-    if (street) for (const t of this.around(x, z, 16)) for (const k of t.data.corners) {
+    // "At" reaches as far as the corners, which can lie in the next square. Between two junctions name the closest.
+    let best = Infinity, cross = '', far = 160 ** 2, near = '';
+    if (street) for (const t of this.around(x, z, 160)) for (const k of t.data.corners) {
       if (k.a !== street && k.b !== street) continue;
-      const d = (x - k.x) ** 2 + (z - k.z) ** 2;
-      if (d < best && d <= k.reach ** 2) { best = d; cross = k.a === street ? k.b : k.a; }
+      const d = (x - k.x) ** 2 + (z - k.z) ** 2, other = k.a === street ? k.b : k.a;
+      if (d < best && d <= k.reach ** 2) { best = d; cross = other; }
+      if (d < far) { far = d; near = other; }
     }
     if (street && !cross && names) cross = names.junction(x, z, street);
-    return { street, cross };
+    return { street, cross, near };
   }
 
   ridingOffset(r: Road, back = false) { return ridingOffset(r, this.region.left, back); }
