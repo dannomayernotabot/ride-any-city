@@ -1,6 +1,6 @@
 import { mix } from '../shared/geo';
 import { RISE, type Road } from '../shared/types';
-import { ASPHALT, CAST, type Ground, type Mask, PAINT, PLAIN, ROAD, type Surf, turned, WATER, without } from './geom';
+import { ASPHALT, CAST, type Ground, type Mask, PAINT, ROAD, STAND, STRIP_LIGHT, type Surf, turned, WATER, without } from './geom';
 import { SQUARE } from './soil';
 import { face } from './spans';
 import { lineOf, spot, TAR, WHITE, YELLOW } from './streets';
@@ -19,7 +19,7 @@ function dig(g: Ground, poly: number[]) {
 }
 
 // Allow for the foundations of small buildings on the plaza.
-const DEPTH = 5.85, TOP = DEPTH + 0.75;
+const DEPTH = 5.85, TOP = DEPTH + 0.75, WALL = .44;
 type Point = [number, number, number];
 
 /** Two ends of the same street under a pedestrian square. Only build the
@@ -77,17 +77,18 @@ export function underpasses(tunnels: Way[], streets: Way[], k: number, g: Ground
       for (const e of [-1, 1]) {
         const o = half * e, [x, y, z] = at(0, o, 0), [u, v, w] = at(1, o, 0);
         const ha = ramp ? g.height(x, z) + 0.75 : y + 4.3, hb = ramp ? g.height(u, w) + 0.75 : v + 4.3;
-        face(deck, x, y, z, u, v, w, u, hb, w, x, ha, z, dz * e, 0, -dx * e, 0, len, 0, 0, hb - v, ha - y, 0xaba698, CAST);
+        face(deck, x, y, z, u, v, w, u, hb, w, x, ha, z, dz * e, 0, -dx * e, -len, 0, 0, 0, hb - v, ha - y, 0xaba698, STAND);
         if (ramp) {
           solid.push(x, z, u, w);
           parapet(deck, x, z, ha, u, w, hb, -dz * e, dx * e);
-        } else for (let s = 2; s < len - 1.5; s += 9) strip(e * 2 - .14, e * 2 + .14, 4.21, 0xffedbc, PLAIN, s / len, (s + 1.5) / len);
+        } else for (let s = 2; s < len - 1.5; s += 9) strip(e * 2 - .14, e * 2 + .14, 4.21, 0xffedbc, STRIP_LIGHT, s / len, (s + 1.5) / len);
         strip(e * .12 - .045, e * .12 + .045, .012, yellow ? YELLOW : WHITE, PAINT);
         strip(o - e * .65 - .06, o - e * .65 + .06, .012, WHITE, PAINT);
       }
       if (!ramp) continue;
       const opening = (r: number, s: number) => turned([[-s, -r], [-s, r], [1 + s, r], [1 + s, -r]].flatMap(([t, o]) => { const [x,, z] = at(t, o, 0); return [x, z]; }));
-      const hole = opening(half, 0);
+      // End the paving inside the parapet so its bright edge can't show through the wall.
+      const hole = opening(half + WALL - .12, 0);
       // Leave room for the nose of a parked car beyond its centre.
       clear.push([opening(half + 3.2, 3.2 / len)]);
       dig(g, hole); cuts.push(hole); mask.fill([hole], ROAD);
@@ -106,9 +107,9 @@ export function underpasses(tunnels: Way[], streets: Way[], k: number, g: Ground
 
 // Back, cap and ends of the concrete barrier at street level.
 function parapet(s: Surf, x: number, z: number, h: number, u: number, w: number, k: number, dx: number, dz: number) {
-  const a = x + dx * .32, b = z + dz * .32, c = u + dx * .32, d = w + dz * .32, len = Math.hypot(u - x, w - z);
+  const a = x + dx * WALL, b = z + dz * WALL, c = u + dx * WALL, d = w + dz * WALL, len = Math.hypot(u - x, w - z);
   face(s, a, h - 1.4, b, c, k - 1.4, d, c, k, d, a, h, b, dx, 0, dz, 0, len, 0, 0, 1.4, 1.4, 0xaaa698, CAST);
-  face(s, x, h, z, u, k, w, c, k, d, a, h, b, 0, 1, 0, 0, len, 0, 0, .32, .32, 0xc8c5b9, CAST);
+  face(s, x, h, z, u, k, w, c, k, d, a, h, b, 0, 1, 0, 0, len, 0, 0, WALL, WALL, 0xc8c5b9, CAST);
   for (const [p, q, y, r, t, e] of [[x, z, h, a, b, -1], [u, w, k, c, d, 1]])
-    face(s, p, y - 1.4, q, r, y - 1.4, t, r, y, t, p, y, q, (u - x) * e, 0, (w - z) * e, 0, .32, 0, 0, 1.4, 1.4, 0xaaa698, CAST);
+    face(s, p, y - 1.4, q, r, y - 1.4, t, r, y, t, p, y, q, (u - x) * e, 0, (w - z) * e, 0, WALL, 0, 0, 1.4, 1.4, 0xaaa698, CAST);
 }

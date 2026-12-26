@@ -331,6 +331,8 @@ const SURFACE = /* glsl */ `
     float red = step(c.g * 1.7, c.r), k = uOld * (1. + red);
     if (close_) s = skinOf(k > 1.5 ? 12 : k > .5 ? 11 : 14, vGrid, k > 1.5 ? 2.6 : 2.2);
     c = mix(c * grey(s.rel), c * s.rel, k > .5 ? .55 : .1) * (.82 + .32 * big); slope = s.n; sRough = mix(.86, .4, uWet); c *= mix(1., .7, uWet);
+  } else if (kind == 7. && sub == 2.) { // Strip lights under cover.
+    sGlow = c * (1. + 2. * uNight);
   } else { // plain: kerbs, concrete, bridges
     if (sub > .5 && upright > .5) { // cast between rough boards, no two of which left the same mark. Rain ran down over it for fifty years
       float b = vGrid.x / .17, one = h21(vec2(floor(b), 3.)), seen = 1. - smoothstep(.2, .6, pp.x / .17);
