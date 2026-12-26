@@ -48,8 +48,8 @@ function usual({ rank, ramp, oneway, bridge }: Stretch): Facts {
 const STEPS = 2048;
 const lists = new Map<string, Promise<Highway[]>>();
 /** The roads of the list near a square of the map. None where there is no list, and nobody asks for it where the map shows no freeway. */
-export async function roadsNear(tile: VectorTile | null, { lat, lon }: { lat: number; lon: number }, tx: number, ty: number, size: number): Promise<Highway[]> {
-  const pack = coverage(lat, lon, 'lanes');
+export async function roadsNear(tile: VectorTile | null, tx: number, ty: number, size: number): Promise<Highway[]> {
+  const pack = coverage(tx, ty, 'lanes');
   if (!pack) return [];
   const map = tile?.layers.transportation;
   let any = false;

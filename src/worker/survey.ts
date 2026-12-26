@@ -2,18 +2,19 @@ import type { Entry } from './book';
 import type { Net } from './net';
 import { again, type Answered, pull, type Wanted } from './pull';
 import type { City } from '../city';
-import { distance, mercX, mercY, originAt, tileSize, TILES } from '../shared/geo';
+import { distance, latOf, lonOf, mercX, mercY, originAt, tileSize, TILES } from '../shared/geo';
 
 const STEPS = 65536;
-// Vite keeps only the bounds of installed packs. A ride can reach a little past its starting point.
+// Vite keeps only the bounds of installed packs. Choose by the requested square, even on a long ride.
 declare const __CITY_DATA__: { slug: string; survey: number[] | null; lanes: number[] | null }[];
 const installed = typeof __CITY_DATA__ === 'undefined' ? [] : __CITY_DATA__;
-export function coverage(lat: number, lon: number, layer: 'survey' | 'lanes') {
-  let best, least = 0.05;
+export function coverage(tx: number, ty: number, layer: 'survey' | 'lanes') {
+  // A freeway can continue into the next square beyond the last junction in the list.
+  let best, least = layer === 'lanes' ? 2 : 1;
   for (const row of installed) {
     const box = row[layer];
     if (!box) continue;
-    const d = Math.max(box[0] - lat, box[1] - lon, lat - box[2], lon - box[3]);
+    const d = Math.max(box[0] - tx, box[1] - ty, tx - box[2], ty - box[3]);
     if (d < least) { best = { slug: row.slug, box }; least = d; }
   }
   return best;
@@ -59,8 +60,8 @@ const INDEX = (slug: string): Wanted => ({ url: url(slug, 'index.json'), ms: 800
 /** No square waits for its file longer than for anything else, but on a slow line it may still come later. */
 const FILE = (slug: string, name: string, tx: number, ty: number): Wanted => ({ url: url(slug, name + (name.startsWith('book') ? '.json' : '.bin')), ms: 60000, at: [(tx + 0.5) / TILES, (ty + 0.5) / TILES] });
 /** Asks for the trees of the first square together with the map, before there is a worker. */
-export async function askEarly(net: Net, lat: number, lon: number, tx: number, ty: number) {
-  const slug = coverage(lat, lon, 'survey')?.slug;
+export async function askEarly(net: Net, tx: number, ty: number) {
+  const slug = coverage(tx, ty, 'survey')?.slug;
   if (!slug) return;
   const name = `trees-${tx}-${ty}`;
   if (listed(await net.get(INDEX(slug))).has(name)) await net.get(FILE(slug, name, tx, ty));
@@ -79,32 +80,32 @@ export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: nu
 // margin as tools/seattle/book.mjs catches houses crossing a tile boundary.
 type Local = Entry & { source: string; sure: number; address?: string };
 const books = import.meta.glob<Local[]>('../../cities/*/book.json', { import: 'default' });
-function localBook(lat: number, lon: number) {
-  const here = nearby(books, { lat, lon });
+function localBook(tx: number, ty: number) {
+  const lat = latOf((ty + .5) / TILES), lon = lonOf((tx + .5) / TILES), here = nearby(books, { lat, lon });
   if (!here.length) return;
-  const pages = Promise.all(here.map((load) => load().catch(() => []))).then((lists) => lists.flat().map(({ source, sure, address, ...entry }) => entry));
   const pad = 40 / tileSize(originAt(lat, lon));
-  return (tx: number, ty: number) => pages.then((list) => list.filter(({ at: [a, b] }) =>
-    Math.abs(mercX(b) * TILES - tx - .5) <= .5 + pad && Math.abs(mercY(a) * TILES - ty - .5) <= .5 + pad));
+  return Promise.all(here.map((load) => load().catch(() => []))).then((lists) => lists.flat().filter(({ at: [a, b] }) =>
+    Math.abs(mercX(b) * TILES - tx - .5) <= .5 + pad && Math.abs(mercY(a) * TILES - ty - .5) <= .5 + pad)
+    .map(({ source, sure, address, ...entry }) => entry));
 }
 
 export class Survey {
-  private readonly slug: string;
-  private local: ReturnType<typeof localBook>;
   private kept = new Map<string, Promise<Sheet | Entry[] | null>>();
-  private there: Promise<Set<string>>;
-  readonly near: boolean;
-  constructor(lat: number, lon: number) {
-    this.local = localBook(lat, lon);
-    const slug = coverage(lat, lon, 'survey')?.slug ?? '';
-    this.slug = slug;
-    this.near = !!this.local || !!slug;
-    this.there = slug ? again(() => pull(INDEX(slug)), 3).then(listed).catch(() => new Set<string>()) : Promise.resolve(new Set());
+  private indexes = new Map<string, Promise<Set<string>>>();
+  private async file(name: string, tx: number, ty: number) {
+    const slug = coverage(tx, ty, 'survey')?.slug;
+    if (!slug) return;
+    let index = this.indexes.get(slug);
+    if (!index) {
+      index = again(() => pull(INDEX(slug)), 3).then(listed).catch(() => new Set<string>());
+      this.indexes.set(slug, index);
+    }
+    if ((await index).has(name)) return FILE(slug, name, tx, ty);
   }
   /** Whether there is a file, even if it can't be had right now. */
   has(kind: 'streets' | 'trees' | 'book', tx: number, ty: number) {
-    if (kind === 'book' && this.local) return this.get('book', tx, ty).then(Boolean);
-    return this.there.then((all) => all.has(`${kind}-${tx}-${ty}`));
+    if (kind === 'book') return this.get('book', tx, ty).then(Boolean);
+    return this.file(`${kind}-${tx}-${ty}`, tx, ty).then(Boolean);
   }
   /** The survey or the fronts of a square, or null if there is no file. */
   get(kind: 'book', tx: number, ty: number): Promise<Entry[] | null>;
@@ -112,13 +113,14 @@ export class Survey {
   get(kind: 'streets' | 'trees' | 'book', tx: number, ty: number): Promise<Sheet | Entry[] | null> {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
     if (have) return have;
-    const p = this.there.then(async (all): Promise<Sheet | Entry[] | null> => {
-      const r = all.has(name) ? await pull(FILE(this.slug, name, tx, ty)) : null;
-      if (r && !r.body && (kind !== 'book' || !this.local)) throw new Error(`${name}: ${r.status}`);
+    const local = kind === 'book' && localBook(tx, ty);
+    const p = this.file(name, tx, ty).then(async (file): Promise<Sheet | Entry[] | null> => {
+      const r = file ? await pull(file) : null;
+      if (r && !r.body && !local) throw new Error(`${name}: ${r.status}`);
       if (kind === 'book') {
         // Hand corrections have the last word, also when the packed file is missing.
         const entries: Entry[] = r?.body ? JSON.parse(new TextDecoder().decode(r.body)) : [];
-        if (this.local) entries.push(...await this.local(tx, ty));
+        if (local) entries.push(...await local);
         return entries.length ? entries : null;
       }
       return r?.body ? unpack(r.body) : null;

@@ -42,7 +42,7 @@ it('keeps the same lamps, gardens and trunks when the tree survey comes late', a
   p.spots('tree', [{ x: 42, z: 52.1 }, { x: 95, z: 57 }], { h: () => 32, r: () => 40, s: () => 0, t: () => 12, p: () => 0 }, 8);
   const sheet = await unpack(new Uint8Array(p.done()).buffer), none = { get: async () => null };
   let slow = false, finish!: () => Promise<Late>;
-  const survey = { has: async () => true, get: async () => { if (slow) throw Error(); return sheet; } };
+  const survey = { has: async () => true, get: async (kind: string) => { if (kind === 'book') return null; if (slow) throw Error(); return sheet; } };
   const elev = { floor: 0, need: async () => true, patch: () => ({ at: () => 0 }), tops: () => 0 };
   const site = { origin, region, survey, elev, tiles: { get: async () => tile }, facts: none, aerial: none, land: none, clear: [], known: [], rails: [] } as unknown as Site;
   vi.stubGlobal('OffscreenCanvas', class { getContext() { return new Proxy({}, { get: () => () => {} }); } transferToImageBitmap() {} });

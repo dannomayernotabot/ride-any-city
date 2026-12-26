@@ -80,12 +80,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const coverMap = ski ? null : near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
-  const laned = lod < 2 ? center.then((t) => roadsNear(t, origin, tx, ty, size)).catch(() => null) : null;
+  const laned = lod < 2 ? center.then((t) => roadsNear(t, tx, ty, size)).catch(() => null) : null;
   // Where every tree has been surveyed none is made up, not even while the list of them is still on its way.
   const listing = lod < 2 ? soon(LATE, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(LATE, site.survey.get('trees', tx, ty)) : null;
   const kit = site.plain?.length ? await import('./local') : null, streetsHere = near && kit?.localStreets(origin, x0, z0, size, site.plain!);
   const local = streetsHere ? soon(SURVEY, streetsHere, performance.now() + 8000) : null;
-  const pages = site.survey.near ? site.survey.get('book', tx, ty) : null, book = pages && (lod < 2 ? soon(BOOK, pages) : pages.catch(() => null));
+  const pages = site.survey.get('book', tx, ty), book = lod < 2 ? soon(BOOK, pages) : pages.catch(() => null);
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
   const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }, region.alpine) : null;
@@ -108,7 +108,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (lod === 2) {
     const m = 32, h = new Float32Array((m + 1) ** 2).map((_, i) => site.elev.at((tx + (i % (m + 1)) / m) / TILES, (ty + Math.floor(i / (m + 1)) / m) / TILES)), wall = new Surf(true), roof = new Surf(), none = new Float32Array();
     // Distant towers use whatever was ready when the map arrived.
-    const raw = fromStreets(layers.building, size), entries = book && await Promise.race([book, null]);
+    const raw = fromStreets(layers.building, size), entries = await Promise.race([book, null]);
     if (entries) readBook(raw, entries, tx, ty, size);
     buildHouses(readHouses(raw, size, region, seed, kept, false).filter((b) => b.h >= 32), new Ground(m, size, h), mask, wall, roof, region, false);
     return { key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: m, heights: h, meshes: { wall: wall.mesh(), roof: roof.mesh() }, trees: none, yard: none, cars: none, lamps: none, signals: none, things: none, strewn: none, posts: none, poles: none, wires: none, busy: new Uint8Array(BUSY * BUSY), hangs: [], boards: [], bits: none, bitStarts: new Uint32Array(), paving: 0, courts: none, solid: none, firm: 0, fixed: 0, wet: new Uint8Array(), roads: [], shops: [], emblems: [], corners: [], streets: [], areas: [], locals: [] };
@@ -225,7 +225,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     }
   });
   const games = pitches(plotsOfSport, sports, region.cc === 'us', inside);
-  const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size), entries = book && await book;
+  const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size), entries = await book;
   const fronts = entries && readBook(raw, entries, tx, ty, size);
   const bowls = openStands(games, raw, g);
   const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES));
@@ -682,7 +682,7 @@ export function fetchFor(site: Site, tx: number, ty: number, wide: boolean) {
   still(site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES));
   still(site.facts.get(14, tx, ty));
   still(site.survey.get('trees', tx, ty));
-  if (site.survey.near) still(site.survey.get('book', tx, ty));
+  still(site.survey.get('book', tx, ty));
   if (site.aerial.on) still(site.aerial.warm(tx, ty)); else still(woodsOf(site.land, tx, ty, tileSize(site.origin)));
 }
 /** The same for all squares around one, without building anything: to find the middle of a town before its houses stand. */

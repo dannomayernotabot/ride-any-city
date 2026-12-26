@@ -36,7 +36,7 @@ self.onmessage = async ({ data }: MessageEvent<Ask>) => {
       // The same place again, now with what has to stay free around the landmarks. What was fetched for it is kept.
       if (site && site.origin.lat === lat && site.origin.lon === lon && site.region.cc === region.cc) { Object.assign(site, { clear, known, frontages, stadiums, floors, rails, plain, region }); post({ id: data.id, ok: true }); return; }
       const tiles = new MapTiles(), elev = new Elevation(13, floor, origin.scale, cc.toLowerCase() || region.cc, true, tiles);
-      site = { origin, region, tiles, elev, clear, known, frontages, stadiums, floors, rails, plain, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region), survey: new Survey(lat, lon) };
+      site = { origin, region, tiles, elev, clear, known, frontages, stadiums, floors, rails, plain, low: floor, facts: new Overture('buildings'), land: new Overture('base'), aerial: new Aerial(region), survey: new Survey() };
       post({ id: data.id, ok: true });
       return;
     }

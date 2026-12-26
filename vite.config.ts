@@ -9,8 +9,12 @@ function coverage() {
     const path = join('cities', slug, 'data.json'), dir = join('public', slug);
     if (!existsSync(path)) return [];
     const { area, lanes } = JSON.parse(readFileSync(path, 'utf8')), roads = lanes?.area ?? area;
-    const survey = existsSync(join(dir, 's-index.json')) ? area : null;
-    const map = lanes && existsSync(join(dir, 'lanes.bin')) ? [...roads, ...(lanes.corner ?? tileAt(originAt(roads[2], roads[1]), 0, 0))] : null;
+    // Include the extra squares where a front straddles the edge of the survey.
+    const index = join(dir, 's-index.json'), names: string[] = existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : [];
+    const xs = names.map(s => +s.split('-')[1]), ys = names.map(s => +s.split('-')[2]);
+    const survey = names.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
+    const corner = tileAt(originAt(roads[2], roads[1]), 0, 0);
+    const map = lanes && existsSync(join(dir, 'lanes.bin')) ? [...corner, ...tileAt(originAt(roads[0], roads[3]), 0, 0), ...(lanes.corner ?? corner)] : null;
     return survey || map ? [{ slug, survey, lanes: map }] : [];
   });
 }

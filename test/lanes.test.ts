@@ -28,7 +28,7 @@ it('knows the lanes of a freeway beside, below and after another one', () => {
 
 it('reads the list of Seattle', async () => {
   // Both decks of the Ship Canal Bridge have four lanes, and those of the lower one change direction.
-  const { slug, box } = coverage(47.65, -122.32, 'lanes')!;
+  const { slug, box } = coverage(2624, 5719, 'lanes')!;
   const roads = nearSquare(readRoads(await unpack(new Uint8Array(readFileSync(`public/${slug}/lanes.bin`)).buffer)), 2624, 5719, 1649, box[4], box[5]), decks = roads.filter((r) => r.bridge && !r.ramp && r.facts.n === 4 && r.facts.mph === 60);
   expect(decks.map((r) => `${r.layer} ${r.facts.flips}`)).toEqual(expect.arrayContaining(['2 true', '3 false']));
 });

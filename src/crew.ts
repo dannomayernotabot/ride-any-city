@@ -168,7 +168,7 @@ export function begin(p: Place) {
   ready = { key, crew };
   crew.net.focus = [mercX(lon), mercY(lat)];
   void crew.net.get({ url: PLANET, ms: 3000 }).catch(() => {});
-  void askEarly(crew.net, lat, lon, tx, ty).catch(() => {});
+  void askEarly(crew.net, tx, ty).catch(() => {});
   crew.setup({ lat, lon, cc, clear: [], known: [], lean: phone });
   void crew.warm(tx, ty, !!p.town && p.look === undefined);
 }
