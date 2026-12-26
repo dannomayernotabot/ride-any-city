@@ -1,0 +1,90 @@
+// Use the very same footprints and parts that the game reads, at the same zoom.
+import { originAt, tileSize } from '../src/shared/geo.ts';
+import { roofKey } from '../src/worker/heights.ts';
+import { areaOf, inRing } from '../src/worker/rings.ts';
+import { Pack } from './seattle/pack.mjs';
+import { mx, my, med } from './seattle/shape.mjs';
+import { scan } from './scan.mjs';
+
+const inside = (rings, x, z) => inRing(rings[0], x, z) && !rings.slice(1).some(r => inRing(r, x, z));
+
+// Give the uphill and downhill sides equal weight, even across a car park.
+// For each direction take the nearest patch of classified ground.
+function street({ ground, width, height }, x, z, reach) {
+  const near = Array.from({ length: 8 }, () => []);
+  for (let j = Math.max(0, Math.floor(z - reach)); j < Math.min(z + reach, height); j += 2)
+    for (let i = Math.max(0, Math.floor(x - reach)); i < Math.min(x + reach, width); i += 2) {
+      const h = ground[j * width + i], a = i + .5 - x, b = j + .5 - z;
+      if (h) near[Math.floor(4 * Math.atan2(a, b) / Math.PI) & 7].push({ d: a * a + b * b, h });
+    }
+  const levels = near.filter(r => r.length >= 3).map(r => med(r.sort((a, b) => a.d - b.d).slice(0, 8).map(p => p.h))).sort((a, b) => a - b);
+  if (levels.length < 4 || levels.at(-2) - levels[1] > 60) return;
+  return med(levels);
+}
+
+/** Typical roof level above the street in decimetres. No answer beats a bad one. */
+export function measure(grid, o, above, dx, dz) {
+  const { x0, x1, z0, z1, rings, floors, lo } = o, { width, height, ground, roof } = grid;
+  const w = x1 - x0, d = z1 - z0;
+  if (Math.max(w, d) > 300 || Math.min(w, d) < 4 || x0 + dx < 0 || z0 + dz < 0 || x1 + dx >= width || z1 + dz >= height) return;
+  const base = street(grid, (x0 + x1) / 2 + dx, (z0 + z1) / 2 + dz, Math.min(150, Math.ceil(Math.hypot(w, d) / 2) + 26));
+  if (!base) return;
+  const seen = [];
+  let cells = 0, bare = 0;
+  for (let j = Math.ceil(z0 + dz); j < z1 + dz; j++) for (let i = Math.ceil(x0 + dx); i < x1 + dx; i++) {
+    const x = i + .5 - dx, z = j + .5 - dz;
+    // Stay a metre off walls. A tower must not lift its podium or fill a courtyard.
+    if (!inside(rings, x, z) || !inside(rings, x - 1, z) || !inside(rings, x + 1, z) ||
+        !inside(rings, x, z - 1) || !inside(rings, x, z + 1) || above.some(b => inside(b.rings, x, z))) continue;
+    const k = j * width + i;
+    cells++;
+    if (ground[k]) bare++;
+    if (roof[k] >= base + 20) seen.push(roof[k] - base);
+  }
+  // New construction, a tree over a yard or a dark roof with few returns.
+  if (bare > cells * .18 || seen.length < Math.max(10, cells * .45)) return;
+  seen.sort((a, b) => a - b);
+  const at = q => seen[Math.floor(seen.length * q)], h = at(.5);
+  // A stepped roof needs one clear deck. Reject a tower on a broad base
+  // even with a majority. A few high returns (cranes, masts) don't matter.
+  if (at(.2) < h - 70 || at(.8) > h + 70 || h < lo * 10 + 20 || h > 8300) return;
+  if ((at(.75) - at(.25) > 30 || at(.88) - at(.12) > 70) &&
+      seen.filter(v => Math.abs(v - h) <= 10).length <= seen.length / 2) return;
+  if (floors && (h < 24 * floors || h > 52 * floors + 30)) return;
+  if (Math.abs(areaOf(rings[0])) < 200 && !floors && h > 135) return;
+  return h;
+}
+
+export async function heights(source, files, vite, newer) {
+  const { Overture } = await vite.ssrLoadModule('/src/worker/overture.ts'), { fromOverture } = await vite.ssrLoadModule('/src/worker/facts.ts');
+  const map = new Overture('buildings'), [s, w, n, e] = source.area, size = tileSize(originAt((s + n) / 2, 0));
+  const grid = await scan(source);
+  let total = 0;
+  for (let x = Math.floor(mx(w)); x < mx(e); x++) for (let y = Math.floor(my(n)); y < my(s); y++) {
+    const tile = await map.get(14, x, y);
+    if (!tile) continue;
+    const raw = fromOverture(tile, size), list = new Map(), keys = new Set();
+    const dx = (x - mx(w)) * size + 150, dz = (y - my(n)) * size + 150;
+    // A date on the outline applies to every part, even a wing away from its centre.
+    const pins = newer.map(p => [(p.x - x) * size, (p.z - y) * size]).filter(([a, b]) => a >= 0 && a < size && b >= 0 && b < size);
+    const recent = new Set(raw.filter(o => pins.some(([a, b]) => inside(o.rings, a, b))).map(o => o.group ?? o));
+    for (const o of raw) {
+      const cx = x + (o.x0 + o.x1) / (2 * size), cy = y + (o.z0 + o.z1) / (2 * size);
+      if (o.hi || o.hidden || o.span || ['cover', 'stand', 'bridge'].includes(o.use) ||
+          cx < mx(w) || cx > mx(e) || cy < my(n) || cy > my(s) || recent.has(o.group ?? o)) continue;
+      const id = roofKey(o, size);
+      if (keys.has(id)) { list.delete(id); continue; }
+      keys.add(id);
+      const above = o.group ? raw.filter(b => b.group === o.group && b !== o && !b.hidden && (b.lo > o.lo || b.floors > o.floors)) : [];
+      const h = measure(grid, o, above, dx, dz);
+      if (h) list.set(id, h);
+    }
+    if (!list.size) continue;
+    const pack = new Pack();
+    for (const [id, h] of list) { pack.list('roof.id').push(id); pack.list('roof.h').push(h); }
+    files.set(`s-heights-${x}-${y}.bin`, pack.done());
+    total += list.size;
+  }
+  if (!total) throw Error('No missing heights could be measured. Check the survey and area.');
+  console.log(`${total} roofs measured`);
+}

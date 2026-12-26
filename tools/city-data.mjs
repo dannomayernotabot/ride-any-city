@@ -2,25 +2,26 @@
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { originAt, tileAt, tileSize } from '../src/shared/geo.ts';
+import { heights } from './heights.mjs';
 import { pistes } from './pistes.mjs';
 import { canopy } from './canopy.mjs';
 import { book } from './seattle/book.mjs';
 import { freeways } from './seattle/freeways.mjs';
 import { indexOfSquares } from './seattle/pack.mjs';
-import { inside } from './seattle/shape.mjs';
+import { inside, mx, my } from './seattle/shape.mjs';
 
 function check(ok, reason) { if (!ok) throw Error(reason); }
 // Only these files belong to the data command. A city can also have unrelated art in public/.
-export const generated = name => /^((lanes|pistes)\.bin|s-index\.json|s-book-\d+-\d+\.json|s-trees-\d+-\d+\.bin)$/.test(name);
+export const generated = name => /^((lanes|pistes)\.bin|s-index\.json|s-book-\d+-\d+\.json|s-(trees|heights)-\d+-\d+\.bin)$/.test(name);
 export function outputs(slug) {
   const dir = `public/${slug}`;
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter(generated).sort() : [];
 }
 
 /** Check what ships without contacting the providers or changing the pictures under review. */
-export function checkData(slug, { lanes, book, trees, pistes }) {
+export function checkData(slug, { lanes, book, trees, pistes, heights }) {
   const dir = `public/${slug}/`, files = outputs(slug), fix = `Run npm run city -- data ${slug}.`;
-  for (const [prefix, expected] of [['pistes.bin', pistes], ['lanes.bin', lanes], ['s-index.json', book || trees], ['s-book-', book], ['s-trees-', trees]])
+  for (const [prefix, expected] of [['pistes.bin', pistes], ['lanes.bin', lanes], ['s-index.json', book || trees || heights], ['s-heights-', heights], ['s-book-', book], ['s-trees-', trees]])
     check(files.some(f => f.startsWith(prefix)) === !!expected, `Missing or stale ${dir}${prefix}. ${fix}`);
   const squares = files.filter(f => f.startsWith('s-') && f !== 's-index.json').map(f => f.slice(2, f.indexOf('.'))).sort();
   for (const name of files) {
@@ -36,7 +37,8 @@ export function checkData(slug, { lanes, book, trees, pistes }) {
       check(runs.length && runs.every(r => hills[r.zone] && r.line.length >= 6 && !(r.line.length % 3) && r.line.every(Number.isFinite)), `Bad runs in ${path}. ${fix}`);
     } else {
       const pack = gunzipSync(bytes, { maxOutputLength: 32 << 20 }), start = 4 + pack.readUInt32LE();
-      const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : 'tree.h';
+      const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : name.startsWith('s-heights-') ? 'roof.h' : 'tree.h';
+      if (key === 'roof.h') check(columns['roof.id']?.[0] === columns[key]?.[0], `Mismatched height columns in ${path}. ${fix}`);
       check(columns[key]?.[0] > 0 && Object.values(columns).reduce((sum, [, n]) => sum + n, start) === pack.length, `Bad data in ${path}. ${fix}`);
     }
   }
@@ -49,9 +51,9 @@ function bounds(a) {
 export function sources(slug) {
   const file = `cities/${slug}/data.json`, data = JSON.parse(fs.readFileSync(file, 'utf8'));
   bounds(data.area);
-  const { area, latitude = (area[0] + area[2]) / 2, lanes, book, trees, pistes } = data;
+  const { area, latitude = (area[0] + area[2]) / 2, lanes, book, trees, pistes, heights } = data;
   check(Number.isFinite(latitude) && latitude >= area[0] && latitude <= area[2], 'Check the packing latitude.');
-  check(Object.keys(data).every(k => ['area', 'latitude', 'lanes', 'book', 'trees', 'pistes'].includes(k)) && (lanes || book || trees || pistes), `Check the layers in ${file}.`);
+  check(Object.keys(data).every(k => ['area', 'latitude', 'lanes', 'book', 'trees', 'pistes', 'heights'].includes(k)) && (lanes || book || trees || pistes || heights), `Check the layers in ${file}.`);
   for (const source of [lanes, book, pistes]) if (source) {
     if (source === book && source.directory) {
       check(source.directory === `tools/${slug}/book` && source.licence === 'MIT', 'Use a local book of credited observations.');
@@ -77,21 +79,25 @@ export function sources(slug) {
   if (trees && trees !== 'installed') {
     check(trees.url === 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif' && trees.licence === 'CC-BY-4.0', 'Use the CHMv2 height grid under CC-BY-4.0.');
   }
-  for (const layer of [book, trees]) if (layer && layer !== 'installed') {
+  if (heights) {
+    check(typeof heights.project === 'string' && /^[a-zA-Z0-9_-]+$/.test(heights.project) && heights.licence === 'Public domain', 'Use a public domain USGS lidar project name.');
+    check(Number.isInteger(heights.year) && heights.year >= 1990 && heights.year <= new Date().getUTCFullYear(), 'Give the year of the scan.');
+  }
+  for (const layer of [book, trees, heights]) if (layer && layer !== 'installed') {
     layer.area ??= area;
     bounds(layer.area);
     const [s, w, n, e] = layer.area;
     check(s >= area[0] && w >= area[1] && n <= area[2] && e <= area[3], 'Keep the squares inside the survey area.');
   }
-  return { area, latitude, lanes, book, trees, pistes };
+  return { area, latitude, lanes, book, trees, pistes, heights };
 }
 
-async function ways({ url, date }, area, query) {
+async function ways({ url, date }, area, query, optional = false) {
   const data = `[out:json][timeout:120]${date ? `[date:"${date}"]` : ''}[bbox:${area}];${query}`;
   const response = await fetch(url + '?' + new URLSearchParams({ data }), { headers: { 'user-agent': 'open-source-city-game/1.0' }, signal: AbortSignal.timeout(135000) });
   check(response.ok, `OpenStreetMap answered ${response.status}`);
   const { elements, remark } = await response.json();
-  check(!remark && elements?.length, remark || 'No matching ways. Check the area and tags.');
+  check(!remark && Array.isArray(elements) && (optional || elements.length), remark || 'No matching ways. Check the area and tags.');
   return elements;
 }
 
@@ -115,8 +121,8 @@ async function fronts(source) {
   return [['OpenStreetMap', rows]];
 }
 
-export async function data(slug) {
-  const { area, latitude, lanes, trees, pistes: ski, book: pages } = sources(slug), out = `public/${slug}/`;
+export async function data(slug, vite) {
+  const { area, latitude, lanes, trees, pistes: ski, book: pages, heights: laser } = sources(slug), out = `public/${slug}/`;
   const size = tileSize(originAt(latitude, 0));
   const files = pages ? book(await fronts(pages), pages.area, size) : new Map();
   if (pages) check(files.size, 'No usable fronts. Check the source before replacing the book.');
@@ -136,6 +142,12 @@ export async function data(slug) {
     check(have.length, 'The installed tree survey is missing.');
     console.log(`Keeping ${have.length} installed tree squares`);
   } else if (trees) await canopy(trees, size, files);
+  if (laser) {
+    const source = { url: 'https://overpass-api.de/api/interpreter', date: pages?.date ?? lanes?.date };
+    const dated = await ways(source, laser.area, '(way["building"]["start_date"];relation["building"]["start_date"];);out tags center;', true);
+    const newer = dated.filter(p => p.center && +p.tags.start_date.match(/\d{4}/)?.[0] >= laser.year).map(({ center: c }) => ({ x: mx(c.lon), z: my(c.lat) }));
+    await heights(laser, files, vite, newer);
+  }
   // A failed or partial download must never replace the old city.
   fs.mkdirSync(out, { recursive: true });
   for (const [name, body] of files) fs.writeFileSync(out + name, body);
@@ -144,7 +156,7 @@ export async function data(slug) {
     if (files.has(f) || (trees === 'installed' && f.startsWith('s-trees-'))) continue;
     if (generated(f) && f !== 's-index.json') fs.unlinkSync(out + f);
   }
-  if (pages || trees) indexOfSquares(out);
+  if (pages || trees || laser) indexOfSquares(out);
   else fs.rmSync(out + 's-index.json', { force: true });
   console.log(`${out} — ${files.size} files, ${[...files.values()].reduce((sum, b) => sum + Buffer.byteLength(b), 0)} bytes before the index`);
 }

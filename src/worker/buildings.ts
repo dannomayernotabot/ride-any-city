@@ -67,6 +67,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
   // An unmeasured wall must reach the walkway at the height we give it below.
   const height = (o: Raw, area: number, s: number, steep = false, cover = false) => {
     if (o.hi) return o.hi;
+    if (o.measured) return o.measured;
     if (o.floors) return o.floors * (o.use === 'office' ? 3.6 : 3.15) + (steep && o.floors > 2 ? 2.8 : 0.6);
     if (o.lo || cover || o.use === 'small') return o.lo ? o.lo + 3 : cover ? 3.6 : 2.8 + s * 0.6;
     return (o.use === 'house' && area < 260 ? 0 : likely(o, area, s)) || guess(area, s);
@@ -102,7 +103,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       if (floors) {
         const high = page!.high, own = o.hi || o.floors * 3.3;
         if (own && own < high) floors = Math.max(1, Math.round(floors * own / high));
-        if (!o.hi || (h < floors * 2.5 && !min)) h = floors * (o.use === 'house' ? 3.05 : 3.5) + 0.6;
+        if ((!o.hi && !o.measured) || (h < floors * 2.5 && !min)) h = floors * (o.use === 'house' ? 3.05 : 3.5) + 0.6;
       }
       if (book?.height && page?.outline === o && plain) h = book.height;
       if (h - min < 1) h = min + (cover ? 0.4 : 2.5);
@@ -139,6 +140,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
           house.shop = true; (house.shops ??= []).push({ x: p.x, z: p.z, listed: true });
         }
       }
+      // A taller measured storey shouldn't turn into extra rows of windows.
+      if (o.measured && o.floors && !floors && plain) house.book = { ...book, floors: o.floors };
       page?.built.push(house);
       out.push(house);
   }

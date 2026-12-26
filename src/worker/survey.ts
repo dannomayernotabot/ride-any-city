@@ -114,12 +114,14 @@ export class Survey {
   }
   /** The survey or the fronts of a square, or null if there is no file. */
   get(kind: 'book', tx: number, ty: number): Promise<Entry[] | null>;
-  get(kind: 'streets' | 'trees', tx: number, ty: number): Promise<Sheet | null>;
-  get(kind: 'streets' | 'trees' | 'book', tx: number, ty: number): Promise<Sheet | Entry[] | null> {
+  get(kind: 'streets' | 'heights' | 'trees', tx: number, ty: number): Promise<Sheet | null>;
+  get(kind: 'streets' | 'heights' | 'trees' | 'book', tx: number, ty: number): Promise<Sheet | Entry[] | null> {
     const name = `${kind}-${tx}-${ty}`, have = this.kept.get(name);
     if (have) return have.data;
     const local = kind === 'book' ? localBook(tx, ty) : undefined;
     const p = this.file(name, tx, ty).then(async (file): Promise<Sheet | Entry[] | null> => {
+      // Leave the cache to streets, trees and fronts in cities without roof surveys.
+      if (kind === 'heights' && !file) { this.kept.delete(name); return null; }
       const r = file ? await pull(file) : null;
       if (r && !r.body && !local) throw new Error(`${name}: ${r.status}`);
       if (kind === 'book') {

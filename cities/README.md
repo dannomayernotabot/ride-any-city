@@ -64,6 +64,8 @@ One short list brings thousands of measured trees, wall materials and freeway la
 
 `area` is south, west, north and east in degrees. Stay close to the rides. Run `npm run city -- data portland-oregon` before `look`, `check` or `npm run dev`. Commit the small files it writes to `public/<slug>/`, never the raw sources. Take a layer off the list and the next run removes its files. Add the credits to NOTES.md as in Detroit.
 
+- For US buildings, add `"heights": { "project": "USGS_LPC_MI_WayneCo_2017_LAS_2018", "year": 2017, "licence": "Public domain" }` with your own [USGS project](https://www.usgs.gov/tools/lidarexplorer) and flight year. Check that the [Entwine catalogue](https://usgs.entwine.io/) covers the rides. Start with a small `area` inside this layer.
+  The command reads compressed pieces in memory (LAS point formats 0–3, under 100 km² and 5 GB). Credit USGS, Overture and OpenStreetMap. Check tall buildings, new construction and trees over houses against photos. Only matching outlines missing heights use the measured roof level. Keep hand corrections in book.json.
 - `trees` are heights measured from above (WRI and Meta CHMv2). Keep the literal `{quadkey}` in the URL. Compare the crowns with photos and leave out areas with poor coverage, because a listed square replaces the ordinary trees.
 - `book` takes wall materials from OpenStreetMap. Your own book.json wins over it.
 - `lanes` takes motorways, trunk roads and ramps from OpenStreetMap. Set `date` in UTC for a result you can repeat.

@@ -48,6 +48,6 @@ export class Pack {
 
 /** Which squares there are, so that the game never asks for one in vain. */
 export function indexOfSquares(dir) {
-  const all = fs.readdirSync(dir).filter((f) => /^s-((streets|trees)-\d+-\d+\.bin|book-\d+-\d+\.json)$/.test(f)).map((f) => f.slice(2, f.indexOf('.'))).sort();
+  const all = fs.readdirSync(dir).filter((f) => /^s-((streets|trees|heights)-\d+-\d+\.bin|book-\d+-\d+\.json)$/.test(f)).map((f) => f.slice(2, f.indexOf('.'))).sort();
   fs.writeFileSync(dir + 's-index.json', JSON.stringify(all));
 }

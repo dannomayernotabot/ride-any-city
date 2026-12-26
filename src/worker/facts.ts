@@ -9,6 +9,7 @@ export type Use = '' | 'house' | 'flats' | 'office' | 'shop' | 'works' | 'parkin
 export interface Raw {
   rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
   /** Height in metres, 0 if nobody knows. */ hi: number;
+  /** A local survey can fill a gap without changing estimates next door. */ measured?: number;
   /** Number of storeys, 0 if nobody knows. */ floors: number;
   given: string; hidden: boolean; use: Use; mat: string; shape: string; tile: string;
   /** Shared by an outline and all its parts. */ group?: string; book?: Page;

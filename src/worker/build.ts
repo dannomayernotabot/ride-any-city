@@ -34,6 +34,7 @@ import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
 import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
+import { readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
@@ -87,6 +88,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const listing = lod < 2 ? soon(LATE, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(LATE, site.survey.get('trees', tx, ty)) : null;
   const kit = site.plain?.length ? await import('./local') : null, streetsHere = near && kit?.localStreets(origin, x0, z0, size, site.plain!);
   const local = streetsHere ? soon(SURVEY, streetsHere, performance.now() + 8000) : null;
+  const roofs = lod < 2 ? soon(BOOK, site.survey.get('heights', tx, ty)) : null;
   const pages = site.survey.get('book', tx, ty), book = lod < 2 ? soon(BOOK, pages) : pages.catch(() => null);
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
@@ -235,6 +237,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size);
   const entries = await book ?? (missing & BOOK ? await site.survey.local(tx, ty) : null);
   const fronts = entries && readBook(raw, entries, tx, ty, size);
+  const scanned = await roofs;
+  if (scanned && more) readHeights(raw, size, scanned);
   const bowls = openStands(games, raw, g);
   const rawWays = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];
   const ways = piste ? rawWays.flatMap(w => w.rank > 1 ? [w] : piste.outside(w.p, x0, z0, k).map(p => ({ ...w, p }))) : rawWays;
@@ -705,6 +709,7 @@ export function fetchFor(site: Site, tx: number, ty: number, wide: boolean) {
   still(site.facts.get(14, tx, ty));
   still(site.survey.get('trees', tx, ty));
   still(site.survey.get('book', tx, ty));
+  still(site.survey.get('heights', tx, ty));
   if (site.aerial.on) still(site.aerial.warm(tx, ty)); else still(woodsOf(site.land, tx, ty, tileSize(site.origin)));
 }
 /** The same for all squares around one, without building anything: to find the middle of a town before its houses stand. */

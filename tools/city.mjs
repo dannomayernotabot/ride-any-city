@@ -644,7 +644,7 @@ async function main() {
     for (const id of slugs) row('Files and source scan', inspect(id, final));
     if (command === 'data') {
       if (!existsSync(`${folder(slug)}/data.json`)) return console.log('No sources configured. See Optional city data in cities/README.md.');
-      return await data(slug);
+      return await data(slug, vite);
     }
     const places = await vite.ssrLoadModule('/src/places.ts');
     if (command === 'new') {
