@@ -13,6 +13,7 @@ const stone = ([x, z, r]: number[]) => Array.from({ length: 6 }, (_, i): [number
 
 export default [
   // Lincoln Avenue and Howelsen Hill, around the start.
+  ...from(() => import('./places/lincoln-fronts'), 1000, { name: 'Lincoln Avenue storefronts', lat: 40.486779, lon: -106.835722, look: 0 }),
   ...from(() => import('./places/lincoln-lanterns'), 1400, { name: 'Lincoln Avenue lanterns', lat: 40.486779, lon: -106.835722, look: 0 }),
   ...from(() => import('./places/lincoln-tree-lights'), 2000, { name: 'Lincoln Avenue tree lights', lat: 40.486779, lon: -106.835722, look: 38 }),
   ...from(() => import('./places/howelsen-wood'), 3000, { name: 'Howelsen wood', lat: 40.48235, lon: -106.84033 }),
