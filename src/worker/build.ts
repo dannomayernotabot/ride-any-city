@@ -35,7 +35,7 @@ import { along, BRICKS, LANTERN, LIGHTS, NARROW, NINTH, STOPS, TRUNKS } from '..
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf, mixParking } from './lots';
 import { reliefOf } from './relief';
-import { approachFill, BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
+import { approachFill, BRICK, clearCorners, courtsOf, fitWidth, levelJunctions, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { readGround, readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
@@ -357,7 +357,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   // Keep the map samples used to calibrate the aerial and thin the woods across the whole square.
   const measured = local && await local, mapped = lines;
-  if (measured?.length) { lines = kit!.align(lines, measured); occupied = roadbed(lines, size, widths); }
+  if (measured?.length) lines = kit!.align(lines, measured);
+  if ((near && clearCorners(lines, houses)) || measured?.length) occupied = roadbed(lines, size, widths);
   // A square in a park lies on its lawn, and the flower beds of a square lie on the square. What a photo shows of a park is better than one large lawn.
   const squares = sheets.filter((s) => s.kind === SLABS).map((s) => ({ ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })), old = aged(lines, size), cellOf = (v: number) => Math.min(C - 1, Math.max(0, Math.floor((v / size) * C)));
   // The odd short lane between streets of stone is one too.
@@ -379,6 +380,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   if (near && site.rails.length) underRail(lines, site.rails, x0, z0, size);
   findCrossings(lines);
+  if (region.alpine) levelJunctions(lines, g);
   // One circle after the other, the wider the farther apart: on a street the edge between two of them is off by 7 cm at most.
   // Beside a freeway a strip stays clear.
   for (const l of mapped) if (l.lay) for (let s = 0, r = 0; s <= l.len; s += Math.min(5, Math.sqrt(r * 0.56))) { const q = spot(l, s); r = halfAt(l, s) + (l.ramp ? 1 : 2); mask.disc(q.x, q.z, r, ROAD); }

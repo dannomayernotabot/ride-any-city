@@ -1,4 +1,5 @@
 import type { Section } from './sections';
+import type { House } from './buildings';
 import type { Measured } from './local';
 import type { Photo } from './aerial';
 import { LANTERN } from '../../cities/steamboat-springs/lincoln';
@@ -85,9 +86,51 @@ export function mainStreet(l: Line, lines: Line[], mask: Mask, main: Main): Line
   if (to > l.len - 200) to = l.len;
   const at = [0, from, to, l.len].filter((v, i, a) => !i || v > a[i - 1]);
   return at.length < 3 ? [{ ...l, main }] : at.slice(1).map((b, i) => {
-    const a = at[i], q = spot(l, a), r = spot(l, b), p = [q.x, q.z, ...l.p.filter((_, k) => l.s[k >> 1] > a + 0.5 && l.s[k >> 1] < b - 0.5), r.x, r.z], s = lengths(p);
-    return { ...l, p, s, len: s[s.length - 1], cross: [], main: a >= from && b <= to ? main : undefined };
+    const a = at[i];
+    return { ...partOf(l, a, b), main: a >= from && b <= to ? main : undefined };
   });
+}
+
+function partOf(l: Line, a: number, b: number): Line {
+  const q = spot(l, a), r = spot(l, b), p = [q.x, q.z, ...l.p.filter((_, k) => l.s[k >> 1] > a + .5 && l.s[k >> 1] < b - .5), r.x, r.z], s = lengths(p);
+  return { ...l, p, s, len: s[s.length - 1], cross: [] };
+}
+
+/** A projecting corner can fall between width samples. Take parking space
+ * out of that stretch only. A wall on the centre line is a map error. */
+export function clearCorners(lines: Line[], houses: House[]) {
+  const roads = lines.filter(l => l.rank >= 2 && l.rank <= 5 && !l.main && !l.measured && !l.section && !l.ramp && !l.tunnel && !l.dirt && !l.lay);
+  if (!roads.length || !houses.length) return false;
+  const parts = new Pieces(roads, 8, 32), cuts = new Map<Line, [number, number][]>();
+  for (const b of houses) if (b.min < 2.4) for (let i = 0, r = b.rings[0]; i < r.length; i += 2) {
+    const x = r[i], z = r[i + 1], c = parts.at(x, z);
+    for (let j = 0; j < c.length; j += 2) {
+      const l = roads[c[j]], k = c[j + 1], p = l.p, dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], u = x - p[k], v = z - p[k + 1];
+      const t = clamp((u * dx + v * dz) / (dx * dx + dz * dz || 1), 0, 1), d = (u - t * dx) ** 2 + (v - t * dz) ** 2;
+      if (d >= l.half ** 2 || d < Math.max(l.half - 1.8, l.oneway ? 1.7 : l.rank === 2 ? 2.35 : 3.1) ** 2) continue;
+      const list = cuts.get(l) ?? [];
+      list.push([l.s[k / 2] + t * (l.s[k / 2 + 1] - l.s[k / 2]), Math.sqrt(d) - .3]);
+      cuts.set(l, list);
+    }
+  }
+  for (const [l, list] of cuts) {
+    list.sort((a, b) => a[0] - b[0]);
+    const pieces: Line[] = [];
+    let from = 0;
+    for (let i = 0; i < list.length; i++) {
+      const [s, d] = list[i], a = s - from < 32 ? from : s - 16;
+      let half = d;
+      while (i + 1 < list.length && list[i + 1][0] - list[i][0] < 48) half = Math.min(half, list[++i][1]);
+      const end = list[i][0], b = end > l.len - 32 ? l.len : end + 16;
+      if (a > from) pieces.push(partOf(l, from, a));
+      pieces.push({ ...partOf(l, a, b), half, walk: l.walk ? l.walk + l.half - half : 0 });
+      from = b;
+    }
+    if (from < l.len) pieces.push(partOf(l, from, l.len));
+    lines[lines.indexOf(l)] = pieces[0];
+    lines.push(...pieces.slice(1));
+  }
+  return cuts.size > 0;
 }
 
 /** Streets are as wide as their class usually is, unless the houses beside them say otherwise. */
@@ -237,6 +280,36 @@ export function courtsOf(l: Line, mask: Mask, taken: Taken, paved: (x: number, z
     }
   }
   return out;
+}
+
+/** At a steep T junction keep the through road level across its lanes.
+ * Run the climb back along the side street, tapering into the hillside. */
+export function levelJunctions(lines: Line[], g: Ground) {
+  const { cell, size, n, h } = g;
+  for (const l of lines) if (l.rank === 5 && !l.main && !l.oneway && !l.ramp) for (const { s, other } of l.cross) {
+    const arm = lines[other], reach = Math.min(120, arm.len);
+    if (arm.rank >= l.rank || reach < 40 || Math.min(s, l.len - s) < 40) continue;
+    const { x, z, dx, dz } = spot(l, s), end = Math.hypot(x - arm.p[0], z - arm.p[1]) < 2 ? 0 : arm.len;
+    const a = spot(arm, end), sign = end ? -1 : 1;
+    if (Math.hypot(a.x - x, a.z - z) > 2 || Math.abs(dx * a.dx + dz * a.dz) > .5 || Math.min(x, z, size - x, size - z) < 40) continue;
+    const y = (d: number) => g.height(x - dz * d, z + dx * d);
+    if (Math.abs(y(l.half) - y(-l.half)) < .14 * l.half) continue;
+    const far = spot(arm, end + sign * reach), top = y(0), rise = g.height(far.x, far.z) - top;
+    const grade = (g.height(x + dx * 36, z + dz * 36) - g.height(x - dx * 36, z - dz * 36)) / 72;
+    const flat = l.half + cell * .65;
+    for (let j = Math.max(1, Math.ceil((z - reach) / cell)); j < n && j * cell < z + reach; j++)
+      for (let i = Math.max(1, Math.ceil((x - reach) / cell)); i < n && i * cell < x + reach; i++) {
+        const u = i * cell - x, v = j * cell - z, along = u * dx + v * dz, across = Math.abs(u * dz - v * dx);
+        const t = sign * (u * a.dx + v * a.dz), side = Math.abs(u * a.dz - v * a.dx);
+        const road = (1 - smooth(24, 55, Math.abs(along))) * (1 - smooth(flat, flat + 18, across));
+        const ramp = t > 0 ? (1 - smooth(cell, cell * 2, side)) * (1 - smooth(reach - cell, reach, t)) : 0;
+        const w = Math.max(road, ramp) * smooth(0, 28, Math.min(x + u, z + v, size - x - u, size - z - v));
+        if (!w) continue;
+        const o = j * (n + 1) + i, target = top + grade * along + rise * clamp((t - flat) / (reach - flat), 0, 1);
+        h[o] += w * (target - h[o]);
+      }
+    g.resetSlopes();
+  }
 }
 
 /** Finds where streets meet. The map often leaves out the shared point on a straight street, so this looks at the lines themselves. */
