@@ -710,6 +710,8 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         if (r(3 + side, s) > (main ? 0.7 : few) || near(l, s, main ? 12 : 9)) continue;
         if (main && (s < from || s > to || by(l, main.stops, side, s, 16))) continue;
         const off = side * kerb, q = spot(l, s, off);
+        // On a narrow two-way approach leave room for both traffic lanes.
+        if (!l.oneway && l.half < 5 && g.junctions?.some((p) => (q.x - p.x) ** 2 + (q.z - p.y) ** 2 < 120 ** 2)) continue;
         if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, off, 0.9, 0))) continue;
         if (main) {
           // Leave 4.6 m clear even beyond the bumper of a pickup. The next tile places its own hydrants.
