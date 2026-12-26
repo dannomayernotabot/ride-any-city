@@ -36,7 +36,7 @@ export class Turf {
   private eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 60);
   private plan = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...cover, uBase: { value: 0 }, uLand: { value: 1 } },
-    vertexShader: 'in vec4 tint; in vec2 grid; out vec4 vTint; out vec2 vGrid; out vec3 vSpot; void main(){ vTint = tint; vGrid = grid; vec4 p = modelMatrix * vec4(position, 1.); vSpot = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    vertexShader: 'uniform vec3 uGroundGrid; in vec4 tint; in vec2 grid; out vec4 vTint; out vec2 vGrid; out vec3 vSpot; void main(){ vTint = tint; vGrid = grid; vec4 p = modelMatrix * vec4(position, 1.); vSpot = p.xyz; vSpot.xz = p.xz * uGroundGrid.z + uGroundGrid.xy; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: /* glsl */ `precision highp sampler2DArray; in vec4 vTint; in vec2 vGrid; in vec3 vSpot; uniform float uBase, uLand; layout(location = 0) out vec4 oHow; layout(location = 1) out vec4 oWhat; ${NOISE} ${GRASSY}
       void main(){
         float byte_ = floor(vTint.a * 255. + .5), kind = floor(byte_ / 16. + .5), sub = byte_ - kind * 16., dry = 0., on = 0.; vec2 at = vSpot.xz; vec3 c = pow(vTint.rgb, vec3(2.2));

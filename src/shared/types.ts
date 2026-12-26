@@ -8,11 +8,13 @@ export interface Road {
   pts: Float32Array;
   /** A crossing between the two service drives of a freeway. */ frontage?: boolean;
   /** Lower deck under a square, including its open approaches. */ tunnel?: 'ramp' | 'covered';
+  /** Stair landings give the finished height and stop exactly at their ends. */ steps?: boolean;
   rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean; /** Not a bridge but land that was built: nobody can be below it. */ raised?: boolean;
-  /** Segments to ride at paving height on an alley or a narrow bridge approach. */ drive?: number[];
+  /** Segments to ride at paving height on an alley. */ drive?: number[];
   /** Centre of each bike lane. Zero where there is none. */ bike?: [number, number];
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean; /** Height of the gravel shoulder. */ gravel?: number;
+  /** Through lanes on a divided street with paved shoulders. */ count?: number;
   /** Only on freeways and their ramps. half is then the widest place, shoulders included. */ lanes?: Laid;
 }
 /** What lies side by side on a freeway, measured in metres to the right of the middle line, pts. */
@@ -26,7 +28,7 @@ export interface Laid {
 export const SHOP_HEIGHT = 4.5, SHOP_HEAD = 2.12;
 /** The first three rows above the street can have window boxes. */
 export const FLOWER_ROWS = 3;
-export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
+export interface Shop { seed: number; x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
 /** One line of a green sign above a highway: its middle, the way it looks and its size. */
 export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }
 /** A street corner: where the sign post stands (px, pz), both names and both directions. */
@@ -42,7 +44,7 @@ export interface Emblem {
 export interface Named { name: string; pts: Float32Array; road?: 'street' | 'service' }
 
 /** How far streets lie above the bare ground. Pavements are a step higher than the roadway, and streets without cars have none. */
-export const RISE = { road: 0.06, walk: 0.19, foot: 0.035 };
+export const RISE = { road: 0.06, walk: 0.19, foot: 0.038 };
 /** A street that belongs to those on foot, not just a path. */
 export const forFeet = (r: { rank: number; half: number }) => !r.rank && r.half > 2;
 /** What stands on the pavements: its number, how wide it is around its middle and how high, in metres. */
@@ -70,6 +72,8 @@ export interface TileData {
   /** Match late trees to the exact build of this square. */ request?: number;
   /** Walls seen in glass: start in the tile and vector along it, floor zero, top, storey height, foot, colour, style (+16 for shops), seed, bays. */ faces?: Float32Array;
   /** Walls to a street for scene/fittings.ts, FIT numbers each: x and z of both ends, the ground at both, the lowest floor, the top, how many floors and bays, the bay with the door or -1, 1 for a shop plus 2 for a house of wood or 4 for a lobby, the seed. */ fits?: Float32Array;
+  /** Wall ends stay on the construction grid until the fittings are chosen. Multiply by this to get rider metres. */ fitScale?: number;
+  /** Convex paths in construction metres. Coordinate count, rise in millimetres (negative for crossing streets), then x,z pairs. */ paths?: Float32Array;
   /** Snowbank triangles kept after the kerbs go to the GPU. */ drifts?: Pick<Mesh, 'pos' | 'idx'>;
   /** Pairs of quads at the end of green where the beach runs down into the water. */ lips?: number;
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
@@ -82,6 +86,8 @@ export interface TileData {
   /** Grade of the open earth where it differs from the streets. */ banks?: Float32Array;
   /** Heights and colours of what stands here, for light: see reliefOf. */ relief?: Uint8Array;
   meshes: Partial<Record<Layer, Mesh>>;
+  /** Where each tree stood on the construction grid, if different from the rider's. */
+  groves?: Float32Array;
   /** x, y, z, size, kind of TREE, turn */ trees: Float32Array; /** Where trees were surveyed, four more numbers for each: species (see species.ts), height, radius of the crown and width of the trunk in metres. */ forms?: Float32Array;
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
   /** End of the automatically mixed curb spaces, before the car parks. */ kerb?: number;
@@ -98,7 +104,9 @@ export interface TileData {
   /** x, y, z, turn, seed */ poles: Float32Array; /** Both ends of a wire, and whether it is a single one to a house. */ wires: Float32Array;
   roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; boards: Board[]; emblems: Emblem[]; corners: Corner[]; streets: Named[];
   /** How many shops are close by, twice the number, on a grid of BUSY by BUSY squares. */ busy: Uint8Array;
-  areas: { name: string; x: number; z: number; reach?: number }[];
+  areas: { name: string; x: number; z: number; reach?: number; city?: boolean }[];
+  /** Named outlines, in metres from this tile's corner. */
+  grounds?: { name: string; rings: number[][] }[];
   locals: (Local & { /** How high its label floats. */ up?: number })[];
   map?: ImageBitmap;
   /** Where grass grows that nobody mows: x and z of one corner, x and z of the other. */ tall?: Float32Array;
@@ -124,7 +132,7 @@ export interface Frontage {
   /** x, height above ground, z, strength, reach, direction x and z, red, green, blue. */ lights?: number[][];
   /** x, z, radius clear of trees, street furniture and parked cars. */ free?: [number, number, number][];
   /** Outer edge of a garden whose paths should have no lamps. */ unlit?: [number, number][];
-  /** A shop front, x, z to x, z. The street trees before it are cut back so that no bough grows into the house. */ wall?: [number, number, number, number];
+  /** A modelled shop front, x, z to x, z. Keep boughs and automatic awnings clear of it. */ wall?: [number, number, number, number];
   /** The house stands on level ground on a sloping lot: its middle and half sizes. */ level?: Pick<Stadium, 'x' | 'z' | 'look' | 'floor'>;
 }
 export interface Stadium { x: number; z: number; look: number; outline: number[]; floor: [number, number]; purple?: boolean }
@@ -169,4 +177,4 @@ export const BOOK = 65536;
 /** Bit of TileData.missing: the list of lanes did not come in time. */
 export const LANES = 131072;
 /** The trees of a square that was built without them. grown: as in TileData, posts and yard are only what is new. None if there are no trees to be had. */
-export interface Late { request?: number; key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }
+export interface Late { request?: number; key: string; lod: number; meshes: Partial<Record<'woods' | 'walk', Mesh>>; grown?: { groves?: Float32Array; trees: Float32Array; forms: Float32Array; posts: Float32Array; yard: Float32Array; relief: Uint8Array } }

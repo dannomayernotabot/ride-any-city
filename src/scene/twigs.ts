@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { grove } from '../shared/species';
 import { hash } from '../shared/geo';
 import type { World } from '../world';
 import { Many } from './many';
@@ -174,7 +175,6 @@ const TONES = [tones([1.04, 0.98, 0.88], [1.14, 1.04, 0.86], [0.95, 0.92, 0.88],
 const MEET = [38, 48], REAL = 62;
 const LIMBS = 6, /** For each kind: three points of the trunk, two of each limb, the room of the crown, its place in the picture, the colour of the wood at the foot and high up. */ ROW = 3 + LIMBS * 2 + 4;
 const glsl = (n: number) => n.toFixed(4), FADE = `smoothstep(${glsl(MEET[1])}, ${glsl(MEET[0])}, distance(cameraPosition, instanceMatrix[3].xyz))`;
-const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.floor(x / 95) * 127.1 + Math.floor(z / 95) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 type Look = (s: THREE.WebGLProgramParametersWithUniforms) => void;
 /** Changes the shader of a material after everybody else has. */
 function shaped(m: THREE.Material, name: string, look: Look) {
@@ -206,7 +206,7 @@ export class Twigs {
           eye_ = max(eye_ * step(.42, h21(c_)), .55 * smoothstep(.72, .9, vnoise(vec2(vSkin.x * 5., vSkin.y * 46.)))); diffuseColor.rgb *= 1. - .84 * eye_ * trunk_;
         }\n#include <alphamap_fragment>`).replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * RECIPROCAL_PI * lxLightOn(litAround, litTurn) * ${glsl(GLOW - 1)};\n#include <opaque_fragment>`);
     });
-    frost(wood, 'branch');
+    frost(wood, 'bark');
     near.forEach((m, k) => { m.mesh.geometry.dispose(); m.mesh.geometry = woodOf(trees[k], k); m.mesh.material = wood; });
   }
 
@@ -296,9 +296,9 @@ export class Twigs {
     return b;
   }
   /** One tree of the map. turn: also tells one tree from another, d: how far from the rider, high: whether he flies high above. By the river stand willows and cottonwoods, between the houses aspens in groves and garden trees. */
-  grow(world: World, turn: number, d: number, x: number, y: number, z: number, size: number, tall: number, high: boolean) {
+  grow(world: World, turn: number, d: number, x: number, y: number, z: number, size: number, tall: number, high: boolean, gx: number, gz: number) {
     const dice = (turn * 53) % 1;
-    this.put(this.bank(world, x, z) ? (dice < 0.52 ? WILLOW : COTTONWOOD) : dice < 0.12 ? COTTONWOOD : grove(x, z, 5) + dice * 0.3 < 0.66 ? ASPEN : dice < 0.7 ? GARDEN : YOUNG, turn, d, x, y, z, size, tall, high);
+    this.put(this.bank(world, x, z) ? (dice < 0.52 ? WILLOW : COTTONWOOD) : dice < 0.12 ? COTTONWOOD : grove(gx, gz, 5) + dice * 0.3 < 0.66 ? ASPEN : dice < 0.7 ? GARDEN : YOUNG, turn, d, x, y, z, size, tall, high);
   }
   put(kind: number, turn: number, d: number, x: number, y: number, z: number, size: number, tall: number, high: boolean) {
     const { far, shoots } = this, tone = TONES[kind][Math.floor(((turn * 71) % 1) * TONES[kind].length)], light = 0.86 + ((turn * 37) % 1) * 0.28, wood = this.near[kind], real = !high && d < REAL && !wood.full && !shoots.full;

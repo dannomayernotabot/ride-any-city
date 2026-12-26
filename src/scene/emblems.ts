@@ -367,6 +367,20 @@ export class Emblems {
     this.face.receiveShadow = true;
     this.group.add(this.body, this.face);
   }
+  /** Screen space occupied by the lettering, including signs at right angles to the wall. */
+  letters(camera: THREE.Camera, w: number, h: number) {
+    const out: [number, number, number, number][] = [];
+    if (!this.built.size) return out;
+    const view = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), box = new THREE.Box3();
+    for (const { face } of this.built.values()) {
+      if (!face) continue;
+      if (!face.boundingBox) face.computeBoundingBox();
+      const { min, max } = box.copy(face.boundingBox!).applyMatrix4(view);
+      if (min.z < -1 || max.z > 1 || min.x > 1 || max.x < -1 || min.y > 1 || max.y < -1) continue;
+      out.push([(min.x + 1) * w / 2, (1 - max.y) * h / 2, (max.x + 1) * w / 2, (1 - min.y) * h / 2]);
+    }
+    return out;
+  }
   look(world: World, x: number, z: number) {
     const all: Emblem[] = [], range = (e: Emblem) => Math.hypot(e.x - x, e.z - z);
     for (const { data } of world.tiles.values()) if (data.emblems) for (const e of data.emblems) {

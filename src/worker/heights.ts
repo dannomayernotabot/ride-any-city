@@ -2,15 +2,30 @@ import type { Raw } from './facts';
 import type { Ground } from './geom';
 import type { Sheet } from './survey';
 
-// A street can flatten the bank behind a house. Restore surveyed ground
-// before laying roads and foundations, leaving shared tile edges alone.
-export function readGround(g: Ground, sheet: Sheet) {
-  if (sheet.list('ground.cells')[0] !== g.n) return;
-  const index = sheet.list('ground.i'), cm = sheet.list('ground.cm'), w = g.n + 1;
+// Leave shared tile edges alone, even on the finer grid.
+function samples(sheet: Sheet, grid: string, n: number, put: (i: number, y: number) => void) {
+  const index = sheet.list(grid + '.i'), cm = sheet.list(grid + '.cm'), w = n + 1;
   for (let k = 0; k < index.length && k < cm.length; k++) {
     const i = index[k];
-    if (i >= w && i < g.h.length - w && i % w && i % w !== g.n) g.h[i] = cm[k] / 100;
+    if (i >= w && i < n * w && i % w && i % w !== n) put(i, cm[k] / 100);
   }
+}
+
+// A street can flatten the bank behind a house. Restore surveyed ground
+// before laying roads and foundations.
+export function readGround(g: Ground, sheet: Sheet) {
+  if (sheet.list('ground.cells')[0] === g.n) samples(sheet, 'ground', g.n, (i, y) => { g.h[i] = y; });
+}
+
+// A hillside drive and the road below can share a triangle. Fill the bank
+// on a finer grid, leaving bridge approaches and shared tile edges alone.
+export function readBank(g: Ground, sheet: Sheet) {
+  const n = sheet.list('bank.cells')[0], factor = n / g.n;
+  if (g.fine || !Number.isInteger(factor) || factor < 2 || factor > 4) return;
+  const tops = new Map<number, number>();
+  samples(sheet, 'bank', n, (i, y) => tops.set(i, y));
+  if (tops.size) g.refine(factor, tops);
+  return g.split;
 }
 
 // Map releases can move a wall or split a roof. Match the outline in tile

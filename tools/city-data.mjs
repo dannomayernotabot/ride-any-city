@@ -39,12 +39,17 @@ export function checkData(slug, { lanes, streets, book, trees, pistes, heights }
     } else {
       const pack = gunzipSync(bytes, { maxOutputLength: 32 << 20 }), start = 4 + pack.readUInt32LE();
       const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : name.startsWith('s-streets-') ? 'street.n' : name.startsWith('s-heights-') ? 'roof.h' : 'tree.h';
+      let count = columns[key]?.[0];
       if (key === 'roof.h') {
-        const n = columns[key]?.[0], cells = columns['ground.cells'], points = columns['ground.i'], cm = columns['ground.cm'];
-        check(['roof.key', 'roof.base', 'roof.rise'].every(k => columns[k]?.[0] === n), `Mismatched height columns in ${path}. ${fix}`);
-        if (cells || points || cm) check(cells?.[0] === 1 && points && points[0] === cm?.[0], `Bad ground samples in ${path}. ${fix}`);
+        check(['roof.key', 'roof.base', 'roof.rise'].every(k => columns[k]?.[0] === count), `Mismatched height columns in ${path}. ${fix}`);
+        for (const grid of ['ground', 'bank']) {
+          const cells = columns[grid + '.cells'], points = columns[grid + '.i'], cm = columns[grid + '.cm'];
+          if (cells || points || cm) check(cells?.[0] === 1 && points && points[0] === cm?.[0], `Bad ${grid} samples in ${path}. ${fix}`);
+          // A hillside can have surveyed ground without a single roof.
+          count ??= points?.[0];
+        }
       }
-      check(columns[key]?.[0] > 0 && Object.values(columns).reduce((sum, [, n]) => sum + n, start) === pack.length, `Bad data in ${path}. ${fix}`);
+      check(count > 0 && Object.values(columns).reduce((sum, [, n]) => sum + n, start) === pack.length, `Bad data in ${path}. ${fix}`);
     }
   }
   return `${files.length} files in ${dir}`;
@@ -72,13 +77,15 @@ export function sources(slug) {
     const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3];
     check(pistes.hills?.length && pistes.hills.every(h => typeof h.name === 'string' && h.boundary?.length >= 3 && h.boundary.every(point)), 'Give each ski area a name and a boundary inside the survey.');
     const woods = pistes.woods;
-    if (pistes.via) check(pistes.via.every(p => p.length === 4 && p.every(Number.isFinite) && Math.hypot(p[2], p[3]) <= 20), 'Give ski detours in local metres as [x, z, east, south], within 20 m of the line.');
+    if (pistes.via) check(pistes.via.every(p => (p.length === 4 || p.length === 5 && p[4] >= 1 && p[4] <= 30) &&
+      p.every(Number.isFinite) && Math.hypot(p[2], p[3]) <= 20), 'Give ski detours in local metres as [x, z, east, south] within 20 m of the line, with an optional half-width of 1 to 30 m.');
     if (woods) check(point(woods.at) && /^[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(woods.file), 'Use forest rings from a public city file.');
   }
   if (streets) bounds(streets.area ?? area);
   if (lanes) {
     bounds(lanes.area ?? area);
     if (lanes.corner) check(Array.isArray(lanes.corner) && lanes.corner.length === 2 && lanes.corner.every(Number.isInteger), 'Use a zoom 14 tile corner.');
+    if (lanes.shared) check(Array.isArray(lanes.shared) && lanes.shared.every(Number.isSafeInteger), 'List shared turn lanes by way number.');
   }
   if (book && !book.directory) {
     const tags = book.columns;
@@ -153,6 +160,12 @@ export async function data(slug, vite) {
   if (lanes) {
     const box = lanes.area ?? area, corner = lanes.corner ?? tileAt(originAt(box[2], box[1]), 0, 0);
     const roads = await ways(lanes, box, 'way["highway"~"^(motorway|trunk)(_link)?$"]->.w;.w out tags geom;node(w.w)["highway"="motorway_junction"];out;');
+    // An aerial can settle an unlabelled third lane. Prefer a later survey
+    // with explicit directions over the photograph.
+    if (lanes.shared) for (const { type, id, tags } of roads) {
+      if (type === 'way' && lanes.shared.includes(id) && tags.lanes === '3' && tags.oneway !== 'yes' &&
+          !Object.keys(tags).some(k => /^(lanes:|turn:lanes)/.test(k))) tags['lanes:both_ways'] = '1';
+    }
     files.set('lanes.bin', freeways(roads, box, corner, latitude));
   }
   if (roads) streets(await ways(roads, roads.area ?? area, streetQuery(roads.twoLane)), size, files);
@@ -170,7 +183,10 @@ export async function data(slug, vite) {
     for (const f of have) keep.add(f);
     console.log(`Keeping ${have.length} installed ${kind} squares`);
   }
-  if (trees && trees !== 'installed') await canopy(trees, size, files, ski?.hills);
+  if (trees && trees !== 'installed') {
+    const city = trees.rides?.thickets && (await vite.ssrLoadModule(`/cities/${slug}/city.ts`)).default;
+    await canopy(trees, size, files, ski?.hills, city && [city.start, ...city.stops]);
+  }
   if (laser && laser !== 'installed') {
     const source = { url: 'https://overpass-api.de/api/interpreter', date: pages?.date ?? lanes?.date };
     const dated = await ways(source, laser.area, '(way["building"]["start_date"];relation["building"]["start_date"];);out tags center;', true);

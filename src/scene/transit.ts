@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contact, type Probe } from '../shared/cars';
 import { hash, toLocal } from '../shared/geo';
 import type { Road } from '../shared/types';
 import { Coaches, MODELS, type Section, WORK } from './coach';
@@ -46,6 +47,11 @@ export class Transit {
       for (let i = 0; i < d.stops.length; i += 2) this.all.push(toLocal(origin, d.stops[i + 1], d.stops[i]));
       this.along = new WeakMap(); this.coaches = new Coaches(NAMES.map((n) => ALL[n]), [...this.lines.map((l) => `${l.id}|${l.to}`), '|TO TERMINAL', '8|MOUNT BAKER', '40|NORTHGATE', '5|SHORELINE', '62|SAND POINT', '48|MOUNT BAKER'], eye); this.group.add(this.coaches.group);
     }, (e) => console.warn('No lines today.', e));
+  }
+  /** Stops and parked vehicles are chosen on the same grid as the streets. */
+  private seed(x: number, z: number, a: number, b: number) {
+    const g = this.streets.world.grid;
+    return Math.floor(Math.abs((x * g.scale + g.x) * a + (z * g.scale + g.z) * b));
   }
   /** Which lines run along this street, and in which direction. */
   on(p: Path): { line: number; dir: number }[] {
@@ -113,7 +119,7 @@ export class Transit {
     for (const s of this.here) if (s.street && !this.flags.full) {
       const y = streets.ground(s.x, s.z); this.flags.add(s.x, y, s.z, s.yaw + Math.PI / 2);
       // Where many wait there is a roof, behind the sign and along the kerb.
-      if (streets.bustle(s.x, s.z) > 5 && hash(Math.floor(Math.abs(s.x * 7 + s.z * 3)), 4) < 0.45 && !this.huts.full) { const c = Math.cos(s.yaw), k = Math.sin(s.yaw), a = -4.2, b = 1.5, hx = s.x + c * a - k * b, hz = s.z + k * a + c * b; if ([[-1.6, 0.8], [1.6, 0.8], [-1.6, -0.6], [1.6, -0.6]].every(([u, v]) => { const px = hx + c * u - k * v, pz = hz + k * u + c * v; return world.rise(px, pz) > 0.1 && !world.push({ x: px, z: pz }, 0.2); })) this.huts.add(hx, streets.ground(hx, hz), hz, s.yaw); }
+      if (streets.bustle(s.x, s.z) > 5 && hash(this.seed(s.x, s.z, 7, 3), 4) < 0.45 && !this.huts.full) { const c = Math.cos(s.yaw), k = Math.sin(s.yaw), a = -4.2, b = 1.5, hx = s.x + c * a - k * b, hz = s.z + k * a + c * b; if ([[-1.6, 0.8], [1.6, 0.8], [-1.6, -0.6], [1.6, -0.6]].every(([u, v]) => { const px = hx + c * u - k * v, pz = hz + k * u + c * v; return world.rise(px, pz) > 0.1 && !world.push({ x: px, z: pz }, 0.2); })) this.huts.add(hx, streets.ground(hx, hz), hz, s.yaw); }
     }
     this.flags.done(); this.huts.done(); this.park(x, z);
   }
@@ -128,7 +134,7 @@ export class Transit {
     const { streets } = this, { world } = streets; this.hires = []; this.food = [];
     for (const p of streets.close) {
       const r = p.road; if (r.rank < 2 || r.rank > 4 || p.len < 40 || r.half < 3.6) continue;
-      const h = (k: number) => hash(Math.floor(Math.abs(r.pts[0] * 5.3 + r.pts[2] * 2.9)), k); if (h(1) > 0.3 || this.food.length > 3) continue;
+      const seed = this.seed(r.pts[0], r.pts[2], 5.3, 2.9), h = (k: number) => hash(seed, k); if (h(1) > 0.3 || this.food.length > 3) continue;
       const s = 16 + h(2) * (p.len - 32), off = r.half - 1.28, q = streets.at(p, s, off); if (streets.bustle(q.x, q.z) < 4 || Math.hypot(q.x - x, q.z - z) > 250) continue;
       // Only where no car is parked already. The hatch opens to the pavement.
       if ([-3, -1.5, 0, 1.5, 3].some((e) => { const w = streets.at(p, s + e, off); return world.push({ x: w.x, z: w.z }, 0.9) > 0 || world.rise(w.x, w.z) > 0.12; })) continue;
@@ -136,7 +142,7 @@ export class Transit {
     }
     for (const p of streets.close) {
       const r = p.road; if (!r.rank || r.walk < 2.2 || r.verge > 0 || p.len < 30) continue;
-      const h = (k: number) => hash(Math.floor(Math.abs(r.pts[0] * 3.1 + r.pts[2] * 1.7)), k), side = h(1) < 0.5 ? -1 : 1, s = 12 + h(2) * (p.len - 24), q = streets.at(p, s, side * (r.half + 0.85)); if (h(3) > 0.34 || Math.hypot(q.x - x, q.z - z) > 240 || streets.bustle(q.x, q.z) < 2) continue;
+      const seed = this.seed(r.pts[0], r.pts[2], 3.1, 1.7), h = (k: number) => hash(seed, k), side = h(1) < 0.5 ? -1 : 1, s = 12 + h(2) * (p.len - 24), q = streets.at(p, s, side * (r.half + 0.85)); if (h(3) > 0.34 || Math.hypot(q.x - x, q.z - z) > 240 || streets.bustle(q.x, q.z) < 2) continue;
       const n = 1 + Math.floor(h(4) * 4.4), scoot = h(5) < 0.5, kind = scoot ? TWO.scooter : TWO.hire, colour = HIRE[scoot ? 2 + Math.floor(h(6) * 2) : Math.floor(h(6) * 2)], yaw = yawTo(q.dz * side, -q.dx * side);
       for (let i = 0; i < n; i++) { const w = streets.at(p, s + i * (scoot ? 0.55 : 0.72), side * (r.half + 0.95)); if (!streets.paved(r, w.x, w.z) || world.push({ x: w.x, z: w.z }, 0.3)) continue; this.hires.push({ kind, colour, x: w.x, y: streets.ground(w.x, w.z), z: w.z, yaw: yaw + (h(10 + i) - 0.5) * 0.35 }); }
     }
@@ -145,6 +151,18 @@ export class Transit {
   hired(wheels: Wheels) { for (const b of this.hires) { const away = Math.hypot(b.x - this.eye.at.x, b.z - this.eye.at.z); if (this.eye.in(b.x, b.y + 0.5, b.z, 1.2)) wheels.put(b.kind, b.colour, b.x, b.y, b.z, b.yaw, away, 0, 0.09, 0, 0.25, 0.35); } }
   /** The food trucks, drawn together with the buses. */
   stand(coaches: Coaches) { for (const f of this.food) coaches.put({ model: NAMES.indexOf('food'), colour: f.colour, at: (d) => [f.x - f.dx * d, f.y - f.up * d, f.z - f.dz * d], rolled: 0, brake: false, blink: 0, row: 0 }); }
+  /** These trucks stand by the kerb but aren't in the map's parked cars.
+   * Their serving shelf projects 33 cm on the pavement side only. */
+  push(p: Probe, r: number, y: number) {
+    let hit = 0;
+    if (this.coaches) for (const f of this.food) {
+      if (Math.abs(f.y - y) > 3) continue;
+      const x = f.x - f.dx * 2.6 - f.dz * .165, z = f.z - f.dz * 2.6 + f.dx * .165;
+      const h = contact(p, r, x, z, yawTo(f.dx, f.dz), 3.67, 2.63);
+      if (h) { p.x += h.x * h.depth; p.z += h.z * h.depth; hit = Math.max(hit, h.depth); }
+    }
+    return hit;
+  }
   /** Whether a vehicle of this line may go on there in this direction. */
   leads(line: number, dir: number, p: Path) { return this.on(p).some((o) => o.line === line && o.dir === dir); }
   close() { this.gone = true; this.group.removeFromParent(); this.wires.close(); this.coaches?.close(); this.rails.geometry.dispose(); (this.rails.material as THREE.Material).dispose(); for (const m of [this.masts, this.flags, this.huts]) { m.mesh.geometry.dispose(); (m.mesh.material as THREE.Material).dispose(); m.mesh.dispose(); } }

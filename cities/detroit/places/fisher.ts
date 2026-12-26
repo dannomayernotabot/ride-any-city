@@ -58,7 +58,7 @@ function ribs() {
 
 function fisher() {
   const row = ribs(), wall = new Facade(), stone: Parts = [], glass: Parts = [], metal: Parts = [], gold: Parts = [], lamps: Parts = [];
-  const high: Parts = [], sides = [-1,1], right = Math.PI/2;
+  const detail: Parts = [], high: Parts = [], sides = [-1,1], right = Math.PI/2;
   // Lower theatre and service courts behind the L of offices.
   const back = [[-33,-32],[47,-32],[47,12],[41,12],[41,18],[33,18],[33,11],[29,11],[29,17],[20,17],[20,8],[-14,8],[-14,21],[-12,21],[-12,33],[-22,33],[-22,25],[-33,25]] satisfies [number,number][];
   wall.ring(back,0,26,{style:'plaster',colour:buff,bay:3.5,floor:4.3,above:true});
@@ -87,7 +87,7 @@ function fisher() {
           lamps.push(place(block(u+s*5.36,5.3,-.77,.38,2,.42,brass)));
         }
       }
-      stone.push(place(bay.clone().translate(u,0,0)));
+      detail.push(place(bay.clone().translate(u,0,0)));
       glass.push(place(panes.clone().translate(u,0,0)));
     }
     const w = count*5.1;
@@ -178,8 +178,8 @@ function fisher() {
   }
   for (let i=0;i<6;i++) metal.push(dye(rod(.34-i*.035,.31-i*.035,3,-25,126+i*3,-45),i%2?cream:0x993929));
   lamps.push(dye(rod(.22,.21,.63,-25,144,-45),0xffc781));
-  stone.push(row.mesh());
-  return group(wall.mesh(),made(stone,'stone'),made(metal,'paint'),made(glass,'glass'),made(gold,'copper'),lights(lamps,0xffb950),lights(high,0xffc280));
+  detail.push(row.mesh());
+  return group(wall.mesh(),group(made(stone,'stone'),made(detail,'stone')),made(metal,'paint'),made(glass,'glass'),made(gold,'copper'),lights(lamps,0xffb950),lights(high,0xffc280));
 }
 
 export default [
@@ -188,7 +188,14 @@ export default [
     spots: [[-25,-44,22]],
     body: [[[-52,-57],[47,-57],[47,12],[41,12],[41,18],[33,18],[33,11],[29,11],[29,17],[20,17],[20,8],[-14,8],[-14,21],[-12,21],[-12,33],[-22,33],[-22,25],[-33,25],[-33,58],[-52,58]]],
     frontage: { width: 0, noParking: 0, lights: [[-24,4,-60,52,14,0,-1,1,.7,.37],[-54,4,-11,48,13,-1,0,1,.7,.37]] },
-    build: fisher, move(o, _, night) {
+    build: fisher,
+    // From the stadium district the piers are less than a pixel wide. Keep the tower, crown and lights.
+    visit(o, _, _night, x, z) {
+      const near = Math.hypot(x,z) < 2600;
+      o.children[1].children[1].visible = o.children[3].visible = near;
+      return false;
+    },
+    move(o, _, night) {
       flood(o.children[0],night,0xffd58f,.23,110);
       flood(o.children[1],night,0xffd58f,.29,120);
       flood(o.children[4],night,0xff8c14,8.8,250);

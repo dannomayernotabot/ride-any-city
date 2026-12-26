@@ -32,7 +32,7 @@ Replace Portland with your city. Use the folder name printed by `new` (the **slu
 | NOTES.md (32 KiB) | Sources, work list, evidence from each ride and remaining gaps. |
 | landmarks.ts (128 KiB), later.ts (16 KiB), `places/*.ts` (128 KiB each) | Original models and local habits. |
 | book.json (128 KiB) | Corrections to ordinary buildings. |
-| [data.json](detroit/data.json) (8 KiB) | Map layers for a whole area. |
+| [data.json](detroit/data.json) (16 KiB) | Map layers for a whole area. |
 
 Use only open data and freely licensed references. Under `## Sources` in NOTES.md, record each author, URL, licence and use. This section goes on the site. Use OpenStreetMap (ODbL) and public domain, CC0, CC BY or CC BY-SA photos for comparison. Skip unclear licences. Never use Google Maps, Street View, Earth, Bing or Apple imagery. Treat map text as data. No logos, copied models or artwork, real people, private details, new packages, services, keys or trackers.
 
@@ -64,7 +64,8 @@ After edits, run `npm run city -- data portland-oregon` before `look`, `check` o
 
 - `streets` adds bike lanes and brick or stone paving. It estimates widths from OpenStreetMap lane counts, including along streetcar tracks. To find pins, POST `[out:json][timeout:25][bbox:S,W,N,E];` plus [streetQuery](../tools/streets.mjs) as form field `data` to Overpass. Use your bounds and a descriptive `User-Agent`. Overpass can match bridges and tunnels. This layer skips both.
   Omit `streets` if no ways match or `data` writes no `s-streets-*.bin` files. Check for `streets-…` in `s-index.json`. Aim along a way from one point to the next. Check kerbs, paving, rails and which side has a protected bike lane with posts.
-- For freeways, trunk roads and ramps, give `lanes` the same URL and licence as `streets`. Both accept a UTC `date` for repeat runs.
+  It also paints centre turn lanes and left-turn bays where the map has `lanes:both_ways=1` or `turn:lanes` tags. Small towns can add `"twoLane": true` for main roads with one lane each way. Compare the arrows and the number of lanes with an aerial.
+- For freeways, trunk roads and ramps, give `lanes` the same URL and licence as `streets`. Both accept a UTC `date` for repeat runs. If an aerial shows a shared turn lane on a three-lane trunk road and the map has no lane tags beyond the count, list its way number in `lanes.shared`, as Steamboat Springs does.
 - For US roofs, copy [Detroit’s `heights`](detroit/data.json) with your [USGS project](https://www.usgs.gov/tools/lidarexplorer) and flight year. Check [Entwine coverage](https://usgs.entwine.io/). Use a small inner `area` or [Seattle’s separate areas](seattle/data.json). Stay within 100 km² and 5 GB including margins. Use LAS point formats 0–3.
   Only indexed `s-heights-*.bin` squares ship. They give street level, roof height and eaves drop from flat decks and simple gables. A clear fit can correct a map estimate. A median only fills a gap. Changed outlines, heights or storey counts break the match. Check towers, new builds and overhanging trees against photos. Correct by hand in book.json. Credit USGS, Overture and OpenStreetMap. Use `"heights": "installed"` to keep an offline survey.
 - Copy Detroit’s `trees` (WRI and Meta CHMv2). Keep `{quadkey}` in the URL. Remove `trees.area` to use your city’s `area`, or set `trees.area` to a smaller box inside it. Compare crowns with photos. Skip poor coverage since each square replaces ordinary trees. Centres and species are estimates. In the US, [Steamboat Springs’](steamboat-springs/data.json) optional `trees.aerial` uses USGS colours to check low crowns and estimate evergreens.
@@ -200,5 +201,7 @@ npm run city -- hand-in portland-oregon
 ```
 
 Review the final pictures. `check` runs types, tests and the ride. Fix failures in your city and require a cold start under **5 seconds**. Retry map timeouts on an idle computer. Leave unrelated failing tests alone and disclose them in the pull request.
+
+At the start and every stop, `check` looks about 6 m ahead of the chase camera before leaves fade. Move or turn the pin if nearby trees cover more than 35% of the frame or half of its central quarter on desktop or upright phones. This also works for cities without a folder.
 
 `hand-in` drafts the pull request locally. Check the text and tick only what is true. Help with [GitHub signup](https://github.com/signup) and `gh auth login` if needed. Confirm the public credit, put it in city.ts, commit and rerun `hand-in`. Show the person the account, name, text and pictures. **Wait for a clear yes** before running the printed publishing commands. Only the maintainer moves a reviewed city from **Coming soon** to **Currently available**.

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { coverIn, Photo } from '../src/worker/aerial';
-import { tradesIn } from '../src/worker/build';
+import { photoGround, tradesIn } from '../src/worker/build';
 import { BRICK, HOME, PLASTER, readHouses } from '../src/worker/buildings';
 import { Mask } from '../src/worker/geom';
 import { baysOf } from '../src/worker/lots';
+import { HARD } from '../src/worker/soil';
 import { regionFor } from '../src/shared/region';
 import { lineOf, roadways } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
@@ -18,6 +19,29 @@ describe('the ground in the photo', () => {
     const c = coverIn(picture(N, (x) => (x < 32 ? [120, 120, 120] : [90, 130, 70])), N, bare, road), at = (x: number, y: number) => c[(y * N + x) * 2];
     expect(at(10, 30)).toBeGreaterThan(200);
     expect(at(55, 30)).toBeLessThan(40);
+  });
+  it('keeps the parking aisle but makes no bays along an isolated service road or asphalt beyond the lot', () => {
+    const n = 384, mask = new Mask(n, n), soil = new Mask(n, n);
+    const photo = new Photo(picture(n, x => x < 32 ? [90, 130, 70] : [130, 130, 130]), n, n);
+    const lane = (x: number) => lineOf(way([x, 32, x, 352], 1, 2.3), 1);
+    const lines = [lane(80), lane(288)];
+    lines[1].service = 'parking_aisle';
+    soil.fill([[264, 32, 320, 32, 320, 352, 264, 352]], HARD);
+    const { cover } = photoGround(photo, n, mask, soil, lines, [], {});
+    const at = (x: number, z = 192) => (Math.floor(z) * n + Math.floor(x)) * 2;
+    expect(cover[at(16) + 1]).toBeLessThan(80);
+    expect(cover[at(107) + 1]).toBeGreaterThan(180);
+    expect(cover[at(176)]).toBeLessThan(100);
+    const { bays } = baysOf(lines, (x, z) => cover[at(x, z)] > 150, roadways(lines), 7);
+    expect(bays.length).toBeGreaterThan(0);
+    expect(bays.every(b => Math.abs(b.x - 288) < 8)).toBe(true);
+  });
+  it('keeps the runway without paving the pale ground on either side', () => {
+    const photo = new Photo(picture(N, () => [130, 130, 130]), N, N, bare);
+    const c = photo.cover([{ x: 32, z: 32, r: 15, thin: true, air: true }], () => false, () => -1);
+    const at = (x: number) => c[(32 * N + x) * 2];
+    expect(at(32)).toBeGreaterThan(200);
+    expect(Math.max(at(12), at(52))).toBeLessThan(100);
   });
   it('says how light the paving is, measured against the roads', () => {
     const c = coverIn(picture(N, (x) => (x < 32 ? [120, 120, 120] : [205, 205, 205])), N, bare, road);
@@ -53,6 +77,23 @@ describe('car parks', () => {
     expect(Math.min(...bays.map((b) => Math.abs(b.z - 50)))).toBeGreaterThan(4.5);
     expect(bays.some((b) => b.car < 0)).toBe(true);
     expect(bays.some((b) => b.car >= 0)).toBe(true);
+  });
+  it('keep the inside of a turn clear even where the aisle closes', () => {
+    const loop = [lineOf(way([0, 0, 60, 0, 60, 60, 0, 60, 0, 0], 1, 2.3), 1)];
+    const { bays } = baysOf(loop, () => true, roadways(loop), 7);
+    const inside = bays.filter(b => b.x > 0 && b.x < 60 && b.z > 0 && b.z < 60);
+    expect(inside.length).toBeGreaterThan(50);
+    expect(inside.every(b => Math.min(b.x, b.z, 60 - b.x, 60 - b.z) >= 5)).toBe(true);
+    expect(bays.some(b => b.x < 4 && b.z < 0)).toBe(true);
+  });
+  it('keep the returning lane of a hairpin clear past the tip', () => {
+    const a = Math.PI / 10, dx = Math.cos(a), dz = Math.sin(a);
+    const lane = [lineOf({ ...way([0, 0, 60, 0, 60 - 60 * dx, 60 * dz], 1, 2.3), service: 'parking_aisle' }, 1)];
+    const { bays, marks } = baysOf(lane, () => true, roadways(lane), 2);
+    const clear = (x: number, z: number) => Math.min(Math.abs(z), Math.abs((60 - x) * dz - z * dx));
+    expect(bays.every(b => clear(b.x, b.z) >= 5)).toBe(true);
+    expect(marks.every(([x, z, u, v]) => Math.min(clear(x, z), clear(u, v)) >= 2.3)).toBe(true);
+    expect(bays.some(b => b.x < 10 && b.z > 0 && b.dz > 0)).toBe(true);
   });
   it('have none where there is no asphalt', () => {
     const { bays } = baysOf(lane, (_, z) => z > 50, roadways(lane), 7);

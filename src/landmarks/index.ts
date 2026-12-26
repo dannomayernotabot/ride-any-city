@@ -268,6 +268,26 @@ export class Landmarks {
     return !m.rests;
   }
   find(name: string): Placed | undefined { return this.all.find((m) => m.mark.name === name); }
+  /** A street label can see through its own building, but not the one in front.
+   * Use the flight grid when ready, without making the rider wait for it. */
+  hides(eye: THREE.Vector3, tag: { x: number; y: number; z: number; name: string }) {
+    const dir = new THREE.Vector3(tag.x, tag.y, tag.z).sub(eye), end = dir.length() - 1;
+    const ray = new THREE.Ray(eye, dir.normalize()), p = new THREE.Vector3();
+    for (const m of this.all) {
+      const box = m.reach, body = m.mark.body;
+      if (!m.o?.visible || !body?.length || !box || m.mark.name === tag.name || !ray.intersectBox(box, p)) continue;
+      const start = box.containsPoint(eye) ? 0 : eye.distanceTo(p);
+      if (start >= end) continue;
+      const a = (m.mark.look ?? 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), rings = body.map(r => r.flat());
+      const inside = (x: number, z: number) => rings.some(r => inRing(r, (x - m.x) * c + (z - m.z) * s, (z - m.z) * c - (x - m.x) * s));
+      if (inside(tag.x, tag.z)) continue;
+      for (let d = start + .5; d < end; d++) {
+        if (!box.containsPoint(ray.at(d, p))) break;
+        if (inside(p.x, p.z) && (!m.tops || m.tops.get(p.x, p.z) > p.y)) return true;
+      }
+    }
+    return false;
+  }
   /** Puts each model on the ground as soon as the ground there is known, and builds at most one that is still missing. */
   update(time: number, night: number, world: World, rider: { x: number; z: number }) {
     const land = (x: number, z: number) => world.tile(x, z) ? world.bed(x, z) : null;

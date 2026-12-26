@@ -7,8 +7,13 @@ export const PLOTS = small() ? 6 : 12;
 /** The mesh of the ground keeps the number of its layer. Should another square take the layer over, the shader sees that its points lie outside of it. */
 interface Plot { land: THREE.BufferGeometry; x: number; z: number }
 const plots: (Plot | null)[] = Array(PLOTS).fill(null);
-/** x and z of the corner of each square, one over its size, and with what its open ground is paved: see paving in types.ts. */
-export const cover: { uPlots: THREE.IUniform<THREE.DataArrayTexture | null>; uPlot: THREE.IUniform<THREE.Vector4[]> } = { uPlots: { value: null }, uPlot: { value: Array.from({ length: PLOTS }, () => new THREE.Vector4()) } };
+export const cover = {
+  /** The offset and scale from rider metres to the grid used for ground textures. */
+  uGroundGrid: { value: new THREE.Vector3(0, 0, 1) },
+  uPlots: { value: null as THREE.DataArrayTexture | null },
+  /** Corner of each square, inverse size and paving type. */
+  uPlot: { value: Array.from({ length: PLOTS }, () => new THREE.Vector4()) },
+};
 
 function make(): THREE.DataArrayTexture {
   if (cover.uPlots.value) return cover.uPlots.value;
@@ -27,7 +32,9 @@ export function lay(d: TileData, land: THREE.BufferGeometry) {
   if (step === 1) to.set(from, i * n * n * 2);
   else for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const c of [0, 1]) to[(i * n * n + y * n + x) * 2 + c] = from[(Math.floor(y * step) * m + Math.floor(x * step)) * 2 + c];
   t.addLayerUpdate(i); t.needsUpdate = true;
-  cover.uPlot.value[i].set(d.x, d.z, 1 / d.size, d.paving);
+  // The aerial photo and procedural ground use the same metres, including in the overhead grass pass.
+  const { x, y, z: k } = cover.uGroundGrid.value;
+  cover.uPlot.value[i].set(d.x * k + x, d.z * k + y, 1 / (d.size * k), d.paving);
   const grid = land.getAttribute('grid') as THREE.BufferAttribute;
   for (let k = 0; k < grid.count; k++) grid.setY(k, i + 1);
   d.cover = undefined;

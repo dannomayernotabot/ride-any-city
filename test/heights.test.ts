@@ -4,7 +4,8 @@ import { readBook } from '../src/worker/book';
 import { BRICK, buildHouses, readHouses } from '../src/worker/buildings';
 import { box, type Raw } from '../src/worker/facts';
 import { Ground, Mask, Surf } from '../src/worker/geom';
-import { readGround, readHeights, roofKey } from '../src/worker/heights';
+import { readBank, readGround, readHeights, roofKey } from '../src/worker/heights';
+import { pads } from '../src/worker/hillside';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
 import { Pack } from '../tools/seattle/pack.mjs';
@@ -51,6 +52,16 @@ it('fits a flat roof to the actual foundation unless the book or a newer map tak
   expect(list.slice(1).map(o => o.h)).toEqual([19, 18]);
 });
 
+it('keeps the top row over a shop under its surveyed roof', () => {
+  const region = regionFor(47.61, -122.34, 'us');
+  const shop = { ...outline(20, 18), deck: { base: 0, h: 6.4, floors: 2, recorded: true } };
+  const list = readHouses([shop], 100, region, 1, () => false, true);
+  list[0].style = BRICK;
+  list[0].shop = true;
+  buildHouses(list, new Ground(1, 100, new Float32Array(4)), new Mask(100), new Surf(true), new Surf(), region, true);
+  expect(list[0].h).toBeCloseTo(6.4);
+});
+
 it('seats a mapped start floor on its measured podium, even on a slope', () => {
   const region = regionFor(42.33, -83.05, 'us');
   const base = { ...outline(40), group: 'a', floors: 7, measured: 21.6 };
@@ -76,6 +87,22 @@ it('fits surveyed ground only inside a matching grid and keeps the seam with the
   }
 });
 
+it('raises a surveyed lane inside a triangle without lifting the street or the tile edge', async () => {
+  const g = new Ground(2, 32, new Float32Array(9).fill(40)), pack = new Pack();
+  pack.list('bank.cells').push(8);
+  pack.list('bank.i').push(9, 10, 11);
+  pack.list('bank.cm').push(4500, 4230, 3900);
+  const sheet = await unpack(new Uint8Array(pack.done()).buffer);
+  readBank(g, sheet);
+  expect(g.height(0, 4)).toBe(40);
+  expect(g.height(4, 4)).toBeCloseTo(42.3);
+  expect(g.height(8, 4)).toBe(40);
+  const cut = new Ground(2, 32, g.h);
+  cut.refine(4, new Map([[10, 38]]), true);
+  readBank(cut, sheet);
+  expect(cut.height(4, 4)).toBe(38);
+});
+
 it('fits a ridge and eaves to the same sloping footing, only over the surveyed map estimate', async () => {
   const home: Raw = { ...outline(10, 5.432), use: 'house', shape: 'gabled' }, pack = new Pack();
   pack.list('roof.key').push(roofKey(home, 100));
@@ -93,6 +120,33 @@ it('fits a ridge and eaves to the same sloping footing, only over the surveyed m
   expect(houses[0].ref).toBeCloseTo(25.2);
   expect(faces[5]).toBeCloseTo(25.2 + 6.2);
   expect(roof.mesh()!.pos.some((v, i) => i % 3 === 1 && Math.abs(v - 25.2 - 9.6) < .001)).toBe(true);
+});
+
+it('finds a bank between two low corners and grades it only for a surveyed roof', () => {
+  const region = regionFor(40.48, -106.83, 'us');
+  for (const measured of [false, true]) {
+    const raw = { ...outline(20, 5), floors: 1, shape: 'flat', profile: measured ? { h: 5, rise: 0 } : undefined };
+    const list = readHouses([raw], 100, region, 1, () => false, true);
+    const ground = new Ground(10, 100, new Float32Array(121));
+    ground.h[2 * 11 + 3] = 6;
+    pads(list, ground, () => false);
+    const { faces } = buildHouses(list, ground, new Mask(100), new Surf(true), new Surf(), region, true);
+    expect(list[0].ref).toBe(0);
+    expect(faces[5] - .25 - ground.height(30, 20)).toBeGreaterThanOrEqual(2.4);
+    if (measured) expect(faces[5] - .25).toBeCloseTo(5);
+    else expect(ground.height(30, 20)).toBe(6);
+  }
+});
+
+it('steps a long block without losing floor area or lifting the downhill floor', () => {
+  const region = regionFor(40.48, -106.83, 'us');
+  const list = readHouses([{ ...outline(60, 4), floors: 1 }], 100, region, 1, () => false, true);
+  const ground = new Ground(1, 100, new Float32Array([0, 15, 0, 15]));
+  buildHouses(list, ground, new Mask(100), new Surf(true), new Surf(), region, true);
+  expect(list).toHaveLength(2);
+  expect(list[0].area + list[1].area).toBeCloseTo(1200);
+  expect(Math.min(list[0].ref, list[1].ref)).toBeCloseTo(4.5);
+  expect(Math.abs(list[0].ref - list[1].ref)).toBeGreaterThan(2);
 });
 
 it('keeps the surveyed tower’s own storeys and the parent’s brick', () => {

@@ -1,10 +1,31 @@
 import { PerspectiveCamera } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Rider } from '../src/rider';
+import { WHEELS } from '../src/manner';
 import { WET } from '../src/shared/types';
 import type { World } from '../src/world';
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+it('rests tangent to a steep path in both directions', () => {
+  const r: Rider = Object.create(Rider.prototype), stand = { y: 0, pitch: 0 };
+  const world = { floor: (x: number) => ({ y: 10 + x * 0.3 }), wet: () => false } as unknown as World;
+  for (const sign of [-1, 1]) {
+    r['touch'](world, { x: 0, y: 10, z: 0, yaw: sign * Math.PI / 2 }, stand);
+    expect(stand.y).toBeCloseTo(10, 5);
+    expect(stand.pitch).toBeCloseTo(sign * Math.atan(0.3), 5);
+  }
+});
+
+it('rests on the corner of a kerb before the front axle reaches it', () => {
+  const r: Rider = Object.create(Rider.prototype), stand = { y: 0, pitch: 0 };
+  const edge = 0.16 - WHEELS.front, step = 0.152, R = WHEELS.wheel;
+  const world = { floor: (x: number) => ({ y: x >= edge ? step : 0 }), wet: () => false } as unknown as World;
+  r['touch'](world, { x: 0, y: 0, z: 0, yaw: Math.PI / 2 }, stand);
+  const c = Math.cos(stand.pitch), h = Math.sin(stand.pitch);
+  expect(stand.y - WHEELS.rear * h + R * c).toBeCloseTo(R, 3);
+  expect(Math.hypot(edge + WHEELS.front * c + R * h, stand.y - WHEELS.front * h + R * c - step)).toBeCloseTo(R, 3);
+});
 
 // Run with --silent=false to see the times. The parked car has the same three lines as in build.ts.
 it('gets four metres from the point of impact', async () => {

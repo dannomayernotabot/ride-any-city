@@ -170,7 +170,7 @@ export function columns(trim: Trim, roof: Surf, q: Spot, len: number, bays: numb
 }
 /** A tall double door in a stone frame, with steps up to it. */
 export function door(trim: Trim, q: Spot, ref: number, ground: number, wide: number, rgb: number) {
-  if (ref - ground > 0.12 && ref - ground < 2.2) trim.stoop(q, ref, ground, wide + 1.6, rgb);
+  if (ref - ground > 0.12 && ref - ground < 2.2) trim.streetSteps(q, ref, ground, wide + 1.6, rgb);
   const high = wide * 1.75;
   for (const s of [-1, 1]) { trim.box(q, s > 0 ? 0.02 : -wide / 2, s > 0 ? wide / 2 : -0.02, ref, ref + high, 0, 0.1, 0x4a3020); for (const y of [0.12, 0.56]) trim.box(q, s * wide * 0.25 - wide * 0.17, s * wide * 0.25 + wide * 0.17, ref + high * y, ref + high * (y + 0.32), 0.1, 0.13, 0x5a3b28); }
   trim.hood(q, ref, high, wide, rgb, true);

@@ -5,6 +5,7 @@ import { Flight } from './flight';
 import { Manner, WHEELS } from './manner';
 import { clamp, smooth } from './shared/geo';
 import { cockpit } from './scene/cockpit';
+import { type Probe, SHOULDER } from './shared/cars';
 import { world as shared } from './scene/materials';
 import type { Cyclist } from './scene/cyclist';
 import type { Road } from './shared/types';
@@ -12,10 +13,12 @@ import type { Surface, World } from './world';
 
 export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean; /** With the jetpack. */ up?: boolean; down?: boolean; /** By thumb, which has no key for a sprint. */ thumb?: boolean }
 /** Whatever moves and must not be ridden through. */
-export interface Movers { push(p: { x: number; z: number }, r: number, y: number): number }
+export interface Movers { push(p: Probe, r: number, y: number): number }
 type Track = ReturnType<World['under']> & { depth?: number };
 
 const EYE = 1.62, G = 9.81;
+// Seven ground samples and up to six step edges per wheel, each a distance and height.
+const tread = new Float64Array(2 * 13 * 2);
 /** How much each ground shakes, from 0 to 1. */
 const ROUGH: Record<Surface, number> = { road: 0.1, deck: 0.16, walk: 0.3, slabs: 0.5, open: 0.55, setts: 1, sand: 0.24 };
 
@@ -57,7 +60,7 @@ export class Rider {
   /** How the ground lies under the feet. */ private ground = new THREE.Quaternion();
   /** The person and the bicycle, as soon as they are loaded, and how far the camera has moved out to look at them, from 0 to 1. */
   private man: Cyclist | null = null; out = 0; private shown_ = true; private seen: boolean | null = null;
-  private stands = { y: 0, pitch: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null; private red: THREE.Mesh | null = null;
+  private stands = { y: 0, pitch: 0, bank: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null; private red: THREE.Mesh | null = null;
   private front = new THREE.Group();
   private screen = document.createElement('canvas'); private shown = ''; private map: THREE.CanvasTexture;
 
@@ -176,11 +179,17 @@ export class Rider {
     if (d > 0) return d;
   }
   /** What is below. Past the edge of a roof a wheel that is still held by the other one hangs where it was. */
-  private below(world: World, x: number, z: number, y: number) {
+  private below(world: World, x: number, z: number, y: number, axle = Infinity) {
     // Use the same clearance as the frame. Half a metre extra can put the tyres on a low bridge overhead.
     if (!this.roof) {
       const f = this.track(world, x, z, y);
-      return this.depth !== undefined && f.deck ? this.base : f.y;
+      if (this.depth !== undefined && f.deck) return this.base;
+      // A deck higher than the axle can't lift the rim off the path underneath.
+      if (f.deck && f.y > axle) {
+        const path = world.pathRise(x, z);
+        if (path) return world.land(x, z) + path;
+      }
+      return f.y;
     }
     const h = world.under(x, z, y + 0.3).y;
     return h < y - 0.9 ? y : h;
@@ -194,9 +203,57 @@ export class Rider {
   /** Sets both wheels on the ground. Each one rolls over an edge as a wheel does: it goes up before its axle is there. */
   private touch(world: World, at: { x: number; y: number; z: number; yaw: number } = this, to: { y: number; pitch: number } = this.stands) {
     const fx = Math.sin(at.yaw), fz = -Math.cos(at.yaw), R = WHEELS.wheel;
-    const wheel = (far: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, this.below(world, at.x + fx * (far + s), at.z + fz * (far + s), at.y) + Math.sqrt(R * R - s * s) - R); return y; };
-    const back = wheel(-WHEELS.rear), front = wheel(-WHEELS.front), long = WHEELS.rear - WHEELS.front, up = clamp(front - back, -0.75, 0.75);
-    to.pitch = Math.asin(up / long); to.y = back + (up * WHEELS.rear) / long;
+    const floor = (s: number, axle?: number) => this.below(world, at.x + fx * s, at.z + fz * s, at.y, axle);
+    // Probe the lower arcs in the plane of the hill, so even on a steep climb we sample the tangent.
+    const long = WHEELS.rear - WHEELS.front, a = floor(-WHEELS.rear), b = floor(-WHEELS.front), change = b - a;
+    const grade = Math.abs(change) > long ? 0 : change / long, c = 1 / Math.sqrt(1 + grade * grade), h = grade * c;
+    const probe = (far: number, y: number, start: number) => {
+      const mid = far * c - R * h, hub = y + (mid - far) * grade + R / c, height = (x: number) => floor(x, hub);
+      for (let i = -3; i <= 3; i++) {
+        const x = mid + i * R / 3, v = height(x);
+        // A sharp change between samples can hide the lip of a step. Find its upper corner.
+        if (i > -3 && Math.abs(v - tread[start - 1] - grade * R / 3) > 0.015) {
+          let l = tread[start - 2], a = tread[start - 1], r = x, b = v;
+          for (let j = 0; j < 10; j++) {
+            const m = (l + r) / 2, h = height(m);
+            if (Math.abs(h - a) < Math.abs(h - b)) { l = m; a = h; } else { r = m; b = h; }
+          }
+          tread[start++] = a > b ? l : r; tread[start++] = Math.max(a, b);
+        }
+        tread[start++] = x; tread[start++] = v;
+      }
+      return start;
+    };
+    const split = probe(-WHEELS.rear, a, 0), end = probe(-WHEELS.front, b, split);
+    // Climbing a kerb moves the axles along the street too. Keep the ground samples
+    // fixed and check the new tangent between them as the frame tilts.
+    const axle = (x: number, start: number, stop: number) => {
+      const tangent = x + R * h;
+      let y = floor(tangent, a + (x + WHEELS.rear) * grade + R / c) + R * c;
+      for (let i = start; i < stop; i += 2) {
+        const d = tread[i] - x;
+        if (Math.abs(d) <= R) y = Math.max(y, tread[i + 1] + Math.sqrt(R * R - d * d));
+      }
+      return y;
+    };
+    let lo = -0.75 / long, hi = -lo, sin = clamp(h, lo, hi);
+    for (let n = 0; ; n++) {
+      const cos = Math.sqrt(1 - sin * sin), back = axle(-WHEELS.rear * cos - R * sin, 0, split), front = axle(-WHEELS.front * cos - R * sin, split, end);
+      const error = front - back - long * sin;
+      if (Math.abs(error) < 0.0002 || n === 13) {
+        to.pitch = Math.asin(sin); to.y = back + WHEELS.rear * sin - R * cos;
+        break;
+      }
+      if (error > 0) lo = sin; else hi = sin;
+      sin = (lo + hi) / 2;
+    }
+    // The shoe rests to one side of the wheel track, higher or lower on a cross slope.
+    if (at === this && (this.manner.ride.foot || !this.v)) {
+      const side = this.side * 0.22, rise = this.below(world, at.x - fz * side, at.z + fx * side, at.y) - to.y;
+      // A large change on one side alone is a step. Keep the ankle nearly flat there.
+      const limit = Math.abs(rise) > 0.06 && Math.abs(this.below(world, at.x + fz * side, at.z - fx * side, at.y) + rise - to.y) < 0.01 ? 0.75 : 0.3;
+      this.stands.bank = clamp(Math.atan(rise * Math.cos(to.pitch) / side), -limit, limit);
+    }
   }
 
   /** In the air. True when it has come down by itself and the bicycle goes on. */
@@ -211,14 +268,18 @@ export class Rider {
       this.ground.slerp(q.setFromEuler(e.set(slope(y(fx * l, fz * l) - y(-fx * l, -fz * l)), 0, slope(y(-fz * l, fx * l) - y(fz * l, -fx * l)))), 1 - Math.exp(-dt * 14));
     }
     if (done || (f.landed && !f.home && i.down && onSnow(world, this))) return true;
-    this.part(dt, !!f.home && f.high < 9);
     this.pose(0, dt);
     return false;
   }
-  /** Down in a wood one wants to see oneself land: leaves between the camera and the rider make room until the ride goes on. */
-  private part(dt: number, on: boolean) {
-    this.clear += ((on ? 1 : 0) - this.clear) * (1 - Math.exp(-dt * 4));
-    shared.clear.value = this.clear < 0.01 ? 0 : this.clear * (this.camera.getWorldPosition(p).distanceTo(up.set(this.x, this.y + 1, this.z)) + 0.4);
+  /** After the camera has moved. Open a little more room to see a landing in the woods. */
+  part(dt: number, approach: number) {
+    const f = this.flight, landing = f.on ? !!f.home && f.high < 9 : this.ridden - this.fresh < 5;
+    this.clear += ((landing ? 1 : 0) - this.clear) * (1 - Math.exp(-dt * 4));
+    const path = shared.path.value.set(this.x, this.y + 1, this.z).applyMatrix4(this.camera.matrixWorldInverse).negate();
+    const d = path.length(), near = Math.min(3, d) * smooth(0, 1, this.out);
+    shared.clear.value = this.skiing ? Math.max(2.5, d + 1.3) : Math.max(near, this.clear * (d + 0.4));
+    // Open the view on the way down, without cutting a path through the whole forest from above.
+    if (approach < 1) { path.multiplyScalar(approach); shared.clear.value *= approach; }
   }
 
   update(dt: number, i: Input, world: World, movers?: Movers) {
@@ -243,11 +304,8 @@ export class Rider {
       this.manner.ride.time += dt;
       this.chase.update(dt, this, world, movers, this.calm);
       this.move(dt); this.pose(0);
-      // Include the whole skier, even on a steep pitch or looking over a shoulder.
-      shared.clear.value = Math.max(2.5, this.camera.getWorldPosition(p).distanceTo(up.set(this.x, this.y + 1, this.z)) + 1.3);
       return;
     }
-    this.part(dt, this.ridden - this.fresh < 5);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     if (this.roof) world.gather(this.x, this.z, true);
     const a = this.below(world, this.x + fx * 0.8, this.z + fz * 0.8, this.y), b = this.below(world, this.x - fx * 0.8, this.z - fz * 0.8, this.y);
@@ -308,12 +366,13 @@ export class Rider {
     for (let k = 0; k < steps; k++) {
       this.yaw += this.rate * h;
       const x = Math.sin(this.yaw), z = -Math.cos(this.yaw), far = this.v * h;
-      const p = { x: this.x + x * far, z: this.z + z * far };
+      // Cars need the whole bike, including the bars and the rear wheel.
+      const p = { x: this.x + x * far, z: this.z + z * far, bike: this };
       // A shop floor over a hillside still has walls at the rider's height.
       const level = this.deck ? this.y - world.land(this.x, this.z) : 0;
       const high = level > 2.2 && world.walkway(this.x, this.z, this.base - 0.01) === undefined;
       const push = (p: { x: number; z: number }, r: number) => roof ? world.shove(p, r, this.y) : this.tunnel && level < -1.5 ? world.confine(p, r) : high ? 0 : world.push(p, r, clear);
-      let hit = Math.max(push(p, 0.42), movers?.push(p, 0.42, this.y) ?? 0);
+      let hit = Math.max(push(p, SHOULDER), movers?.push(p, SHOULDER, this.y) ?? 0);
       // The front wheel touches things long before the saddle does.
       const nx = p.x + x * 0.66, nz = p.z + z * 0.66, nose = { x: nx, z: nz };
       hit = Math.max(hit, push(nose, 0.28), movers?.push(nose, 0.28, this.y) ?? 0);
@@ -441,7 +500,7 @@ export class Rider {
       e.set(pitch, -this.yaw, -r.lean, 'YXZ'); there.compose(p.set(this.x, this.stands.y + high + shiver, this.z), q.setFromEuler(e), one);
       this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
       const red = this.man.light(there); this.red!.visible = red > 0; (this.red!.material as THREE.MeshBasicMaterial).color.setScalar(red / (1 + high * 2));
-      this.man.pose(r, -r.lean, this.ridden);
+      this.man.pose(r, -r.lean - this.stands.bank, this.ridden);
       // The dark patch stays on the ground when the bicycle leans or jumps.
       e.set(this.stands.pitch, -this.yaw, 0); there.compose(p.set(this.x, this.stands.y, this.z), q.setFromEuler(e), one); this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 1 / (1 + high * 7);
     }

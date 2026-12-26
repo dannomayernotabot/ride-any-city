@@ -1,6 +1,7 @@
 import earcut from 'earcut';
 import { games, type Game } from '../shared/fields';
 import { tight } from './buildings';
+import type { Raw } from './facts';
 import { type Ground, PLAIN, Surf } from './geom';
 import type { Plan } from './grand';
 import { areaOf, inRing } from './rings';
@@ -61,14 +62,21 @@ function diamond(r: number[], p: Plan) {
 
 /** On street tiles the sport usually belongs to the point inside the polygon.
  * A stadium can contain several pitches, and sometimes two sports share one. */
-export function pitches(plots: Plot[], sports: Sport[], us: boolean, inside: (x: number, z: number) => boolean) {
+export function pitches(plots: Plot[], sports: Sport[], us: boolean, inside: (x: number, z: number) => boolean, buildings: Raw[]) {
   const out: Pitch[] = [], grounds = plots.filter(o => o.kind === 'stadium');
   for (const { ring, tag, kind } of [...plots.filter(o => o.kind !== 'stadium'), ...grounds]) {
     if (ring.length > 1024 && kind !== 'pitch') continue;
     const edge = ring.length > 1024 ? ring.filter((_, i) => (i >> 1) % Math.ceil(ring.length / 1024) === 0) : ring;
     const p = tight(edge, Math.abs(areaOf(ring)));
     if (!p || inside(p.x, p.z) || p.w < 3) continue;
-    if (kind === 'stadium' && plots.some(o => o.kind === 'pitch' && inRing(ring, o.ring[0], o.ring[1]))) continue;
+    if (kind === 'stadium') {
+      if (plots.some(o => o.kind === 'pitch' && inRing(ring, o.ring[0], o.ring[1]))) continue;
+      // Never guess a field under a roof. Even a hidden parent can be the only
+      // outline covering the middle when the building is drawn in parts.
+      const { x, z } = p;
+      if (buildings.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 &&
+        inRing(b.rings[0], x, z) && !b.rings.some((r, i) => i && inRing(r, x, z)))) continue;
+    }
     const point = sports.filter(q => q.kind === kind && inRing(ring, q.x, q.z)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     const venue = grounds.find(o => inRing(o.ring, p.x, p.z)), arena = venue?.ring;
     const hint = venue && p.l > 42 && (venue.tag || sports.find(q => q.kind === 'stadium' && inRing(venue.ring, q.x, q.z))?.tag);

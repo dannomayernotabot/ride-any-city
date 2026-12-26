@@ -8,12 +8,12 @@ type V = [number, number, number];
 const PIPES = [0x3b3f41, 0x6f7270, 0x4a3a30, 0x8b8a84], METAL = 0x9a9c9a, DARK = 0x1d1f21, WARM = 0xf3d6a0;
 
 /** Hangs everything on wall number i of a square, as boxes in the nine numbers of worker/trim.ts. (ox, oz): the corner of the square, seen from where the boxes are measured. */
-export function fit(out: number[], walls: Float32Array, i: number, ox: number, oz: number) {
+export function fit(out: number[], walls: Float32Array, i: number, ox: number, oz: number, scale = 1) {
   const [ax, az, bx, bz, ga, gb, ref, top, floors, bays, door, kind, seed] = walls.subarray(i * FIT, i * FIT + FIT), len = Math.hypot(bx - ax, bz - az), shop = kind % 2 === 1, lobby = kind === 4, home = kind > 1 && !lobby;
   if (len < 2.6 || top - ref < 2.5) return;
   const tx = (bx - ax) / len, tz = (bz - az) / len, id = Math.floor(seed * 1e6), pick = (k: number) => hash(id, k + Math.round(ax * 3 + az * 7)), bay = len / bays, fh = (top - ref) / floors;
   /** The ground at t metres along the wall, and a point o metres out of it. */
-  const soil = (t: number) => ga + ((gb - ga) * t) / len, up = (t: number, o: number, y: number): V => [ox + ax + tx * t + tz * o, y, oz + az + tz * t - tx * o];
+  const soil = (t: number) => ga + ((gb - ga) * t) / len, up = (t: number, o: number, y: number): V => [ox + (ax + tx * t + tz * o) * scale, y, oz + (az + tz * t - tx * o) * scale];
   /** A box around t: from t0 to t1 along the wall, y0 to y1 up, o0 to o1 out of it. */
   const box = (t: number, t0: number, t1: number, y0: number, y1: number, o0: number, o1: number, rgb: number) => { const o = (o0 + o1) / 2, y = (y0 + y1) / 2; out.push(...up(t + t0, o, y), ...up(t + t1, o, y), (o1 - o0) / 2, (y1 - y0) / 2, rgb); };
   const bar = (a: V, b: V, r: number, rgb: number) => { out.push(...a, ...b, r, r, rgb); }, pipe = (t: number, y0: number, y1: number, r: number, rgb: number, o = 0.05) => bar(up(t, o, y0), up(t, o, y1), r, rgb);

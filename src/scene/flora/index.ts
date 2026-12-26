@@ -99,23 +99,26 @@ export class Flora {
     const out = new Float32Array((a.length / wide) * N), d: Dress = { look: 0, high: 0, wide: 0, tint: new THREE.Color(), moss: 0 };
     let o = 0;
     for (let i = 0; i < a.length; i += wide) {
-      const x = a[i], z = a[i + 2]; let turn = a[i + 5];
+      const x = a[i], z = a[i + 2], gx = wide > 10 ? a[i + 10] : x, gz = wide > 10 ? a[i + 11] : z; let turn = a[i + 5], thin;
       if (garden) {
-        const kind = a[i + 6], seed = a[i + 7], own = (Math.abs(x * 7.31 + z * 3.77) + seed) % 1; turn = a[i + 3];
+        turn = a[i + 3];
+        const kind = a[i + 6], seed = a[i + 7], own = (Math.abs(turn * 7.31) + seed) % 1;
+        thin = seed;
         if (this.region.snow && kind !== PLOT.bush) continue;
         if (kind !== PLOT.bush && kind !== PLOT.bloom && kind !== PLOT.fern) continue;
         const name: LookName = kind === PLOT.fern ? 'fern' : (seed * 23) % 1 < 0.55 ? 'shrub' : 'bush', l = LOOKS[name], high = a[i + 5] * (name === 'fern' ? 1 : 1.12) * (0.85 + own * 0.35);
         d.look = NAMES.indexOf(name); d.high = high; d.wide = (l.wide * high) / l.high * (name === 'fern' ? 1 : 1.15); d.tint.set(l.tint[Math.floor(own * l.tint.length)]).multiplyScalar(0.85 + ((own * 13) % 1) * 0.3); d.moss = 0;
       } else {
+        thin = (Math.abs(gx * 3.17 + gz * 5.71) + turn) % 1;
         // A tree that came late grows (sprout.ts), but is the same tree from the start.
         const known = wide > 6 && a[i + 6] >= 0, part = known ? Math.min(1, (a[i + 3] * FORM[a[i + 4]][0]) / a[i + 7]) : 1;
-        if (!dress(d, this.region, a[i + 4], a[i + 3], x, z, turn, species && known ? species[a[i + 6]] : undefined, known ? a[i + 7] : 0, known ? a[i + 8] / part : 0)) continue;
+        if (!dress(d, this.region, a[i + 4], a[i + 3], gx, gz, turn, species && known ? species[a[i + 6]] : undefined, known ? a[i + 7] : 0, known ? a[i + 8] / part : 0)) continue;
         if (part < 0.995) { d.high *= part; d.wide *= part; }
       }
       const l = LOOKS[NAMES[d.look]], own = !garden && wide > 6 && a[i + 6] >= 0 && a[i + 9] > 0 && l.girth ? a[i + 9] / 2 / Math.sqrt(l.stems!) / (d.wide / l.wide) : 0;
       // Within reason: boughs and roots are made for the trunk of the model.
       const thicker = own ? Math.min(1.7, Math.max(0.6, own / l.girth!)) * l.girth! - l.girth! : 0;
-      out.set([x, a[i + 1] - (garden ? 0 : 0.06), z, turn, d.high / l.high, d.wide / l.wide, d.look, d.tint.r, d.tint.g, d.tint.b, d.moss, (Math.abs(x * 3.17 + z * 5.71) + turn) % 1, Math.max(d.high, d.wide * 1.5), 0, 0, 0, 0, thicker], o); o += N;
+      out.set([x, a[i + 1] - (garden ? 0 : 0.06), z, turn, d.high / l.high, d.wide / l.wide, d.look, d.tint.r, d.tint.g, d.tint.b, d.moss, thin, Math.max(d.high, d.wide * 1.5), 0, 0, 0, 0, thicker], o); o += N;
     }
     const cut = out.slice(0, o);
     this.coats.set(a, cut);

@@ -209,7 +209,7 @@ const FACES = /* glsl */ `
 /** Signs of shops and streets, and screens. Up close with their names, farther off only as shapes. */
 export class Signs {
   readonly group = new THREE.Group();
-  private emblems = new Emblems();
+  readonly emblems = new Emblems();
   private names = (written ??= new Names()); private mesh: THREE.InstancedMesh; private how: THREE.InstancedBufferAttribute; private tone: THREE.InstancedBufferAttribute; private ink: THREE.InstancedBufferAttribute;
   private posts: THREE.InstancedMesh; private tall: THREE.InstancedMesh; private all: Board[] = []; private todo: Board[] = []; private wait = 0; private hold = 0; private first = true;
   constructor(private world: World) {
@@ -256,7 +256,7 @@ export class Signs {
     }
     for (const t of this.world.around(x, z, 460)) {
       for (const s of t.data.shops) {
-        const d = Math.hypot(s.x - x, s.z - z), seed = hash(Math.round(s.x * 10), Math.round(s.z * 10));
+        const d = Math.hypot(s.x - x, s.z - z), { seed } = s;
         if (d < 95) add({ ...s, deep: 0.06, kind: PAINTED, text: s.name, face: Math.floor(seed * 91) % FACE.length, seed: 0.05 + seed * 0.9, d }, BOARDS[Math.floor(hash(Math.floor(seed * 1e6), 5) * BOARDS.length)]);
       }
       for (const s of t.data.hangs) {

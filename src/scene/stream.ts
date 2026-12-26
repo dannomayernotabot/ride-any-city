@@ -4,7 +4,8 @@ import type { TileData } from '../shared/types';
 import { type Piece, type Raw, read } from './carriageways';
 import { type Fleet, KINDS, kindOf, paintOf } from './cars';
 import { Coaches, MODELS, type Section, STYLE, WORK } from './coach';
-import { type Car, Flow, type Other, type Scene } from './flow';
+import type { Probe } from '../shared/cars';
+import { type Car, Flow, freewayContact, type Other, type Scene } from './flow';
 import { beams, bridge } from './lamps';
 import { carried, type Eye, Many } from './many';
 import { world as shared } from './materials';
@@ -103,11 +104,11 @@ export class Stream {
     for (const r of lines) for (let l = 0; l < r.n; l++) { const h = hash(r.x[0], r.z[0], l), len = r.s[r.s.length - 1], n = Math.floor(len / step + h); for (let k = 0; k < n; k++) { const a = hash(k * 7.3 + l, h * 991, r.n), big = r.n > 2 && l > r.n - 3 && a < 0.12; this.ghosts.push({ r, off: (l + 0.5) * r.wide, from: ((k + h * 0.7 + a * 0.3) * len) / n, v: 25 + h * 3, i: 0, big, colour: big ? WHITE : paintOf(0, a) }); } }
   }
 
-  update(dt: number, me: { x: number; y: number; z: number; yaw: number; v: number }) {
+  update(dt: number, me: { x: number; y: number; z: number; yaw: number; v: number; lean?: number }) {
     const { scene, flow, streets, eye } = this, { world } = streets; rush.left = rush.right = 0; rush.passes.length = 0; this.learn(dt); this.time += dt; this.honk = Math.max(0, this.honk - dt);
     if (dt > 0) {
       if ((this.wait -= dt) < 0) { this.wait = 20; this.speeds.clear(); }
-      scene.x = me.x; scene.y = me.y; scene.z = me.z; scene.yaw = me.yaw; scene.v = me.v; scene.busy = 1 - 0.45 * shared.night.value; scene.others = this.town();
+      scene.x = me.x; scene.y = me.y; scene.z = me.z; scene.yaw = me.yaw; scene.lean = me.lean; scene.v = me.v; scene.busy = 1 - 0.45 * shared.night.value; scene.others = this.town();
       flow.step(Math.min(dt, 0.1), scene, (x, y, z) => world.floor(x, z, y).y); if (flow.horn && !this.honk) this.honk = 6;
       this.near = []; for (const c of flow.cars) if ((c.p.starts || c.p.stops) && Math.abs(c.x - me.x) + Math.abs(c.z - me.z) < 330) this.near.push(c);
       this.hear(me);
@@ -126,13 +127,13 @@ export class Stream {
     }
   }
   /** Keeps a point out of the vehicles, as Traffic.push does. */
-  push(p: { x: number; z: number }, r: number, y: number): number {
+  push(p: Probe, r: number, y: number): number {
     let hit = 0;
     for (const c of this.flow.cars) {
-      const dx = p.x - c.x, dz = p.z - c.z, half = c.long / 2; if (dx * dx + dz * dz > (half + 3) ** 2 || Math.abs(c.y - y) > (c.model ? 4 : 2)) continue;
-      const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw), a = dx * fx + dz * fz, b = -dx * fz + dz * fx, A = half + r * 0.6 - Math.abs(a), B = c.wide / 2 + r * 0.6 - Math.abs(b); if (A <= 0 || B <= 0) continue;
-      if (B < A) { const e = b < 0 ? -B : B; p.x -= fz * e; p.z += fx * e; } else { const e = a < 0 ? -A : A; p.x += fx * e; p.z += fz * e; }
-      hit = Math.max(hit, Math.min(A, B));
+      const h = freewayContact(c, p, r, y);
+      if (!h) continue;
+      p.x += h.x * h.depth; p.z += h.z * h.depth;
+      hit = Math.max(hit, h.depth);
     }
     return hit;
   }

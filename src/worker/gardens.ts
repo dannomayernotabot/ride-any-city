@@ -34,12 +34,12 @@ export function approaches(list: House[], g: Ground, mask: Mask, paths: Surf, st
     const a = x + (nx - nz * side) * d, b = z + (nz + nx * side) * d, len = Math.hypot(a - x, b - z);
     if (len > 1.2 && g.height(x, z) - g.height(a, b) > .09 * len) steps.push(lineOf({ p: [a, b, x, z], rank: 0, half: .76, oneway: 0, bridge: false, dirt: false, tram: false, steps: true }, 1));
     const u = nz * .6, v = -nx * .6, poly = [x + u, z + v, x - u, z - v, a - u, b - v, a + u, b + v];
-    g.drape(paths, poly, 0xaaa69c, SLABS, .034, { x: x + nz * .75, z: z - nx * .75, dx: nx, dz: nz });
+    g.path(paths, poly, 0xaaa69c, SLABS, .034, { x: x + nz * .75, z: z - nx * .75, dx: nx, dz: nz });
     // Where a path crosses a verge the slab must clear the grass on top of the sidewalk.
     if (f.path.grass) for (const [, sides] of verges.at(poly)) {
       let slab = poly;
       for (let i = 0; i < sides.length && slab.length; i += 3) slab = cut(slab, sides[i], sides[i + 1], sides[i + 2]);
-      if (slab.length >= 6) g.drape(paths, slab, 0xaaa69c, SLABS, RISE.walk + .008, { x, z, dx: nx, dz: nz });
+      if (slab.length >= 6) g.path(paths, slab, 0xaaa69c, SLABS, RISE.walk + .008, { x, z, dx: nx, dz: nz });
     }
     mask.fill([poly], ROAD);
     // Leave the way from the door through the snowbank open, including the steps.

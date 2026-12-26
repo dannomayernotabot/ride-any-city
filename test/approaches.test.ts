@@ -1,5 +1,6 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { expect, it } from 'vitest';
+import { TILES } from '../src/shared/geo';
 import { regionFor } from '../src/shared/region';
 import { gradeBanks } from '../src/worker/embankments';
 import { Ground, Mask, Surf } from '../src/worker/geom';
@@ -60,6 +61,33 @@ it('carries both sidewalks over the cutting even when one runs backwards', async
   expect(joints.some((j) => j.raised && j.pts[0] > 500 && j.pts[0] < 600)).toBe(false);
 });
 
+it('keeps a level street above a measured freeway cut without building a hill on either side', async () => {
+  const ways = [[400, 500, 500, 500], [500, 500, 560, 500], [560, 500, 660, 500], [530, 300, 530, 700],
+    [400, 488, 508, 488], [552, 488, 508, 488], [552, 488, 660, 482], [400, 480, 508, 480]];
+  const feature = (i: number) => {
+    const [x, y, u, v] = ways[i];
+    return { type: 2, properties: { class: i === 3 ? 'motorway' : i > 3 ? 'path' : 'secondary', ...((i === 1 || i === 5) && { brunnel: 'bridge', layer: 1 }) },
+      loadGeometry: () => [[{ x, y }, { x: u, y: v }]] };
+  };
+  const tile = { layers: { transportation: { extent: EXT, length: ways.length, feature } } } as unknown as VectorTile;
+  // The coarse reading averages the banks into the cut.
+  const at = (x: number, _: number, sigma: number) => sigma > 1 ? 3 : Math.abs(x * EXT * TILES - 530) < 30 ? 0 : 6;
+  const elev = { need: async () => true, at } as unknown as Elevation;
+  const plan = await planBridges(0, 0, 1, {} as MapTiles, elev, Array.from({ length: 9 }, (_, i) => i === 4 ? tile : null), [], () => {});
+  const g = new Ground(128, EXT, new Float32Array(129 ** 2).fill(3)), land = (x: number, z: number) => g.height(x, z);
+  plan.raise(g);
+  expect(plan.cut?.(530, 500, 3)).toBe(0);
+  const spans = plan.finish(land, land, () => false, {
+    road: (x, _z, _pad, least) => least === 2 && Math.abs(x - 530) >= 30, fill: x => +(Math.abs(x - 530) > 26),
+  });
+  for (const x of [470, 490, 570, 590]) expect(land(x, 500)).toBeCloseTo(6);
+  expect(land(530, 500)).toBe(3);
+  // Keep the reversed sidewalk connected at both ends without lifting the unrelated path.
+  const walks = spans.flatMap(w => w.approaches ?? []).filter(w => !w.rank).sort((a, b) => a.p[0] - b.p[0]);
+  expect(walks.map(w => w.p)).toEqual([[508, 488, 500, 488], [552, 488, 560, 488]]);
+  for (const w of walks) expect(w.y).toEqual([6, 6]);
+});
+
 it('paves both sides of a shared grid edge at the height the rider feels', () => {
   const g = new Ground(2, 12, new Float32Array(9));
   g.refine(3, new Map([[7 + 3, 4]])); // x = 6, z = 2 on the finer grid
@@ -101,4 +129,27 @@ it('leaves headroom for a trail just inside the end of a road bridge', async () 
     expect(gradeBanks(g, () => false, null)).toBe(g);
     for (const x of [596, 597, 598]) for (const z of [494, 500, 506]) expect(road.y!.at(-1)! - g.height(x, z)).toBeGreaterThan(2.4);
   }
+});
+
+it('carries both mapped and inferred spans over a short street tunnel', async () => {
+  const ways = [
+    ['tertiary', [300, 500, 480, 500]], ['tertiary', [480, 500, 520, 500], 'tunnel'],
+    ['tertiary', [520, 500, 700, 500]], ['rail', [490, 250, 490, 488]],
+    ['rail', [490, 488, 490, 512], 'bridge'], ['rail', [490, 512, 490, 750]],
+    ['rail', [510, 250, 510, 750]], ['rail', [600, 250, 600, 750]],
+    ['transit', [500, 250, 500, 750], undefined, 'tram'],
+  ] as const;
+  const feature = (i: number) => {
+    const [kind, p, brunnel, subclass] = ways[i];
+    return { type: 2, properties: { class: kind, subclass, brunnel, layer: brunnel === 'bridge' ? 1 : undefined },
+      loadGeometry: () => [[{ x: p[0] * 2, y: p[1] * 2 }, { x: p[2] * 2, y: p[3] * 2 }]] };
+  };
+  const tile = { layers: { transportation: { extent: EXT, length: ways.length, feature } } } as unknown as VectorTile;
+  const elev = { need: async () => true, at: () => 0 } as unknown as Elevation;
+  const plan = await planBridges(0, 0, .5, {} as MapTiles, elev, Array.from({ length: 9 }, (_, i) => i === 4 ? tile : null), [], () => {});
+  expect(plan.tunnels).toHaveLength(1);
+  const spans = plan.finish(() => 0, () => 0, () => false).filter(w => !w.bank);
+  expect(spans).toHaveLength(2);
+  for (const w of spans) expect(Math.min(...w.y!)).toBeGreaterThan(4);
+  expect(plan.tracks?.filter(w => w.p[1] < 1000 && w.p[3] > 1000).map(w => w.p[0])).toEqual([1200, 1000]);
 });

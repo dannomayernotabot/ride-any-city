@@ -139,7 +139,7 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
         fronts.push({ ...p, width, seed, height, corner: corner ? Math.sign(0.5 - at) : 0, nx: dz / width, nz: -dx / width, fitted, door: bay !== undefined });
       }
     };
-    const a = d.solid, f = d.fits, faces = d.faces;
+    const a = d.solid, f = d.fits, faces = d.faces, k = d.fitScale ?? 1;
     if (campus && faces) {
       // The walls for reflections share a building seed and carry the actual roof height.
       for (let i = 0; i < faces.length; i += 12) {
@@ -151,7 +151,7 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
       // On a steep hill a roof can be below the road. Prefer a wall with windows above ground.
       if (f[i + 7] < (f[i + 4] + f[i + 5]) / 2 + 1.8) continue;
       const door = f[i + 10] < 0 ? undefined : (f[i + 10] + 0.5) / f[i + 9];
-      wall(d.x + f[i], d.z + f[i + 1], d.x + f[i + 2], d.z + f[i + 3], true, door, f[i + 12], f[i + 7]);
+      wall(d.x + f[i] * k, d.z + f[i + 1] * k, d.x + f[i + 2] * k, d.z + f[i + 3] * k, true, door, f[i + 12], f[i + 7]);
     }
   }
   if (road) return street(w, ways, address);

@@ -4,6 +4,7 @@ import type { World } from '../../../src/world';
 import { hash } from '../../../src/shared/geo';
 import { THING } from '../../../src/shared/types';
 import { group, type P3 } from '../../../src/landmarks/kit';
+import { makeRoom as clearView } from '../../../src/scene/materials';
 
 // The street trees of Lincoln Avenue and the lights that the town winds into them every fall.
 // Where they stand, how high they are and how far they reach was measured, tree by tree, in the public domain laser scan of the
@@ -18,7 +19,7 @@ type Tree = [x: number, behind: number, top: number, reach: number, fork: number
 const TREES: Tree[] = [
   [-337.8, -1.1, 9.1, 4.2, 2.6], [-330.8, -1.1, 3.6, 1.5, 0.8], [-323.5, -1.1, 5.9, 2.8, 1.2], [-303.4, -1.1, 6.9, 4.2, 2.6], [-174.1, -1.6, 5.4, 2.2, 1.2], [-141.7, -1.5, 6.2, 2.6, 1.3],
   [-95.5, -1.1, 4.6, 1.5, 1.9], [-85.7, -1.1, 4.6, 2, 1.1], [-58.8, -1.7, 4.2, 1.6, 2.2], [-25.8, -1.1, 5.7, 2.6, 2.5], [-19.5, -1.1, 4.5, 2.4, 2.3], [16.2, -1.4, 3.9, 1.7, 2],
-  [34.7, -1.2, 4.6, 1.8, 2.4], [41.2, -1.6, 5.1, 2.1, 2.4], [51.5, -1.3, 5.2, 2.8, 2.4], [64.4, -1.6, 4.5, 1.7, 2.2], [76.6, -1.8, 4.8, 2.2, 2.2], [90.6, -1.3, 6, 2.6, 2.5], [98.2, -1.1, 4.7, 3, 2.3],
+  [34.7, -1.2, 4.6, 1.8, 2.4], [41.2, -1.6, 5.1, 2.1, 2.4], [51.5, -1.3, 5.2, 2.8, 2.4], [64.4, -1.6, 4.5, 1.7, 2.2], [81.5, -1.5, 4.8, 1.35, 3.2], [90.6, -1.3, 6, 2.6, 2.5], [98.2, -1.1, 4.7, 3, 2.3],
   [129.3, -1.1, 6.8, 2.6, 2.6], [134, -1.1, 6.4, 2.7, 2.6], [145, -1.2, 3.2, 1, 1.9], [152.1, -1.5, 7.1, 3.5, 2.6], [164, -1.6, 6.6, 2.8, 2.6], [172.5, -1.4, 7.1, 3.5, 2.6], [207.2, -1.3, 6.4, 2.8, 2.6], [212.8, -1.3, 6.7, 2.9, 2.6],
   [277.1, -1.9, 3.9, 1, 1.8], [292.6, -1.1, 5, 2.4, 1], [312.1, -1.1, 3.5, 1.5, 0.8], [363, -1.7, 5.1, 2.1, 1.1], [397.5, -1.9, 4.8, 1.9, 1.2], [437.4, -1.9, 3.3, 1, 0.8],
   [479, -1.9, 5.7, 3, 2.6], [493, -1.9, 5.5, 2.7, 2.4], [516.1, -1.9, 5.9, 3.3, 2.5], [556.7, -1.9, 5, 2.6, 1],
@@ -31,6 +32,7 @@ const TREES: Tree[] = [
   // The scan ends here. These go on with the same row up to Third and are guesses.
   [635, 1.6, 3.6, 1.4, 2], [644.4, 1.6, 3.5, 1.3, 1.9], [654, 1.6, 3.7, 1.4, 0.8], [663.2, 1.6, 3.4, 1.4, 1.9], [672.8, 1.6, 3.6, 1.3, 2],
 ];
+// At Steamboat Trading we trimmed the tree and moved it from 76.6 to 81.5 beside the bicycle rack to clear the sign.
 // Moved or cut back: the tree at 332 really stands at 334.5, but the game keeps nine metres free at the corner of Sixth. Those at 34.7 and 41.2 stand
 // at 30.4 and 37.4, right in the view from Ninth to the yellow board of F.M. Light. The one at 67 reaches 4.1 m and would hide the Chief Theater.
 /** Four more real trees stand closer to Ninth than this. They are left out to keep the view down Ninth to the ski jumps wide open. */
@@ -311,7 +313,7 @@ function soft(m: THREE.MeshLambertMaterial, leaves: boolean) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
   };
   m.customProgramCacheKey = () => leaves ? 'lincoln leaves' : 'lincoln twigs';
-  return m;
+  return clearView(m);
 }
 
 /** The patch of light from the roadway to the houses: metres behind the kerb (none: as far as it reaches), above the ground of the map, and how much of the light gets there. */
@@ -338,6 +340,7 @@ function row() {
   // From afar lit bark between the lights would make one pale stick of them.
   trunks.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(1., .22, smoothstep(18., 80., length(vViewPosition)));'); };
   trunks.material.customProgramCacheKey = () => 'lincoln bark';
+  clearView(trunks.material, true);
   trunks.geometry.setDrawRange(0, snow.length + bark.length);
 
   const fine = twigPicture(), haze = new THREE.Mesh(all.twigs.geometry([all.cards], ['nor', 'uv']), soft(new THREE.MeshLambertMaterial({ map: fine, alphaToCoverage: true, side: THREE.DoubleSide, emissive: 0xffc27a, emissiveMap: fine, emissiveIntensity: 0 }), false));
@@ -348,15 +351,17 @@ function row() {
     s.uniforms.uClock = clock;
     // Far away a bulb never gets smaller than two points of the picture, or it would flicker. So there are fewer and fewer of them, with the dark between them,
     // and those that stay are as bright in the middle as one nearby, and a little more yellow.
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float phase; varying float vLit, vFar; uniform float uClock;')
-      .replace('#include <logdepthbuf_vertex>', `float px_ = gl_PointSize; gl_PointSize = max(px_, 2.); vFar = 1. - smoothstep(1.6, 4.5, px_);
+    // Points need the same camera position as the bark or bright bulbs hang in mid-air.
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float phase; varying float vLit, vFar; varying vec3 vViewPosition; uniform float uClock;')
+      .replace('#include <logdepthbuf_vertex>', `vViewPosition = -mvPosition.xyz;
+        float px_ = gl_PointSize; gl_PointSize = max(px_, 2.); vFar = 1. - smoothstep(1.6, 4.5, px_);
         float on_ = smoothstep(phase * .8, phase, clamp(pow(px_ / 1.9, 1.35), .075, 1.));
         vLit = on_ * pow(min(1., px_ / 2.), .72) * pow(4. / clamp(px_, 2., 4.), 1.6) * (1. + .09 * sin(uClock * (.7 + fract(phase * 57.) * 1.9) + phase * 400.));
         if (on_ < .01) gl_Position = vec4(2., 2., 2., 1.);\n#include <logdepthbuf_vertex>`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit, vFar;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor *= vLit; diffuseColor.rgb *= mix(vec3(1.), vec3(1.04, .76, .46), vFar);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit, vFar; varying vec3 vViewPosition;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor *= vLit; diffuseColor.rgb *= mix(vec3(1.), vec3(1.04, .76, .46), vFar);');
   };
   lamp.customProgramCacheKey = () => 'lincoln bulbs';
-  const bulbs = new THREE.Points(all.bulbs.geometry([], []), lamp); bulbs.renderOrder = 3;
+  const bulbs = new THREE.Points(all.bulbs.geometry([], []), clearView(lamp, true)); bulbs.renderOrder = 3;
   bulbs.geometry.setAttribute('phase', new THREE.BufferAttribute(new Float32Array(all.phase), 1));
 
   const pool = new THREE.Mesh(flat.geometry([floor], ['uv', 'col']), new THREE.MeshBasicMaterial({ map: patchPicture(), color: 0, vertexColors: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));

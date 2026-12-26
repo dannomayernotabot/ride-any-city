@@ -17,3 +17,6 @@ export const SPECIES = [
 export const FORM = [[7, 2.6], [12, 2.85], [12.5, 2.5], [12, 2.4], [19, 1.8], [10.5, 3.2], [8.3, 3.2], [10.9, 0.95]];
 export type Species = (typeof SPECIES)[number]['name'];
 export const speciesOf = (name: Species) => SPECIES.findIndex((s) => s.name === name);
+
+/** Trees along one street were planted together: they are of one kind, and turn together. */
+export const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.floor(x / 95) * 127.1 + Math.floor(z / 95) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };

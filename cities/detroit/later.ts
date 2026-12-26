@@ -11,14 +11,17 @@ export const from = (load: () => Promise<{ default: Landmark[] }>, near: number,
 
 // From the narrow end at Grand River towards State, in metres from the middle of the lawn.
 const trees = [[-8,-31],[-10,-18],[2,-16],[-10,-6],[8,-5],[-10,6],[14,7],[-10,18],[19,18],[-5,28],[9,29],[24,31],[1,40]];
-const posts = [[-9,-13],[3,-13],[-9,-1],[10,-1],[-9,11],[16,11],[-9,23],[22,23]];
-const benches = [[-8,-8],[-8,1],[-8,10],[13,3],[13,12],[13,21]];
-const tables = [[-1,-15],[5,-10],[9,0],[-5,17],[2,18],[6,19],[5,26],[18,25]];
+const posts = [[-11,-28],[-4,-28],[-9,-13],[3,-13],[-9,-1],[10,-1],[-9,11],[16,11],[-9,23],[22,23]];
+const benches = [[-10,-33],[-10,-25],[-8,-8],[-8,1],[-8,10],[13,3],[13,12],[13,21]];
+const tables = [[-1,-15],[5,-10],[9,0],[-5,17],[2,18],[6,19],[5,26],[18,25],[-7,-25],[-4,-23]];
 
 export default [
   // Roosevelt Park. Reduced motion skips the flight, so load the station with the city.
   // station
   ...station,
+  ...from(() => import('./places/bagley'), 250, {
+    name: "Evie's Tamales", lat: 42.3231156, lon: -83.0857238, look: 156.5,
+  }),
   ...from(() => import('./places/ambassador'), 1860, {
     name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, high: true,
     spots: [[0, -282, 14], [0, 282, 14]],
@@ -37,11 +40,12 @@ export default [
       ...benches.map(([x,z]) => rect(.64, 2, x, z)), ...tables.map(([x,z]) => rect(1.75, 1.45, x, z))],
     floor() {
       // A brick border surrounds the turf. Both meet the concrete walk flush.
-      const park = [-12,-35, -6,-35, 29,31, 30,38, 26,46, -12,46];
+      const park = [-13,-47, -12.4,-47, -5.5,-35, 29,31, 30,38, 26,46, -12,46];
       const slab = (p: number[], rgb: number, kind: number) =>
         ({ p, rgb, kind, f: { x: 0, z: 0, dx: 1, dz: 0 }, up: .19, clear: true });
       const lawn = (r: number) => [-6-r,-9, -4,-11-r, 0,-11-r, 10+r,8, 10+r,12, 8,14+r, -4,14+r, -6-r,12];
       return { x: 0, z: 0, own: [park], kerbs: [], slabs: [
+        slab([-11.8,-37, -9,-37, -3.3,-26, -2,-22, -11.8,-22], 0xa2634e, 13.0625),
         slab(lawn(0), 0x769247, 2), slab(lawn(1.25), 0xa2634e, 13.0625),
         slab([-6,22, 5,22, 12,36, -6,36], 0x758e46, 2),
         slab([9,23, 20,23, 26,34, 15,34], 0x9a604e, 13.0625), slab(park, 0xb4aba0, 1),

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Region } from '../../shared/region';
+import { grove } from '../../shared/species';
 import { TREE } from '../../shared/types';
 import { type LookName, LOOKS, NAMES } from './grow';
 
@@ -29,8 +30,6 @@ const ALONE: Partial<Record<LookName, LookName>> = { slimFir: 'youngFir', cedar:
 const EVER = new Set(['shrub', 'holly', 'madrona']);
 
 const one = new THREE.Color();
-/** Trees along one street were planted together: they are of one kind, and turn together. */
-const grove = (x: number, z: number, k: number) => { const s = Math.sin(Math.floor(x / 95) * 127.1 + Math.floor(z / 95) * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 const pick = <T>(l: T[], q: number) => l[Math.floor(q * l.length) % l.length];
 
 /** Where nobody has measured the trees: what is likely. */

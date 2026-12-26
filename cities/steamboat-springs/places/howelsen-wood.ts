@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROOM, world } from '../../../src/scene/materials';
+import { makeRoom } from '../../../src/scene/materials';
 import type { Landmark } from '../../../src/landmarks';
 import { hash } from '../../../src/landmarks/outdoors';
 import type { P2, P3 } from '../../../src/landmarks/kit';
@@ -246,9 +246,7 @@ function foliage(map: THREE.Texture, columns: number, step: number, colour: numb
       float who_ = fract(dot(instanceMatrix[3].xz, vec2(.3191, .8317)));
       lit_ = shade * (.8 + .28 * fract(who_ * 7.3));
       if (vMapUv.x < COLUMNS * STEP) { vMapUv.x += floor(who_ * COLUMNS) * STEP; if (vMapUv.x > COLUMNS * STEP) vMapUv.x -= COLUMNS * STEP; }`);
-    s.uniforms.uClear = world.clear;
-    s.fragmentShader = 'uniform float uClear; varying float lit_;\n' + s.fragmentShader.replace('#include <map_fragment>', `
-      ${ROOM}
+    s.fragmentShader = 'varying float lit_;\n' + s.fragmentShader.replace('#include <map_fragment>', `
       vec4 sampledDiffuseColor = texture2D(map, vMapUv);
       sampledDiffuseColor.rgb /= max(sampledDiffuseColor.a, .2); // small copies of the picture are mixed with the empty space around the tree
       diffuseColor *= sampledDiffuseColor;
@@ -258,7 +256,7 @@ function foliage(map: THREE.Texture, columns: number, step: number, colour: numb
       #include <normal_fragment_begin>
       normal = normalize(normalize(vNormal) + .4 * normalize(vViewPosition));`);
   };
-  return m;
+  return makeRoom(m);
 }
 
 function wood(): THREE.Group {

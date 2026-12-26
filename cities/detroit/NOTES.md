@@ -2,12 +2,21 @@
 
 ## Sources
 
+- Checked labels against OSM (ODbL) 58897794, 382924779 and photos by TracieMichelle https://commons.wikimedia.org/?curid=72842642, Michael Barera https://commons.wikimedia.org/?curid=46008451, Coreyfein01 https://commons.wikimedia.org/?curid=149223220 (CC BY-SA 4.0) and P199 https://commons.wikimedia.org/?curid=20284594 (CC BY-SA 3.0), estimating Midtown’s reach from the Woodward photo below.
+- Estimated mirror shape and reflections compared with [Storm clouds in mirror view](https://commons.wikimedia.org/wiki/File:Storm_clouds_in_mirror_view_%2852353810984%29.jpg) by Joshua Tree National Park (public domain).
+- Tree cover comparison at Boston Boulevard, w_lemay https://commons.wikimedia.org/?curid=159511856 (CC BY-SA 2.0).
+- Arena bays, roofs & heights est. OSM (ODbL) 526548805 656158232–316 656344532–5 110555611 110555613–4 559288135, USGS (PD), https://commons.wikimedia.org/?curid=186448217 US Gov (PD), 76146679 182017846 185400468 Michael Barera & 118451717 JJonahJackalope (CC BY-SA 4.0), 2578806 2589171 Mikerussell (CC BY-SA 3.0), 69882786 Ed, 160007806 Tony Webster & 110127194 Barbara Eckstein (CC BY 2.0).
+
+- District edges, bays, porches and roofs estimated from the street and building data below and Commons photos 4556018, 5993734 and 7802817, with 202569254 for skyline contrast (credits and licences below).
 - I-75 paint estimated from Jason Zhang https://commons.wikimedia.org/?curid=75792295 (CC BY-SA 3.0), 42-BRT https://commons.wikimedia.org/?curid=196288744 (CC BY-SA 4.0).
+- Fronts, heights & seats est. OSM (ODbL) 1037288893 105554838 105554841 353504256 353504258–9 201798934–5, w_lemay 133830658 & Barera 46008451 114596132 below, Bagley Judith Jackson https://commons.wikimedia.org/?curid=145576121 & Pappy’s PDru2014 https://commons.wikimedia.org/?curid=74537443 (CC BY 2.0).
+- Estimated bridge clearance and turning space from © OpenStreetMap contributors https://osm.org/copyright (ODbL) 110558327, 110558331, 110558975, 597615555, 69000319, both maps under detroit-skywalks and USGS https://basemap.nationalmap.gov (PD), and checked the views against the park and Shed 3 photos credited below.
+- Turn lanes OSM (ODbL, below) 233398969 401155497 416081070, widths estimated from USGS (below) and USDA NAIP https://planetarycomputer.microsoft.com/dataset/naip (both public domain).
 - Woodward junctions and park checked against OSM (ODbL, below) 8745237, 107339858, 526548802, 8746760, 107622369 and Michael Barera’s https://commons.wikimedia.org/wiki/File:Detroit_December_2021_61_(Columbia_Street).jpg (CC BY-SA 4.0).
 - Views, areas, doors, rims & lights estimated from USGS 2017, OSM (ODbL) n18994998 7903531256 r14903749 w107479960 419447165 557852369–71 419447171–4 107366471 69000290 747431037–9 400904485 747431044 747431046 747431053 & https://commons.wikimedia.org/?curid=134289002 w_lemay (CC BY-SA 2.0), 45728791 Jeff Dunn (CC BY 2.0), 183566430 City of Detroit (PD), 76181044 KOCHESSE80 (CC BY-SA 4.0).
 - Riverfront est. OSM n1215294644 w69706033 1307210646 419447156 107460363–4 107460367 107606558 30258238 419447165 69349404, https://commons.wikimedia.org/?curid=28188000 Al R & 159511096 w_lemay (CC BY-SA 2.0), 2180509 Mikerussell (CC BY-SA 3.0), 171076457 Chris Woodrich (CC BY-SA 4.0), 190858817–8 RuralResurrection (CC BY 4.0), 120895919 Notorious4life & 17552613 The Devil's Advocate (CC0).
 - Belle Isle © OpenStreetMap contributors https://osm.org/copyright (ODbL) r9185988 w107227702 w107227742 w32613907 n6184658996, bays, dock, garden & heights est. from https://commons.wikimedia.org/?curid=62238841 Drklinkert & 111382519 SigmaIota (CC BY-SA 4.0), 12986267 Rmhermen (CC BY-SA 3.0) & 202569254 TheWxResearcher (CC BY 4.0).
-- **detroit-houses** — Estimated porch placement, lot edges and car mix from Commons photos (https://commons.wikimedia.org/?curid= plus ID, CC BY-SA) by Stanthejeep (4556018, 2.5), Andrew Jameson (5993734, 4923075, 8786950, 3.0), Jtmichcock (10088465, 3.0) and Michael Barera (46008451, 4.0), using the street and building data credited below.
+- **detroit-houses** — Estimated porch placement, lot edges and car mix from Commons photos (https://commons.wikimedia.org/?curid= plus ID, CC BY-SA) by Stanthejeep (4556018, 2.5), Andrew Jameson (5993734, 4923075, 8786950, 7802817, 3.0), Jtmichcock (10088465, 3.0) and Michael Barera (46008451, 4.0), using the street and building data credited below.
 - Lanes, paving and shops © OpenStreetMap contributors (ODbL) 40879403 443535736 422037774 454736569 526558438 692413792 1172207996, widths, posts, heights & colours estimated from USGS (PD) and https://commons.wikimedia.org/?curid=159511825 & 133830658 w_lemay (CC BY-SA 2.0), 22547845 & 4662176 Andrew Jameson (CC BY-SA 3.0), 128662814 42-BRT (CC BY-SA 4.0), 112940188 Notorious4life (CC0).
 - **detroit-breaks** — Checked crossings and rentals on w233004494 w220270511 w8740414 w105520942 n5005747027 n850894688 (© OpenStreetMap contributors https://osm.org/copyright ODbL 1.0), streets and the ballpark on USDA/USGS aerials https://basemap.nationalmap.gov (public domain), and estimated the concourse, doors, deck and tunnel heights.
 
@@ -50,6 +59,7 @@ Start west of the survey at 42.3528076, -83.157. Continue east to Trumbull at -8
 
 ## Reviewed views
 
+- Greektown: close shop signs with the nearest cornices cropped
 - Sunset Point: skyline across the river
 
 ## What is missing

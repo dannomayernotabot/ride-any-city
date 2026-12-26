@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { World } from '../world';
 import { back, moving } from './film/marks';
-import { ROOM, world } from './materials';
+import { makeRoom, world } from './materials';
 import { Many } from './many';
 import { box, dye, join } from './models';
 import { hash } from '../shared/geo';
@@ -76,17 +76,14 @@ const NEEDLES = /* glsl */ `
 `;
 
 /** Add a cap only to the parts that face the sky. The same seat or car can be dry in another city. */
-export function frost(m: THREE.Material, what: 'ground' | 'water' | 'woods' | 'car' | 'fir' | 'branch' | 'cap' = 'cap') {
+export function frost(m: THREE.Material, what: 'ground' | 'water' | 'woods' | 'car' | 'fir' | 'branch' | 'bark' | 'cap' = 'cap') {
+  if (what === 'fir' || what === 'branch' || what === 'bark') makeRoom(m, what === 'bark');
   const old = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => key + '/snow/' + what;
   m.onBeforeCompile = function (s, renderer) {
     old.call(this, s, renderer);
     if (what === 'ground') s.fragmentShader = '#define SNOW\n' + s.fragmentShader;
     const at = what === 'water' ? '#include <opaque_fragment>' : '#include <alphamap_fragment>';
-    if (what === 'fir' || what === 'branch') {
-      s.uniforms.uClear = world.clear;
-      s.fragmentShader = 'uniform float uClear;\n' + s.fragmentShader.replace(at, ROOM + '\n' + at);
-    }
     const coat = what === 'ground' ? GROUND : what === 'water' ? ICE : what === 'woods' ? WOODS : what === 'fir' ? NEEDLES : `
       float snow_ = smoothstep(.35, .83, normalize(vNormal * mat3(viewMatrix)).y);
       ${what === 'car' ? `

@@ -103,7 +103,7 @@ export interface Wing extends Plan { into: number }
  * A wing has its ridge at right angles to the house, so that its gable looks out to the front, and reaches a little way into the main roof.
  * box: the tightest box around the outline. Gives nothing back if the outline has no right angles.
  */
-export function wings(r: number[], area: number, box: Plan): Wing[] {
+export function wings(r: number[], area: number, box: Plan, front?: { x: number; z: number }): Wing[] {
   const n = r.length / 2, A: number[] = [], C: number[] = [];
   for (let i = 0; i < n; i++) { const dx = r[i * 2] - box.x, dz = r[i * 2 + 1] - box.z; A.push(dx * box.ux + dz * box.uz); C.push(dz * box.ux - dx * box.uz); }
   let round = 0, square = 0;
@@ -130,6 +130,9 @@ export function wings(r: number[], area: number, box: Plan): Wing[] {
     if (!q) break;
     const [i, k, j, l] = q;
     let a0 = a[i], a1 = a[k + 1], c0 = c[j], c1 = c[l + 1], into = 0, along = a1 - a0 >= c1 - c0;
+    // On a square main block let the dormers face the street. Roundoff varies with the ride's origin.
+    if (!out.length && front && Math.abs((a1 - a0) - (c1 - c0)) < 1e-6)
+      along = Math.abs(box.ux * front.x + box.uz * front.z) < .7;
     if (out.length) {
       // Where does it touch what has a roof already?
       const ma = (a0 + a1) / 2, mc = (c0 + c1) / 2, wa = a1 - a0, wc = c1 - c0, side = [is(a1 + 0.2, mc, taken), is(a0 - 0.2, mc, taken), is(ma, c1 + 0.2, taken), is(ma, c0 - 0.2, taken)];

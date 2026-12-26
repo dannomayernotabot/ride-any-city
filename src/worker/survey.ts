@@ -73,6 +73,19 @@ export async function askEarly(net: Net, tx: number, ty: number) {
 
 // A worker needs only the start, not the menu and its validation.
 const cities = import.meta.glob<City>('../../cities/*/city.ts', { eager: true, import: 'default' });
+// The first city predates city.ts. Keep its original grid and the ones
+// contributors saw from their city starts. Elsewhere use the parent square.
+const grids = [originAt(47.60970, -122.34050), ...Object.values(cities).map(({ start }) => originAt(start.lat, start.lon))];
+export function gridFor(tx: number, ty: number) {
+  const x = (tx + .5) / TILES, y = (ty + .5) / TILES;
+  let best, near = 30000;
+  for (const o of grids) {
+    const d = Math.hypot(o.x - x, o.y - y) * o.scale;
+    if (d < near) { best = o; near = d; }
+  }
+  return best ?? originAt(latOf(((ty >> 4) + .5) * 16 / TILES), lonOf(((tx >> 4) + .5) * 16 / TILES));
+}
+
 export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: number; lon: number }) {
   return Object.entries(files).flatMap(([path, load]) => {
     const city = cities[path.replace(/(?:places\/)?[^/]+$/, 'city.ts')];
@@ -84,6 +97,8 @@ export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: nu
 export interface Habits {
   /** Shares of the five parked bodies. */ parked?: number[];
   /** Gaps between homes are old lots, some mown and some overgrown. */ vacant?: boolean;
+  /** Districts of detached prewar houses, each a ring of latitude, longitude pairs. */
+  historicHomes?: number[][][];
   /** Quarters missing from the map's neighbourhood points, with their reach in metres. */
   areas?: { name: string; lat: number; lon: number; reach: number }[];
 }
