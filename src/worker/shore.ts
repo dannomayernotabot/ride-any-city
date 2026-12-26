@@ -90,10 +90,10 @@ export function strand(t: Terrain, water: Lake[], mask: Mask, beach: (x: number,
       // It begins a little out in the water, which is cut away, so that no hairline of green is left.
       const at = (p: typeof a, d: number) => [p.x + p.nx * d, p.z + p.nz * d], p = at(a, -1.5), q = at(b, -1.5), u = at(b, b.far), v = at(a, a.far);
       lay([...p, ...q, ...u], [-1.5, -1.5, b.far]); lay([...p, ...u, ...v], [-1.5, b.far, a.far]);
-      // The land ends a hand or two above the water. Without a slope one could look in under it.
+      // The land ends a hand or two above the water. Without a slope one could look in under it. It starts as high as the wet sand lies, or a line of green shows between them.
       if (foot) for (const [from, to] of [[1, 0], [0, -1]]) foot([[a, from], [b, from], [b, to], [a, to]].map(([o, d]) => {
         const e = o as typeof a, k = d as number, w = levelAt(t, e.x, e.z), y = t.g.height(clamp(e.x + e.nx * Math.max(0, k), 0, S), clamp(e.z + e.nz * Math.max(0, k), 0, S)), out = k < 0 ? -1 - 4 * Math.max(0, y - w) : k;
-        return [clamp(e.x + e.nx * out, 0, S), k < 0 ? w - 0.2 : y - 0.01, clamp(e.z + e.nz * out, 0, S)];
+        return [clamp(e.x + e.nx * out, 0, S), k < 0 ? w - 0.2 : y + (k ? 0.02 : 0.03), clamp(e.z + e.nz * out, 0, S)];
       }));
     }
   }
