@@ -83,6 +83,12 @@ export class Skier {
 
   hold() { this.held = true; for (const { ski, was } of this.pair) was.copy(ski.matrix); }
 
+  /** The poles come last in the draw. Keep them stowed until the hands finish moving from the controls or bars. */
+  private poles(out: boolean) {
+    const g = this.kit.geometry;
+    g.setDrawRange(0,out ? Infinity : g.attributes.position.count - 2*this.pair[0].pole.geometry.attributes.position.count);
+  }
+
   /** Carry the skis with the legs as the pack takes the weight. */
   private settle(k: number, way: THREE.Matrix4, body: THREE.Matrix4, w: World) {
     for (const { ski, was } of this.pair) {
@@ -116,7 +122,7 @@ export class Skier {
     const low = Math.min(.39, .093*fast + .135*tuck + .17*crouch + .085*stop + .20*turn + .036*plough + .035*stroke);
     const hips = new THREE.Vector3(lean*.63, .899-low, .077 + low*.59 - turn*.075);
     const counter = .84*skid + .22*lean, bow = .31 + fast*.15 + tuck*.68 + stroke*.23 + .25*crouch;
-    this.kit.geometry.setDrawRange(0,Infinity);
+    this.poles(k >= 1);
     for (const { e, ski } of this.pair) {
       const edge = -.99*lean + e*plough*.22;
       ski.position.set(e*(.153 + .146*plough + .07*stop - .025*tuck), 0, -e*(lean*.2 + .097*stroke));
@@ -141,9 +147,7 @@ export class Skier {
 
   /** The hands go to the jetpack controls. Let the skis stream back together and level them before touchdown. */
   fly(s: Aloft, k: number, way: THREE.Matrix4, w: World, body: THREE.Matrix4) {
-    // The two poles come last in the draw. Stow them to free both hands.
-    const g = this.kit.geometry;
-    g.setDrawRange(0,g.attributes.position.count - 2*this.pair[0].pole.geometry.attributes.position.count);
+    this.poles(false);
     const up = smooth(.04,1.2,s.high), trail = up*(1-s.ready)*clamp(.15 + s.v*.014, .15,.56);
     for (const { e, ski } of this.pair) {
       ski.quaternion.copy(s.ground).slerp(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-trail*.35), up);
