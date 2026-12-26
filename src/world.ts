@@ -55,7 +55,7 @@ const RING: [number, number][] = Array.from({ length: 25 }, (_, q): [number, num
 
 /** What there is under the wheels. */
 export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
-export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; drifts?: Cells; names: Names;
+export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; paths?: Cells; drifts?: Cells; names: Names;
   /** For whoever flies: roughly how high the houses are, the roofs, and the grid that is made from them once somebody is near. */
   relief?: Uint8Array; roofs?: Pick<Mesh, 'pos' | 'idx'>; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
 
@@ -352,6 +352,17 @@ export class World {
     // Whoever flies needs to know where the roofs are, not what they look like.
     const relief = d.relief, top = d.meshes.roof, roofs = d.lod || !top ? undefined : { pos: top.pos, idx: top.idx };
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
+    const paths = d.paths && new Cells(12);
+    if (paths && d.paths) {
+      const p = d.paths;
+      for (let i = 0; i < p.length; i += p[i] + 2) {
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (let j = i + 2; j < i + 2 + p[i]; j += 2) {
+          x0 = Math.min(x0, p[j]); z0 = Math.min(z0, p[j + 1]); x1 = Math.max(x1, p[j]); z1 = Math.max(z1, p[j + 1]);
+        }
+        paths.add(i, x0, z0, x1, z1, 0);
+      }
+    }
     const drifts = d.drifts && new Cells(2);
     if (drifts && d.drifts) {
       const { pos: p, idx } = d.drifts;
@@ -383,7 +394,7 @@ export class World {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);
       deckSegs.push({ road, i });
     }
-    const next: Loaded = { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, drifts, names: new Names(d.streets), relief, roofs };
+    const next: Loaded = { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, paths, drifts, names: new Names(d.streets), relief, roofs };
     // A landmark that came late brings its own ground and has to stand on it.
     if (old && !old.data.lod && !d.lod && rider && !(before & REPLAN) && this.shifts(old, next, rider)) { d.map?.close(); return; }
     if (old) {
@@ -531,13 +542,34 @@ export class World {
     return own ?? this.streetRise(x, z);
   }
   private streetRise(x: number, z: number) {
+    const path = this.pathRise(x, z);
+    // The rounded ends of a street or forecourt can reach past the drawn edge.
+    if (path) return path;
     let up = 0;
     for (const [road, d, half] of this.lanesAt(x, z)) {
-      if (road.rank && d < half) return RISE.road;
+      if (!road.rank) continue;
+      if (d < half) return RISE.road;
       if (road.gravel && d < half + .75) up = Math.max(up, road.gravel);
-      if (d < half + road.walk) up = Math.max(up, road.rank ? RISE.walk : RISE.foot);
+      if (d < half + road.walk) up = Math.max(up, RISE.walk);
     }
     return up;
+  }
+  /** Follow the paving, including round ends and gaps where the map line continues across a square. */
+  pathRise(x: number, z: number) {
+    const t = this.tile(x, z), p = t?.data.paths;
+    if (!p || !t.paths) return 0;
+    const k = t.data.fitScale ?? 1;
+    x = (x - t.data.x) / k; z = (z - t.data.z) / k;
+    let up = 0;
+    next: for (const i of t.paths.get(x, z)) {
+      // Streets follow the paths in each cell. Away from a path use the ordinary road rules.
+      if (!up && p[i + 1] < 0) break;
+      const end = i + 2 + p[i];
+      for (let j = i + 2, a = end - 2; j < end; a = j, j += 2)
+        if ((p[j] - p[a]) * (z - p[a + 1]) < (p[j + 1] - p[a + 1]) * (x - p[a])) continue next;
+      up = Math.max(up, Math.abs(p[i + 1]));
+    }
+    return up / 1000;
   }
   private floors: Floors;
   /** Whether a landmark has paved this place itself. */
@@ -640,7 +672,9 @@ export class World {
         if (road.tunnel === 'ramp' || y < h + 2.5) return { y: h, deck: true, rise: 0, tunnel: road.tunnel };
         continue;
       }
-      const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
+      // The extra reach at bridge joints would lift a passing wheel beside the last step.
+      if (road.steps && (q !== k || off > half)) continue;
+      const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + (road.steps ? 0 : 0.08);
       // Where two sloping streets overlap, weight each by the distance left
       // to its edge. The extended ends only fill the outside of a high turn.
       if (road.raised && road.frontage) {

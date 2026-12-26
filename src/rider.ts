@@ -16,6 +16,8 @@ export interface Input { go: number; brake: number; turn: number; sprint: boolea
 export interface Movers { push(p: Probe, r: number, y: number): number }
 
 const EYE = 1.62, G = 9.81;
+// Seven ground samples and up to six step edges per wheel, each a distance and height.
+const tread = new Float64Array(2 * 13 * 2);
 /** How much each ground shakes, from 0 to 1. */
 const ROUGH: Record<Surface, number> = { road: 0.1, deck: 0.16, walk: 0.3, slabs: 0.5, open: 0.55, setts: 1 };
 
@@ -55,7 +57,7 @@ export class Rider {
   /** How the ground lies under the feet. */ private ground = new THREE.Quaternion();
   /** The person and the bicycle, as soon as they are loaded, and how far the camera has moved out to look at them, from 0 to 1. */
   private man: Cyclist | null = null; out = 0; private shown_ = true; private seen: boolean | null = null;
-  private stands = { y: 0, pitch: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null; private red: THREE.Mesh | null = null;
+  private stands = { y: 0, pitch: 0, bank: 0 }; private side: 1 | -1 = 1; private shade: THREE.Mesh | null = null; private red: THREE.Mesh | null = null;
   private front = new THREE.Group();
   private screen = document.createElement('canvas'); private shown = ''; private map: THREE.CanvasTexture;
 
@@ -150,9 +152,17 @@ export class Rider {
     this.skis.fit(world, this); this.slope = this.stands.pitch = this.skis.pitch;
   }
   /** What is below. Past the edge of a roof a wheel that is still held by the other one hangs where it was. */
-  private below(world: World, x: number, z: number, y: number) {
+  private below(world: World, x: number, z: number, y: number, axle = Infinity) {
     // Use the same clearance as the frame. Half a metre extra can put the tyres on a low bridge overhead.
-    if (!this.roof) return world.floor(x, z, y).y;
+    if (!this.roof) {
+      const f = world.floor(x, z, y);
+      // A deck higher than the axle can't lift the rim off the path underneath.
+      if (f.deck && f.y > axle) {
+        const path = world.pathRise(x, z);
+        if (path) return world.land(x, z) + path;
+      }
+      return f.y;
+    }
     const h = world.under(x, z, y + 0.3).y;
     return h < y - 0.9 ? y : h;
   }
@@ -161,9 +171,57 @@ export class Rider {
   /** Sets both wheels on the ground. Each one rolls over an edge as a wheel does: it goes up before its axle is there. */
   private touch(world: World, at: { x: number; y: number; z: number; yaw: number } = this, to: { y: number; pitch: number } = this.stands) {
     const fx = Math.sin(at.yaw), fz = -Math.cos(at.yaw), R = WHEELS.wheel;
-    const wheel = (far: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, this.below(world, at.x + fx * (far + s), at.z + fz * (far + s), at.y) + Math.sqrt(R * R - s * s) - R); return y; };
-    const back = wheel(-WHEELS.rear), front = wheel(-WHEELS.front), long = WHEELS.rear - WHEELS.front, up = clamp(front - back, -0.75, 0.75);
-    to.pitch = Math.asin(up / long); to.y = back + (up * WHEELS.rear) / long;
+    const floor = (s: number, axle?: number) => this.below(world, at.x + fx * s, at.z + fz * s, at.y, axle);
+    // Probe the lower arcs in the plane of the hill, so even on a steep climb we sample the tangent.
+    const long = WHEELS.rear - WHEELS.front, a = floor(-WHEELS.rear), b = floor(-WHEELS.front), change = b - a;
+    const grade = Math.abs(change) > long ? 0 : change / long, c = 1 / Math.sqrt(1 + grade * grade), h = grade * c;
+    const probe = (far: number, y: number, start: number) => {
+      const mid = far * c - R * h, hub = y + (mid - far) * grade + R / c, height = (x: number) => floor(x, hub);
+      for (let i = -3; i <= 3; i++) {
+        const x = mid + i * R / 3, v = height(x);
+        // A sharp change between samples can hide the lip of a step. Find its upper corner.
+        if (i > -3 && Math.abs(v - tread[start - 1] - grade * R / 3) > 0.015) {
+          let l = tread[start - 2], a = tread[start - 1], r = x, b = v;
+          for (let j = 0; j < 10; j++) {
+            const m = (l + r) / 2, h = height(m);
+            if (Math.abs(h - a) < Math.abs(h - b)) { l = m; a = h; } else { r = m; b = h; }
+          }
+          tread[start++] = a > b ? l : r; tread[start++] = Math.max(a, b);
+        }
+        tread[start++] = x; tread[start++] = v;
+      }
+      return start;
+    };
+    const split = probe(-WHEELS.rear, a, 0), end = probe(-WHEELS.front, b, split);
+    // Climbing a kerb moves the axles along the street too. Keep the ground samples
+    // fixed and check the new tangent between them as the frame tilts.
+    const axle = (x: number, start: number, stop: number) => {
+      const tangent = x + R * h;
+      let y = floor(tangent, a + (x + WHEELS.rear) * grade + R / c) + R * c;
+      for (let i = start; i < stop; i += 2) {
+        const d = tread[i] - x;
+        if (Math.abs(d) <= R) y = Math.max(y, tread[i + 1] + Math.sqrt(R * R - d * d));
+      }
+      return y;
+    };
+    let lo = -0.75 / long, hi = -lo, sin = clamp(h, lo, hi);
+    for (let n = 0; ; n++) {
+      const cos = Math.sqrt(1 - sin * sin), back = axle(-WHEELS.rear * cos - R * sin, 0, split), front = axle(-WHEELS.front * cos - R * sin, split, end);
+      const error = front - back - long * sin;
+      if (Math.abs(error) < 0.0002 || n === 13) {
+        to.pitch = Math.asin(sin); to.y = back + WHEELS.rear * sin - R * cos;
+        break;
+      }
+      if (error > 0) lo = sin; else hi = sin;
+      sin = (lo + hi) / 2;
+    }
+    // The shoe rests to one side of the wheel track, higher or lower on a cross slope.
+    if (at === this && (this.manner.ride.foot || !this.v)) {
+      const side = this.side * 0.22, rise = this.below(world, at.x - fz * side, at.z + fx * side, at.y) - to.y;
+      // A large change on one side alone is a step. Keep the ankle nearly flat there.
+      const limit = Math.abs(rise) > 0.06 && Math.abs(this.below(world, at.x + fz * side, at.z - fx * side, at.y) + rise - to.y) < 0.01 ? 0.75 : 0.3;
+      this.stands.bank = clamp(Math.atan(rise * Math.cos(to.pitch) / side), -limit, limit);
+    }
   }
 
   /** In the air. True when it has come down by itself and the bicycle goes on. */
@@ -397,7 +455,7 @@ export class Rider {
       e.set(pitch, -this.yaw, -r.lean, 'YXZ'); there.compose(p.set(this.x, this.stands.y + high + shiver, this.z), q.setFromEuler(e), one);
       this.man.group.matrix.multiplyMatrices(back, there); this.body.copy(there); this.easing();
       const red = this.man.light(there); this.red!.visible = red > 0; (this.red!.material as THREE.MeshBasicMaterial).color.setScalar(red / (1 + high * 2));
-      this.man.pose(r, -r.lean, this.ridden);
+      this.man.pose(r, -r.lean - this.stands.bank, this.ridden);
       // The dark patch stays on the ground when the bicycle leans or jumps.
       e.set(this.stands.pitch, -this.yaw, 0); there.compose(p.set(this.x, this.stands.y, this.z), q.setFromEuler(e), one); this.shade!.matrix.multiplyMatrices(back, there); (this.shade!.material as THREE.MeshBasicMaterial).opacity = 1 / (1 + high * 7);
     }
