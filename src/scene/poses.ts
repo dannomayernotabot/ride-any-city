@@ -240,8 +240,8 @@ folded: { n: 10, secs: 4.4, make: (_, t, m) => { const b = lean(m, t, 0), { k } 
 } satisfies Record<string, Clip>;
 // Short, flat steps. The foot stays level in its shell and the weight moves over the planted boot.
 export const STRIDE = 0.88;
-function carry(board: boolean, waiting: boolean): Clip {
-  return { n: waiting ? 6 : 20, secs: waiting ? 4.6 : 0, make: (_, t, m) => {
+function boots(hands: 'skis' | 'board' | 'free' | 'pockets' | 'cup' | 'phone', waiting = false): Clip {
+  return { n: waiting ? 6 : 16, secs: waiting ? 4.6 : 0, make: (_, t, m) => {
     const b = m.stand(), sway = Math.sin(t * TURN), swing = Math.cos(t * TURN);
     b.shift(sway * (waiting ? .012 : .032), waiting ? -.022 + .002 * sway : -.046 + .012 * sway ** 2, 0);
     b.bow(SPINE, 4); b.bow(NECK, -3); b.look(CHEST, (waiting ? 3 : 5) * swing);
@@ -249,12 +249,17 @@ function carry(board: boolean, waiting: boolean): Clip {
       const f = (t + s * .5) % 1, up = Math.max(0, -Math.sin(f * TURN)), step = f < .5 ? f - .25 : .25 - .5 * ease(2 * f - 1);
       b.leg(s, [out(s) * .116, m.ankle + .004 + (waiting ? 0 : .074 * up), waiting ? out(s) * .052 : step * STRIDE], 2);
     }
+    if (hands === 'pockets') { pocket(b, 0, m.k); pocket(b, 1, m.k); return; }
     b.arm(0, from(b, 0, 1, .06, -.45, -.11 + (waiting ? .018 : .16) * swing), [-.35, -.3, 1], [.15, -1, -.4], [1, 0, .1], .32);
-    if (board) b.arm(1, [.336, .945 + .008 * sway, -.085], [1.2, 0, .8], [0, -1, 0], [-1, 0, 0], .72);
-    else b.arm(1, from(b, 1, 1, .056, .029, -.325), [.65, -1, .1], [0, 1, 0], [-1, 0, 0], .59);
+    if (hands === 'board') b.arm(1, [.336, .945 + .008 * sway, -.085], [1.2, 0, .8], [0, -1, 0], [-1, 0, 0], .72);
+    else if (hands === 'skis') b.arm(1, from(b, 1, 1, .056, .029, -.325), [.65, -1, .1], [0, 1, 0], [-1, 0, 0], .59);
+    else if (hands === 'cup') cup(b, 1, m.k);
+    else if (hands === 'phone') phone(b, 1, m.k, 24);
+    else b.arm(1, from(b, 1, 1, .06, -.45, -.11 - .16 * swing), [.35, -.3, 1], [-.15, -1, -.4], [-1, 0, .1], .32);
   } };
 }
-export const CLIPS = { ...EVERYDAY, skis: carry(false, false), board: carry(true, false), skisWait: carry(false, true), boardWait: carry(true, true) };
+export const CLIPS = { ...EVERYDAY, skis: boots('skis'), board: boots('board'), skisWait: boots('skis', true), boardWait: boots('board', true),
+  bootWalk: boots('free'), bootStroll: boots('pockets'), bootSip: boots('cup'), bootText: boots('phone') };
 export type Doing = keyof typeof CLIPS;
 
 const FIRST = new Map<Doing, number>();

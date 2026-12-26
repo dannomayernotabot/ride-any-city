@@ -20,6 +20,9 @@ export interface Spot { x: number; z: number; yaw: number; many: number }
 export interface Me { x: number; y: number; z: number; yaw: number; v: number; /** On a bridge. */ deck?: boolean }
 
 const CARRY = bit('skis') | bit('board');
+const BOOTS: Partial<Record<Doing, Doing>> = { walk: 'bootWalk', stroll: 'bootStroll', sip: 'bootSip', text: 'bootText' };
+const inBoots = (m: Walker) => m.dress.ink[3] > 7;
+const pose = (m: Walker, doing: Doing) => inBoots(m) ? BOOTS[doing] ?? doing : doing;
 const REST: Partial<Record<Doing, Doing[]>> = { walk: ['standL', 'standR', 'standL', 'folded'], stroll: ['pockets'], sip: ['drink'], text: ['read'], leash: ['standL'], push: ['push'], shelter: ['brolly'], run: ['standR'] };
 export const HOLDS: Partial<Record<Doing, number>> = { sip: bit('cup'), drink: bit('cup'), sitCup: bit('cup'), curb: bit('cup'), text: bit('phone'), read: bit('phone'), sitText: bit('phone'), snap: bit('phone'), shelter: bit('umbrella'), brolly: bit('umbrella') };
 const one = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
@@ -72,16 +75,16 @@ export class Walkers {
     }
     // The skirt and pointed shoes are part of the scan. Keep them in town clothes.
     const ski = !this.night && !p.wild && p.id !== 'f018' && m.way !== 'leash' && hash(seed * 1e6, 40) < .89 * here;
+    if (walk && (ski || inBoots(m))) m.v = m.want = ski ? .76 + seed * .23 : 1.15;
     m.dress = dress(seed, p, who, 1);
     this.snow!.outfit(m.dress, p, seed, ski, hash(seed * 1e6, 41) < (walk ? .59 : .42));
     if (m.dress.kit & CARRY) {
       const board = !!(m.dress.kit & bit('board'));
       m.way = board ? 'board' : 'skis'; m.rest = board ? 'boardWait' : 'skisWait';
-      if (walk) m.v = m.want = .76 + seed * .23;
     } else if (m.way === 'skis' || m.way === 'board') {
-      m.way = 'stroll'; m.rest = 'pockets'; if (walk) m.want = 1.15;
+      m.way = 'stroll'; m.rest = 'pockets';
     }
-    m.slab = undefined; m.act = new Act(m.act.t, walk ? m.way : m.rest);
+    m.slab = undefined; m.act = new Act(m.act.t, walk ? pose(m, m.way) : m.rest);
   }
 
   private spawn(m: Walker, i: number, me: Me, near: number, far: number, busy: number) {
@@ -238,7 +241,7 @@ export class Walkers {
       this.lastX = me.x; this.lastZ = me.z;
       if (this.night !== (shared.night.value > .5)) {
         this.night = shared.night.value > .5;
-        for (const f of this.all) if (f.on && (f.dress.ink[3] > 7 || (!this.night && this.resort(f.x, f.z)))) this.wrap(f);
+        for (const f of this.all) if (f.on && (inBoots(f) || (!this.night && this.resort(f.x, f.z)))) this.wrap(f);
       }
     }
     this.tick++; this.time += dt; this.dogs.n = 0; this.prams.n = 0;
@@ -263,7 +266,7 @@ export class Walkers {
         if (level && (o.d < 0.72 || coming)) {
           // Away from the bike, or else to its other side: wherever there is pavement.
           const [x, z] = coming ? [over < 0 ? mz : -mz, over < 0 ? -mx : mx] : [o.x, o.z], to = [[x, z], [-z, x], [z, -x], [-x, -z]].find(([a, b]) => streets.paved(f.on!.road, f.x + a * 0.5, f.z + b * 0.5)), k = dt * (coming ? 1.3 : 0.9);
-          if (to) { f.x += to[0] * k; f.z += to[1] * k; steps = true; f.act.step(0, k / (f.dress.kit & CARRY ? STRIDE : cast[f.dress.who].stride) / f.dress.size); }
+          if (to) { f.x += to[0] * k; f.z += to[1] * k; steps = true; f.act.step(0, k / (inBoots(f) ? STRIDE : cast[f.dress.who].stride) / f.dress.size); }
         }
         if (f.job === 'talk') { const n = f.mates.length, says = Math.floor(this.time / 5.5 + f.mates[0].seed * 9) % n, who = f.mates[says]; if (who === f) doing = 'talk'; else if (!look || f.seed < 0.5) look = clamp(-turnTo(f.yaw, yawTo(who.x - f.x, who.z - f.z)), -0.9, 0.9); if (who.on !== f.on) { f.on = null; return; } }
         else if (!look) look = 0.5 * Math.sin(this.time * 0.21 + f.seed * 40) * (doing === 'read' ? 0.1 : 1);
@@ -287,7 +290,7 @@ export class Walkers {
         const lean = f.v > 0.3 || across ? clamp(Math.atan2(move / dt, Math.max(h ? 0.35 : 0.8, f.v)), h ? -1.25 : -0.6, h ? 1.25 : 0.6) * f.dir : 0;
         const [by, feet] = pivot(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + lean, dt); f.yaw += by;
         if (f.v > 0.25 || across || feet > 0.12 * dt || (!stop && was <= f.v)) doing = f.way; else if (stop && !look) look = 0.7 * Math.sin(this.time * 0.6 + f.seed * 40);
-        f.act.step(0, Math.min(0.2, Math.max(Math.hypot(f.x - x0, f.z - z0), feet)) / (f.way === 'run' ? 2.03 : f.dress.kit & CARRY ? STRIDE : cast[f.dress.who].stride) / f.dress.size);
+        f.act.step(0, Math.min(0.2, Math.max(Math.hypot(f.x - x0, f.z - z0), feet)) / (f.way === 'run' ? 2.03 : inBoots(f) ? STRIDE : cast[f.dress.who].stride) / f.dress.size);
       }
       if (streets.world.onField(f.x, f.z)) { f.on = null; return; }
       const y = streets.ground(f.x, f.z);
@@ -301,7 +304,7 @@ export class Walkers {
         f.y = y + f.slab;
       } else f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 12);
       if (away < 40 && (this.tick + i) % 6 === 0) { const l = streets.world, a = Math.sin(f.yaw), b = -Math.cos(f.yaw), h = l.land(f.x, f.z); f.slope = [(l.land(f.x + a * 0.4, f.z + b * 0.4) - h) / 0.4, (l.land(f.x - b * 0.3, f.z + a * 0.3) - h) / 0.3]; }
-      f.act.to(doing, doing === 'talk' ? f.seed : undefined); f.act.step(dt, 0);
+      f.act.to(pose(f, doing), doing === 'talk' ? f.seed : undefined); f.act.step(dt, 0);
       f.look += clamp(look - f.look, -2.6 * dt, 2.6 * dt);
       const kept = HOLDS[f.job === 'talk' ? f.rest : doing] ?? 0;
       crowd.put(f.dress, f.act, f.x, f.y, f.z, f.yaw, away, f.look, kept, 0, 0, f.slope);
