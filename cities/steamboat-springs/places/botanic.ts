@@ -134,7 +134,8 @@ export default [{
     }
   },
   visit(o, _t, _night, _x, _z, world) {
-    o.children[2].visible = !world.region.snow;
+    // The perennials sleep under the snow. Only the mounds of the beds show.
+    o.children[1].visible = o.children[2].visible = !world.region.snow;
     return false;
   },
 }] satisfies Landmark[];
