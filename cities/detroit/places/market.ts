@@ -395,8 +395,10 @@ function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch, di
 
 type World = Parameters<NonNullable<Landmark['visit']>>[5];
 interface Guest {
-  suit?: Dress; act: Act; x: number; z: number; yaw: number; far: number; id: number;
+  suit?: Dress; act: Act; x: number; z: number; yaw: number; far: number; rank: number; id: number;
 }
+// On these scans the narrow shoes taper to points on the coarse mesh.
+const heels = new Set(['f007','f009','f011','f017','f018','f015']);
 const sell: Doing[] = ['sell','talk','sell','standL','hip','sell','folded'];
 const shop: Doing[] = ['clasp','standL','talk','folded','standR','pockets','hip'];
 const wings = [[32.4,3],[34.7,4],[42.1,5],[34.7,4]];
@@ -420,13 +422,13 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
     const person = (id: number, arm: number, u: number, v: number, yaw: number, pose: Doing, speed = 0) => {
       const a = arm*pi/2, x = u*Math.cos(a)-v*Math.sin(a), z = u*Math.sin(a)+v*Math.cos(a)-4.9;
       const X = folk.x+c*x-s*z, Z = folk.z+s*x+c*z, far = Math.hypot(X-me.x,Z-me.z);
-      if (far>43) return;
+      if (far>55) return;
       if (far<6) {
         folk.bodies.push(X,Z,.21);
         if (pose==='leash') folk.bodies.push(X+.55*c+.96*s,Z+.55*s-.96*c,.18);
       }
-      if (!crowd.sees(X,y,Z,.86)) return;
-      const g = all[id] ??= {id,act:new Act((id*.637)%1,pose),x:X,z:Z,yaw:0,far};
+      if (!crowd.sees(X,y,Z,.48)) return;
+      const g = all[id] ??= {id,act:new Act((id*.637)%1,pose),x:X,z:Z,yaw:0,far,rank:0};
       if (!g.suit) {
         const kid = pose==='led', who = kid ? Math.max(0,crowd.cast.findIndex(p => p.young)) : (id*5+Math.floor(id/9))%crowd.cast.length;
         const d = g.suit = dress((id*.7183+.35)%1,crowd.cast[who],who,chill);
@@ -440,9 +442,11 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
         d.kit = id>=40 && id%9===1 ? bit('purse') : id>=40 && id%5===2 ? bit('pack') : 0;
         if (d.kit) d.ink[9]=[0xc7a362,0x884a2d,0x567d74][id%3];
       }
+      const model = crowd.cast[g.suit.who];
       g.x=X; g.z=Z; g.far=far; g.yaw=yaw+turn+a;
+      g.rank = far*(speed ? .65 : 1)*(heels.has(model.id) ? .62 : 1);
       if (pose==='leash') g.act.t=.25;
-      g.act.to(pose); g.act.step(dt,speed*dt/(crowd.cast[g.suit.who].stride*g.suit.size));
+      g.act.to(pose); g.act.step(dt,speed*dt/(model.stride*g.suit.size));
       visible.push(g);
     };
     for (const [arm,x,z,i] of stands) {
@@ -462,14 +466,14 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
     if (!closed) {
       person(119,0,-3.77,-13.34,.1,'leash');
       for (let j=0; j<4; j++) {
-        person(160+j, j,3.92,-4.56,pi*.7,'talk');
-        person(164+j, j,4.81,-4.07,-pi*.29,'standR');
+        person(180+j, j,3.92,-4.56,pi*.7,'talk');
+        person(184+j, j,4.81,-4.07,-pi*.29,'standR');
       }
       wings.forEach(([end],arm) => {
-        const length = end-9, radius = .455, half = length+pi*radius;
-        for (const k of sides) for (let i=0; i<5; i++) {
-          const id = 120+10*arm+(k>0 ? 5 : 0)+i, speed = .92+.12*Math.sin(arm*7+k);
-          const p = (time*speed+half*(i*.4+.22*k+arm*.4+1)+Math.sin(id)*2)%(2*half);
+        const length = end-9, radius = .455, half = length+pi*radius, n = 7;
+        for (const k of sides) for (let i=0; i<n; i++) {
+          const id = 120+2*n*arm+(k>0 ? n : 0)+i, speed = .92+.12*Math.sin(arm*7+k);
+          const p = (time*speed+half*(2*i/n+.22*k+arm*.4+1)+Math.sin(id)*2)%(2*half);
           const back = p>=half, d = p%half, angle = (back ? pi : 0)+Math.max(0,d-length)/radius;
           const x = k*(1.77-radius*Math.cos(angle)), z = -5.4-(back ? length-Math.min(d,length) : Math.min(d,length))-radius*Math.sin(angle);
           person(id,arm,x,z,k*angle,id%3 ? 'walk' : 'stroll',speed);
@@ -477,9 +481,9 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
       });
     }
 
-    // Spend detail from the saddle outwards. In a shared draw everybody pays for
+    // Give passing walkers finer feet first. In a shared draw everybody pays for
     // the longest accessory list, including people already drawn in the street.
-    visible.sort((a,b)=>a.far-b.far);
+    visible.sort((a,b)=>a.rank-b.rank);
     const budget = walkers.length<100 ? 17000 : 30000;
     let left = budget;
     for (const g of visible) {
@@ -495,13 +499,14 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
       }
       const lead = dog ? dogs!.mesh.geometry.index!.count/3 : 0;
       const lods = crowd.sets[d.who].lods;
-      let lod = g.far<6.2 ? 1 : 2;
-      for (; lod<=2; lod++) {
+      const coarse = g.far>22 ? 3 : 2;
+      const fine = g.far<3 || (g.rank<4.7 && heels.has(crowd.cast[d.who].id));
+      for (let lod=fine ? 1 : coarse; lod<=coarse; lod++) {
         const m = lods[lod], last = Math.max(m.last,32-Math.clz32(d.kit));
         const cost = lead+2+(m.ends[last]+m.mesh.count*(m.ends[last]-m.ends[m.last]))/3;
-        if (cost>left || (lod===1 && left-cost<budget*.66)) continue;
+        if (cost>left || (lod===1 && left-cost<budget*.59)) continue;
         left -= cost;
-        crowd.put(d,g.act,g.x,y,g.z,g.yaw,lod===1 ? 8.1 : Math.max(17.1,g.far*.7),.39*Math.sin(time*.61+g.id),0,0,0,undefined,1);
+        crowd.put(d,g.act,g.x,y,g.z,g.yaw,lod===1 ? 8.1 : lod===2 ? 17.1 : 46.1,.39*Math.sin(time*.61+g.id),0,0,0,undefined,1);
         if (dog) {
           dogs!.n=0; dogs!.walk(g.x,g.z,g.yaw,.54,0,dt,time,0,g,()=>y); dogs!.done();
         }
