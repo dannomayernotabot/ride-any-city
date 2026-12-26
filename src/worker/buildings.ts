@@ -818,6 +818,13 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
           entrances.push([q.x, q.z, q.x + 2.8 * nx, q.z + 2.8 * nz]);
           const y = Math.min(top - .5, threshold + 3.22, ref + fh - .12);
           if (half > 1.4 && clears(g, q, 2 * half, 2.8, y)) {
+            // A drop-off lot can be lower than the sill, especially on a slope.
+            const edge = { ...q, x: q.x + nx * 1.1, z: q.z + nz * 1.1 };
+            const foot = walk(edge.x + nx * .42, edge.z + nz * .42);
+            if (foot < threshold - .04 && !onRoad(edge.x, edge.z) && !(mask.at(edge.x, edge.z) & HOUSE)) {
+              trim.box(q, -half, half, foot - .5, threshold - .004, 0, 1.1, 0xb6afa1);
+              trim.streetSteps(edge, threshold, foot, 2 * half, 0xb6afa1);
+            }
             trim.box(q, -half, half, y, y + .38, -.08, 2.8, 0x35565b);
             trim.box(q, -half, half, y + .38, y + .5, -.08, 2.85, 0xc6bca9);
             for (const side of [-1, 1]) {
