@@ -92,6 +92,38 @@ function riverWalk(): Omit<Landmark,'build'|'late'> {
 
 export default [
   ...later,
+  // campus
+  ...from(() => import('./places/campus'), 1100, {
+    name: 'Campus Martius', lat: 42.331553, lon: -83.046553, look: 359.5, clear: 3,
+    spots: [[0.4, 24.7, 3], [0, -28.2, 3], [0.1, -52.5, 3]],
+    frontage: { width: 18, noParking: 12.8, free: [[0, 0, 12.8], [0, -26, 10], [0, -41, 10]],
+      lights: [[0, 3, 0, 65, 15, 0, 0, 0.48, 0.83, 1], [0.4, 3, 30, 60, 12, 0, 0, 1, 0.62, 0.3],
+        [-8.6, 6.3, -43, 85, 17, 0, 0, 1, 0.81, 0.52], [8.6, 6.3, -21, 85, 17, 0, 0, 1, 0.81, 0.52]] },
+    floor() {
+      // The rink becomes a single close-cut lawn in summer. The apron continues under the shell.
+      const apron = [-15.4,-55, 11,-55, 13.5,-47, 13.5,-10, -15.4,-10];
+      const north = [-24,-61, 10,-61, 11,-55, -24,-55];
+      const panel = (p: number[], rgb: number, kind: number) =>
+        ({ p, rgb, kind, f: { x: 0, z: 0, dx: 1, dz: 0 }, up: .04, clear: true });
+      const rink = (r: number) => [-8-r,-49-r, 5+r,-49-r, 8+r,-46-r, 8+r,-15+r, -8-r,-15+r];
+      return { x: 0, z: 0, own: [apron, north], kerbs: [], slabs: [
+        panel(rink(0), 0x79994a, 2.125), panel(rink(.32), 0xd5c9b2, 7), panel(apron, 0xb1ada6, 1),
+        { ...panel(north, 0xb1ada6, 1), up: [.19,.19,.04,.04] },
+      ] };
+    },
+    body: [
+      [[-8.9,-9.1],[8.9,-9.1],[8.9,9.1],[-8.9,9.1]], [[-5.7,20],[6.5,20],[6.5,29],[-5.7,29]],
+      Array.from({ length: 8 }, (_, i): [number, number] => {
+        const a = Math.PI / 8 + i * Math.PI / 4;
+        return [7.5 + 3.1 * Math.cos(a), 42 + 3.1 * Math.sin(a)];
+      }),
+      ...[-1, 1].flatMap(s => [
+        [4*s,-55,.24],[4*s,-49.7,.24],[6*s,-36.2,.1],[6*s,-28.2,.1],[6*s,-20.2,.1],
+        [8.6*s,-43,.43],[8.6*s,-32,.43],[8.6*s,-21,.43],[.4+8*s,17.2,.13],[.4+8*s,31,.13],
+      ]).map(([x,z,r]): [number, number][] => [[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r]]),
+      ...[-8, 8].flatMap(x => [-38.8, -16.5].map((z): [number, number][] => [[x-1.15,z-.5],[x+1.15,z-.5],[x+1.15,z+.5],[x-1.15,z+.5]])),
+    ],
+  }),
   ...from(() => import('./places/arenas'), 1150, {
     name: 'Little Caesars Arena', lat: 42.341, lon: -83.055, look: 330, clear: 89,
     spots: [[72,71,21],[-48,82,13],[79,-48,9]],

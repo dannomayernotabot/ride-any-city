@@ -297,7 +297,7 @@ function campus() {
 export default [
   { name: 'Campus Martius', lat: 42.331553, lon: -83.046553, look: 359.5, clear: 3,
     spots: [[0.4, 24.7, 3], [0, -28.2, 3], [0.1, -52.5, 3]],
-    frontage: { width: 18, noParking: 12.8, free: [[0, 0, 12.8]],
+    frontage: { width: 18, noParking: 12.8, free: [[0, 0, 12.8], [0, -26, 10], [0, -41, 10]],
       lights: [[0, 3, 0, 65, 15, 0, 0, 0.48, 0.83, 1], [0.4, 3, 30, 60, 12, 0, 0, 1, 0.62, 0.3],
         [-8.6, 6.3, -43, 85, 17, 0, 0, 1, 0.81, 0.52], [8.6, 6.3, -21, 85, 17, 0, 0, 1, 0.81, 0.52]] },
     body: [basin, counter, base, ...posts.map(([x, z, r]) => rect(2 * r, 2 * r, x, z)), ...tables.map(([x, z]) => rect(2.3, 1, x, z))],
