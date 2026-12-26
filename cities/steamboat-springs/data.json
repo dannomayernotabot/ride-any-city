@@ -1,7 +1,14 @@
 {
-  "area": [40.43, -106.846, 40.487, -106.735],
+  "area": [40.43, -106.874, 40.513, -106.735],
+  "latitude": 40.47,
+  "trees": {
+    "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif",
+    "licence": "CC-BY-4.0", "area": [40.431, -106.874, 40.513, -106.766],
+    "aerial": { "url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export", "licence": "Public domain" }
+  },
   "heights": "installed",
   "pistes": {
+    "area": [40.43, -106.846, 40.487, -106.735],
     "url": "https://overpass-api.de/api/interpreter",
     "licence": "ODbL-1.0",
     "date": "2026-12-26T00:57:50Z",

@@ -2,6 +2,7 @@
 
 ## Sources
 
+- Tree positions and species, beds and bay widths estimated from USDA/USGS aerials (public domain, below), © OpenStreetMap contributors (ODbL, below) 1006469295/229487486/260962405/462926474/470181635 and Meta & WRI [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), accessed 25 Dec 2026).
 - Roofs and slopes use USGS 3DEP [CO_CONMGaps_D24](https://www.sciencebase.gov/catalog/item/6ae3f3fa1ba49b37d81f5915) 13TCE4383/4482/4483/4484/4583/4679/4680/4779/4780 and [DEM](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) (public domain) on Overture outlines (ODbL), with fitted terrain, ridges, eaves, one height per stepped roof and estimated storeys.
 
 - Skier turns, poses, gear and spray estimated from woodypino (CC0, https://commons.wikimedia.org/wiki/File:Austrian_Skier_Demonstrating_Correct_carving_form.jpg) and Charles J Sharp (CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Skier-carving-a-turn.jpg), track shading from Chianti (CC BY 3.0, https://commons.wikimedia.org/wiki/File:Carving_tracks_snow.jpg).
@@ -58,7 +59,7 @@ On Lincoln, `row` gives the bearing along adjoining storefronts in degrees clock
 
 From Ninth and Lincoln look straight down Ninth for the jumps across the river. Check their run-outs from Howelsen, the moving cabins from Steamboat Square, the valley from Thunderhead, steam at Old Town Hot Springs and the Core Trail near Fifth. Switch seasons and check the same views at night. See docs/steamboat-springs.md for directions around town.
 
-The lanterns, the lit trees, the wood, skiers and jumpers, the lamps over the runs, the rink, the barn, the falls and the everyday shops are in places/. The ride fetches each of them only when the rider comes near. later.ts holds what the streets have to know before that.
+The ride fetches models from places/ as you approach. The streets use later.ts to reserve space for them.
 
 ## Limits
 
