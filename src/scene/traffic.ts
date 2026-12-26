@@ -18,7 +18,7 @@ import { TWO, type Wheels } from './wheels';
 interface Curve { was: Path; x: number[]; z: number[]; s: number[]; len: number; to: Path; dir: number; off: number; from: number; start: number; turn: number; lights?: boolean }
 /** x, z: the middle of the vehicle. fx, fz: its front axle, which follows the lane; rx, rz: the rear axle, which is dragged along. */
 interface Car {
-  blocked: number; still?: number; waiting?: Car; first?: { still: Map<Car, [number, number]>; room: number };
+  give: number; blocked: number; still?: number; waiting?: Car; first?: { still: Map<Car, [number, number]>; room: number };
   on: Path | null; s: number; dir: number; off: number; curve: Curve | null; bend: number; next: Curve | null; asked: boolean; x: number; y: number; z: number; fx: number; fz: number; rx: number; rz: number; yaw: number; v: number; want: number; seed: number; kind: number; taxi: number; /** How far its wheels have rolled, how it steers, brakes, and how the body leans on its springs. */ rolled: number; steer: number; brake: number; dip: number; lean: number; dipV: number; leanV: number; pitch: number; roll: number; stuck: number; stop: number; blink: number;
   /** What it is besides a car: a bus or van of src/scene/coach.ts, or somebody on two wheels. */ sort: 'car' | 'bike' | 'scooter' | Sort; make: Make | null; /** Which of its sort it is: there are only so many. */ slot: number; front: number; wide: number; /** From nose to tail. */ len: number; /** Half of what lies between the axles. */ base: number;
   /** What it takes up, piece by piece: the middle, the direction and half the length. */ parts: number[]; trail: Trail | null; /** Its line, or -1. */ line: number; row: number; /** It has just turned onto a ramp, and the stream may take it over. */ joins: boolean; /** How long it still stands at a stop, and where it stood last. */ rest: number; served: [number, number]; act: Act; dress: Dress | null; colour: THREE.Color }
@@ -48,6 +48,14 @@ function meet(a: Curve, b: Curve, width: number) {
       (b.x[i] - b.x[i - 1]) / l, (b.z[i] - b.z[i - 1]) / l, l / 2 + width, width)) return true;
   }
   return false;
+}
+
+/** An outer lane draws in where the street narrows or a ramp ends. */
+function narrows(c: Car, o: Car) {
+  const q = c.curve;
+  if (!q || Math.abs(c.off) <= Math.abs(q.off) + 1) return false;
+  if (o.len > 10 && flows(q.was.road)) return true;
+  return !q.to.road.oneway && q.to.road.half < q.was.road.half && Math.abs(c.off * c.dir - q.off * q.dir) > 3;
 }
 
 /** Separating axes of both bodies, including every section of a bus. */
@@ -90,7 +98,7 @@ export class Traffic {
   }
   private blank(i: number, sort: Car['sort'], slot: number): Car {
     const seed = (i * 0.6180339 + 0.137) % 1, make = sort in MAKES ? MAKES[sort as Sort] : null, kind = kindOf(this.streets.world.region.cc, seed), two = sort === 'bike' || sort === 'scooter';
-    const c: Car = { on: null, s: 0, dir: 1, off: 0, curve: null, bend: 0, next: null, asked: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, yaw: 0, v: 0, want: 0, seed, kind, taxi: 0, rolled: 0, steer: 0, brake: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, pitch: 0, roll: 0, stuck: 0, blocked: 0, stop: 0, blink: 0,
+    const c: Car = { on: null, s: 0, dir: 1, off: 0, curve: null, bend: 0, next: null, asked: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, yaw: 0, v: 0, want: 0, seed, kind, taxi: 0, rolled: 0, steer: 0, brake: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, pitch: 0, roll: 0, stuck: 0, blocked: 0, give: 0, stop: 0, blink: 0,
       sort, make, slot, front: 1, wide: 1, len: 2, base: 1, parts: [], trail: null, line: -1, row: 0, joins: false, rest: 0, served: [1e9, 0], act: new Act(seed), dress: null, colour: new THREE.Color(make ? make.colours[Math.floor(seed * 89) % make.colours.length] : 0xffffff) };
     if (make) { c.wide = make.wide; c.len = make.long; c.front = make.nose; c.base = make.base / 2; } else if (two) { c.wide = 0.62; c.len = 1.8; c.front = 0.95; c.base = 0.54; } else this.fit(c);
     return c;
@@ -156,7 +164,7 @@ export class Traffic {
       if (r.oneway && r.lanes && s < 15 && streets.next(p, -1).some(({ p }) => !p.road.oneway && p.road.lanes)) continue;
       if (d < Math.max(near, c.make ? c.len + 3 : 0) || d > far || this.all.some((o) => { if (o === c || !o.on) return false; for (let k = 0; k < o.parts.length; k += 4) if (Math.hypot(o.parts[k] - q.x, o.parts[k + 1] - q.z) < 3 + o.parts[k + 3] + long / (c.make ? 1.3 : 2)) return Math.abs(o.y - q.y) < 4; return false; })) continue;
       const dx = q.dx * dir, dz = q.dz * dir, base = c.base;
-      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, blocked: 0, still: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
+      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, blocked: 0, still: 0, give: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
       c.s += base * dir; c.v = c.want * 0.6;
       if (c.make) {
         // It has come along here: that is how the parts behind the first axle know where to be.
@@ -398,6 +406,7 @@ export class Traffic {
       const swing = clamp(c.steer, -0.6, 0.6), ahead = (x: number, z: number, half: number, long_: number, v: number) => { const dx = x - c.x, dz = z - c.z, a = dx * sx + dz * sz; if (a <= 0 || a > LOOK) return; const b = -dx * sz + dz * sx - (swing * a * a) / (6 * base + a), g = a - front - long_; if (Math.abs(b) < half && g < gap) { gap = Math.max(0.01, g); lead = v; } };
       let crossing = 200, entry = 200, exit = 0;
       const next = c.next, x = c.x, z = c.z;
+      let give = 0;
       for (let h = 0; h < bounds.length; h += 5) {
         if (Math.abs(bounds[h] - x) >= bounds[h + 2] || Math.abs(bounds[h + 1] - z) >= bounds[h + 2]) continue;
         const o = this.all[h / 5];
@@ -410,6 +419,21 @@ export class Traffic {
           const dx = o.parts[j] - c.x, dz = o.parts[j + 1] - c.z;
           const ox = j ? Math.sin(o.parts[j + 2]) : bounds[h + 3], oz = j ? -Math.cos(o.parts[j + 2]) : bounds[h + 4];
           const k = sx * ox + sz * oz, s = sx * oz - sz * ox, half = o.parts[j + 3];
+          // A long body can cut the corner of a bend. Give the yielding
+          // driver room, even if our two headings now miss one another.
+          // A long vehicle can still block us at a shallow angle. On
+          // opposing bends neither driver may have had to yield yet.
+          if (!j && (front > 2.5 || half > 2.5) && dx * dx + dz * dz < (front + half + 5) ** 2 &&
+            !c.dress && !o.dress && (k < -0.65 || o.v < 0.2 && k < (half > 2.5 ? 0.7 : 0)) &&
+            (c.give || (narrows(c, o) || k < -0.65 && narrows(o, c)) && (o.waiting === c || c.waiting === o) ||
+              c.curve && c.curve.to === o.on && o.curve?.to === c.on && Math.abs(c.curve.turn) > 0.35)) {
+            const along = dx * sx + dz * sz, side = dz * sx - dx * sz;
+            if (along >= -half && along <= front + half + 4) {
+              if (c.give * side < 0) give ||= c.give;
+              if (Math.abs(side) > 0.5 && touches(o, x + 2 * sx, z + 2 * sz, sx, sz, front + 2, wide / 2 + 0.45))
+                give = k < -0.65 ? (left ? -1 : 1) : -1.35 * Math.sign(side);
+            }
+          }
           // Wait before a shared bend, or when there is no room to finish the turn.
           if (next && !j) {
             const turning = o.curve && (o.on === c.on && o.dir === c.dir && Math.abs(o.off - c.off) < (wide + o.wide) / 2 ||
@@ -534,6 +558,11 @@ export class Traffic {
       const near = c.v > 0 && Math.abs(c.y - me.y) <= 4 && (c.x - me.x) ** 2 + (c.z - me.z) ** 2 < ((c.make ? c.len : front) + 3 + c.v * dt) ** 2;
       const saved = near ? { ...c, parts: c.parts.slice(), trail: c.trail?.copy() ?? null } : null;
       if (!this.roll(c, c.v * dt)) { c.on = null; return; }
+      if ((give || c.give) && c.sort !== 'train' && c.sort !== 'tram') {
+        const step = c.v * dt * (give ? 0.38 : 0.14);
+        c.give += clamp(give - c.give, -step, step);
+        c.fx -= sz * c.give; c.fz += sx * c.give;
+      }
       c.rolled = (c.rolled + c.v * dt) % 1e3;
       // Keep watching cross traffic until the whole car has left the junction.
       if (c.joins && c.on && !c.curve && (this.tick + i) % 5 === 0 && (c.dir > 0 ? c.s : c.on.len - c.s) > 15 && this.freeway?.enter(c, this.coat(c))) { c.on = null; return; }
@@ -584,7 +613,7 @@ export class Traffic {
     for (const p of this.streets.close) if (flows(p.road)) { const e = this.nearest(p, o.x, o.z), q = this.streets.at(p, e, 0), side = (o.z - q.z) * q.dx - (o.x - q.x) * q.dz, d = Math.max(Math.hypot(o.x - q.x, o.z - q.z) - p.road.half, Math.abs(q.y - o.y) - 2, 0); if (d < best && (q.dx * dx + q.dz * dz) * (p.road.oneway ? 1 : Math.sign(q.dx * dx + q.dz * dz)) > 0.8) { best = d; on = p; s = e; off = side; } }
     if (!on) return false;
     const q = this.streets.at(on, s, 0), dir = q.dx * dx + q.dz * dz > 0 ? 1 : -1; c.kind = o.kind; c.seed = o.seed; c.taxi = o.taxi; this.fit(c); const b = c.base;
-    Object.assign(c, { on, s: s + b * dir, dir, off, curve: null, next: null, asked: false, joins: false, x: o.x, y: o.y, z: o.z, fx: o.x + dx * b, fz: o.z + dz * b, rx: o.x - dx * b, rz: o.z - dz * b, yaw: o.yaw, v: o.v, want: Math.max(9, Math.min(15, o.v)), rolled: o.rolled, pitch: o.pitch, stuck: 0, blocked: 0, still: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [o.x, o.z, o.yaw, c.len / 2] });
+    Object.assign(c, { on, s: s + b * dir, dir, off, curve: null, next: null, asked: false, joins: false, x: o.x, y: o.y, z: o.z, fx: o.x + dx * b, fz: o.z + dz * b, rx: o.x - dx * b, rz: o.z - dz * b, yaw: o.yaw, v: o.v, want: Math.max(9, Math.min(15, o.v)), rolled: o.rolled, pitch: o.pitch, stuck: 0, blocked: 0, still: 0, give: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [o.x, o.z, o.yaw, c.len / 2] });
     // The stream hands over after the other cars have already been drawn.
     this.draw(c); return true;
   }
