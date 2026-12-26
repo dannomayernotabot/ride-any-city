@@ -18,7 +18,7 @@ import { TWO, type Wheels } from './wheels';
 interface Curve { was: Path; x: number[]; z: number[]; s: number[]; len: number; to: Path; dir: number; off: number; from: number; start: number; turn: number; lights?: boolean }
 /** x, z: the middle of the vehicle. fx, fz: its front axle, which follows the lane; rx, rz: the rear axle, which is dragged along. */
 interface Car {
-  give: number; blocked: number; still?: number; waiting?: Car; first?: { still: Map<Car, [number, number]>; room: number };
+  back: number; give: number; blocked: number; still?: number; waiting?: Car; first?: { still: Map<Car, [number, number]>; room: number };
   on: Path | null; s: number; dir: number; off: number; curve: Curve | null; bend: number; next: Curve | null; asked: boolean; x: number; y: number; z: number; fx: number; fz: number; rx: number; rz: number; yaw: number; v: number; want: number; seed: number; kind: number; taxi: number; /** How far its wheels have rolled, how it steers, brakes, and how the body leans on its springs. */ rolled: number; steer: number; brake: number; dip: number; lean: number; dipV: number; leanV: number; pitch: number; roll: number; stuck: number; stop: number; blink: number;
   /** What it is besides a car: a bus or van of src/scene/coach.ts, or somebody on two wheels. */ sort: 'car' | 'bike' | 'scooter' | Sort; make: Make | null; /** Which of its sort it is: there are only so many. */ slot: number; front: number; wide: number; /** From nose to tail. */ len: number; /** Half of what lies between the axles. */ base: number;
   /** What it takes up, piece by piece: the middle, the direction and half the length. */ parts: number[]; trail: Trail | null; /** Its line, or -1. */ line: number; row: number; /** It has just turned onto a ramp, and the stream may take it over. */ joins: boolean; /** How long it still stands at a stop, and where it stood last. */ rest: number; served: [number, number]; act: Act; dress: Dress | null; colour: THREE.Color }
@@ -98,7 +98,7 @@ export class Traffic {
   }
   private blank(i: number, sort: Car['sort'], slot: number): Car {
     const seed = (i * 0.6180339 + 0.137) % 1, make = sort in MAKES ? MAKES[sort as Sort] : null, kind = kindOf(this.streets.world.region.cc, seed), two = sort === 'bike' || sort === 'scooter';
-    const c: Car = { on: null, s: 0, dir: 1, off: 0, curve: null, bend: 0, next: null, asked: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, yaw: 0, v: 0, want: 0, seed, kind, taxi: 0, rolled: 0, steer: 0, brake: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, pitch: 0, roll: 0, stuck: 0, blocked: 0, give: 0, stop: 0, blink: 0,
+    const c: Car = { on: null, s: 0, dir: 1, off: 0, curve: null, bend: 0, next: null, asked: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, yaw: 0, v: 0, want: 0, seed, kind, taxi: 0, rolled: 0, steer: 0, brake: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, pitch: 0, roll: 0, stuck: 0, blocked: 0, give: 0, back: 0, stop: 0, blink: 0,
       sort, make, slot, front: 1, wide: 1, len: 2, base: 1, parts: [], trail: null, line: -1, row: 0, joins: false, rest: 0, served: [1e9, 0], act: new Act(seed), dress: null, colour: new THREE.Color(make ? make.colours[Math.floor(seed * 89) % make.colours.length] : 0xffffff) };
     if (make) { c.wide = make.wide; c.len = make.long; c.front = make.nose; c.base = make.base / 2; } else if (two) { c.wide = 0.62; c.len = 1.8; c.front = 0.95; c.base = 0.54; } else this.fit(c);
     return c;
@@ -164,7 +164,7 @@ export class Traffic {
       if (r.oneway && r.lanes && s < 15 && streets.next(p, -1).some(({ p }) => !p.road.oneway && p.road.lanes)) continue;
       if (d < Math.max(near, c.make ? c.len + 3 : 0) || d > far || this.all.some((o) => { if (o === c || !o.on) return false; for (let k = 0; k < o.parts.length; k += 4) if (Math.hypot(o.parts[k] - q.x, o.parts[k + 1] - q.z) < 3 + o.parts[k + 3] + long / (c.make ? 1.3 : 2)) return Math.abs(o.y - q.y) < 4; return false; })) continue;
       const dx = q.dx * dir, dz = q.dz * dir, base = c.base;
-      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, blocked: 0, still: 0, give: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
+      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, blocked: 0, still: 0, give: 0, back: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
       c.s += base * dir; c.v = c.want * 0.6;
       if (c.make) {
         // It has come along here: that is how the parts behind the first axle know where to be.
@@ -321,18 +321,23 @@ export class Traffic {
     }
     return false;
   }
-  /** As a last resort recycle just one driver. Prefer out of view, then
-   * farthest away. Wait for the rider to look away from a nearby queue. */
+  private distant(c: Car, me: { x: number; z: number }) {
+    const a = this.eye.at;
+    return Math.min(Math.hypot(c.x - a.x, c.z - a.z), Math.hypot(c.x - me.x, c.z - me.z)) > 40 + c.len;
+  }
+  /** Only recycle out of sight. If the whole queue is in view, the most
+   * distant driver on a straight can ease back into a gap instead. */
   private makeRoom(loop: Car[], me: { x: number; z: number }) {
     const { eye } = this;
     let pick: Car | undefined, best = 0;
     for (const c of loop) {
       const away = Math.hypot(c.x - eye.at.x, c.z - eye.at.z), hidden = !this.visible(c);
-      if (!hidden && Math.min(away, Math.hypot(c.x - me.x, c.z - me.z)) < 40 + c.len) continue;
+      if (!hidden && (!this.distant(c, me) || c.make || c.curve || c.give || (c.dir > 0 ? c.s : c.on!.len - c.s) < c.len + 2)) continue;
       const score = away + (hidden ? 1000 : 0);
       if (score > best) { best = score; pick = c; }
     }
-    if (pick) { pick.on = null; return true; }
+    if (pick && !this.visible(pick)) { pick.on = null; return true; }
+    if (pick && !pick.back) { pick.first = undefined; pick.back = 1.6; }
     return false;
   }
   /** In a circle of stopped drivers, let the one with most room edge out.
@@ -353,7 +358,7 @@ export class Traffic {
         const room = this.clearance(a, queue);
         if (room > best || room === best && driver && this.before(a, driver)) { best = room; driver = a; }
       }
-      if (driver) driver.first = { still: new Map(loop.map((o) => [o, [o.x, o.z]])), room: best };
+      if (driver && !driver.back) driver.first = { still: new Map(loop.map((o) => [o, [o.x, o.z]])), room: best };
     }
   }
   private nearest(p: Path, x: number, z: number): number {
@@ -401,6 +406,23 @@ export class Traffic {
       if (c.slot >= DOWN && c.on && !flows(c.on.road) && !c.joins && Math.hypot(c.x - me.x, c.z - me.z) > 70 && !this.eye.in(c.x, c.y, c.z, 6)) c.on = null;
       if (!c.on || (c.x - me.x) ** 2 + (c.z - me.z) ** 2 > (c.make ? 280 : 250) ** 2) { c.on = null; if (c.slot < (c.sort === 'car' ? this.room : this.quota[c.sort] ?? 0) && (this.tick + i) % 9 === 0) this.spawn(c, me.x, me.z, this.tick < 200 ? 25 : 95, 215, (x, z) => streets.bustle(x, z)); if (!c.on) return; }
       const { wide, base, front } = c, long = c.make ? 11 : c.len, sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw);
+      if (c.back) {
+        const d = Math.min(dt, c.back), x = c.x - sx * d, z = c.z - sz * d;
+        const lane = streets.at(c.on, c.s - d * c.dir, c.off);
+        const clear = this.distant(c, me) && (!c.stop || props.go(c.yaw)) && c.waiting?.on && c.waiting.v < 0.2 &&
+          Math.hypot(lane.x - x - sx * base, lane.z - z - sz * base) < 0.05 &&
+          !feet.some((a, j) => !(j % 2) && Math.hypot(a - x, feet[j + 1] - z) < front + 2) &&
+          !this.freeway?.near.some(o => Math.hypot(o.x - x, o.z - z) < front + o.long / 2 + 2) &&
+          !this.all.some(o => o !== c && o.on && Math.abs(o.y - c.y) < 3 && touches(o, x, z, sx, sz, front, wide / 2));
+        if (clear) {
+          c.back -= d; c.s -= d * c.dir; c.rolled -= d; c.v = c.still = c.blocked = c.stuck = 0;
+          c.parts[0] = c.x = x; c.parts[1] = c.z = z;
+          c.fx -= sx * d; c.fz -= sz * d; c.rx -= sx * d; c.rz -= sz * d;
+          if (!c.dress) this.draw(c);
+          return;
+        }
+        c.back = 0;
+      }
       // What is ahead, and how fast it goes: another car, the rider, somebody on foot, a red light.
       let gap = 200, lead = 0, behind: Car | undefined, yields: Car | undefined;
       const swing = clamp(c.steer, -0.6, 0.6), ahead = (x: number, z: number, half: number, long_: number, v: number) => { const dx = x - c.x, dz = z - c.z, a = dx * sx + dz * sz; if (a <= 0 || a > LOOK) return; const b = -dx * sz + dz * sx - (swing * a * a) / (6 * base + a), g = a - front - long_; if (Math.abs(b) < half && g < gap) { gap = Math.max(0.01, g); lead = v; } };
@@ -613,7 +635,7 @@ export class Traffic {
     for (const p of this.streets.close) if (flows(p.road)) { const e = this.nearest(p, o.x, o.z), q = this.streets.at(p, e, 0), side = (o.z - q.z) * q.dx - (o.x - q.x) * q.dz, d = Math.max(Math.hypot(o.x - q.x, o.z - q.z) - p.road.half, Math.abs(q.y - o.y) - 2, 0); if (d < best && (q.dx * dx + q.dz * dz) * (p.road.oneway ? 1 : Math.sign(q.dx * dx + q.dz * dz)) > 0.8) { best = d; on = p; s = e; off = side; } }
     if (!on) return false;
     const q = this.streets.at(on, s, 0), dir = q.dx * dx + q.dz * dz > 0 ? 1 : -1; c.kind = o.kind; c.seed = o.seed; c.taxi = o.taxi; this.fit(c); const b = c.base;
-    Object.assign(c, { on, s: s + b * dir, dir, off, curve: null, next: null, asked: false, joins: false, x: o.x, y: o.y, z: o.z, fx: o.x + dx * b, fz: o.z + dz * b, rx: o.x - dx * b, rz: o.z - dz * b, yaw: o.yaw, v: o.v, want: Math.max(9, Math.min(15, o.v)), rolled: o.rolled, pitch: o.pitch, stuck: 0, blocked: 0, still: 0, give: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [o.x, o.z, o.yaw, c.len / 2] });
+    Object.assign(c, { on, s: s + b * dir, dir, off, curve: null, next: null, asked: false, joins: false, x: o.x, y: o.y, z: o.z, fx: o.x + dx * b, fz: o.z + dz * b, rx: o.x - dx * b, rz: o.z - dz * b, yaw: o.yaw, v: o.v, want: Math.max(9, Math.min(15, o.v)), rolled: o.rolled, pitch: o.pitch, stuck: 0, blocked: 0, still: 0, give: 0, back: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [o.x, o.z, o.yaw, c.len / 2] });
     // The stream hands over after the other cars have already been drawn.
     this.draw(c); return true;
   }
