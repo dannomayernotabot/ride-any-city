@@ -8,6 +8,7 @@ import { world as shared } from './materials';
 import { Act, Crowd, dress, type Dress } from './people';
 import { type Doing, STRIDE } from './poses';
 import type { Props } from './props';
+import type { Station } from './skiwear';
 import { band, type Path, pivot, sideOf, type Streets, turnTo, yawTo } from './streets';
 import { bit } from './wear';
 
@@ -33,7 +34,8 @@ export class Walkers {
   all: Walker[] = []; private sitters = new Map<string, Sitter>(); private dogs = new Dogs(24); private prams = prams(24);
   private tick = 0; private here = 0; private many = 0; private wait = 0; private time = 0;
   /** Where people wait: src/scene/transit.ts puts its stops here. */ spots: Spot[] = [];
-  private snow?: typeof import('./skiwear'); private lifts: [number, number][] = []; private paths: Path[] = [];
+  private snow?: typeof import('./skiwear'); private lifts: Station[] = []; private paths: Path[] = [];
+  private queue: Omit<Spot, 'many'>[] = [];
   private night = false; private lastX = 0; private lastZ = 0;
   constructor(private streets: Streets, private props: Props, eye: Eye, private most: number, /** How many wear a jacket. */ readonly chill: number) {
     const winter = !!streets.world.region.snow;
@@ -64,6 +66,7 @@ export class Walkers {
         if (near && s[s.length - 1] > 8) this.paths.push({ road, s, len: s[s.length - 1] });
       }
     }
+    if (this.snow && !phone) this.queue = this.snow.entrance(this.streets.world, this.lifts, x, z);
     this.many = this.paths.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.rank === 1 && !p.road.walk ? 18 : p.road.walk > 2.4 || !p.road.rank ? 5 : 9), 0) * (0.7 + 2.3 * busy);
   }
   /** Put the load in the same hand through every step, stop and turn. */
@@ -90,6 +93,13 @@ export class Walkers {
   private spawn(m: Walker, i: number, me: Me, near: number, far: number, busy: number) {
     const { streets, snow } = this, rain = !snow && shared.wet.value > 0.8;
     m.mates = []; m.more = 0; if (m.dress.head) m.dress = this.blank(i).dress;
+    // Draw from the same pool as the street. Keep the gates clear for the rider.
+    while (this.queue.length && this.paths.length) {
+      const { x, z, yaw } = this.queue.pop()!, d = Math.hypot(x - me.x, z - me.z), w = streets.world;
+      if (d < (this.here < 60 ? 3 : near) || d > far || !this.free(x, z, m, 1.6)) continue;
+      if (w.wet(x, z) || w.indoors(x, z) || w.surface(x, z) === 'road' || w.push({ x, z }, 1)) continue;
+      this.post(m, x, z, yaw, one<Doing>(['standL', 'pockets', 'read', 'folded']), this.paths[0]); return;
+    }
     // Some wait for the bus.
     const spot = this.spots.length && Math.random() < (snow && this.resort(me.x, me.z) ? .48 : .2) ? one(this.spots) : null, there = spot && Math.hypot(spot.x - me.x, spot.z - me.z);
     if (spot && this.paths.length && there! > near && there! < far && this.all.filter((o) => o.on && Math.hypot(o.x - spot.x, o.z - spot.z) < 4).length < spot.many) {

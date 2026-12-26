@@ -6,9 +6,30 @@ import { type Body, HEAD, LIMB, type V } from './poses';
 import { bit, WINTER_KIT, type Sewing, type Skull } from './wear';
 
 // Only the lines from the same open maps the lifts use. No new request for the map or its woods.
-const maps = import.meta.glob<{ points: [number, number][] }[]>('/public/*/lifts.json', { import: 'lines', eager: true });
+const maps = import.meta.glob<{ kind: string; points: [number, number][] }[]>('/public/*/lifts.json', { import: 'lines', eager: true });
+export type Station = [number, number, number?];
 export function stations(o: Origin) {
-  return Object.values(maps).flatMap(lines => lines.flatMap(l => l.points.map(([lat, lon]) => toLocal(o, lat, lon)))).filter(([x, z]) => Math.hypot(x, z) < 30000);
+  return Object.values(maps).flatMap(lines => lines.flatMap(l => {
+    const stops: Station[] = l.points.map(([lat, lon]) => toLocal(o, lat, lon));
+    if (l.kind === 'gondola' && stops.length > 1) {
+      const [[x, z], [a, b]] = stops;
+      stops[0][2] = Math.atan2(a - x, z - b);
+    }
+    return stops;
+  })).filter(([x, z]) => Math.hypot(x, z) < 30000);
+}
+
+// Some gondolas have no adjoining footpath. Use the same six 1.45 m lanes as
+// the lift model, with friends meeting to either side of the ramp.
+export function entrance(world: World, lifts: Station[], mx: number, mz: number) {
+  for (const [x, z, yaw] of lifts) {
+    if (yaw === undefined || Math.hypot(mx - x, mz - z) > 110 || !world.tile(x, z)) continue;
+    if (world.bystanders.some(g => Math.hypot(g.x - x, g.z - z) < 3)) continue;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return [[.725, 15.4, 0], [-2.175, 16.5, .06], [6.5, 11.8, .43], [7.45, 10, -2.8], [-8, 4.25, .05], [-7.55, 2.3, 3.66]]
+      .map(([u, v, turn]) => ({ x: x + c * u - s * v, z: z + s * u + c * v, yaw: yaw + turn }));
+  }
+  return [];
 }
 
 // The hand, bindings and ends swing round with the walker. Only test the length of
