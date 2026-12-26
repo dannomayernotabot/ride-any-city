@@ -62,8 +62,8 @@ function corner() {
     const steps = side ? [0, 6.85, 13.72, 20.59, 27.46, end] : [0, end];
     for (let i = 1; i < steps.length; i++) {
       const a = steps[i - 1] || -.58, b = steps[i], y = side ? [4.37, 3.76, 3.64, 3.16, 2.62][i - 1] : 4.52;
-      band(brick, red, a, b, y, 5.33, .36);
       band(stone, sand, a, b, y, y + .15, .42);
+      band(brick, red, a, b, y + .15, 5.33, .36);
     }
     // Shallow brick jambs between the shops, clear of the doors and display glass.
     for (const x of side ? steps.slice(1) : [4.77, 11.92, 19.08, end]) {
