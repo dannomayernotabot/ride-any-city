@@ -170,7 +170,12 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       let best = far, to = y[i];
       for (const b of near_(x[i], z[i], x[i], z[i])) {
         const o = Math.abs((x[i] - b.ax) * b.dz - (z[i] - b.az) * b.dx) - b.half - half, t = (x[i] - b.ax) * b.dx + (z[i] - b.az) * b.dz, v = yOf(b, x[i], z[i]), r = local[b.way].w.rank;
-        if (r && r !== RAIL && t > -1 && t < b.len + 1 && o < best && Math.abs(v - y[i]) < 2.6) { best = o; to = v + (w.rank || o < -half ? 0 : 0.14); }
+        if (!r || r === RAIL || t <= -1 || t >= b.len + 1 || o >= best) continue;
+        // The two profiles of a long bridge can drift apart. A parallel walk
+        // overlapping the road on the same layer still belongs to that deck.
+        const j = i ? i - 1 : 1, dx = x[i] - x[j], dz = z[i] - z[j];
+        const along = !w.rank && !w.steps && o < 0 && w.layer === local[b.way].w.layer && Math.abs(dx * b.dz - dz * b.dx) < 0.1 * Math.hypot(dx, dz);
+        if (Math.abs(v - y[i]) < (along ? 8 : 2.6)) { best = o; to = v + (w.rank || o < -half ? 0 : 0.14); }
       }
       y[i] = to;
     }
