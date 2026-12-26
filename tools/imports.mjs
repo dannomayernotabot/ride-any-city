@@ -2,8 +2,12 @@
 // preloads. Older browsers remember a failed URL for the life of the page.
 const __files = new Map();
 function __load(path, first) {
-  if (__files.has(path)) return __files.get(path);
+  const have = __files.get(path);
+  if (have) return have;
+  let limit;
   const p = new Promise((ok, no) => {
+    // If even the second connection hangs, release the caller to try again.
+    limit = setTimeout(() => no(Error('Still waiting for ' + path)), 45000);
     let timer, failed = false;
     const done = m => { clearTimeout(timer); ok(m); };
     const miss = e => {
@@ -11,15 +15,15 @@ function __load(path, first) {
       failed = true;
       if (timer) { clearTimeout(timer); timer = setTimeout(retry, 700); }
     };
-    const retry = () => {
-      timer = undefined;
-      import(path + '?retry=' + Date.now()).then(done, miss);
-    };
+    const fresh = () => import(path + '?retry=' + Date.now());
+    const retry = () => { timer = undefined; fresh().then(done, miss); };
+    // After the first pair, the caller sets the pace. Skip the failed address.
+    if (have === null) return void fresh().then(ok, no);
     // Let the original finish too. Whichever comes first supplies every caller.
     timer = setTimeout(retry, 9000);
     first().then(done, miss);
   });
   __files.set(path, p);
-  p.catch(() => __files.delete(path));
+  p.then(() => clearTimeout(limit), () => { clearTimeout(limit); __files.set(path, null); });
   return p;
 }
