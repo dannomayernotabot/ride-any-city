@@ -118,13 +118,11 @@ export class Rider {
   /** Whether nobody has to wait for the jetpack. */ get strapped() { return !this.man || !!this.man.pack; }
   /** About to take off, as soon as the jetpack is there. */ keen = false;
 
-  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0, sight?: Sight, feet?: number) {
+  put(x: number, z: number, yaw: number, world: World, look = yaw, up = 0, lift = 0, sight?: Sight, feet?: number, level?: number) {
     this.struck = this.fresh = -Infinity;
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0, hard: 0, puff: 0 });
-    // A street pin halfway over a river starts on the span. The ground
-    // underneath can be several metres below the road, under water.
-    // Out of the air it goes on right where the feet are, on a roof too. From the map it goes onto the highest deck, and not onto what stands on it.
-    const f: ReturnType<World['under']> = feet !== undefined && feet < Infinity ? world.under(x, z, feet) : world.floor(x, z, feet ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3));
+    // Only a landing can put us on a roof. A street has its own level, even over dry ground.
+    const f: ReturnType<World['under']> = feet !== undefined && feet < Infinity ? world.under(x, z, feet) : world.floor(x, z, feet ?? level ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3));
     this.roof = !!f.roof; this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck; this.tunnel = f.tunnel;
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;
@@ -151,17 +149,18 @@ export class Rider {
     this.skis.fit(world, this); this.slope = this.stands.pitch = this.skis.pitch;
   }
   /** What is below. Past the edge of a roof a wheel that is still held by the other one hangs where it was. */
-  private below(world: World, x: number, z: number, y: number, held = -Infinity) {
+  private below(world: World, x: number, z: number, y: number) {
+    // Use the same clearance as the frame. Half a metre extra can put the tyres on a low bridge overhead.
     if (!this.roof) return world.floor(x, z, y).y;
-    const h = world.under(x, z, y - 0.2).y;
-    return h < held - 0.9 ? held : h;
+    const h = world.under(x, z, y + 0.3).y;
+    return h < y - 0.9 ? y : h;
   }
   /** What the wheels roll on. */
   private feel(world: World) { this.surface = this.roof && this.y > world.land(this.x, this.z) + 0.6 ? 'walk' : this.deck && !this.roof ? 'deck' : world.surface(this.x, this.z); }
   /** Sets both wheels on the ground. Each one rolls over an edge as a wheel does: it goes up before its axle is there. */
   private touch(world: World, at: { x: number; y: number; z: number; yaw: number } = this, to: { y: number; pitch: number } = this.stands) {
     const fx = Math.sin(at.yaw), fz = -Math.cos(at.yaw), R = WHEELS.wheel;
-    const wheel = (far: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, this.below(world, at.x + fx * (far + s), at.z + fz * (far + s), at.y + 0.5, at.y) + Math.sqrt(R * R - s * s) - R); return y; };
+    const wheel = (far: number) => { let y = -1e9; for (let s = -0.3; s < 0.31; s += 0.1) y = Math.max(y, this.below(world, at.x + fx * (far + s), at.z + fz * (far + s), at.y) + Math.sqrt(R * R - s * s) - R); return y; };
     const back = wheel(-WHEELS.rear), front = wheel(-WHEELS.front), long = WHEELS.rear - WHEELS.front, up = clamp(front - back, -0.75, 0.75);
     to.pitch = Math.asin(up / long); to.y = back + (up * WHEELS.rear) / long;
   }
@@ -172,7 +171,7 @@ export class Rider {
     this.v = f.speed; this.rate = f.rate; this.bump = this.hard = 0; this.knock = f.knock; this.deck = false; this.tunnel = undefined; this.base = this.stands.y = this.y;
     this.move(dt); this.turning(dt);
     const a = this.alone;
-    if (this.man?.left) { a.x += Math.sin(a.yaw) * a.v * dt; a.z -= Math.cos(a.yaw) * a.v * dt; a.v *= Math.exp(-dt * 0.8); a.lean *= Math.exp(-dt * 6); const y = a.y; this.touch(world, a, a); if (this.roof) { a.vy -= G * dt; const h = this.below(world, a.x, a.z, y); if (y + a.vy * dt > h + 0.1) a.y = y + a.vy * dt; else a.vy = 0; } }
+    if (this.man?.left) { a.x += Math.sin(a.yaw) * a.v * dt; a.z -= Math.cos(a.yaw) * a.v * dt; a.v *= Math.exp(-dt * 0.8); a.lean *= Math.exp(-dt * 6); const y = a.y; this.touch(world, a, a); if (this.roof) { a.vy -= G * dt; const h = world.under(a.x, a.z, y - 0.2).y; if (y + a.vy * dt > h + 0.1) a.y = y + a.vy * dt; else a.vy = 0; } }
     if (f.high < 6) {
       const l = 0.32 + smooth(0.2, 1.2, f.high), fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw), y = (x: number, z: number) => f.level(this.x + x, this.z + z, this.y, world), slope = (d: number) => clamp(Math.atan(d / (2 * l)), -0.4, 0.4);
       this.ground.slerp(q.setFromEuler(e.set(slope(y(fx * l, fz * l) - y(-fx * l, -fz * l)), 0, slope(y(-fz * l, fx * l) - y(fz * l, -fx * l)))), 1 - Math.exp(-dt * 14));
@@ -217,7 +216,7 @@ export class Rider {
     this.part(dt, this.ridden - this.fresh < 5);
     const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     if (this.roof) world.gather(this.x, this.z, true);
-    const a = this.below(world, this.x + fx * 0.8, this.z + fz * 0.8, this.y + 0.5, this.y), b = this.below(world, this.x - fx * 0.8, this.z - fz * 0.8, this.y + 0.5, this.y);
+    const a = this.below(world, this.x + fx * 0.8, this.z + fz * 0.8, this.y), b = this.below(world, this.x - fx * 0.8, this.z - fz * 0.8, this.y);
     const slope = clamp(Math.atan2(a - b, 1.6), -0.45, 0.45);
     this.slope += (slope - this.slope) * Math.min(1, dt * 6);
 

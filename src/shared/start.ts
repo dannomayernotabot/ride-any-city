@@ -1,6 +1,34 @@
 import type { Road } from './types';
 
-export interface Start { x: number; z: number; yaw: number }
+export interface Start { x: number; z: number; yaw: number; /** The selected street at a crossing, before kerbs and snow. */ level?: number }
+
+/** A pin on a span can also be on the road below. Follow the bearing, then
+ * the nearest centre line. A raised approach covers its own ground line. */
+export function crossing(roads: Road[], x: number, z: number, heading?: number, named?: (dx: number, dz: number) => boolean) {
+  let best = Infinity, at: (Start & { level: number }) | null = null, span = false;
+  for (const r of roads) {
+    const p = r.pts;
+    for (let i = 0; i + 5 < p.length; i += 3) {
+      if (Math.min(p[i], p[i + 3]) > x + r.half || Math.max(p[i], p[i + 3]) < x - r.half ||
+          Math.min(p[i + 2], p[i + 5]) > z + r.half || Math.max(p[i + 2], p[i + 5]) < z - r.half) continue;
+      const dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz;
+      if (!l) continue;
+      const k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l));
+      const d = Math.hypot(p[i] + k * dx - x, p[i + 2] + k * dz - z);
+      if (d > halfOf(r, i, k)) continue;
+      if (r.bridge) span = true;
+      const yaw = Math.atan2(dx, -dz), turn = heading === undefined ? 0 : yaw - heading;
+      const score = d + 12 * Math.abs(Math.sin(turn)) - (r.bridge ? 0.1 : 0);
+      if (score >= best || (named && !named(dx / Math.sqrt(l), dz / Math.sqrt(l)))) continue;
+      best = score;
+      at = { x, z, yaw: Math.cos(turn) < 0 ? yaw + Math.PI : yaw, level: p[i + 1] + k * (p[i + 4] - p[i + 1]) };
+    }
+  }
+  return span ? at : null;
+}
+
+/** Half the width between bend i / 3 and the next: a freeway is not everywhere as wide. */
+export const halfOf = ({ half, lanes }: Road, i: number, t: number) => (lanes ? lanes.half[i / 3] + (lanes.half[i / 3 + 1] - lanes.half[i / 3]) * t : half);
 
 /** Distance to the right in the direction of travel. Keep clear of parked cars and columns. */
 export function ridingOffset(r: Road, left: boolean, back: boolean) {

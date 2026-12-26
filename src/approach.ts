@@ -90,6 +90,10 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
   }
   if (kind === 'Neighborhood') return null;
   const pin = { x, z }, name = same(stop.name), address = plain(road ? stop.name : site?.street ?? '');
+  if (road) {
+    const at = w.crossing(x, z, undefined, (dx, dz) => plain(w.tile(x, z)?.names.at(x, z, dx, dz, 22) ?? '') === address);
+    if (at) return { ...at, look: at.yaw };
+  }
   const box = site?.bounds, [west, north] = box ? toLocal(w.origin, box[1], box[0]) : [x, z], [east, south] = box ? toLocal(w.origin, box[3], box[2]) : [x, z];
   const size = Math.max(east - west, south - north) / 2, reach = reachOf(w.origin, stop);
   const ways: Way[] = [], fronts: Front[] = [], model = !park && !road && w.indoors(x, z);

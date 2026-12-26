@@ -439,7 +439,7 @@ function stand(w: World, x: number, z: number, look?: number, see = false, stop:
   }
   if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to, radius); return s && { ...s, look: to }; }
   const kind = stop?.kind;
-  if (stop?.site) {
+  if (stop && (stop.site || kind === 'Street')) {
     const at = approach(w, x, z, stop);
     if (at || kind === 'Water') return at;
   }
@@ -455,7 +455,7 @@ function arrive(c: City, at: Spot) {
   // Overlooks with a raised camera already show the view over the rider's head.
   const aim = at.aim ?? (bound && !bound.lift ? target ?? { x, z } : null);
   const flying = rider.flight.on;
-  rider.put(at.x, at.z, at.yaw, c.world, at.look, up(at), bound?.lift, aim ? { x: aim.x, z: aim.z, movers: c.life } : undefined, at.feet);
+  rider.put(at.x, at.z, at.yaw, c.world, at.look, up(at), bound?.lift, aim ? { x: aim.x, z: aim.z, movers: c.life } : undefined, at.feet, at.level);
   if (flying && !rider.flight.on) landed();
 }
 /** Down to a point that was picked on the map: right there, see drop.ts. */
@@ -536,7 +536,7 @@ function reset() {
   if (!city || mode !== 'riding') return;
   if (rider.flight.on) { rider.fly(false, city.world); landed(); }
   const at = city.world.start_at(rider.x, rider.z, rider.yaw);
-  if (at) { rider.put(at.x, at.z, at.yaw, city.world); ui.say('Back on the street.'); }
+  if (at) { rider.put(at.x, at.z, at.yaw, city.world, at.yaw, 0, 0, undefined, undefined, at.level); ui.say('Back on the street.'); }
 }
 
 // Keys, touch and looking around.

@@ -8,7 +8,7 @@ import { phone, plan } from './machine';
 import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
-import { pickStart, ridingOffset, type Start } from './shared/start';
+import { crossing, halfOf, pickStart, ridingOffset, type Start } from './shared/start';
 import { BOOK, forFeet, LANES, LATE, RISE, SURVEY, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type Setup, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
@@ -59,9 +59,6 @@ export interface Loaded { data: TileData; retry: number; group: THREE.Group; wal
 
 
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
-
-/** Half the width between bend i / 3 and the next: a freeway is not everywhere as wide. */
-const halfOf = ({ half, lanes }: Road, i: number, t: number) => (lanes ? lanes.half[i / 3] + (lanes.half[i / 3 + 1] - lanes.half[i / 3]) * t : half);
 
 const bedsOf = (floors: Floor[]) => floors.flatMap((f) => f.bed ? [{ x: f.x, z: f.z, fill: filling(f.bed) }] : []);
 
@@ -638,8 +635,11 @@ export class World {
       // At the join the bank can be a little higher than the span between
       // two samples. A coarse water cell here must not cut off the trail.
       else if (this.region.alpine && !road.rank && h <= best && h > best - 1.2) deck = true;
-      // The shore can stand a little above a low deck. That is still no water.
-      else if (h > best - 1.5 && h < y + 1.3 && this.wet(x, z)) deck = true;
+      // Over open water a bank can extend invisibly above the deck in the height grid.
+      else if (h > best - 1.5 && h < y + 1.3 && this.wet(x, z)) {
+        if (!deck && !rise && this.bed(x, z) < h) best = h;
+        deck = true;
+      }
     }
     // Blend into the ground over the last 1.2 m of shallow fill. A bank
     // over a drop of half a metre or more supports the wheel to its edge.
@@ -849,7 +849,26 @@ export class World {
   street(x: number, z: number, dx: number, dz: number): string { const n = this.tile(x, z)?.names; return n?.at(x, z, dx, dz, 22) || n?.at(x, z, dx, dz, 14, 0) || ''; }
 
   ridingOffset(r: Road, back = false) { return ridingOffset(r, this.region.left, back); }
+  crossing(x: number, z: number, heading?: number, named?: (dx: number, dz: number) => boolean) {
+    const tiles = [...this.around(x, z, 12)];
+    if (!tiles.some(t => t.decks.get(x, z).length)) return null;
+    const at = crossing(tiles.flatMap(t => t.data.roads), x, z, heading, named);
+    if (!at) return null;
+    // If the underpass is lower than the rider, start just outside it on the same path.
+    const top = this.floor(x, z, Infinity), gap = top.y - at.level;
+    if (top.deck && gap > 0.8 && gap < 2.5) {
+      const dx = Math.sin(at.yaw), dz = -Math.cos(at.yaw), name = this.street(x, z, dx, dz);
+      for (const side of [-1, 1]) for (let i = 1; i <= 12; i++) {
+        const a = x + side * i * dx, b = z + side * i * dz;
+        if (this.wet(a, b) || this.indoors(a, b) || this.street(a, b, dx, dz) !== name || (!name && !this.rise(a, b))) break;
+        if (!this.floor(a, b, Infinity).deck && !this.floor(a - side * dx, b - side * dz, Infinity).deck) return { ...at, x: a, z: b, level: this.land(a, b) };
+      }
+    }
+    return at;
+  }
   start_at(x: number, z: number, heading?: number, radius = 900): Start | null {
+    const on = this.crossing(x, z, heading);
+    if (on) return on;
     const roads: Road[] = [];
     // Extra tiles under the flying camera must not affect the choice, even in a tie.
     for (const [i, j] of this.squares(x, z, radius)) {
@@ -857,13 +876,17 @@ export class World {
       if (d && !d.lod) roads.push(...d.roads);
     }
     // A drive can finish right at a wall. Keep the requested bearing, a little farther back.
-    const at = pickStart(roads, x, z, this.region.left, heading);
+    const start = (clear?: (x: number, z: number) => boolean) => {
+      const at = pickStart(roads, x, z, this.region.left, heading, clear);
+      return at && (this.crossing(at.x, at.z, at.yaw) ?? at);
+    };
+    const at = start();
     if (!at || heading === undefined) return at;
     const clear = (a: number, b: number) => {
       const u = a + 10 * Math.sin(heading), v = b - 10 * Math.cos(heading);
       return !this.indoors(a, b) && !this.indoors(u, v) && !this.between(a, b, u, v, 0);
     };
-    return clear(at.x, at.z) ? at : pickStart(roads, x, z, this.region.left, heading, clear);
+    return clear(at.x, at.z) ? at : start(clear);
   }
   /** A spot on a street with a clear view of what stands at (x, z), and the way to look. ideal: how far off it looks best. */
   view(x: number, z: number, ideal: number): (Start & { look: number }) | null {

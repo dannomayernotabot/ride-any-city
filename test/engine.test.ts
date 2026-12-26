@@ -3,7 +3,7 @@ import { mercX, mercY, originAt, tileAt, tileCorner, tileSize, TILES, toLatLon, 
 import { regionFor } from '../src/shared/region';
 import { approach } from '../src/approach';
 import type { World } from '../src/world';
-import { pickStart } from '../src/shared/start';
+import { crossing, pickStart } from '../src/shared/start';
 import type { Road } from '../src/shared/types';
 import { CITIES, readHash, writeHash } from '../src/places';
 import { inRing, polygons } from '../src/worker/rings';
@@ -248,6 +248,10 @@ describe('bridges', () => {
 
 describe('the start', () => {
   const road = (pts: number[], more: Partial<Road> = {}): Road => ({ pts: new Float32Array(pts), rank: 2, half: 4, walk: 2, verge: 0, oneway: 0, bridge: false, ...more });
+  it('follows the chosen street through the same crossing on either level', () => {
+    const ways = [road([-10, 6, 0, 10, 8, 0], { bridge: true }), road([0, 1, 10, 0, 1, -10], { rank: 7 })];
+    expect([0, Math.PI / 2].map(yaw => crossing(ways, 0, 0, yaw)?.level)).toEqual([1, 7]);
+  });
   it('takes a street rather than a nearer footpath, bridge or motorway', () => {
     const street = road([-100, 0, 30, 100, 0, 30]);
     const at = pickStart([road([-100, 0, 1, 100, 0, 1], { rank: 0 }), road([-100, 9, 2, 100, 9, 2], { bridge: true }), road([-100, 0, 3, 100, 0, 3], { rank: 7 }), street], 0, 0, false)!;

@@ -1,10 +1,11 @@
 import { clamp } from './shared/geo';
+import type { Start } from './shared/start';
 import { RELIEF, RISE } from './shared/types';
 import type { World } from './world';
 
 // Where somebody ends up who clicked a point of the map: right there. Only houses and water are in the way.
 
-export interface Spot { x: number; z: number; yaw: number; look: number; /** Where the front is, which can be a long way from the pin. */ aim?: { x: number; z: number; up: number }; /** On a bridge or a pier one starts from above, or one would land below it. */ feet?: number }
+export interface Spot extends Start { look: number; /** Where the front is, which can be a long way from the pin. */ aim?: { x: number; z: number; up: number }; /** On a bridge or a pier one starts from above, or one would land below it. */ feet?: number }
 
 /** Whether a point is inside a house. The grid of heights is a few metres coarse, so beside a wall it matters on which side of it the point lies. */
 function inside(w: World, x: number, z: number): boolean {
@@ -62,10 +63,14 @@ export function ground(w: World, x: number, z: number): Spot | null {
         const p = { x: x + dx * far, z: z + dz * far }, q = { ...p }, f = footing(w, p.x, p.z);
         if (f === null) unknown = true;
         if (!f) return null;
-        w.push(q, 0.5, f.over);
+        const on = f.feet && !w.onPier(p.x, p.z) ? w.crossing(p.x, p.z) : null;
+        if (on && (on.x !== p.x || on.z !== p.z)) return on;
+        const over = on ? on.level - w.land(p.x, p.z) : f.over;
+        w.push(q, 0.5, over);
         const there = footing(w, q.x, q.z);
         if (!there || Math.hypot(q.x - p.x, q.z - p.z) >= 1.5) return null;
-        if (there.over > 0.5) inward(w, q, there.over);
+        if (over > 0.5) inward(w, q, over);
+        if (on) return { ...on, ...q };
         return { ...q, feet: there.feet };
       };
       let p = at(r);
@@ -73,7 +78,7 @@ export function ground(w: World, x: number, z: number): Spot | null {
       for (let back = r - step + 0.5; back < r && step > 1; back += 0.5) { const q = at(back); if (q) { p = q; break; } }
       // Not on the very edge of the water.
       if (sea) for (let on = 1; on <= 3; on++) { const q = at(Math.hypot(p.x - x, p.z - z) + 1); if (!q) break; p = q; }
-      const yaw = facing(w, p, sea ? Math.atan2(x - p.x, p.z - z) : undefined), spot = { ...p, yaw, look: yaw };
+      const yaw = 'yaw' in p ? p.yaw : facing(w, p, sea ? Math.atan2(x - p.x, p.z - z) : undefined), spot = { ...p, yaw, look: yaw };
       // Out of a house nobody comes into a gap between two walls when there is open ground a few steps farther.
       if (!r || sea || (room(w, p, yaw) > 8 && room(w, p, yaw + Math.PI) > 5)) return spot;
       if (!first) { first = spot; end = r + 15; }

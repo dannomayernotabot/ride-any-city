@@ -2,6 +2,7 @@
 
 ## Sources
 
+- Deck and freeway comparison only, SounderBruce https://commons.wikimedia.org/wiki/File:I-5_northbound_from_Yesler_Way,_Seattle.jpg (CC BY 3.0).
 - Jetpack City contributors, https://github.com/dannomayernotabot/jetpack-city/tree/main/tools/seattle/book (MIT). The local shopfront survey gives the source of each observation.
 - Freeway lanes and exits © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL 1.0). Retrieved through https://overpass-api.de/api/interpreter and simplified for the game.
 - Corner Market on First Avenue by Joe Mabel, https://commons.wikimedia.org/wiki/File:Pike_Place_Market_-_First_Ave_side_of_Corner_Market_01.jpg (CC BY-SA 3.0). Comparison of the arches, clock and shopfronts only.
