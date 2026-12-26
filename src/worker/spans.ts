@@ -722,6 +722,13 @@ export function buildSpans(ways: Span[], site: Site): Spans {
         hash(Math.round((ax + bx) / (2 * k)), Math.round((az + bz) / (2 * k))) < .12;
       wall(deck, ax, az, fa, ay - h, bx, bz, fb, by - h, nx, nz, u, look.side, paint ? PATCHED : STAND, from);
     } else wall(deck, ax, az, fa, ay + ka, bx, bz, fb, by + kb, nx, nz, u, look.side, look.body);
+    // At an open underpass the end of a retaining wall is visible from both sides.
+    if (bank && solid && w.transverse && Math.max(ay - fa, by - fb) > 2) {
+      const x = nx * .48, z = nz * .48;
+      wall(deck, ax - x, az - z, fa, ay - .1, bx - x, bz - z, fb, by - .1, -nx, -nz, u, CONCRETE, STAND);
+      if (b.id === local[b.way].from) wall(deck, ax, az, fa, ay, ax - x, az - z, fa, ay, -b.dx, -b.dz, 0, CONCRETE, STAND);
+      if (b.id === local[b.way].to - 1) wall(deck, bx, bz, fb, by, bx - x, bz - z, fb, by, b.dx, b.dz, 0, CONCRETE, STAND);
+    }
     if (b.float) hull(b, ax, az, bx, bz, nx, nz, u, Math.min(ay, by) - look.thick);
     rims.push({ ax, az, ay, bx, bz, by, nx, nz, bank, s: u, rank: w.rank, way: b.way, side, tall: low });
     if (w.footbridge) {
