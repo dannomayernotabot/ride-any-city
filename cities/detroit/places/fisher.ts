@@ -27,7 +27,8 @@ const bay = join([
 ]);
 const panes = join([block(0,4.5,-.47,3.94,7.75,.025,0x667781),
   ...[-.93,.93].map(x=>block(x,12.48,-.49,1.4,2.28,.02,0x6a7374))]);
-const top = head(.81,dark);
+// The small fanlights sit flat against the wall between projecting stone piers.
+const top = dye(new THREE.CircleGeometry(.81,10,0,Math.PI),dark);
 const pier = join([block(0,0,0,.92,1,.74,limestone),block(0,0,-.36,.54,1,.28,cream)]);
 const fin = join([block(0,.75,0,.84,1.6,.86,cream),block(0,1.65,0,.43,.65,.62,buff)]);
 
@@ -108,8 +109,10 @@ function fisher() {
         const u = size*(i/count-.5), a = side ? x-s*w/2 : x+u, b = side ? z-u : z-s*d/2;
         const turn = (side ? right : 0)+(s<0 ? Math.PI : 0);
         const big = i%2===0 || i===count;
-        row.put(pier,a,(y+h)/2,b,turn,big ? 1.18 : .51,h-y,big ? 1 : .62);
-        if (big) {
+        // Six office bays give way to four great arches on the tower.
+        const end = h===105 && !side && Math.abs(u)<8 ? 92 : h;
+        row.put(pier,a,(y+end)/2,b,turn,big ? 1.18 : .51,end-y,big ? 1 : .62);
+        if (big && end===h) {
           const rise = Math.abs(i-count/2)<count*.22 ? 1.9 : i%4 ? .73 : 1.18;
           row.put(fin,a,h-.22,b,turn,1,rise,1);
         }
@@ -127,14 +130,26 @@ function fisher() {
   offices(-25,-44,43.5,22,73,89,17);
   offices(-25,-44,32,27.6,15,105,12);
   offices(-25,-45,26,21,105,114,10);
-  for (const s of sides) for (const i of [-1,0,1]) {
-    const x = -25+i*4, z = -44-s*14;
-    stone.push(block(x,97.6,z,2.45,6.9,.38,dark),head(1.22,dark).translate(x,101.05,z-.06),
-      block(x-1.65,88,z,1,41,1.1,cream),block(x-1.65,108,z,.47,4,.68,buff));
-    high.push(block(x,97.75,z,2.04,6.35,.46,0x61727d));
-    for (const y of [95.7,98.3,100.8]) metal.push(block(x,y,z,2.3,.22,.56,bronze));
+  for (const s of sides) {
+    const put = (g: THREE.BufferGeometry) => g.rotateY(s>0?0:Math.PI).translate(-25,0,-44-s*13.8);
+    stone.push(put(block(0,98.35,-.08,16,13.2,.36,limestone)),put(block(0,91.98,-.23,16.7,.45,.76,buff)));
+    for (const x of [-8,-4,0,4,8]) {
+      row.put(pier,x-25,98.6,-44-s*14.1,s>0?0:Math.PI,.95,13.6,1);
+      row.put(fin,x-25,105,-44-s*14,s>0?0:Math.PI,1,x ? 1.24 : 1.8,1);
+    }
+    for (const x of [-6,-2,2,6]) {
+      stone.push(put(block(x,96.48,-.3,2.87,7.96,.16,dark)),put(head(1.44,dark).translate(x,100.46,-.38)),
+        put(head(1.65,cream,.23).translate(x,100.46,-.61)),put(block(x,92.41,-.4,3.25,.34,.68,cream)));
+      high.push(put(block(x,96.54,-.4,2.55,7.8,.06,0x788991)),put(head(1.27,0x788991).translate(x,100.44,-.43)));
+      for (const y of [94.5,96.5,98.5,100.45]) metal.push(put(block(x,y,-.5,2.84,.18,.16,bronze)));
+      for (const k of sides) metal.push(put(block(x+k*.44,97.08,-.47,.086,9.03,.1,bronze)));
+      for (const k of sides) {
+        stone.push(put(block(x+k*.73,103.32,-.32,1.02,1.09,.19,dark)),put(top.clone().scale(.63,.63,1).translate(x+k*.73,103.86,-.41)));
+        high.push(put(block(x+k*.73,103.32,-.43,.81,.91,.05,0x71838c)));
+      }
+    }
   }
-  // Three deep windows under the crowns facing Second and the opposite wing.
+  // The narrower sides have three bays.
   for (const s of sides) for (const i of [-1,0,1]) {
     const x = -25+s*16.68, z = -44+4.2*i;
     stone.push(block(x,96,z,.38,8,3,dark),head(1.5,dark).rotateY(right).translate(x+.05,100,z),
