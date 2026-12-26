@@ -36,6 +36,13 @@ it('gets four metres from the point of impact', async ({ onTestFinished }) => {
   const times = { head: ride(wall, 0, 1), wall30: ride(wall, 30, 0), wall60: ride(wall, 60, 0),
     corner: ride(corner, 45, 1), car: ride(car, 0, 1), post: ride([], 0, 1), back: ride(wall, 0, 0, true) };
   console.log('Seconds to ride 4 m', times);
+  // A car that brushes past somebody who stands there may push, but not turn them.
+  const calm = new Rider(new PerspectiveCamera()), open = Object.assign(Object.create(World.prototype), { around: () => [], still: { get: () => [] }, bystanders: [],
+    floor: () => ({ y: 0, rise: 0, deck: false }), land: () => 0, wet: () => false, surface: () => 'road', reach: () => 1 }) as World;
+  calm.yaw = 0.5;
+  for (let n = 0; n < 60; n++) calm.update(dt, { go: 0, turn: 0, brake: 0, sprint: false, hop: false }, open, { push: (p) => { p.x -= 0.002; return 0.002; } } as Parameters<Rider['update']>[3]);
+  expect(calm.x).toBeLessThan(-0.05);
+  expect(calm.yaw).toBeCloseTo(0.5, 2);
   const { r, step } = hit(wall, 0), z = r.z;
   for (let n = 0; n < 60; n++) step(1, 0, 0);
   expect(r.z).toBeCloseTo(z, 6);

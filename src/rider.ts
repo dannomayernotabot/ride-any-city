@@ -196,7 +196,8 @@ export class Rider {
     const speed = Math.abs(this.v);
     // Walk the bike round at a wall. In the street it has to roll to turn.
     this.rate = this.steer * Math.min(speed * 1.6, 2.1 / (1 + speed * 0.13)) * (this.air ? 0.35 : this.v < 0 ? 0.6 : 1);
-    if (off < 0.8 && !this.air && this.v >= 0 && dt > 0) {
+    // Whoever just stands there keeps facing the same way when a car brushes past.
+    if (off < 0.8 && !this.air && this.v >= 0 && dt > 0 && (i.go || i.turn || i.brake || speed > 0.3)) {
       const angle = this.yaw - this.wall, side = Math.sign(i.turn) || (Math.abs(angle) > 0.05 ? Math.sign(angle) : 0);
       if (side && Math.abs(angle) < Math.PI / 2) this.rate = clamp((side * Math.PI / 2 - angle) / dt, -5, 5);
     }
