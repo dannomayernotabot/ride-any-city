@@ -13,10 +13,11 @@ import type { Surface, World } from './world';
 export interface Input { go: number; brake: number; turn: number; sprint: boolean; /** Off the ground, now. */ hop: boolean; /** With the jetpack. */ up?: boolean; down?: boolean; /** By thumb, which has no key for a sprint. */ thumb?: boolean }
 /** Whatever moves and must not be ridden through. */
 export interface Movers { push(p: { x: number; z: number }, r: number, y: number): number }
+type Track = ReturnType<World['under']> & { depth?: number };
 
 const EYE = 1.62, G = 9.81;
 /** How much each ground shakes, from 0 to 1. */
-const ROUGH: Record<Surface, number> = { road: 0.1, deck: 0.16, walk: 0.3, slabs: 0.5, open: 0.55, setts: 1 };
+const ROUGH: Record<Surface, number> = { road: 0.1, deck: 0.16, walk: 0.3, slabs: 0.5, open: 0.55, setts: 1, sand: 0.24 };
 
 /** You, on the bike. */
 export class Rider {
@@ -44,6 +45,8 @@ export class Rider {
   /** Seen from behind rather than through your own eyes. */ outside = true;
   /** No shaking for people who asked their computer for less motion. */ calm = false; /** Waits without moving. */ still = false;
   surface: Surface = 'road'; rate = 0;
+  /** Damp sand, depth off the beach and the level the drops fall back to. */
+  washed = false; depth?: number; water = 0;
   readonly manner: Manner; private chase = new Chase();
   skis = new Skis();
   get skiing() { return this.skis.on && !this.flight.on; }
@@ -122,14 +125,16 @@ export class Rider {
     this.struck = this.fresh = -Infinity;
     Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, air: false, vy: 0, climb: 0, dip: 0, dipV: 0, tilt: 0, hard: 0, puff: 0 });
     // Only a landing can put us on a roof. A street has its own level, even over dry ground.
-    const f: ReturnType<World['under']> = feet !== undefined && feet < Infinity ? world.under(x, z, feet) : world.floor(x, z, feet ?? level ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3));
+    this.depth = undefined; this.washed = false;
+    const before = this.skiing, landing = feet !== undefined && feet < Infinity;
+    const f = this.track(world, x, z, feet ?? level ?? (world.wet(x, z) ? Infinity : world.land(x, z) + 0.3), landing);
+    this.depth = f.depth === Infinity ? undefined : f.depth;
     this.roof = !!f.roof; this.y = this.base = f.y; this.step = f.rise; this.deck = f.deck; this.tunnel = f.tunnel;
     this.look.yaw = clamp(Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)), -1.7, 1.7);
     this.look.pitch = (up * Math.PI) / 180;
     this.gazing = this.waiting = true; this.lift = lift;
     this.side = world.region.left ? -1 : 1; keepLeft(world.region.left);
-    this.rate = 0; this.slope = 0; this.touch(world); this.slope = this.stands.pitch; this.feel(world);
-    const before = this.skiing, landing = feet !== undefined && feet < Infinity;
+    this.rate = 0; this.slope = 0; this.feel(world); this.touch(world); this.slope = this.stands.pitch;
     this.skis = new Skis(onSnow(world, this));
     if (this.skis.on) {
       this.flight.on = false; this.snow(world);
@@ -148,15 +153,44 @@ export class Rider {
     this.skis.y = this.stands.y = this.y = this.base;
     this.skis.fit(world, this); this.slope = this.stands.pitch = this.skis.pitch;
   }
+  /** Only the bike follows the beach below the water. */
+  private track(world: World, x: number, z: number, y: number, landing = false) {
+    const f: Track = landing ? world.under(x, z, y) : world.floor(x, z, y);
+    if (f.deck) return f;
+    if (world.wet(x, z)) {
+      f.depth = world.ford(x, z) ?? Infinity;
+      if (f.depth !== Infinity) {
+        const bottom = world.bed(x, z) - f.depth;
+        f.y = world.beach(x, z, f.y, bottom) ?? f.y + (bottom - f.y) * smooth(0, .085, f.depth);
+      }
+      // At the limit the front wheel still rests on the bottom.
+      else if (this.depth !== undefined) f.y = world.bed(x, z) - .5;
+    } else if (!f.rise && (this.depth !== undefined || this.washed)) f.y = world.beach(x, z, f.y) ?? f.y;
+    return f;
+  }
+  /** The first wheel can be in the wash while the other is still dry. */
+  submerged(far: number) { return this.water - this.stands.y + far * Math.sin(this.stands.pitch); }
+  get splash() {
+    if (this.depth === undefined || this.air || this.flight.on || this.skiing) return;
+    const d = Math.max(this.submerged(WHEELS.front), this.submerged(WHEELS.rear));
+    if (d > 0) return d;
+  }
   /** What is below. Past the edge of a roof a wheel that is still held by the other one hangs where it was. */
   private below(world: World, x: number, z: number, y: number) {
     // Use the same clearance as the frame. Half a metre extra can put the tyres on a low bridge overhead.
-    if (!this.roof) return world.floor(x, z, y).y;
+    if (!this.roof) {
+      const f = this.track(world, x, z, y);
+      return this.depth !== undefined && f.deck ? this.base : f.y;
+    }
     const h = world.under(x, z, y + 0.3).y;
     return h < y - 0.9 ? y : h;
   }
   /** What the wheels roll on. */
-  private feel(world: World) { this.surface = this.roof && this.y > world.land(this.x, this.z) + 0.6 ? 'walk' : this.deck && !this.roof ? 'deck' : world.surface(this.x, this.z); }
+  private feel(world: World) {
+    this.surface = this.roof && this.y > world.land(this.x, this.z) + 0.6 ? 'walk' : this.deck && !this.roof ? 'deck' : world.surface(this.x, this.z);
+    this.washed = (this.surface === 'sand' || (this.surface === 'open' && !!world.region?.pebbles)) && world.washed(this.x, this.z);
+    if (this.depth !== undefined) this.water = world.bed(this.x, this.z);
+  }
   /** Sets both wheels on the ground. Each one rolls over an edge as a wheel does: it goes up before its axle is there. */
   private touch(world: World, at: { x: number; y: number; z: number; yaw: number } = this, to: { y: number; pitch: number } = this.stands) {
     const fx = Math.sin(at.yaw), fz = -Math.cos(at.yaw), R = WHEELS.wheel;
@@ -236,12 +270,21 @@ export class Rider {
     // Nobody takes a corner at full speed: the bike slows down by itself while it is held in a tight bend.
     if (i.turn && this.v > 9 && !this.air) push -= Math.abs(this.steer) * (this.v - 9) * 0.42;
     if (i.go || i.brake) this.waiting = false;
-    this.v = this.waiting ? 0 : clamp(this.v + (this.air ? 0 : push) * dt, -3.6, 27);
+    const water = this.depth !== undefined, shore = water || this.washed;
+    const pace = Math.abs(this.v);
+    let drag = 0;
+    if (this.depth !== undefined) {
+      // Walk it back or push off towards the beach even in the deepest part.
+      drag = .4 + 2 * this.depth + 10 * smooth(.18, .48, this.depth);
+      if (this.v < 0 || a > b) drag = Math.min(drag, 1.4);
+    } else if (this.surface === 'sand') drag = (.24 + 2.4 / (pace + 2) + .06 * Math.max(0, pace - 8)) * (this.washed ? .74 : 1);
+    this.v = this.waiting ? 0 : this.air ? this.v : clamp((this.v + push * dt) / (1 + drag * dt), -3.6, 27);
 
     this.steer += (i.turn - this.steer) * Math.min(1, dt * (i.turn ? 5.5 : 8));
     const speed = Math.abs(this.v);
-    // Walk the bike round at a wall. In the street it has to roll to turn.
-    this.rate = this.steer * Math.min(speed * 1.6, 2.1 / (1 + speed * 0.13)) * (this.air ? 0.35 : this.v < 0 ? 0.6 : 1);
+    // Walk the bike round at a wall or in the shallows. In the street it has to roll to turn.
+    const turn = water && !this.air ? Math.max(1, speed) : speed;
+    this.rate = this.steer * Math.min(turn * 1.6, 2.1 / (1 + speed * 0.13)) * (this.air ? 0.35 : this.v < 0 ? 0.6 : 1);
     // Whoever just stands there keeps facing the same way when a car brushes past.
     if (off < 0.8 && !this.air && this.v >= 0 && dt > 0 && (i.go || i.turn || i.brake || speed > 0.3)) {
       // A tiny steering correction at a dead stop mustn't swing the bars from lock to lock.
@@ -251,8 +294,8 @@ export class Rider {
     this.lean += (clamp((this.rate * this.v) / G, -0.5, 0.5) - this.lean) * Math.min(1, dt * 7);
 
     // Off the ground with a hop, or by itself where the street falls away faster than the bike does.
-    const climb = this.roof ? (this.v * (a - b)) / 1.6 : this.deck ? 0 : this.v * (world.land(this.x + fx * 0.5, this.z + fz * 0.5) - world.land(this.x - fx * 0.5, this.z - fz * 0.5));
-    if (!this.air && (i.hop || ((this.roof || !this.deck) && this.v > 6 && this.climb - climb > 1.3))) {
+    const climb = this.roof || shore ? (this.v * (a - b)) / 1.6 : this.deck ? 0 : this.v * (world.land(this.x + fx * 0.5, this.z + fz * 0.5) - world.land(this.x - fx * 0.5, this.z - fz * 0.5));
+    if (!this.air && (i.hop || (!shore && (this.roof || !this.deck) && this.v > 6 && this.climb - climb > 1.3))) {
       this.air = true;
       this.vy = i.hop ? 3.1 + clamp(this.v, 0, 12) * 0.08 + clamp(climb, -1, 2) : this.climb;
       if (i.hop) this.dipV -= 0.5;
@@ -275,9 +318,13 @@ export class Rider {
       const nx = p.x + x * 0.66, nz = p.z + z * 0.66, nose = { x: nx, z: nz };
       hit = Math.max(hit, push(nose, 0.28), movers?.push(nose, 0.28, this.y) ?? 0);
       p.x += nose.x - nx; p.z += nose.z - nz;
-      const f: ReturnType<World['under']> = roof ? world.under(p.x, p.z, this.y) : world.floor(p.x, p.z, this.y);
-      // Not off the side of a bridge, and not into the water. Only from a roof it goes over every edge.
-      if (!roof && ((!f.deck && world.wet(p.x, p.z)) || this.base - f.y > 1.6)) { this.bump = speed; this.v = 0; this.struck = this.ridden; this.wall = this.yaw; break; }
+      const f: Track = roof ? world.under(p.x, p.z, this.y) : this.track(world, p.x, p.z, this.y);
+      // Wade in from the sand, not off a bridge or through a pier. Deep water holds the bike without a knock.
+      if (this.depth !== undefined && f.depth === Infinity) { this.v = 0; break; }
+      const blocked = f.depth === undefined ? this.depth !== undefined && (f.deck || !world.washed(p.x, p.z))
+        : f.depth === Infinity || (this.depth === undefined && !this.washed) || world.floor(p.x, p.z, Infinity).deck;
+      if (!roof && (blocked || this.base - f.y > 1.6)) { this.bump = speed; this.v = 0; this.struck = this.ridden; this.wall = this.yaw; break; }
+      this.depth = f.depth;
       const dx = p.x - this.x, dz = p.z - this.z, moved = Math.hypot(dx, dz);
       this.ridden += moved;
       if (hit > 1e-7 && h > 0) {
