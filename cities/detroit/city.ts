@@ -6,7 +6,7 @@ export default {
   author: 'dannomayernotabot',
   start: { name: 'Detroit', lat: 42.330648, lon: -83.076955, cc: 'us', look: 198, exact: true },
   stops: [
-    { name: 'Campus Martius', kind: 'Square', lat: 42.33175, lon: -83.046585, look: 172, exact: true, up: 7 },
+    { name: 'Campus Martius', kind: 'Square', lat: 42.331717, lon: -83.046585, look: 172, exact: true, up: 7 },
     { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.32987, lon: -83.07729, look: 198, exact: true, up: 6 },
     { name: 'Guardian Building', kind: 'Tower', lat: 42.3297959, lon: -83.0469273, look: 98, exact: true, up: 45, lift: 1.8 },
     { name: 'Ambassador Bridge', kind: 'Bridge', lat: 42.315582, lon: -83.077801, look: 136, exact: true, up: 21, lift: 1.1 },
