@@ -1,5 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { init, parse } from 'es-module-lexer';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { originAt, tileAt } from './src/shared/geo.ts';
 
@@ -38,15 +40,35 @@ function licenses() {
   return text;
 }
 
+// At this stage even glob imports have a concrete chunk URL, and the
+// ordinary import still lets Vite preload the same dependencies in parallel.
+function lazy(): Plugin {
+  return {
+    name: 'retry-imports',
+    apply: 'build',
+    async renderChunk(code, chunk) {
+      if (!chunk.dynamicImports.length) return;
+      await init;
+      for (const { d, s, e, ss, se } of parse(code)[0].reverse()) {
+        if (d < 0) continue;
+        const path = code.slice(s, e);
+        if (!/^['"`][.][/][^'"`]+[.]js['"`]$/.test(path)) continue;
+        code = code.slice(0, ss) + `__load(${path},()=>${code.slice(ss, se)})` + code.slice(se);
+      }
+      return readFileSync('tools/imports.mjs', 'utf8') + code;
+    },
+  };
+}
+
 // Relative paths, so the build works at any address (GitHub Pages serves it from /jetpack-city/).
 export default defineConfig({
   base: './',
   define: { __CITY_DATA__: JSON.stringify(coverage()) },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [lazy()] },
   // A busy computer needs longer than five seconds for the tests that build a piece of a city.
   test: { testTimeout: 30000 },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, rolldownOptions: { input: ['index.html', 'src/first.ts'] } },
-  plugins: [{
+  plugins: [lazy(), {
     name: 'early-map',
     // Both scripts download together. The small one can start the workers before Three.js arrives.
     transformIndexHtml(_, { bundle }) {
