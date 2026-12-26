@@ -14,6 +14,20 @@ function loop(l: Line) {
   return a.dx * b.dx + a.dz * b.dz < -0.7;
 }
 
+// The map may put a point on either line at a crossing. For clipping, keep only
+// the bends and ends, with their original distances along the line.
+function bends(l: Line) {
+  const { p, s } = l;
+  if (s.length < 3) return l;
+  const keep = [0];
+  for (let i = 1; i < s.length - 1; i++) {
+    const k = 2 * i, dx = p[k] - p[k - 2], dz = p[k + 1] - p[k - 1], u = p[k + 2] - p[k], v = p[k + 3] - p[k + 1];
+    if (Math.abs(dx * v - dz * u) > 1e-7 || dx * u + dz * v <= 0) keep.push(i);
+  }
+  keep.push(s.length - 1);
+  return keep.length === s.length ? l : { ...l, p: keep.flatMap((i) => [p[2 * i], p[2 * i + 1]]), s: keep.map((i) => s[i]) };
+}
+
 /** Clip the walks to each strip of bays. Keep their full width at the ends too, where
  * a path can stop just short of the lane or catch only one corner of a bay. */
 function walks(l: Line, paths: Line[], pieces: Pieces) {
@@ -55,11 +69,17 @@ function walks(l: Line, paths: Line[], pieces: Pieces) {
  * Returns the bays and the lines between them, each from the lane outwards. */
 export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, taken: Taken, seed: number): { bays: Bay[]; marks: [number, number, number, number][] } {
   const bays: Bay[] = [], marks: [number, number, number, number][] = [], full = new Set<number>(), cell = (q: Spot) => Math.floor(q.x / 1.6) * 65536 + Math.floor(q.z / 1.6);
-  const paths = lines.filter((l) => !l.rank);
-  let pieces: Pieces | undefined;
+  let paths: Line[] = [], pieces: Pieces | undefined;
+  function gapsAlong(l: Line) {
+    if (!pieces) {
+      paths = lines.filter((p) => !p.rank).map(bends);
+      pieces = new Pieces(paths, 8, 32);
+    }
+    return walks(bends(l), paths, pieces);
+  }
   lines.forEach((l, n) => {
     if (l.rank !== 1 || l.dirt || l.len < 12) return;
-    const gaps = loop(l) ? walks(l, paths, pieces ??= new Pieces(paths, 8, 32)) : [];
+    const gaps = loop(l) ? gapsAlong(l) : [];
     if (!gaps) return;
     for (const side of [-1, 1]) {
       const off = (d: number) => side * (l.half + GAP + d), at = (s: number, d: number) => spot(l, s, off(d));
