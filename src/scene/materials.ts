@@ -414,7 +414,8 @@ const FRONT = /* glsl */ `
     vec2 g = at / vec2(.1, .06), t = pw * size / vec2(.1, .06); float fine = 1. - smoothstep(.25, .7, max(t.x, t.y)); vec2 e = .5 - abs(fract(g) - .5); float joint = 1. - smoothstep(.02, .07 + max(t.x, t.y) * .5, min(e.x * 1.6, e.y));
     wall *= mix(1., (.92 + .14 * h21(floor(g) + seed * 5.)) * (1. - .3 * joint), fine) * (1. - .2 * vnoise(vec2(at.x * 1.1, at.y * .07) + seed * 40.)); sRough = mix(.5, .32, fine);
   }
-  else if (what == 7) { // panels of several tones, set side by side in broad strips
+  // Keep brightly coloured cladding in its own finish, like the metal sheets below.
+  else if (what == 7 && max(max(vTint.r, vTint.g), vTint.b) - min(min(vTint.r, vTint.g), vTint.b) < .5) {
     float strip = floor(cell.x / 2. + fract(seed * 3.) * 2.), k = h21(vec2(strip, floor(seed * 90.))), band = step(floors - 1.5, cell.y); vec3 dark = vec3(.045, .05, .055), wood_ = vec3(.3, .16, .075), pale = vec3(.6, .59, .56);
     wall = k < .46 ? tone : k < .68 ? pale : k < .86 ? dark : mix(dark, wood_, step(.5, fract(seed * 47.))); wall = mix(wall, dark, band * step(.55, fract(seed * 29.)));
     vec2 g = abs(fract(vec2(at.x / (bay * .5), height / (fh * .5))) - .5) * vec2(bay, fh) * .5; float j = min(bay * .25 - g.x, fh * .25 - g.y); wall *= (.93 + .1 * h21(floor(vec2(at.x / (bay * .5), height / (fh * .5))) + seed * 7.)) * (1. - .5 * closeUp * (1. - smoothstep(.006, .016, j))); sRough = .62;

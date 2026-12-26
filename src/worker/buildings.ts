@@ -572,7 +572,9 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         let street = false;
         if (near) for (let d = 1.5; d < 15 && !street; d += 1.5) { const m = mask.at(mx + nx * d, mz + nz * d); if (m & ROAD) street = true; else if (d > 2 && m & HOUSE) break; }
         if (!street && b.lettered && !hidden && b.shops?.some((s) => s.listed && Math.abs((s.x - ax) * nx + (s.z - az) * nz) < 5 && Math.abs((s.z - mz) * nx - (s.x - mx) * nz) < len / 2)) street = true;
-        const style = hidden || (!always && len < 1.7) ? BLANK : b.skin;
+        // A low shop can stand in front of the surveyed windows above it.
+        const upper = street && ground && levels > 1 && b.book?.windows;
+        const style = (hidden && !upper) || (!always && len < 1.7) ? BLANK : b.skin;
         parts.push({ ax, az, bx, bz, nx, nz, len, ga, gb, street, style, bays: Math.max(1, Math.round(len / spacing)), outer: !ri, prev: parts.length - 1, next: parts.length + 1 });
       }
       // In the order in which the ring was drawn: its first and its last side meet.
