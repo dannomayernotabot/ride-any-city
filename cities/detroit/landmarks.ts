@@ -3,7 +3,7 @@ import { bar, box, dye, join, rod } from '../../src/scene/models';
 import { arched, group, lit } from '../../src/landmarks/famous';
 import type { Landmark } from '../../src/landmarks/index';
 import { solid } from '../../src/landmarks/seattle';
-import later, { from } from './later';
+import later from './later';
 
 type P3 = [number, number, number];
 type Parts = THREE.BufferGeometry[];
@@ -82,8 +82,6 @@ function ropes() {
 
 export default [
   ...later,
-  // Woodward Avenue.
-  ...from(() => import('./places/old-fox'), 1600, { name: 'Fox Theatre', lat: 42.338329, lon: -83.052679, clear: 20, look: 60 }),
   // The Guardian and the bridge.
   { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, build: guardian, move: (o, _, night) => lit(o, night, 0xffa860, 0.14) },
   { name: 'Ambassador Bridge, north tower', lat: 42.314459, lon: -83.075675, clear: 14, look: 334.4, build: gate },
