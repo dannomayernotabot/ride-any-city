@@ -12,6 +12,10 @@ export default [
   // Roosevelt Park. Reduced motion skips the flight, so load the station with the city.
   // station
   ...station,
+  ...from(() => import('./places/ambassador'), 1860, {
+    name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, high: true,
+    spots: [[0, -282, 14], [0, 282, 14]],
+  }),
   // Downtown
   // campus
   ...from(() => import('./places/campus'), 1100, {

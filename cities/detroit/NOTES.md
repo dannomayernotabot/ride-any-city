@@ -36,7 +36,7 @@
 
 The start is Campus Martius. Compare Michigan Central Station from the park, the Guardian Building from below and the Fox Theatre from across the street. The pale station arches, copper-coloured piers and vertical theatre sign should all be in frame.
 
-The ride reached the start and all ten sights. The map puts the Ambassador Bridge and Belle Isle pins in water. The game found dry ground about 30 m and 183 m away, respectively. We kept the original pins so the move into this folder leaves the ride unchanged.
+The Ambassador Bridge stop now looks out from Riverside Park. The Belle Isle pin is in water. The game found dry ground about 183 m away.
 
 Start west of the survey at 42.3528076, -83.157. Continue east to Trumbull at -83.0791383 and look 157° for the tree beside the shops. At 42.353829, -83.049863 look 154° along the four concrete lanes of the Chrysler Freeway toward the exit sign.
 
@@ -45,3 +45,4 @@ Start west of the survey at 42.3528076, -83.157. Continue east to Trumbull at -8
 The height map estimates foliage in Midtown and nearby neighbourhoods. It cannot identify species or the precise spot where a trunk meets the pavement. Other streets still use the game's ordinary planting. Map contributors have recorded wall materials on relatively few buildings. Shops still need individual research.
 
 The Ambassador Bridge uses three pieces. New models should use the landmark kit and add collision outlines where the older models lack them.
+The Detroit Institute of Arts and Eastern Market still use the ordinary map buildings. New models should use the landmark kit and add collision outlines where the older models lack them.

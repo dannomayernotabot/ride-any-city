@@ -1,24 +1,12 @@
 import * as THREE from 'three';
-import { bar, box, dye, join, rod } from '../../src/scene/models';
+import { box, dye, join, rod } from '../../src/scene/models';
 import { arched } from '../../src/landmarks/famous';
 import { flood, group, lights, made, shine } from '../../src/landmarks/kit';
-import type { Landmark } from '../../src/landmarks/index';
 import { solid } from '../../src/landmarks/seattle';
+import type { Landmark } from '../../src/landmarks/index';
 import later from './later';
 
-type P3 = [number, number, number];
 type Parts = THREE.BufferGeometry[];
-
-/** Glowing letters on nothing, w by h metres. They are read from the side that `turn` faces. */
-function letters(text: string, w: number, h: number, colour: number, x: number, y: number, z: number, turn = 0) {
-  const c = document.createElement('canvas'), g = c.getContext('2d')!;
-  c.height = 128; c.width = Math.min(2048, Math.round((128 * w) / h));
-  g.fillStyle = '#fff'; g.font = '700 92px Overpass, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, c.width / 2, 70, c.width * 0.97);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: colour, transparent: true }));
-  m.position.set(x, y, z); m.rotation.y = turn;
-  return m;
-}
 
 /** The "Cathedral of Finance" of 1929: orange brick with bands of coloured tile, stepped at the top. */
 function guardian() {
@@ -53,46 +41,9 @@ function guardian() {
   return group(made(p, 'brick'), solid(glass, .24, .25), lights(warm, 0xffda9f));
 }
 
-const STEEL = 0x46554f, HALF = 282, TOP = 116, ROAD = 47, SIDE = 8.6;
-/** Two legs of steel lattice under a sign. */
-function gate() {
-  const p: Parts = [], half = (y: number) => 5.4 - (y / TOP) * 2.2;
-  for (const x of [-SIDE, SIDE]) {
-    for (const a of [-1, 1]) for (const b of [-1, 1]) p.push(dye(bar([x + a * 1.35, 0, b * half(0)], [x + a * 1.1, TOP, b * half(TOP)], 0.55, 0.42, 5), STEEL));
-    for (let y = 2, i = 0; y < TOP - 5; y += 6.8, i++) for (const a of [-1, 1]) { const s = i % 2 ? 1 : -1; p.push(dye(bar([x + a * 1.25, y, -s * half(y)], [x + a * 1.25, y + 6.8, s * half(y + 6.8)], 0.22, 0.22, 4), STEEL), dye(box(0.4, 0.45, half(y) * 2, x + a * 1.25, y, 0), STEEL)); }
-  }
-  for (const [y, h] of [[ROAD - 5, 5], [80, 3.4], [TOP - 4, 6]]) p.push(dye(box(SIDE * 2, h, 3, 0, y, 0), STEEL));
-  for (const [a, b] of [[50, 78], [82, 110]]) for (const s of [-1, 1]) p.push(dye(bar([-SIDE * s, a, 0], [SIDE * s, b, 0], 0.5, 0.5, 5), STEEL));
-  for (const s of [-1, 1]) p.push(dye(bar([-SIDE * s, 4, 0], [SIDE * s, 40, 0], 0.55, 0.55, 5), STEEL));
-  for (const x of [-SIDE, SIDE]) p.push(dye(box(6.5, 7, 15, x, 2, 0), 0xa9a498));
-  // The name of the bridge glows red between the tops of the legs.
-  const sign = new THREE.Group();
-  for (const side of [-1, 1]) sign.add(letters('AMBASSADOR  BRIDGE', 30, 3.75, 0xe2432f, 0, TOP + 4.4, side * 0.4, side < 0 ? Math.PI : 0));
-  p.push(dye(box(31, 0.3, 0.6, 0, TOP + 2.2, 0), STEEL), dye(box(31, 0.3, 0.6, 0, TOP + 6.5, 0), STEEL));
-  for (let i = -5; i <= 5; i++) p.push(dye(box(0.2, 5, 0.3, i * 3, TOP + 3.6, 0), STEEL));
-  return group(solid(p, 0.6, 0.15), sign);
-}
-/** The main cables with their hangers, straight stays down to the shore, and the truss below the road. */
-function ropes() {
-  const p: Parts = [], at = (z: number) => ROAD + 5 + (TOP - ROAD - 5) * (z / HALF) ** 2, road = (z: number) => ROAD - 0.6 - 6 * (z / HALF) ** 2 * 0.3, step = 9.4;
-  for (const x of [-SIDE, SIDE]) {
-    for (let i = -30; i < 30; i++) {
-      const z = i * step, e = z + step, a: P3 = [x, at(z), z], b: P3 = [x, at(e), e];
-      p.push(dye(bar(a, b, 0.3, 0.3, 6), STEEL), dye(bar(a, [x, road(z), z], 0.07, 0.07, 4), STEEL));
-      p.push(dye(bar([x, road(z) - 5.4, z], [x, road(e), e], 0.2, 0.2, 4), STEEL), dye(bar([x, road(z) - 5.4, z], [x, road(z), z], 0.2, 0.2, 4), STEEL));
-      p.push(dye(bar([x, road(z), z], [x, road(e), e], 0.4, 0.4, 4), STEEL), dye(bar([x, road(z) - 5.4, z], [x, road(e) - 5.4, e], 0.4, 0.4, 4), STEEL));
-    }
-    for (const s of [-1, 1]) p.push(dye(bar([x, TOP, s * HALF], [x, 26, s * (HALF + 270)], 0.3, 0.3, 6), STEEL));
-  }
-  return group(solid(p, 0.6, 0.15));
-}
-
 export default [
   ...later,
-  // The Guardian and the bridge.
+  // The Guardian.
   { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, build: guardian,
     move(o, _, night) { flood(o, night, 0xffbe86, .58, 145); shine(o, night, .62); } },
-  { name: 'Ambassador Bridge, north tower', lat: 42.314459, lon: -83.075675, clear: 14, look: 334.4, build: gate },
-  { name: 'Ambassador Bridge, south tower', lat: 42.309887, lon: -83.072719, clear: 14, look: 334.4, build: gate },
-  { name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, build: ropes },
 ] satisfies Landmark[];
