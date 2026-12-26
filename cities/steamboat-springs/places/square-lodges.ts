@@ -93,6 +93,27 @@ class Lodge {
   }
 }
 
+// Edgemont faces the run with broad decks between the chimneys and narrower window bays under the gables.
+function slope(l: Lodge, z: number) {
+  l.wall(0,z);
+  // Left and right jamb, sill above the rising ground, eave, storeys, windows across and deck width.
+  for(const [a,b,y,h,floors,bays,w] of [
+    [-35.5,-26,.25,19.2,6,3,8.6],[-26,-20,1,19.2,5,2,0],
+    [-20,-14,1.5,22.5,6,2,0],[-14,-6,1.7,22.5,6,3,7.4],[-6,1,2,22.5,6,2,4.8],
+    [1,8,2.8,23.5,6,2,6.4],[8,14,3.4,23.5,6,3,0],[14,19,4.2,23.5,5,2,4.6],[19,25,4.9,23.5,5,3,0],
+    [25,35.5,6.4,21,4,3,8.4],
+  ]) {
+    const x=(a+b)/2, n=b-a, floor=(h-y)/floors;
+    l.rooms.ring(rect(n,1,x,z+.5),y,h,{skip:[1,2,3],style:w?'modern':'plaster',colour:w?0x9c714e:0xc9a079,
+      bay:n/bays,floor,above:true,seed:x*.17});
+    l.block('ashlar',sand,n,y+4,.4,x,y/2-2,0);
+    l.block('wood',bark,n+.15,.31,1.62,x,h-.15,-.69);
+    if(w) l.stack(x,w,y+floor,floor,floors-1,x<0);
+    else for(let j=1;j<floors;j++) l.block('wood',oak,n,.28,.4,x,y+j*floor,-.12);
+  }
+  l.wall();
+}
+
 // Both ridges climb in steps. Their peak heights and projecting bays are from the September 2024 returns.
 function hillside(bear: boolean) {
   const l = new Lodge(), d = bear?20:23, w = bear?88:71;
@@ -100,19 +121,31 @@ function hillside(bear: boolean) {
   l.block('ashlar',sand,w+.18,12,d+.18,0,-8,0);
   for (const [a,b,h] of tiers) {
     const x=(a+b)/2, n=b-a, floors=Math.round((h+2)/3.45), step=(h+2)/floors;
-    l.rooms.ring(rect(n,d,x),-2,h,{ style:bear?'plaster':'modern', colour:bear?0x955c37:0xb68b63, floor:step,bay:3,above:true,seed:h*.19 });
+    const skip=bear?[]:a===-w/2?[0,3]:b===w/2?[0,1]:[0];
+    l.rooms.ring(rect(n,d,x),-2,h,{ style:bear?'plaster':'modern', colour:bear?0x955c37:0xb68b63, floor:step,bay:3,above:true,seed:h*.19,skip });
     l.ridge(x,0,n,d,h,bear?5.1:4.8);
-    for (const s of [-1,1]) {
+    for (const s of bear?[-1,1]:[1]) {
       l.wall(x,s*d/2,s===1?Math.PI:0);
       const bays=Math.max(1,Math.round(n/6.2));
       for(let j=0;j<bays;j++) l.stack(((j+.5)/bays-.5)*n,n/bays*(bear ? .93 : .77),-2+step,step,floors-1,bear);
     }
     l.wall();
   }
+  if(!bear) slope(l,-d/2);
   for(const s of [-1,1]) {
     const h=tiers[s<0?0:tiers.length-1][2];
     l.wall(s*w/2,0,s*Math.PI/2);
-    for(const x of [-d*.31,d*.31]) l.stack(x,5,-1.8,(h+1.8)/(bear?5:6),bear?5:6,true);
+    for(const x of [-d*.31,d*.31]) {
+      if(bear) { l.stack(x,5,-1.8,(h+1.8)/5,5,true); continue; }
+      // Wrap the stepped base round the ends, with the first deck one floor above the snow.
+      const z=Math.sign(x)*s*d/4, y=s<0?(z<0?.25:-1.4):(z<0?6.4:3.1);
+      const floors=Math.round((h-y)/3.4), floor=(h-y)/floors;
+      l.rooms.ring(rect(1,d/2,s*(w/2-.5),z),y,h,{skip:[0,2,s<0?1:3],style:'modern',colour:0xb68b63,
+        bay:3,floor,above:true,seed:h*.19});
+      l.block('ashlar',sand,d/2,y+4,.4,z*s,y/2-2,0);
+      l.block('wood',bark,5.5,.38,1.92,x,h-.17,-.8);
+      l.stack(x,5,y+floor,floor,floors-1,true);
+    }
     l.block('ashlar',sand,3.9,h+8,1.6,0,h/2-1,-.6);
     l.block('paint',zinc,4.3,.44,2,0,h+3,-.6);
   }
