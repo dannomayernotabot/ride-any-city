@@ -1,8 +1,9 @@
 // WRI/Meta CHMv2. One zoom 10 file contains 16 by 16 game squares. Read only
 // four strips of compressed blocks per square, never the whole regional image.
-import { inflateSync } from 'node:zlib';
+import { gunzipSync, inflateSync } from 'node:zlib';
+import { hash, originAt, tileSize } from '../src/shared/geo.ts';
 import { decodePng } from '../src/worker/png.ts';
-import { inside, mx, my } from './seattle/shape.mjs';
+import { inside, mx, my, Near, off, piece } from './seattle/shape.mjs';
 import { Pack } from './seattle/pack.mjs';
 import { treeSpots } from './seattle/trees.mjs';
 
@@ -90,13 +91,14 @@ async function colour(url, x, y, size) {
   const b = Buffer.from(await r.arrayBuffer());
   if (!r.ok || b.length > 6e6 || b.readUInt32BE() !== 0x89504e47 || b.readUInt32BE(16) !== 1024 || b.readUInt32BE(20) !== 1024) throw Error(`Bad aerial for ${x}/${y}`);
   const { px, ch } = await decodePng(b.buffer);
-  return t => {
+  return (t, gap = false) => {
     const i = Math.floor(t.x * 1024 / size), j = Math.floor(t.z * 1024 / size);
-    let green = 0, blue = 0, n = 0;
+    let red = 0, green = 0, blue = 0, n = 0;
     for (let v = Math.max(0, j - 1); v <= Math.min(1023, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(1023, i + 1); u++) {
       const k = (v * 1024 + u) * ch;
-      green += px[k + 1]; blue += px[k + 2] - px[k]; n++;
+      red += px[k]; green += px[k + 1]; blue += px[k + 2] - px[k]; n++;
     }
+    if (gap) return green <= 109 * n && green - red > 6 * n && green > red + blue;
     if (t.h < 4 && (green > 89 * n || blue < -24 * n)) return false;
     if (t.h < 7 && (green > 126 * n || blue < -34 * n)) return false;
     if (t.h >= 6 && (blue > -4 * n && green < 102 * n || t.h > t.r * 4.2)) {
@@ -107,17 +109,100 @@ async function colour(url, x, y, size) {
   };
 }
 
-export async function canopy({ url, aerial, area: [s, w, n, e] }, size, files, hills = []) {
-  // The ski models already have woods with the runs and lift lines cut out.
+// The distant stands stop short of bike trails. Continue the crown survey
+// there, keeping the same ski openings in summer as in winter.
+async function trails({ area, date, reserve, licence }, size, pistes) {
+  if (licence !== 'ODbL-1.0' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(date) ||
+      !Array.isArray(area) || area.length !== 4 || !area.every(Number.isFinite)) throw Error('Check the mountain survey date, bounds and licence');
+  const data = `[out:json][timeout:90][date:"${date}"][bbox:${area}];(way[highway];way[aerialway];);out tags geom;`;
+  const r = await fetch('https://overpass-api.de/api/interpreter?' + new URLSearchParams({ data }),
+    { headers: { 'user-agent': 'open-source-city-game/1.0' }, signal: AbortSignal.timeout(100000) });
+  if (!r.ok) throw Error(`OpenStreetMap answered ${r.status}`);
+  const { elements, remark } = await r.json();
+  if (remark || !elements?.length) throw Error(remark || 'Missing mountain ways');
+  const { at: [lat, lon], runs } = JSON.parse(gunzipSync(pistes)), x0 = mx(lon), z0 = my(lat);
+  const local = (x, z) => [(x - x0) * size, (z - z0) * size];
+  // The reserve already has individually placed trees around the jumps.
+  const roads = new Near(64), lanes = new Near(32), clear = [reserve.map(([a,b]) => local(mx(b), my(a)))];
+  for (const { tags, geometry } of elements) {
+    const lift = tags.aerialway, points = geometry.map(p => local(mx(p.lon), my(p.lat)));
+    if (!points.flat().every(Number.isFinite)) throw Error('Bad mountain way');
+    const path = /^(path|track|steps|cycleway|footway|service)$/.test(tags.highway);
+    for (let i = 1; i < points.length; i++) {
+      const edge = piece(points[i-1], points[i]);
+      if (lift) lanes.add({ ...edge, width: lift === 'gondola' ? 10 : 6 }, 20);
+      if (tags.highway) roads.add({ ...edge, width: path ? 1.8 : 5 }, 105);
+    }
+  }
+  // The packed ski survey uses decimetres relative to its own latitude.
+  const k = size / tileSize(originAt(lat, lon)) / 10;
+  for (const { line, area, gladed } of runs) {
+    if (gladed) continue;
+    const p = [];
+    for (let i = 0; i < line.length; i += 3) {
+      const q = [line[i]*k, line[i+1]*k];
+      if (i && !area) {
+        const width = Math.max(line[i-1], line[i+2])*k;
+        lanes.add(piece(p.at(-1), q, { width }), width+10);
+      }
+      p.push(q);
+    }
+    if (area) clear.push(p);
+  }
+  return (u, v, radius, hill, gap) => {
+    const [x, z] = local(u, v);
+    if (lanes.at(x, z).some(e => off(e, x, z).d < e.width + radius)) return false;
+    if (!hill && !gap) return true;
+    let close = false;
+    for (const e of roads.at(x, z)) {
+      const d = off(e, x, z).d;
+      if (d < e.width + (gap ? radius : 0)) return false;
+      if (d < 105) close = true;
+    }
+    return !hill || close && !clear.some(r => inside(r, x, z));
+  };
+}
+
+// On these banks the height image drops to zero in patches of continuous
+// canopy. Space estimates between measured tops, only over dark foliage.
+// Rings are metres east and south of the pin.
+function bank(list, { at: [lat, lon], ring, height, pine }, tx, ty, size, keep) {
+  const a = (mx(lon) - tx) * size, b = (my(lat) - ty) * size;
+  const u = ring.map(p => p[0]), v = ring.map(p => p[1]);
+  const left = Math.min(...u), right = Math.max(...u), top = Math.min(...v), end = Math.max(...v);
+  if (a + left >= size || a + right < 0 || b + top >= size || b + end < 0) return;
+  const near = list.filter(t => t.x > a + left - 10 && t.x < a + right + 10 && t.z > b + top - 10 && t.z < b + end + 10);
+  for (let i = left; i < right; i += 5) for (let j = top; j < end; j += 5) {
+    const x = a + i + 5 * hash(i,j,1), z = b + j + 5 * hash(i,j,2);
+    if (x < 0 || x >= size || z < 0 || z >= size || !inside(ring, x-a, z-b)) continue;
+    const h = height * (.64 + .54 * hash(i,j,3)), fir = hash(i,j,4) < pine;
+    const r = h * ((fir ? .19 : .27) + .08 * hash(i,j,5));
+    const t = { x, z, h, r, name: fir ? 'conifer' : 'broadleaf', trunk: 0 };
+    if (!keep(t, true) || near.some(p => Math.hypot(x-p.x, z-p.z) < Math.max(3.7, p.r))) continue;
+    list.push(t); near.push(t);
+  }
+}
+
+export async function canopy({ url, aerial, rides, area }, size, files, hills = []) {
   const skip = hills.map(h => h.boundary.map(([lat, lon]) => [mx(lon), my(lat)]));
-  const grids = new Map();
-  for (let x = Math.floor(mx(w)); x < mx(e); x++) for (let y = Math.floor(my(n)); y < my(s); y++) {
+  const beside = rides && await trails(rides, size, files.get('pistes.bin'));
+  const grids = new Map(), squares = new Map();
+  for (const [s, w, n, e] of [area, rides?.extension].filter(Boolean)) {
+    if (![s, w, n, e].every(Number.isFinite) || s < -85 || n > 85 || w < -180 || e > 180 || s >= n || w >= e) throw Error('Bad canopy bounds');
+    for (let x = Math.floor(mx(w)); x < mx(e); x++) for (let y = Math.floor(my(n)); y < my(s); y++) squares.set(`${x}/${y}`, [x, y]);
+  }
+  for (const [x, y] of squares.values()) {
     let key = '';
     for (let k = 13; k >= 4; k--) key += ((x >> k) & 1) + 2 * ((y >> k) & 1);
     if (!grids.has(key)) grids.set(key, await grid(url.replace('{quadkey}', key)));
-    const keep = aerial && await colour(aerial.url, x, y, size);
-    const list = crowns(await grids.get(key)(x, y), size / SIDE, keep ? 3 : 4).filter(t =>
-      (!keep || keep(t)) && !skip.some(r => inside(r, x + t.x / size, y + t.z / size)));
+    const shade = aerial && await colour(aerial.url, x, y, size);
+    const keep = (t, gap = false) => {
+      if (shade && !shade(t, gap)) return false;
+      const u = x + t.x / size, v = y + t.z / size, hill = skip.some(r => inside(r, u, v));
+      return beside ? beside(u, v, t.r, hill, gap) : !hill;
+    };
+    const list = crowns(await grids.get(key)(x, y), size / SIDE, shade ? 3 : 4).filter(t => keep(t));
+    for (const b of rides?.banks ?? []) bank(list, b, x, y, size, keep);
     // Count the usual four-metre tops. Low scrub alone must not displace
     // a whole square of woods, especially at the edge of a ski area.
     if (list.filter(t => t.h >= 4).length < 100) { console.log(`${x}/${y}: sparse canopy, keeping fallback`); continue; }

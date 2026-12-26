@@ -2,7 +2,7 @@
 
 ## Sources
 
-- The raised booth beside the junior landing replaces 234177409 (OSM, ODbL), with its offset, posts, windows and roof estimated from both Howelsen photos and the USGS aerial below.
+- Estimated the raised booth beside the junior landing and gaps, species and heights on wooded banks from the Howelsen photos (CC BY-SA 2.0 and 3.0, visual only), USGS aerials (public domain), CHMv2 (CC BY 4.0) and OSM (ODbL, 234177409, 17138113, 17138902, 17141057, 17141238, 255756171, 1002206022) below.
 
 - Core Trail, Walton Creek and Eleventh use OSM (ODbL, below) 255756171, 1174428834, 116674802, 229486223, 512710829, 512937461, 1163126779, 1163126777, 992558302, 237694553 and 622965425, USGS aerials and the Soda Creek photo below, with hill limits, clearance, creek banks, rails and crosswalk placement estimated.
 - Tree positions and species, beds and bay widths estimated from USDA/USGS aerials (public domain, below), © OpenStreetMap contributors (ODbL, below) 1006469295/229487486/260962405/462926474/470181635 and Meta & WRI [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), accessed 25 Dec 2026).
