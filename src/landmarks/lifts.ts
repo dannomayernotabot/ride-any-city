@@ -238,15 +238,18 @@ function mast() {
 /** Short enclosure over the return wheel. Leave both chair lanes open under the drive. */
 function terminal() {
   const rim = (w: number, d: number): P2[] => [[-w, -d], [w, -d], [w, d-1.3], [w-.45, d-.45], [w-1.3, d], [1.3-w, d], [.45-w, d-.45], [-w, d-1.3]];
-  const parts = [prism(rect(2.3, 3), -3, .65, concrete), prism(rect(1.5, 2.1), .65, 3.5, iron, rect(1.9, 2.6)),
+  // The inside end of the bar sweeps a radius of just .975 m. Set the post
+  // back between the straight lanes, with the ladder inside the turn.
+  const parts = [prism(rect(2.3, 3), -3, .65, concrete), prism(rect(1.2, 1.4, 0, -.5), .65, 3.5, iron, rect(1.4, 1.6, 0, -.5)),
     prism(rim(3.8, 6.3), 3.4, 3.8, red, rim(4, 6.5)), prism(rim(4, 6.5), 3.8, 5.1, 0x314854),
     prism(rim(4.1, 6.6), 5.1, 5.45, shellGrey, rim(3.7, 6.2)), prism(rim(3.7, 6.2), 5.45, 5.85, shellGrey, rim(2.3, 4.8))];
   for (const s of [-1, 1]) {
     for (let j = 0; j < 6; j++) parts.push(block(0x587481, .06, .91, 1.75, s*4, 4.45, j*1.9-5.4));
     parts.push(block(dark, .6, .2, 11, s*HALF, 3.35, -.6), block(zinc, .12, .12, 11, s*HALF, 3.22, -.6),
-      block(dark, 1.1, 1.18, .12, s*HALF, 3.95, -6.5), block(zinc, .055, 2.8, .08, s*.29, 2, 1.35));
+      block(dark, 1.1, 1.18, .12, s*HALF, 3.95, -6.5), block(zinc, .055, 2.8, .08, s*.29, 2, .5));
+    for (const y of [1, 3]) parts.push(block(zinc, .055, .05, .34, s*.29, y, .33));
   }
-  for (let j = 0; j < 9; j++) parts.push(block(zinc, .6, .045, .045, 0, .82+j*.3, 1.35));
+  for (let j = 0; j < 9; j++) parts.push(block(zinc, .6, .045, .045, 0, .82+j*.3, .5));
   return parts;
 }
 /** A hut for the lift crew, and its windows. */
