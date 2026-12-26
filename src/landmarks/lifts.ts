@@ -236,13 +236,14 @@ function mast() {
   return p;
 }
 /** Short enclosure over the return wheel. Leave both chair lanes open under the drive. */
-function terminal() {
+function terminal(express: boolean) {
   const rim = (w: number, d: number): P2[] => [[-w, -d], [w, -d], [w, d-1.3], [w-.45, d-.45], [w-1.3, d], [1.3-w, d], [.45-w, d-.45], [-w, d-1.3]];
   // The inside end of the bar sweeps a radius of just .975 m. Set the post
   // back between the straight lanes, with the ladder inside the turn.
   const parts = [prism(rect(2.3, 3), -3, .65, concrete), prism(rect(1.2, 1.4, 0, -.5), .65, 3.5, iron, rect(1.4, 1.6, 0, -.5)),
-    prism(rim(3.8, 6.3), 3.4, 3.8, red, rim(4, 6.5)), prism(rim(4, 6.5), 3.8, 5.1, 0x314854),
-    prism(rim(4.1, 6.6), 5.1, 5.45, shellGrey, rim(3.7, 6.2)), prism(rim(3.7, 6.2), 5.45, 5.85, shellGrey, rim(2.3, 4.8))];
+    prism(rim(3.8, 6.3), 3.4, 3.8, express ? red : 0xc99749, rim(4, 6.5)), prism(rim(4, 6.5), 3.8, 5.1, express ? 0x314854 : 0x264b42)];
+  if (express) parts.push(prism(rim(4.1, 6.6), 5.1, 5.45, shellGrey, rim(3.7, 6.2)), prism(rim(3.7, 6.2), 5.45, 5.85, shellGrey, rim(2.3, 4.8)));
+  else parts.push(prism(rim(4.25, 6.75), 5.1, 5.34, zinc, rim(4.18, 6.68)));
   for (const s of [-1, 1]) {
     for (let j = 0; j < 6; j++) parts.push(block(0x587481, .06, .91, 1.75, s*4, 4.45, j*1.9-5.4));
     parts.push(block(dark, .6, .2, 11, s*HALF, 3.35, -.6), block(zinc, .12, .12, 11, s*HALF, 3.22, -.6),
@@ -254,9 +255,11 @@ function terminal() {
 }
 /** A hut for the lift crew, and its windows. */
 const HUT = 2.2;
-function hut(x: number, z: number, colour: number): [Parts, Parts] {
-  const gable = new THREE.Shape([[-1.1, 2.3], [1.1, 2.3], [0, 3.1]].map(([a, b]) => new THREE.Vector2(a, b)));
-  return [[prism(rect(HUT, HUT, x, z), -2, 2.3, colour), dye(new THREE.ExtrudeGeometry(gable, { depth: HUT, bevelEnabled: false }).translate(x, 0, z - 1.1), colour), ...[-1, 1].map((s) => dye(box(1.65, .1, 2.9).rotateZ(s * -.63).translate(x + s * .62, 2.72, z), 0x3c4347)),
+function hut(x: number, z: number, colour: number, shed = false): [Parts, Parts] {
+  const gable = new THREE.Shape([[-1.1, 2.3], [1.1, 2.3], shed ? [1.1, 2.74] : [0, 3.1]].map(([a, b]) => new THREE.Vector2(a, b)));
+  const roof = shed ? [dye(box(2.95, .14, 2.9).rotateZ(Math.atan(.2)).translate(x, 2.57, z), 0x3c4347)]
+    : [-1, 1].map((s) => dye(box(1.65, .1, 2.9).rotateZ(s * -.63).translate(x + s * .62, 2.72, z), 0x3c4347));
+  return [[prism(rect(HUT, HUT, x, z), -2, 2.3, colour), dye(new THREE.ExtrudeGeometry(gable, { depth: HUT, bevelEnabled: false }).translate(x, 0, z - 1.1), colour), ...roof,
     ...[-1, 1].flatMap((s) => [block(0xd9dcd8, .07, .95, 2.3, x + s * .86, 1.62, z), block(0xd9dcd8, 2.3, .95, .07, x, 1.62, z + s * .81), block(0xd9dcd8, 2.3, .06, 2.3, x, 1.62 + s * .45, z)])],
   [block(0x1b2a33, 1.7, .85, 2.26, x, 1.62, z), block(0x1b2a33, 2.26, .85, 1.6, x, 1.62, z)]];
 }
@@ -539,12 +542,12 @@ function lift(section: Lift, part: number, joint: boolean, known: Known, towers?
               else { set(parts, [once('rails', rails).clone()]); set(glow, [lit(once('ceiling', ceiling).clone(), 15, 0xffd09a, true, true), ...tubes().map((g) => lit(g, 30, 0xffc98a))]); }
             } else if (seats) set(parts, [sunk(once('mast', mast).clone(), .6, Math.max(0, h - base[i] - CABLE))]);
             else {
-              const name = letters(title(section)), p = booth(last);
-              set(parts, [once('terminal', terminal).clone(), name.clone().scale(.83, 1, 1).translate(0, 4.45, 6.51),
+              const name = letters(title(section)), p = booth(last), express = section.name.endsWith(' Express');
+              set(parts, [once(`terminal ${express}`, () => terminal(express)).clone(), name.clone().scale(.83, 1, 1).translate(0, 4.45, 6.51),
                 name.clone().scale(.62, 1, 1).rotateY(Math.PI).translate(0, 4.45, -6.51)]);
               if (p) {
                 const [u, v] = p, ground = deep(u, v);
-                set(parts, [once('booth', () => hut(0, 0, iron)[0]).clone().translate(u, ground, v)]);
+                set(parts, [once(`booth ${express}`, () => hut(0, 0, express ? iron : 0x784b36, express)[0]).clone().translate(u, ground, v)]);
                 set(glow, [lit(once('booth glass', () => hut(0, 0, iron)[1]).clone().translate(u, ground, v), 5, 0xffb765, false)]);
               }
             }
