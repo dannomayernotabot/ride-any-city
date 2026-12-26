@@ -45,13 +45,12 @@ function together(parts: THREE.Mesh[], material: THREE.MeshStandardMaterial) {
 /** Works in the plane of the snow, along the skis. Feet and hands have the same targets as the bindings and grips. */
 export class Skier {
   readonly group = new THREE.Group();
-  readonly show = { value: 0 };
   readonly snow = new SkiSnow();
   private pair; private glasses; private kit; private held = false;
   constructor() {
-    const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: true }), 'skis',
+    const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true }), 'skis',
       ['attribute float finish; varying float kind; varying vec3 localAt;', 'kind = finish; localAt = position;'],
-      ['uniform float uShow; varying float kind; varying vec3 localAt;', /* glsl */ `
+      ['varying float kind; varying vec3 localAt;', /* glsl */ `
       float sRough = .45, sMetal = .08; vec3 sGlow = vec3(0.), c = vColor.rgb;
       if (kind > 2.5) { sMetal = .56; sRough = .13; }
       else if (kind > 1.5) {
@@ -61,12 +60,12 @@ export class Skier {
         if (z > .78) c = vec3(.75,.16,.024);
         c *= .8 + .38 * timber; sRough = .29;
       } else if (kind > .5) { sMetal = .68; sRough = .28; }
-      diffuseColor = vec4(c, uShow);`, /* glsl */ `
+      diffuseColor.rgb = c;`, /* glsl */ `
       if (kind > 2.5) {
         vec3 r = normalize((vec4(reflect(-normalize(vViewPosition), normal), 0.) * viewMatrix).xyz);
         vec3 tint = mix(vec3(.9,.28,.12),vec3(.08,.6,.96),smoothstep(-.5,.35,r.y));
         sGlow = (street_(r) * .53 + (.08 + .19 * smoothstep(.1,.7,-r.y))) * tint;
-      }`], lights, { ...READABLE, uShow: this.show });
+      }`], lights, READABLE);
     const mesh = (g: THREE.BufferGeometry) => new THREE.Mesh(g,m);
     const { ski, cuff } = equipment(), pole = staff();
     this.pair = ([1,-1] as const).map(e => ({ e, ski: mesh(ski), cuff: mesh(cuff), pole: mesh(pole), was: new THREE.Matrix4() }));

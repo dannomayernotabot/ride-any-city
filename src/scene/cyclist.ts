@@ -226,7 +226,19 @@ class Figure {
     }
 
     // In bindings, blend the torso first. Then solve the knees for the actual boot positions.
-    if (locked) this.ease(locked.eased, locked.way);
+    if (locked) {
+      this.ease(locked.eased, locked.way);
+      // The saddle can leave the hips too high to reach both bindings as the rider steps down.
+      if (locked.eased < 1) {
+        let drop = 0;
+        for (const { side, limb: l } of this.legs) {
+          const hip = this.at[l.a], ankle = free!.leg(side).to;
+          const height = Math.sqrt(Math.max(0, ((l.la + l.lb) * .9985) ** 2 - (hip.x - ankle.x) ** 2 - (hip.z - ankle.z) ** 2));
+          drop = Math.max(drop, hip.y - ankle.y - height);
+        }
+        if (drop) for (const p of this.at) p.y -= drop;
+      }
+    }
     for (const g of this.legs) {
       const l = g.limb, a = s.phase + (g.side > 0 ? 0 : Math.PI), mine = g.side === s.side ? foot : 0;
       // The heel is lowest when the leg pushes, highest on the way up.
@@ -280,7 +292,7 @@ export class Cyclist {
   }
   /** On the way from one posture to the next: how far, from 0 to 1, and where the old one stood as seen from the new. */ eased = 1; readonly way = new THREE.Matrix4();
 
-  private skier?: Skier; private skiing = false; private snow = 0;
+  private skier?: Skier; private skiing = false;
   ski(s: Skis, v: number, time: number, look: number, body: THREE.Matrix4) {
     const { ride, grip, free } = this.skier!.pose(s, v, time, look, body, this.eased, this.way);
     const f = this.figure;
@@ -312,14 +324,15 @@ export class Cyclist {
     if (skiing && !this.skier) { this.skier = new Skier(); this.group.add(this.skier.group); }
     this.on = aloft; this.figure.hold();
     for (const l of [...this.legs.flatMap((l) => [l.thigh, l.shin, l.out]), ...this.arms, this.lift, this.spine, this.lean]) l.x = l.v = 0;
-    if (now) { this.open = aloft ? 1 : 0; this.shown = aloft || skiing ? 0 : 1; this.snow = skiing ? 1 : 0; }
+    if (now) { this.open = aloft ? 1 : 0; this.shown = aloft ? 0 : 1; }
+    // Skis, boots and goggles all belong to the same pose. Never draw a second outfit over it.
+    if (skiing) this.shown = 0;
     this.dress();
   }
   /** Goes on with the change. */
-  turn(dt: number) {
+  turn(dt: number, duration = 0.4) {
     this.open = clamp(this.open + (this.on ? dt / 0.5 : -dt / 0.38), 0, 1);
-    this.shown = clamp(this.shown + (this.on ? -dt / 0.75 : this.skiing ? -dt / 0.4 : dt / 0.4), 0, 1);
-    if (this.skier) this.snow = clamp(this.snow + (this.skiing ? dt : -dt) / 0.4, 0, 1);
+    if (!this.skiing) this.shown = clamp(this.shown + (this.on ? -dt / 0.75 : dt / Math.min(duration, 0.4)), 0, 1);
     this.dress();
   }
   /** Sets the light on the figure. body: where it is in the world. Returns how strongly the rear light shines. */
@@ -327,12 +340,9 @@ export class Cyclist {
   /** Whether the bicycle that was left behind can still be seen. */ get left() { return this.on && this.shown > 0; }
   private dress() {
     const b = this.bike, p = this.pack; b.show.value = smooth(0, 0.85, this.shown); b.group.visible = this.shown > 0;
-    if (this.skier) {
-      this.skier.show.value = smooth(0, 0.85, this.snow);
-      this.skier.group.visible = this.skier.show.value > 0;
-    }
+    if (this.skier) this.skier.group.visible = this.skiing;
     if (!p) this.open = 0;
-    this.figure.bag(this.open < 0.3, this.snow > .45); if (p) { p.group.visible = this.open > 0.02; p.dust.visible = this.on; }
+    this.figure.bag(this.open < 0.3, this.skiing); if (p) { p.group.visible = this.open > 0.02; p.dust.visible = this.on; }
   }
   /** Puts the pack on the back, as far as it is unfolded: first it grows out to the sides, then down. */
   private wear() {

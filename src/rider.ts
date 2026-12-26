@@ -111,7 +111,7 @@ export class Rider {
     const s = this.swap, m = this.man!;
     m.eased = smooth(0, 1, s.t); if (s.t < 1) m.way.copy(this.body).invert().multiply(this.frame(there)).multiply(s.was);
   }
-  private turning(dt: number) { this.cut.t = Math.min(1, this.cut.t + dt / 0.9); this.swap.t = Math.min(1, this.swap.t + dt / this.swap.long); this.man?.turn(dt); }
+  private turning(dt: number) { this.cut.t = Math.min(1, this.cut.t + dt / 0.9); this.swap.t = Math.min(1, this.swap.t + dt / this.swap.long); this.man?.turn(dt, this.swap.long); }
   /** Fetches the jetpack before it is needed. */
   async strap(ready: (o: THREE.Object3D) => Promise<void>) { if (!this.man || this.man.pack) return; await this.man.strap(ready); this.rig.add(this.man.pack!.dust); this.man.pack!.dust.matrixAutoUpdate = false; this.man.turn(0); this.seen = null; this.dress(); }
   /** Whether nobody has to wait for the jetpack. */ get strapped() { return !this.man || !!this.man.pack; }
@@ -190,11 +190,16 @@ export class Rider {
   update(dt: number, i: Input, world: World, movers?: Movers) {
     if (this.flight.on) { if (this.soar(dt, i, world, movers)) this.fly(false, world); return; }
     if (world.pistes && !this.air && this.skis.change(onSnow(world, this), dt, Math.abs(this.v) * dt)) {
-      this.change(0.45);
+      this.change(this.skiing ? 0.45 : 0.17);
       this.man?.change(false, false, this.skiing); this.seen = null;
       this.climb = this.dip = this.dipV = this.tilt = 0;
       if (this.skiing) { this.skis = new Skis(true); this.snow(world); }
-      else { this.manner.still(this.y); this.step = world.floor(this.x, this.z, this.y).rise; }
+      else {
+        this.manner.still(this.y);
+        // Already rolling: both shoes go straight to the pedals.
+        if (this.v > 1.7) this.manner.ride.foot = this.manner.ride.lean = 0;
+        this.step = world.floor(this.x, this.z, this.y).rise;
+      }
     }
     this.turning(dt); this.part(dt, this.ridden - this.fresh < 5);
     if (this.skiing) {
