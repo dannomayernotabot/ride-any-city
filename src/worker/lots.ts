@@ -6,6 +6,8 @@ import { Pieces } from './ways';
 
 /** A parking bay is this wide and this deep, in metres. */
 const WIDE = 2.7, DEEP = 5.1, GAP = 0.2;
+// The back corners are the first to run off the asphalt or into the next aisle.
+const depths = [DEEP - 0.3, 0.4, DEEP / 2, 1.5, 3.7], across = [0.3, WIDE - 0.3, WIDE / 2];
 export interface Bay { /** The middle of the bay. */ x: number; z: number; /** Which way it points, away from the lane. */ dx: number; dz: number; /** A car stands here, with this number for its kind and colour, or -1. */ car: number; yaw: number }
 
 // A service loop comes back out towards the street. A driveway into a lot can cross the sidewalk too.
@@ -92,7 +94,11 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
         // At an entrance, check both tips of both stripes as well as the inset paving samples.
         if (gaps.length && (gaps.some(([dir, a, b]) => dir === side && s < b && s + WIDE > a) ||
           ![s, s + WIDE].every((t) => corner(t, 0) && corner(t, DEEP)))) return false;
-        return [0.4, 1.5, DEEP / 2, 3.7, DEEP - 0.3].every((d) => [0.3, WIDE / 2, WIDE - 0.3].every((e) => { const q = at(s + e, d); return open(q.x, q.z) && !full.has(cell(q)) && !taken(l, s + e, off(d), 0.3, 1, true); }));
+        for (const d of depths) for (const e of across) {
+          const q = at(s + e, d);
+          if (full.has(cell(q)) || !open(q.x, q.z) || taken(l, s + e, off(d), 0.3, 1, true)) return false;
+        }
+        return true;
       };
       const row: { s: number; q: Spot }[] = [], busy = 0.25 + 0.6 * hash(seed + n, side + 5);
       const end = () => {

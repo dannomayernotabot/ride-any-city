@@ -217,12 +217,13 @@ export class Ground {
   /** Ground that a landmark paves itself, in convex pieces, each with its box. Nothing of the map may lie there but the bare hills. */
   private kept: { p: number[]; planes: number[]; x0: number; z0: number; x1: number; z1: number }[] = [];
   keep(pieces: number[][]) { this.kept = pieces.map((q) => { const p = turned(q), x = p.filter((_, i) => !(i % 2)), z = p.filter((_, i) => i % 2); return { p, planes: sides(p), x0: Math.min(...x), z0: Math.min(...z), x1: Math.max(...x), z1: Math.max(...z) }; }); }
-  /** What is left of a flat shape beside that ground. */
-  outside(poly: number[]): number[][] {
-    let parts = [poly], x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let i = 0; i < poly.length; i += 2) { x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]); z0 = Math.min(z0, poly[i + 1]); z1 = Math.max(z1, poly[i + 1]); }
+  /** Most strips miss every landmark. Only split them where the boxes meet. */
+  private outside(poly: number[], x0: number, x1: number) {
+    let parts: number[][] | undefined, z0 = Infinity, z1 = -Infinity;
     for (const k of this.kept) {
-      if (x1 > k.x0 && x0 < k.x1 && z1 > k.z0 && z0 < k.z1) parts = parts.flatMap((q) => without(q, k.p, k.planes));
+      if (x1 <= k.x0 || x0 >= k.x1) continue;
+      if (z0 === Infinity) for (let i = 1; i < poly.length; i += 2) { z0 = Math.min(z0, poly[i]); z1 = Math.max(z1, poly[i]); }
+      if (z1 > k.z0 && z0 < k.z1) parts = (parts ?? [poly]).flatMap((q) => without(q, k.p, k.planes));
     }
     return parts;
   }
@@ -257,13 +258,16 @@ export class Ground {
    * however steep the street is, and nothing pokes through. ashore: not where there is water. lift: how far above them, or what tells it from the place and the height there. own: it belongs to a landmark that paves its own ground.
    */
   drape(out: Surf, poly: number[], rgb: number, kind: number, lift: number | ((x: number, z: number, y: number) => number), f: Frame | ((x: number, z: number) => [number, number]) = FLAT, ashore = false, own = false) {
-    if (this.kept.length && !own && kind !== LAND) { for (const p of this.outside(poly)) this.drape(out, p, rgb, kind, lift, f, ashore, true); return; }
     const { cell, n, h, dry } = this, high = typeof lift === 'number' ? null : lift, grid = typeof f === 'function' ? f : null, F = grid ? FLAT : f as Frame;
     let area = 0, x0 = Infinity, x1 = -Infinity;
     for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
       area += poly[j + 1] * poly[i] - poly[j] * poly[i + 1];
       x0 = Math.min(x0, poly[i]);
       x1 = Math.max(x1, poly[i]);
+    }
+    if (this.kept.length && !own && kind !== LAND) {
+      const parts = this.outside(poly, x0, x1);
+      if (parts) { for (const p of parts) this.drape(out, p, rgb, kind, lift, f, ashore, true); return; }
     }
     if (Math.abs(area) < 1e-4) return;
     for (let i = Math.max(0, Math.floor(x0 / cell)); i <= Math.min(n - 1, Math.ceil(x1 / cell) - 1); i++) {

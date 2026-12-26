@@ -22,7 +22,8 @@ export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, tunnel: w.tunnel, service: w.service, pavedAisle: w.pavedAisle, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
+  // Keep the same fields on surveyed and ordinary streets in the hot searches.
+  return { p, s, len: s[s.length - 1], section: undefined, bike: undefined, pass: undefined, rank: w.rank, tunnel: w.tunnel, service: w.service, pavedAisle: w.pavedAisle, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
 }
 
 /** The point at s metres along, off metres to the right of it. */
@@ -323,12 +324,10 @@ export function approachFill(lines: Line[], size: number, road: Occupied) {
     })) continue;
     joins.push({ x, z, other: roadbed(lines.filter(l => l.rank >= 6 && l !== lane), size) });
   }
-  // Include the pavements of surveyed avenues in the landing. The road
-  // widths are known now, the kerbs themselves are fitted after grading.
-  const avenues = lines.filter(l => l.section && l.rank > 2 && l.rank < 6);
-  const walks = avenues.length && roadbed(avenues, size);
-  return { road: walks ? (x: number, z: number, pad: number, least: number) =>
-    road(x, z, pad, least) || walks(x, z, pad * Math.SQRT2 + 4.2, least) : road, fill(x: number, z: number, pad: number) {
+  // Carry the landing across the pavement too. Kerbs are fitted after grading.
+  return { road(x: number, z: number, pad: number, least: number) {
+    return road(x, z, pad, least, undefined, pad * Math.SQRT2 + 4.2);
+  }, fill(x: number, z: number, pad: number) {
     if (!road(x, z, pad, 6)) return 1;
     for (const j of joins) {
       const d = Math.hypot(j.x - x, j.z - z);
@@ -340,14 +339,18 @@ export function approachFill(lines: Line[], size: number, road: Occupied) {
 
 /** Space for a solid object. Count the round ends and every bend, even in the street it belongs to. */
 export function roadbed(lines: Line[], size: number, original?: Map<Line, number>) {
-  const roads = lines.filter((l) => l.rank && (l.rank !== RAIL || l.tram)), widths = roads.map((l) => original?.get(l) ?? l.half);
+  // Pieces keeps this order in each cell. A search for streets can skip all the parking aisles at once.
+  const roads = lines.filter((l) => l.rank && (l.rank !== RAIL || l.tram)).sort((a, b) => b.rank - a.rank);
+  const widths = roads.map((l) => original?.get(l) ?? l.half);
   let parts: Pieces | undefined;
-  return (x: number, z: number, pad = 0, least = 2, parked?: Line) => {
+  return function occupied(x: number, z: number, pad = 0, least = 2, parked?: Line, avenuePad = pad) {
     const c = (parts ??= new Pieces(roads, 17, 32)).at(x, z);
     for (let i = 0; i < c.length; i += 2) {
-      const l = roads[c[i]], k = c[i + 1], p = l.p, width = widths[c[i]], h = l.lay?.half;
+      const l = roads[c[i]];
+      if (l.rank < least) break;
       // Trams keep parked cars away, but never count as freeways beneath a bridge.
-      if (l.rank < least || (l.tram && least >= 6)) continue;
+      if (l.tram && least >= 6) continue;
+      const k = c[i + 1], p = l.p, width = widths[c[i]], h = l.lay?.half;
       const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], u = x - p[k], v = z - p[k + 1];
       const t = clamp((u * dx + v * dz) / (dx * dx + dz * dz || 1), 0, 1);
       // The next tile may not have narrowed this street. Leave room for its round end.
@@ -356,7 +359,8 @@ export function roadbed(lines: Line[], size: number, original?: Map<Line, number
           if (s >= 0 && s <= 1 && (u - dx * s) ** 2 + (v - dz * s) ** 2 < (width + pad) ** 2) return true;
       }
       // Along its own kerb a car may stand in the outer strip.
-      const r = (h ? h[k / 2] + (h[k / 2 + 1] - h[k / 2]) * t : l.half) + (l === parked ? -1.5 : pad);
+      const extra = avenuePad !== pad && l.section && l.rank > 2 && l.rank < 6 ? avenuePad : pad;
+      const r = (h ? h[k / 2] + (h[k / 2 + 1] - h[k / 2]) * t : l.half) + (l === parked ? -1.5 : extra);
       if ((u - dx * t) ** 2 + (v - dz * t) ** 2 < r * r) return true;
     }
     return false;

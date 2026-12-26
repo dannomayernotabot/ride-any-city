@@ -54,7 +54,7 @@ import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, 
 import { planBridges } from './levels';
 import { underpasses } from './underpasses';
 import { buildSpans, clearBelow } from './spans';
-import { afloat, clipLine, EXT, finer, RAIL, type Way, waysOf } from './ways';
+import { afloat, clipLine, EXT, finer, Pieces, RAIL, type Way, waysOf } from './ways';
 
 export interface Site { stadiums?: Stadium[]; floors?: Floor[]; frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; plain?: Setup['plain']; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
@@ -172,7 +172,17 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (const [x, y, z, ...light] of lights ?? []) if (x >= x0 && z >= z0 && x < x0 + size && z < z0 + size) floods.push(x, y + g.height(x - x0, z - z0), z, ...light);
     for (const [x, z, r] of own ?? []) if (x + r >= x0 && z + r >= z0 && x - r < x0 + size && z - r < z0 + size) free.push([x - x0, z - z0, r]);
   }
-  const keptOpen = (x: number, z: number) => free.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
+  // A long shopfront can reserve hundreds of spots. Index each circle by its bounding box.
+  const spots = free.length && new Pieces(free.map(([x, z, r]) => ({ p: [x - r, z - r, x + r, z + r] })), 0, 64);
+  const keptOpen = (x: number, z: number) => {
+    if (!spots) return false;
+    const c = spots.at(x, z);
+    for (let i = 0; i < c.length; i += 2) {
+      const [a, b, r] = free[c[i]];
+      if ((x - a) ** 2 + (z - b) ** 2 < r * r) return true;
+    }
+    return false;
+  };
 
   // What covers the ground.
   const base = tint(0x82905c, 0xb7a480, region.dry), lawn = tint(0x6f8a4b, 0x9a9a62, region.dry), meadow = tint(0x86894f, 0xa89a62, region.dry), wood = tint(0x57703f, 0x84854f, region.dry);
@@ -412,8 +422,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // The railing follows a riverside trail down under the bridge.
   if (shore !== g && g.lowered) { shore.fine = g.fine; shore.split = g.split; }
   if (shore !== g) shore.fill = (x, z, y) => (g.fill?.(x, z, y) ?? 0) - (spans.landings.some((p) => Math.hypot(x - p.x, z - p.z) < p.half + 7) ? 0.5 : 0);
-  quays({ ...ground, g: shore }, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
-    let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
+  quays({ ...ground, g: shore }, water, mask, deck, trim, near, region.old, rims, spans.over, lines);
   for (const p of piers) pierSides(ground, p, trim, mask);
 
   // Names and shops.
@@ -453,9 +462,14 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       if (what.shop || ['Stage', 'Library', 'Museum', 'Landmark'].includes(what.kind)) pois.push({ x, z, name, kind: what.kind || cls, shop: what.shop, wares: waresOf(cls, sub, name) });
   }, (x, z) => houses.some(b => !b.min && !b.cover && inRing(b.rings[0], x, z) && !b.rings.slice(1).some(r => inRing(r, x, z))));
   // The open ground: what is paved, and what is lawn.
-  const middle = photo ? mapped.flatMap((l) => (l.rank > 1 && l.rank !== RAIL && !l.dirt ? Array.from({ length: Math.floor(l.len / 1.6) }, (_, i) => ({ ...spot(l, i * 1.6), r: l.half + Math.max(2.5, l.walk + 0.8) }))
+  const middle: { x: number; z: number; r: number; thin: boolean }[] = [];
+  if (photo) for (const l of mapped) {
     // The photo shows a path a little beside where the map has it, and there would be two.
-    : l.rank === 0 ? Array.from({ length: Math.ceil(l.len / 1.6) }, (_, i) => ({ ...spot(l, i * 1.6), r: l.half + 2.8, thin: true })) : [])) : [];
+    const thin = l.rank === 0;
+    if (!thin && (l.rank <= 1 || l.rank === RAIL || l.dirt)) continue;
+    const count = thin ? Math.ceil(l.len / 1.6) : Math.floor(l.len / 1.6), r = l.half + (thin ? 2.8 : Math.max(2.5, l.walk + 0.8));
+    for (let i = 0; i < count; i++) { const { x, z } = spot(l, i * 1.6); middle.push({ x, z, r, thin }); }
+  }
   // Between which kind of houses is it? Counted on a coarse grid.
   const G = 28, side = Math.ceil(size / G), kinds = new Float32Array(side * side * 2);
   if (photo) for (let j = 0; j < side * 4; j++) for (let i = 0; i < side * 4; i++) { const m = mask.at(((i + 0.5) * G) / 4, ((j + 0.5) * G) / 4), o = ((j >> 2) * side + (i >> 2)) * 2; if (m & BLOCK) kinds[o]++; else if (m & HOUSE) kinds[o + 1]++; }

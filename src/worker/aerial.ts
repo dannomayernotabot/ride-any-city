@@ -21,10 +21,16 @@ export function crownsIn(a: Uint8ClampedArray, n: number): Uint8Array {
     if (green > 100 && s < 105 && s2 / 25 - s * s > 25) first[k] = 1;
   }
   // The dark gaps between crowns belong to the wood, single points on a lawn do not.
-  for (let y = 2; y < n - 2; y++) for (let x = 2; x < n - 2; x++) {
-    const k = y * n + x; let c = 0;
-    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) c += first[k + v * n + u];
-    out[k] = +(c >= (first[k] ? 5 : 11));
+  // Move the five by five count along a column at a time.
+  const columns = new Uint8Array(n);
+  for (let y = 2; y < n - 2; y++) {
+    let c = 0;
+    for (let x = 0, k = y * n; x < n; x++, k++) {
+      columns[x] = first[k - 2 * n] + first[k - n] + first[k] + first[k + n] + first[k + 2 * n];
+      c += columns[x];
+      if (x >= 5) c -= columns[x - 5];
+      if (x >= 4) out[k - 2] = +(c >= (first[k - 2] ? 5 : 11));
+    }
   }
   return out;
 }
@@ -100,9 +106,23 @@ export class Photo {
    * town: from 0 among single houses to 1 between shops and offices. Among houses most of the ground is lawn, so there the photo must be surer that it is not. Between shops it is the other way round. */
   cover(streets: { x: number; z: number; r: number; thin?: boolean }[], hidden: (x: number, z: number) => boolean, town: (x: number, z: number) => number): Uint8Array<ArrayBuffer> {
     const { a, n, k } = this, seen: number[][] = [[], [], [], []], near = new Uint8Array(n * n);
-    for (const [q, { x, z, r, thin }] of streets.entries()) {
-      const i = Math.floor(x * k), j = Math.floor(z * k), o = j * n + i, w = Math.ceil(r * k);
-      for (let v = Math.max(0, j - w); v <= Math.min(n - 1, j + w); v++) for (let u = Math.max(0, i - w); u <= Math.min(n - 1, i + w); u++) if ((u - i) ** 2 + (v - j) ** 2 <= (r * k) ** 2) near[v * n + u] = 1;
+    // Centres lie on whole pixels. Every sample along a street paints the same disc, row by row.
+    const widths: number[] = [];
+    let last = NaN;
+    for (let q = 0; q < streets.length; q++) {
+      const { x, z, r, thin } = streets[q], i = Math.floor(x * k), j = Math.floor(z * k), o = j * n + i, w = Math.floor(r * k);
+      if (r !== last) {
+        last = r;
+        const limit = (r * k) ** 2;
+        for (let v = 0, u = w; v <= w; v++) {
+          while (u * u + v * v > limit) u--;
+          widths[v] = u;
+        }
+      }
+      for (let v = Math.max(0, j - w); v <= Math.min(n - 1, j + w); v++) {
+        const d = widths[Math.abs(v - j)], end = Math.min(n - 1, i + d);
+        for (let u = Math.max(0, i - d); u <= end; u++) near[v * n + u] = 1;
+      }
       if (thin || q % 5 || i < 0 || j < 0 || i >= n || j >= n || this.crowns[o]) continue;
       const [red, green, blue] = [a[o * 4], a[o * 4 + 1], a[o * 4 + 2]];
       for (const [m, v] of [2 * green - red - blue, red - blue, red - green, 0.3 * red + 0.59 * green + 0.11 * blue].entries()) seen[m].push(v);

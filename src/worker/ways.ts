@@ -101,9 +101,10 @@ export function clipLine(p: number[], x0: number, y0: number, x1: number, y1: nu
   for (let i = 0; i + 3 < p.length; i += 2) {
     const ax = p[i], ay = p[i + 1], dx = p[i + 2] - ax, dy = p[i + 3] - ay;
     let t0 = 0, t1 = 1;
-    for (const [d, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
-      if (d === 0) { if (q < 0) t0 = 2; } else if (d < 0) t0 = Math.max(t0, q / d); else t1 = Math.min(t1, q / d);
-    }
+    if (ax < x0 || ax > x1 || ay < y0 || ay > y1 || p[i + 2] < x0 || p[i + 2] > x1 || p[i + 3] < y0 || p[i + 3] > y1)
+      for (const [d, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+        if (d === 0) { if (q < 0) t0 = 2; } else if (d < 0) t0 = Math.max(t0, q / d); else t1 = Math.min(t1, q / d);
+      }
     if (t0 > t1) { if (run.length > 2) out.push(run); run = []; continue; }
     if (!run.length || t0 > 0) { if (run.length > 2) out.push(run); run = [ax + dx * t0, ay + dy * t0]; }
     if (t1 > t0) run.push(ax + dx * t1, ay + dy * t1);

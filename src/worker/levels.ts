@@ -390,17 +390,23 @@ function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: W
   };
   // A lane or ramp under the crossing keeps every grid corner that can support it.
   const range = (v: number) => [Math.max(0, Math.ceil((v - reach) / cell)), Math.min(n, Math.floor((v + reach) / cell))];
+  // Neighbouring landings overlap. The same grid corner only needs one street search.
+  const streetsAt = new Uint8Array((n + 1) ** 2);
   for (const e of pads) {
     const [i0, i1] = range(e.x), [j0, j1] = range(e.y);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = i * cell, z = j * cell, o = j * (n + 1) + i;
       // Keep the middle of the cutting low, including the islands between lanes.
       const inside = ((z - e.y) * e.u - (x - e.x) * e.v) * e.side;
-      if (inside > 16 && !road(x, z, cell, 2)) continue;
+      if (inside > 16) {
+        if (!streetsAt[o]) streetsAt[o] = road(x, z, cell, 2) ? 1 : 2;
+        if (streetsAt[o] === 2) continue;
+      }
       const was = g.bare(x, z), h = level(e, x - e.x, z - e.y, was);
-      if (h <= (tops.get(o) ?? was)) continue;
+      const previous = tops.get(o) ?? was;
+      if (h <= previous) continue;
       const y = mix(was, h, fill(x, z, cell * Math.SQRT2));
-      if (y > (tops.get(o) ?? was)) tops.set(o, y);
+      if (y > previous) tops.set(o, y);
     }
   }
   const crossing = { g }, arms: Span[] = [];
