@@ -1,8 +1,10 @@
 import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import { RISE, treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, STREET, type Surf, WATER, within } from './geom';
+import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, STREET, STRIP_LIGHT, type Surf, WATER, within } from './geom';
 import { type Approach, type Edge, inside, minus, sides, turned, without } from './kerbs';
+import type { House } from './buildings';
+import { inRing } from './rings';
 import type { Span } from './levels';
 import { between, markLanes } from './roadwork';
 import { lane, type Line, lineOf, type Put, type Occupied, spot, strip, TAR, WHITE, yawOf } from './streets';
@@ -17,7 +19,7 @@ export interface Bit { id: number; /** Around everything that may belong to the 
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
 /** An open edge of a deck, with its direction to the outside. */
 export interface Rim { bank?: boolean; ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
-export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
+export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; houses?: House[]; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
   /** Ends of low road bridges where a quay must fit below the roadway. */
   landings: { x: number; z: number; half: number }[];
@@ -309,6 +311,37 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     between(l, (_x, _z, s) => { let i = 1; while (i < l.s.length - 1 && l.s[i] < s) i++; return mix(y[i - 1], y[i], clamp((s - l.s[i - 1]) / (l.s[i] - l.s[i - 1] || 1), 0, 1)) + 0.08; }, deck, near, null);
   }
   for (const i of local.keys()) { carry(i); if (near) overhead(i); }
+  if (near) for (const { w, x, z, y } of local) if (w.skywalk) {
+    const last = x.length - 1;
+    for (const i of [0, last]) {
+      const a = x[i], b = z[i], h = y[i], u = x[last - i] - a, v = z[last - i] - b, len = Math.hypot(u, v);
+      const dx = u / len, dz = v / len, p = (d: number, s: number) => [a + dx * d - dz * s, b + dz * d + dx * s] as const;
+      // Check the actual wall on both sides of the door. The mask includes
+      // buildings replaced by landmarks, whose walls can stand well back.
+      const rise = h - below(a, b);
+      if (rise < 2 || !site.houses?.some(o => !o.min && !o.ghost && o.h >= rise + 3 &&
+        [-1, 1].every(s => inRing(o.rings[0], ...p(-1, s)) && !inRing(o.rings[0], ...p(.9, s))))) continue;
+      const across = (d: number, l: number, r: number, low: number, high: number, rgb: number, kind = PLAIN) => {
+        const [ax, az] = p(d, l), [bx, bz] = p(d, r);
+        wall(deck, ax, az, h + low, h + high, bx, bz, h + low, h + high, dx, dz, 0, rgb, kind);
+      };
+      const [ax, az] = p(.5, -1.46), [bx, bz] = p(.5, 1.46);
+      beam(ax, az, h + 3, bx, bz, h + 3, 1.5, .28, 0x374442, true);
+      across(1, -1.23, 1.23, 0, 2.75, DARK);
+      across(1.03, -.68, .68, 2.56, 2.63, 0xffdfac, STRIP_LIGHT);
+      for (const s of [-1, 1]) {
+        const side = (at: number, end: number, low: number, high: number, rgb: number) => {
+          const [x, z] = p(-1, s * at), [u, v] = p(end, s * at);
+          wall(deck, x, z, h + low, h + high, u, v, h + low, h + high, -dz * s, dx * s, 0, rgb);
+        };
+        side(1.46, 2, 2.72, 3, 0x374442);
+        side(1.24, 1.18, 0, 2.75, 0x50595a);
+        across(1.18, s * 1.04, s * 1.25, 0, 2.75, 0x83918a);
+        across(1.03, s * .06, s * .99, .42, 2.46, 0x435c64);
+        across(1.05, s * .13, s * .19, .95, 1.55, 0xe7c896);
+      }
+    }
+  }
   out.posts.push(...buildFrames({ tx, ty, k, size, near, deck, below, decks }));
   // The street below a raised approach still carries its traffic and furniture.
   // Place both on the new surface, leaving the freeway and its ramps alone.

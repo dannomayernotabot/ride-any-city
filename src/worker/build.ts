@@ -360,7 +360,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       }
     }
   }
-  const spans = buildSpans(bridges, { tx, ty, k, ground: g, below, mask, lines, occupied, region, near, deck, roof, mark });
+  const spans = buildSpans(bridges, { tx, ty, k, ground: g, below, mask, lines, occupied, region, near, houses, deck, roof, mark });
   if (walksAt) {
     for (const l of lines) if (l.lay) {
       between(l, (x, z) => g.height(x, z) + RISE.road, deck, near, spans.solid);

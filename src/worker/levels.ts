@@ -39,7 +39,7 @@ interface Cross { up: number; from: number; to: number; x: number; y: number; lo
 interface Knoll { x: number; y: number; high: number; flat: number; reach: number; /** Pieces of the roads below, which stay where they are: both ends and half the width. */ low: number[] }
 
 /** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
-export interface Span extends Way { crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean }
+export interface Span extends Way { crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean; skywalk?: boolean }
 interface Roadbed { road(x: number, y: number, pad: number, least: number): boolean; fill(x: number, z: number, pad: number): number }
 export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
 /** How high a footbridge over a street usually is. */
@@ -109,11 +109,12 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     return buildings.some(b => x + dx >= b.x0 && x + dx <= b.x1 && y + dy >= b.z0 && y + dy <= b.z1 &&
       inRing(b.rings[0], x + dx, y + dy) && !inRing(b.rings[0], x - dx, y - dy));
   };
+  const skywalks = new Set<Way>();
   for (const w of feet.single) if (mine.has(w)) {
     const [x, y, u, v] = w.p, len = Math.hypot(u - x, v - y) * unit;
     if (len < 6 || len > 90 || (feet.hang.has(`${x},${y}`) && feet.hang.has(`${u},${v}`))) continue;
     const dx = (u - x) / len, dy = (v - y) / len;
-    if (wall(x, y, -dx, -dy) && wall(u, v, dx, dy)) { feet.hang.add(`${x},${y}`); feet.hang.add(`${u},${v}`); }
+    if (wall(x, y, -dx, -dy) && wall(u, v, dx, dy)) { skywalks.add(w); feet.hang.add(`${x},${y}`); feet.hang.add(`${u},${v}`); }
   }
   let net = new BridgeNet(decks, unit, raw, open, above, begins), x = cross(decks, decks);
   // Of two decks above each other the lower one may be too short to dive below the other. Then only the upper one is there.
@@ -232,7 +233,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
           if (need) keep.push(k);
         }
         if (last) keep.push(last);
-        return { ...w, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
+        return { ...w, skywalk: skywalks.has(w), p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
       });
       if (grid && !grid.fill) {
         if (road) serviceDrives(grid, tx, ty, unit, decks, streets, below, x, raw, road, out, close);
