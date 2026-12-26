@@ -15,7 +15,7 @@ import type { Near as Posts } from './outside';
 import { layers, madeOf, markLanes, mouths, type Piece, verges as shoulders, whole } from './roadwork';
 import { lengths, Pieces, RAIL, type Way } from './ways';
 
-export interface Cross { s: number; half: number; rank: number; other: number }
+export interface Cross { s: number; half: number; rank: number; other: number; bars?: number }
 /** A street in metres from the corner of its tile. */
 export interface Line { section?: Section; bike?: [number, number]; tunnel?: boolean; service?: Way['service']; pavedAisle?: boolean; measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
 /** What is known about a main street beyond the map, in metres from the corner of the tile: the corners with traffic lights, the bus stops, trees that the city itself plants, and the block paved with bricks, with a point on that side of the street. */
@@ -779,6 +779,7 @@ function paint(l: Line, put: Put, symbol: Put, post: (q: Spot) => void, region: 
       else zebra(l, Math.min(from + side * 0.9, from + side * 3.7), put);
       const enters = side < 0 || !l.oneway;
       if (enters && l.half > 2.6) {
+        if (side < 0 ? l.len - c.s < 1 : c.s < 1) c.bars = -side;
         const sgn = (side < 0 ? 1 : -1) * (region.left ? -1 : 1);
         const turn = turnAt(l, to);
         let edge = 0;
@@ -1033,6 +1034,20 @@ const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = 
 /** Everything that stands along the streets. */
 export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, held: Taken, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  // A map line can end at the crossing. Its stop bar belongs to the
+  // light on the continuation, across the junction.
+  const bars = new Map<string, Spot[]>(), key = (q: Spot) => Math.round(q.x) + '/' + Math.round(q.z);
+  for (const l of lines) for (const c of l.cross) if (c.bars) {
+    const q = spot(l, c.s), at = key(q);
+    q.dx *= c.bars; q.dz *= c.bars;
+    const list = bars.get(at);
+    if (list) list.push(q); else bars.set(at, [q]);
+  }
+  const continued = (l: Line, c: Cross, dir: number) => {
+    if ((dir > 0 ? c.s : l.len - c.s) >= 1) return false;
+    const q = spot(l, c.s);
+    return bars.get(key(q))?.some(b => dir * (q.dx * b.dx + q.dz * b.dz) > .95);
+  };
   const inside = (q: Spot) => q.x >= 0 && q.z >= 0 && q.x < g.size && q.z < g.size && !(mask.at(q.x, q.z) & HOUSE);
   const put = (list: number[], q: Spot, ...more: number[]) => list.push(q.x + x0, g.height(q.x, q.z) + RISE.walk, q.z + z0, ...more);
   const post = (q: Spot, r: number, h: number) => out.posts.push(q.x + x0, q.z + z0, r, h);
@@ -1180,7 +1195,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       const o = lines[c.other], main = l.main ?? o.main;
       if (main ? lit(main, spot(l, c.s)) : Math.min(l.rank, o.rank) >= 3 || (Math.max(l.rank, o.rank) >= 4 && hash(seed, Math.min(n, c.other), Math.max(n, c.other)) < 0.5)) for (const dir of l.oneway ? [1] : [1, -1]) {
         // Beyond the crossing, or beside the stop line. Where people drive on the left and it stands beside the line, there is a second one beyond.
-        const wait = c.half + (striped(l, i, -dir, held) ? 5.65 : 1), side = dir * drive * (l.half + 0.7), { light } = region.street;
+        const wait = c.half + (striped(l, i, -dir, held) || continued(l, c, dir) ? 5.65 : 1), side = dir * drive * (l.half + 0.7), { light } = region.street;
         for (const far of light !== 'post' ? [true] : region.left ? [false, true] : [false]) {
           const s = c.s + dir * (far ? c.half + 1.6 : -wait - 0.2);
           // A street that ends at the main street has its light on the far side of that.
