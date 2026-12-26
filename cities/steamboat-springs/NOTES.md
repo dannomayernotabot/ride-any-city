@@ -2,6 +2,7 @@
 
 ## Sources
 
+- Estimated grips, sleeves and dash shading compared with [Ten and Two](https://commons.wikimedia.org/wiki/File:Ten_and_Two.jpg) by Eric (CC BY 2.0).
 - Estimated dry grass, lot edges and airstrip widths (30 m runway, 15 m taxiway) from USGS [aerials](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) (public domain) and [© OpenStreetMap contributors](https://osm.org/copyright) (ODbL), with lot checks in Detroit and Seattle.
 - Estimated low crowns, heights, spacing and species from Meta/WRI CHMv2 (CC BY 4.0, imagery © 2016 Vantor, accessed 26 Dec 2026), USDA/USGS aerials and 3DEP 13TCE4779/4484/4584 (public domain) and © OpenStreetMap contributors (ODbL, 17139054, 238388492, 238388537, 17137945, 234177243, 17136593, 17138854), linked below.
 - Estimated the uphill ballroom return, lobby spacing and Rendezvous gable and finish using USGS The National Map aerials (public domain, https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) for roof outlines, and fitted the hillside house site to USGS 3DEP ground samples (public domain, DEM below).
