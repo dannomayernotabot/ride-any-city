@@ -390,7 +390,7 @@ export class Fleet {
       if (!lod) fine++;
       const i = m.put(v);
       if (away < 90) this.under.put(wide * 1.3, long * 1.1, 0.72, v.x, v.y, v.z, v.yaw, v.pitch, v.roll);
-      const top = v.taxi ? this.cabs : this.rack && !v.who && v.kind !== 3 && away < 85 && Math.abs(Math.sin(v.x * 23 + v.z * 6)) < .34 ? this.rack : null;
+      const top = v.taxi ? this.cabs : this.rack && !v.who && v.kind !== 3 && away < 85 && (v.seed * 421) % 1 < .22 ? this.rack : null;
       if (!top || top.full) continue;
       const a = m.mesh.instanceMatrix.array, o = i * 16, [up, back] = this.roofs[v.kind];
       top.add(v.x + a[o + 4] * up + a[o + 8] * back, v.y + a[o + 5] * up + a[o + 9] * back, v.z + a[o + 6] * up + a[o + 10] * back, v.yaw, v.pitch, 1, v.roll);
