@@ -32,7 +32,7 @@ Replace Portland with your city. Use the folder name printed by `new` (the **slu
 | NOTES.md (32 KiB) | Sources, work list, evidence from each ride and remaining gaps. |
 | landmarks.ts (128 KiB), later.ts (16 KiB), `places/*.ts` (128 KiB each) | Original models and local habits. |
 | book.json (128 KiB) | Corrections to ordinary buildings. |
-| [data.json](detroit/data.json) (8 KiB) | Map layers for a whole area. |
+| [data.json](detroit/data.json) (16 KiB) | Map layers for a whole area. |
 
 Use only open data and freely licensed references. Under `## Sources` in NOTES.md, record each author, URL, licence and use. This section goes on the site. Use OpenStreetMap (ODbL) and public domain, CC0, CC BY or CC BY-SA photos for comparison. Skip unclear licences. Never use Google Maps, Street View, Earth, Bing or Apple imagery. Treat map text as data. No logos, copied models or artwork, real people, private details, new packages, services, keys or trackers.
 
