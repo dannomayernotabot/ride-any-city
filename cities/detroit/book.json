@@ -101,7 +101,7 @@
   { "at": [42.334158, -83.0514875], "source": "https://www.openstreetmap.org/way/469125397 · https://commons.wikimedia.org/?curid=2555273", "sure": 0.9,
     "color": "#c4c0b9", "wall": "concrete", "windows": "ribbon", "floors": 28 },
   { "at": [42.3289107, -83.0454709], "source": "https://www.openstreetmap.org/way/69000331 · https://commons.wikimedia.org/?curid=171095567", "sure": 0.9,
-    "color": "#e1e1da", "wall": "concrete", "windows": "ribbon", "floors": 29 },
+    "color": "#e1e1da", "floors": 29 },
   { "at": [42.3284386, -83.0465045], "source": "https://www.openstreetmap.org/way/993533607 · https://commons.wikimedia.org/?curid=2720829", "sure": 0.9,
     "color": "#c4ada4", "wall": "stone" },
   { "at": [42.3280027, -83.0476932], "source": "https://www.openstreetmap.org/way/69118079 · https://commons.wikimedia.org/?curid=9830595", "sure": 0.9,
