@@ -575,10 +575,12 @@ function overhead() {
       vColor.a = cab.x * smoothstep(1., 2., pixels);
       ${DRIFTED}`);
   };
-  const air = new Many(g, m, 2048, false, true, 'cab', true);
+  const air = new Many(g, m, 3072, false, true, 'cab', true);
   air.mesh.onBeforeRender = r => { height.value = r.domElement.height; };
   return air;
 }
+
+const PARKING = 400;
 
 /** All vehicles, those that stand and those that drive. Each frame only those in view are drawn, with as many triangles as one can see from there. */
 export class Fleet {
@@ -586,7 +588,8 @@ export class Fleet {
   private rack?: Many; private air?: Many;
   private rows: Row[][] = []; private dark: Many[] = []; private under = new Under(140); private cabs: Many; private roofs: [number, number][] = []; private cancel: () => void; private closest = 24;
   get ready() { return this.rows.length > 0; }
-  constructor(private group: THREE.Group, private eye: Eye, ready?: () => void, snowy = false) {
+  private spread = 0;
+  constructor(private group: THREE.Group, private eye: Eye, private street: number, ready?: () => void, snowy = false) {
     if (snowy) { this.rack = skiRack(); group.add(this.rack.mesh); }
     this.cabs = new Many(...cabSign(), 60, false, false, undefined, true); this.group.add(this.under.mesh, this.cabs.mesh);
     this.cancel = cars((all) => {
@@ -607,23 +610,37 @@ export class Fleet {
       ready?.();
     });
   }
+  /** Allow for a full step between searches and the camera behind the rider. */
+  reach(over: number, step: number) {
+    this.spread = smooth(25, 95, over);
+    return this.spread ? PARKING + step + 10 : this.street;
+  }
   show() {
     const { eye, rows, air } = this; if (!air) return;
     air.n = 0;
     for (const m of [...rows.flat(), ...this.dark, this.under, this.cabs]) m.n = 0;
     if (this.rack) this.rack.n = 0;
     let fine = 0;
-    for (const v of [...this.moving, ...this.parked]) {
-      const away = Math.hypot(v.x - eye.at.x, v.z - eye.at.z), { long, wide } = KINDS[v.kind], seen = eye.in(v.x, v.y + 1, v.z, long * 0.6);
+    for (const list of [this.moving, this.parked]) for (const v of list) {
+      const dx = v.x - eye.at.x, dz = v.z - eye.at.z, away = Math.sqrt(dx * dx + dz * dz), { long, wide } = KINDS[v.kind];
       if (away < 48 && !this.dark[v.kind].full) this.dark[v.kind].add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll);
-      if (!seen) continue;
-      const above = eye.at.y - v.y, blend = air.full ? 0 : smooth(115, 150, above);
-      if (blend) {
+      if (!eye.in(v.x, v.y + 1, v.z, long * 0.6)) continue;
+      const above = eye.at.y - v.y;
+      let blend = smooth(115, 150, above), cover = blend;
+      if (this.spread && list === this.parked && away > this.street) {
+        if (away >= PARKING || air.full) continue;
+        // Beyond the street models, ease in the extra rows as we rise.
+        // At the edge of the search use the live distance, not the last scan.
+        const far = smooth(this.street, this.street + 32 * this.spread, away);
+        blend += (1 - blend) * far;
+        cover += (this.spread * smooth(PARKING, PARKING - 120, away) - cover) * far;
+      }
+      if (blend && !air.full) {
         const [up, back] = this.roofs[v.kind], j = air.add(v.x, v.y, v.z, v.yaw, v.pitch, wide, v.roll, up / wide), a = air.mesh.instanceMatrix.array;
         for (let o = j * 16 + 8; o < j * 16 + 11; o++) a[o] *= long / wide;
-        air.tint(j, v.colour); air.own!.setXYZ(j, blend, v.kind < 5 ? back / long : 0, v.driver);
+        air.tint(j, v.colour); air.own!.setXYZ(j, cover, v.kind < 5 ? back / long : 0, v.driver);
         if (blend === 1) { air.follow(j, v.who ?? null, v.yaw); continue; }
-      }
+      } else blend = 0;
       const d = above > 40 ? Math.hypot(away, above - 40) : away;
       const lod = d < this.closest ? 0 : d < 75 ? 1 : 2, set = rows[v.kind], m = set[lod].full ? set[2] : set[lod]; if (m.full) continue;
       if (!lod) fine++;

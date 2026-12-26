@@ -50,7 +50,7 @@ export class Props {
   /** Lamps near enough to light the street, and how far away they are now. */ private lit: { x: number; y: number; z: number; power: number; d: number }[] = [];
   private bins = new WeakMap<Float32Array, Map<number, Float32Array>>();
   private leaves: (picture: number) => THREE.MeshLambertMaterial;
-  private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false;
+  private seen = -1; private last = new THREE.Vector3(1e9, 0, 0); private lofty = false; private parking = 0;
   private aligned = false;
   private axis = { value: 0 };
   /** Trees are growing: when they were last drawn anew, and when they will be next. */ private young = false; private next = 0;
@@ -97,7 +97,7 @@ export class Props {
     this.blossoms = new Many(plots.blossoms, rough, 160, false, true);
     this.group.add(this.middle.mesh, this.blossoms.mesh, ...this.plots.flatMap((p) => (p.far ? [p.near.mesh, p.far.mesh] : [p.near.mesh])));
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
-    this.fleet = new Fleet(this.group, eye, () => { world.parked = true; this.seen = -1; }, !!region.snow);
+    this.fleet = new Fleet(this.group, eye, region.alpine ? 84 : 230, () => { world.parked = true; this.seen = -1; }, !!region.snow);
     if (region.snow) { frost(rough); frost(iron); frost(wood, 'bark'); want(BARK); }
     const shining = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
     // Only the glass of a lamp has so much red.
@@ -204,19 +204,20 @@ export class Props {
     for (let k = 0; k < 5; k++) { const c = l[k]; lit.set(LIT.gleam + k, c?.x ?? 0, c?.y ?? 0, c?.z ?? 0, c ? c.power * Math.min(1, Math.max(0, (end - c.d) / (end * 0.3))) : 0); }
     if (street.hue) { lit.set(LIT.hue, ...street.hue); const w = warmAt(p.x, p.z, 80); this.glass.value.setRGB(1, 0.93 - 0.11 * w, 0.8 - 0.25 * w); }
   }
-  update(p: THREE.Vector3, high: boolean) {
+  update(p: THREE.Vector3, high: boolean, over = 0) {
     // While trees grow they are picked anew all the time, but never for more than a fifth of it. And once more when they are done.
     const now = performance.now(), was = this.young;
     this.young = false;
     for (const { data: d } of this.world.tiles.values()) if (d.late) { if (now - d.late < GROWN * 1000) this.young = true; else d.late = undefined; }
     if (this.young ? now > this.next : was) this.seen = -1;
     this.shine(p);
-    if (this.seen === this.world.version && this.lofty === high && p.distanceTo(this.last) < (high ? 40 : 12)) return;
-    // A vertical climb changes the models, but never which spaces are occupied.
-    if (this.seen !== this.world.version || this.last.x !== p.x || this.last.z !== p.z) {
+    const step = 40, radius = this.fleet.reach(over, step), changed = radius !== this.parking;
+    if (!changed && this.seen === this.world.version && this.lofty === high && p.distanceTo(this.last) < (high ? step : 12)) return;
+    if (changed || this.seen !== this.world.version || this.last.x !== p.x || this.last.z !== p.z) {
+      this.parking = radius;
       this.fleet.parked.length = 0;
       const region = this.world.region;
-      this.each('cars', 7, p.x, p.z, region.alpine ? 84 : 230, (a, i) => {
+      this.each('cars', 7, p.x, p.z, radius, (a, i) => {
         if (!this.world.canPark(a, i)) return;
         const seed = a[i + 5], k = kindOf(region.cc, seed, true);
         this.fleet.parked.push(standing(k, paintOf(k, seed), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6], seed));

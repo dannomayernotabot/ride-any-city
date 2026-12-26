@@ -804,7 +804,7 @@ function step(dt: number, real: number) {
     if (c.world.blend) c.world.blend = mode === 'riding' ? Math.max(0, c.world.blend - dt) : 0;
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
     const high = mode === 'flying' ? fly < 0.7 : rider.flight.on && rider.flight.over > 190;
-    c.props.update(v3.set(rider.x, rider.y, rider.z), high);
+    c.props.update(v3.set(rider.x, rider.y, rider.z), high, rider.flight.on ? rider.flight.over : 0);
     c.trim.update(rider.x, rider.z, high);
     c.strewn.update(v3, high);
     c.life.update(dt, rider.flight.on && rider.flight.high > 3 ? { x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: 0 } : rider, camera);
