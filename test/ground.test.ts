@@ -3,7 +3,8 @@ import { fits, join, suggest } from '../src/cities';
 import { TILES } from '../src/shared/geo';
 import { Ground, Mask, Surf, WATER } from '../src/worker/geom';
 import { type Elevation, Patch, withoutRoofs } from '../src/worker/sources';
-import { cutShore, levelAt, terrainOf, waterOf } from '../src/worker/terrain';
+import { strand } from '../src/worker/shore';
+import { cutShore, type Lake, levelAt, terrainOf, waterOf } from '../src/worker/terrain';
 
 describe('suggestions while typing', () => {
   it('has cities ready for a single letter', () => {
@@ -96,5 +97,33 @@ describe('the ground', () => {
     // The water itself is flat.
     const s: Surf = waterOf(town, [0, 0]), ys = [...Array(s.count)].map((_, i) => s.pos.a[i * 3 + 1]);
     expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.6);
+  });
+  // A sea whose shore runs across the tile at a slant.
+  const k = SIZE / 4096, slant = [[-64, 1500], [4160, 2700], [4160, 4160], [-64, 4160]], shoreAt = (x: number) => 1500 * k + (x + 64 * k) * (1200 / 4224);
+  const coast = () => {
+    const t = terrainOf(alone(mapTile(null, slant, 'ocean')), TX, TY, SIZE, N, heights((_, Y) => ((Y * TILES - TY) * 4096 > 2700 ? 0 : 3)), 0), m = new Mask(SIZE), sea: Lake = { rings: [slant.flatMap(([x, y]) => [x * k, y * k])], sea: true, muddy: false, small: false };
+    m.fill(sea.rings, WATER); cutShore(t, m, [sea]);
+    return { t, m, sea };
+  };
+  it('cuts a slanting shore as a straight line, not as steps', () => {
+    const { t } = coast();
+    let seen = 0;
+    for (const parts of t.g.dry.values()) for (const p of parts) for (let i = 0; i < p.length; i += 2) {
+      const off = p[i + 1] - shoreAt(p[i]);
+      expect(off).toBeLessThan(0.03);
+      if (off > -0.03) seen++;
+    }
+    expect(seen).toBeGreaterThan(500);
+  });
+  it('carries the sand of a beach on to the water, and leaves other shores alone', () => {
+    const { t, m, sea } = coast(), all: number[][] = [], wide: number[] = [];
+    // The beach ends six metres before the water, and there is none in the east.
+    strand(t, [sea], m, (x, z) => x < 800 && z < shoreAt(x) - 6, (p, far) => { all.push(p); wide.push(...far); });
+    expect(Math.max(...wide)).toBeGreaterThan(6);
+    const xs = all.flatMap((p) => [p[0], p[2], p[4]]);
+    expect(Math.min(...xs)).toBeLessThan(5);
+    expect(Math.max(...xs)).toBeGreaterThan(790);
+    expect(Math.max(...xs)).toBeLessThan(810);
+    for (const p of all) for (let i = 0; i < 6; i += 2) expect(Math.abs(p[i + 1] - shoreAt(p[i]))).toBeLessThan(9);
   });
 });

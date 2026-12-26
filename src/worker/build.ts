@@ -14,7 +14,7 @@ import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, houseStreets, clearsWalk, HOME, PIERS, readHouses, SHED, storageRows, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
-import { shoreline } from './shore';
+import { shoreline, strand } from './shore';
 import { bushes, patches, vacant, type Strew } from './yards';
 import { pads } from './hillside';
 import { gradeBanks, retainBanks } from './embankments';
@@ -24,7 +24,7 @@ import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
 import { sink, Terraces } from './terraces';
 import { parkLamps } from './park';
-import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
+import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WASHED, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
 import { level, reserved } from './grounds';
@@ -156,7 +156,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const cut = ty === 5719 && (tx === 2625 || tx === 2626) ? await import('./cut') : null;
   const undug = cut?.digCut(ground, origin, x0, z0);
   if (undug) g.resetSlopes();
-  if (water.length) cutShore(ground, mask);
+  if (water.length) cutShore(ground, mask, locks ? [] : water);
   // Some landmarks pave their ground themselves. Nothing that the map would lay there gets through.
   const floors = near ? floorsIn(site.floors ?? [], x0, z0, size) : [];
   for (const f of floors) layBed(f, g);
@@ -254,18 +254,19 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   let forms: number[] = [];
   for (const rings of fallow ?? []) soil.fill(rings, WILD);
   if (!listed) for (const rings of seen ?? []) mask.fill(rings, WOOD);
-  const sands: number[][] = [], shared: number[][][] = [], wild: { rings: number[][]; every: number }[] = [];
+  const sands: number[][] = [], beach = new Mask(size, 1024), shared: number[][][] = [], wild: { rings: number[][]; every: number }[] = [];
+  const strandRgb = region.pebbles ? 0xb3a68c : 0xd9c69a, strandKind = region.pebbles ? STRAND : SAND;
   each(layers, 'landcover', (q, geo, s, _type, id) => {
     const c = String(q.class);
-    if (c === 'sand') for (const rings of polygons(geo, size / s)) sands.push(rings[0]);
+    if (c === 'sand') for (const rings of polygons(geo, size / s)) { sands.push(rings[0]); beach.fill(rings, 1); }
     const sub = String(q.subclass), tall = MEADOWS.has(sub), beds = sub === 'flowerbed' || sub === 'shrubbery';
     if (near && (beds || sub === 'scrub' || sub === 'heath' || sub === 'allotments')) for (const rings of polygons(geo, size / s)) if (sub === 'allotments') shared.push(rings); else wild.push({ rings, every: beds ? 1.6 : sub === 'scrub' ? 9 : 40 });
-    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? (region.pebbles ? [0xb3a68c, STRAND, 0] : [0xd9c69a, SAND, 0]) : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
+    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [strandRgb, strandKind, 0] : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
     for (const rings of polygons(geo, size / s)) {
       if (own && sub === 'grass' && Math.abs(areaOf(rings[0])) > 5000) soil.fill(rings, OPEN_GRASS);
       if (near && (sub === 'park' || sub === 'garden')) park(rings, id, q.name);
       if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
-      if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
+      if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park', beach: c === 'sand' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
     }
   });
   // No trees where people play, even if the lawn or the park around goes on under the field.
@@ -419,6 +420,9 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const walksAt = highways ? roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size) : null;
   if (near) pads(houses, g, occupied);
   const hills = gradeBanks(g, occupied, walksAt);
+  // A lawn on a beach and a beach in a park lie on the larger one. At the same height the two would show through each other in patches.
+  const sandy = (kind: number) => kind === SAND || kind === STRAND, shores = sands.length ? sheets.filter((s) => sandy(s.kind) || s.kind === GRASS || s.kind === MEADOW).map((s) => ({ sheet: s, sand: sandy(s.kind), ring: s.rings[0], a: Math.abs(areaOf(s.rings[0])) })) : [];
+  const onSand = (kind: number, r: number[], a: number) => (sandy(kind) || kind === GRASS || kind === MEADOW) && shores.some((q) => q.sand !== sandy(kind) && q.a > a && r.some((_, i) => i % 2 === 0 && inRing(q.ring, r[i], r[i + 1])));
   // The finer banks get their own ground. Lawns laid on it still stop at a landmark's paving.
   if (hills !== g && paving.length) hills.keep(paving);
   const raised = scanned && heights ? readBank(g, scanned) : undefined;
@@ -428,7 +432,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     const [r] = rings, a = Math.abs(areaOf(r));
     // Nobody mows a large piece of grass that people only cross on trodden paths.
     if (near && kind === GRASS && a > 25000 && !locks?.mown(r) && trodden.filter((q) => inRing(r, q.x, q.z)).length > 5) { wild.push({ rings, every: 260 }); spread(green, rings, meadow, MEADOW, 0.02, true, hills); continue; }
-    if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : 0.02, true, hills);
+    if (kind !== SLABS) spread(green, rings, rgb, kind, squares.some((q) => q.a > a && inRing(q.ring, r[0], r[1])) ? 0.032 : onSand(kind, r, a) ? 0.028 : 0.02, true, hills);
     else if (bricks.length && bricked(r[0], r[1])) spread(green, rings, BRICK, ARCS, 0.026);
     else if (region.setts && old[cellOf(r[1]) * C + cellOf(r[0])]) spread(green, rings, region.setts[3], ARCS, 0.026);
     else spread(green, rings, rgb, kind, 0.026);
@@ -440,6 +444,21 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   // Beside a freeway a strip stays clear.
   for (const l of mapped) if (l.lay) for (let s = 0, r = 0; s <= l.len; s += Math.min(5, Math.sqrt(r * 0.56))) { const q = spot(l, s); r = halfAt(l, s) + (l.ramp ? 1 : 2); mask.disc(q.x, q.z, r, ROAD); }
   else if (l.rank !== RAIL || !l.tram) { const r = l.half + l.walk * 0.8, n = Math.ceil(l.len / Math.max(1.2, Math.sqrt(r * 0.56))); for (let i = 0; i <= n; i++) { const q = spot(l, (l.len * i) / Math.max(1, n)); mask.disc(q.x, q.z, r, ROAD); } }
+  const sand = sands.length && !region.snow ? new Mask(size, WET) : null;
+  const lips: [number, number, number][][] = [];
+  if (sand) strand(ground, water, mask, (x, z) => beach.at(x, z) !== 0, (p, far) => {
+    // How far it is from the water, as a plane through the three corners.
+    const [ax, az, bx, bz, cx, cz] = p, d = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), u = far[1] - far[0], v = far[2] - far[0];
+    if (Math.abs(d) < 0.01) return;
+    sand.fill([p], 2);
+    const gx = (u * (cz - az) - v * (bz - az)) / d, gz = (v * (bx - ax) - u * (cx - ax)) / d;
+    hills.drape(green, p, strandRgb, region.pebbles ? STRAND : WASHED, 0.03, (x, z) => [far[0] + gx * (x - ax) + gz * (z - az), 0], true);
+  }, (row) => lips.push(row));
+  // Smaller patches win. Only a lawn on top of a beach cuts through the strip.
+  if (sand) for (const { sheet, sand: soft, ring, a } of shores.sort((a, b) => b.a - a.a)) {
+    if (sheet.beach) sand.fill(sheet.rings, 2);
+    else if (!soft && !(sheet.park && photo) && onSand(sheet.kind, ring, a)) sand.fill(sheet.rings, 2, true);
+  }
   for (const t of risen) t.mark(mask);
   for (const b of bridges) if ((region.alpine || b.footbridge) && !b.rank && !b.bank && b.y) {
     const last = b.y.length - 1, x = (i: number) => (b.p[2 * i] - tx * EXT) * k, z = (i: number) => (b.p[2 * i + 1] - ty * EXT) * k;
@@ -683,7 +702,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   if (near) {
     for (const p of shared) patches(p, g, mask, seed, (x, z) => inRing(p[0], x, z), use, trim, strew);
     for (const w of wild) bushes(w.rings, g, mask, seed, (x, z) => inRing(w.rings[0], x, z) && !w.rings.slice(1).some((o) => inRing(o, x, z)), w.every, strew);
-    shoreline(ground, water, mask, region, seed, x0, z0, lying, (x, z) => sands.some((q) => inRing(q, x, z)), (x, z) => (mask.at(x, z) & (LAWN | ROAD | BLOCK | YARD)) !== 0 || (soil.at(x, z) & HARD) !== 0);
+    shoreline(ground, water, mask, region, seed, x0, z0, lying, (x, z) => sands.some((q) => inRing(q, x, z)), (x, z) => (mask.at(x, z) & (LAWN | ROAD | BLOCK | YARD)) !== 0 || (soil.at(x, z) & HARD) !== 0, sands.length > 0);
   }
   // Highways.
   let boards: Board[] = [];
@@ -811,8 +830,11 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   }
   for (const { pts, half, raised } of risen.flatMap((t) => t.ways)) roads.push({ raised, pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
 
-  const wetGrid = new Uint8Array(WET * WET);
-  for (let j = 0; j < WET; j++) for (let i = 0; i < WET; i++) { const m = mask.a[(j * 4 + 2) * Mask.N + i * 4 + 2]; wetGrid[j * WET + i] = m & WATER && !(m & ROAD) ? 1 : 0; }
+  const wetGrid = sand?.a ?? new Uint8Array(WET * WET);
+  for (let j = 0; j < WET; j++) for (let i = 0; i < WET; i++) {
+    const m = mask.a[(j * 4 + 2) * Mask.N + i * 4 + 2];
+    if (m & (WATER | ROAD | HOUSE)) wetGrid[j * WET + i] = m & WATER && !(m & ROAD) ? 1 : 0;
+  }
   const f32 = (a: number[]) => new Float32Array(a);
   const world = (a: number[]) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = a[i] + x0; o[i + 1] = a[i + 1] + z0; } return o; };
   for (const s of streets) s.pts = world([...s.pts]);
@@ -843,10 +865,15 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   }
   const surface = land(hills, base, pavingAt).mesh(size), finish = pending && photo ? cover?.slice() : cover;
   if (trails && finish) trails.paint(finish);
+  // Keep these together so the wheels can follow the very same slope.
+  for (const row of lips) {
+    const [a, b, c, d] = row.map(([x, y, z]) => green.vert(x, y, z, 0, 1, 0, 0, 0, strandRgb, region.pebbles ? STRAND : WASHED)), [p, q, , r] = row;
+    if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0) green.quad(a, b, c, d); else green.quad(d, c, b, a);
+  }
   // Keep the ground and paving for the late job when sending the buffers to the rider.
   const ride = g.fine ?? g, bank = hills !== g ? hills.fine?.h : undefined;
   return {
-    faces: near ? f32(faces) : undefined,
+    faces: near ? f32(faces) : undefined, lips: lips.length / 2 || undefined,
     key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: ride.n, heights: pending ? ride.h.slice() : ride.h, banks: pending ? bank?.slice() : bank, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
@@ -864,7 +891,7 @@ function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
   return out;
 }
 
-interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean }
+interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean; beach?: boolean }
 type Geo = { x: number; y: number }[][];
 /** The places with a name that people know their town by. */
 function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z: number, name: string, what: NonNullable<ReturnType<typeof localOf>>, cls: string, sub: string) => void, inside?: (x: number, z: number) => boolean) {

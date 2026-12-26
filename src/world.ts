@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { phone, plan } from './machine';
 import { WHEELS } from './manner';
 import { filling, type Floor, Floors } from './shared/floor';
-import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
+import { clamp, mix, originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
 import { gridFor } from './worker/survey';
 import { regionFor, type Region } from './shared/region';
 import { crossing, halfOf, pickStart, ridingOffset, type Start } from './shared/start';
@@ -54,8 +54,9 @@ const LOCAL = SURVEY | BOOK | LANES | LATE | REPLAN;
 const RING: [number, number][] = Array.from({ length: 25 }, (_, q): [number, number] => [(q % 5) - 2, Math.floor(q / 5) - 2]).filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= plan.ring);
 
 /** What there is under the wheels. */
-export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck';
+export type Surface = 'road' | 'walk' | 'slabs' | 'setts' | 'open' | 'deck' | 'sand';
 export interface Loaded { data: TileData; retry: number; group: THREE.Group; walls: Cells; decks: Cells; deckSegs: { road: Road; i: number }[]; lanes: Cells; laneSegs: { road: Road; i: number }[]; posts: Cells; paths?: Cells; drifts?: Cells; names: Names;
+  beach?: { pos: Float32Array; cells: Cells };
   /** For whoever flies: roughly how high the houses are, the roofs, and the grid that is made from them once somebody is near. */
   relief?: Uint8Array; roofs?: Pick<Mesh, 'pos' | 'idx'>; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
 
@@ -414,6 +415,12 @@ export class World {
       deckSegs.push({ road, i });
     }
     const next: Loaded = { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, paths, drifts, names: new Names(d.streets), relief, roofs };
+    if (d.lips && d.meshes.green) {
+      const pos = d.meshes.green.pos.slice(-24 * d.lips), cells = new Cells(12);
+      // The second quad of each pair runs from the lip down into the water.
+      for (let i = 12; i < pos.length; i += 24) cells.add(i, pos[i], pos[i + 2], pos[i + 3], pos[i + 5], 9);
+      next.beach = { pos, cells };
+    }
     // A landmark that came late brings its own ground and has to stand on it.
     if (old && !old.data.lod && !d.lod && rider && !(before & REPLAN) && this.shifts(old, next, rider)) { d.map?.close(); return; }
     if (old) {
@@ -611,12 +618,12 @@ export class World {
   surface(x: number, z: number): Surface {
     const own = this.floors.find(x, z);
     if (own) return own.q.kind < SETTS ? 'walk' : 'setts';
-    let on: Surface = 'open';
+    let on: Surface | undefined;
     for (const [road, d, half] of this.lanesAt(x, z)) {
       if (road.rank && d < half) return road.stone ? 'setts' : road.dirt ? 'open' : 'road';
       if (d < half + road.walk) on = road.stone ? 'setts' : road.dirt ? 'open' : this.region.old ? 'slabs' : 'walk';
     }
-    return on;
+    return on ?? (!this.region.pebbles && this.cover(x, z) === 2 ? 'sand' : 'open');
   }
   /** Whether a street is closed here for a while, as on a game day. No car stands or drives there. */ shut: ((x: number, z: number) => boolean) | null = null;
   /** `cut` says that a floor counts even where the land of the map lies higher, because the model has dug into it. */
@@ -762,11 +769,54 @@ export class World {
     const f = this.floor(x, z, y), h = this.perch.under(x, z, y + KNEE);
     return h > f.y + 0.03 ? { y: h, deck: true, rise: 0, roof: true } : f;
   }
-  wet(x: number, z: number): boolean {
+  private cover(x: number, z: number) {
+    const d = this.tile(x, z)?.data;
+    if (!d) return 0;
+    const i = Math.floor(((x - d.x) / d.size) * WET), j = Math.floor(((z - d.z) / d.size) * WET);
+    return d.wet[j * WET + i];
+  }
+  wet(x: number, z: number) { return this.cover(x, z) === 1; }
+  /** Distance to the nearest edge of a cell, not its centre. Only look up another tile across a seam. */
+  private shore(x: number, z: number, kind: number, reach: number) {
+    const d = this.tile(x, z)?.data;
+    if (!d) return Infinity;
+    const s = d.size / WET, u = x - d.x, v = z - d.z;
+    let best = Infinity;
+    for (let j = Math.ceil((v - reach) / s) - 1; j <= (v + reach) / s; j++) for (let i = Math.ceil((u - reach) / s) - 1; i <= (u + reach) / s; i++) {
+      const a = (i + .5) * s, b = (j + .5) * s;
+      if ((i >= 0 && j >= 0 && i < WET && j < WET ? d.wet[j * WET + i] : this.cover(d.x + a, d.z + b)) !== kind) continue;
+      const dx = Math.max(0, Math.abs(u - a) - s / 2), dz = Math.max(0, Math.abs(v - b) - s / 2);
+      best = Math.min(best, dx * dx + dz * dz);
+    }
+    return Math.sqrt(best);
+  }
+  washed(x: number, z: number) { return this.cover(x, z) === 2 && this.shore(x, z, 1, 4) < 4; }
+  /** The beach goes on under the water for nine metres. */
+  ford(x: number, z: number) {
+    if (!this.wet(x, z)) return;
+    const distance = this.shore(x, z, 2, 9);
+    if (distance <= 9) return distance / 18;
+  }
+  /** The water grid can miss the foot of the beach by a couple of metres. Follow the drawn slope down to the bottom. */
+  beach(x: number, z: number, land: number, bottom?: number) {
     const t = this.tile(x, z);
-    if (!t) return false;
-    const d = t.data, i = Math.floor(((x - d.x) / d.size) * WET), j = Math.floor(((z - d.z) / d.size) * WET);
-    return d.wet[j * WET + i] === 1;
+    if (!t?.beach) return;
+    const { pos: p, cells } = t.beach;
+    x -= t.data.x; z -= t.data.z;
+    let best = 9 * 9, y: number | undefined;
+    for (const i of cells.get(x, z)) {
+      const dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz;
+      if (!l) continue;
+      const k = clamp(((x - p[i]) * dx + (z - p[i + 2]) * dz) / l, 0, 1);
+      const ax = p[i] + k * dx, az = p[i + 2] + k * dz, u = x - ax, v = z - az, d = u * u + v * v;
+      if (d >= best) continue;
+      best = d;
+      const top = mix(p[i + 1], p[i + 4], k), low = mix(p[i + 10], p[i + 7], k);
+      const a = mix(p[i + 9], p[i + 6], k) - ax, b = mix(p[i + 11], p[i + 8], k) - az;
+      const out = (u * a + v * b) / (a * a + b * b || 1);
+      y = out <= 0 ? land : Math.max(bottom ?? low + .2, mix(top, low, out));
+    }
+    return y;
   }
   /** Closed outlines, concatenated by bodiesOf. Test each on its own so overlapping
    * parts of a building don't make a courtyard. The collision solver only sees edges. */

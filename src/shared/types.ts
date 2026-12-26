@@ -75,6 +75,7 @@ export interface TileData {
   /** Wall ends stay on the construction grid until the fittings are chosen. Multiply by this to get rider metres. */ fitScale?: number;
   /** Convex paths in construction metres. Coordinate count, rise in millimetres (negative for crossing streets), then x,z pairs. */ paths?: Float32Array;
   /** Snowbank triangles kept after the kerbs go to the GPU. */ drifts?: Pick<Mesh, 'pos' | 'idx'>;
+  /** Pairs of quads at the end of green where the beach runs down into the water. */ lips?: number;
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;
@@ -112,7 +113,7 @@ export interface TileData {
   /** One bit for each input still missing. */ missing?: number; /** When its trees came, if they came later: performance.now(). */ late?: number;
 }
 export const BIT = 9, FIT = 13, BITS_ACROSS = 10, BUSY = 48;
-/** Side of the coarse "is this water" grid of a tile. */
+/** Side of the shore grid of a tile: 1 for water, 2 for dry beach. */
 export const WET = 512;
 /** Side of the grid of heights that light is worked out from. */
 export const RELIEF = 512;

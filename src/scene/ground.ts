@@ -343,14 +343,17 @@ const SURFACE = /* glsl */ `
     o = lawn(at, c, 0., sub, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(vec2(water.x, 0.), .8, c, slope, sRough); sRough = .95; litter = many * (sub > .5 && sub < 1.5 ? .2 : 1.3);
   #ifndef DOUBLE_SIDED
   } else if (kind < 3.5 || kind > 7.5) { // earth, gravel, beach and what lies under trees
-    if (sub > 2.5) { o = woodland(at, close_); litter = many * 1.5 + .06; }
+    if (sub > 3.5) { // sand that the waves reach: dark and smooth where the last one ran up, and in uneven tongues
+      Soil q = plain_(); if (close_) q = soil(SHINGLE_, at); float damp = 1. - smoothstep(1.2, 4., vGrid.x + (vnoise(at * .22) - .5) * 2.4 + (vnoise(at * 1.1) - .5) * .5);
+      o = Look(c * .8 * mix(vec3(1.), q.rel, .25) * (.8 + .4 * fbm(at * 1.3)) * mix(vec3(1.), vec3(.5, .47, .44), damp), q.n * .25 * (1. - .7 * damp), mix(.95, .42, damp), .5);
+    } else if (sub > 2.5) { o = woodland(at, close_); litter = many * 1.5 + .06; }
     else if (sub > 1.5) { Soil q = plain_(); if (close_) q = sunk_(CHIPS, at, .026); o = Look(vec3(.13, .078, .046) * mix(vec3(1.), q.rel, .95) * (.6 + .6 * fbm(at * .8)), q.n, .93, .5); litter = many * 1.4; } // bark mulch
     else if (sub > .5) { // gravel and beach: small stones, sorted by size here and there
       Soil q = plain_(); if (close_) q = sunk_(SHINGLE_, at, .02); float w = vnoise(at * .5 + 6.); o = Look(c * mix(vec3(1.), q.rel, .95) * (.66 + .42 * fbm(at * .35) + .2 * w), q.n * (.6 + .6 * w), .9, .5); litter = kind > 7.5 ? 0. : many;
     } else if (kind > 7.5) { Soil q = plain_(); if (close_) q = soil(SHINGLE_, at); o = Look(c * .8 * mix(vec3(1.), q.rel, .25) * (.8 + .4 * fbm(at * 1.3)), q.n * .25, .95, .5); }
     else { o = earth(at, c, 1. - smoothstep(.2, 1.1, abs(vGrid.y)), close_); litter = many; }
     c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water * vec2(1., .5), .55, c, slope, sRough);
-    if (sub > 2.5) sRough = max(sRough, .75); // leaves and needles drink the rain, as a lawn does: under a lamp every wet crumb would be a white dot
+    if (sub > 2.5 && sub < 3.5) sRough = max(sRough, .75); // leaves and needles drink the rain, as a lawn does: under a lamp every wet crumb would be a white dot
   } else if (kind < 4.5) { // paint, worn off where the asphalt stands up
     Soil q = plain_(); if (close_) q = soil(TARMAC, at); float worn = smoothstep(.58, .8, vnoise(at * 5.) * .42 + vnoise(at * 1.1) * .4 + vnoise(at * 17.) * .16 + (q.h - .5) * .22), l = dot(q.rel, vec3(.3, .59, .11)); water = rain(wet, .3);
     c = mix(c * .78 * (.72 + .28 * l) * (.86 + .2 * vnoise(at * .9)), vec3(.105) * l, worn * .8); slope = q.n * .55; sRough = mix(.6, .82, worn); soak(water, mix(.72, .45, worn), c, slope, sRough);
