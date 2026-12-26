@@ -859,6 +859,7 @@ class Crowd {
   private tracks = new Tracks();
   readonly group = new THREE.Group(); private on = true; people: One[] = []; readonly fine: Team; readonly mid: Team; readonly dots = new Dots(LIMIT); readonly spray = new Spray(260); private here: One[] = [];
   private runs?: Runs; private world?: World;
+  private resting = { x: 0, z: 0, bodies: [] as number[] };
   private land: Land | null = null; private local: Land = () => null;
   private rider = new THREE.Vector2(); private velocity = new THREE.Vector2(); private last = 0; private centre = new THREE.Vector2(Infinity, Infinity);
   private refresh = 0; private time = 0; private frame = 0; private posts = new Blocks(); private masts = new WeakSet<THREE.Object3D>();
@@ -883,6 +884,7 @@ class Crowd {
     if (!this.filmed) this.eye.set(x, (this.local(x,z) ?? 0) + 2, z);
     if (!this.runs) {
       this.world = world;
+      world.bystanders.push(this.resting);
       this.runs = new Runs(world, X, Z, this.town, this.pylons);
       for (const [a, b] of this.runs.posts) this.posts.add(a, b, 1.85);
     }
@@ -1083,6 +1085,7 @@ class Crowd {
   move(time: number, night: number) {
     const dt = clamp(time - this.time, 0, .15), soon = dt * 4;
     this.time = time;
+    this.resting.bodies.length = 0;
     if (!this.land || !this.on || !this.people.length) return;
     if (this.todo.length) this.lay(performance.now() + .35);
     const { eye, fine, mid, here } = this, frame = ++this.frame, late = night > .5; this.rounds(time); here.length = 0;
@@ -1099,10 +1102,12 @@ class Crowd {
       if (this.filmed && Math.abs(S[0] - eye.x) + Math.abs(S[1] - eye.z) > 125 && this.unseen(S[0], this.local(S[0], S[1]) ?? eye.y, S[1], 1e9)) {
         this.off(p); continue;
       }
-      p.x = p.z = 0; here.push(p);
+      // Resolve stationary people first so even the first skier down gives way.
+      p.x = p.z = 0;
+      if (p.rest) here.unshift(p); else here.push(p);
     }
     for (const p of here) {
-      if (p.rest || !this.loose(p, time)) continue;
+      if (!this.loose(p, time)) continue;
       const a = p.now, x = a[0], z = a[1];
       this.room(p, this.rider.x, this.rider.y, 2.65, this.velocity.x, this.velocity.y);
       for (const b of here) {
@@ -1177,9 +1182,13 @@ class Crowd {
     for (const p of here) p.d -= p.team === fine ? 5 : 0; here.sort((a, b) => a.d - b.d);
     here.forEach((p, i) => { const want = i < fine.many && p.d < 70 ? fine : i < fine.many + mid.many - 2 && p.d < 255 ? mid : undefined; if (want !== p.team) this.off(p); });
     here.forEach((p, i) => { if (!p.team) { const want = i < fine.many && p.d < 70 ? fine : i < fine.many + mid.many - 2 && p.d < 255 ? mid : undefined, k = want?.place() ?? -1; if (want && k >= 0) { want.who[k] = p.id; p.team = want; p.slot = k; p.dressed = -1; } } });
+    // Give the rider the same resting places to go around, after clearing them against the terrain.
+    const { x: X, z: Z } = this.root.position;
+    this.resting.x = X + this.rider.x; this.resting.z = Z + this.rider.y;
     for (const p of here) {
       if (p.ride && !p.team) continue;
       S.set(p.now); const x = S[0], z = S[1], y = p.ground[0] + S[ABOVE], yaw = S[YAW], w = p.was, l = p.look, on = p.seen === frame - 1 && Math.abs(x - w[0]) + Math.abs(z - w[2]) < 3;
+      if (p.rest && Math.hypot(x-this.rider.x, z-this.rider.y) < 15) this.resting.bodies.push(X+x, Z+z, l.kind === 'board' ? 1 : .65);
       if (on) { D[0] = x - w[0]; D[1] = y - w[1]; D[2] = z - w[2]; D[3] = turned(yaw - w[3]); } else D.fill(0);
       w[0] = x; w[1] = y; w[2] = z; w[3] = yaw; p.seen = frame;
       const s = Math.sin(yaw), c = Math.cos(yaw), flat = 1 - S[SIT], steep = (p.ground[1] * s - p.ground[2] * c) * flat, cross = (p.ground[1] * c + p.ground[2] * s) * flat / Math.sqrt(1 + steep*steep); stand(x, y, z, yaw, steep, l.size);
@@ -1218,8 +1227,8 @@ class Crowd {
   private tall(d: number) { return Math.max(1 + 1.15 * smooth(230, 700, d), 1 + (clamp(4.4 * d / (1.72 * this.points), 1, 3.2) - 1) * smooth(230, 420, d)); }
   private wide(d: number) { return Math.max(this.tall(d), 1 + (clamp(2.1 * d / (.42 * this.points), 1, 5.5) - 1) * smooth(230, 420, d)); }
 
-  /** How free somebody is to step aside: not at all on the lift or in the queue. */
-  private loose(p: One, time: number) { if (!p.path) return 1; const t = time - p.since; return (p.off ? smooth(3, 8, t) : 1) * (p.on ? smooth(-1, -5, t - lasts(p)) : 1); }
+  /** Anyone at rest stays put. Pupils follow their teacher's path. */
+  private loose(p: One, time: number) { if (p.rest) return 0; if (!p.path) return 1; const t = time - p.since; return (p.off ? smooth(3, 8, t) : 1) * (p.on ? smooth(-1, -5, t - lasts(p)) : 1); }
   /** The light of the slope lamps lies on the solid things only. Snow in the air gets as much of it as the snow below: night-skiing.ts knows how much that is at each place. */
   private lit(x: number, z: number) {
     const p = this.root.position;
