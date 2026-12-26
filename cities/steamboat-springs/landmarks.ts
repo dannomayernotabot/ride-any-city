@@ -11,16 +11,21 @@ const iron = 0x283641, red = 0xa42e2a, cream = 0xf5e8cf, timber = 0x694334;
 const block = (colour: number, ...p: Parameters<typeof box>) => dye(box(...p), colour);
 
 // Looking up the landing slope the HS100 is on the left, HS75 beside it.
-// K is the measured distance along the landing hill, not the height of the tower.
-function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
+// K is measured along the landing hill. Run is its horizontal reach on the terrain.
+function jump(lat:number,lon:number,look:number,hs:number,k:number,run:number):Landmark {
+  const half=hs>50?1.65:1.14, step=2.4*k/run, count=Math.ceil(hs*1.25/step);
+  // Use the same plan for the bars and their two-point fences. Leave both ends open.
+  const rails=[-1,1].map(side=>Array.from({length:count+1},(_,j):P2=>
+    [side*(half+1+Math.min(k,Math.max(0,j-1)*step)*.066),-j*2.4]));
   return {
     name:'Howelsen HS'+hs, lat,lon,look,
+    body:rails.flatMap(row=>row.slice(1).map((p,i)=>[row[i],p])),
     build(){ return new THREE.Group(); },
     fit(o,land){
       if(o.children.length)return;
       const theta = look*Math.PI/180, c = Math.cos(theta), s = Math.sin(theta);
       const ground = (x:number,z:number) => (land(o.position.x+c*x-s*z,o.position.z+s*x+c*z) ?? o.position.y)-o.position.y;
-      const p:Parts=[], painted:Parts=[], half=hs>50?1.65:1.14, len=.89*k, h=Math.max(1.3,k*.036);
+      const p:Parts=[], painted:Parts=[], len=.89*k, h=Math.max(1.3,k*.036);
       // The DEM rounds off the knoll. Raise the track just enough to clear it.
       const curve=(z:number)=>h+z*(.18+.54*Math.min(1,z/(len*.6))) - .54*Math.min(z,len*.6)*.5*Math.min(1,z/(len*.6));
       let lift=0;
@@ -45,10 +50,10 @@ function jump(lat:number,lon:number,look:number,hs:number,k:number):Landmark {
       p.push(block(timber,2*half+2,.6,4,0,top-.25,len+1.96)); painted.push(block(red,2*half+2.3,.27,4.7,0,top+2.7,len+1.8));
       for(const s of [-1,1])p.push(block(timber,.2,3.1,3.9,s*(half+.75),top+1.2,len+1.88));
       // Flared edges of the landing hill follow the ground to the run-out.
-      for(const side of [-1,1]){
+      for(const row of rails){
         let end:P3|undefined, distance=0;
-        for(let j=0;distance<hs*1.25 && j<80;j++){
-          const x=side*(half+1+Math.min(k,distance)*.066), z=-j*2.4, point:P3=[x,ground(x,z)+.38,z];
+        for(const [j,[x,z]] of row.entries()){
+          const point:P3=[x,ground(x,z)+.38,z];
           if (end) {
             painted.push(dye(bar(end,point,.14,.14,4),distance>k && distance<hs ? red : iron));
             distance+=Math.hypot(point[1]-end[1],2.4);
@@ -82,9 +87,9 @@ const town: Landmark[] = [
       },
     }))},
   },
-  jump(40.48235,-106.84033,39,100,90), jump(40.48261,-106.84031,39,75,68),
-  jump(40.48292,-106.84029,40,45,41), jump(40.48308,-106.84023,41,30,27),
-  jump(40.48320,-106.84025,43,20,18), jump(40.48331,-106.84030,43,8,7),
+  jump(40.48235,-106.84033,39,100,90,80), jump(40.48261,-106.84031,39,75,68,62),
+  jump(40.48292,-106.84029,40,45,41,38.2), jump(40.48308,-106.84023,41,30,27,25.6),
+  jump(40.48320,-106.84025,43,20,18,17), jump(40.48331,-106.84030,43,8,7,6.7),
 ];
 
 type Details = (o: THREE.Group, p: Parts, front: number) => void;
