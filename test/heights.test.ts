@@ -58,6 +58,24 @@ it('seats a mapped start floor on its measured podium, even on a slope', () => {
   expect(list[2].ref + list[2].min).toBe(list[3].ref + list[3].h);
 });
 
+it('fits a ridge and eaves to the same sloping footing, only over the surveyed map estimate', async () => {
+  const home: Raw = { ...outline(10, 5.432), use: 'house', shape: 'gabled' }, pack = new Pack();
+  pack.list('roof.id').push(roofKey(home, 100, true));
+  pack.list('roof.h').push(96);
+  pack.list('roof.rise').push(34);
+  const updated = { ...home, hi: 8 }, listed = { ...home };
+  readBook([listed], [{ at: [0, 0], height: 12 }], 8191.75, 8191.7, 100);
+  readHeights([home, updated, listed], 100, await unpack(new Uint8Array(pack.done()).buffer));
+  expect(updated.profile).toBeUndefined();
+  expect(listed.profile).toBeUndefined();
+  const region = regionFor(40.48, -106.83, 'us'), houses = readHouses([home], 100, region, 5, () => false, true);
+  const roof = new Surf(), ground = new Ground(1, 100, new Float32Array([30, 10, 30, 10]));
+  const { faces } = buildHouses(houses, ground, new Mask(100), new Surf(true), roof, region, true);
+  expect(houses[0].ref).toBeCloseTo(25.2);
+  expect(faces[5]).toBeCloseTo(25.2 + 6.2);
+  expect(roof.mesh()!.pos.some((v, i) => i % 3 === 1 && Math.abs(v - 25.2 - 9.6) < .001)).toBe(true);
+});
+
 it('keeps the surveyed tower’s own storeys and the parent’s brick', () => {
   const whole = { ...outline(40), hidden: true, group: 'a', floors: 6 };
   const tower = { ...outline(20), group: 'a', floors: 9, measured: 40.8 };

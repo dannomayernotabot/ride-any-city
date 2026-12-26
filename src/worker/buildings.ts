@@ -22,6 +22,7 @@ export interface House {
   style: number; rgb: number; roof: number; shop: boolean; ghost: boolean; ref: number;
   book?: Front;
   deck?: Raw['deck'];
+  profile?: Raw['profile'];
   podium?: number[];
   shops?: { x: number; z: number; listed?: boolean }[]; fronts?: Wall[]; lettered?: boolean;
   /** A church, a palace and so on. whole: the map has no parts for it, only the outline. */
@@ -103,7 +104,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       // A survey matched to this part used its own storey count. The parent
       // count can belong to a different wing, even when this is the only part.
       let floors = book?.floors;
-      if (o.measured && o.floors && plain && (!floors || page?.outline.hidden)) floors = o.floors;
+      if ((o.measured || o.profile) && o.floors && plain && (!floors || page?.outline.hidden)) floors = o.floors;
       else if (floors) {
         const high = page!.high, own = o.hi || o.floors * 3.3;
         if (own && own < high) floors = Math.max(1, Math.round(floors * own / high));
@@ -112,7 +113,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       // A whole building can stand above the street. Never lower a wing to a parent's roof.
       if (book?.height && page?.outline === o && !grand && !cover && book.height > min) h = book.height;
       if (h - min < 1) h = min + (cover ? 0.4 : 2.5);
-      if (!near && h < 14 && area < 1500) continue;
+      if (!near && (o.profile?.h ?? h) < 14 && area < 1500) continue;
       const about = quarterOf(usual(o), small(o), region);
       let style = cover ? BLANK : styleOf(o, h, area, s, region, about);
       // Between tall houses a small one is a shop or a pavilion, not a cottage.
@@ -134,6 +135,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         rgb: own > 0x181818 && grand?.kind !== 'temple' ? calm(own) : grand ? stoneOf(grand.kind, r2, region) : colourOf(skin, r2, region), use: o.use, skin, cover: cover || o.use === 'bridge', attic: steep && h > 8.4 && h < 34 && (style === BRICK || style === PLASTER), crest: plain && about.aged && (style === BRICK || style === PLASTER) && h > 7 && h < 21 && area < 420 && !['office', 'public', 'works'].includes(o.use) && (s * 103) % 1 < region.crest, shape: o.shape, grand: grand?.kind, whole: grand?.whole, cap: grand && !grand.whole ? capOf(o, raw, grand.kind) : undefined,
         roof: colour(o.tile) ?? region.roofs[Math.floor(r2 * 97) % region.roofs.length],
       };
+      if (o.profile && plain) house.profile = o.profile;
       if (o.podium) house.podium = o.podium;
       if (plain && o.deck) house.deck = o.deck;
       if (book || floors) house.book = floors === book?.floors ? book : { ...book, floors };
@@ -462,6 +464,13 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
+    // Wait until the street has chosen its shops and yards. A new measurement
+    // of the roof shouldn't turn a home into a different kind of building.
+    if (b.profile) {
+      b.h = b.profile.h;
+      b.crest = b.attic = false;
+      if (!b.profile.rise) b.shape = 'flat';
+    }
     const foot = b.podium ?? b.rings[0];
     let low = Infinity, high = -Infinity;
     for (let i = 0; i < foot.length; i += 2) { const y = g.height(foot[i], foot[i + 1]); low = Math.min(low, y); high = Math.max(high, y); }
@@ -478,8 +487,11 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const fitted = b.deck && !pitched && !shaped && !loft ? fitDeck(b, ref, high) : undefined;
     // A supporting deck has to meet the walls above it, even inside the parapet.
     const flat = b.podium && !b.min ? 0 : b.book?.top === 'flat' ? 0.02 : b.book?.top === 'parapet' ? 0.85 : b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
-    const rise = church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? clamp(pitched.w * (hip ? steep * 0.9 : steep), 1, b.style === HOME && !region.alpine ? 3.7 : 5) : 0, top = hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.6, b.h - rise * 0.55) : shaped ? Math.max(5.4, b.h - shaped.high * 0.6) : b.h - loft);
-    const levels = fitted?.levels ?? Math.min(255, b.book?.floors ? Math.max(1, b.book.floors - (loft ? 1 : 0)) : Math.max(1, Math.round((top - ref) / FLOOR[b.style]))), storey = fitted?.fh ?? (top - ref) / levels;
+    const rise = church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? b.profile?.rise ?? clamp(pitched.w * (hip ? steep * 0.9 : steep), 1, b.style === HOME && !region.alpine ? 3.7 : 5) : 0;
+    const top = b.profile ? ref + b.h + (pitched ? -rise : flat) : hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.6, b.h - rise * 0.55) : shaped ? Math.max(5.4, b.h - shaped.high * 0.6) : b.h - loft);
+    // A tall single storey under a measured gable can otherwise get two short rows of windows.
+    const typical = b.profile ? clamp(FLOOR[b.style], 3.2, 3.8) : FLOOR[b.style];
+    const levels = fitted?.levels ?? Math.min(255, b.book?.floors ? Math.max(1, b.book.floors - (loft ? 1 : 0)) : Math.max(1, Math.round((top - ref) / typical))), storey = fitted?.fh ?? (top - ref) / levels;
     const ground = b.min ? undefined : b.book?.ground, baseSkin = ground && frontOf(ground.wall), baseRGB = ground?.color ? colour(ground.color) : undefined;
     const always = b.style === GLASS || b.style === BANDS, parts: Part[] = [];
     b.rings.forEach((r, ri) => {
