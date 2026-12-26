@@ -138,7 +138,7 @@ export class Labels {
     }
     let away = 0, shops = 0;
     for (const t of all.sort(priority)) {
-      if (names.has(t.name) || (!t.far && !high && t.name !== chosen && marks.hides(eye, t))) continue;
+      if (names.has(t.name) || (!high && t.name !== chosen && marks.hides(eye, t))) continue;
       if ((t.far && ++away > (high ? 6 : 3)) || (!t.kind && (!high || t.group === 'food') && ++shops > 6)) continue;
       names.add(t.name);
       const s = this.shown.get(t.id);
