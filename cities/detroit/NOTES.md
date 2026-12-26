@@ -2,6 +2,8 @@
 
 ## Sources
 
+- Arena bays, roofs & heights est. OSM (ODbL) 526548805 656158232–316 656344532–5 110555611 110555613–4 559288135, USGS (PD), https://commons.wikimedia.org/?curid=186448217 US Gov (PD), 76146679 182017846 185400468 Michael Barera & 118451717 JJonahJackalope (CC BY-SA 4.0), 2578806 2589171 Mikerussell (CC BY-SA 3.0), 69882786 Ed, 160007806 Tony Webster & 110127194 Barbara Eckstein (CC BY 2.0).
+
 - District edges, bays, porches and roofs estimated from the street and building data below and Commons photos 4556018, 5993734 and 7802817, with 202569254 for skyline contrast (credits and licences below).
 - I-75 paint estimated from Jason Zhang https://commons.wikimedia.org/?curid=75792295 (CC BY-SA 3.0), 42-BRT https://commons.wikimedia.org/?curid=196288744 (CC BY-SA 4.0).
 - Fronts, heights & seats est. OSM (ODbL) 1037288893 105554838 105554841 353504256 353504258–9 201798934–5, w_lemay 133830658 & Barera 46008451 114596132 below, Bagley Judith Jackson https://commons.wikimedia.org/?curid=145576121 & Pappy’s PDru2014 https://commons.wikimedia.org/?curid=74537443 (CC BY 2.0).
