@@ -109,14 +109,14 @@ export class Photo {
     return s / 9;
   }
   /** What covers the ground: see coverIn. streets: points along the middle of the streets, with how far their edge is seen in the photo; thin: paths, that say nothing about the colour of asphalt. hidden: where a roof is in the way.
-   * town: from 0 among single houses to 1 between shops and offices, or -1 on open land with no sign of paving on the map. */
-  cover(streets: { x: number; z: number; r: number; thin?: boolean }[], hidden: (x: number, z: number) => boolean, town: (x: number, z: number) => number): Uint8Array<ArrayBuffer> {
+   * air: keep the strip of ground itself visible on the photo. town: from 0 among single houses to 1 between shops and offices, or -1 on open land with no sign of paving on the map. */
+  cover(streets: { x: number; z: number; r: number; thin?: boolean; air?: boolean }[], hidden: (x: number, z: number) => boolean, town: (x: number, z: number) => number): Uint8Array<ArrayBuffer> {
     const { a, n, k } = this, seen: number[][] = [[], [], [], []], near = new Uint8Array(n * n);
     // Centres lie on whole pixels. Every sample along a street paints the same disc, row by row.
     const widths: number[] = [];
     let last = NaN;
     for (let q = 0; q < streets.length; q++) {
-      const { x, z, r, thin } = streets[q], i = Math.floor(x * k), j = Math.floor(z * k), o = j * n + i, w = Math.floor(r * k);
+      const { x, z, r, thin, air } = streets[q], i = Math.floor(x * k), j = Math.floor(z * k), o = j * n + i, w = Math.floor(r * k);
       if (r !== last) {
         last = r;
         const limit = (r * k) ** 2;
@@ -127,14 +127,14 @@ export class Photo {
       }
       for (let v = Math.max(0, j - w); v <= Math.min(n - 1, j + w); v++) {
         const d = widths[Math.abs(v - j)], end = Math.min(n - 1, i + d);
-        for (let u = Math.max(0, i - d); u <= end; u++) near[v * n + u] = 1;
+        for (let u = Math.max(0, i - d); u <= end; u++) near[v * n + u] = air ? 2 : 1;
       }
       if (thin || q % 5 || i < 0 || j < 0 || i >= n || j >= n || this.crowns[o]) continue;
       const [red, green, blue] = [a[o * 4], a[o * 4 + 1], a[o * 4 + 2]];
       for (const [m, v] of [2 * green - red - blue, red - blue, red - green, 0.3 * red + 0.59 * green + 0.11 * blue].entries()) seen[m].push(v);
     }
     const mid = (v: number[], or: number) => (v.length < 40 ? or : v.sort((p, q) => p - q)[v.length >> 1]);
-    const out = coverIn(a, n, this.crowns, { green: mid(seen[0], 4), warm: mid(seen[1], 6), red: mid(seen[2], 0), light: Math.max(40, mid(seen[3], 130)) }, (o) => near[o] > 0 || hidden(((o % n) + 0.5) / k, (Math.floor(o / n) + 0.5) / k));
+    const out = coverIn(a, n, this.crowns, { green: mid(seen[0], 4), warm: mid(seen[1], 6), red: mid(seen[2], 0), light: Math.max(40, mid(seen[3], 130)) }, (o) => near[o] === 1 || hidden(((o % n) + 0.5) / k, (Math.floor(o / n) + 0.5) / k));
     // Asked for at every sixteenth point and blended in between, so that no edges show.
     const B = 16, w = Math.ceil(n / B) + 1, more = new Float32Array(w * w);
     for (let v = 0; v < w; v++) for (let u = 0; u < w; u++) more[v * w + u] = 125 * town((u * B) / k, (v * B) / k) - 75;
@@ -142,7 +142,9 @@ export class Photo {
       const o = Math.floor(v / B) * w + u / B, h = (v % B) / B, end = Math.min(B, n - u);
       const left = more[o] * (1 - h) + more[o + w] * h, right = more[o + 1] * (1 - h) + more[o + w + 1] * h;
       for (let i = 0, q = (v * n + u) * 2; i < end; i++, q += 2) {
-        const bias = left + (right - left) * (i / B);
+        let bias = left + (right - left) * (i / B);
+        // Keep the photo on the runway itself, down to the nearest pixel.
+        if (bias < -75 && near[q >> 1] === 2) bias = 125 * .5 - 75;
         // A pale patch in open country is dry grass or earth. Keep the
         // variation in brightness and use it for the straw colour.
         if (bias < -128) out[q + 1] = Math.min(255, out[q + 1] + out[q] * (-128 - bias) / 180);
