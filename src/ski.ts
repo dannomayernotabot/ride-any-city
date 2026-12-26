@@ -30,7 +30,7 @@ export class Skis {
   tuck = 0; plough = 0; stop = 0; push = 0; phase = 0; lean = 0; skid = 0; spray = 0; crouch = 0; impact = 0; flood = 0;
   /** The plane under both skis. */
   hill!: World; y = 0; pitch = 0; roll = 0; distance = 0;
-  private trail = '';
+  trail = '';
   private held = 0; private side = 1; private climb?: number; private rest = 1.2; private slip = 0;
 
   fit(w: World, r: Rider) {

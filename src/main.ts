@@ -869,7 +869,7 @@ function showHud(c: City) {
   const speed = `${Math.round(Math.abs(rider.v) * (w.region.mph ? 2.237 : 3.6))}`, unit = w.region.mph ? 'mph' : 'km/h';
   // High up the neighbourhood says more than the street right below.
   const here = f.on && !f.landed ? '' : c.marks.called(rider.x, rider.z, rider.roof && rider.vy > -5);
-  const run = up <= 60 && w.pistes?.at(rider.x, rider.z, dx, dz);
+  const run = up <= 60 && w.pistes?.at(rider.x, rider.z, dx, dz, rider.skiing ? rider.skis.trail : '');
   if (run && run.name) ui.hud(run.name, run.detail, speed, unit);
   else if (here) ui.hud(here, area || c.place.name, speed, unit);
   else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross && `at ${cross}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
