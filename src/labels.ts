@@ -91,10 +91,11 @@ export class Labels {
     const chosen = document.querySelector('#arrive.on strong')?.textContent;
     const front = (x: number, z: number) => (x - at.x) * ahead.x + (z - at.z) * ahead.z > -4;
     for (const t of world.around(at.x, at.z, far)) {
-      for (const l of t.data.locals) {
-        if (l.shop) continue;
-        const d = Math.hypot(l.x - at.x, l.z - at.z);
-        if (d > far || d < 9 || !front(l.x, l.z)) continue;
+      for (const local of t.data.locals) {
+        if (local.shop) continue;
+        const d = Math.hypot(local.x - at.x, local.z - at.z);
+        if (d > far || d < 9 || !front(local.x, local.z)) continue;
+        const name = marks.spelling(local), l = name === local.name ? local : { ...local, name };
         // A guide can have a different name for the same building.
         const guide = pins.findIndex(p => !p.small && (p.name === l.name || p.kind === l.kind) && Math.hypot(p.x - l.x, p.z - l.z) < (p.name === l.name ? 400 : 40));
         const sight = guide >= 0 || destination(l), group = !sight && worship(l.kind) ? 'worship' : l.group || l.kind;

@@ -20,6 +20,8 @@ import { districts } from './districts';
  */
 export interface Landmark {
   name: string; lat: number; lon: number;
+  /** A verified alternate spelling on the map, only within this footprint. */
+  alias?: string;
   /** One sees it from all over town, so a phone has it from the start too. */
   high?: boolean;
   /** The centre is only a loading pin. Moving groups find their own ground, even when the centre tile is missing. */
@@ -202,6 +204,19 @@ function careful(mark: Landmark, given: Set<unknown>): Landmark {
   };
 }
 
+// Up to two inserted, omitted or mistyped letters. Preserve numbers (Pier 55 and Pier 56).
+function closeName(a: string, b: string, left = 2): boolean {
+  if (Math.abs(a.length - b.length) > left) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (i === a.length && i === b.length) return true;
+  if (!left) return false;
+  const x = /\p{L}/u.test(a[i] ?? ''), y = /\p{L}/u.test(b[i] ?? '');
+  return (x && y && closeName(a.slice(i+1), b.slice(i+1), left-1))
+    || (x && closeName(a.slice(i+1), b.slice(i), left-1))
+    || (y && closeName(a.slice(i), b.slice(i+1), left-1));
+}
+
 export class Landmarks {
   indoors = false;
   readonly group = new THREE.Group();
@@ -268,6 +283,19 @@ export class Landmarks {
     return !m.rests;
   }
   find(name: string): Placed | undefined { return this.all.find((m) => m.mark.name === name); }
+  /** Prefer the model's spelling only for a label inside its own walls. */
+  spelling({ name, x, z }: { name: string; x: number; z: number }, check = false) {
+    for (const m of this.all) {
+      if (!check && m.mark.alias !== name) continue;
+      const { body, name: own, look = 0 } = m.mark;
+      if (!body || own === name || Math.abs(own.length - name.length) > 2) continue;
+      const dx = x - m.x, dz = z - m.z;
+      if (Math.abs(dx) > 300 || Math.abs(dz) > 300 || !closeName(own, name)) continue;
+      const a = look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      if (body.some(r => r.length > 2 && inRing(r.flat(), dx*c + dz*s, dz*c - dx*s))) return own;
+    }
+    return name;
+  }
   /** A street label can see through its own building, but not the one in front.
    * Use the flight grid when ready, without making the rider wait for it. */
   hides(eye: THREE.Vector3, tag: { x: number; y: number; z: number; name: string }) {

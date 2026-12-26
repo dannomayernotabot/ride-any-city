@@ -8,6 +8,18 @@ import type { World } from '../src/world';
 const mark = (more: Partial<Landmark>): Landmark => ({ name: 'x', lat: 0, lon: 0, build: () => { throw new Error('not here'); }, ...more });
 
 describe('landmarks', () => {
+  it('reconciles one or two letters only inside the same turned building', () => {
+    const name = 'North Hall 2', m = mark({ name, alias: 'Nort Hall 2', build: () => new THREE.Group(), look: 90, body: [[[-2,-10],[2,-10],[2,0],[-2,0]]] });
+    const marks = new Landmarks([{ mark: m, x: 20000, z: 0 }]);
+    const read = (name: string, z = 1, check = true) => marks.spelling({ name, x: 20005, z }, check);
+    expect(read('Nort Hall 2', 1, false)).toBe(name);
+    expect(read('Northe Hull 2', 1, false)).toBe('Northe Hull 2');
+    expect(read('Nort Hall 2')).toBe(name);
+    expect(read('Northe Hull 2')).toBe(name);
+    expect(read('Nort Hall 2', 3)).toBe('Nort Hall 2');
+    expect(read('North Hall 3')).toBe('North Hall 3');
+    expect(read('Main Hall 2')).toBe('Main Hall 2');
+  });
   it('are solid where the model stands, turned the way it is', () => {
     // The front (towards -z) of something that looks east lies in the east.
     const s = bodiesOf([{ mark: mark({ look: 90, body: [[[-2, -10], [2, -10], [2, 0], [-2, 0]]] }), x: 100, z: 50 }]);

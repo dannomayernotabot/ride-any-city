@@ -276,7 +276,13 @@ function standing({ point, start, at: [px, pz] }) {
     });
     if (triangles) instances.push([mark.name, triangles]);
   }
-  return { errors, warnings, seen, instances, loaded: near.map((m) => m.name) };
+  const spellings = [];
+  for (const t of w.tiles.values()) for (const l of t.data.locals) {
+    if (l.shop) continue;
+    const name = marks.spelling(l, true);
+    if (name !== l.name) spellings.push(`Map “${l.name}” and landmark “${name}” differ on the same building. Showing “${marks.spelling(l)}”.`);
+  }
+  return { errors, warnings, spellings, seen, instances, loaded: near.map((m) => m.name) };
 
   // A still picture with some things taken out of it. What changes is what they covered.
   function still(without) {
@@ -499,6 +505,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
   const agreed = new Set([...notes.matchAll(/^- ([^:\n]+): *\S/gm)].map(([, name]) => name.trim()));
   const photo = (point) => { const d = join(pictures(slug), 'photos'), f = existsSync(d) && readdirSync(d).filter((f) => f.startsWith(slugOf(point.name) + '-') && /-\d+\.jpg$/.test(f)).sort()[0]; return f ? [join(d, f)] : []; };
   const rows = Object.fromEntries(lights.map((l) => [l, []])), loaded = new Set(), instances = new Map(), issues = [];
+  const spellings = new Set();
   let failed = 0, warnings = 0, reviewed = 0;
   page.on('pageerror', (e) => issues.push(e.message));
   if (looking) {
@@ -567,6 +574,10 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       const at = toLocal(origin, point.lat, point.lon);
       const trees = await page.evaluate(foliage);
       const result = await page.evaluate(standing, { point, at, start });
+      for (const warning of result.spellings) if (!spellings.has(warning)) {
+        spellings.add(warning);
+        console.warn('  Check spelling — ' + warning);
+      }
       for (const [view, { all, middle }] of Object.entries(trees)) {
         const cover = `${view === 'simple' ? 'phone with simple trees' : view} — nearby trees cover ${Math.round(all * 100)}% of the picture, ${Math.round(middle * 100)}% of the middle`;
         // At the Quad trees frame 30% of the view. A trunk in the middle can hide a sight with fewer leaves.
