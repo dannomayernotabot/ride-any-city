@@ -189,19 +189,19 @@ function wing(end: number, bays: number, frame: Batch, trim: Batch, panes: Batch
 }
 
 // Open steel frame along the ridge, with a readable face on each side.
-function signboard(frame: Batch) {
-  const z = -25.9;
+function signboard(frame: Batch, number = 3) {
+  const z = number===3 ? -25.9 : -24, h = number===3 ? 12.55 : 11.1;
   for (let i = -6; i <= 6; i++) {
     const post = i % 3 === 0;
-    frame.add(0, post ? 12.14 : 12.55, z+i*.72, .1, post ? 3.28 : 2.46, post ? .087 : .045, iron);
+    frame.add(0, post ? h-.41 : h, z+i*.72, .1, post ? 3.28 : 2.46, post ? .087 : .045, iron);
   }
-  for (const h of [11.32,12.16,12.94,13.78]) frame.add(0,h,z,.12,.055,8.7,iron);
+  for (const d of [-1.23,-.39,.39,1.23]) frame.add(0,h+d,z,.12,.055,8.7,iron);
   const c = document.createElement('canvas'), p = c.getContext('2d')!;
   c.width = 1024; c.height = 256;
   p.font = 'bold 234px Arial, sans-serif'; p.textAlign = 'center'; p.fillStyle = '#ff6813';
-  p.fillText('SHED 3',512,211,985);
+  p.fillText('SHED '+number,512,211,985);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const faces = sides.map(k => new THREE.PlaneGeometry(8.62,2.55).rotateY(k*pi/2).translate(k*.092,12.55,z-4.9));
+  const faces = sides.map(k => new THREE.PlaneGeometry(8.62,2.55).rotateY(k*pi/2).translate(k*.092,h,number===3 ? z-4.9 : z));
   const o = new THREE.Mesh(join(faces), new THREE.MeshStandardMaterial({ map, alphaTest: .45, emissiveMap: map, emissive: 0xffd3a8 }));
   o.castShadow = o.userData.ownMap = true;
   return o;
@@ -476,7 +476,7 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
     // Spend detail from the saddle outwards. In a shared draw everybody pays for
     // the longest accessory list, including people already drawn in the street.
     visible.sort((a,b)=>a.far-b.far);
-    const budget = walkers.length<100 ? 17000 : 33000;
+    const budget = walkers.length<100 ? 17000 : 30000;
     let left = budget;
     for (const g of visible) {
       const d = g.suit!, dog = g.id===119;
@@ -578,6 +578,103 @@ function shed() {
   return o;
 }
 
+// Shed 2 has no side walls. The paired round arches bear on slender iron columns.
+function gateway() {
+  const wall = new Batch(), trim = new Batch(), clay = 0x813626, oak = 0x713d2c;
+  const g = new THREE.Shape();
+  g.moveTo(-4.61,-.5); g.lineTo(-3.36,-.5); g.lineTo(-3.36,3.34);
+  for (const x of [-1.68,1.68]) g.absarc(x,3.34,1.57,pi,0,true);
+  g.lineTo(3.36,3.34); g.lineTo(3.36,-.5); g.lineTo(4.61,-.5); g.lineTo(4.61,6.95); g.lineTo(-4.61,6.95);
+  wall.parts.push(plate(g,.64,0,clay,9));
+  const peak = new THREE.Shape();
+  peak.moveTo(-4.61,7.66); peak.lineTo(4.61,7.66); peak.lineTo(4.61,8); peak.lineTo(0,9.52); peak.lineTo(-4.61,8);
+  wall.parts.push(plate(peak,.64,0,clay));
+  const col = lathe([[.2,.1],[.2,.24],[.124,.3],[.113,3.04],[.16,3.13],[.16,3.26],[.22,3.34]],steel,8);
+  for (const x of [-3.36,0,3.36]) {
+    trim.parts.push(col.clone().translate(x,0,.29));
+    trim.add(x,.04,.29,.52,.28,.57,buff);
+  }
+  for (const k of sides) {
+    const ring = new THREE.Shape();
+    ring.absarc(k*1.68,3.34,1.57,0,pi,false);
+    ring.absarc(k*1.68,3.34,1.905,pi,0,true);
+    wall.parts.push(plate(ring,.095,-.085+k*.004,0x913926,9));
+    wall.add(k*4.025,3.48,-.045,1.16,6.95,.105,clay);
+    wall.add(k*4.13,7.29,.31,.96,.82,.59,clay);
+    trim.add(k*3.99,.05,.31,1.32,.25,.75,buff);
+    trim.beam([0,9.54,.3],[k*4.85,7.93,.3],.16,1.01,silver);
+    trim.beam([0,9.35,.3],[k*4.76,7.77,.3],.18,.94,oak);
+  }
+  for (let i=-4; i<=4; i++) {
+    wall.add(i*.754,7.28,.31,.38,.74,.6,clay);
+    trim.add(i*.754,7.59,.28,.47,.09,.72,stone);
+  }
+  trim.add(0,7.72,.3,9.24,.19,.94,oak);
+  trim.add(0,6.93,.29,7.42,.12,.86,stone);
+  trim.add(0,6.16,0,6.76,.66,.13,0xad9271);
+  for (let i=-13; i<=13; i++) trim.add(i*.265,6.72,0,.15,.18,.16,oak);
+  const pair = (b: Batch) => { const list: Parts = []; b.finish(0,list,0); return join(list); };
+  return [pair(wall),pair(trim)];
+}
+
+function second() {
+  const walls: Parts = [], metal: Parts = [], roof: Parts = [], lamps: Parts = [], names: Parts = [];
+  const front = gateway(), frame = new Batch(), sign = signboard(frame,2);
+  frame.finish(0,metal,0);
+  const c = document.createElement('canvas'), p = c.getContext('2d')!;
+  c.width=1024; c.height=128;
+  p.font='88px Arial, sans-serif'; p.textAlign='center';
+  for (const [i,colour] of ['#f3d7b5','#704938'].entries()) {
+    p.fillStyle=colour; p.fillText('E A S T E R N   M A R K E T',512,98-i*4,990);
+  }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy=4;
+  const post = lathe([[.15,-.55],[.15,.26],[.084,.34],[.084,3.62],[.22,4.55]],steel,6);
+  for (const [i,end] of [32.1,34,32.1,34].entries()) {
+    const a = -i*pi/2, z = -end, beams = new Batch(), top = new Batch(), glow = new Batch();
+    walls.push(front[0].clone().translate(0,0,z).rotateY(a));
+    metal.push(front[1].clone().translate(0,0,z).rotateY(a));
+    names.push(new THREE.PlaneGeometry(6.49,.6).rotateY(pi).translate(0,6.16,z-.075).rotateY(a));
+    for (const k of sides) {
+      const x = k*4.43, u = k*11.12;
+      top.panel([0,9.21,0],[0,9.21,z+.53],[x,7.69,z+.53],[x,7.69,-4.43],silver);
+      top.panel([x,5.98,-4.43],[x,5.98,z],[u,4.61,z],[u,4.61,-11.12],silver);
+      beams.add(x,6.8,(z-4.43)/2,.18,1.76,end-4.43,0x76472f);
+      beams.add(x,5.89,(z-4.43)/2,.32,.24,end-4.43,iron);
+      beams.add(u,4.51,(z-11.12)/2,.23,.26,end-11.12,lead);
+      beams.beam([x,5.91,z],[u,4.54,z],.18,.31,lead);
+      for (let j=0; j<=4; j++) {
+        const t = -10.8-(end-11.1)*j/4;
+        if (j || k>0) beams.parts.push(post.clone().translate(k*10.8,0,t));
+        if (j<4) beams.add(x,2.85,t,.18,6.3,.21,steel);
+        beams.beam([k*10.8,3.54,t],[k*9.62,4.79,t],.13,.11,steel);
+        beams.beam([x,5.83,t],[u,4.46,t],.16,.14,steel);
+        beams.beam([x,7.58,t],[0,9.1,t],.18,.16,steel);
+        if (j<4) {
+          beams.add(x+k*.1,6.81,t-2.43,.08,1.14,1.5,iron);
+          for (let l=0; l<4; l++) beams.add(x+k*.16,6.39+l*.27,t-2.43,.1,.055,1.49,steel);
+        }
+      }
+    }
+    for (let j=0; j<=4; j++) {
+      const t = -10.8-(end-11.1)*j/4;
+      beams.add(0,5.89,t,8.96,.18,.2,steel);
+      if (j===4) continue;
+      beams.add(0,5.14,t,.044,1.45,.044,iron);
+      beams.add(0,4.42,t,.47,.11,.47,iron);
+      glow.add(0,4.34,t,.36,.078,.36,0xffedca);
+    }
+    beams.finish(a,metal,0); top.finish(a,roof,0); glow.finish(a,lamps,0);
+  }
+  const stoneName = new THREE.Mesh(join(names),new THREE.MeshStandardMaterial({map,alphaTest:.4}));
+  stoneName.userData.ownMap=true;
+  const o = group(made(walls,'brick'),made(metal,'paint'),made(roof,'steel'),lights(lamps,0xffcd94),stoneName,sign);
+  o.userData.light = (night: number) => {
+    flood(o,night,0xffc28b,.28,6); shine(o,night,4);
+    sign.material.emissiveIntensity=.32+.68*night;
+  };
+  return o;
+}
+
 export default [
   {
     name: 'Eastern Market', lat: 42.347138, lon: -83.040286, look: 244.1, clear: 3,
@@ -627,5 +724,33 @@ export default [
       return false;
     },
     build: shed, move(o, _time, night) { o.userData.light(night); },
+  },
+  {
+    name: 'Shed 2', lat: 42.346436, lon: -83.039874, look: 244.1, clear: 4,
+    frontage: { width: 0, noParking: 0, level: [0,0,34,32.1],
+      free: [[0,-33,4.8],[0,33,4.8],[-35,0,4.8],[35,0,4.8]],
+      lights: [[0,4,-27,45,12,0,0,1,.65,.37],[0,4,0,42,14,0,0,1,.65,.37]] },
+    // Open sheds. Only the red end piers and the cast iron columns have a footprint.
+    body: [32.1,34,32.1,34].flatMap((end,i) => {
+      const c = [1,0,-1,0][i], s = [0,1,0,-1][i];
+      const post = (x: number,d: number,r: number,l = r) =>
+        [[x-r,d-l],[x+r,d-l],[x+r,d+l],[x-r,d+l]].map(([u,v]): [number,number] => [c*u+s*v,s*u-c*v]);
+      const rows = [post(0,end-.32,.16)];
+      for (const k of [-1,1]) {
+        rows.push(post(k*4,end-.32,.67,.34));
+        for (let j=0; j<=4; j++) {
+          const d = 10.8+(end-11.1)*j/4;
+          if (j || k>0) rows.push(post(k*10.8,d,.12));
+          if (j<4) rows.push(post(k*4.43,d,.12));
+        }
+      }
+      return rows;
+    }),
+    floor() {
+      const own = [[-11,-32.1,11,-32.1,11,32.1,-11,32.1],
+        ...[-1,1].map(k=>[k*11,-11,k*34,-11,k*34,11,k*11,11])];
+      return { x:0,z:0,own,kerbs:[],slabs:own.map(p=>({p,rgb:0x928879,kind:1,f:{x:0,z:0,dx:1,dz:0},up:.04,clear:true})) };
+    },
+    build: second, move(o,_time,night) { o.userData.light(night); },
   },
 ] satisfies Landmark[];

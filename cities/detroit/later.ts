@@ -108,6 +108,33 @@ export default [
         return rows;
       });
     }),
+  },
+  {
+    name: 'Shed 2', lat: 42.346436, lon: -83.039874, look: 244.1, clear: 4,
+    frontage: { width: 0, noParking: 0, level: [0,0,34,32.1],
+      free: [[0,-33,4.8],[0,33,4.8],[-35,0,4.8],[35,0,4.8]],
+      lights: [[0,4,-27,45,12,0,0,1,.65,.37],[0,4,0,42,14,0,0,1,.65,.37]] },
+    // Open sheds. Only the red end piers and the cast iron columns have a footprint.
+    body: [32.1,34,32.1,34].flatMap((end,i) => {
+      const c = [1,0,-1,0][i], s = [0,1,0,-1][i];
+      const post = (x: number,d: number,r: number,l = r) =>
+        [[x-r,d-l],[x+r,d-l],[x+r,d+l],[x-r,d+l]].map(([u,v]): [number,number] => [c*u+s*v,s*u-c*v]);
+      const rows = [post(0,end-.32,.16)];
+      for (const k of [-1,1]) {
+        rows.push(post(k*4,end-.32,.67,.34));
+        for (let j=0; j<=4; j++) {
+          const d = 10.8+(end-11.1)*j/4;
+          if (j || k>0) rows.push(post(k*10.8,d,.12));
+          if (j<4) rows.push(post(k*4.43,d,.12));
+        }
+      }
+      return rows;
+    }),
+    floor() {
+      const own = [[-11,-32.1,11,-32.1,11,32.1,-11,32.1],
+        ...[-1,1].map(k=>[k*11,-11,k*34,-11,k*34,11,k*11,11])];
+      return { x:0,z:0,own,kerbs:[],slabs:own.map(p=>({p,rgb:0x928879,kind:1,f:{x:0,z:0,dx:1,dz:0},up:.04,clear:true})) };
+    },
   }),
   // Belle Isle
   // scott
