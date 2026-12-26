@@ -58,8 +58,9 @@ function person(near: boolean): Skin {
     // Jacket with a collar, a yoke over the shoulders and a straight hem over the hips.
     tube(o, 0, 10, [
       [1.602, .064, .07, 0, 1], [1.56, .086, .086, .004, 1], [1.522, .13, .096, .008, 1], [1.478, .176, .112, .01, 1], [1.4, .194, .126, .008, 1], [1.28, .186, .13, .004, 1],
-      [1.16, .178, .127, .002, .7], [1.05, .191, .14, .006, .25], [.94, .208, .158, .006, 0], [.84, .212, .164, .006, 0], [.85, .17, .122, .008, 0],
-    ], B.pelvis, B.chest, (r, s) => r === 9 ? C.seam : r === 8 ? C.side : r < 4 ? C.yoke : s === 2 || s === 3 || s === 7 || s === 8 ? C.side : C.jacket, 2);
+      [1.16, .184, .136, .002, .7], [1.095, .199, .149, .004, .48], [1.062, .186, .133, .004, .33], [1.027, .2, .147, .006, .22],
+      [.96, .205, .159, .006, .06], [.909, .211, .164, .004, 0], [.865, .202, .15, .004, 0], [.87, .17, .122, .008, 0],
+    ], B.pelvis, B.chest, (r, s) => r === 12 ? C.seam : r === 11 ? C.side : r < 4 ? C.yoke : s === 2 || s === 3 || s === 7 || s === 8 ? C.side : C.jacket, 2);
     hem(o, 0);
     // Folded hood sitting on the shoulders. A drawcord seam and the dark lining inside the fold.
     tube(o, 0, 9, [[1.51,.1,.065,.07,1],[1.49,.137,.094,.085,1],[1.445,.152,.09,.098,1],
@@ -81,8 +82,10 @@ function person(near: boolean): Skin {
     const l = s < 0, x = s * .185, h = s * .095, thigh = l ? B.thighL : B.thighR, foot = l ? B.footL : B.footR, ski = l ? B.skiL : B.skiR, arm = l ? B.armL : B.armR, pole = l ? B.poleL : B.poleR, outer = (n: number) => (s > 0 ? Math.round(n / 4) : n - Math.round(n / 4));
     if (near) {
       // The upper end is half a ball around the joint, so the shoulder stays round however far the arm goes up. The glove is part of the arm.
-      tube(o, x, 7, [[1.512, .034, .038, 0, 0], [1.488, .064, .066, 0, 0], [1.44, .08, .082, 0, 0], [1.34, .069, .073, 0, 0], [1.205, .06, .064, .002, .2], [1.1, .059, .061, .002, .8], [.935, .05, .053, -.002, 1], [.9, .055, .058, -.003, 1], [.85, .047, .062, -.008, 1], [.79, .045, .062, -.014, 1], [.752, .024, .036, -.018, 1]],
-        arm, arm + 1, (r, k) => r > 5 ? C.glove : r < 3 ? C.yoke : k === outer(7) ? C.side : C.jacket);
+      tube(o, x, 7, [[1.512, .034, .038, 0, 0], [1.488, .064, .066, 0, 0], [1.44, .08, .082, 0, 0], [1.34, .073, .077, 0, 0],
+        [1.205, .067, .072, .002, .16], [1.15, .069, .079, .008, .5], [1.11, .059, .062, .002, .8], [1.068, .065, .069, .002, 1],
+        [.935, .05, .053, -.002, 1], [.9, .055, .058, -.003, 1], [.85, .047, .062, -.008, 1], [.79, .045, .062, -.014, 1], [.752, .024, .036, -.018, 1]],
+        arm, arm + 1, (r, k) => r > 7 ? C.glove : r < 3 ? C.yoke : k === outer(7) ? C.side : C.jacket);
       // Trousers wide enough to fall over the boots.
       tube(o, h, 8, [[1.05, .06, .07, .012, 0], [.97, .088, .1, .014, 0], [.8, .09, .1, .01, 0], [.645, .081, .091, 0, .15], [.56, .078, .088, -.004, .5], [.475, .075, .086, -.001, .85], [.33, .075, .088, .01, 1], [.196, .084, .104, .012, 1], [.206, .062, .078, .012, 1]],
         thigh, thigh + 1, (r, k) => r === 7 ? C.sole : r === 5 || k === outer(8) ? C.seam : C.trousers, 0);
@@ -121,7 +124,23 @@ class Team {
     const cloth = made([dye(box(1, 1, 1), 0xffffff)], 'paint'), m = this.mesh = new THREE.SkinnedMesh(g, cloth.material); cloth.geometry.dispose();
     // Bones need two pictures of their own, and a card has room for sixteen. Only glass mirrors the street, so this paint does without those two.
     const paint = cloth.material as THREE.Material, make = paint.onBeforeCompile;
-    paint.onBeforeCompile = (s, r) => { make.call(paint, s, r); s.fragmentShader = s.fragmentShader.replace('mirrored(reflect(-V, N), 3., 1.)', 'vec3(0.)'); }; paint.customProgramCacheKey = () => 'made for bones';
+    // Leave the shine on helmets and hardware. Small creases follow the cloth as it bends.
+    const fabric = Uint8Array.from(one.tone, c => +(c <= C.seam || c === C.buff || c === C.glove)), mask = new Uint8Array(n * many);
+    for (let k = 0; k < many; k++) mask.set(fabric, k * n);
+    g.setAttribute('fabric', new THREE.BufferAttribute(mask, 1));
+    paint.onBeforeCompile = (s, r) => {
+      make.call(paint, s, r);
+      s.vertexShader = 'attribute float fabric; varying float vFabric;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFabric = fabric;');
+      s.fragmentShader = 'varying float vFabric;\n' + s.fragmentShader.replace('mirrored(reflect(-V, N), 3., 1.)', 'vec3(0.)')
+        .replace('diffuseColor.rgb = tone;', `
+          if (vFabric > .5) {
+            sRough = .88; sMetal = 0.;
+            float fold = vnoise(vec2(vAt.x + .7 * vAt.z, vAt.y) * vec2(11., 39.));
+            tone *= 1. + .22 * (fold - .5) * (1. - smoothstep(6., 18., dist));
+          }
+          diffuseColor.rgb = tone;`);
+    };
+    paint.customProgramCacheKey = () => 'made for bones';
     m.userData.flood = cloth.userData.flood; (m.material as THREE.Material).userData.frosted = true; // nobody lets the snow lie on their head
     // All bones are written here, in the landmark's own metres. The card gets them when the picture is drawn, because film/marks.ts first looks where they were.
     const s = new THREE.Skeleton(new Array<THREE.Bone>(many * BONES).fill(new THREE.Bone()), new Array<THREE.Matrix4>(many * BONES).fill(new THREE.Matrix4()));
