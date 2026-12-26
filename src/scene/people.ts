@@ -257,7 +257,7 @@ async function load(snow?: typeof import('./skiwear')): Promise<Person[]> {
     });
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
     const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(width, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
-    out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i].catch(e => { source = undefined; throw e; }), uniforms, !!snow), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' /* wears a hood of his own */, young: YOUNG.includes(p.id), uniforms });
+    out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i].catch(e => { source = undefined; throw e; }), uniforms, !!snow), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' || (!!snow && p.id === 'm023') /* hood already up */, young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
   return out;
