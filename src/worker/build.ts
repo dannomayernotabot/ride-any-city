@@ -1,4 +1,5 @@
 import { localOf, type Local, WARES, waresOf, worship } from '../shared/locals';
+import { parkedBody } from '../shared/cars';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
@@ -616,10 +617,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (let i = 0; i < props.cars.length; i += 7) keep(disc(props.cars[i] - x0, props.cars[i + 2] - z0, 3.5, 8));
   }
   const drifts = cleared && streetsPlan ? (await import('./snowbanks')).plough(streetsPlan, cleared.areas, g, mask, curb, region.snow, under) : undefined;
-  // A parked car is as solid as a wall: three lines along it, each as wide as the rider.
+  // Both sides and the centre, from bumper to bumper. The rider tests the whole box.
   for (let i = 0; i < props.cars.length; i += 7) {
     const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);
-    for (const o of [-0.5, 0, 0.5]) solid.push(x + c * o - s * 1.85, z + s * o + c * 1.85, x + c * o + s * 1.85, z + s * o - c * 1.85);
+    const { long, wide } = parkedBody(region.cc, props.cars[i + 5]), h = long / 2;
+    for (const o of [-wide / 2, 0, wide / 2]) solid.push(x + c * o - s * h, z + s * o + c * h, x + c * o + s * h, z + s * o - c * h);
   }
 
   if (near) parkLamps(lines, props, x0, z0, region.left, { parks, campus, dark, risen, away, g, mask, posts, solid, occupied, under, playing: closed, avoid });

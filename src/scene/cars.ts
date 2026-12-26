@@ -1,3 +1,5 @@
+import { KINDS } from '../shared/cars';
+export { KINDS, kindOf } from '../shared/cars';
 import { frost, skiRack } from './snow';
 import * as THREE from 'three';
 import { hash } from '../shared/geo';
@@ -14,19 +16,6 @@ import { once, type Piece, sheet, small, unpack } from './pack';
 const FILES = import.meta.glob<string>('../assets/cars/*.{bin,webp}', { eager: true, query: '?url', import: 'default' });
 interface Shape { pos: Piece; nor: Piece; uv: Piece; part: Piece; hub: Piece; index: Piece; tris: number }
 interface Sheet { id: string; long: number; wide: number; high: number; cabin: [y0: number, y1: number, z0: number, z1: number, x: number]; lods: [Shape, Shape, Shape] }
-
-/** What drives around. size: across, and along with up; the same body makes a small car and a tall one. */
-export const KINDS: { body: string; size: [number, number]; long: number; wide: number }[] = [
-  { body: 'saloon', size: [0.97, 1], long: 4.6, wide: 1.85 },
-  { body: 'hatchback', size: [0.99, 1.13], long: 4.55, wide: 1.85 },
-  { body: 'hatchback', size: [0.92, 1], long: 4.05, wide: 1.75 },
-  { body: 'pickup', size: [0.95, 1], long: 5.75, wide: 2.05 },
-  { body: 'offroad', size: [0.92, 0.97], long: 4.75, wide: 2.05 },
-  { body: 'truck', size: [0.94, 1], long: 6.3, wide: 2.3 },
-  { body: 'bus', size: [1, 0.97], long: 11.8, wide: 2.6 },
-  { body: 'ambulance', size: [0.92, 0.97], long: 6.8, wide: 2.3 },
-  { body: 'fire', size: [0.9, 0.95], long: 9.9, wide: 2.5 },
-];
 
 const PANEL = { value: new THREE.Vector2(.2, .062) };
 const PAINT = /* glsl */ `
@@ -399,15 +388,6 @@ export class Fleet {
   }
 }
 
-/** How many of a thousand cars are of each kind. Americans drive tall cars and pickups, Europeans and Japanese small ones. */
-const STREETS: Record<string, number[]> = { us: [270, 370, 100, 170, 35, 35, 14, 4, 2], ca: [260, 370, 140, 150, 25, 35, 14, 4, 2], au: [240, 330, 210, 130, 30, 40, 14, 4, 2], mx: [340, 240, 260, 80, 15, 40, 20, 4, 1], br: [300, 220, 370, 50, 5, 30, 20, 4, 1], cn: [440, 330, 150, 8, 7, 40, 20, 4, 1], in: [280, 220, 420, 8, 12, 35, 20, 4, 1], jp: [300, 210, 410, 0, 0, 60, 15, 4, 1], '': [270, 260, 380, 6, 9, 50, 20, 4, 1] };
-/** Which kind a car is, from a number between 0 and 1 that belongs to it. Buses, ambulances and fire engines don't stand parked along the street, and seldom does a lorry. */
-export function kindOf(cc: string, seed: number, parked = false): number {
-  const s = STREETS[cc] ?? STREETS[''], n = parked ? 5 : s.length;
-  let v = seed * s.slice(0, n).reduce((a, b) => a + b, 0), k = 0;
-  while (k < n - 1 && (v -= s[k]) >= 0) k++;
-  return k;
-}
 /** Most cars are white, black or grey, everywhere. Lorries and buses are mostly white. */
 const PAINTS = [0xe4e5e3, 0xe4e5e3, 0xe4e5e3, 0xdcdedd, 0xdedbd2, 0x101113, 0x101113, 0x15171a, 0x121416, 0x4b4f53, 0x4b4f53, 0x5d6165, 0x393c40, 0xa3a7aa, 0xa3a7aa, 0x8b9093, 0x1b2a40, 0x24374f, 0x3f566d, 0x5c1518, 0x7b1a1c, 0x2c3a33, 0x6f6759].map((c) => new THREE.Color(c));
 export const paintOf = (kind: number, seed: number) => PAINTS[kind > 6 || (kind > 4 && (seed * 613) % 1 < 0.7) ? 0 : Math.floor((seed * 997) % PAINTS.length)];

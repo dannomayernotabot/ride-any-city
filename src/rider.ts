@@ -244,7 +244,8 @@ export class Rider {
     this.rate = this.steer * Math.min(speed * 1.6, 2.1 / (1 + speed * 0.13)) * (this.air ? 0.35 : this.v < 0 ? 0.6 : 1);
     // Whoever just stands there keeps facing the same way when a car brushes past.
     if (off < 0.8 && !this.air && this.v >= 0 && dt > 0 && (i.go || i.turn || i.brake || speed > 0.3)) {
-      const angle = this.yaw - this.wall, side = Math.sign(i.turn) || (Math.abs(angle) > 0.05 ? Math.sign(angle) : 0);
+      // A tiny steering correction at a dead stop mustn't swing the bars from lock to lock.
+      const angle = this.yaw - this.wall, side = Math.abs(i.turn) > 0.05 ? Math.sign(i.turn) : Math.abs(angle) > 0.05 ? Math.sign(angle) : 0;
       if (side && Math.abs(angle) < Math.PI / 2) this.rate = clamp((side * Math.PI / 2 - angle) / dt, -5, 5);
     }
     this.lean += (clamp((this.rate * this.v) / G, -0.5, 0.5) - this.lean) * Math.min(1, dt * 7);
@@ -281,7 +282,9 @@ export class Rider {
       if (hit > 1e-7 && h > 0) {
         this.bump = Math.max(this.bump, hit * 30);
         this.struck = this.ridden;
-        this.v = Math.sign(this.v) * Math.min(Math.abs(this.v), moved / h);
+        // Being pushed sideways or back out of a bumper isn't forward travel.
+        const sign = Math.sign(this.v);
+        this.v = sign * clamp(sign * (dx * x + dz * z) / h, 0, Math.abs(this.v));
         // The part of the step the wall took away points straight at it.
         const side = dz * x - dx * z, lost = far - dx * x - dz * z;
         this.wall = far >= 0 && lost > 0 ? this.yaw - Math.atan2(side, lost) : this.yaw + Math.PI;

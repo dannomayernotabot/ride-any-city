@@ -1,4 +1,5 @@
 import { runsNear } from './shared/ski';
+import { parkedBody } from './shared/cars';
 import type { Pistes } from './worker/pistes';
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
@@ -322,7 +323,8 @@ export class World {
       lanes.add(laneSegs.length, c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4]);
       laneSegs.push({ road: { pts: new Float32Array([c[i], 0, c[i + 1], c[i + 2], 0, c[i + 3]]), rank: 1, half: 0, walk: c[i + 4], verge: 0, oneway: 0, bridge: false }, i: 0 });
     }
-    for (let i = 0; i < s.length; i += 4) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 2);
+    for (let i = 0; i < d.fixed; i += 4) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 2);
+    for (let i = d.fixed + 4; i < s.length; i += 12) walls.add(i, s[i], s[i + 1], s[i + 2], s[i + 3], 3);
     for (const road of d.roads) if (road.bridge) for (let i = 0; i + 5 < road.pts.length; i += 3) {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);
       deckSegs.push({ road, i });
@@ -510,7 +512,7 @@ export class World {
   canPark(cars: Float32Array, i: number) {
     if (this.shut?.(cars[i], cars[i + 2]) || this.floors.find(cars[i], cars[i + 2])?.q.clear) return false;
     if (!this.walkways.length) return true;
-    const x = cars[i], z = cars[i + 2], dx = 1.85 * Math.sin(cars[i + 3]), dz = 1.85 * Math.cos(cars[i + 3]);
+    const x = cars[i], z = cars[i + 2], h = parkedBody(this.region.cc, cars[i + 5]).long / 2, dx = h * Math.sin(cars[i + 3]), dz = h * Math.cos(cars[i + 3]);
     for (const side of [0, -1, 1]) if (this.walkways.some((w) => w(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined)) return false;
     return true;
   }
@@ -691,12 +693,14 @@ export class World {
           deep = r - d; const q = d || 1; nx = d ? ex / q : -dz; nz = d ? ez / q : dx; }
       };
       for (const t of this.around(p.x, p.z, 60)) for (const i of t.walls.get(p.x, p.z)) {
-        const { solid, fixed, cars } = t.data;
+        const { solid, fixed } = t.data;
         // Whoever rides on a deck is above fences and cars.
         if (i >= t.data.firm ? clear >= 1.6 : above === Infinity) continue;
-        // Three lines for each parked car follow after the fences: see build.ts.
-        if (i >= fixed && (!this.parked || !this.canPark(cars, Math.floor((i - fixed) / 12) * 7))) continue;
-        touch(solid, i);
+        if (i < fixed) touch(solid, i);
+        else {
+          const car = this.carAt(t.data, i, p.x, p.z, r);
+          if (car && car.depth > deep) { deep = car.depth; nx = car.x; nz = car.z; }
+        }
       }
       if (above < Infinity) for (const i of this.still.get(p.x, p.z)) touch(this.bodies, i);
       if (deep <= 0) break;
@@ -737,13 +741,28 @@ export class World {
     }
   }
 
+  /** Project onto the long and short axes. A flat tailgate pushes straight back,
+   * even between the sides of an open bed or when the car appears around us. */
+  private carAt(d: TileData, i: number, x: number, z: number, r: number) {
+    const k = (i - d.fixed - 4) / 12 * 7, a = d.cars, dx = x - a[k], dz = z - a[k + 2];
+    if (!this.parked || dx * dx + dz * dz > (4 + r) ** 2) return;
+    const { long, wide } = parkedBody(this.region.cc, a[k + 5]), fx = Math.sin(a[k + 3]), fz = -Math.cos(a[k + 3]);
+    const along = dx * fx + dz * fz, across = dz * fx - dx * fz;
+    const end = long / 2 + r - Math.abs(along), side = wide / 2 + r - Math.abs(across);
+    if (end <= 0 || side <= 0 || !this.canPark(a, k)) return;
+    const e = (end < side ? along : across) < 0 ? -1 : 1;
+    return end < side ? { depth: end, x: fx * e, z: fz * e } : { depth: side, x: -fz * e, z: fx * e };
+  }
+
   /** How far one gets on a straight line from a to b, from 0 to 1, before a wall or a parked car comes closer than r. */
   reach(ax: number, az: number, bx: number, bz: number, r: number): number {
     const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
     const free = (k: number) => {
       const x = ax + (bx - ax) * k, z = az + (bz - az) * k;
       const far = (s: ArrayLike<number>, i: number) => { const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], q = Math.min(1, Math.max(0, ((x - s[i]) * dx + (z - s[i + 1]) * dz) / (dx * dx + dz * dz || 1))), ex = x - s[i] - dx * q, ez = z - s[i + 1] - dz * q; return ex * ex + ez * ez > r * r; };
-      for (const t of this.around(x, z, 60)) for (const i of t.walls.get(x, z)) if ((this.parked || i < t.data.firm) && !far(t.data.solid, i)) return false;
+      for (const t of this.around(x, z, 60)) for (const i of t.walls.get(x, z)) {
+        if (i >= t.data.fixed ? this.carAt(t.data, i, x, z, r) : (this.parked || i < t.data.firm) && !far(t.data.solid, i)) return false;
+      }
       for (const i of this.still.get(x, z)) if (!far(this.bodies, i)) return false;
       return true;
     };
