@@ -1944,7 +1944,17 @@ town.push({
 // The terrain grid adds about twenty metres on each side of the level bench.
 town.push({
   name:'Bashor loading area', lat:40.461736, lon:-106.788306, look:182.1,
-  stadium:{outline:rect(20,40,0,9),floor:[-10,-8]}, build:()=>new THREE.Group(),
+  stadium:{outline:rect(20,40,0,9),floor:[-10,-8]},
+  build(){
+    // The ropes stop one ski length before the first row turns out onto the line.
+    const lane:Parts=[];
+    for(const x of [.8,4.3])for(let i=0;i<3;i++){
+      const z=7.3+1.8*i;
+      lane.push(dye(rod(.035,.035,1.5,x,-.4,z,6),0x244475),dye(rod(.045,.045,.09,x,1.01,z,6),cream));
+      if(i)for(const s of [-1,1])lane.push(dye(bar([x,.91,z-.9],[x,.99,z-.9+s*.9],.018,.018,4),0xe77a24));
+    }
+    return made(lane,'paint');
+  },
 });
 
 // Everything else comes when the rider gets near.
