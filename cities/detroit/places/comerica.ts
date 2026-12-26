@@ -167,12 +167,14 @@ function entry(a: P2, b: P2, sill: number, deck: Strips, glass: Strips, glow: St
 
 // The mapped bridge stops at the edge of the grounds, short of the stands.
 // Carry it across the sidewalk to the upper doors of the concourse.
+const walk = { x: -95, z: -48.5, halfX: 3.25, halfZ: 1.3, top: 14.15 };
+const linked = new WeakSet();
 function garageWalk(deck: Strips, brick: Strips, glass: Strips, glow: Strips, beams: Parts) {
-  const z = -48.5, front = -92;
+  const { z, top } = walk, front = -92;
   brick.side(0x904c38,[front,z-4],[front,z+4],6,19);
-  entry([front,z-4],[front,z+4],14.06,deck,glass,glow,true);
-  beams.push(dye(box(25,.34,8.5,-80,19,z),green),dye(box(6.5,.54,2.6,-95,13.79,z),step));
-  deck.beam(step,[front,13.78,z-4],[front,13.78,z+4],.28);
+  entry([front,z-4],[front,z+4],top,deck,glass,glow,true);
+  beams.push(dye(box(25,.34,8.5,-80,19,z),green),dye(box(walk.halfX*2,.54,walk.halfZ*2,walk.x,top-.27,z),step));
+  deck.beam(step,[front,top-.28,z-4],[front,top-.28,z+4],.28);
   for (const s of [-1,1]) {
     const edge = z+s*4, rail = z+s*1.17;
     brick.side(0x904c38,[front,edge],[-67,edge],6,19);
@@ -186,10 +188,10 @@ function garageWalk(deck: Strips, brick: Strips, glass: Strips, glow: Strips, be
       glow.beam(0xffca84,[x+1,18.55,a],[x+5,18.55,a],.065);
     }
     deck.beam(step,[front,13.8,edge],[-67,13.8,edge],.28);
-    deck.beam(green,[-98,13.65,rail],[front,13.65,rail],.18);
-    for (const h of [14.2,15.24]) deck.beam(steel,[-98,h,rail],[front,h,rail],.06);
-    for (let i=0; i<=36; i++) deck.beam(steel,[-98+i/6,14,rail],[-98+i/6,15.24,rail],i%9 ? .022 : .065);
-    deck.beam(green,[front,11.8,rail],[-94.4,13.6,rail],.14);
+    deck.beam(green,[-98,top-.41,rail],[front,top-.41,rail],.18);
+    for (const h of [top+.14,top+1.18]) deck.beam(steel,[-98,h,rail],[front,h,rail],.06);
+    for (let i=0; i<=36; i++) deck.beam(steel,[-98+i/6,top-.06,rail],[-98+i/6,top+1.18,rail],i%9 ? .022 : .065);
+    deck.beam(green,[front,11.8,rail],[-94.4,top-.46,rail],.14);
   }
 }
 
@@ -532,7 +534,7 @@ export default [
       [-108,132],[-108.6,20],[-104,19],[-106,6],[-105,-7],[-102,-21],[-108,-22],
     ] },
     body: [
-      [[-102,-44.5],[-77,-44.5],[-77,-36.5],[-102,-36.5]],
+      [[-102.28,-44.5],[-77,-44.5],[-77,-36.5],[-102.28,-36.5]],
       [[53.3,-71.1],[37,-72],[25,-60],[-22.4,-34.6],[-47.2,-10.8],[-50,-6],[-51,0],[-50,6],[-47.3,10.5],
         [-23.5,35.3],[8,58],[18,58],[32,72.4],[39,72.2],[43,88],[36.3,104.1],[32.6,106.1],[17,106.1],[-6,106.1],[-53,72.1],
         [-84.4,39.7],[-91.4,29.4],[-97.1,-1],[-90.7,-28],[-82.1,-41.4],[-51.4,-71.1],[9.6,-106.1],[35,-104.4],[39,-89],[59,-88]],
@@ -540,6 +542,18 @@ export default [
       [[91,-21],[91,25],[75,43.6],[68,45],[45.4,66.3],[56.5,78],[81,64],[89,57],[95,54],[98,25],[98,-21]],
     ],
     build: park,
+    visit(o, _time, _night, _x, _z, world) {
+      if (linked.has(world)) return false;
+      linked.add(world);
+      // Use the slab’s centre and axes. Leave riders on the sidewalk below.
+      const c = Math.cos(o.rotation.y), s = -Math.sin(o.rotation.y);
+      const { x, y, z } = o.localToWorld(new THREE.Vector3(walk.x-10,walk.top,walk.z+8));
+      world.walkways.push((a,b,_ground,feet) => {
+        const u = a-x, v = b-z;
+        if (feet+1.3 > y && Math.abs(u*c+v*s) <= walk.halfX && Math.abs(v*c-u*s) <= walk.halfZ) return y;
+      });
+      return false;
+    },
     move(o, _, night) {
       flood(o, night, 0xfff5de, .52, 60);
       shine(o, night, 4);
