@@ -626,6 +626,10 @@
     "signs": [{"text": "BEAR CLAW I", "shape": "band", "street": "Ski Trail Lane", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
   },
   {
+    "at": [40.455922, -106.797323], "source": "https://www.openstreetmap.org/way/237730157", "sure": 0.6,
+    "wall": "wood", "color": "#80503b", "height": 11.8, "floors": 3
+  },
+  {
     "at": [40.455568, -106.798621], "name": "Mountainside Lodge",
     "source": "https://www.openstreetmap.org/way/237730141", "sure": 0.65,
     "wall": "wood", "color": "#775138", "trim": "#f3c780", "floors": 3, "windows": "punched", "top": "gable",
