@@ -17,7 +17,9 @@ function tracks() {
     index.push(k-2*n-1, k-1, k, k, k-2*n, k-2*n-1);
   }
   g.setIndex(index);
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -22, side: THREE.DoubleSide });
+  // Scale the light already on the snow by (1 + colour - alpha), including shadows and pools of floodlight.
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -22, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   mat.forceSinglePass = true;
   return new THREE.Mesh(g, mat);
 }
@@ -59,7 +61,7 @@ export class SkiSnow {
     this.group.add(this.cuts, this.mist);
   }
 
-  /** A fading pair of skis must not tow the last tracks along behind the bicycle. */
+  /** Leave the last tracks behind when changing gear. */
   clear() {
     this.group.visible = false; this.count = this.due = 0; this.distance = this.last = -1; this.gap = true;
     for (const f of this.flakes) f.life = 0;
@@ -88,8 +90,8 @@ export class SkiSnow {
       const gap = r.gap || (j && this.rows[(this.head+STEPS-j)%STEPS].gap);
       const strength = gap ? 0 : (1-smooth(STEPS*.66,STEPS-1,j)) * (1-smooth(13,22,s.distance-r.at));
       for (let k = 0; k < n*2; k++) {
-        const lip = k%n === 3, a = k%n;
-        color.setXYZW(j*2*n+k, lip ? .94 : .015, lip ? .98 : .048, lip ? 1 : .12, strength * (lip ? .15 : a === 1 ? .32 : a === 2 ? .18 : 0));
+        const a = k%n, lip = a === 3 ? .18*strength : 0, shade = (a === 1 ? .39 : a === 2 ? .19 : 0)*strength;
+        color.setXYZW(j*2*n+k, lip, lip + .06*shade, lip + .16*shade, shade);
       }
     }
     position.needsUpdate = color.needsUpdate = true; g.setDrawRange(0,(this.count-1)*12*(n-1));
