@@ -31,7 +31,7 @@ function spot(p: Part, t: number): Spot {
 }
 
 function open(q: Spot, mask: Mask, depth: number, half: number) {
-  for (let d = 1.3; d <= depth; d++) for (const t of [-half, 0, half])
+  for (let d = 1.5; d <= depth; d += .75) for (const t of [-half, 0, half])
     if (mask.at(q.x + q.nx * d + q.tx * t, q.z + q.nz * d + q.tz * t) & (HOUSE | WATER)) return false;
   return true;
 }

@@ -608,7 +608,7 @@ export function houseStreets(named: { name: string; p: number[] }[], lines: { ra
 
 export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad, towards?: ReturnType<typeof houseStreets>, reservedFront?: ReservedFront) {
   const faces: number[] = [], corners: number[] = [], entrances: number[][] = [];
-  const drives: number[][] = [], aprons: number[][] = [], lights: number[][] = [];
+  const drives: number[][] = [], aprons: number[][] = [], lights: number[][] = [], publicWays: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits, walk);
   for (let index = 0; index < list.length; index++) {
     const b = list[index];
@@ -830,11 +830,11 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         }
       } else if (near && b.civic && p.outer && !b.ghost) {
         if (!b.grand && len > 2 && !pitched) trim.box({ x: ax, z: az, tx: -nz, tz: nx, nx, nz }, 0, len, top - .16, top + .04, -.28, .09, 0x53595a);
-        if (p.engines) engines(trim, p, drives, entrances, lights);
+        if (p.engines) engines(trim, p, drives, publicWays, lights);
         if (here && entry) {
           const q = canopy(trim, p, door.bay, threshold, top, walk, mask, onRoad);
           const d = clamp(p.drop?.reach ?? entry.reach, 3, 26);
-          entrances.push([q.x, q.z, q.x + d * nx, q.z + d * nz]);
+          publicWays.push([q.x, q.z, q.x + d * nx, q.z + d * nz]);
           lights.push([q.x + nx, threshold + 2.45, q.z + nz]);
         }
       } else if (near && b.lodge && p.outer && style !== BLANK && !b.ghost) balconies(trim, b, p, ref, top, fh, floors, shop, g, roof, wall, !!pitched);
@@ -909,7 +909,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (inRing(r, x, z) && !b.rings.slice(1).some((o) => inRing(o, x, z))) trim.tank(x, z, top - flat, b.seed);
     }
   }
-  return { solid, walls, bits, drives, aprons, faces, entrances, lights };
+  entrances.push(...publicWays);
+  return { solid, walls, bits, drives, aprons, faces, entrances, lights, publicWays };
 }
 export interface Part { engines?: Engine[]; drop?: Omit<Entry, 'part'>; garage?: number; rollers?: number; lobby?: number; first?: number[]; ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; ga: number; gb: number; street: boolean; style: number; bays: number; outer: boolean; prev: number; next: number }
 

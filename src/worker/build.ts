@@ -585,7 +585,12 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const shopFronts = near ? site.frontages?.flatMap(({ wall }) => wall && Math.max(wall[0], wall[2]) >= x0 - 10 && Math.min(wall[0], wall[2]) < x0 + size + 10 &&
     Math.max(wall[1], wall[3]) >= z0 - 10 && Math.min(wall[1], wall[3]) < z0 + size + 10 ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
   const reservedFront = shopFronts?.length ? (x: number, z: number, half: number) => shopFronts.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < half) : undefined;
-  const { solid, walls, drives, aprons, faces, entrances, lights } = buildHouses(houses, g, mask, wall, roof, region, near, driveway, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
+  const { solid, walls, drives, aprons, faces, entrances, lights, publicWays } = buildHouses(houses, g, mask, wall, roof, region, near, driveway, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
+  const doorways = publicWays.length ? beside(publicWays, 1.8) : undefined;
+  for (const [x, z, a, b] of publicWays) {
+    const n = Math.ceil(Math.hypot(a - x, b - z));
+    for (let i = 0; i < n; i++) mask.disc(x + (a - x) * i / n, z + (b - z) * i / n, 1.8, DRIVE);
+  }
   for (const [x, y, z] of lights) floods.push(x + x0, y, z + z0, 38, 8, 0, 0, 1, .76, .49);
   // Leave room for the far corner of a pickup and a 1.5 m walk along the doors.
   if (shopFronts) entrances.push(...shopFronts);
@@ -835,7 +840,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   } : townAt(mask, soil, region.europe);
   const pending = !known && (missing & LATE) && late;
   if (known || pending) {
-    const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: shopFronts, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
+    const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: doorways ? (x, z) => closed(x, z) || doorways(x, z) : closed, paved: growsNot, fronts: shopFronts, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
     // A tree beside a storage row needs a patch of open soil in the asphalt.
     const rows = houses.filter(b => b.storage);
     if (rows.length) {
