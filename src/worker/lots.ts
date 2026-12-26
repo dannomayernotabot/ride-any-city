@@ -66,7 +66,7 @@ export class Walks {
     }
     return this.pieces;
   }
-  hit(x: number, z: number, dx: number, dz: number, long: number, wide: number) {
+  private hit(x: number, z: number, dx: number, dz: number, long: number, wide: number) {
     const near = this.index().at(x, z);
     for (let i = 0; i < near.length; i += 2) {
       const { p, half } = this.paths[near[i]], j = near[i + 1];
@@ -84,6 +84,9 @@ export class Walks {
   // the next tile arrives, so reserve its full reach even at the kerb.
   car(x: number, z: number, yaw: number) {
     return this.hit(x, z, Math.sin(yaw), -Math.cos(yaw), 2.9, 1.05);
+  }
+  bay(q: Spot) {
+    return this.hit(q.x, q.z, -q.dz, q.dx, 2.92, WIDE / 2 + .06);
   }
   stripe(ax: number, az: number, bx: number, bz: number) {
     const len = Math.hypot(bx - ax, bz - az);
@@ -149,7 +152,7 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
           const dx = -q.dz * side, dz = q.dx * side, r = hash(seed + n * 7 + side, i), nose = hash(seed + n, i * 3 + side) < 0.78 ? 1 : -1;
           const bay = { x: q.x, z: q.z, dx, dz, car: r < busy ? hash(seed + i, n * 5 + side) : -1, yaw: yawOf(dx * nose, dz * nose) + (hash(seed + i * 3, n + side) - 0.5) * 0.06 };
           // Allow for a pickup overhanging the paint, even in a vacant bay.
-          if (walks.hit(q.x, q.z, dx, dz, 2.92, WIDE / 2 + .06)) {
+          if (walks.bay(q)) {
             if (bay.car >= 0) displaced.push(bay);
             first = true; continue;
           }

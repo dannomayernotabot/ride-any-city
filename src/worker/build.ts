@@ -709,7 +709,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
         if (ends.has(key(x, z))) mouths.push({ x, z, dx: dx / l, dz: dz / l, half: Number(q.ramp ?? 0) ? 3.4 : q.oneway ? 6.8 : 10 });
       }
     });
-    const f = furnishFreeways({ lines, bridges, rims: spans.rims, spans, exits, routes, mouths, names, g, mask, tx, ty, k, x0, z0, size, seed, deck, roof, use, props, freeways });
+    const f = furnishFreeways({ lines, bridges, rims: spans.rims, spans, exits, routes, mouths, names, g, mask, tx, ty, k, x0, z0, size, seed, deck, roof, use, props, freeways, walks: clearWalks });
     boards = f.boards; solid.push(...f.solid);
   }
 

@@ -4,6 +4,7 @@ import { broad, DOWN, LEFT, LOOK, type Mark, POLE, RIGHT, SHIELD } from '../shar
 import { GANTRIES, KNOWN, METERS, MILES } from './gantries';
 import { CAST, DIRT, GRAVEL, GROWN, type Ground, HOUSE, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, type Surf, WATER, WOOD } from './geom';
 import type { Highway } from './lanes';
+import type { Walks } from './lots';
 import { face, type Rim, type Spans } from './spans';
 import { halfAt, type Line, lineOf, type Names, type Spot, spot, WHITE, yawOf } from './streets';
 import { EXT, RAIL, type Way } from './ways';
@@ -17,6 +18,7 @@ export interface Route { /** Like I-5. */ name: string; no: number; pts: number[
 /** The end of a tunnel, and the way into it. */
 export interface Mouth { x: number; z: number; dx: number; dz: number; half: number }
 interface Site {
+  walks: Walks;
   lines: Line[]; bridges: Way[]; rims: Rim[]; spans: Spans; exits: Exit[]; routes: Route[]; mouths: Mouth[]; names: Names; g: Ground; mask: Mask;
   tx: number; ty: number; k: number; x0: number; z0: number; size: number; seed: number; deck: Surf; roof: Surf; use: Surf;
   props: { cars: number[]; lamps: number[]; posts: number[] };
@@ -455,9 +457,12 @@ export function furnishFreeways(site: Site): { boards: Board[]; solid: number[] 
         for (let s = 3; s + BAY < l.len - 2; s += BAY) {
           const q = at(s + BAY / 2, 0), h = g.height(q.x, q.z), a = at(s + BAY / 2, -2.5), b = at(s + BAY / 2, 2.5);
           const open = hash(seed + n * 3 + side, Math.floor(s / 38)) < 0.62 && inside(q.x, q.z) && !rough(q.x, q.z) && y(s) - h > 4.2 && [q, a, b].every((p) => !(mask.at(p.x, p.z) & bad) && !full.has(id(p.x, p.z, 2.2))) && !piers.has(id(q.x, q.z, 1.6)) && !piers.has(id(a.x, a.z, 1.6)) && !piers.has(id(b.x, b.z, 1.6)) && Math.abs(g.height(a.x, a.z) - g.height(b.x, b.z)) < 0.5 && Math.abs(g.height(at(s, 0).x, at(s, 0).z) - g.height(at(s + BAY, 0).x, at(s + BAY, 0).z)) < 0.3;
-          if (!open || (surveyed && [q, a, b].some(p => near(p.x, p.z, pad).some(r => !r.b.y && r.b.of.section)))) { first = true; continue; }
+          if (!open || site.walks.bay(q) || (surveyed && [q, a, b].some(p => near(p.x, p.z, pad).some(r => !r.b.y && r.b.of.section)))) { first = true; continue; }
           for (const p of [q, a, b]) full.add(id(p.x, p.z, 2.2));
-          for (const e of first ? [0, BAY] : [BAY]) { const c = at(s + e, -2.5), d = at(s + e, 2.5); line(c.x, c.z, d.x, d.z); }
+          for (const e of first ? [0, BAY] : [BAY]) {
+            const c = at(s + e, -2.5), d = at(s + e, 2.5);
+            if (!site.walks.stripe(c.x, c.z, d.x, d.z)) line(c.x, c.z, d.x, d.z);
+          }
           first = false;
           const r = hash(seed + n, Math.round(s * 10) + side);
           if (r > 0.6) continue;
