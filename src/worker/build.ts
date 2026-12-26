@@ -528,6 +528,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const paths = near ? roadways(lines, true) : null;
   const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const custom = habits ? await habits ?? undefined : undefined, shares = custom?.parked;
+  for (const { name, lat, lon, reach } of custom?.areas ?? []) {
+    const [x, z] = toLocal(origin, lat, lon);
+    if (x > x0 - reach && x < x0 + size + reach && z > z0 - reach && z < z0 + size + reach) areas.push({ name, x, z, reach });
+  }
   // Keep curb spaces separate from marked bays until all the clearances are known.
   const streetCars = props.cars;
   props.cars = [];

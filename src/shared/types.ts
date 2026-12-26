@@ -97,7 +97,7 @@ export interface TileData {
   /** x, y, z, turn, seed */ poles: Float32Array; /** Both ends of a wire, and whether it is a single one to a house. */ wires: Float32Array;
   roads: Road[]; /** Pavement beyond the usual edge: x and z of both ends of its middle line, and half its width. */ courts: Float32Array; shops: Shop[]; hangs: Hang[]; boards: Board[]; emblems: Emblem[]; corners: Corner[]; streets: Named[];
   /** How many shops are close by, twice the number, on a grid of BUSY by BUSY squares. */ busy: Uint8Array;
-  areas: { name: string; x: number; z: number }[];
+  areas: { name: string; x: number; z: number; reach?: number }[];
   locals: (Local & { /** How high its label floats. */ up?: number })[];
   map?: ImageBitmap;
   /** Where grass grows that nobody mows: x and z of one corner, x and z of the other. */ tall?: Float32Array;

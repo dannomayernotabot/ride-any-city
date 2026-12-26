@@ -81,7 +81,12 @@ export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: nu
 }
 
 /** What sets the ordinary blocks of a city apart. A city without this file gets the usual mix and no empty lots. */
-export interface Habits { /** Shares of the five parked bodies. */ parked?: number[]; /** Gaps between homes are old lots, some mown and some overgrown. */ vacant?: boolean }
+export interface Habits {
+  /** Shares of the five parked bodies. */ parked?: number[];
+  /** Gaps between homes are old lots, some mown and some overgrown. */ vacant?: boolean;
+  /** Quarters missing from the map's neighbourhood points, with their reach in metres. */
+  areas?: { name: string; lat: number; lon: number; reach: number }[];
+}
 const habits = import.meta.glob<Habits>('../../cities/*/places/habits.ts', { import: 'habits' });
 export function habitsNear(tx: number, ty: number) {
   return nearby(habits, { lat: latOf((ty + .5) / TILES), lon: lonOf((tx + .5) / TILES) })[0]?.();

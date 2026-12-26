@@ -867,9 +867,12 @@ export class World {
   /** The street one rides along or, for somebody who stands across it, the one right here. */
   street(x: number, z: number, dx: number, dz: number): string { const n = this.tile(x, z)?.names; return n?.at(x, z, dx, dz, 22) || n?.at(x, z, dx, dz, 14, 0) || ''; }
 
-  /** At a fork favour the street straight ahead over one a little closer. */
-  address(x: number, z: number, dx: number, dz: number) {
-    const names = this.tile(x, z)?.names, street = names?.at(x, z, dx, dz, 4, 0.99) || this.street(x, z, dx, dz);
+  /** At a fork favour the street straight ahead over one a little closer. A stop may look
+   * across its street. Then name that one and not a parallel to the view further off than
+   * half of the widest avenue. */
+  address(x: number, z: number, dx: number, dz: number, still = false) {
+    const names = this.tile(x, z)?.names, across = still && !names?.at(x, z, dx, dz, 16) && names?.at(x, z, dx, dz, 14, 0);
+    const street = names?.at(x, z, dx, dz, 4, 0.99) || across || this.street(x, z, dx, dz);
     // "At" reaches as far as the corners, which can lie in the next square. Between two junctions name the closest.
     let best = Infinity, cross = '', far = 160 ** 2, near = '';
     if (street) for (const t of this.around(x, z, 160)) for (const k of t.data.corners) {
