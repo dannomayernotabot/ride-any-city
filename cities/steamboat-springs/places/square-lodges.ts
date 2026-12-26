@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { sign } from '../../../src/landmarks/outdoors';
-import { box, dye, Facade, lights, made, prism, rect, type Made, type P2, type Parts } from '../../../src/landmarks/kit';
+import { box, dye, Facade, join, lights, made, prism, rect, type Made, type P2, type Parts } from '../../../src/landmarks/kit';
 
 // One batch per finish, even on the long rows of balconies. u runs along a wall, -v out into the air.
 const cube = box(1,1,1).toNonIndexed().attributes.position.array;
@@ -36,7 +36,7 @@ class Lodge {
     if (!this.pieces.has(m)) this.pieces.set(m, []);
     this.pieces.get(m)!.push(p);
   }
-  finish() {
+  finish(lobbyGlass=false) {
     const o = new THREE.Group();
     for (const [m,b] of this.beams) {
       const g = new THREE.BufferGeometry();
@@ -44,7 +44,11 @@ class Lodge {
       g.setAttribute('color', new THREE.Float32BufferAttribute(b.rgb,3));
       g.computeVertexNormals(); this.part(m,g);
     }
-    for (const [m,p] of this.pieces) o.add(made(p,m));
+    for (const [m,p] of this.pieces) {
+      if(lobbyGlass&&m==='glass')o.add(new THREE.Mesh(join(p),new THREE.MeshStandardMaterial({
+        vertexColors:true,transparent:true,opacity:.33,roughness:.16,metalness:.22,depthWrite:false})));
+      else o.add(made(p,m));
+    }
     if(this.displays){
       // The first bay of a shop has a door. Use its second bay for windows over stone.
       const shops=this.displays.mesh(), grid=shops.geometry.attributes.grid;
@@ -233,8 +237,9 @@ export function range() {
 
 type Grade = (x: number, z: number) => number;
 // Set each sill above the high end of its bay. Only the stone below it cuts into the hill.
-function street(l: Lodge, p: P2[], grade: Grade, ceiling: number, shops=false) {
+function street(l: Lodge, p: P2[], grade: Grade, ceiling: number, shops=false, entrance=-1) {
   for(let i=0;i<p.length;i++) {
+    if(i===entrance)continue;
     const [x,z]=p[i], [u,v]=p[(i+1)%p.length], n=Math.hypot(u-x,v-z);
     const bays=Math.max(1,Math.round(n/(shops?3.24:3.55))), span=n/bays;
     l.wall(x,z,Math.atan2(v-z,u-x));
@@ -459,10 +464,92 @@ export function one(ring: P2[]) {
   return l.finish();
 }
 
+// The drive is 13.5 m out from the wall. Leave both lanes open between the rows of piers.
+function arrival(l:Lodge, grade:Grade, ceiling:number, a:number) {
+  const x=4.6,z=-52.85, floor=Math.min(ceiling-8.3,grade(x,z)+.2), c=Math.cos(a),s=Math.sin(a);
+  const turn=(g:THREE.BufferGeometry)=>g.rotateY(-a).translate(x,0,z);
+  l.wall(x,z,a);
+  l.block('ashlar',sand,14.4,12,.45,0,floor-6,0);
+  l.block('stone',0xb5a38c,11.8,1.4,5.6,0,floor-.7,-2.6);
+  l.block('paint',0x3d3430,5.6,.03,1.66,0,floor+.02,-1.15);
+  // Tall lights over two pairs of glazed doors. The stone ends return to the bedrooms.
+  l.block('wood',bark,14.4,ceiling-floor-5,.35,0,(ceiling+floor+5)/2,.13);
+  for(let j=-3;j<=3;j++) {
+    const u=2*j;
+    l.block('glass',0x6e8793,2,5,.16,u,floor+2.5,0);
+    for(const h of [2.72,4.73])l.block('wood',oak,2,.24,.37,u,floor+h,-.15);
+    for(const side of [-1,1])l.block('paint',rail,.087,4.89,.25,u+side,floor+2.45,-.13);
+    if(Math.abs(j)===1){
+      l.block('paint',rail,2,.12,.35,u,floor+.06,-.18);
+      l.block('paint',rail,.12,2.73,.31,u,floor+1.37,-.18);
+      for(const side of [-1,1])l.block('paint',0xdab377,.07,.89,.17,u+side*.21,floor+1.3,-.32);
+    }else l.block('wood',oak,2,.35,.37,u,floor+.17,-.15);
+  }
+  for(const side of [-1,1]){
+    l.block('ashlar',sand,.82,ceiling-floor+4,.89,7*side,(ceiling+floor-4)/2,-.17);
+    l.block('wood',oak,.36,ceiling-floor-4.6,.61,3.6*side,(ceiling+floor+4.6)/2,-.18);
+    l.lamp(side*3.34,floor+2.21,-.42);
+  }
+  l.block('glass',0x657d81,12.8,2.43,.12,0,floor+6.85,-.13);
+  for(let j=-5;j<=5;j++)l.block('wood',oak,.13,2.6,.33,j*1.16,floor+6.85,-.21);
+  l.block('wood',oak,14.4,.43,.66,0,floor+8.14,-.2);
+  // The reception desk and the lamps behind it show through the entrance.
+  l.block('wood',0x9b6a44,14.4,5.3,.28,0,floor+2.5,4.4);
+  l.block('wood',0xad7d51,14.4,.22,4.6,0,floor+4.84,2.1);
+  l.block('stone',0xb99c7d,14.4,.4,4.6,0,floor-.2,2.1);
+  l.block('wood',oak,5.4,1.2,.82,0,floor+.6,3.1);
+  l.block('stone',0xe2c7a2,5.69,.13,.96,0,floor+1.2,3.1);
+  for(const side of [-1,1]) {
+    l.block('wood',oak,.23,5.1,4.7,side*6.89,floor+2.49,2.2);
+    l.block('ashlar',sand,1.09,5,.74,side*4.6,floor+2.5,3.9);
+    l.lamp(side*4.6,floor+2.24,3.41);
+    for(const u of [1,3,5]){
+      l.block('paint',zinc,.037,1.74,.037,u*side,floor+4.19,1.9);
+      l.lamp(u*side,floor+3.18,1.9);
+    }
+  }
+  // Copper roof with an open truss at the outer end.
+  const tie=floor+5.42;
+  for(const side of [-1,1]){
+    const u=6.3*side;
+    l.block('wood',oak,.55,.53,18.48,u,tie-.25,-9.11);
+    for(const v of [-7,-17.2]){
+      const base=grade(x+c*u-s*v,z+s*u+c*v);
+      l.block('ashlar',0x987e63,1.06,4,1.06,u,base-.44,v);
+      l.block('stone',0xd2b28d,1.22,.21,1.22,u,base+1.61,v);
+      l.block('wood',oak,.61,tie-base-1.52,.61,u,(tie+base+1.52)/2,v);
+      l.block('paint',rail,.7,.23,.7,u,base+1.85,v);
+      l.lamp(u,base+2.78,v-.41);
+      l.part('wood',turn(dye(box(2.05,.24,.27).rotateZ(-side*.76).translate(u-side*.86,tie-1.01,v),oak)));
+    }
+    const slope=(h:number,d:number,y:number)=>turn(box(8.23,h,d).rotateZ(-side*.32).translate(side*3.88,tie+1.46+y,-9.18));
+    l.part('wood',dye(slope(.38,18.82,0),0x965730));
+    l.part('copper',dye(slope(.21,19.12,.32),0x486462));
+    l.block('paint',zinc,.26,.39,19.08,side*7.77,tie+.27,-9.21);
+  }
+  for(const v of [-1,-7,-12.2,-17.2]){
+    l.block('wood',bark,15.23,.42,.51,0,tie,v);
+    for(let i=-3;i<=3;i++){
+      const h=2.63-Math.abs(i)*.64;
+      l.block('wood',oak,.21,h,.22,i*1.92,tie+h/2,v);
+    }
+    for(const u of [-2.8,2.8])l.lamp(u,tie-.38,v-.17);
+  }
+  l.wall();
+  const board=sign('THE STEAMBOAT GRAND',10.44,.95,0,0,0x3e382e);
+  board.rotation.y=-a;
+  board.position.set(x+s*17.51,tie+.37,z-c*17.51);
+  board.material.emissiveMap=board.material.map;board.material.emissive.setHex(0xb08a55);board.userData.lamp=true;
+  return board;
+}
+
 export function grand(ring: P2[], grade: Grade = () => 0) {
   const l=new Lodge(), eave=14.4;
-  // Two window rows on the drive, four floors of balconies clear of the high courtyard.
-  street(l,ring,grade,1.95);
+  // Split the long diagonal at the edges of the lobby, below the uninterrupted balconies.
+  const a=Math.atan2(24.5,27.8);
+  const jamb=(u:number):P2=>[4.6+u*Math.cos(a),-52.85+u*Math.sin(a)];
+  street(l,[...ring.slice(0,17),jamb(-7.2),jamb(7.2),...ring.slice(17)],grade,1.95,false,17);
+  const board=arrival(l,grade,1.95,a);
   suites(l,ring,1.95,eave-.15,4,0xb48561,9.1);
   l.ridge(26,32,30.5,108,eave,4.16,true);
   l.ridge(26,-5,30.6,41,eave+.02,7.32,true);
@@ -476,7 +563,7 @@ export function grand(ring: P2[], grade: Grade = () => 0) {
   for(const [x,z] of [[-78,-59],[-38,-84],[15,-35],[14,95]]) {
     l.part('paint',prism(rect(12,12,x,z),eave,eave+6.2,zinc,rect(.13,.13,x,z)));
   }
-  return l.finish();
+  return l.finish(true).add(board);
 }
 
 // The six fronts step both back and up along Right-o-Way. Each ridge runs all the way to the road.
