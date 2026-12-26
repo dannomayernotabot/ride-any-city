@@ -670,6 +670,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const pending = !known && (missing & LATE) && late;
   if (known || pending) {
     const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
+    if (measured?.some(m => m.grove)) bare.local = (out, forms) => kit!.plantLocal(measured, g, mask, out, forms, x0, z0);
     if (known) {
       const add = grow(known, bare, walk);
       blanket = add.woods; props.trees = add.trees; forms = add.forms;
