@@ -59,15 +59,21 @@ function person(near: boolean): Skin {
     // Jacket with a collar, a yoke over the shoulders and a straight hem over the hips.
     tube(o, 0, 10, [
       [1.602, .064, .07, 0, 1], [1.56, .086, .086, .004, 1], [1.522, .13, .096, .008, 1], [1.478, .176, .112, .01, 1], [1.4, .194, .126, .008, 1], [1.28, .186, .13, .004, 1],
-      [1.16, .176, .124, .002, .7], [1.05, .18, .13, .006, .25], [.94, .196, .146, .006, 0], [.84, .208, .158, .006, 0], [.85, .17, .122, .008, 0],
+      [1.16, .178, .127, .002, .7], [1.05, .191, .14, .006, .25], [.94, .208, .158, .006, 0], [.84, .212, .164, .006, 0], [.85, .17, .122, .008, 0],
     ], B.pelvis, B.chest, (r, s) => r === 9 ? C.seam : r === 8 ? C.side : r < 4 ? C.yoke : s === 2 || s === 3 || s === 7 || s === 8 ? C.side : C.jacket, 2);
     hem(o, 0);
+    // Folded hood sitting on the shoulders. A drawcord seam and the dark lining inside the fold.
+    tube(o, 0, 9, [[1.51,.1,.065,.07,1],[1.49,.137,.094,.085,1],[1.445,.152,.09,.098,1],
+      [1.43,.148,.094,.097,1],[1.355,.118,.077,.1,1],[1.32,.069,.055,.093,1]],
+      B.chest, B.chest, r => r === 0 ? C.buff : r === 2 ? C.side : C.jacket);
+    block(o, B.chest, C.strap, .013, .294, .018, 0, 1.32, -.114);
+    block(o, B.chest, C.plate, .026, .045, .026, 0, 1.458, -.112);
     // Warm collar, face, helmet, and the strap of the goggles around it.
     tube(o, 0, 10, [[1.5, .056, .062, 0, 0], [1.578, .062, .08, -.006, .6], [1.624, .096, .116, -.004, 1], [1.664, .114, .137, 0, 1], [1.704, .122, .147, .003, 1], [1.755, .122, .145, .006, 1], [1.8, .1, .12, .01, 1], [1.832, .05, .06, .012, 1]],
       B.chest, B.head, (r, s) => { const ahead = s < 2 || s > 8; return r === 0 ? C.buff : r === 1 ? (ahead ? C.buff : C.helmet) : r === 2 ? (ahead ? C.skin : C.helmet) : r === 3 ? C.strap : C.helmet; }, 2);
     cover(o, [[-.122, -.03], [-.104, -.092], [-.05, -.146], [.05, -.146], [.104, -.092], [.122, -.03]].map(([x, z]): P3[] => [[x * 1.02, 1.742, z - .008], [x * 1.05, 1.728, z - .022], [x * 1.03, 1.668, z - .02], [x * .92, 1.65, z - .004]]), [1, 1, 1, 1, 1, 1], B.chest, B.head, (r, k) => k === 1 && r > 0 && r < 4 ? C.glass : C.rim, 0, false, true);
   } else {
-    tube(o, 0, 6, [[1.59, .07, .075, 0, 1], [1.51, .145, .1, .008, 1], [1.41, .194, .126, .008, 1], [1.2, .18, .126, .003, .8], [.97, .194, .144, .006, 0], [.84, .208, .158, .006, 0]], B.pelvis, B.chest, (r, s) => r < 2 ? C.yoke : s === 2 || s === 5 ? C.side : C.jacket, 2);
+    tube(o, 0, 6, [[1.59, .07, .075, 0, 1], [1.51, .145, .1, .008, 1], [1.41, .194, .126, .008, 1], [1.2, .18, .126, .003, .8], [.97, .194, .144, .006, 0], [.84, .212, .164, .006, 0]], B.pelvis, B.chest, (r, s) => r < 2 ? C.yoke : s === 2 || s === 5 ? C.side : C.jacket, 2);
     hem(o, 0);
     tube(o, 0, 6, [[1.5, .062, .066, 0, 0], [1.62, .1, .122, -.004, 1], [1.7, .124, .148, .002, 1], [1.78, .114, .136, .008, 1], [1.832, .046, .056, .012, 1]], B.chest, B.head, (r, s) => r === 0 ? C.buff : r === 1 && (s < 2 || s > 4) ? C.skin : C.helmet, 2);
     cover(o, [[-.112, -.07], [-.05, -.142], [.05, -.142], [.112, -.07]].map(([x, z]): P3[] => [[x, 1.74, z - .016], [x, 1.655, z - .014]]), [1, 1, 1, 1], B.chest, B.head, () => C.glass, 0, false, true);
@@ -80,7 +86,7 @@ function person(near: boolean): Skin {
         arm, arm + 1, (r, k) => r > 5 ? C.glove : r < 3 ? C.yoke : k === outer(7) ? C.side : C.jacket);
       // Trousers wide enough to fall over the boots.
       tube(o, h, 8, [[1.05, .06, .07, .012, 0], [.97, .088, .1, .014, 0], [.8, .09, .1, .01, 0], [.645, .081, .091, 0, .15], [.56, .078, .088, -.004, .5], [.475, .075, .086, -.001, .85], [.33, .075, .088, .01, 1], [.196, .084, .104, .012, 1], [.206, .062, .078, .012, 1]],
-        thigh, thigh + 1, (r, k) => r === 7 ? C.sole : k === outer(8) ? C.seam : C.trousers, 0);
+        thigh, thigh + 1, (r, k) => r === 7 ? C.sole : r === 5 || k === outer(8) ? C.seam : C.trousers, 0);
       tube(o, h, 7, [[.3, .056, .068, .012, 0], [.19, .062, .08, .01, .6], [.1, .056, .088, 0, 1]], foot - 1, foot, () => C.boot, 0);
       cover(o, ([[.135, .04, .14], [.07, .052, .15], [-.03, .052, .128], [-.115, .05, .092], [-.172, .036, .064]] as P3[]).map(([z, w, y]): P3[] => [[h - w * .6, y, z], [h + w * .6, y, z], [h + w, y * .62, z], [h + w * .9, .034, z], [h - w * .9, .034, z], [h - w, y * .62, z]]), [0, 0, 0, 0, 0], foot, foot, (r, k) => k === 3 ? C.sole : k === 0 && r === 2 ? C.plate : C.boot);
       plank(o, h, [[.75, .046, .014], [.67, .054, 0], [0, .042, 0], [-.6, .057, 0], [-.79, .054, .022], [-.89, .036, .066], [-.93, .013, .096]], .028, ski, (r) => r > 2 || r === 0 ? C.tip : C.gear);
@@ -388,13 +394,13 @@ const one = <T>(from: T[], a: number, b: number) => from[Math.floor(hash(a, b, 5
 /** From far away a light jacket is lost against the snow. */
 const strong = JACKETS.map((c) => { const l = c.r * .3 + c.g * .6 + c.b * .1; return c.clone().multiplyScalar(l > .3 ? .42 : l > .15 ? .7 : 1); });
 function dress(i: number, kind: Kind, jacket: THREE.Color, child = false, size = child ? .66 + .04 * hash(i, 6) : .95 + .09 * hash(i, 7)): Dress {
-  return { jacket, yoke: hash(i, 9) < .55 ? jacket.clone().multiplyScalar(.5) : jacket, trousers: one(TROUSERS, i, 1), helmet: one(HELMETS, i, 2), gear: one(GEAR, i, 3), boots: one(BOOTS, i, 4), size, child, kind, side: 1 };
+  return { jacket, yoke: hash(i, 9) < .5 ? jacket.clone().multiplyScalar(.38) : one(TROUSERS, i, 12), trousers: one(TROUSERS, i, 1), helmet: one(HELMETS, i, 2), gear: one(GEAR, i, 3), boots: one(BOOTS, i, 4), size, child, kind, side: 1 };
 }
 const wear = new Float32Array(CLOTHES * 3), shade = new THREE.Color();
 /** The colours of all parts. lift: how far these are already those of a passenger. */
 function clothes(id: number, L: Dress, lift = 0) {
   const at = L.kind === 'board' ? SEATED.board : SEATED.ski, set = (c: C, v: THREE.Color, k = 1, to?: THREE.Color) => { shade.copy(v); if (to && lift) shade.lerp(to, lift); shade.multiplyScalar(k).toArray(wear, c * 3); };
-  set(C.jacket, L.jacket); set(C.yoke, L.yoke, 1, L.jacket); set(C.side, L.jacket, .78); set(C.trousers, L.trousers, 1, at[0]); set(C.seam, L.trousers, .7, at[0]); set(C.helmet, L.helmet, 1, at[2]); set(C.strap, FIXED.strap); set(C.glass, one(GLASS, id, 21)); set(C.rim, FIXED.rim); set(C.skin, one(FACES, id, 22));
+  set(C.jacket, L.jacket); set(C.yoke, L.yoke, 1, L.jacket); set(C.side, L.jacket, .6); set(C.trousers, L.trousers, 1, at[0]); set(C.seam, L.trousers, .7, at[0]); set(C.helmet, L.helmet, 1, at[2]); set(C.strap, FIXED.strap); set(C.glass, one(GLASS, id, 21)); set(C.rim, FIXED.rim); set(C.skin, one(FACES, id, 22));
   set(C.buff, L.trousers, .8); set(C.glove, FIXED.glove); set(C.boot, L.boots, 1, at[1]); set(C.sole, FIXED.sole); set(C.gear, L.gear, 1, at[3]); set(C.tip, L.gear, .5, at[3]); set(C.pole, FIXED.pole); set(C.plate, FIXED.plate);
   return wear;
 }
