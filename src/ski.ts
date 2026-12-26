@@ -2,7 +2,7 @@ import type { Input, Movers, Rider } from './rider';
 import type { World } from './world';
 import { clamp, smooth } from './shared/geo';
 
-const G = 9.81;
+const G = 9.81, TIP = 0.9;
 const near = (a: number, b: number, dt: number, rate: number) => a + (b - a) * (1 - Math.exp(-dt * rate));
 
 /** The survey exists only in winter. Keep the snow between runs, including the clearings at the lifts. */
@@ -82,7 +82,7 @@ export class Skis {
 
     // Scrub off speed before the tips hit a tree or a fence. Keep enough to slide along it and turn away.
     if (r.v > 2) {
-      for (let d = 0.45; d < 0.9 + r.v * 0.18; d += 0.45) {
+      for (let d = 0.45; d < TIP + 0.45 + r.v * 0.18; d += 0.45) {
         const p = { x: r.x + d * x, z: r.z + d * z };
         if (w.push(p, 0.46, r.height) > 0.01) {
           r.v = Math.max(1.5, r.v * Math.exp(-dt * 12)); this.crouch = Math.max(this.crouch, 0.55);
@@ -96,7 +96,11 @@ export class Skis {
       r.yaw += r.rate * h;
       const way = r.yaw + this.slip, x = Math.sin(way), z = -Math.cos(way), d = r.v * h;
       const p = { x: r.x + x * d, z: r.z + z * d };
-      const hit = Math.max(w.push(p, 0.52, Math.max(0, r.y - this.y)), movers?.push(p, 0.52, r.y) ?? 0);
+      // The tips reach a metre ahead of the boots. Leave room to pivot away on the spot.
+      const clear = Math.max(0, r.y - this.y), nx = p.x + TIP * x, nz = p.z + TIP * z, tips = { x: nx, z: nz };
+      const front = w.push(tips, 0.35, clear);
+      p.x += tips.x - nx; p.z += tips.z - nz;
+      const hit = Math.max(front, w.push(p, 0.52, clear), movers?.push(p, 0.52, r.y) ?? 0);
       const f = w.floor(p.x, p.z, r.y);
       if ((!f.deck && w.wet(p.x, p.z)) || this.y - f.y > 1.6 || !w.tile(p.x, p.z)) { r.v = 0; break; }
       const dx = p.x - r.x, dz = p.z - r.z;
