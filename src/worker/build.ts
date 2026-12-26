@@ -470,12 +470,12 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   let bigCity = false;
   each(layers, 'place', (q, geo, s, type) => {
     if (q.class === 'city' && Number(q.rank ?? 99) <= 4) bigCity = true;
-    if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
+    if (!q.name || !['city', 'suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
     if (type === 3) {
       for (const rings of polygons(geo, size / s)) grounds.push({ name: String(q.name), rings });
       return;
     }
-    for (const r of geo) for (const p of r) areas.push({ name: String(q.name), x: (p.x * size) / s + x0, z: (p.y * size) / s + z0 });
+    for (const r of geo) for (const p of r) areas.push({ name: String(q.name), x: (p.x * size) / s + x0, z: (p.y * size) / s + z0, city: q.class === 'city' });
   });
   grounds.sort((a, b) => Math.abs(areaOf(a.rings[0])) - Math.abs(areaOf(b.rings[0])));
   const spans = buildSpans(bridges, { tx, ty, k, bigCity, ground: g, below, mask, lines, occupied, region, near, houses, walk, deck, roof, mark });
