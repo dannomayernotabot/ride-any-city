@@ -218,6 +218,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         return { ...w, ...between.has(w) && { frontage: true }, p: keep.flatMap((k) => [p[k * 2], p[k * 2 + 1]]), y: keep.map((k) => y[k]) };
       });
       if (grid && !grid.fill && high.length >= 2) approaches(grid, tx, ty, unit, list, out, streets, walks, below, x, raw, land);
+      if (grid && !grid.fill) sideStreets(grid, tx, ty, unit, list, out, streets, below, x, land);
       return out;
     },
   };
@@ -274,7 +275,53 @@ function serviceDrives(g: Ground | undefined, tx: number, ty: number, unit: numb
     }
   }
   if (tops.size) g?.refine(factor, tops);
+  // A continuation on a bank can have the steepest joint of the crossing.
+  const decks = [...between];
+  if (decks.length) for (const { w } of list) if (w.bank && decks.some((o) => o.rank === w.rank && ends(o).some((a) => ends(w).some((b) => o.p[a] === w.p[b] && o.p[a + 1] === w.p[b + 1])))) between.add(w);
   return between;
+}
+
+/** Sometimes a bridge is split precisely where a side street ends on it. The
+ * two halves already meet. Carry the side street up to their shared end. */
+function sideStreets(g: Ground, tx: number, ty: number, unit: number, list: { w: Way; i: number }[], out: Span[], streets: Way[], below: Pieces, cross: Cross[], land: (x: number, y: number) => number) {
+  for (const [j, { w, i }] of list.entries()) {
+    if (w.rank < 2 || w.rank > 5 || w.oneway || w.bank || w.layer !== 1 || out[j].crossing || !cross.some((c) => c.up === i && c.low.rank === 7 && c.deck < 0)) continue;
+    for (const e of ends(out[j])) {
+      const { p, y } = out[j], x = p[e], z = p[e + 1], h = y![e / 2], q = e ? e - 2 : 2;
+      if (Math.min(x - tx * EXT, (tx + 1) * EXT - x, z - ty * EXT, (ty + 1) * EXT - z) * unit < 100 || h < land(x, z) + 1.5) continue;
+      const dx = p[q] - x, dz = p[q + 1] - z, d = Math.hypot(dx, dz);
+      const along = (a: number, b: number) => ((a - x) * dx + (b - z) * dz) / (d * Math.hypot(a - x, b - z));
+      const other = out.find((v) => v !== out[j] && !v.crossing && !v.bank && !v.oneway && v.rank === w.rank && v.layer === w.layer && ends(v).some((k) => v.p[k] === x && v.p[k + 1] === z && along(v.p[k ? k - 2 : 2], v.p[k ? k - 1 : 3]) < -0.9 && Math.abs(v.y![k / 2] - h) < 0.05));
+      if (!other) continue;
+      const near = below.at(x, z);
+      for (let k = 0; k < near.length; k += 2) {
+        const o = streets[near[k]];
+        if (o.rank < 2 || o.rank >= w.rank || o.layer || !paved(o)) continue;
+        const end = ends(o).find((m) => o.p[m] === x && o.p[m + 1] === z);
+        if (end === undefined) continue;
+        const t = end ? end - 2 : 2;
+        if (Math.abs(along(o.p[t], o.p[t + 1])) > 0.6) continue;
+        const arm = approach(o, end, new Set(), (a, b) => Math.hypot(a - x, b - z) * unit, unit, [12, 36, 60, 90]);
+        if (!arm) continue;
+        const far = land(arm.p.at(-2)!, arm.p.at(-1)!);
+        if (Math.abs(h - far) > 6) continue;
+        const crossing = { g };
+        // Leave a flat landing the full width of the side street.
+        for (const v of [out[j], other]) {
+          v.crossing = crossing; v.frontage = true;
+          const k = v.p[0] === x && v.p[1] === z ? 0 : v.p.length - 2, next = k ? k - 2 : 2;
+          const dx = v.p[next] - x, dz = v.p[next + 1] - z, f = (arm.half + 1) / (unit * Math.hypot(dx, dz));
+          if (f < 1) {
+            v.p.splice(k || 2, 0, x + dx * f, z + dz * f);
+            v.y!.splice(k / 2 || 1, 0, h);
+          }
+        }
+        out[j].approaches = [{ ...arm, crossing, transverse: true, y: [0, 0, 24, 48, 78].map((s) => mix(h, far, s / 78)) }];
+        break;
+      }
+      if (out[j].crossing) break;
+    }
+  }
 }
 
 const TOE = 8;

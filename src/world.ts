@@ -531,14 +531,16 @@ export class World {
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false, end = -Infinity;
     for (const t of this.around(x, z, 12)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
-      const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l, past = road.lanes ? 1.5 / Math.sqrt(l) : 0.05;
+      const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l;
+      // Cover the outside of a bend on a bank, without extending its ends.
+      const bend = road.raised && (k < 0 ? i > 0 : i + 6 < p.length), past = road.lanes ? 1.5 / Math.sqrt(l) : bend ? 0.8 / Math.sqrt(l) : 0.05;
       if (k < -past || k > 1 + past) continue;
       const q = Math.min(1, Math.max(0, k)), off = Math.hypot(p[i] + dx * q - x, p[i + 2] + dz * q - z), half = halfOf(road, i, q);
       // Built land lifts nobody from the street beside it: for those below, it only counts where it really lies.
       if (off > half + 0.2 || (road.raised && (q !== k || off > half) && p[i + 1] + (p[i + 4] - p[i + 1]) * q > y + 1.2)) continue;
       const h = p[i + 1] + (p[i + 4] - p[i + 1]) * q + 0.08;
       // Past a steep joint use the end only to fill a gap. Otherwise its flat extension makes a step on the next slope.
-      if ((road.lanes || road.frontage) && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
+      if ((road.lanes || road.frontage || road.raised) && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
       if (h > best && (h < y + 1.3 || road.raised)) { best = h; deck = true; rise = 0; }
       // At the join the bank can be a little higher than the span between
       // two samples. A coarse water cell here must not cut off the trail.
