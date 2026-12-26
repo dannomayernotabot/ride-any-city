@@ -1,5 +1,6 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { expect, it } from 'vitest';
+import { TILES } from '../src/shared/geo';
 import { regionFor } from '../src/shared/region';
 import { gradeBanks } from '../src/worker/embankments';
 import { Ground, Mask, Surf } from '../src/worker/geom';
@@ -58,6 +59,26 @@ it('carries both sidewalks over the cutting even when one runs backwards', async
   expect(joints.filter((j) => j.raised)).toHaveLength(road.approaches!.length);
   expect(joints.some((j) => j.raised && j.pts[0] === 492 && j.pts[2] === 500)).toBe(true);
   expect(joints.some((j) => j.raised && j.pts[0] > 500 && j.pts[0] < 600)).toBe(false);
+});
+
+it('keeps a level street above a measured freeway cut without building a hill on either side', async () => {
+  const ways = [[400, 500, 500, 500], [500, 500, 560, 500], [560, 500, 660, 500], [530, 300, 530, 700]];
+  const feature = (i: number) => {
+    const [x, y, u, v] = ways[i];
+    return { type: 2, properties: { class: i === 3 ? 'motorway' : 'secondary', ...(i === 1 && { brunnel: 'bridge', layer: 1 }) },
+      loadGeometry: () => [[{ x, y }, { x: u, y: v }]] };
+  };
+  const tile = { layers: { transportation: { extent: EXT, length: ways.length, feature } } } as unknown as VectorTile;
+  // The coarse reading averages the banks into the cut.
+  const at = (x: number, _: number, sigma: number) => sigma > 1 ? 3 : Math.abs(x * EXT * TILES - 530) < 30 ? 0 : 6;
+  const elev = { need: async () => true, at } as unknown as Elevation;
+  const plan = await planBridges(0, 0, 1, {} as MapTiles, elev, Array.from({ length: 9 }, (_, i) => i === 4 ? tile : null), [], () => {});
+  const g = new Ground(128, EXT, new Float32Array(129 ** 2).fill(3)), land = (x: number, z: number) => g.height(x, z);
+  plan.raise(g);
+  expect(plan.cut?.(530, 500, 3)).toBe(0);
+  plan.finish(land, land, () => false, { road: () => true, fill: x => +(Math.abs(x - 530) > 15) });
+  for (const x of [470, 490, 570, 590]) expect(land(x, 500)).toBeCloseTo(6);
+  expect(land(530, 500)).toBe(3);
 });
 
 it('paves both sides of a shared grid edge at the height the rider feels', () => {

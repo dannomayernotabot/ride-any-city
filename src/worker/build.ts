@@ -104,7 +104,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const i = Math.floor(w.p.length/4)*2;
     return w.rank > 1 || !piste.hill(x0 + (w.p[i]-tx*EXT)*k, z0 + (w.p[i+1]-ty*EXT)*k);
   });
-  const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }, region.alpine, offHill) : null;
+  const frontage = lod < 2 && !!serviceDrives(tx, ty);
+  const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }, region.alpine, offHill, frontage) : null;
   if (!heights) missing |= 16384;
   // Mountain streets use the lane count to grade the junction. Give it the
   // street survey deadline, since a late change can move the rider's floor.
@@ -336,12 +337,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (crossSections) lines = sections(lines, crossSections, size, region.left);
   let occupied = roadbed(lines, size);
   const widths = local ? new Map(lines.map(l => [l, l.half])) : undefined;
-  highways?.level(g);
+  highways?.level(g, plan?.cut);
   // Below a bridge is the water, not the land that the quays stand on.
   const wetAt = (x: number, z: number) => (mask.at(Math.min(size - 0.01, Math.max(0, x)), Math.min(size - 0.01, Math.max(0, z))) & WATER) !== 0, below = (x: number, z: number) => (wetAt(x, z) ? levelAt(ground, x, z) : g.height(x, z));
   // Keep the ends of the bridge up on the bank, even where the walks were dug out below them.
   const bed = undug ? (x: number, z: number) => wetAt(x, z) ? levelAt(ground, x, z) : undug(x, z) ?? g.height(x, z) : below;
-  const approach = plan && serviceDrives(tx, ty) ? approachFill(lines, size, occupied) : undefined;
+  const approach = frontage || plan?.cut ? approachFill(lines, size, occupied) : undefined;
   // A bridge approach can reach well past the road, under the stands and onto a playing field.
   if (approach && slopes.length) {
     const { fill } = approach;
