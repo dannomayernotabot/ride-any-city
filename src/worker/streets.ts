@@ -8,7 +8,7 @@ import { standing } from '../shared/street';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
-import { type Approach, belongs, layPavements, Near, type Plan, planStreets } from './kerbs';
+import { type Approach, belongs, layPavements, Near, type Plan, planStreets, without } from './kerbs';
 import type { Lay } from './highways';
 import { lanesAt, type Highway } from './lanes';
 import type { Near as Posts } from './outside';
@@ -197,7 +197,7 @@ export function onlyGrass(lines: Line[], mask: Mask) {
   const C = 15, cells = new Map<number, number[]>(), id = (x: number, z: number) => Math.floor(x / C) * 4096 + Math.floor(z / C);
   for (const l of lines) if (l.rank === 0 && !l.steps) for (let s = 1; s < l.len; s += 3) { const q = spot(l, s), c = cells.get(id(q.x, q.z)); if (c) c.push(q.x, q.z, q.dx, q.dz); else cells.set(id(q.x, q.z), [q.x, q.z, q.dx, q.dz]); }
   const seen = new Map<Line, number[]>();
-  for (const l of lines) if (l.rank > 1 && l.rank < 6 && l.walk && l.len > 15) {
+  for (const l of lines) if (l.rank > 1 && l.rank < 6 && (l.walk || (l.rank === 2 && !Number.isFinite(l.clear))) && l.len > 15) {
     let n = 0, on = 0, town = 0, close = 0;
     const away: number[] = [];
     for (let s = 3; s < l.len; s += 5) {
@@ -216,6 +216,9 @@ export function onlyGrass(lines: Line[], mask: Mask) {
       if (Math.min(...side) < 12) on++;
       away.push(...side.filter(Number.isFinite));
     }
+    // At a tile edge the next houses can be out of sight. Two mapped walks
+    // still carry the raised pavement through to the next block.
+    if (!l.walk && away.length < 1.5 * n) continue;
     seen.set(l, [n, on, town, close]);
     if (town >= n * 0.3) continue;
     const far = away.sort((a, b) => a - b)[away.length >> 1] - l.half;
@@ -622,7 +625,19 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const paths = new Near(), lanes = new Near(), verges = new Near();
   // Paint already has its own depth offset. It isn't a step under the wheel.
   const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, RISE.foot, f);
-  const foot = once(paths, (poly, rgb, kind, f) => g.path(s.walk, poly, rgb, kind, RISE.foot, f));
+  const path = once(paths, (poly, rgb, kind, f) => g.path(s.walk, poly, rgb, kind, RISE.foot, f));
+  // The path that gave a grass verge its width is already on the raised pavement.
+  // Cut away the lower copy, including its wider shoulders, but keep paths across it.
+  const foot: Put = !lines.some(l => l.verge) ? path : (poly, rgb, kind, f) => {
+    let parts = [poly];
+    if (kind === PLAIN) for (const [{ of, f: q, poly: p }, planes] of plan!.walks.at(poly)) {
+      if (!of.verge || Math.abs(q.dx * f.dx + q.dz * f.dz) < .97) continue;
+      const wide = planes.map((v, i) => i % 3 === 2 && Math.abs(planes[i-2] * q.dz - planes[i-1] * q.dx) > .98 ? v + 1 : v);
+      parts = parts.flatMap(a => without(a, p, wide));
+      if (!parts.length) return;
+    }
+    for (const p of parts) path(p, rgb, kind, f);
+  };
   const lane_ = once(lanes, (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.path(s.road, q, rgb, kind, RISE.road, f, true); });
   if (near) for (const l of lines.filter((l) => l.rank === 0).sort((a, b) => +a.dirt - +b.dirt || b.half - a.half)) {
     // Ways for bicycles have a line along their middle, but not where a street crosses them.
