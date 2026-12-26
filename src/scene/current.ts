@@ -24,6 +24,6 @@ void stream(vec2 p, vec2 flow, float edge, float ford, float far_, vec3 light, i
   }
   vec3 gravel = mix(vec3(.1,.115,.095), vec3(.49,.39,.25), vnoise(p * 1.3));
   gravel *= mix(.57, pebble * (1. - .76 * smoothstep(.15, .51, best)), near_);
-  under = light * (mix(vec3(.038,.148,.127), gravel, .64 + .3 * edge * edge) * (1. + n.y * .32 * near_));
+  under = light * (mix(vec3(.026,.104,.107), gravel, .33 + .52 * edge * edge) * (1. + n.y * .32 * near_));
   under = mix(under, light * .85, smoothstep(.48, .83, ford) * smoothstep(-.35, .65, n.y + n.x) * near_);
 }`;

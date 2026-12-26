@@ -86,18 +86,19 @@ export class Walkers {
     this.many = this.paths.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.rank === 1 && !p.road.walk ? 18 : p.road.walk > 2.4 || !p.road.rank ? 5 : 9), 0) * (0.7 + 2.3 * busy);
   }
   private stroll(m: Walker, index: number, me: Me) {
-    const last = this.all[index - 1], pair = index % 2 && m.seed < .67 && last.on?.bank && last.job === 'walk' ? last : null;
+    const last = this.all[index - 1], pair = index % 2 && m.seed < .7 && last.on?.bank && last.job === 'walk' ? last : null;
     for (let go = 0; go < 8; go++) {
       const { p, i } = one(this.banks), b = p.bank!, k = 4 * i;
       const friend = go === 0 ? pair : null, on = friend?.on ?? p;
       const s = friend?.s ?? p.s[i - 1] + (.1 + .8 * Math.random()) * (p.s[i] - p.s[i - 1]);
       const dir = friend?.dir ?? (Math.random() < .5 ? 1 : -1);
       const rest = !friend && b[k - 1] && b[k + 3] && Math.random() < .12, sit = rest && Math.random() < .6;
-      const room = Math.min(b[k - 2], b[k + 2]) - .5;
-      const off = friend ? friend.off + (friend.off > 0 ? -.74 : .74) : rest ? (sit ? -.1 : .23) : (Math.random() * 2 - 1) * room;
+      const room = Math.min(1.2, Math.min(b[k - 2], b[k + 2]) - .55);
+      const off = friend ? (friend.off > 0 ? Math.min(-.24, friend.off - .74) : Math.max(.24, friend.off + .74))
+        : rest ? (sit ? -.1 : .23) : (Math.random() * 2 - 1) * room;
       const q = this.streets.at(on, s, off, !!rest), d = Math.hypot(q.x - me.x, q.z - me.z);
       if (d < 6 || d > 145 || !this.free(q.x, q.z, m, friend ? .56 : 1.9)) continue;
-      const child = !!friend && Math.random() < .32;
+      const child = !!friend && Math.random() < .4;
       m.dress = unlike(friend ? [friend.dress] : [], this.crowd.cast, this.chill, [], child);
       if (child) { m.dress.size = KID; m.dress.head = .26; m.dress.kit &= ~bit('purse'); }
       m.mates = []; m.more = m.side = m.stuck = m.aside = 0; m.halt = false; m.slope = [0, 0];
@@ -210,7 +211,7 @@ export class Walkers {
   }
   /** Goes along with somebody, side by side. */
   private join(m: Walker, o: Walker) {
-    if (o.job !== 'walk' || !o.on || o.on.bank || o.way === 'leash' || o.way === 'push' || o.way === 'shelter') return false;
+    if (o.job !== 'walk' || !o.on || o.on.bank || m.dress.head || o.way === 'leash' || o.way === 'push' || o.way === 'shelter') return false;
     const r = o.on.road, s = sideOf(r, o.off), [a, b] = band(r), space = this.snow ? .96 : .72, way = s * o.off + space < b ? 1 : -1, off = o.off + s * way * space;
     if (s * o.off + way * space < a) return false;
     const q = this.streets.at(o.on, o.s, off);
@@ -228,7 +229,7 @@ export class Walkers {
       }
       return null;
     };
-    const m = this.all.find((o) => !o.on), at = m && this.streets.walks.map(on).find((q) => q); if (!m || !at) return false;
+    const m = this.all.find((o, i) => i >= this.places && !o.on), at = m && this.streets.walks.map(on).find((q) => q); if (!m || !at) return false;
     Object.assign(m, at, { job: 'walk', way, rest, x, y, z, yaw, v, want: 1.15, halt: false, more: 0, look: 0, mates: [], dress: who, act }); return true;
   }
   /** Go around people waiting on the way to the lift. Leave room for the tail behind their shoulder too. */
@@ -298,7 +299,7 @@ export class Walkers {
       this.lastX = me.x; this.lastZ = me.z;
       if (this.night !== (shared.night.value > .5)) {
         this.night = shared.night.value > .5;
-        for (const f of this.all) if (f.on && (inBoots(f) || (!this.night && this.resort(f.x, f.z)))) this.wrap(f);
+        for (const f of this.all) if (f.on && !f.on.bank && (inBoots(f) || (!this.night && this.resort(f.x, f.z)))) this.wrap(f);
       }
     }
     this.tick++; this.time += dt; this.dogs.n = 0; this.prams.n = 0;
@@ -311,7 +312,8 @@ export class Walkers {
       // Whoever you have left behind turns up again farther ahead.
       const bank = i < this.places;
       if (!f.on || bank !== !!f.on.bank || Math.hypot(bx, bz) > (bank ? 150 : bx * mx + bz * mz < 0 ? 85 : 135)) {
-        f.on = null; if (i >= Math.min(this.many + this.places, this.most * (0.5 + 0.5 * busy)) || (this.tick + i) % 7) return;
+        // Bring both members of a pair out on the same tick.
+        f.on = null; if (i >= Math.min(this.many + this.places, this.most * (0.5 + 0.5 * busy)) || (this.tick + (bank ? i >> 1 : i)) % 7) return;
         const o = this.all[i - 1], least = this.here < 60 ? 6 : 62;
         if (bank) this.stroll(f, i, me);
         else if (!(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, i, me, least, i % 3 && busy > 0.2 && this.here < 60 ? 70 : 125, busy);

@@ -4,7 +4,7 @@ import type { Region } from '../shared/region';
 import { PLOT } from '../shared/types';
 import { DRIVE, GRANITE, type Ground, HOUSE, type Mask, PLAIN, ROAD, SLABS, type Surf, turned, WATER, without } from './geom';
 import type { Span } from './levels';
-import type { Near } from './outside';
+import { Near } from './outside';
 import { type Occupied, type Props, spot, type Spot, streetTree, trunkOf } from './streets';
 import { type Terrain, cutShore, levelAt } from './terrain';
 import { Trim } from './trim';
@@ -80,6 +80,22 @@ function grade(y: number[], start: boolean, end: boolean) {
   });
 }
 
+/** Keep the survey and the tests for a sustained pair at their original spacing.
+ * Round the bends and halve the interval only on accepted runs. */
+function refine(run: Section[]) {
+  const fine: Section[] = [];
+  for (let i = 0; i < run.length; i++) {
+    const q = run[i], p = run[i - 1], r = run[i + 1];
+    if (p) {
+      const dx = p.dx + q.dx, dz = p.dz + q.dz, l = Math.hypot(dx, dz) || 1;
+      const sides = q.sides.map((b, j) => ({ ...b, edge: (p.sides[j].edge + b.edge) / 2, width: (p.sides[j].width + b.width) / 2 }));
+      fine.push({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, dx: dx / l, dz: dz / l, s: (p.s + q.s) / 2, y: (p.y + q.y) / 2, fade: (p.fade + q.fade) / 2, sides, ford: false });
+    }
+    fine.push(p && r ? { ...q, x: (p.x + 6 * q.x + r.x) / 8, z: (p.z + 6 * q.z + r.z) / 8 } : q);
+  }
+  return fine;
+}
+
 function reaches(tile: Sheet, t: Terrain, paths: Line[]) {
   const { g } = t, { size } = g, runs: Section[][] = [];
   const river = (p: Tags) => (p.class === 'river' || p.class === 'stream') && p.brunnel !== 'tunnel';
@@ -111,7 +127,7 @@ function reaches(tile: Sheet, t: Terrain, paths: Line[]) {
         return mix(levelAt(t, q.x, q.z), q.y, q.fade);
       }), border(a), border(b));
       run.forEach((q, i) => { q.y = levels[i]; });
-      runs.push(run);
+      runs.push(refine(run));
     }
     for (let i = 0; i <= n && n; i++) {
       const s = i * length / n, q = spot(line, s), a = spot(line, s - 12), b = spot(line, s + 12), d = distance(a, b);
@@ -169,28 +185,27 @@ function settle(g: Ground, closest: (x: number, z: number, reach: number) => Sec
 /** Keep the wall still as the water swings from side to side. Spend spare width on
  * the treads first. Each bank may give up at most its share of the last four metres. */
 function profile(run: Section[], room: (a: Section, j: number, width: number) => number) {
-  const free = run.map(a => a.ford || a.sides.some(b => b.flight || b.bridge !== undefined) ? 0 : Infinity);
-  free[0] = free[run.length - 1] = 0;
-  for (let i = 1; i < run.length; i++) free[i] = Math.min(free[i], free[i - 1] + run[i].s - run[i - 1].s);
-  for (let i = run.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1] + run[i + 1].s - run[i].s);
-  run.forEach((a, i) => {
-    const sway = smooth(3, 13, free[i]);
-    a.sides.forEach((b, j) => {
-      const need = b.flight ? 3.8 : 2, extra = Math.max(0, 2 - b.edge);
-      const want = Math.max(b.width, need + LEDGE + extra), space = room(a, j, want + 2.5);
-      const wall = Math.min(space, want), wave = j
-        ? 1.55 * Math.sin(a.s * .105 + 2) + .58 * Math.sin(a.s * .21)
-        : 1.65 * Math.sin(a.s * .091) + .52 * Math.sin(a.s * .176 + 1);
-      const shift = Math.max(2 - b.edge, Math.min(wall - need, sway * wave, Math.max(0, wall - need - LEDGE)));
+  for (const j of [0, 1]) {
+    const free = run.map(a => a.ford || a.sides[j].flight || a.sides[j].bridge !== undefined ? 0 : Infinity);
+    free[0] = free[run.length - 1] = 0;
+    for (let i = 1; i < run.length; i++) free[i] = Math.min(free[i], free[i - 1] + run[i].s - run[i - 1].s);
+    for (let i = run.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1] + run[i + 1].s - run[i].s);
+    run.forEach((a, i) => {
+      const b = a.sides[j], need = b.flight ? 3.8 : 2;
+      const want = clamp(b.width, need + LEDGE + Math.max(0, 2 - b.edge), 8 + LEDGE);
+      const space = room(a, j, want + 2.5), wall = Math.min(space, want);
+      const wave = j ? 1.65 * Math.sin(a.s * .105 + 2) + .55 * Math.sin(a.s * .21)
+        : 1.8 * Math.sin(a.s * .091) + .55 * Math.sin(a.s * .176 + 1);
+      const swing = smooth(2, 10, free[i]) * (wave - .35);
+      const shift = Math.max(2 - b.edge, Math.min(wall - need, swing, Math.max(0, wall - need - LEDGE)));
       b.edge += shift;
-      b.width = Math.max(0, wall - shift);
+      b.width = clamp(wall - shift, need, 8 + LEDGE);
       b.tread = b.width >= need + LEDGE - 1e-6 ? LEDGE : 0;
-      if (!b.flight && b.bridge === undefined && a.fade === 1) {
-        const outside = space - wall, bed = Math.min(2.1, outside + Math.max(0, b.width - b.tread - 4));
-        if (bed >= 1.2) { b.bed = bed; b.width -= Math.max(0, bed - outside); }
-      }
+      if (b.flight || b.bridge !== undefined || a.fade < 1) return;
+      const outside = space - shift - b.width, bed = Math.min(2.1, outside + Math.max(0, b.width - b.tread - 4));
+      if (bed >= 1.2) { b.bed = bed; b.width -= Math.max(0, bed - outside); }
     });
-  });
+  }
 }
 
 /** Both sides of the clear pavement, in pairs. Keep the foot of a flight out
@@ -202,7 +217,7 @@ function walks(run: Section[], out: Float32Array[]) {
     // The water is always on a walker's right going forward along the line.
     for (const a of j ? run.toReversed() : run) {
       const b = a.sides[j], width = b.width - (b.flight ? 1.6 : 0);
-      if (width - b.tread < 1.99 || a.fade < .9) { end(); continue; }
+      if (a.fade < .9) { end(); continue; }
       const [x, , z] = side(a, j, b.tread), [u, , v] = side(a, j, width);
       path.push(x, a.y + .5, z, u, v, a.ford || b.flight || b.bridge !== undefined ? 0 : b.tread);
     }
@@ -310,8 +325,8 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
     };
     // Turn the flight along the wall. Leave a level landing and room to walk past its foot.
     for (const { run, at, j, steps } of access) for (const sign of [1, -1]) {
-      const n = steps ? 3 : 8, flight = Array.from({ length: n + 2 }, (_, k) => run[at + k * sign]);
-      if (flight.some(a => !a || a.fade < .9 || a.sides[j].flight || a.sides[j].bridge !== undefined || room(a, j, 3.8) < 3.8)) continue;
+      const n = steps ? 6 : 16, flight = Array.from({ length: n + 3 }, (_, k) => run[at + k * sign]);
+      if (flight.some(a => !a || a === run[0] || a === run.at(-1) || a.fade < .9 || a.sides[j].flight || a.sides[j].bridge !== undefined || room(a, j, 3.8) < 3.8)) continue;
       flight.forEach((a, k) => {
         const b = a.sides[j];
         b.climb = Math.min(1, k / n); b.steps = steps; b.flight = true;
@@ -322,7 +337,6 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
     const rim = (a: Section, j: number) => side(a, j, a.sides[j].width + a.sides[j].bed);
     for (const run of runs) {
       profile(run, room);
-      walks(run, promenades);
       for (let i = 1; i < run.length; i++) {
         const a = run[i - 1], b = run[i], hole = plan(rim(a, 0), rim(a, 1), rim(b, 1), rim(b, 0));
         mask.fill([across(a, b)], WATER);
@@ -342,12 +356,14 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
   };
   function plant(strew: Strew, rocks: number[], props: Props, posts: Near, region: Region, x0: number, z0: number,
     occupied: Occupied, over: (x: number, z: number, pad: number) => number, near: boolean, listed: boolean) {
+    const trees = new Near();
+    for (let i = 0; i < props.trees.length; i += 6) trees.add(props.trees[i] - x0, props.trees[i + 2] - z0, 0);
     for (const run of runs) for (const j of [0, 1]) {
       let next = 0;
       const kind = streetTree(region, hash(j, 7) < region.palm * .6, false, hash(j, 8));
       for (let i = 1; i < run.length; i++) {
         const a = run[i - 1], b = run[i], A = a.sides[j], B = b.sides[j];
-        if (A.flight || B.flight || A.bridge !== undefined || B.bridge !== undefined || Math.min(a.fade, b.fade) < .5) continue;
+        if (A.flight || B.flight || A.bridge !== undefined || B.bridge !== undefined || Math.min(a.fade, b.fade) < .5 || (!near && i % 2)) continue;
         const r = (n: number) => hash(Math.round(a.x * 10), Math.round(a.z * 10), n + j * 71);
         const here = (t: number, u: number, v: number) => {
           const p = side(a, j, u), q = side(b, j, v);
@@ -355,41 +371,40 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
         };
         const { top: ha, street: ya } = wall(a, j), { top: hb, street: yb } = wall(b, j);
         const put = (x: number, z: number, y: number, size: number, kind: number, seed: number) => {
-          if (over(x, z, .8) === Infinity) strew(x, z, seed * 33, size, kind, seed, g.height(x, z) - y);
+          if (!(mask.at(x, z) & HOUSE) && over(x, z, .8) === Infinity) strew(x, z, seed * 33, size, kind, seed, g.height(x, z) - y);
         };
         // Stagger the tall shrubs and the smaller ones hanging over the coping.
-        const n = near ? Math.ceil(distance(a, b) / 1.15) : 1;
-        for (let k = 0; k < n; k++) {
-          const t = (k + .25 + .5 * r(k)) / n, f = .2 + .38 * r(k + 5), h = mix(ha, hb, t);
-          const [x, z] = here(t, A.width + f * A.bed, B.width + f * B.bed);
-          put(x, z, mix(h, mix(ya, yb, t), f) - .14, 1.55 + .95 * r(k + 10), PLOT.bush, r(k + 15));
-          if (!near || r(k + 20) < .24 || h < mix(a.y, b.y, t) + 3) continue;
-          const [u, v] = here((k + .9) / n, A.width - .12, B.width - .12);
-          put(u, v, h - .35 - .42 * r(k + 25), 1 + r(k + 30) * .6, r(k + 35) < .35 ? PLOT.fern : PLOT.bush, r(k + 40));
+        const t = .3 + .4 * r(0), f = .19 + .35 * r(1), h = mix(ha, hb, t);
+        const [u, v] = here(t, A.width + f * A.bed, B.width + f * B.bed);
+        put(u, v, mix(h, mix(ya, yb, t), f) - .14, 1.04 + .74 * r(2), PLOT.bush, r(3));
+        if (near && r(4) < .8 && h > mix(a.y, b.y, t) + 3) {
+          const [x, z] = here(.94, A.width - .07, B.width - .07);
+          put(x, z, h - .35 - .35 * r(5), .77 + r(6) * .55, r(7) < .43 ? PLOT.fern : PLOT.bush, r(8));
         }
-        if (near && !a.ford && !b.ford && r(46) < .28) {
+        if (near && !a.ford && !b.ford && r(46) < .12) {
           const [x, z] = here(.5, -.19, -.19), y = mix(a.y, b.y, .5);
-          if (r(47) < .3 && over(x, z, .8) === Infinity) rocks.push(x + x0, y - .12, z + z0, r(48) * 6, .5 + .32 * r(49), Math.floor(r(50) * 3), r(51));
+          if (r(47) < .3 && !(mask.at(x, z) & HOUSE) && over(x, z, .8) === Infinity) rocks.push(x + x0, y - .12, z + z0, r(48) * 6, .5 + .32 * r(49), Math.floor(r(50) * 3), r(51));
           for (let k = 0; k < 3; k++) {
             const [u, v] = here(.3 + .4 * r(52 + k), -.08, -.08);
             put(u, v, y - .05, .32 + .36 * r(55 + k), PLOT.fern, r(58 + k));
           }
         }
         if (listed || !region.trees || a.s < next) continue;
-        const [x, z] = here(.5, A.width + A.bed + .93, B.width + B.bed + .93);
+        const [x, z] = here(.5, A.width + A.bed + .72, B.width + B.bed + .72);
         if (Math.min(x, z, g.size - x, g.size - z) < .5 || mask.at(x, z) & (HOUSE | DRIVE | WATER) ||
-          occupied(x, z, .6, 1) || posts.hit(x, z, 3.8) || over(x, z, 2) < Infinity) continue;
-        const size = kind ? .7 + r(62) * .4 : 1.35 + .5 * r(62), trunk = trunkOf(kind, size);
+          occupied(x, z, .6, 1) || posts.hit(x, z, .85) || trees.hit(x, z, 4) || over(x, z, 2) < Infinity) continue;
+        const size = kind ? .7 + r(62) * .4 : 1.13 + .52 * r(62), trunk = trunkOf(kind, size);
         props.trees.push(x + x0, g.height(x, z), z + z0, size, kind, r(63) * 6.28);
         props.posts.push(x + x0, z + z0, trunk, 9); posts.add(x, z, trunk);
-        next = a.s + (near ? 6 : 12) + r(64) * 2;
+        trees.add(x, z, 0); next = a.s + (near ? 5.4 : 12) + r(64) * 2;
       }
     }
   }
   function draw(wet: Surf, deck: Surf, trim: Trim, rims: number[], over: (x: number, z: number, pad: number) => number, near: boolean) {
     const stone = new Trim(deck, []), up: V = [0, 1, 0];
-    const floor = (a: V, b: V, c: V, d: V, water = false, rgb = 0xaaaeb0) => {
-      if (!water) stone.face(a, b, c, d, up, rgb, SLABS);
+    if (near) for (const run of runs) walks(run, promenades);
+    const floor = (a: V, b: V, c: V, d: V, water = false, rgb = 0xaaaeb0, kind = SLABS) => {
+      if (!water) stone.face(a, b, c, d, up, rgb, kind);
       floors.push(+water, ...a, ...b, ...c, +water, ...a, ...c, ...d);
     };
     for (const run of runs) for (let i = 1; i < run.length; i++) {
@@ -411,9 +426,9 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
         if (A.width || B.width) {
           const inner = edge(a, A, A.tread, left), next = edge(b, B, B.tread, right);
           floor(inner, next, to(0, right), at(0, left));
-          if (near && i % 5 === j) {
+          if (near && i % 10 === j * 3) {
             const band = (u: V, v: V, t: number): V => [mix(u[0], v[0], t), mix(u[1], v[1], t) + .008, mix(u[2], v[2], t)];
-            stone.face(band(inner, next, .4), band(inner, next, .54), band(at(0, left), to(0, right), .54), band(at(0, left), to(0, right), .4), up, 0x777d83, SLABS);
+            stone.face(band(inner, next, .4), band(inner, next, .66), band(at(0, left), to(0, right), .66), band(at(0, left), to(0, right), .4), up, 0x777d83, SLABS);
           }
           const n = A.tread || B.tread ? 2 : 0;
           for (let k = 0; k <= n; k++) {
@@ -460,7 +475,7 @@ export function channel(tile: Sheet, t: Terrain, mask: Mask) {
             return [x + u * a.dx, y, z + u * a.dz];
           };
           const corners = [corner(-r, -r), corner(-r, r), corner(r, r), corner(r, -r)];
-          floor(corners[0], corners[1], corners[2], corners[3], false, 0x999388);
+          floor(corners[0], corners[1], corners[2], corners[3], false, 0x999388, PLAIN);
           corners.forEach((p, j) => {
             const q = corners[(j + 1) % 4];
             stone.face(p, q, [q[0], a.y - .3, q[2]], [p[0], a.y - .3, p[2]], [(p[2] - q[2]) / (2 * r), 0, (q[0] - p[0]) / (2 * r)], 0x736f62);

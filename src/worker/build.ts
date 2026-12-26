@@ -116,7 +116,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const kept = (x: number, z: number, rings: number[][]) => {
     if (!inside(x, z) && !away.some(([a, b, r]) => Math.hypot(x + x0 - a, z + z0 - b) < r)) return false;
     // Trees and gardens must still respect the footprint of the house the model replaces.
-    if (near || stream) mask.fill(rings, HOUSE | BLOCK);
+    if (near) mask.fill(rings, HOUSE | BLOCK);
     return true;
   };
 
