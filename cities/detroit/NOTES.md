@@ -2,7 +2,7 @@
 
 ## Sources
 
-- **detroit-breaks** — Checked crossings and rentals on w233004494 w220270511 w8740414 w105520942 n5005747027 n850894688 (© OpenStreetMap contributors https://osm.org/copyright ODbL 1.0), street layout on USDA/USGS aerials https://basemap.nationalmap.gov (public domain), and estimated deck and tunnel heights.
+- **detroit-breaks** — Checked crossings and rentals on w233004494 w220270511 w8740414 w105520942 n5005747027 n850894688 (© OpenStreetMap contributors https://osm.org/copyright ODbL 1.0), streets and the ballpark on USDA/USGS aerials https://basemap.nationalmap.gov (public domain), and estimated the concourse, doors, deck and tunnel heights.
 
 - **detroit-market-day**. Estimated Saturday bustle, goods and lighting from Michael Barera https://commons.wikimedia.org/?curid=132926663, Shed 2 arches from Andrew Jameson https://commons.wikimedia.org/?curid=8786939 & 8786959 (CC BY-SA 3.0), Etx313 https://commons.wikimedia.org/?curid=34741674 (CC BY 4.0), plan w59440453 © OpenStreetMap contributors https://osm.org/copyright (ODbL).
 

@@ -132,10 +132,10 @@ const lower: P2[] = [[69,-96],[49,-97],[25,-98],[-30,-67],[-60,-38],[-66,-30],[-
 const upper: P2[] = [[62,-114],[43,-120],[17,-122],[-47,-85],[-78,-55],[-88,-39],[-95,-9],[-89,25],[-81,37],[-48,71],[2,107],[25,107],[41,107],[43,104]];
 const bays = [1,1,4,3,1,1,1,1,3,3,2,1,1];
 
-// Closed glass doors under the two awnings behind home plate, eight metres above the field.
-function entry(a: P2, b: P2, deck: Strips, glass: Strips, glow: Strips) {
+// Closed glass doors under the awnings behind home plate and at the garage walk.
+function entry(a: P2, b: P2, deck: Strips, glass: Strips, glow: Strips, rise = 0) {
   const w = length(a,b), dx = (b[0]-a[0])/w, dz = (b[1]-a[1])/w;
-  const p = (x: number, y: number, out: number): P3 => [a[0]+dx*x-dz*out,y,a[1]+dz*x+dx*out];
+  const p = (x: number, y: number, out: number): P3 => [a[0]+dx*x-dz*out,y+rise,a[1]+dz*x+dx*out];
   const span = (y: number, d: number, h: number, e: number, tone: number) =>
     deck.face(tone,p(.5,y,d),p(w-.5,y,d),p(w-.5,h,e),p(.5,h,e));
   span(12.6,0,11.8,3.3,green);
@@ -158,6 +158,34 @@ function entry(a: P2, b: P2, deck: Strips, glass: Strips, glow: Strips) {
     }
     glow.beam(0xffca84,p(l+.3,11.18,2.7),p(r-.3,11.18,2.7),.075);
     deck.beam(steel,p(mid,12.6,0),p(mid,11.8,3.3),.05);
+  }
+}
+
+// The mapped bridge stops at the edge of the grounds, short of the stands.
+// Carry it across the sidewalk to the upper doors of the concourse.
+function garageWalk(deck: Strips, brick: Strips, glass: Strips, glow: Strips, beams: Parts) {
+  const z = -48.5, front = -92;
+  brick.side(0x904c38,[front,z-4],[front,z+4],6,19);
+  entry([front,z-4],[front,z+4],deck,glass,glow,6.4);
+  beams.push(dye(box(25,.34,8.5,-80,19,z),green),dye(box(6.5,.54,2.6,-95,13.79,z),step));
+  deck.beam(step,[front,13.8,z-4],[front,13.8,z+4],.28);
+  for (const s of [-1,1]) {
+    const edge = z+s*4, rail = z+s*1.17;
+    brick.side(0x904c38,[front,edge],[-67,edge],6,19);
+    for (const x of [-92,-86,-80,-74]) {
+      deck.beam(step,[x,6,edge],[x,19,edge],.28);
+      const a = edge+s*.08;
+      deck.side(shade,[x+1.5,a],[x+4.5,a],11.8,12.85);
+      for (let i=0; i<7; i++) deck.beam(steel,[x+1.5,11.85+i*.16,a+s*.06],[x+4.5,11.85+i*.16,a+s*.06],.046);
+      glass.side(0x47626b,[x+.5,a],[x+5.5,a],14.6,17.9);
+      for (const k of [1.75,3,4.25]) deck.beam(green,[x+k,14.6,a],[x+k,17.9,a],.075);
+      glow.beam(0xffca84,[x+1,18.55,a],[x+5,18.55,a],.065);
+    }
+    deck.beam(step,[front,13.8,edge],[-67,13.8,edge],.28);
+    deck.beam(green,[-98,13.65,rail],[front,13.65,rail],.18);
+    for (const h of [14.2,15.24]) deck.beam(steel,[-98,h,rail],[front,h,rail],.06);
+    for (let i=0; i<=36; i++) deck.beam(steel,[-98+i/6,14,rail],[-98+i/6,15.24,rail],i%9 ? .022 : .065);
+    deck.beam(green,[front,11.8,rail],[-94.4,13.6,rail],.14);
   }
 }
 
@@ -370,6 +398,7 @@ function park() {
   deck.beam(steel,[107,12.15,-28],[107,12.15,15],.06);
   for (const y of [7.25,8.76]) deck.beam(trim,[101.23,y,-9.4],[101.23,y,-2.6],.09);
   for (const z of [-9.4,-2.6]) deck.beam(steel,[101.23,7.2,z],[101.23,8.8,z],.15);
+  garageWalk(deck,brick,glass,glow,beams);
   const board = scoreboard(beams,deck,lamps,brick);
   // Two banks of three along each baseline, tied across the lamps and braced down to the roof.
   for (const i of [2,3,8,9]) {
@@ -492,6 +521,7 @@ export default [
       [-108,132],[-108.6,20],[-104,19],[-106,6],[-105,-7],[-102,-21],[-108,-22],
     ] },
     body: [
+      [[-102,-44.5],[-77,-44.5],[-77,-36.5],[-102,-36.5]],
       [[53.3,-71.1],[37,-72],[25,-60],[-22.4,-34.6],[-47.2,-10.8],[-50,-6],[-51,0],[-50,6],[-47.3,10.5],
         [-23.5,35.3],[8,58],[18,58],[32,72.4],[39,72.2],[43,88],[36.3,104.1],[32.6,106.1],[17,106.1],[-6,106.1],[-53,72.1],
         [-84.4,39.7],[-91.4,29.4],[-97.1,-1],[-90.7,-28],[-82.1,-41.4],[-51.4,-71.1],[9.6,-106.1],[35,-104.4],[39,-89],[59,-88]],
