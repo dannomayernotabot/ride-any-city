@@ -161,7 +161,7 @@
     "at": [40.486139, -106.834188], "name": "Johnny B Good's Diner", "address": "738 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 738 Lincoln · https://www.johnnybgoodsdiner.com/ · https://www.openstreetmap.org/way/234301589", "sure": 0.9,
     "wall": "painted brick", "color": "#e3e1d8", "trim": "#af3933", "floors": 1, "height": 5.75, "windows": "punched", "top": "cornice",
-    "signs": [{"text": "DINER", "shape": "blade", "street": "Lincoln Avenue", "board": "#922729", "ink": "#fff0ce", "light": "bulbs", "w": 2.87, "h": 1.5, "up": 3.85}, {"text": "JOHNNY B GOOD'S", "shape": "band", "street": "Lincoln Avenue", "board": "#922729", "ink": "#fff0ce", "light": "lit", "w": 6.65, "h": 0.94}]
+    "signs": [{"text": "DINER", "shape": "blade", "street": "Lincoln Avenue", "board": "#922729", "ink": "#fff0ce", "light": "bulbs", "w": 2.87, "h": 1.21, "up": 4.4}, {"text": "JOHNNY B GOOD'S", "shape": "band", "street": "Lincoln Avenue", "board": "#922729", "ink": "#fff0ce", "light": "lit", "w": 6.65, "h": 0.94}]
   },
   {
     "at": [40.48615, -106.834299], "name": "Shack Cafe", "address": "740 Lincoln Avenue",
