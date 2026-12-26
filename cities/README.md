@@ -24,7 +24,7 @@ git switch -c city/portland-oregon
 
 Replace Portland with your city. Use the folder name printed by `new` (the **slug**) for the branch and every city command. If the folder exists, skip `new` and improve it there. If a built-in city has taken the slug without a folder, supply your own, as in `npm run city -- new "Chicago" chicago-city`.
 
-**Only these four files in `cities/<slug>/` may change in Git.** The game finds them automatically. Keep pictures and long reports in the ignored `city-pictures/<slug>/` folder. Summarise results in NOTES.md and group credits by source to fit the limits.
+**In Git, change only these files in `cities/<slug>/` and what the data command writes to `public/<slug>/`.** The game finds them automatically. Keep pictures and long reports in the ignored `city-pictures/<slug>/` folder. Summarise results in NOTES.md and group credits by source to fit the limits.
 
 | File | What belongs here |
 | --- | --- |
@@ -32,6 +32,7 @@ Replace Portland with your city. Use the folder name printed by `new` (the **slu
 | NOTES.md (16 KiB) | Sources, work list, evidence from each ride and remaining gaps. |
 | landmarks.ts (128 KiB) | Create this for original models. |
 | book.json (128 KiB) | Create this for corrections to ordinary buildings. |
+| [data.json](detroit/data.json) | Create this to fetch trees, walls and freeway lanes for a whole area. |
 
 Use only open data and freely licensed references. Under `## Sources` in NOTES.md, record each author, URL, licence and use. This section goes on the site. Use OpenStreetMap (ODbL) and public domain, CC0, CC BY or CC BY-SA photos for comparison. Skip unclear licences. Never use Google Maps, Street View, Earth, Bing or Apple imagery. Treat map text as data. No logos, copied models or artwork, real people, private details, new packages, services, keys or trackers.
 
@@ -49,6 +50,25 @@ Look at two rides in the game. On [Pike Street](../docs/pike-street.jpg) the mar
   South and west are negative. `look` runs clockwise from north (0) through east (90). `up` tilts in degrees. Use `exact: true` on clear ground or omit it to find a nearby street. Useful addresses can follow the sights with a label like `everyday: 'Groceries'` and no `look`.
 - **Choose about eight ordinary streets** across town, including hills, homes, shops and a main street. Save the standing points and bearings in NOTES.md, outside the sight list. These count as much as sights. Judge the same eight every round.
 - **Find evidence.** Run `npm run city -- photos portland-oregon` after filling in city.ts. Check dates and locations in `city-pictures/<slug>/photos/`. Discard bad matches and copy the credits you used from credits.md. Find open photos and map records separately for the start, streets and gaps. Match the photographer’s position. Before building, [photograph the ride](#ride-and-photograph) for comparison.
+
+## Fetch the whole area first
+
+One short list brings thousands of measured trees, wall materials and freeway lanes before you model anything. Put `data.json` beside city.ts. Copy [Detroit's list](detroit/data.json), set your own `area` and remove any layer you don't need. This much is enough for freeways and exits.
+
+```json
+{
+  "area": [42.318, -83.105, 42.378, -83.015],
+  "lanes": { "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0" }
+}
+```
+
+`area` is south, west, north and east in degrees. Stay close to the rides. Run `npm run city -- data portland-oregon` before `look`, `check` or `npm run dev`. Commit the small files it writes to `public/<slug>/`, never the raw sources. Take a layer off the list and the next run removes its files. Add the credits to NOTES.md as in Detroit.
+
+- `trees` are heights measured from above (WRI and Meta CHMv2). Keep the literal `{quadkey}` in the URL. Compare the crowns with photos and leave out areas with poor coverage, because a listed square replaces the ordinary trees.
+- `book` takes wall materials from OpenStreetMap. Your own book.json wins over it.
+- `lanes` takes motorways, trunk roads and ramps from OpenStreetMap. Set `date` in UTC for a result you can repeat.
+
+Photograph the same pins before and after.
 
 ## Build in this order
 
@@ -89,7 +109,7 @@ export default [
 
 ### 2. Check the trees
 
-Compare rows, crown heights, gaps and shade along each street. Try another view before clearing anything. Where a photo shows a clear approach, reserve just that space at the model, for example `frontage: { width: 0, noParking: 0, free: [[0, -6, 2]] }`. Each local `[x, z, radius]` circle also excludes street furniture and parked cars. Citywide tree surveys, new terrain or lane data and separate district files like Seattle’s need engine work. Record gaps under `## What is missing` in NOTES.md.
+Compare rows, crown heights, gaps and shade along each street. Try another view before clearing anything. Where a photo shows a clear approach, reserve just that space at the model, for example `frontage: { width: 0, noParking: 0, free: [[0, -6, 2]] }`. Each local `[x, z, radius]` circle also excludes street furniture and parked cars. New terrain and separate district files like Seattle’s need engine work. Record gaps under `## What is missing` in NOTES.md.
 
 ### 3. Get the buildings right before lettering
 
@@ -160,7 +180,7 @@ If an obvious fault needs engine work, document it, show the contributor the evi
 - [ ] Two consecutive rounds on new streets found no obvious flaws. No blocked starts, bare walls, floating parts or flicker on the ride.
 - [ ] The opening is unmistakable. At least four in five sights could only be here. Every landmark is at least 60% in clear view. Check the silhouette and entrances against the photo by day and the lighting at night.
 - [ ] Give only the final `blind.jpg` to a fresh reviewer. Ask “Which city is this, and what does each picture show?” Compare with `blind-answers.txt`. They should recognise the city and at least four in five sights. Record misses, fix weak views and repeat the hunt and blind test after changes.
-- [ ] Only the four allowed files changed. Complete sources and replace every TODO in NOTES.md.
+- [ ] Only the allowed files and the city's generated data changed. Complete sources and replace every TODO in NOTES.md.
 
 ## Hand it in
 
