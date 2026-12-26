@@ -49,18 +49,25 @@ export function stairs(lines: Line[], doors: Line[], g: Ground, under: (x: numbe
         e = L - s < run * 1.4 ? L : s + run;
         const y0 = top(s), y1 = top(e), n = Math.round((y1 - y0) / RISER);
         if (n < 1 || !free(...at(s, 0)) || !free(...at(e, 0))) { e = s + 0.3; end(); continue; }
-        const h = (y1 - y0) / n, deep = Math.min(TREAD, (e - s) / n), full = s + n * deep;
+        const first = !pts.length, h = (y1 - y0) / n, deep = Math.min(TREAD, (e - s) / n), full = s + n * deep;
         for (let k = 0; k < n; k++) {
           const a = s + k * deep, b = k === n - 1 ? e : a + deep, y = y0 + (k + 1) * h;
-          trim.face(V(a, -w, y - h - 0.02), V(a, w, y - h - 0.02), V(a, w, y), V(a, -w, y), [-dx, 0, -dz], front);
+          const base = own && first && !k ? Math.min(g.height(...at(a, -w)), g.height(...at(a, w))) - .15 : y - h - .02;
+          trim.face(V(a, -w, base), V(a, w, base), V(a, w, y), V(a, -w, y), [-dx, 0, -dz], front);
           trim.face(V(a, -w, y), V(a, w, y), V(b, w, y), V(b, -w, y), [0, 1, 0], tread, l.dirt ? DIRT : PLAIN, a);
         }
-        if (!pts.length) pts.push(...V(s, 0, y0 - LIFT));
+        if (first) pts.push(...V(s, 0, y0 - LIFT));
         pts.push(...V(full, 0, y1 - LIFT));
         if (e - full > 0.05) pts.push(...V(e, 0, y1 - LIFT));
         // Low walls along both sides hold the steps, and most carry a railing.
         for (const side of [-1, 1]) {
           const n0: [number, number, number] = [-dz * side, 0, dx * side], n1: [number, number, number] = [dz * side, 0, -dx * side], p = w * side, q = l.half * side, more = l.dirt ? 0 : 0.2;
+          const rail = !own || (side > 0 && y1 - y0 >= .6), r = q - (CHEEK / 2) * side;
+          // Close the end of each garden wall at the walk, even on a cross slope.
+          if (own && first) {
+            const foot = Math.min(g.height(...at(s, p)), g.height(...at(s, q))) - .15;
+            trim.face(V(s, p, foot), V(s, q, foot), V(s, q, y0 + more), V(s, p, y0 + more), [-dx, 0, -dz], tread);
+          }
           for (const [a, b, ya, yb] of [[s, full, y0, y1], [full, e, y1, y1]]) {
             if (b - a < 0.05) continue;
             const foot = (t: number) => g.height(...at(t, q)) - 0.15;
@@ -68,12 +75,14 @@ export function stairs(lines: Line[], doors: Line[], g: Ground, under: (x: numbe
             trim.face(V(a, p, ya + more), V(b, p, yb + more), V(b, q, yb + more), V(a, q, ya + more), [0, 1, 0], l.dirt ? front : tread);
             if (l.dirt) continue;
             trim.face(V(a, p, ya - 0.05), V(b, p, yb - 0.05), V(b, p, yb + more), V(a, p, ya + more), n1, tread);
-            if (own && (side < 0 || y1 - y0 < 0.6)) continue;
-            const r = q - (CHEEK / 2) * side;
+            if (!rail) continue;
             for (const up of [0.62, 0.95]) trim.bar(V(a, r, ya + up), V(b, r, yb + up), 0.024, IRON);
             trim.bar(V(a, r, ya + 0.1), V(a, r, ya + 0.95), 0.026, IRON);
           }
-          if (!l.dirt) { made.solid.push(...at(s, q), ...at(e, q)); if (L - e < 0.05 && !own) trim.bar(V(e, q - (CHEEK / 2) * side, y1 + 0.1), V(e, q - (CHEEK / 2) * side, y1 + 0.95), 0.026, IRON); }
+          if (!l.dirt) {
+            made.solid.push(...at(s, q), ...at(e, q));
+            if (rail && L - e < 0.05) trim.bar(V(e, r, y1 + 0.1), V(e, r, y1 + 0.95), 0.026, IRON);
+          }
         }
       }
       end();

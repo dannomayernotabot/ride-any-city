@@ -77,6 +77,17 @@ describe('what a building is', () => {
     const i = fits.findIndex((v, i) => i % 13 === 10 && v >= 0);
     expect(fits[i - 4]).toBeCloseTo(house.ref + 3.3);
   });
+  it('starts the path at a supported step when a full flight would end in midair', () => {
+    const region = { ...regionFor(47.63, -122.36, 'us'), porch: 0 }, g = new Ground(1, 100, new Float32Array(4));
+    g.fill = x => (x - 40) / 2;
+    const [house] = readHouses([raw(40, 40, 9, { use: 'house', hi: 6.6, shape: 'flat' })], 100, region, 7, () => false, true);
+    const face = houseStreets([{ name: 'Oak', p: [27, 0, 27, 100] }], []), fits: number[] = [];
+    buildHouses([house], g, new Mask(100), new Surf(true), new Surf(), region, true, x => x < 31, [], undefined, fits, (x, z) => g.height(x, z) + .035, x => x < 34, face);
+    const f = house.front!, i = fits.findIndex((v, i) => i % 13 === 10 && v >= 0);
+    expect(f.path?.d).toBeGreaterThan(0);
+    expect(f.out).toBeGreaterThan(0);
+    expect(fits[i - 4] - g.height(f.x + f.nx * f.out, f.z + f.nz * f.out)).toBeLessThan(.5);
+  });
   it('puts the mapped trade behind a painted sign even when its name suggests something else', () => {
     const size = 1024, g = new Ground(1, size, new Float32Array(4)), mask = new Mask(size);
     const list = [raw(100, 100, 14, { hi: 8, use: 'shop' })], name = 'Market Bistro';

@@ -571,7 +571,13 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   };
   const wall = new Surf(true);
   const flues: number[] | undefined = near && region.snow ? [] : undefined, fits: number[] = [];
-  const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
+  const walkAt = (x: number, z: number) => {
+    // A doorstep can be across the tile edge or on the cut side of a raised street.
+    if (g.beyond && (x < 0 || z < 0 || x > size || z > size)) return g.beyond(x, z) + RISE.foot;
+    if (pavedRoad(x, z)) return g.height(x, z) + RISE.road;
+    if (streetsPlan?.walks.holds(x, z)) return g.height(x, z) + RISE.walk;
+    return hills.height(x, z) + RISE.foot;
+  };
   // End a driveway at the service lane on the bank, before the drop to the street below.
   const access = raised ? (x: number, z: number) => onRoad(x, z) || (!!raised[Math.floor(z / g.cell) * n + Math.floor(x / g.cell)] && lanes.holds(x, z)) : onRoad;
   const shopFronts = near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;

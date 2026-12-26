@@ -10,7 +10,7 @@ import { bulb, columns, dome, door as portal, type Grand, grandOf, nave, pagoda,
 import { crest, crestOf } from './crest';
 import { grade, stepWing } from './hillside';
 import { attic, hipped, wings } from './roofs';
-import { flight, type Spot, Trim } from './trim';
+import { flight, type Spot, treads, Trim } from './trim';
 import { EXT, Pieces, type Way } from './ways';
 
 /** Kinds of front, drawn by the shader in scene/materials.ts. */
@@ -551,7 +551,7 @@ export function houseStreets(named: { name: string; p: number[] }[], lines: { ra
 export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, roof: Surf, region: Region, near: boolean, onRoad: Road = () => false, bits: number[] = [], flues?: number[], fits?: number[], walk: Walk = (x, z) => g.height(x, z) + RISE.walk, pavement: Paved = onRoad, towards?: ReturnType<typeof houseStreets>, reservedFront?: ReservedFront) {
   const faces: number[] = [], corners: number[] = [];
   const drives: number[][] = [], aprons: number[][] = [];
-  const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
+  const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits, walk);
   for (let index = 0; index < list.length; index++) {
     const b = list[index];
     const foot = b.podium ?? b.rings[0];
@@ -694,7 +694,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       landing = doorOf(b, parts, g, ref + i * storey, onRoad, false, mask, pavement, walk, face);
       if (landing) upstairs = i;
     }
-    const door = landing, entrance = door?.atGrade ? door.ground : ref + upstairs * storey;
+    const door = landing, floor = ref + upstairs * storey;
+    const entrance = door?.sill ?? (door && !lobby && door.ground > floor + RISE.walk ? door.ground : floor);
     const car = homely && !b.villa && !b.shop && !b.ghost && b.use !== 'small' && b.use !== 'office' && (region.cc === 'us' || region.cc === 'ca' || region.cc === 'au') && b.area > 115 ? garage(b, parts, door, g, ref, Math.min(top, ref + storey * 1.32 - .15), trim, mask, drives, aprons, onRoad, face && region.porch >= .5 ? face : undefined) : false;
     const main = near && b.grand && !b.min ? parts.filter((p) => p.outer && p.street && p.style !== BLANK).sort((p, q) => q.len - p.len)[0] : null;
     for (const p of parts) {
@@ -1007,7 +1008,7 @@ function pathOf(x: number, z: number, nx: number, nz: number, out: number, mask:
 }
 
 /** Where the front door is: on the longest side that faces a street, in the bay where the fewest steps lead up to it. */
-function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, lobby: boolean, mask: Mask, pavement: Paved, walk: Walk, face?: { x: number; z: number }): { part: Part; bay: number; ground: number; path?: Path; atGrade?: boolean } | null {
+function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, lobby: boolean, mask: Mask, pavement: Paved, walk: Walk, face?: { x: number; z: number }): { part: Part; bay: number; ground: number; path?: Path; sill?: number } | null {
   const faces = (p: Part) => !face || p.nx * face.x + p.nz * face.z > .7;
   let front: Part | undefined, longest = 0;
   for (const p of parts) {
@@ -1067,7 +1068,19 @@ function doorOf(b: House, parts: Part[], g: Ground, ref: number, onRoad: Road, l
       const path = uneven ? undefined : pathOf(x, z, nx, nz, reach, mask, pavement);
       if (!path) {
         const poor = far + (over ? 4 : uneven ? 2 : 0);
-        if (poor + (front === spare?.part ? 0 : 1) < worst) { worst = poor; spare = up > 2.1 || up < -.4 ? { part: front, bay, ground: sill, atGrade: true } : { part: front, bay, ground }; }
+        if (poor + (front === spare?.part ? 0 : 1) < worst) {
+          worst = poor;
+          spare = { part: front, bay, ground };
+          // If the bank falls away faster than the stairs, use a lower
+          // entrance and let the garden path take the rest of the drop.
+          if (up > 2.1 || up < -.4 || (over && reach && ground > walk(x + nx * reach, z + nz * reach) + .1)) {
+            const short = flight(.4).reach;
+            const out = up > .4 && pavement(x + nx * short, z + nz * short) !== true ? short : 0;
+            spare.ground = walk(x + nx * out, z + nz * out);
+            spare.sill = spare.ground + (out ? .4 : 0);
+            spare.path = pathOf(x, z, nx, nz, out, mask, pavement);
+          }
+        }
         continue;
       }
       least = far; best = { part: front, bay, ground, path };
@@ -1119,6 +1132,17 @@ function landing(g: Ground, q: Spot, y: number, paved: Paved, walk: Walk, half =
     ground = h;
   }
   if (y - ground > .1) {
+    // On a bank the estimate can alternate between a long and a short
+    // flight. Check the actual last riser, including at a veranda opening.
+    const foot = (d: number) => walk(q.x + q.nx * d, q.z + q.nz * d);
+    if (Math.abs(foot(flight(y - ground).reach) - ground) > .09) {
+      ground = -Infinity;
+      for (let i = 1, n = flight(2.1).n; i <= n; i++) {
+        const h = foot(treads(i).reach);
+        if (y - h > .1 && flight(y - h).n === i) { ground = h; break; }
+      }
+      if (ground === -Infinity) return ground;
+    }
     // A footway can cross the flight at an angle and miss the bottom tread altogether.
     const reach = flight(y - ground).reach;
     for (let i = 0, n = Math.ceil(reach / .7); i <= n; i++) for (const t of [-half, 0, half]) {
