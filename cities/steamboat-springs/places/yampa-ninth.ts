@@ -156,9 +156,9 @@ function front(shop: boolean) {
   }
   const letters = lettering(shop);
   const o = group(made(wood, 'wood'), made(steel, 'paint'), letters, lights(lamps, 0xffcf89));
-  // Keep the book's side windows. Replace the café behind the bike with a clothing display.
+  // Dress the two display bays only. Leave the book's glazed door and side windows clear.
   if (shop) {
-    const room = new Facade().ring(rect(9.82, .08, 0, -.09), .055, 2.6,
+    const room = new Facade().ring(rect(6.56, .08, 1.63, -.09), .055, 2.6,
       { style: 'glass', colour: 0x645140, bay: 3.27, floor: 2.6, shop: true, seed: .59, skip: [1, 2, 3] }).mesh();
     // Preserve the seed as in furnishShop.
     const info = room.geometry.attributes.info;

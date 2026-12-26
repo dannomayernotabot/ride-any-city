@@ -473,7 +473,7 @@
     "at": [40.485673, -106.836591], "name": "Backdoor Sports",
     "source": "https://www.steamboatchamber.com/listing/backdoor-sports-ltd-of-steamboat/1357/ · https://www.openstreetmap.org/way/234301636", "sure": 0.82,
     "wall": "wood", "color": "#ac7d56", "trim": "#faf3d5", "floors": 1, "windows": "punched", "top": "gable",
-    "signs": [{"text": "SKIS", "shape": "window", "street": "9th Street", "ink": "#faf3d5", "w": 1.15, "h": 0.44}]
+    "signs": [{"text": "SKIS", "shape": "window", "street": "9th Street", "ink": "#faf3d5", "light": "lit", "w": 1.15, "h": 0.44}]
   },
   {
     "at": [40.487191, -106.838034], "name": "Steamboat Meat & Seafood Company",
