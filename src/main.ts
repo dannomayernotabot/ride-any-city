@@ -427,7 +427,8 @@ async function strap() { try { await rider.strap((o) => post.ready(o, near, came
 function stand(w: World, x: number, z: number, look?: number, see = false, stop: Stop | null = null, exact = false, top = false, radius = 900): Spot | null {
   // In winter the nearest street of a ski hill may be a mile away, down in the village.
   exact ||= !!w.pistes?.hill(x, z);
-  if (exact && look === undefined) return stop?.site ? approach(w, x, z, stop) : ground(w, x, z);
+  // A map pick follows the street. A bare ! link keeps the original topmost footing.
+  if (exact && look === undefined) return stop?.site ? approach(w, x, z, stop) : ground(w, x, z, dropped);
   if (exact && look !== undefined) {
     const to = (look * Math.PI) / 180, f = bound ? false : footing(w, x, z);
     if (f === null) return null;
@@ -464,7 +465,7 @@ async function drop(x: number, z: number, result?: Stop) {
   if (!c) return;
   const w = c.world, turn = turnOfCity;
   const ready = Math.hypot(x, z) <= 12000 && (!result || w.stands(x, z, reachOf(w.origin, result)));
-  const at = !ready ? null : result ? approach(w, x, z, result) : ground(w, x, z);
+  const at = !ready ? null : result ? approach(w, x, z, result) : ground(w, x, z, true);
   bound = null; dropped = true;
   // Down to the ground, also for whoever hangs in the air.
   if (rider.flight.on) { rider.fly(false, w); landed(); }

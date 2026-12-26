@@ -51,7 +51,7 @@ function room(w: World, { x, z }: { x: number; z: number }, yaw: number): number
 }
 
 /** The point itself, or the nearest open ground beside a house and on the shore. Null when closer ground might lie where the city is not built yet. */
-export function ground(w: World, x: number, z: number): Spot | null {
+export function ground(w: World, x: number, z: number, street = false): Spot | null {
   const sea = footing(w, x, z) === false && w.wet(x, z);
   let first: Spot | null = null, end = 3000;
   for (let r = 0, step = 0; r < end; r += step = Math.max(1, r * 0.03)) {
@@ -63,7 +63,7 @@ export function ground(w: World, x: number, z: number): Spot | null {
         const p = { x: x + dx * far, z: z + dz * far }, q = { ...p }, f = footing(w, p.x, p.z);
         if (f === null) unknown = true;
         if (!f) return null;
-        const on = f.feet && !w.onPier(p.x, p.z) ? w.crossing(p.x, p.z) : null;
+        const on = street && f.feet && !w.onPier(p.x, p.z) ? w.crossing(p.x, p.z) : null;
         if (on && (on.x !== p.x || on.z !== p.z)) return on;
         const over = on ? on.level - w.land(p.x, p.z) : f.over;
         w.push(q, 0.5, over);
