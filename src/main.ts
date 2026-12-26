@@ -741,7 +741,7 @@ function step(dt: number, real: number) {
   shared.time.value += dt;
   const time = shared.time.value;
   if (city && mode !== 'loading') {
-    const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false };
+    const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false, thumb: phone };
     rider.still = calm.matches || ui.busy;
     if (mode === 'flying') {
       // A slow phone comes down in the same time as a quick one.

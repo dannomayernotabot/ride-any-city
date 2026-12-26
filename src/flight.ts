@@ -14,8 +14,10 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const CEILING = 900;
 /** How far below the feet something may still count as a step up rather than a wall. */
 const STEP = 1.2;
-/** The hardest pull in metres a second squared, along and up. More would look like a thing on a string rather than like somebody with weight. */
+/** The hardest pull at ordinary speeds, along and up, in metres a second squared. */
 const MOST = 24, CLIMB = 20;
+/** Level flight high up, with a thumb held down, and with Shift (500 mph). */
+const CRUISE = 44, SPRINT = CRUISE * 2.1, FULL = 223.52;
 /** The haste of a thumb begins here, so that a short push stays a short push. */
 const WAIT = -0.35;
 /** Ways to look past a mast or a wall right behind, in the order they are tried. */
@@ -65,7 +67,7 @@ export class Flight {
 
   /** The place to land: the very spot, or the least bit aside where there is room. Only open water sends one off to the shore. Null while the roofs are not known yet. */
   private approach(dt: number, r: Flyer, w: World, movers?: Movers): Landing | null {
-    // Nobody stops at once: out of full flight what counts is where the brakes bring one to rest.
+    // In an ordinary approach there is a little room to coast before choosing the spot.
     if (this.lost || this.fast) this.from = { x: r.x, z: r.z, yaw: r.yaw };
     if (this.fast) { this.home = this.from; this.fast = this.speed > 8; }
     // What has not come after a quarter of a minute is not waited for: without a connection some models never do.
@@ -108,14 +110,19 @@ export class Flight {
 
     // Faster the higher it is, for there is less in the way and more to cross.
     // A thumb gets there by holding on. In a hard turn it loses some of it again, and between houses it never gets much.
-    const bend = Math.abs(i.turn);
+    const bend = Math.abs(i.turn), s = this.speed, excess = i.thumb ? 0 : Math.max(0, s - CRUISE);
     this.haste = clamp(this.haste + dt * (!i.thumb || !i.go ? -1.8 : bend > 0.7 ? -0.8 : bend < 0.4 ? 0.36 : 0), WAIT, 1);
     const more = i.sprint ? 1 : smooth(0, 1, this.haste) * mix(0.3, 1, smooth(12, 90, this.over));
-    const cruise = mix(13, 44, smooth(4, 230, this.over)) * (1 + 1.1 * more), climb = mix(8, 27, smooth(8, 220, this.over)) * (1 + 0.6 * more);
-    let up = i.up ? climb : i.down ? -climb * 1.5 : 0, fx = Math.sin(r.yaw), fz = -Math.cos(r.yaw), want = (i.go - i.brake * 0.5) * cruise, wx = fx * want, wz = fz * want, steer = i.turn;
+    const boost = i.sprint && !i.thumb && !i.brake;
+    const cruise = mix(13, CRUISE, smooth(4, 230, this.over)) * (1 + 1.1 * more), climb = mix(8, 27, smooth(8, 220, this.over)) * (1 + 0.6 * more);
+    // Ease off before a bend or a dive. It takes most of a second to shed speed.
+    const extra = boost ? (FULL - SPRINT) * smooth(20, 230, this.over + Math.min(0, this.vy) * 0.8) * (1 - bend) : 0;
+    let up = i.up ? climb : i.down ? -climb * 1.5 : 0, fx = Math.sin(r.yaw), fz = -Math.cos(r.yaw), want = (i.go - i.brake * 0.5) * (cruise + extra), wx = fx * want, wz = fz * want, steer = i.turn;
 
     if (this.lift > 0) { up = Math.min(7, 1.5 + this.lift * 1.4); this.lift -= Math.max(0, this.vy) * dt; if (this.lift < 0.3) this.lift = 0; }
     if (this.home) {
+      // At full speed even a second of coasting would put the landing two streets away.
+      if (this.fast && excess) { this.fast = false; this.vx = this.vz = this.ax = this.az = 0; }
       const to = this.approach(dt, r, w, movers), dx = to ? to.x - r.x : 0, dz = to ? to.z - r.z : 0, far = Math.hypot(dx, dz);
       let safe = to && !to.far ? Math.max(floor, to.y) : floor, room = Infinity;
       close = !!to && !to.far && far < 2.5;
@@ -134,8 +141,19 @@ export class Flight {
       steer = clamp(wrap((far > 25 && to?.far ? Math.atan2(dx, -dz) : (to ?? r).yaw) - r.yaw) * 1.6, -1.4, 1.4);
     } else {
       // Over rising ground it climbs by itself, and nobody drags their feet along the street.
-      const s = this.speed;
-      if (!i.down && (i.go || (s > 2 && !this.landed))) {
+      if (excess || (boost && i.go && this.over > 6)) {
+        // Give a dive room to pull out even with Down held. Keep the next roof in sight as we slow.
+        const reach = Math.max(60, s * 2.8), steps = Math.ceil(reach / 12), dx = s > 2 ? this.vx / s : fx, dz = s > 2 ? this.vz / s : fz;
+        let ahead = floor, room = Infinity;
+        for (let k = 1; k <= steps; k++) {
+          const d = k * reach / steps, h = w.top(r.x + dx * d, r.z + dz * d);
+          ahead = Math.max(ahead, h);
+          if (h > r.y - 4) room = Math.min(room, d);
+        }
+        up = Math.max(up, Math.min(26, (ahead + 8 - r.y) * 0.6));
+        const safe = Math.max(0, room - 12) * 0.6;
+        if (want > safe) { wx = fx * safe; wz = fz * safe; }
+      } else if (!i.down && (i.go || (s > 2 && !this.landed))) {
         const ahead = Math.max(floor, w.bed(r.x + this.vx * 0.5, r.z + this.vz * 0.5), w.bed(r.x + this.vx * 1.3, r.z + this.vz * 1.3)) + 1.3;
         if (r.y < ahead) up = Math.max(up, Math.min(26, (ahead - r.y) * 2.2 + 0.4));
       }
@@ -147,7 +165,9 @@ export class Flight {
     this.rate = near(this.rate, steer * mix(1.7, 1.05, smooth(8, 60, this.speed)), dt, 4.5);
     r.yaw += this.rate * dt;
     // Off the saddle it goes on as fast as the bicycle went, until a key says otherwise.
-    const grip = this.home ? 4.8 : this.landed ? 4.5 : want ? 1.25 : this.lift > 0 ? 0.3 : 1.7, soft = this.landed ? 16 : 9, most = this.home ? 50 : MOST;
+    const grip = this.home ? 4.8 : this.landed ? 4.5 : want ? 1.25 : this.lift > 0 ? 0.3 : 1.7, soft = this.landed ? 16 : 9;
+    // More bite when braking or turning across the direction of travel than when building speed.
+    const most = this.home ? 50 : MOST + excess * (wx * this.vx + wz * this.vz < s * s ? 1.8 : 0.35);
     let ax = (wx - this.vx) * grip, az = (wz - this.vz) * grip; const pull = Math.hypot(ax, az); if (pull > most) { ax *= most / pull; az *= most / pull; }
     // Pull itself comes and goes smoothly: that is what makes it feel heavy, and not slow.
     this.ax = near(this.ax, ax, dt, soft); this.az = near(this.az, az, dt, soft); this.ay = near(this.ay, clamp((up - this.vy) * (up < this.vy ? 2.6 : 3.2), -CLIMB * 1.4, CLIMB), dt, 11);
@@ -193,7 +213,7 @@ export class Flight {
     this.stand = near(this.stand, this.landed ? 1 : 0, dt, this.landed ? 13 : 7);
     this.push = near(this.push, clamp((wx * fx + wz * fz - v) * 0.03, -0.42, 0.35), dt, 4);
     // It swings a little past where it wants to be, as anything does that hangs from a strap.
-    const lean = (clamp(v / 62, -0.25, 1) * 0.95 + this.push) * air + Math.sin(this.time * 0.9) * 0.018 * air, side = clamp(this.rate * (0.16 + this.speed * 0.011), -0.65, 0.65) * air + Math.sin(this.time * 0.63 + 2) * 0.02 * air;
+    const lean = (clamp(v / 62, -0.25, 1) * 0.95 + this.push) * air + Math.sin(this.time * 0.9) * 0.018 * air, side = clamp(this.rate * (0.16 + Math.min(SPRINT, this.speed) * 0.011), -0.65, 0.65) * air + Math.sin(this.time * 0.63 + 2) * 0.02 * air;
     this.pitchV += ((lean - this.pitch) * 21 - this.pitchV * 5.6) * dt; this.pitch += this.pitchV * dt; this.bankV += ((side - this.bank) * 24 - this.bankV * 6.4) * dt; this.bank += this.bankV * dt;
     const power = this.spool > 0 ? 0.8 : this.landed && up <= 0 ? 0 : 0.36 + smooth(0, 26, up) * 0.55 + Math.min(1, Math.hypot(wx, wz) / 60) * 0.34 - (up < -1 ? 0.24 : 0);
     this.thrust = near(this.thrust, clamp(power, 0, 1), dt, 5);
@@ -207,8 +227,8 @@ export class Flight {
     this.way += wrap(r.yaw - this.way) * (1 - Math.exp(-dt * 4.2)); this.down = near(this.down, 0.08 + 0.2 * smooth(15, 170, this.over) + clamp(-this.vy * 0.007, -0.12, 0.2), dt, 1.6);
     const pitch = clamp(r.look.pitch - this.down, -1.4, 1.1), far = 3.5 + smooth(2, 30, this.high) * 0.9 + smooth(12, 80, v) * 1.7;
     // It hangs back a little when the pack pulls.
-    const heavy = calm ? 0 : 0.035;
-    this.lag.x = near(this.lag.x, -this.vx * heavy, dt, 2.6); this.lag.y = near(this.lag.y, clamp(-this.vy * heavy, -0.4, 0.6), dt, 2.6); this.lag.z = near(this.lag.z, -this.vz * heavy, dt, 2.6);
+    const heavy = calm ? 0 : 0.035, drag = v > SPRINT ? heavy * SPRINT / v : heavy;
+    this.lag.x = near(this.lag.x, -this.vx * drag, dt, 2.6); this.lag.y = near(this.lag.y, clamp(-this.vy * heavy, -0.4, 0.6), dt, 2.6); this.lag.z = near(this.lag.z, -this.vz * drag, dt, 2.6);
     // With the last metres it sinks a little more, so that one sees the feet touch down.
     this.low = near(this.low, this.home ? 0.45 * (1 - smooth(1.5, 7, this.high)) : 0, dt, 3);
     const fx = r.x + this.lag.x, fy = r.y + 1.62 + this.lag.y - this.low, fz = r.z + this.lag.z, roof = w.top(r.x, r.z) > r.y + STEP, exact = (this.home || this.high < 12) && w.perch.has(r.x, r.z), up = -Math.sin(pitch) * far, out = Math.cos(pitch) * far;

@@ -51,14 +51,21 @@ it('waits for the roof, comes straight down onto it, and steps aside for somebod
   expect(person.push(r)).toBe(0); expect(Math.hypot(r.x, r.z)).toBeLessThan(2);
 });
 
+const fly = (y: number, i: object, s: number, f = new Flight(), r = { x: 0, y, z: 0, yaw: 0, look: { yaw: 0, pitch: 0 } }) => {
+  if (!f.on) { f.begin(r, 0, 0); f.landed = false; }
+  for (let k = 0; k < s * 60; k++) { r.y = y; f.vy = 0; f.update(1 / 60, { ...idle, ...i }, r, flat as unknown as World, false); }
+  return { f, r, v: f.speed };
+};
+
+it('reaches 500 mph with Shift high above the street, only on a computer', () => {
+  const mph = (y: number, sprint = true, thumb = false) => Math.round(fly(y, { go: 1, sprint, thumb }, 12).v * 2.237);
+  expect([5, 50, 120, 230, 400].map(y => mph(y))).toEqual([61, 93, 273, 500, 500]);
+  expect([mph(400, false), mph(400, true, true)]).toEqual([98, 207]);
+});
+
 it('flies faster the longer a thumb holds, and less so in a hard turn, between houses and after letting go', () => {
-  const fly = (y: number, i: object, s: number, f = new Flight(), r = { x: 0, y, z: 0, yaw: 0, look: { yaw: 0, pitch: 0 } }) => {
-    if (!f.on) { f.begin(r, 0, 0); f.landed = false; }
-    for (let k = 0; k < s * 60; k++) { r.y = y; f.vy = 0; f.update(1 / 60, { ...idle, ...i }, r, flat as unknown as World, false); }
-    return { f, r, v: f.speed };
-  };
   const hold = { go: 1, thumb: true }, keys = fly(150, { go: 1 }, 9).v, full = fly(150, hold, 9), low = fly(6, hold, 9).v / fly(6, { go: 1 }, 9).v;
-  expect(full.v).toBeCloseTo(fly(150, { go: 1, sprint: true }, 9).v, 0); expect(full.v).toBeGreaterThan(keys * 1.9);
+  expect(full.v).toBeCloseTo(fly(150, { ...hold, sprint: true }, 9).v, 0); expect(full.v).toBeGreaterThan(keys * 1.9);
   expect(fly(150, hold, 0.9).v).toBeCloseTo(fly(150, { go: 1 }, 0.9).v, 3); // a short push stays one
   expect(low).toBeGreaterThan(1.1); expect(low).toBeLessThan(1.5);
   expect(fly(150, { ...hold, turn: 1 }, 2.5, full.f, full.r).v).toBeLessThan(keys * 1.2);
