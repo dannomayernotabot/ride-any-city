@@ -23,7 +23,7 @@ import { blocks } from './blocks';
 import { type Flights, stairs } from './stairs';
 import { sink, Terraces } from './terraces';
 import { parkLamps } from './park';
-import { ARCS, BLOCK, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
+import { ARCS, BLOCK, DIRT, DRIVE, FIELD, GRASS, HOUSE, LAND, LAWN, MEADOW, MULCH, PAINT, PLAIN, ROAD, ROCK, SAND, SLABS, STAND, STRAND, WATER, WOOD, YARD, Ground, Mask, Surf } from './geom';
 import { openStands, stands } from './stands';
 import { paint, pitches, type Plot, type Sport } from './pitches';
 import { level, reserved } from './grounds';
@@ -241,9 +241,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       if (own && sub === 'grass' && Math.abs(areaOf(rings[0])) > 5000) soil.fill(rings, OPEN_GRASS);
       if (near && (sub === 'park' || sub === 'garden')) parks.push(rings);
       if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
-      if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
+      if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park', sand: q.subclass === 'sand' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
     }
   });
+  // Sand in a park with no water near it is a courtyard or a square of trodden earth. As a beach on a lawn it would
+  // look like the infield of a ball park. What crosses the edge stays, so that both tiles draw it alike.
+  const court = ([r]: number[][]) => Math.abs(areaOf(r)) > 300 && r.every((v, i) => v > 0 && v < size && (i % 2 || [0, 1, 2, 3, 4, 5, 6, 7].every((n) => !(mask.at(v + 40 * Math.cos(n * Math.PI / 4), r[i + 1] + 40 * Math.sin(n * Math.PI / 4)) & WATER))));
+  for (const s of sheets) if (s.sand && sheets.some((o) => o.park && inRing(o.rings[0], s.rings[0][0], s.rings[0][1])) && !fields.some(([r]) => inRing(r, s.rings[0][0], s.rings[0][1])) && court(s.rings)) { s.rgb = 0xbdb39c; s.kind = DIRT; }
   // No trees where people play, even if the lawn or the park around goes on under the field.
   for (const rings of fields) mask.fill(rings, LAWN | WOOD, true);
   clearCliffs(g, mask);
@@ -837,7 +841,7 @@ function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
   return out;
 }
 
-interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean }
+interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean; /** Bare sand that the map does not call a beach. */ sand?: boolean }
 type Geo = { x: number; y: number }[][];
 /** The places with a name that people know their town by. */
 function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z: number, name: string, what: NonNullable<ReturnType<typeof localOf>>, cls: string, sub: string) => void, inside?: (x: number, z: number) => boolean) {
