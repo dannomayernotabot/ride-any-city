@@ -65,6 +65,40 @@ export default [
   }),
   // Eastern Market
   // market
+  ...from(() => import('./places/market'), 1200, {
+    name: 'Eastern Market', lat: 42.347138, lon: -83.040286, look: 244.1, clear: 3,
+    frontage: { width: 0, noParking: 0, level: [0, 0, 34.7, 37.3],
+      free: [[0, -37.3, 5], [0, 37.2, 5], [-34.7, -4.9, 4], [34.7, -4.9, 4], [-33.8, -36.3, 1.4]],
+      lights: [[-4.8, -23.6], [4.8, -28.9], [0, -4.9], [4.8, 14], [-4.8, 29],
+        [-23, 0], [-32, 0], [23, -9.7], [32, -9.7]]
+        .map(([x, z]) => [x, 4.3, z, 48, 11, 0, 0, 1, 0.68, 0.38]) },
+    // Let the worker cut out the lawn and lay concrete slabs right up to the openings.
+    floor() {
+      const own = [[-11.2,-37.3, 11.2,-37.3, 11.2,-20.9, -11.2,-20.9],
+        [-11.2,11.1, 11.2,11.1, 11.2,37.2, -11.2,37.2],
+        [-11.2,-20.9, 11.2,-20.9, 16,-16.1, 16,6.3, 11.2,11.1, -11.2,11.1, -16,6.3, -16,-16.1],
+        ...[-1, 1].map(k => [k*16,-16.1, k*34.7,-16.1, k*34.7,6.3, k*16,6.3])];
+      const f = { x: 0, z: -4.9, dx: 1, dz: 0 };
+      return { x: 0, z: 0, own, kerbs: [], slabs: own.map(p => ({ p, rgb: 0x938f87, kind: 1, f, up: .04, clear: true })) };
+    },
+    // The four aisles meet 4.9 m towards Russell. Only the piers, posts and trestles stop the bike.
+    body: [[32.4, 3], [34.7, 4], [42.1, 5], [34.7, 4]].flatMap(([end, bays], arm) => {
+      const c = [1, 0, -1, 0][arm], s = [0, 1, 0, -1][arm], step = (end - 16.4) / bays;
+      const slab = (x: number, d: number, w: number, l = w) =>
+        [[x-w/2,d-l/2],[x+w/2,d-l/2],[x+w/2,d+l/2],[x-w/2,d+l/2]]
+          .map(([u, v]): [number, number] => [c*u + s*v, s*u - c*v - 4.9]);
+      return [-1, 1].flatMap(k => {
+        const rows = [slab(7.025*k, end-.4, 8.45, .8), slab(4.8*k, 11.2, .42)];
+        if (k > 0) rows.push(slab(4.8, 8.5, 1.2, 3.2));
+        for (let i = 0; i < bays; i++) {
+          const d = 16 + i * step;
+          rows.push(slab(11*k, d, .46), slab(4.8*k, d, .26));
+          if (k === ((i + arm) % 2 ? 1 : -1)) rows.push(slab(4.8*k, d + step/2, 1.2, 3.2));
+        }
+        return rows;
+      });
+    }),
+  }),
   // Belle Isle
   // scott
   ...from(() => import('./places/scott'), 1100, {
