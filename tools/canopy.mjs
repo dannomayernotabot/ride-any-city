@@ -1,5 +1,6 @@
 // WRI/Meta CHMv2. One zoom 10 file contains 16 by 16 game squares. Read only
 // four strips of compressed blocks per square, never the whole regional image.
+import { readFileSync } from 'node:fs';
 import { gunzipSync, inflateSync } from 'node:zlib';
 import { hash, originAt, tileSize } from '../src/shared/geo.ts';
 import { decodePng } from '../src/worker/png.ts';
@@ -91,12 +92,21 @@ async function colour(url, x, y, size) {
   const b = Buffer.from(await r.arrayBuffer());
   if (!r.ok || b.length > 6e6 || b.readUInt32BE() !== 0x89504e47 || b.readUInt32BE(16) !== 1024 || b.readUInt32BE(20) !== 1024) throw Error(`Bad aerial for ${x}/${y}`);
   const { px, ch } = await decodePng(b.buffer);
-  return (t, gap = false) => {
+  return (t, gap) => {
     const i = Math.floor(t.x * 1024 / size), j = Math.floor(t.z * 1024 / size);
     let red = 0, green = 0, blue = 0, n = 0;
     for (let v = Math.max(0, j - 1); v <= Math.min(1023, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(1023, i + 1); u++) {
       const k = (v * 1024 + u) * ch;
       red += px[k]; green += px[k + 1]; blue += px[k + 2] - px[k]; n++;
+    }
+    // In mapped woods include the russet patches and cool shadows that
+    // could be roofs on a bank in town. Dark stands are mostly conifers.
+    if (gap === 'forest') {
+      if (green < 71 * n && blue > -12 * n) {
+        t.name = 'conifer';
+        t.r = Math.min(t.r, t.h * .23);
+      }
+      return green < 105 * n && green + 7 * n > red && green + 4 * n > red + blue;
     }
     if (gap) return green <= 109 * n && green - red > 6 * n && green > red + blue;
     if (t.h < 4 && (green > 89 * n || blue < -24 * n)) return false;
@@ -110,8 +120,8 @@ async function colour(url, x, y, size) {
 }
 
 // The distant stands stop short of bike trails. Continue the crown survey
-// there, keeping the same ski openings in summer as in winter.
-async function trails({ area, date, reserve, licence }, size, pistes) {
+// there, keeping the lift lines and ski crossings open.
+async function trails({ area, date, reserve, licence, banks = [], woods }, size, pistes) {
   if (licence !== 'ODbL-1.0' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(date) ||
       !Array.isArray(area) || area.length !== 4 || !area.every(Number.isFinite)) throw Error('Check the mountain survey date, bounds and licence');
   const data = `[out:json][timeout:90][date:"${date}"][bbox:${area}];(way[highway];way[aerialway];);out tags geom;`;
@@ -143,15 +153,22 @@ async function trails({ area, date, reserve, licence }, size, pistes) {
       const q = [line[i]*k, line[i+1]*k];
       if (i && !area) {
         const width = Math.max(line[i-1], line[i+2])*k;
-        lanes.add(piece(p.at(-1), q, { width }), width+10);
+        lanes.add(piece(p.at(-1), q, { width, piste: true }), width+10);
       }
       p.push(q);
     }
     if (area) clear.push(p);
   }
-  return (u, v, radius, hill, gap) => {
+  const beside = (u, v, radius, hill, gap) => {
     const [x, z] = local(u, v);
-    if (lanes.at(x, z).some(e => off(e, x, z).d < e.width + radius)) return false;
+    // In mapped forest a guessed piste width can swallow the trees on both
+    // sides of a narrow track. Keep at least a cat track open here. The
+    // winter survey clears the full groomed width before planting.
+    for (const e of lanes.at(x, z)) {
+      // Allow for rounding the new crowns to the survey grid beside lifts.
+      const width = gap !== 'forest' ? e.width : e.piste ? Math.min(e.width, 4) : e.width + .25;
+      if (off(e, x, z).d < width + radius) return false;
+    }
     if (!hill && !gap) return true;
     let close = false;
     for (const e of roads.at(x, z)) {
@@ -161,31 +178,42 @@ async function trails({ area, date, reserve, licence }, size, pistes) {
     }
     return !hill || close && !clear.some(r => inside(r, x, z));
   };
+  // Follow the same forest edges and holes used to measure the ski runs.
+  const stands = [...banks];
+  if (woods) {
+    if (!/^[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(woods.file)) throw Error('Use forest rings from a public city file');
+    for (const [ring, ...holes] of JSON.parse(readFileSync('public/' + woods.file)).woods)
+      stands.push({ at: [lat, lon], ring, holes, scale: 10*k, gap: 'forest', height: woods.height, pine: woods.pine });
+  }
+  return { beside, stands };
 }
 
 // On these banks the height image drops to zero in patches of continuous
 // canopy. Space estimates between measured tops, only over dark foliage.
 // Rings are metres east and south of the pin.
-function bank(list, { at: [lat, lon], ring, height, pine }, tx, ty, size, keep) {
+function bank(list, near, { at: [lat, lon], ring, holes, scale = 1, gap = 'bank', height, pine }, tx, ty, size, keep) {
   const a = (mx(lon) - tx) * size, b = (my(lat) - ty) * size;
   const u = ring.map(p => p[0]), v = ring.map(p => p[1]);
   const left = Math.min(...u), right = Math.max(...u), top = Math.min(...v), end = Math.max(...v);
-  if (a + left >= size || a + right < 0 || b + top >= size || b + end < 0) return;
-  const near = list.filter(t => t.x > a + left - 10 && t.x < a + right + 10 && t.z > b + top - 10 && t.z < b + end + 10);
-  for (let i = left; i < right; i += 5) for (let j = top; j < end; j += 5) {
-    const x = a + i + 5 * hash(i,j,1), z = b + j + 5 * hash(i,j,2);
-    if (x < 0 || x >= size || z < 0 || z >= size || !inside(ring, x-a, z-b)) continue;
+  if (a + left*scale >= size || a + right*scale < 0 || b + top*scale >= size || b + end*scale < 0) return;
+  const add = ({ x, z, r }) => near.add({ ax: x, az: z, bx: x, bz: z, r }, Math.max(3.7, r));
+  if (!near.cells.size) for (const t of list) add(t);
+  const step = gap === 'forest' ? 6 : 5;
+  for (let i = left; i < right; i += step) for (let j = top; j < end; j += step) {
+    const dx = i + step * hash(i,j,1), dz = j + step * hash(i,j,2);
+    const x = a + dx*scale, z = b + dz*scale;
+    if (x < 0 || x >= size || z < 0 || z >= size || !inside(ring, dx, dz) || holes?.some(p => inside(p, dx, dz))) continue;
     const h = height * (.64 + .54 * hash(i,j,3)), fir = hash(i,j,4) < pine;
     const r = h * ((fir ? .19 : .27) + .08 * hash(i,j,5));
     const t = { x, z, h, r, name: fir ? 'conifer' : 'broadleaf', trunk: 0 };
-    if (!keep(t, true) || near.some(p => Math.hypot(x-p.x, z-p.z) < Math.max(3.7, p.r))) continue;
-    list.push(t); near.push(t);
+    if (!keep(t, gap) || near.at(x,z).some(p => Math.hypot(x-p.ax, z-p.az) < Math.max(3.7, p.r))) continue;
+    list.push(t); add(t);
   }
 }
 
 export async function canopy({ url, aerial, rides, area }, size, files, hills = []) {
   const skip = hills.map(h => h.boundary.map(([lat, lon]) => [mx(lon), my(lat)]));
-  const beside = rides && await trails(rides, size, files.get('pistes.bin'));
+  const paths = rides && await trails(rides, size, files.get('pistes.bin'));
   const grids = new Map(), squares = new Map();
   for (const [s, w, n, e] of [area, rides?.extension].filter(Boolean)) {
     if (![s, w, n, e].every(Number.isFinite) || s < -85 || n > 85 || w < -180 || e > 180 || s >= n || w >= e) throw Error('Bad canopy bounds');
@@ -196,13 +224,15 @@ export async function canopy({ url, aerial, rides, area }, size, files, hills = 
     for (let k = 13; k >= 4; k--) key += ((x >> k) & 1) + 2 * ((y >> k) & 1);
     if (!grids.has(key)) grids.set(key, await grid(url.replace('{quadkey}', key)));
     const shade = aerial && await colour(aerial.url, x, y, size);
-    const keep = (t, gap = false) => {
+    const keep = (t, gap) => {
       if (shade && !shade(t, gap)) return false;
       const u = x + t.x / size, v = y + t.z / size, hill = skip.some(r => inside(r, u, v));
-      return beside ? beside(u, v, t.r, hill, gap) : !hill;
+      if (gap === 'forest' && !hill) return false;
+      return paths ? paths.beside(u, v, t.r, hill, gap) : !hill;
     };
     const list = crowns(await grids.get(key)(x, y), size / SIDE, shade ? 3 : 4).filter(t => keep(t));
-    for (const b of rides?.banks ?? []) bank(list, b, x, y, size, keep);
+    const near = new Near(10);
+    for (const b of paths?.stands ?? []) bank(list, near, b, x, y, size, keep);
     // Count the usual four-metre tops. Low scrub alone must not displace
     // a whole square of woods, especially at the edge of a ski area.
     if (list.filter(t => t.h >= 4).length < 100) { console.log(`${x}/${y}: sparse canopy, keeping fallback`); continue; }
