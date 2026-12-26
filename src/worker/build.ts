@@ -280,6 +280,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   const bowls = openStands(games, raw, g);
   const tunnels: Way[] = [], rawWays = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0, false, tunnels) : [];
+  if (plan?.tracks) {
+    for (let i = rawWays.length - 1; i >= 0; i--) if (rawWays[i].rank === RAIL) rawWays.splice(i, 1);
+    rawWays.push(...plan.tracks);
+  }
   if (plan?.tunnels) rawWays.push(...plan.tunnels);
   const ways = piste ? rawWays.flatMap(w => w.rank > 1 ? [w] : piste.outside(w.p, x0, z0, k).map(p => ({ ...w, p }))) : rawWays;
   const custom = habits ? await habits ?? undefined : undefined;

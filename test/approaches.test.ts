@@ -102,3 +102,26 @@ it('leaves headroom for a trail just inside the end of a road bridge', async () 
     for (const x of [596, 597, 598]) for (const z of [494, 500, 506]) expect(road.y!.at(-1)! - g.height(x, z)).toBeGreaterThan(2.4);
   }
 });
+
+it('carries both mapped and inferred spans over a short street tunnel', async () => {
+  const ways = [
+    ['tertiary', [300, 500, 480, 500]], ['tertiary', [480, 500, 520, 500], 'tunnel'],
+    ['tertiary', [520, 500, 700, 500]], ['rail', [490, 250, 490, 488]],
+    ['rail', [490, 488, 490, 512], 'bridge'], ['rail', [490, 512, 490, 750]],
+    ['rail', [510, 250, 510, 750]], ['rail', [600, 250, 600, 750]],
+    ['transit', [500, 250, 500, 750], undefined, 'tram'],
+  ] as const;
+  const feature = (i: number) => {
+    const [kind, p, brunnel, subclass] = ways[i];
+    return { type: 2, properties: { class: kind, subclass, brunnel, layer: brunnel === 'bridge' ? 1 : brunnel ? -1 : 0 },
+      loadGeometry: () => [[{ x: p[0] * 2, y: p[1] * 2 }, { x: p[2] * 2, y: p[3] * 2 }]] };
+  };
+  const tile = { layers: { transportation: { extent: EXT, length: ways.length, feature } } } as unknown as VectorTile;
+  const elev = { need: async () => true, at: () => 0 } as unknown as Elevation;
+  const plan = await planBridges(0, 0, .5, {} as MapTiles, elev, Array.from({ length: 9 }, (_, i) => i === 4 ? tile : null), [], () => {});
+  expect(plan.tunnels).toHaveLength(1);
+  const spans = plan.finish(() => 0, () => 0, () => false).filter(w => !w.bank);
+  expect(spans).toHaveLength(2);
+  for (const w of spans) expect(Math.min(...w.y!)).toBeGreaterThan(4);
+  expect(plan.tracks?.filter(w => w.p[1] < 1000 && w.p[3] > 1000).map(w => w.p[0])).toEqual([1200, 1000]);
+});

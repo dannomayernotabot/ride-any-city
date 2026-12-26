@@ -6,6 +6,7 @@ import { inRing } from './rings';
 import { fromStreets } from './facts';
 import { within } from './pull';
 import type { Elevation, MapTiles } from './sources';
+import { spot } from './streets';
 import { BridgeNet, clipLine, connected, deckOver, EXT, finer, floats, lengths, Pieces, RAIL, steep, touches, touching, waysOf, type Way } from './ways';
 
 // What passes over what. The map gives each bridge a level, but no height. From where lines cross follows how high every deck has to be,
@@ -13,7 +14,7 @@ import { BridgeNet, clipLine, connected, deckOver, EXT, finer, floats, lengths, 
 // so that the tiles on both sides of an edge come to the same result.
 
 /** One tile's ways in the units of the whole map, cut off at its edges. */
-interface Sheet { bridges: Way[]; ground: Way[]; /** Platforms above the street. */ stands: number[][] }
+interface Sheet { bridges: Way[]; ground: Way[]; tracks?: Way[]; /** Platforms above the street. */ stands: number[][] }
 const usual = new WeakMap<VectorTile, Sheet>(), alpine = new WeakMap<VectorTile, Sheet>();
 function sheetOf(t: VectorTile, tx: number, ty: number, unit: number, paths: boolean): Sheet {
   const sheets = paths ? alpine : usual;
@@ -28,18 +29,51 @@ function sheetOf(t: VectorTile, tx: number, ty: number, unit: number, paths: boo
   const bridges = waysOf(t, tx, ty, true);
   // Underground concourses and building passages have no street deck above them.
   // Outside the mountains add only short tunnels confirmed by a crossing.
-  const tunnels = paths ? [] : ground.filter(w => w.tunnel);
+  const tunnels = ground.filter(w => w.tunnel && (w.rank || !paths));
+  let tracks: Way[] | undefined;
   if (tunnels.length) {
-    const over = crossings(bridges.filter(w => w.rank && w.rank < RAIL), [], tunnels, new Pieces(tunnels), unit, 0, () => true);
-    const through = new Set(over.map(c => c.low).filter(w => !w.onFoot));
-    for (let i = ground.length - 1; i >= 0; i--) if (ground[i].tunnel && !through.has(ground[i])) ground.splice(i, 1);
+    const streets = tunnels.filter(w => w.rank);
+    if (streets.length && railSpans(ground, bridges, streets, unit)) tracks = ground.filter(w => w.rank === RAIL);
+    const decks = bridges.filter(w => w.rank && !w.tram);
+    const over = crossings(decks, [], tunnels, new Pieces(tunnels), unit, 0, () => true);
+    const through = new Set(over.filter(c => c.low.rank ? decks[c.up].rank === RAIL : decks[c.up].rank < RAIL && !c.low.onFoot).map(c => c.low));
+    for (const w of tunnels) if (!through.has(w)) ground.splice(ground.indexOf(w), 1);
   }
   // A path can end on a pier or be cut at a tile edge. Only reshape
   // a short span when there are actual paths to meet at both ends.
   for (const w of bridges) if (w.footbridge) w.footbridge = ends(w).every(i =>
     ground.some(o => !o.rank && !o.steps && ends(o).some(j => w.p[i] === o.p[j] && w.p[i + 1] === o.p[j + 1])));
-  sheets.set(t, (s = { bridges, ground, stands }));
+  sheets.set(t, (s = { bridges, ground, tracks, stands }));
   return s;
+}
+
+/** Sometimes only the road is tagged as a tunnel. Give just the part of
+ * each track above it a deck. The remaining rails lead up to it as usual. */
+function railSpans(ground: Way[], bridges: Way[], streets: Way[], unit: number) {
+  const rails = ground.filter(w => w.rank === RAIL && !w.tram && !w.metro);
+  const cross = crossings(rails, [], streets, new Pieces(streets), unit, 0, () => true);
+  for (const i of new Set(cross.map(c => c.up))) {
+    const w = rails[i], p = w.p, s = lengths(p), end = s.at(-1)!;
+    const part = (a: number, b: number) => {
+      const u = spot({ p, s }, a), v = spot({ p, s }, b);
+      return { ...w, p: [u.x, u.z, ...p.filter((_, k) => s[k >> 1] > a && s[k >> 1] < b), v.x, v.z] };
+    };
+    ground.splice(ground.indexOf(w), 1);
+    let start = 0, stop = 0;
+    // Include both sidewalks and merge the spans of a divided street.
+    for (const c of cross.filter(c => c.up === i).sort((a, b) => a.from - b.from)) {
+      const pad = (4 + c.low.half * .25) / unit, a = Math.max(0, c.from - pad), b = Math.min(end, c.to + pad);
+      if (a > stop + 4) {
+        if (stop) bridges.push({ ...part(start, stop), bridge: true, layer: 1 });
+        ground.push(part(stop, a)); start = a;
+      }
+      stop = Math.max(stop, b);
+    }
+    if (end - stop < 4) stop = end;
+    bridges.push({ ...part(start, stop), bridge: true, layer: 1 });
+    if (stop < end) ground.push(part(stop, end));
+  }
+  return cross.length;
 }
 
 /** How high the top of a deck has to be above whatever passes below it. */
@@ -54,7 +88,7 @@ interface Knoll { x: number; y: number; high: number; flat: number; reach: numbe
 /** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
 export interface Span extends Way { count?: number; reversed?: boolean; passage?: boolean; crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean; skywalk?: boolean; shed?: boolean }
 interface Roadbed { road(x: number, y: number, pad: number, least: number): boolean; fill(x: number, z: number, pad: number): number }
-export interface Plan { ways: Way[]; tunnels?: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
+export interface Plan { ways: Way[]; tunnels?: Way[]; tracks?: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
 /** How high a footbridge over a street usually is. */
 const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
@@ -129,11 +163,23 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     const dx = (u - x) / len, dy = (v - y) / len;
     if (wall(x, y, -dx, -dy) && wall(u, v, dx, dy)) { skywalks.add(w); feet.hang.add(`${x},${y}`); feet.hang.add(`${u},${v}`); }
   }
-  // An elevated siding that ends at a depot wall enters on an upper floor.
-  // Treat it like a track that continues off the sheet, without a ramp.
+  let x = cross(decks, decks);
+  const overStreet = new Set(x.filter(c => c.deck < 0 && c.low.rank > 1 && c.low.rank < RAIL && decks[c.up].rank === RAIL && !decks[c.up].tram).map(c => decks[c.up]));
+  const trackAt = (x: number, y: number) => {
+    const near = below.at(x, y);
+    for (let k = 0; k < near.length; k += 2) {
+      const w = streets[near[k]];
+      if (w.rank === RAIL && ends(w).some(i => Math.hypot(w.p[i] - x, w.p[i + 1] - y) < 4)) return true;
+    }
+    return false;
+  };
   const sheds = new Set<Way>();
   const continues = (x: number, y: number, end?: Way) => {
     if (open(x, y)) return true;
+    // A siding can stop on the bridge, or join a longer track between its
+    // ends. Neither is a landing that pulls the span down through the road.
+    if (end?.rank === RAIL && !end.metro && !end.tram && overStreet.has(end) && !trackAt(x, y)) return true;
+    // A siding ending at a depot wall enters on an upper floor.
     if (!end?.metro || (end.layer ?? 0) < 2 || !mine.has(end)) return false;
     const p = end.p, j = p[0] === x && p[1] === y ? 2 : p.length - 4;
     const dx = x - p[j], dy = y - p[j + 1], len = Math.hypot(dx, dy) * unit;
@@ -141,21 +187,21 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     sheds.add(end);
     return true;
   };
-  let net = new BridgeNet(decks, unit, raw, continues, above, begins), x = cross(decks, decks);
+  let net = new BridgeNet(decks, unit, raw, continues, above, begins);
   // Of two decks above each other the lower one may be too short to dive below the other. Then only the upper one is there.
   const both = new Map<Way, [number, number]>();
   for (const c of x) if (c.along && c.deck >= 0) { const n = both.get(c.low) ?? [0, 0], w = decks[c.up]; n[0]++; if (net.toLand(c.up, c.from) * (w.rank > 5 ? 0.065 : 0.09) > 4) n[1]++; both.set(c.low, n); }
   for (const [w, [n, good]] of both) if (n * STEP * unit > Math.min(40, lengths(w.p).at(-1)! * unit * 0.5) && good < n / 2) drop.add(w);
   const heightOf = (n: BridgeNet, i: number, s: number, px: number, py: number) => n.height(i, s, raw(px, py), n.ways[i].bank ? 0 : above(px, py));
   /** Whether rails go on in a tunnel, so that they can't come in any higher than its mouth. */
-  const bored = (w: Way) => net.ends().some((e) => e.way === w && !streets.some((o) => o.rank === RAIL && [0, o.p.length - 2].some((i) => Math.hypot(o.p[i] - e.x, o.p[i + 1] - e.y) < 4)));
+  const bored = (w: Way) => net.ends().some((e) => e.way === w && !trackAt(e.x, e.y));
   const pinAll = (n: BridgeNet, list: Cross[], from: BridgeNet) => {
     // A deck that is lifted may lift the next one above it.
     const had = list.map(() => -Infinity), clear = list.map((c) => {
       const need = room(n.ways[c.up], c.low);
       if (drop.has(c.low) || drop.has(n.ways[c.up])) return 0;
       // A street that begins where the bridge ends does not pass below it. And where a ramp leaves another deck, it can't be high above it yet.
-      if (c.deck < 0) return !c.low.tunnel && n.toLand(c.up, (c.from + c.to) / 2) < c.low.half ? 0 : need;
+      if (c.deck < 0) return !c.low.tunnel && !overStreet.has(n.ways[c.up]) && n.toLand(c.up, (c.from + c.to) / 2) < c.low.half ? 0 : need;
       const far = from === n ? n.apart(c.up, c.from, c.deck, c.s, 130) * 0.045 : Infinity;
       return far < 2.5 ? 0 : Math.min(need, far);
     });
@@ -166,7 +212,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         const y = (c.deck < 0 ? raw(c.x, c.y) + (c.low.bridge ? ABOVE : 0) : heightOf(from, c.deck, c.s, c.x, c.y)) + clear[i];
         if (y < had[i] + 0.1) return;
         had[i] = y; moved = true;
-        const hard = !c.along && !(n.ways[c.up].rank === RAIL && n.toLand(c.up, (c.from + c.to) / 2) < 60 && bored(n.ways[c.up])) && (c.deck >= 0 || c.low.rank > 1 || !!c.low.tunnel);
+        const hard = !c.along && !(n.ways[c.up].rank === RAIL && !c.low.tunnel && n.toLand(c.up, (c.from + c.to) / 2) < 60 && bored(n.ways[c.up])) && (c.deck >= 0 || c.low.rank > 1 || !!c.low.tunnel);
         n.pin(c.up, c.from, y, hard); n.pin(c.up, c.to, y, hard);
       });
       if (moved) n.settle();
@@ -203,9 +249,12 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   const list: { w: Way; net: BridgeNet; i: number }[] = [];
   for (const n of [net, walk]) n.ways.forEach((w, i) => { if (own(w)) list.push({ w, net: n, i }); });
   let grid: Ground | undefined;
+  const sheet = here.find(s => s.own)?.t;
+  const local = (w: Way) => ({ ...w, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) });
   return {
     ways: list.map((l) => l.w),
-    tunnels: pathsBelow ? undefined : here.find(s => s.own)?.t.ground.filter(w => w.tunnel).map(w => ({ ...w, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) })),
+    tunnels: sheet?.ground.filter(w => w.tunnel && (w.rank || !pathsBelow)).map(local),
+    tracks: sheet?.tracks?.map(local),
     raise(g) {
       grid = g;
       const n = g.n, at = (i: number) => (i * g.cell) / unit;
