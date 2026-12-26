@@ -10,6 +10,7 @@ export interface Raw {
   rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
   /** Height in metres, 0 if nobody knows. */ hi: number;
   /** A local survey can fill a gap without changing estimates next door. */ measured?: number;
+  /** A flat roof and the street level the survey used, in metres. */ deck?: { h: number; base: number; floors: number; recorded: boolean };
   /** First floor when the map gives a level instead of a clearance in metres. */ first?: number;
   /** Shared ground outline of a measured podium and the storeys on it. */ podium?: number[];
   /** Number of storeys, 0 if nobody knows. */ floors: number;

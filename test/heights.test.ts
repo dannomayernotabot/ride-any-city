@@ -4,7 +4,7 @@ import { readBook } from '../src/worker/book';
 import { buildHouses, readHouses } from '../src/worker/buildings';
 import { box, type Raw } from '../src/worker/facts';
 import { Ground, Mask, Surf } from '../src/worker/geom';
-import { readHeights, roofKey } from '../src/worker/heights';
+import { deckKey, readHeights, roofKey } from '../src/worker/heights';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
 import { Pack } from '../tools/seattle/pack.mjs';
@@ -33,6 +33,19 @@ it('matches a roof from another starting latitude, leaves recorded heights and c
   expect(read(outline(20), true).h).toBe(13);
   expect(read({ ...outline(20, 73), lo: 3 }, true)).toMatchObject({ min: 3, h: 13 });
   expect(read({ ...outline(20, 73), lo: 15 }, true).h).toBe(73);
+});
+
+it('fits a flat roof to the actual foundation unless the book or a newer map takes precedence', async () => {
+  const pack = new Pack(), raw = [outline(20, 18), outline(20, 19), outline(20, 18)];
+  pack.list('roof.id').push(deckKey(raw[0], 100));
+  pack.list('roof.h').push(75);
+  pack.list('roof.base').push(80);
+  readBook([raw[2]], [{ at: [0, 0], floors: 4 }], 8191.7, 8191.7, 100);
+  readHeights(raw, 100, await unpack(new Uint8Array(pack.done()).buffer));
+  const region = regionFor(42.33, -83.05, 'us'), list = readHouses(raw, 100, region, 1, () => false, true);
+  buildHouses(list, new Ground(1, 100, new Float32Array([10, 0, 10, 0])), new Mask(100), new Surf(true), new Surf(), region, true);
+  expect(list[0].ref + list[0].h).toBeCloseTo(15.5);
+  expect(list.slice(1).map(o => o.h)).toEqual([19, 18]);
 });
 
 it('seats a mapped start floor on its measured podium, even on a slope', () => {

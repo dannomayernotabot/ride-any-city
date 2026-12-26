@@ -21,6 +21,7 @@ export interface House {
   rings: number[][]; h: number; min: number; area: number; seed: number;
   style: number; rgb: number; roof: number; shop: boolean; ghost: boolean; ref: number;
   book?: Front;
+  deck?: Raw['deck'];
   podium?: number[];
   shops?: { x: number; z: number; listed?: boolean }[]; fronts?: Wall[]; lettered?: boolean;
   /** A church, a palace and so on. whole: the map has no parts for it, only the outline. */
@@ -134,6 +135,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         roof: colour(o.tile) ?? region.roofs[Math.floor(r2 * 97) % region.roofs.length],
       };
       if (o.podium) house.podium = o.podium;
+      if (plain && o.deck) house.deck = o.deck;
       if (book || floors) house.book = floors === book?.floors ? book : { ...book, floors };
       if (book) {
         const paint = raised?.color ?? book.color;
@@ -426,6 +428,29 @@ export function trim(r: number[], size: number): number[] {
 }
 
 const FLOOR = [2.9, 3.3, 3.2, 3.9, 3.8, 5.5, 7.2, 3.2, 3.1, 3.7, 4.3, 3.1];
+
+// Wait for the actual foundation and for shops and materials to be chosen.
+// On a steep street it can be several metres below the survey's street level.
+function fitDeck(b: House, ref: number, high: number) {
+  const d = b.deck!, h = d.h + d.base - ref;
+  if (Math.abs(ref - d.base) > 4 || h < 3 || h + ref < high + 2.4 || Math.abs(b.h - h) <= (d.recorded ? 3 : .5)) return;
+  const step = FLOOR[b.style];
+  let levels = d.floors || Math.max(1, Math.round(h / step)), fh = h / levels, rise = h;
+  if (b.shop) {
+    // Add or remove whole rows over the existing ground floor. Never cut
+    // into the sign band or change the height of the shop windows.
+    const old = ref + b.h - ref;
+    fh = old / Math.max(1, Math.round(old / step));
+    levels = d.floors || Math.max(1, Math.round(h / fh));
+    const room = high - ref + clamp(fh, 3.2, SHOP_HEIGHT) + .25;
+    rise = levels === 1 ? Math.max(room, h) : levels * fh;
+    if (Math.min(b.h, rise) < room || Math.abs(rise - h) > 2 || (b.use === 'small' && rise <= 6)) return;
+    if (Math.abs(rise - h) >= Math.abs(b.h - h) || (levels === 1 && rise > 5)) return;
+  }
+  if (fh < 2.5 || fh > 5) return;
+  b.h = rise;
+  return { levels, fh };
+}
 const BAY = [3.1, 2.35, 2.9, 1.6, 6, 6, 4.2, 3, 8, 2.2, 4.6, 3.3];
 
 type Walk = (x: number, z: number) => number;
@@ -449,10 +474,11 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const set = tightest && b.rings.length === 1 ? wings(b.rings[0], b.area, tightest) : [], steep = region.alpine ? .68 + ((b.seed * 23.7) % 1) * .28 : region.cc === 'us' || region.cc === 'ca' ? 0.42 + ((b.seed * 23.7) % 1) * 0.3 : 0.62;
     const shaped = near && b.crest ? crestOf(b.rings[0], Math.sign(areaOf(b.rings[0])) || 1, b.seed, region.steps, (x, z) => mask.at(x, z)) : null;
     const pitched = near && b.book?.top === 'gable' ? gable(b, 1e3, 0.5) : church ? plan : shaped ? null : set.length && set[0].w < 11 ? set[0] : near && !b.min && !b.cover && b.shape !== 'flat' && !b.attic && ((b.style === HOME && b.area > 35 && (b.seed < region.gable || !!b.shape)) || (['gabled', 'hipped', 'pyramidal', 'half-hipped'].includes(b.shape) && b.h < 24)) ? gable(b, b.shape ? 14 : 9) : null, hip = !!pitched && !church && (b.shape ? b.shape !== 'gabled' : (b.seed * 17.9) % 1 < region.hip), loft = b.attic && !shaped ? clamp(b.h * 0.2, 2.3, 3.4) : 0;
+    const fitted = b.deck && !pitched && !shaped && !loft ? fitDeck(b, ref, high) : undefined;
     // A supporting deck has to meet the walls above it, even inside the parapet.
     const flat = b.podium && !b.min ? 0 : b.book?.top === 'flat' ? 0.02 : b.book?.top === 'parapet' ? 0.85 : b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
     const rise = church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? clamp(pitched.w * (hip ? steep * 0.9 : steep), 1, b.style === HOME && !region.alpine ? 3.7 : 5) : 0, top = hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.6, b.h - rise * 0.55) : shaped ? Math.max(5.4, b.h - shaped.high * 0.6) : b.h - loft);
-    const levels = Math.min(255, b.book?.floors ? Math.max(1, b.book.floors - (loft ? 1 : 0)) : Math.max(1, Math.round((top - ref) / FLOOR[b.style]))), storey = (top - ref) / levels;
+    const levels = fitted?.levels ?? Math.min(255, b.book?.floors ? Math.max(1, b.book.floors - (loft ? 1 : 0)) : Math.max(1, Math.round((top - ref) / FLOOR[b.style]))), storey = fitted?.fh ?? (top - ref) / levels;
     const ground = b.min ? undefined : b.book?.ground, baseSkin = ground && frontOf(ground.wall), baseRGB = ground?.color ? colour(ground.color) : undefined;
     const always = b.style === GLASS || b.style === BANDS, parts: Part[] = [];
     b.rings.forEach((r, ri) => {
