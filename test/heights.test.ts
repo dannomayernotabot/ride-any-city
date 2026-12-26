@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 import { regionFor } from '../src/shared/region';
 import { readBook } from '../src/worker/book';
-import { readHouses } from '../src/worker/buildings';
+import { buildHouses, readHouses } from '../src/worker/buildings';
 import { box, type Raw } from '../src/worker/facts';
+import { Ground, Mask, Surf } from '../src/worker/geom';
 import { readHeights, roofKey } from '../src/worker/heights';
 import { unpack } from '../src/worker/survey';
 // @ts-expect-error a tool without types
@@ -30,6 +31,16 @@ it('matches a roof from another starting latitude, leaves recorded heights and c
   expect(read(outline(20, 17)).h).toBe(17);
   expect(read(outline(22)).h).toBeCloseTo(7.8);
   expect(read(outline(20), true).h).toBe(13);
+});
+
+it('seats a mapped start floor on its measured podium, even on a slope', () => {
+  const region = regionFor(42.33, -83.05, 'us');
+  const base = { ...outline(40), group: 'a', floors: 7, measured: 21.6 };
+  const top = { ...outline(20), group: 'a', first: 7, lo: 7 * 3.3, floors: 8, measured: 25.2 };
+  const list = readHouses([{ ...top, group: 'b' }, { ...top, first: 0 }, top, base], 100, region, 1, () => false, true);
+  expect(list.map(h => h.min)).toEqual([7 * 3.3, 7 * 3.3, 21.6, 0]);
+  buildHouses(list, new Ground(1, 100, new Float32Array([10, 0, 10, 0])), new Mask(100), new Surf(true), new Surf(), region, true);
+  expect(list[2].ref + list[2].min).toBe(list[3].ref + list[3].h);
 });
 
 it('measures a podium around its tower and skips a bare site or two distinct roofs', () => {

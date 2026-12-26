@@ -21,6 +21,7 @@ export interface House {
   rings: number[][]; h: number; min: number; area: number; seed: number;
   style: number; rgb: number; roof: number; shop: boolean; ghost: boolean; ref: number;
   book?: Front;
+  podium?: number[];
   shops?: { x: number; z: number; listed?: boolean }[]; fronts?: Wall[]; lettered?: boolean;
   /** A church, a palace and so on. whole: the map has no parts for it, only the outline. */
   grand?: Grand; whole?: boolean;
@@ -124,6 +125,7 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         rgb: own > 0x181818 && grand?.kind !== 'temple' ? calm(own) : grand ? stoneOf(grand.kind, r2, region) : colourOf(skin, r2, region), use: o.use, skin, cover: cover || o.use === 'bridge', attic: steep && h > 8.4 && h < 34 && (style === BRICK || style === PLASTER), crest: plain && about.aged && (style === BRICK || style === PLASTER) && h > 7 && h < 21 && area < 420 && !['office', 'public', 'works'].includes(o.use) && (s * 103) % 1 < region.crest, shape: o.shape, grand: grand?.kind, whole: grand?.whole, cap: grand && !grand.whole ? capOf(o, raw, grand.kind) : undefined,
         roof: colour(o.tile) ?? region.roofs[Math.floor(r2 * 97) % region.roofs.length],
       };
+      if (o.podium) house.podium = o.podium;
       if (book) {
         house.book = floors === book.floors ? book : { ...book, floors };
         if (book.color) house.rgb = colour(book.color)!;
@@ -235,11 +237,23 @@ function skywalks(raw: Raw[], ways: Way[], size: number, edge: number, height: (
 export function settle(raw: Raw[]) {
   for (const b of raw) {
     if (b.lo <= 2.4 || b.hidden || b.use === 'bridge') continue;
-    const r = b.rings[0], n = r.length / 2, cx = r.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / n, cz = r.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / n, below = raw.filter((o) => o !== b && o.lo < b.lo - 0.5 && o.hi >= b.lo - 1.5 && o.x1 > b.x0 && o.x0 < b.x1 && o.z1 > b.z0 && o.z0 < b.z1);
+    const r = b.rings[0], n = r.length / 2, cx = r.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / n, cz = r.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / n;
+    const below = raw.filter(o => o !== b && o.lo < b.lo - .5 && (o.hi >= b.lo - 1.5 || o.measured) && o.x1 > b.x0 && o.x0 < b.x1 && o.z1 > b.z0 && o.z0 < b.z1);
+    // A mapped start floor can follow a measured deck of the same building.
+    // Keep explicit clearances and open spans. Count only points over solid roof.
+    const decks = b.first && b.group && !b.span && b.use !== 'cover' ?
+      below.filter(o => o.measured && o.measured <= b.lo && !o.lo && !o.hidden && o.group === b.group && o.floors === b.first).map(o => ({ o, hits: 0 })) : [];
     let held = 0, outline = 0;
     for (let i = 0; i < r.length; i += 2) {
-      const x = r[i] + (cx - r[i]) * 0.1, z = r[i + 1] + (cz - r[i + 1]) * 0.1, on = below.filter((o) => holds(o, x, z));
+      const x = r[i] + (cx - r[i]) * 0.1, z = r[i + 1] + (cz - r[i + 1]) * 0.1, on = below.filter((o) => o.hi >= b.lo - 1.5 && holds(o, x, z));
       if (on.some((o) => !o.hidden)) held++; else if (on.length) outline++;
+      for (const d of decks) if (holds(d.o, x, z) && !d.o.rings.some((hole, j) => j && inRing(hole, x, z))) d.hits++;
+    }
+    const deck = decks.find(d => d.hits > n / 2)?.o;
+    if (deck?.measured) {
+      b.lo = deck.measured;
+      b.podium = deck.podium = deck.rings[0];
+      continue;
     }
     // Without anything below, a low long part is a bridge between two houses; a tall one is a tower.
     if (held < n * 0.3 && (outline > n * 0.5 || (b.hi - b.lo > 20 && Math.abs(areaOf(r)) > 300))) b.lo = 0;
@@ -413,8 +427,9 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
   const drives: number[][] = [], aprons: number[][] = [];
   const solid: number[] = [], walls: Wall[] = [], size = g.size, trim = new Trim(roof, bits);
   for (const b of list) {
-    let sum = 0, n = 0, low = Infinity, high = -Infinity;
-    for (let i = 0; i < b.rings[0].length; i += 2) { const y = g.height(b.rings[0][i], b.rings[0][i + 1]); sum += y; n++; low = Math.min(low, y); high = Math.max(high, y); }
+    const foot = b.podium ?? b.rings[0];
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < foot.length; i += 2) { const y = g.height(foot[i], foot[i + 1]); low = Math.min(low, y); high = Math.max(high, y); }
     // Brick row houses stand on a high ground floor with steps up to the door.
     const row = near && b.style === BRICK && !b.shop && !b.ghost && !b.min && b.area < 420 && b.h > 7 && b.h < 24 && (b.seed * 31) % 1 < region.stoops;
     const ref = (b.ref = b.use === 'bridge' ? high : low + Math.min(high - low, 2.5) * 0.6 + (row ? 0.75 : 0)), base = ref + b.min;
@@ -425,7 +440,8 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
     const set = tightest && b.rings.length === 1 ? wings(b.rings[0], b.area, tightest) : [], steep = region.alpine ? .68 + ((b.seed * 23.7) % 1) * .28 : region.cc === 'us' || region.cc === 'ca' ? 0.42 + ((b.seed * 23.7) % 1) * 0.3 : 0.62;
     const shaped = near && b.crest ? crestOf(b.rings[0], Math.sign(areaOf(b.rings[0])) || 1, b.seed, region.steps, (x, z) => mask.at(x, z)) : null;
     const pitched = near && b.book?.top === 'gable' ? gable(b, 1e3, 0.5) : church ? plan : shaped ? null : set.length && set[0].w < 11 ? set[0] : near && !b.min && !b.cover && b.shape !== 'flat' && !b.attic && ((b.style === HOME && b.area > 35 && (b.seed < region.gable || !!b.shape)) || (['gabled', 'hipped', 'pyramidal', 'half-hipped'].includes(b.shape) && b.h < 24)) ? gable(b, b.shape ? 14 : 9) : null, hip = !!pitched && !church && (b.shape ? b.shape !== 'gabled' : (b.seed * 17.9) % 1 < region.hip), loft = b.attic && !shaped ? clamp(b.h * 0.2, 2.3, 3.4) : 0;
-    const flat = b.book?.top === 'flat' ? 0.02 : b.book?.top === 'parapet' ? 0.85 : b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
+    // A supporting deck has to meet the walls above it, even inside the parapet.
+    const flat = b.podium && !b.min ? 0 : b.book?.top === 'flat' ? 0.02 : b.book?.top === 'parapet' ? 0.85 : b.style !== HOME && b.h > 6 ? 0.8 : 0.25;
     const rise = church ? Math.min(clamp(plan.w * 1.05, 2.5, 11), (b.h - b.min) * 0.5) : pitched ? clamp(pitched.w * (hip ? steep * 0.9 : steep), 1, b.style === HOME && !region.alpine ? 3.7 : 5) : 0, top = hall ? ref + (tall ? Math.min(5, b.h * 0.12) : Math.max(2.7, b.h * 0.45)) : church ? ref + (b.whole ? Math.max(4.5, b.h - rise * 0.6) : b.h - rise) : plan && (b.cap === 'dome' || b.cap === 'spire') ? ref + Math.max(b.min + 0.4, b.h - plan.w * (b.cap === 'dome' ? 1.05 : 3.4)) : ref + (pitched ? Math.max(2.6, b.h - rise * 0.55) : shaped ? Math.max(5.4, b.h - shaped.high * 0.6) : b.h - loft);
     const levels = Math.min(255, b.book?.floors ? Math.max(1, b.book.floors - (loft ? 1 : 0)) : Math.max(1, Math.round((top - ref) / FLOOR[b.style]))), storey = (top - ref) / levels;
     const ground = b.min ? undefined : b.book?.ground, baseSkin = ground && frontOf(ground.wall), baseRGB = ground?.color ? colour(ground.color) : undefined;

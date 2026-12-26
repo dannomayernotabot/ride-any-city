@@ -10,6 +10,8 @@ export interface Raw {
   rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
   /** Height in metres, 0 if nobody knows. */ hi: number;
   /** A local survey can fill a gap without changing estimates next door. */ measured?: number;
+  /** First floor when the map gives a level instead of a clearance in metres. */ first?: number;
+  /** Shared ground outline of a measured podium and the storeys on it. */ podium?: number[];
   /** Number of storeys, 0 if nobody knows. */ floors: number;
   given: string; hidden: boolean; use: Use; mat: string; shape: string; tile: string;
   /** Shared by an outline and all its parts. */ group?: string; book?: Page;
@@ -63,10 +65,10 @@ export function fromOverture(tile: VectorTile, size: number): Raw[] {
     if (f.type !== 3 || q.is_underground === true || q.is_underground === 'true') continue;
     const kind = layer === whole ? useOf(text(q.class), text(q.subtype)) : (use.get(id) ?? '');
     if (layer === whole) use.set(id, kind);
-    const floors = clamp(Math.round(number(q.num_floors)), 0, 160), lo = number(q.min_height) || number(q.min_floor) * 3.3, hi = clamp(number(q.height), 0, 830);
+    const floors = clamp(Math.round(number(q.num_floors)), 0, 160), min = number(q.min_height), first = min ? 0 : number(q.min_floor), lo = min || first * 3.3, hi = clamp(number(q.height), 0, 830);
     if (lo && (hi || floors * 3.3) && (hi || floors * 3.3) <= lo) continue;
     const span = q.class === 'bridge' || (layer === whole && !kind && !floors && (number(q.level) > 0 || lo > 0));
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '', span });
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, first, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '', span });
   }
   return out;
 }
