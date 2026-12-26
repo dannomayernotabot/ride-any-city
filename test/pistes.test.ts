@@ -4,6 +4,15 @@ import { regionFor, skiTown } from '../src/shared/region';
 import { runsNear } from '../src/shared/ski';
 import { Pistes } from '../src/worker/pistes';
 import { Mask, WOOD } from '../src/worker/geom';
+// @ts-expect-error a tool without types
+import { pass } from '../tools/pistes.mjs';
+
+it('bends ski lines in travel order, keeping their widths and shared ends', () => {
+  const via = [[8,0,0,2], [3,0,0,1], [10,0,1,2]];
+  expect(pass([0,0,100, 100,0,200], via)).toEqual([0,0,100, 30,10,130, 80,20,180, 110,20,200]);
+  expect(pass([100,0,80, 100,120,80], via)).toEqual([110,20,80, 100,120,80]);
+  expect(pass([0,3,100, 100,3,100], via)).toEqual([0,3,100, 100,3,100]);
+});
 
 it('signs a branch at a shared vertex, without signing a merge or a parallel run', () => {
   const at: [number, number] = [40, -106];

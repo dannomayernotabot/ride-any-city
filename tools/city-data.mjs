@@ -70,6 +70,7 @@ export function sources(slug) {
     const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] >= area[0] && p[0] <= area[2] && p[1] >= area[1] && p[1] <= area[3];
     check(pistes.hills?.length && pistes.hills.every(h => typeof h.name === 'string' && h.boundary?.length >= 3 && h.boundary.every(point)), 'Give each ski area a name and a boundary inside the survey.');
     const woods = pistes.woods;
+    if (pistes.via) check(pistes.via.every(p => p.length === 4 && p.every(Number.isFinite) && Math.hypot(p[2], p[3]) <= 20), 'Give ski detours in local metres as [x, z, east, south], within 20 m of the line.');
     if (woods) check(point(woods.at) && /^[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(woods.file), 'Use forest rings from a public city file.');
   }
   if (lanes) {

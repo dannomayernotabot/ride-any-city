@@ -29,9 +29,31 @@ function clearing(woods) {
   };
 }
 
+// Ski ways often meet at the centre of a lift wheel. Move the shared point
+// once for every arm. Between vertices carry the width through the detour.
+// Each entry is x, z, east and south in metres in the survey frame.
+export function pass(line, via) {
+  const points = [];
+  for (let i = 0; i < line.length; i += 3) {
+    const x = line[i], z = line[i+1], r = line[i+2];
+    const move = via.find(([a,b]) => Math.round(10*a) === x && Math.round(10*b) === z);
+    points.push(x + (move ? Math.round(10*move[2]) : 0), z + (move ? Math.round(10*move[3]) : 0), r);
+    if (i+3 === line.length) break;
+    const dx = line[i+3]-x, dz = line[i+4]-z, length = Math.hypot(dx,dz), bends = [];
+    if (length <= 2) continue;
+    for (const [a,b,u,v] of via) {
+      const along = ((10*a-x)*dx + (10*b-z)*dz) / length;
+      if (along > 1 && along < length-1 && Math.abs((10*a-x)*dz - (10*b-z)*dx) < length)
+        bends.push([along, Math.round(10*(a+u)), Math.round(10*(b+v)), Math.round(r+(line[i+5]-r)*along/length)]);
+    }
+    for (const [,a,b,w] of bends.sort((a,b) => a[0]-b[0])) points.push(a,b,w);
+  }
+  return points;
+}
+
 const grades = ['novice', 'easy', 'intermediate', 'advanced', 'expert'];
 const label = s => typeof s === 'string' ? s.replace(/[\p{C}]/gu, '').trim().slice(0, 70) : '';
-export function pistes({ hills, woods }, ways, forest) {
+export function pistes({ hills, woods, via }, ways, forest) {
   const at = woods?.at ?? hills[0].boundary[0], origin = originAt(...at), width = clearing(forest);
   const zones = hills.map(h => h.boundary.map(p => toLocal(origin, ...p)));
   const named = new Map(), runs = [], dm = p => p.map(v => Math.round(v * 10));
@@ -54,7 +76,7 @@ export function pistes({ hills, woods }, ways, forest) {
       line.push(...dm([...q, r]));
     }
     const gladed = area && kind === 'run' && t.gladed === 'yes';
-    runs.push({ name, zone, kind, grade, area, gladed: gladed || undefined, line });
+    runs.push({ name, zone, kind, grade, area, gladed: gladed || undefined, line: via && kind === 'run' && !area ? pass(line, via) : line });
   }
   if (!runs.some(r => r.kind === 'run' || r.kind === 'nordic')) throw Error('No ski runs within these boundaries.');
   console.log(runs.length, 'ski ways');
