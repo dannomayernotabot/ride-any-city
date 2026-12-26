@@ -32,6 +32,13 @@ it('carries both sidewalks over the cutting even when one runs backwards', async
   const road = spans.find((w) => w.rank === 3)!;
   const walk = spans.find((w) => w.p[1] === 980)!, other = spans.find((w) => w.p[1] === 1050)!;
   expect(road.approaches?.filter((w) => !w.rank)).toHaveLength(4);
+  // All three approaches must be flat by the near kerb, even on the reversed walk.
+  for (const w of road.approaches!) if (!w.transverse) {
+    const turn = road.approaches!.find((a) => a.transverse && Math.abs(a.p[0] - w.p[0]) < 20)!;
+    expect(Math.abs(w.p[2] - turn.p[0]) / 2).toBeGreaterThan(turn.half);
+    expect(w.y![1]).toBeCloseTo(turn.y![0]);
+    expect(w.y![2]).toBeCloseTo(turn.y![0]);
+  }
   expect(walk.y![0]).toBeCloseTo(road.y!.at(-1)! + 0.14);
   expect(walk.y!.at(-1)).toBeCloseTo(road.y![0] + 0.14);
   for (const w of spans) if (w !== other) {

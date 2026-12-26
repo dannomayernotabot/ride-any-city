@@ -1,5 +1,6 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { clamp, mix, smooth, TILES } from '../shared/geo';
+import { RISE } from '../shared/types';
 import type { Ground } from './geom';
 import { inRing } from './rings';
 import { within } from './pull';
@@ -226,14 +227,14 @@ const paved = (w: Way) => !w.steps && !w.dirt && !w.trail && !w.tunnel && !w.ram
 
 /** Follow a street out from either end. Stop if it turns off or runs out before the bank
  * can meet the ground. A junction can split the street across two map lines. */
-function approach(o: Way, k: number, roads: Set<Way>, at: (x: number, y: number) => number, turn: boolean, unit: number) {
+function approach(o: Way, k: number, roads: Set<Way>, at: (x: number, y: number) => number, unit: number, stations?: number[]) {
   const p = [o.p[k], o.p[k + 1]], step = k ? -2 : 2;
   let a = k, line = o.p;
-  for (const d of turn ? [11, 30, 42, 72] : [TOE, 20, 34]) {
+  for (const d of stations ?? [13, 32, 42, 72]) {
     for (;;) {
       const x = line[a], y = line[a + 1], s = at(x, y);
       if (a + step < 0 || a + step >= line.length) {
-        if (line !== o.p || !turn) return;
+        if (line !== o.p || stations) return;
         const next = [...roads].find((v) => {
           const m = k ? v.p.length - 2 : 0;
           return v !== o && paved(v) && v.rank === o.rank && v.oneway === o.oneway && !v.layer && Math.hypot(v.p[m] - x, v.p[m + 1] - y) < 2;
@@ -280,9 +281,9 @@ function approaches(g: Ground, tx: number, ty: number, unit: number, list: { w: 
       const { p, y } = out[j];
       return y!.some((v, k) => k && Math.abs(v - y![k - 1]) > 0.28 * unit * Math.hypot(p[k * 2] - p[k * 2 - 2], p[k * 2 + 1] - p[k * 2 - 1]));
     })) continue;
-    // Reach the clearance height at the first crossing. Carry the grade eight metres
-    // past the deck end, then meet the junction on the flat.
-    const grade = 0.085;
+    // Reach the clearance height at the first crossing. Stop descending before
+    // the near kerb of the side street, even on the outside walk.
+    const grade = 0.05;
     const high = Math.max(...under.map((c) => Math.max(raw(c.x, c.y), land(c.x, c.y)) + room(w, c.low)), ...group.flatMap((j) => out[j].y!));
     const abutments = [-1, 1].map((sign) => {
       const x = sign < 0 ? ax : bx, y = sign < 0 ? ay : by;
@@ -292,47 +293,56 @@ function approaches(g: Ground, tx: number, ty: number, unit: number, list: { w: 
         const o = streets[near[k]], j = near[k + 1];
         if (o.rank >= 6) low.push(o.p.slice(j, j + 4)); else roads.add(o);
       }
-      const arms = group.map((j) => {
-        const p = list[j].w.p, m = s(p[0], p[1]) > s(p[2], p[3]) ? 0 : 2;
-        if (j !== i && walks.some((o) => o.steps && ends(o).some((k) => Math.hypot(o.p[k] - p[m], o.p[k + 1] - p[m + 1]) < 4))) return;
-        for (const o of j === i ? roads : walks) if (!o.layer && paved(o) && o.rank === list[j].w.rank) for (const k of ends(o)) {
-          if (Math.hypot(o.p[k] - p[m], o.p[k + 1] - p[m + 1]) < 3) return approach(o, k, roads, s, false, unit);
-        }
-      });
       const turns: Span[] = [];
       for (const o of roads) if (o.rank > 1 && o.rank < 6 && !o.layer && paved(o)) for (const k of ends(o)) {
         const a = o.p[k], b = o.p[k + 1], d = s(a, b);
         if (d < 5 || d > 18 || Math.abs(side(a, b)) > 1) continue;
-        const arm = approach(o, k, roads, (x, y) => Math.abs(side(x, y)), true, unit);
+        const arm = approach(o, k, roads, (x, y) => Math.abs(side(x, y)), unit);
         if (arm) turns.push(arm);
       }
-      return { x, y, s, cut, h: high - grade * (TOE + cut), arms, turns, low };
+      const toe = Math.min(TOE, ...turns.map(({ p, half }) => Math.min(s(p[0], p[1]), s(p[2], p[3])) - half - 0.6));
+      const far = Math.max(27, ...turns.map(({ p, half }) => s(p[0], p[1]) + half + 14));
+      const arms = group.map((j) => {
+        const p = list[j].w.p, m = s(p[0], p[1]) > s(p[2], p[3]) ? 0 : 2;
+        if (j !== i && walks.some((o) => o.steps && ends(o).some((k) => Math.hypot(o.p[k] - p[m], o.p[k + 1] - p[m + 1]) < 4))) return;
+        for (const o of j === i ? roads : walks) if (!o.layer && paved(o) && o.rank === list[j].w.rank) for (const k of ends(o)) {
+          if (Math.hypot(o.p[k] - p[m], o.p[k + 1] - p[m + 1]) < 3) return approach(o, k, roads, s, unit, [toe, far - 12, far]);
+        }
+      });
+      return { x, y, s, cut, toe, h: high - grade * (toe + cut), arms, turns, low };
     });
-    if (!abutments.some((e) => e.turns.length === 2) || abutments.some((e) => e.arms.includes(undefined) || e.cut < 4 || e.cut > 16 || e.turns.length > 2)) continue;
+    if (!abutments.some((e) => e.turns.length === 2) || abutments.some((e) => e.arms.includes(undefined) || e.toe < 2 || e.cut < 4 || e.cut > 16 || e.turns.length > 2)) continue;
     const crossing = { g }, banks: Span[] = [];
-    const top = (x: number, y: number) => Math.min(high, ...abutments.map(({ s, h }) => h + grade * (TOE - s(x, y))));
-    for (const j of group) {
+    const top = (x: number, y: number) => Math.min(high, ...abutments.map(({ s, cut }) => high - grade * (cut + s(x, y))));
+    for (const [index, j] of group.entries()) {
       const o = out[j];
       o.crossing = crossing;
       // Break the slope at the same station across all three lines, even on the reversed walk.
       const [x, y, u, v] = list[j].w.p, a = along(x, y), b = along(u, v);
-      const stations = [a, abutments[0].cut, L - abutments[1].cut, b].sort((s, t) => (s - t) * (b - a));
+      const stations = [0, abutments[0].cut, L - abutments[1].cut, L].sort((s, t) => (s - t) * (b - a));
       o.p = finer(stations.flatMap((s) => [mix(x, u, (s - a) / (b - a)), mix(y, v, (s - a) / (b - a))]), (o.rank ? 10 : 5) / unit);
+      for (const [e, end] of abutments.entries()) {
+        const arm = end.arms[index]!, k = (e === 0) === (a < b) ? 0 : o.p.length - 2;
+        arm.p[0] = o.p[k]; arm.p[1] = o.p[k + 1];
+      }
       o.y = lengths(o.p).map((_, k) => top(o.p[2 * k], o.p[2 * k + 1]) + (j === i ? 0 : 0.14));
     }
-    for (const { x, y, s, h, arms, turns, low } of abutments) {
-      // Level only the safe corners of the coarse grid. Where a corner also carries
-      // the freeway, span the dip with the same surface used for the ride.
+    for (const { x, y, s, h, cut, arms, turns, low } of abutments) {
+      // The embankment can descend faster than the deck. Keep it clear of the
+      // junction so that wheels on the deck do not bank with the ground below.
+      const base = high - 0.085 * (TOE + cut);
+      // Never lift a grid corner shared with the freeway.
       const { cell, n } = g, u = (x - tx * EXT) * unit / cell, v = (y - ty * EXT) * unit / cell, r = 80 / cell;
       for (let a = Math.ceil(u - r); a <= u + r; a++) for (let b = Math.ceil(v - r); b <= v + r; b++) {
         const px = tx * EXT + a * cell / unit, py = ty * EXT + b * cell / unit, d = s(px, py), t = Math.abs(side(px, py));
         if (d < -6 || d > 50 || t > 70 || low.some((p) => spotOn(p, 0, px, py).d * unit < cell * Math.SQRT2 + 2)) continue;
         const q = b * (n + 1) + a;
-        if (Math.abs(g.h[q] - h) > 5) continue;
-        g.h[q] = mix(g.h[q], h - 1.35 * smooth(13, 35, t), (1 - smooth(25, 50, d)) * (1 - smooth(22, 70, t)));
+        if (Math.abs(g.h[q] - base) > 5) continue;
+        g.h[q] = mix(g.h[q], base - 1.35 * smooth(13, 35, t), (1 - smooth(25, 50, d)) * (1 - smooth(22, 70, t)));
       }
       for (const o of [...arms, ...turns]) if (o) {
-        const p = o.p, end = land(p.at(-2)!, p.at(-1)!);
+        // The deck surface is 8 cm above its profile. Seat the walk on the footpath.
+        const p = o.p, end = land(p.at(-2)!, p.at(-1)!) + (o.rank ? 0 : RISE.foot - 0.08);
         // Keep the full junction level, tapering to the original street at the far end.
         const transverse = turns.includes(o), shoulder = Math.max(h - 1.45, Math.min(h, end));
         const y = transverse ? [h, h, shoulder, shoulder, end] : [top(p[0], p[1]) + (o.rank ? 0 : 0.14), h, h, end];
