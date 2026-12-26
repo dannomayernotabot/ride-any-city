@@ -189,10 +189,10 @@ const DULL = 'outgoingLight *= vec3(.78, .87, 1.32);\n#include <opaque_fragment>
 /** All trees without leaves. near: the lists for the wood close by, one for each kind. leaves: makes the usual material for leaves with a picture under a number of its own. */
 export class Twigs {
   readonly far: Many; private shoots: Many; readonly all: Many[]; private banks = new Map<number, boolean>();
-  /** So many of the far ones, the nearest, can throw a shadow into the map of the street. */ private street = 0;
+  /** So many of the far ones, the nearest, can throw a shadow into the map of the street. */ street = 0; readonly rooms: Room[];
 
   constructor(private near: Many[], leaves: (number: number, picture: () => THREE.Texture) => THREE.Material, afar: number) {
-    const trees = near.map((_, k) => grow(k)), rooms = trees.map(roomOf);
+    const trees = near.map((_, k) => grow(k)), rooms = this.rooms = trees.map(roomOf);
     this.far = this.crowns(trees, rooms, leaves(5, () => crownPicture(trees, rooms)), afar);
     this.shoots = this.sprigs(trees, rooms, leaves(6, shootPicture));
     this.all = [this.far, this.shoots];
@@ -261,8 +261,9 @@ export class Twigs {
     const many = new Many(g, m, 5000, true, true, 'pick'), { mesh } = many;
     mesh.customDepthMaterial = shadow; g.addEventListener('dispose', () => shadow.dispose());
     // Close by the real branches have shadows of their own.
-    mesh.onBeforeShadow = (_r, _o, _c, s) => { const half = (s as THREE.OrthographicCamera).right; mesh.count = half < 20 ? 0 : half < 100 ? this.street : many.n; };
-    mesh.onAfterShadow = () => { mesh.count = many.n; };
+    let shown = 0;
+    mesh.onBeforeShadow = (_r, _o, _c, s) => { shown = mesh.count; const half = (s as THREE.OrthographicCamera).right; mesh.count = half < 20 ? 0 : half < 100 ? this.street : many.n; };
+    mesh.onAfterShadow = () => { mesh.count = shown; };
     return many;
   }
 

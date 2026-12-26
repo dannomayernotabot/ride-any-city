@@ -27,7 +27,7 @@ const stock = once<Stock>(async () => {
 
 /** The same shape for many plants. Only what is new goes to the graphics card. */
 class Herd {
-  readonly mesh: THREE.InstancedMesh; n = 0; private own: THREE.InstancedBufferAttribute;
+  readonly mesh: THREE.InstancedMesh; n = 0; readonly own: THREE.InstancedBufferAttribute;
   /** For shadows only: how many of them reach the first shadow map, the first two, all. */ readonly upTo = [0, 0, 0];
   constructor(g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], readonly max: number, shade?: THREE.Material) {
     const own = new THREE.BufferGeometry();
@@ -67,6 +67,8 @@ const WALK = 12, AFAR = 420;
 export const SAME = NAMES.map((n) => { const e = EVEN[n] ?? []; return { bright: [1, e[0] ?? 1, e[1] ?? 1, e[2] ?? 1], thin: [1, e[3] ?? 1, e[4] ?? 1, e[5] ?? 1], shadow: [1, e[6] ?? 1, 0, e[7] ?? 1] }; });
 
 export class Flora {
+  /** Leafless trees in winter. */ twigs?: import('../twigs').Twigs;
+  private short = false; private sorted = false; private view = new THREE.Frustum(); private eye = new THREE.Vector3();
   readonly group = new THREE.Group();
   /** The simple trees are no longer needed. */ there = false;
   private s?: Stock; private stop: () => void; private cards!: Herd; private near!: Herd; /** Cards that throw the shadows of trees far off. */ private dark!: Herd; private levels: Herd[][] = []; private casters: Herd[][] = [];
@@ -133,7 +135,7 @@ export class Flora {
     let close = 0, far = 0;
     for (const [away, a] of trees) if (away < AFAR) close += a.length / wide; else far += a.length / wide;
     const share = Math.min(1, Math.max(0, cards.max - close) / Math.max(1, far));
-    cards.n = 0; this.some = 0;
+    cards.n = 0; this.some = 0; this.short = reach < AFAR; this.sorted = true;
     for (const [blocks, garden] of [[trees, false], [yard, true]] as const) for (const [away, a] of blocks) {
       const d = this.coat(a, garden ? 8 : wide, garden, species);
       for (let i = 0; i < d.length; i += N) {
@@ -176,6 +178,31 @@ export class Flora {
   }
   private step(k: number, size: number) { return Math.min(STEPS[k][2], Math.max(STEPS[k][0], STEPS[k][1] * size)) * this.detail; }
 
+  /** With a short horizon the near blocks hold the whole wood. Put the
+   * visible trees first, keeping all the rest for shadows and turns.
+   * Leave the start of the winter list in place for the street shadow. */
+  private face(h: Herd | import('../many').Many, eye: THREE.Vector3, first = 0, bare?: { high: number; wide: number }[]) {
+    const { mesh } = h, a = mesh.instanceMatrix.array, own = h.own!, { ball } = this;
+    let n = Math.min(first, h.n), changed = false;
+    for (let i = n; i < h.n; i++) {
+      const k = i * 16, l = bare ? bare[own.array[i * 3]] : LOOKS[NAMES[own.array[i * 4 + 1]]];
+      const y = l.high * a[k + 5] * .5, w = l.wide * Math.sqrt(a[k] ** 2 + a[k + 2] ** 2);
+      ball.center.set(a[k + 12], a[k + 13] + y, a[k + 14]);
+      ball.radius = Math.max(y * 1.6, w * 2) + 1 + .005 * eye.distanceTo(ball.center);
+      if (!this.frustum.intersectsSphere(ball)) continue;
+      if (i !== n) {
+        changed = true;
+        for (const attr of [mesh.instanceMatrix, mesh.instanceColor!, own]) {
+          const b = attr.array, size = attr.itemSize, from = i * size, to = n * size;
+          for (let j = 0; j < size; j++) { const v = b[from+j]; b[from+j] = b[to+j]; b[to+j] = v; }
+        }
+      }
+      n++;
+    }
+    if (changed) h.done();
+    mesh.count = n;
+  }
+
   /** Once for each picture: picks the version of every plant nearby. Those behind you are left out. */
   frame(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, dt: number) {
     const s = this.s;
@@ -191,6 +218,18 @@ export class Flora {
     else if (!this.there) { this.there = true; this.again(); }
     const { levels, near, ball } = this, c = camera.matrixWorld.elements, cx = c[12], cy = c[13], cz = c[14];
     this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (this.short) {
+      // A metre of travel and .005 radians of turn fit in the extra margin above.
+      const { eye } = this;
+      if (this.sorted || this.frustum.planes.some((p, i) => {
+        const q = this.view.planes[i];
+        return p.normal.distanceToSquared(q.normal) > .005 ** 2 || Math.abs(p.distanceToPoint(eye) - q.distanceToPoint(eye)) > 1;
+      })) {
+        this.sorted = false; this.view.copy(this.frustum); eye.set(cx, cy, cz);
+        this.face(this.cards, eye);
+        if (this.twigs) this.face(this.twigs.far, eye, this.twigs.street, this.twigs.rooms);
+      }
+    }
     for (const l of levels) for (const h of l) h.n = 0;
     near.n = 0; this.now++;
     for (let q = 0; q < this.some; q++) {
