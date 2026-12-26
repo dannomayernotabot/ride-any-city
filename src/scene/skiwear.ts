@@ -1,4 +1,5 @@
 import { Color } from 'three';
+import type { World } from '../world';
 import type { Dress, Person } from './people';
 import { hash, type Origin, toLocal } from '../shared/geo';
 import { type Body, HEAD, LIMB, type V } from './poses';
@@ -8,6 +9,18 @@ import { bit, WINTER_KIT, type Sewing, type Skull } from './wear';
 const maps = import.meta.glob<{ points: [number, number][] }[]>('/public/*/lifts.json', { import: 'lines', eager: true });
 export function stations(o: Origin) {
   return Object.values(maps).flatMap(lines => lines.flatMap(l => l.points.map(([lat, lon]) => toLocal(o, lat, lon)))).filter(([x, z]) => Math.hypot(x, z) < 30000);
+}
+
+// The hand, bindings and ends swing round with the walker. Only test the length of
+// the load near an obstacle. World.push uses three quarters of the radius at posts.
+export function clearLoad(world: World, p: { x: number; z: number; yaw: number; dress: Dress }) {
+  const { x, z, yaw, dress } = p;
+  if (!world.push({ x, z }, 1.55)) return;
+  const c = Math.cos(yaw) * dress.size, s = Math.sin(yaw) * dress.size, side = dress.kit & bit('board') ? .29 : .21;
+  for (const d of [0, -.4, .4, -.8, .8]) {
+    const a = p.x + c * side - s * d, b = p.z + s * side + c * d, q = { x: a, z: b };
+    if (world.push(q, .36)) { p.x += q.x - a; p.z += q.z - b; }
+  }
 }
 
 const SHELL = 0, BLACK = 3, WHITE = 4, METAL = 6, LENS = 9, EDGE = 10, PRINT = 11;

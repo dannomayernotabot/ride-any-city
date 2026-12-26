@@ -270,7 +270,10 @@ export class Walkers {
         }
         if (f.job === 'talk') { const n = f.mates.length, says = Math.floor(this.time / 5.5 + f.mates[0].seed * 9) % n, who = f.mates[says]; if (who === f) doing = 'talk'; else if (!look || f.seed < 0.5) look = clamp(-turnTo(f.yaw, yawTo(who.x - f.x, who.z - f.z)), -0.9, 0.9); if (who.on !== f.on) { f.on = null; return; } }
         else if (!look) look = 0.5 * Math.sin(this.time * 0.21 + f.seed * 40) * (doing === 'read' ? 0.1 : 1);
-        if (f.dress.kit & CARRY) doing = steps ? f.way : f.rest;
+        if (f.dress.kit & CARRY) {
+          if (steps || (away < 32 && f.slab === undefined)) this.snow!.clearLoad(streets.world, f);
+          doing = steps ? f.way : f.rest;
+        }
         else if (steps) doing = 'walk';
       } else {
         const slow = !riding && away < 6.5 && Math.abs(f.y - me.y) < 1.3;
@@ -284,11 +287,15 @@ export class Walkers {
         f.aside -= move; f.off += move; f.v = stop ? Math.max(0, f.v - 3.2 * dt) : Math.min(Math.max(f.want * go, f.v - 3.2 * dt), f.v + 2 * dt); f.s += f.v * dt * f.dir;
         if ((f.dir < 0 ? f.s < 0.5 : f.s > f.on.len - 0.5) && !this.onward(f)) f.dir *= -1;
         const q = streets.at(f.on, clamp(f.s, 0, f.on.len), f.off), x0 = f.x, z0 = f.z; f.x = q.x; f.z = q.z;
-        // A line of people can stretch past the usual range for keeping clear of trees and walls.
-        if ((away < 60 || streets.world.bystanders.some((g) => g.bodies.length && Math.abs(g.x - q.x) < 40 && Math.abs(g.z - q.z) < 40)) && streets.world.push(f, 0.3)) f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt); // around trees, and out of the walls
         // Whoever steps to the side turns there a little, so that the feet go where the body goes.
         const lean = f.v > 0.3 || across ? clamp(Math.atan2(move / dt, Math.max(h ? 0.35 : 0.8, f.v)), h ? -1.25 : -0.6, h ? 1.25 : 0.6) * f.dir : 0;
         const [by, feet] = pivot(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + lean, dt); f.yaw += by;
+        // A line of people can stretch past the usual range for keeping clear of trees and walls.
+        if (away < 60 || streets.world.bystanders.some((g) => g.bodies.length && Math.abs(g.x - q.x) < 40 && Math.abs(g.z - q.z) < 40)) {
+          streets.world.push(f, .3);
+          if (f.dress.kit & CARRY) this.snow!.clearLoad(streets.world, f);
+          f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt);
+        }
         if (f.v > 0.25 || across || feet > 0.12 * dt || (!stop && was <= f.v)) doing = f.way; else if (stop && !look) look = 0.7 * Math.sin(this.time * 0.6 + f.seed * 40);
         f.act.step(0, Math.min(0.2, Math.max(Math.hypot(f.x - x0, f.z - z0), feet)) / (f.way === 'run' ? 2.03 : inBoots(f) ? STRIDE : cast[f.dress.who].stride) / f.dress.size);
       }
