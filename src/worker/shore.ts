@@ -21,7 +21,7 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
     out.push(x + x0, y, z + z0, turn, size, kind, r * 0.999 + Math.floor(clamp((y - water) * 20, 0, 300)));
   };
   // A hotel right at the sea stands behind rock as well, even with a strip of grass in front of it. Where there are beaches, that strip can be a whole garden.
-  const front = resort ? [4, 10, 13, 18, 24, 30, 36, 42] : [4, 10, 13];
+  const front = resort ? [4, 10, 13, 19, 25, 31, 37, 43, 49, 55, 61] : [4, 10, 13], large = resort ? BLOCK | HOUSE : BLOCK;
   let nth = 0;
   for (const { rings, small } of water) if (!small) for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
     const dx = r[i] - r[j], dz = r[i + 1] - r[j + 1], len = Math.hypot(dx, dz);
@@ -37,7 +37,7 @@ export function shoreline(t: Terrain, water: Lake[], mask: Mask, region: Region,
       const at = (inland: number) => [x + nx * inland, z + nz * inland] as const, soft = beach(...at(4)) || beach(...at(9));
       // A sandbar or a spit that the map draws out over the water: this is not where the land ends.
       if (beach(...at(-3))) continue;
-      if (!soft && (held(...at(7)) || front.some((d) => mask.at(...at(d)) & BLOCK))) {
+      if (!soft && (held(...at(7)) || front.some((d) => mask.at(...at(d)) & large))) {
         for (let row = 0; row < 3; row++) {
           const [a, b] = at(-0.35 + row * 0.85 + (h(row) - 0.5) * 0.6), size = 0.42 + 0.55 * h(row + 5) ** 2, off = (h(row + 9) - 0.5) * 0.7;
           put(a + ux * off, b + uz * off, size * 0.3, h(row + 13) * 6.28, size, Math.floor(h(row + 17) * 3), h(row + 21));
