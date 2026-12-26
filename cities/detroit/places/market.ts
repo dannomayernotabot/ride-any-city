@@ -406,6 +406,10 @@ const wings = [[32.4,3],[34.7,4],[42.1,5],[34.7,4]];
 function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
   const folk: World['bystanders'][number] = {x:o.position.x,z:o.position.z,bodies:[]};
   world.bystanders.push(folk);
+  o.addEventListener('removed', () => {
+    const i = world.bystanders.indexOf(folk);
+    if (i>=0) world.bystanders.splice(i,1);
+  });
   const all: Guest[] = [], visible: Guest[] = [];
   const turn = -o.rotation.y, c = Math.cos(turn), s = Math.sin(turn);
   let time = 0, closed = false, dogs: Dogs | undefined;
@@ -481,8 +485,13 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
     for (const g of visible) {
       const d = g.suit!, dog = g.id===119;
       if (dog && !dogs) {
-        dogs = new Dogs(1);
-        crowd.props.set('market dog',dogs); crowd.group.add(dogs.mesh);
+        // The crowd owns its props for the whole ride, even when the shed unloads.
+        const old = crowd.props.get('market dog');
+        if (old instanceof Dogs) dogs = old;
+        else {
+          dogs = new Dogs(1);
+          crowd.props.set('market dog',dogs); crowd.group.add(dogs.mesh);
+        }
       }
       const lead = dog ? dogs!.mesh.geometry.index!.count/3 : 0;
       const lods = crowd.sets[d.who].lods;
