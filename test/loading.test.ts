@@ -4,7 +4,7 @@ import { ask } from '../src/shared/ask';
 import { Net } from '../src/worker/net';
 import * as png from '../src/worker/png';
 import { Elevation, PLANET, template } from '../src/worker/sources';
-import { askEarly } from '../src/worker/survey';
+import { askEarly, Survey } from '../src/worker/survey';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
@@ -77,6 +77,17 @@ it('shares the Seattle survey under the page folder between the page and its wor
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls[0][0]).toBe(url);
   net.close();
+});
+
+it('asks for installed squares only, under the right city on a second ride', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(['book-4412-6061'])).mockResolvedValueOnce(Response.json([{ wall: 'brick' }]));
+  vi.stubEnv('BASE_URL', '/ride/');
+  vi.stubGlobal('fetch', fetch);
+  const away = new Survey(41.88, -87.62), here = new Survey(42.33, -83.045);
+  expect(await away.get('book', 4412, 6061)).toBeNull();
+  expect(await here.get('trees', 4412, 6061)).toBeNull();
+  expect(await here.get('book', 4412, 6061)).toEqual([{ wall: 'brick' }]);
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/ride/detroit/s-index.json', '/ride/detroit/s-book-4412-6061.json']);
 });
 
 it('borrows heights across a missing edge until a retry supplies the real readings', async () => {
