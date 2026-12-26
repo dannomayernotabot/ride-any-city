@@ -257,7 +257,6 @@ town.push(
   iceArena(),
   rodeo(),
   house('The Range',40.45704,-106.804514,9,51,15,8,0x8c5331,'loft',lodge('THE RANGE'),true),
-  house('Steamboat Square',40.457707,-106.803181,254,8.5,23,4,0x7b4a32,'glass',lodge('STEAMBOAT SQUARE'),true,1.8),
   hotel('Sheraton Steamboat Resort Villas',40.458175,-106.804668,8,0xc4ae97,[
     [-51.3,-17.9],[-50.8,-59.7],[-15.8,-59.3],[-16.3,-26.1],[-24.9,-26.1],[-24.9,-21.6],[-16.3,-21.6],[-16.3,-15.2],
     [-7.2,-15.2],[-4.0,-12.0],[-4.0,-7.9],[-0.4,-7.9],[-0.8,3.0],[12.3,3.0],[12.3,-17.5],[23.7,-17.5],
@@ -287,6 +286,8 @@ town.push(
 // pairs of ski racks are fitted to the grade of the square.
 town.push({
   name:'Steamboat Square promenade',lat:40.45782,lon:-106.80389,
+  // The 2024 scan finds ground between the terminals and at both old footprints to the south.
+  spots:[[55.5,-48.2,4],[60,12.6,4],[39.4,41.4,4]],
   build(){return new THREE.Group();},
   fit(o,land){
     if(o.children.length)return;
