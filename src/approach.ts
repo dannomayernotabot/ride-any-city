@@ -1,7 +1,7 @@
 import { plain } from './cities';
 import { footing, ground, type Spot } from './drop';
 import type { Stop } from './places';
-import { clamp, toLocal } from './shared/geo';
+import { clamp, toLocal, type Origin } from './shared/geo';
 import { FIT, RELIEF, RISE } from './shared/types';
 import type { World } from './world';
 
@@ -29,7 +29,7 @@ function obstruction(w: World, p: Point, aim: Point, wall: boolean, high = false
   return cost;
 }
 
-/** The middle of the named street that is on hand, near a crossing. The search pin often marks just one block. */
+/** The middle of the named street near a crossing. The search pin often marks just one block. */
 function street(w: World, ways: Way[], name: string): Spot | null {
   const run = ways.filter((r) => r.name === name);
   if (!run.length) return null;
@@ -57,6 +57,15 @@ function street(w: World, ways: Way[], name: string): Spot | null {
   return out;
 }
 
+/** Load exactly the neighbourhood we will compare, even when the pin itself is already on screen. */
+export function reachOf(origin: Origin, stop: Stop) {
+  if (stop.kind === 'Street') return 900;
+  const box = stop.site?.bounds;
+  if (!box || stop.kind === 'Water' || stop.kind === 'Beach') return 110;
+  const [west, north] = toLocal(origin, box[1], box[0]), [east, south] = toLocal(origin, box[3], box[2]);
+  return clamp(Math.max(east - west, south - north) / 2 + 90, 110, 420);
+}
+
 /** The search already supplies the address and often the outline's bounds. Everything else comes from the same squares as the ride. */
 export function approach(w: World, x: number, z: number, stop: Stop): Spot | null {
   const { kind, site } = stop, park = kind === 'Park' || kind === 'Square', road = kind === 'Street';
@@ -80,9 +89,9 @@ export function approach(w: World, x: number, z: number, stop: Stop): Spot | nul
   if (kind === 'Neighborhood') return null;
   const pin = { x, z }, name = same(stop.name), address = plain(road ? stop.name : site?.street ?? '');
   const box = site?.bounds, [west, north] = box ? toLocal(w.origin, box[1], box[0]) : [x, z], [east, south] = box ? toLocal(w.origin, box[3], box[2]) : [x, z];
-  const size = Math.max(east - west, south - north) / 2, reach = road ? 900 : clamp(size + 90, 110, 420);
+  const size = Math.max(east - west, south - north) / 2, reach = reachOf(w.origin, stop);
   const ways: Way[] = [], fronts: Front[] = [], model = !park && !road && w.indoors(x, z);
-  for (const t of w.around(x, z, reach)) {
+  for (const t of [...w.around(x, z, reach)].sort((a, b) => a.data.ty - b.data.ty || a.data.tx - b.data.tx)) {
     const d = t.data;
     for (const r of d.roads) {
       if (r.bridge || r.rank > 5 || (r.rank === 1 && (road || park || size < 50))) continue;

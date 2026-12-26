@@ -25,7 +25,7 @@ import { Props } from './scene/props';
 import { Trimmings } from './scene/trimmings';
 import { Turf } from './scene/turf';
 import { Tips } from './tips';
-import { approach } from './approach';
+import { approach, reachOf } from './approach';
 import { ashore, footing, ground, type Spot } from './drop';
 import { Strewn } from './scene/strewn';
 import { Signs } from './scene/signs';
@@ -262,7 +262,8 @@ async function load({ result, ...place }: Place) {
     for (const { mark, x, z } of marks) mark.arrive?.(world, x, z);
     world.start(railsOf(marks), stadiumsOf(marks));
     // Let the workers raise the first streets while the card is still making the sky.
-    const town = !!place.town && place.look === undefined, reach = place.see ? 340 : 110;
+    const town = !!place.town && place.look === undefined, stop = result ?? bound;
+    const reach = stop?.site ? reachOf(origin, stop) : place.see ? 340 : 110;
     if (!town) world.update(0, 0, { reach });
     // Neither the streets nor the distant hills need to wait for the sky shaders.
     const hillsFor = () => world.horizon().catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); return null; });
@@ -323,10 +324,10 @@ async function load({ result, ...place }: Place) {
     let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
     while (turn === turnOfCity) {
       const waited = performance.now() - began, here = world.tile(to.x, to.z)?.data.lod === 0;
-      if (here && (world.stands(to.x, to.z, reach) || waited >= 3000 * slow)) {
+      if (here && world.stands(to.x, to.z, radius)) {
         if (tried !== world.version) {
           tried = world.version;
-          s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, result ?? bound, place.exact, place.top);
+          s = (town ? heart(world, true) : null) ?? stand(world, to.x, to.z, place.look, place.see, stop, place.exact, place.top, radius);
         }
         if (s) {
           if (!stood) { stood = waited; passed('streets'); stage('the hills'); }
@@ -406,7 +407,7 @@ function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCa
 /** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
 async function strap() { try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. A point of the map, which is exact but looks nowhere, is taken as it is. */
-function stand(w: World, x: number, z: number, look?: number, see = false, stop: Stop | null = null, exact = false, top = false): Spot | null {
+function stand(w: World, x: number, z: number, look?: number, see = false, stop: Stop | null = null, exact = false, top = false, radius = 900): Spot | null {
   if (exact && look === undefined) return stop?.site ? approach(w, x, z, stop) : ground(w, x, z);
   if (exact && look !== undefined) {
     const to = (look * Math.PI) / 180, f = bound ? false : footing(w, x, z);
@@ -417,13 +418,13 @@ function stand(w: World, x: number, z: number, look?: number, see = false, stop:
     w.push(p, 0.5, f && (top || w.wet(x, z)) ? f.over : 0);
     return { ...p, yaw: to, look: to, feet: top || w.onPier(p.x, p.z) ? Infinity : undefined };
   }
-  if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to); return s && { ...s, look: to }; }
+  if (look !== undefined) { const to = (look * Math.PI) / 180, s = w.start_at(x, z, to, radius); return s && { ...s, look: to }; }
   const kind = stop?.kind;
   if (stop?.site) {
     const at = approach(w, x, z, stop);
     if (at) return at;
   }
-  const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z);
+  const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z, undefined, radius);
   return s && { look: s.yaw, ...s };
 }
 
@@ -438,7 +439,7 @@ function arrive(c: City, at: Spot) {
 async function drop(x: number, z: number, result?: Stop) {
   const c = city;
   if (!c) return;
-  const w = c.world, at = Math.hypot(x, z) > 12000 ? null : result ? approach(w, x, z, result) : ground(w, x, z), turn = turnOfCity;
+  const w = c.world, at = Math.hypot(x, z) > 12000 || (result && !w.stands(x, z, reachOf(w.origin, result))) ? null : result ? approach(w, x, z, result) : ground(w, x, z), turn = turnOfCity;
   bound = null; dropped = true;
   // Down to the ground, also for whoever hangs in the air.
   if (rider.flight.on) { rider.fly(false, w); landed(); }
@@ -451,13 +452,26 @@ async function drop(x: number, z: number, result?: Stop) {
   history.pushState(null, '', writeHash(to));
   void load(to);
 }
-function jump(s: Stop) {
+async function jump(s: Stop) {
   dropped = false;
   const p = asked(), [x, z] = toLocal(city?.world.origin ?? originAt(p.lat, p.lon), s.lat, s.lon), see = s.look === undefined && !INSIDE.includes(s.kind);
   bound = s;
   // Far from where the city was started the plane map gets less exact, so begin anew there. After a failed start there is no city at all.
-  if (!city || Math.hypot(x, z) > 12000 || !city.world.tile(x, z) || city.world.tile(x, z)!.data.lod) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, top: undefined, town: undefined }); return; }
-  const at = stand(city.world, x, z, s.look, see, s, s.exact);
+  if (!city || Math.hypot(x, z) > 12000 || city.world.tile(x, z)?.data.lod !== 0) { go({ ...p, lat: s.lat, lon: s.lon, look: s.look, see, exact: s.exact, top: undefined, town: undefined, result: s.site ? s : undefined }); return; }
+  const w = city.world, reach = s.site ? reachOf(w.origin, s) : 900;
+  // A search within the ride can reuse all its streets, including squares already on the way.
+  if (s.site && !w.stands(x, z, reach)) {
+    const since = performance.now(), turn = turnOfCity;
+    mode = 'loading'; ui.riding(false); ui.cover(true, 'Filling in the neighborhood…');
+    while (!w.stands(x, z, reach)) {
+      if (!w.alive || performance.now() - since > 45000) return failed();
+      w.update(x, z, { reach });
+      await new Promise((ok) => setTimeout(ok, 40));
+      if (turn !== turnOfCity) return;
+    }
+    ui.cover(false); mode = 'riding'; ui.riding(true);
+  }
+  const at = stand(w, x, z, s.look, see, s, s.exact, false, reach);
   if (at) { arrive(city, at); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
 }
 /** On with the jetpack and up, or straight down onto whatever is below. */

@@ -694,9 +694,13 @@ export class World {
   street(x: number, z: number, dx: number, dz: number): string { const n = this.tile(x, z)?.names; return n?.at(x, z, dx, dz, 22) || n?.at(x, z, dx, dz, 14, 0) || ''; }
 
   ridingOffset(r: Road, back = false) { return ridingOffset(r, this.region.left, back); }
-  start_at(x: number, z: number, heading?: number): Start | null {
+  start_at(x: number, z: number, heading?: number, radius = 900): Start | null {
     const roads: Road[] = [];
-    for (const t of this.around(x, z, 900)) roads.push(...t.data.roads);
+    // Extra tiles under the flying camera must not affect the choice, even in a tie.
+    for (const [i, j] of this.squares(x, z, radius)) {
+      const d = this.tiles.get(`${i}/${j}`)?.data;
+      if (d && !d.lod) roads.push(...d.roads);
+    }
     return pickStart(roads, x, z, this.region.left, heading);
   }
   /** A spot on a street with a clear view of what stands at (x, z), and the way to look. ideal: how far off it looks best. */
