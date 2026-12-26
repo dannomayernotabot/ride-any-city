@@ -22,6 +22,8 @@ export interface Landmark {
   name: string; lat: number; lon: number;
   /** One sees it from all over town, so a phone has it from the start too. */
   high?: boolean;
+  /** The centre is only a loading pin. Moving groups find their own ground, even when the centre tile is missing. */
+  roaming?: boolean;
   /** Buildings from the map whose middle is this close (metres) are left out, because the model stands there. */
   clear?: number;
   /** Small clearings in the model's own frame, for scattered buildings. */
@@ -286,7 +288,7 @@ export class Landmarks {
       }
       const first = !m.placed;
       if (first) {
-        const y = land(m.x, m.z);
+        const y = m.mark.roaming ? 0 : land(m.x, m.z);
         if (y === null || (!m.o && built)) continue;
         // Places come while somebody is riding, so there is a rest after each.
         if (!m.o) { const t = performance.now(); m.o = this.make(m); built = true; if (m.from) { m.body = new Body(1); this.next = performance.now() + (performance.now() - t) * 8; } }
