@@ -202,4 +202,6 @@ npm run city -- hand-in portland-oregon
 
 Review the final pictures. `check` runs types, tests and the ride. Fix failures in your city and require a cold start under **5 seconds**. Retry map timeouts on an idle computer. Leave unrelated failing tests alone and disclose them in the pull request.
 
+At the start and every stop, `check` looks about 6 m ahead of the chase camera before leaves fade. Move or turn the pin if nearby trees cover more than 35% of the frame or half of its central quarter on desktop or upright phones. This also works for cities without a folder.
+
 `hand-in` drafts the pull request locally. Check the text and tick only what is true. Help with [GitHub signup](https://github.com/signup) and `gh auth login` if needed. Confirm the public credit, put it in city.ts, commit and rerun `hand-in`. Show the person the account, name, text and pictures. **Wait for a clear yes** before running the printed publishing commands. Only the maintainer moves a reviewed city from **Coming soon** to **Currently available**.

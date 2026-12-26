@@ -90,6 +90,7 @@ function cityFiles(dir, dataOnly) {
 // A quick screen for mistakes, not a substitute for reading the diff.
 function inspect(slug, final) {
   const dir = folder(slug);
+  if (!existsSync(dir) && (looking || command === 'check')) return 'Built-in city';
   const dataOnly = !existsSync(`${dir}/city.ts`) && existsSync(`${dir}/data.json`);
   need(dataOnly || existsSync(`${dir}/city.ts`), `Missing ${dir}/city.ts. Check the slug or start with new.`);
   if (final && existsSync(`${dir}/data.json`)) need(existsSync(`${dir}/NOTES.md`), `Add source credits to ${dir}/NOTES.md.`);
@@ -158,6 +159,66 @@ function inspect(slug, final) {
   return files.map((f) => `${f.name} ${(statSync(`${dir}/${f.name}`).size / 1024).toFixed(1)} KiB`).join(', ');
 }
 
+/** Run in the page. Count the opaque pixels of just the nearby plants, before the riding camera clears them.
+ * The far plane clips individual branches. The real materials preserve the gaps in the leaf pictures. */
+function foliage() {
+  const { rider, city, camera, post, fov, clear } = window.ride, { props, marks, world, life } = city();
+  if (rider.out !== 1) throw new Error('Cannot check nearby trees until the chase camera is ready.');
+  const { renderer } = post, was = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(), old = clear.value;
+  const { aspect, far } = camera, plants = new props.group.constructor(), target = new post.full.constructor(192, 300, { count: 2 });
+  // Borrow the meshes in place, including the ones that belong to a landmark.
+  plants.matrixWorldAutoUpdate = false;
+  const plant = (m) => m.userData.plant || (m.defines?.LEAF !== undefined && m.defines.FLAT === undefined);
+  function add(m) {
+    if (!m.isMesh || m.count === 0) return;
+    if (m.userData.needles || (Array.isArray(m.material) ? m.material.some(plant) : plant(m.material))) plants.children.push(m);
+  }
+  function compose(a, end) {
+    camera.aspect = a; camera.fov = fov(a < 1); camera.far = end; camera.updateProjectionMatrix();
+    // Portrait moves the camera round to a different shoulder. Cropping the wide picture would miss it.
+    rider.chase.update(0, rider, world, life); rider.pose(0); rider.rig.updateMatrixWorld(true);
+    if (props.flora.on) props.flora.frame(renderer, camera, 0);
+  }
+  // Pack all three pictures into one buffer. Read it just once so the CPU waits for the GPU only once.
+  const boxes = {};
+  function draw(name, x, y, w, h) {
+    boxes[name] = [x, y, w, h];
+    plants.children.length = 0;
+    props.group.traverseVisible(add); marks.group.traverseVisible(add);
+    target.scissorTest = true; target.viewport.set(x, y, w, h); target.scissor.copy(target.viewport);
+    renderer.setRenderTarget(target); renderer.clear(); renderer.render(plants, camera);
+  }
+  try {
+    clear.value = 0; renderer.setClearAlpha(0);
+    compose(16 / 9, 6); draw('desktop', 0, 0, 192, 108);
+    compose(390 / 844, 6); draw('phone', 0, 108, 88, 192);
+    // Phones with less memory keep the simple crowns. Try them from the same shoulder.
+    const { flora } = props;
+    function detail(on) {
+      flora.there = flora.group.visible = on;
+      flora.again(); props.update(props.last, false);
+    }
+    if (flora.there) {
+      try { detail(false); draw('simple', 88, 108, 88, 192); }
+      finally { detail(true); }
+    }
+    const pixels = new Uint8Array(target.width * target.height * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels);
+    function cover(x, y, w, h) {
+      let all = 0, middle = 0;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (pixels[4 * ((j + y) * target.width + i + x) + 3]) {
+        all++;
+        if (i >= w / 4 && i < w * .75 && j >= h / 4 && j < h * .75) middle++;
+      }
+      return { all: all / (w * h), middle: middle / (w * h / 4) };
+    }
+    return Object.fromEntries(Object.entries(boxes).map(([name, box]) => [name, cover(...box)]));
+  } finally {
+    renderer.setRenderTarget(was); renderer.setClearAlpha(alpha); target.dispose(); clear.value = old;
+    compose(aspect, far);
+  }
+}
+
 // Runs in Chrome. Check both the pin and the landing: dry() and start_at() can silently move you.
 function standing({ point, start, at: [px, pz] }) {
   const { rider: r, camera, city } = window.ride, { world: w, marks } = city();
@@ -202,7 +263,6 @@ function standing({ point, start, at: [px, pz] }) {
       warnings.push('possibly empty view, check the horizon and bearing');
     const other = point.kind && !point.everyday && near.filter((m) => m.far < 150 && (m.x * forward.x + m.z * forward.z) / m.far > 0.85).sort((a, b) => a.far - b.far)[0];
     if (other) warnings.push(`the model “${other.name}” stands in this view. If it is this sight, give both the same name so that the camera and the checks can use it`);
-    if (leaves() > 0.8) warnings.push('leaves fill the picture, try --at with another point');
   }
   if (w.reach(r.x, r.z, r.x + Math.sin(r.yaw) * 3, r.z - Math.cos(r.yaw) * 3, 0.4) < 1) warnings.push('blocked in the first three metres');
   if (tile?.data.missing) warnings.push('part of the map did not arrive, so trees, houses or slopes may be wrong here. Take this view again');
@@ -273,20 +333,6 @@ function standing({ point, start, at: [px, pz] }) {
       if (changed(a, b, (i - 320 * 360) * 4, gain)) clear++;
     }
     return { fills: whole / (320 * 180), clear: whole && clear / whole, cut: above / (above + whole || 1) };
-  }
-  /** How much of the picture the trees nearby cover. */
-  function leaves() {
-    const { flora } = city().props;
-    const a = still(), b = still(flora.group);
-    let least = 1;
-    // Only above the horizon. Below it their shade changes the picture as well.
-    // Without dark trees the exposure falls. Where no tree stood, one gain undoes that, so take the gain that leaves the least.
-    for (let gain = 0.5; gain < 2; gain *= 1.06) {
-      let n = 0;
-      for (let i = 0; i < a.length / 2; i += 4) if (changed(a, b, i, gain)) n++;
-      least = Math.min(least, n / (a.length / 8));
-    }
-    return least;
   }
 }
 
@@ -515,9 +561,18 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
         const { rider: r, city } = window.ride, a = r.yaw + r.look.yaw;
         return ![0, 4, 8, 12].some((n) => city().life.cars.push({ x: r.x + n * Math.sin(a), z: r.z - n * Math.cos(a) }, 5, r.y) > 0);
       }, null, { timeout: 5000 }).catch(() => {});
+      // The detailed crowns come once, after the first ride starts. Even if they fail to load, check the simple trees.
+      if (!i) await page.waitForFunction(() => window.ride.rider.out === 1 && window.ride.city().props.flora.there, null, { timeout: 5000 }).catch(() => {});
       const origin = await page.evaluate(() => window.ride.city().world.origin);
       const at = toLocal(origin, point.lat, point.lon);
+      const trees = await page.evaluate(foliage);
       const result = await page.evaluate(standing, { point, at, start });
+      for (const [view, { all, middle }] of Object.entries(trees)) {
+        const cover = `${view === 'simple' ? 'phone with simple trees' : view} — nearby trees cover ${Math.round(all * 100)}% of the picture, ${Math.round(middle * 100)}% of the middle`;
+        // At the Quad trees frame 30% of the view. A trunk in the middle can hide a sight with fewer leaves.
+        if (all > 0.35 || middle > 0.5) result.errors.push(cover + '. Move the pin a few metres or turn.');
+        else console.log('  ' + cover);
+      }
       for (const name of result.loaded) loaded.add(name);
       for (const [name, n] of result.instances) instances.set(name, Math.max(n, instances.get(name) ?? 0));
       const { seen } = result, ok = agreed.has(point.name) && result.warnings.length > 0;
@@ -552,7 +607,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       await sheet(browser, join(dir, 'blind.jpg'), mixed, { columns: 3 });
       writeFileSync(join(dir, 'blind-answers.txt'), mixed.map((r) => `${r.title}. ${r.name}\n`).join(''));
     }
-    if (whole && !broken) writeFileSync(join(dir, 'stamp.txt'), stamp(slug));
+    if (whole && !broken && existsSync(folder(slug))) writeFileSync(join(dir, 'stamp.txt'), stamp(slug));
     console.log(`Open every page, especially amber rows. Compare with real photos and open data. ${whole ? 'Check your eight ordinary streets and ride new ones too.' : 'Save these views before the next try replaces them.'}\n${open.map((p) => `  ${p}`).join('\n')}`);
   }
   if (broken) throw new Error(`Stopped early. The pages show what was done until then.\n${broken.message.split('\n')[0]}`);
@@ -581,7 +636,7 @@ async function visit(slug, city, tools) {
     const { output } = await build(config);
     const chunk = output.find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith(`/${folder(slug)}/landmarks.ts`));
     if (existsSync(`${folder(slug)}/landmarks.ts`)) need(chunk?.isDynamicEntry, 'Landmarks must load separately. Remove eager imports.');
-    if (!looking) need(read(join(outDir, 'licenses.txt')).includes(`\n${slug.toUpperCase()}\n`), 'The credits are missing from licenses.txt. Keep them under ## Sources in NOTES.md.');
+    if (!looking && existsSync(folder(slug))) need(read(join(outDir, 'licenses.txt')).includes(`\n${slug.toUpperCase()}\n`), 'The credits are missing from licenses.txt. Keep them under ## Sources in NOTES.md.');
     server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } });
     try {
       browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME_PATH, args: [
