@@ -11,6 +11,9 @@ export function inRing(r: number[], x: number, z: number): boolean {
     if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) hit = !hit;
   return hit;
 }
+export function inPolygon(rings: number[][], x: number, z: number): boolean {
+  return inRing(rings[0], x, z) && !rings.some((r, i) => i && inRing(r, x, z));
+}
 
 /** Outer rings with their holes, in metres from the corner of the tile. */
 export function polygons(geo: { x: number; y: number }[][], k: number): number[][][] {

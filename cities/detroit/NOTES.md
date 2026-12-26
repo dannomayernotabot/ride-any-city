@@ -2,6 +2,7 @@
 
 ## Sources
 
+- Compared label positions with the dome and hanging signs in CC BY-SA 4.0 photos by TracieMichelle (https://commons.wikimedia.org/wiki/File:Anna_Scripps_Whitcomb_Conservatory_Belle_Isle.jpg) and Michael Barera (https://commons.wikimedia.org/wiki/File:Detroit_December_2015_01_(Greektown).jpg) and park edges with OSM (ODbL) 58897794, 382924779.
 - Arena bays, roofs & heights est. OSM (ODbL) 526548805 656158232–316 656344532–5 110555611 110555613–4 559288135, USGS (PD), https://commons.wikimedia.org/?curid=186448217 US Gov (PD), 76146679 182017846 185400468 Michael Barera & 118451717 JJonahJackalope (CC BY-SA 4.0), 2578806 2589171 Mikerussell (CC BY-SA 3.0), 69882786 Ed, 160007806 Tony Webster & 110127194 Barbara Eckstein (CC BY 2.0).
 
 - District edges, bays, porches and roofs estimated from the street and building data below and Commons photos 4556018, 5993734 and 7802817, with 202569254 for skyline contrast (credits and licences below).

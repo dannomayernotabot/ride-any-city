@@ -40,6 +40,7 @@ import { Cells, World } from './world';
 import { WHEELS } from './manner';
 import type { Known } from './shared/types';
 import { within } from './worker/pull';
+import { inPolygon } from './worker/rings';
 
 let renderer: THREE.WebGLRenderer;
 const BLIND = 'blind';
@@ -452,6 +453,13 @@ let focus: Spot | undefined;
 let wide = 0;
 function arrive(c: City, at: Spot) {
   focus = at;
+  areaWait = 0;
+  townName = c.place.name;
+  // A bare coordinate link can still belong to one of the city guides.
+  if (townName === 'Somewhere') {
+    const list = stopsOf(c.place);
+    if (list.length) townName = CITIES.find(p => stopsOf(p) === list)?.name ?? townName;
+  }
   const target = bound && c.marks.find(bound.name);
   const [x, z] = bound && bound.look === undefined ? toLocal(c.world.origin, bound.lat, bound.lon) : [at.x, at.z];
   // Overlooks with a raised camera already show the view over the rider's head.
@@ -852,17 +860,20 @@ const shot = (dt: number): Shot => {
   return { far, farCamera, near, camera, sky, blend: city?.world.blend, me: rider.rig, low: Math.min(low, city?.horizon?.valley ?? Infinity), dt };
 };
 let low = 1e4, lowWait = 0;
-let area = '', areaWait = 0;
-/** The nearest name of a neighbourhood. One on the other shore is hardly ever the right one. */
+let area = '', townName = '', areaWait = 0;
+/** A mapped boundary is better evidence than the nearest neighbourhood point. */
 function findArea(w: World): string {
-  let best = 2200, name = '';
+  const tile = w.tile(rider.x, rider.z)?.data;
+  const inside = tile?.grounds?.find(g => inPolygon(g.rings, rider.x - tile.x, rider.z - tile.z));
+  if (inside) return inside.name;
+  let best = Infinity, name = '';
   for (const o of w.tiles.values()) for (const a of o.data.areas) {
     const dx = a.x - rider.x, dz = a.z - rider.z;
-    let d = Math.hypot(dx, dz), over = 0;
-    if (d >= best || (a.reach !== undefined && d > a.reach)) continue;
+    const d = Math.hypot(dx, dz); let over = 0;
+    if (d >= best || d > (a.reach ?? 700)) continue;
     for (let k = 1; k < 20; k++) if (w.wet(rider.x + (dx * k) / 20, rider.z + (dz * k) / 20)) over++;
-    if ((over * d) / 20 > 120) d += 1200;
-    if (d < best) { best = d; name = a.name; }
+    if ((over * d) / 20 > 120) continue;
+    best = d; name = a.name;
   }
   // The quarters in the menu are where people know them to be. The map puts each name in one single spot, often far from its main street.
   if (city?.world === w) for (const s of stopsOf(city.place)) if (s.kind === 'Neighborhood' || s.kind === 'Square') {
@@ -889,8 +900,8 @@ function showHud(c: City) {
   const here = f.on && !f.landed ? '' : c.marks.called(rider.x, rider.z, rider.roof && rider.vy > -5);
   const run = up <= 60 && w.pistes?.at(rider.x, rider.z, dx, dz, rider.skiing ? rider.skis.trail : '');
   if (run && run.name) ui.hud(run.name, run.detail, speed, unit);
-  else if (here) ui.hud(here, area || c.place.name, speed, unit);
-  else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross ? `at ${cross}` : near && `near ${near}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
+  else if (here) ui.hud(here, area || townName, speed, unit);
+  else if (up > 60) ui.hud(area || townName, area ? townName : '', speed, unit); else ui.hud(street, [cross ? `at ${cross}` : near && `near ${near}`, area || townName].filter(Boolean).join(', '), speed, unit);
   rider.screenText(speed, unit);
   ui.drawMap(w, rider.x, rider.z, rider.yaw);
 }

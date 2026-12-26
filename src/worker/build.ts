@@ -212,12 +212,27 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   /** Lawns and squares. They can be drawn only once all are known, because a small one may lie in the middle of a large one. */
   const sheets: Sheet[] = [], plotsOfSport: Plot[] = [], sports: Sport[] = [];
   const parks: number[][][] = [], campus: number[][][] = [], dark: number[][][] = [];
+  const grounds: NonNullable<TileData['grounds']> = [];
+  // The name point may lie beyond the clipped outline in this square.
+  // Match the map feature itself, even when one park sits inside another.
+  const outlines = new Map<number, number[][][]>();
+  function park(rings: number[][], id: number | undefined, name: unknown) {
+    parks.push(rings);
+    if (name) grounds.push({ name: String(name), rings });
+    else if (id !== undefined) {
+      if (!outlines.has(id)) outlines.set(id, []);
+      outlines.get(id)!.push(rings);
+    }
+  }
+  if (near) each(layers, 'park', (q, geo, s) => {
+    if (q.name) for (const rings of polygons(geo, size / s)) grounds.push({ name: String(q.name), rings });
+  });
   if (near) for (const { unlit } of site.frontages ?? []) if (unlit) dark.push([unlit.flatMap(([x, z]) => [x - x0, z - z0])]);
-  each(layers, 'landuse', (q, geo, s) => {
+  each(layers, 'landuse', (q, geo, s, _type, id) => {
     const c = String(q.class), paved = PAVED.has(c);
     if (own && c === 'residential') for (const rings of polygons(geo, size / s)) soil.fill(rings, RESIDENTIAL);
     if (near && (c === 'university' || c === 'college' || c === 'school')) campus.push(...polygons(geo, size / s));
-    if (near && (c === 'park' || c === 'garden')) parks.push(...polygons(geo, size / s));
+    if (near && (c === 'park' || c === 'garden')) for (const rings of polygons(geo, size / s)) park(rings, id, q.name);
     if (!paved && !(c in GREEN)) return;
     for (const rings of polygons(geo, size / s)) {
       if (c === 'retail') retail.push(rings);
@@ -239,7 +254,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   for (const rings of fallow ?? []) soil.fill(rings, WILD);
   if (!listed) for (const rings of seen ?? []) mask.fill(rings, WOOD);
   const sands: number[][] = [], shared: number[][][] = [], wild: { rings: number[][]; every: number }[] = [];
-  each(layers, 'landcover', (q, geo, s) => {
+  each(layers, 'landcover', (q, geo, s, _type, id) => {
     const c = String(q.class);
     if (c === 'sand') for (const rings of polygons(geo, size / s)) sands.push(rings[0]);
     const sub = String(q.subclass), tall = MEADOWS.has(sub), beds = sub === 'flowerbed' || sub === 'shrubbery';
@@ -247,7 +262,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? (region.pebbles ? [0xb3a68c, STRAND, 0] : [0xd9c69a, SAND, 0]) : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
     for (const rings of polygons(geo, size / s)) {
       if (own && sub === 'grass' && Math.abs(areaOf(rings[0])) > 5000) soil.fill(rings, OPEN_GRASS);
-      if (near && (sub === 'park' || sub === 'garden')) parks.push(rings);
+      if (near && (sub === 'park' || sub === 'garden')) park(rings, id, q.name);
       if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
       if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
     }
@@ -260,8 +275,10 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   // Houses go on the mask before the streets, so that streets can keep clear of them.
   const trades: { x: number; z: number; name: string; wares: number }[] = [];
   const sights: Sight[] = site.known.map(([x, z, cls, sub, all]) => ({ x: x - x0, z: z - z0, cls, sub, all }));
-  if (near || plotsOfSport.length) each(layers, 'poi', (q, geo, s) => {
+  if (near || plotsOfSport.length) each(layers, 'poi', (q, geo, s, _type, id) => {
     const cls = String(q.class), sub = String(q.subclass ?? '');
+    if (q.name && id !== undefined && (cls === 'park' || sub === 'park'))
+      for (const rings of outlines.get(id) ?? []) grounds.push({ name: String(q.name), rings });
     for (const r of geo) for (const p of r) {
       const x = p.x * size / s, z = p.y * size / s;
       if (near) sights.push({ x, z, cls, sub });
@@ -451,11 +468,16 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   }
   const areas: TileData['areas'] = [];
   let bigCity = false;
-  each(layers, 'place', (q, geo, s) => {
+  each(layers, 'place', (q, geo, s, type) => {
     if (q.class === 'city' && Number(q.rank ?? 99) <= 4) bigCity = true;
     if (!q.name || !['suburb', 'quarter', 'neighbourhood', 'town', 'village', 'hamlet'].includes(String(q.class))) return;
+    if (type === 3) {
+      for (const rings of polygons(geo, size / s)) grounds.push({ name: String(q.name), rings });
+      return;
+    }
     for (const r of geo) for (const p of r) areas.push({ name: String(q.name), x: (p.x * size) / s + x0, z: (p.y * size) / s + z0 });
   });
+  grounds.sort((a, b) => Math.abs(areaOf(a.rings[0])) - Math.abs(areaOf(b.rings[0])));
   const spans = buildSpans(bridges, { tx, ty, k, bigCity, ground: g, below, mask, lines, occupied, region, near, houses, walk, deck, roof, mark });
   if (walksAt) {
     for (const l of lines) if (l.lay) {
@@ -819,7 +841,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
       fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), kerb, cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    fits: f32(fits), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    fits: f32(fits), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, grounds, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 
@@ -867,9 +889,9 @@ export async function localsAround(site: Site, tx: number, ty: number, reach: nu
   await within(Promise.all(jobs), 950);
   return out;
 }
-function each(layers: VectorTile['layers'], name: string, fn: (q: Record<string, unknown>, geo: Geo, extent: number, type: number) => void) {
+function each(layers: VectorTile['layers'], name: string, fn: (q: Record<string, unknown>, geo: Geo, extent: number, type: number, id: number | undefined) => void) {
   const l = layers[name];
-  if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(mapTags(f.properties), f.loadGeometry(), l.extent, f.type); }
+  if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(mapTags(f.properties), f.loadGeometry(), l.extent, f.type, f.id); }
 }
 const G = 28;
 /** Estimate the ground beside the streets from the photo and the surrounding buildings. */
