@@ -2,7 +2,7 @@ import { clamp, hash } from '../shared/geo';
 import type { Region } from '../shared/region';
 import { forFeet, RISE, THING } from '../shared/types';
 import { shopAt, type Sight, type Unit, type Wall } from './buildings';
-import { cut, GRASS, type Ground, HOUSE, LAWN, type Mask, PAINT, ROAD, SLABS, type Surf, WATER } from './geom';
+import { GRASS, type Ground, HOUSE, LAWN, type Mask, PAINT, ROAD, SLABS, type Surf, WATER, within } from './geom';
 import type { Near as Lanes } from './kerbs';
 import type { Walk } from './lots';
 import { Pieces, RAIL } from './ways';
@@ -29,18 +29,17 @@ export class Near {
 export class Access {
   readonly strips: Walk[] = [];
   private pieces?: Pieces;
-  constructor(private lines: Line[], private g: Ground, private mask: Mask, readonly walk: Surf, private lanes: Lanes) {}
+  constructor(private lines: Line[], private g: Ground, private mask: Mask, readonly walk: Surf, private lanes: Lanes, private mark: Surf) {}
 
   pave(x: number, z: number, u: number, v: number, half: number, link = false) {
     this.strips.push({ p: [x, z, u, v], half });
     const len = Math.hypot(u - x, v - z), dx = (u - x) / len, dz = (v - z) / len, a = -dz * half, b = dx * half;
     const poly = [x + a, z + b, x - a, z - b, u - a, v - b, u + a, v + b];
     this.g.path(this.walk, poly, SLAB_GREY, SLABS, link ? .034 : .036, { x, z, dx, dz });
-    // Carry the paving over the slightly higher asphalt across an aisle.
-    if (link) for (const [, sides] of this.lanes.at(poly)) {
-      let slab = poly;
-      for (let i = 0; i < sides.length && slab.length; i += 3) slab = cut(slab, sides[i], sides[i + 1], sides[i + 2]);
-      if (slab.length >= 6) this.g.path(this.walk, slab, SLAB_GREY, SLABS, RISE.road + .006, { x, z, dx, dz });
+    // Use the road markings layer at a crossing so the asphalt can't hide it from above.
+    if (link) for (const [lane] of this.lanes.at(poly)) {
+      const slab = within(poly, lane.poly);
+      if (slab.length >= 6) this.g.path(this.mark, slab, SLAB_GREY, SLABS, RISE.road + .006, { x, z, dx, dz });
     }
     this.mask.fill([poly], ROAD);
   }

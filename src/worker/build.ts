@@ -609,7 +609,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const { poles, wires } = paths ? wire(automatic, g, mask, names, region, walls, props.posts, occupied, paths, under, x0, z0, seed) : { poles: [], wires: [] };
   if (measured) for (const m of measured) kit!.power(m, g, x0, z0, (x, z) => site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES), props, poles, wires);
   for (let i = 0; i < poles.length; i += 5) props.posts.push(poles[i], poles[i + 2], 0.17, 9);
-  const access = new Access(lines, g, mask, walk, lanes);
+  const access = new Access(lines, g, mask, walk, lanes, mark);
   if (near) outside(lines, doors, walls, g, mask, region, free.length ? (x, z) => keptOpen(x, z) || onRoad(x, z) : onRoad, props, x0, z0, seed, access);
   // Reserve the spots that must stay clear even when the survey comes late.
   const avoid = near && listed ? new Near() : undefined;
