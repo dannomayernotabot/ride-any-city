@@ -185,7 +185,7 @@ export default [
         f: { x: 0, z: a, dx: 1, dz: 0 }, under: .2,
       }));
       // Cass slopes down from the stacks. Hold the floor under the portico at the threshold.
-      const slabs = [...stairs, ...[[18.2,23.2,-.21,-.21],[23.2,23.66,-.21,-.51]].map(([a,b,h,k])=>({
+      const slabs = [...stairs, ...[[18.2,23.2,-.04,-.04],[23.2,24.06,-.04,-.51]].map(([a,b,h,k])=>({
         ...stairs[0], p: [-6.86,a,6.86,a,6.86,b,-6.86,b], up: [.15,.15,.15,.15], share: [1,1,1,1], level: [h,h,k,k],
       }))];
       return { x: 0, z: 0, own: slabs.map(q=>q.p), slabs, kerbs: [] };

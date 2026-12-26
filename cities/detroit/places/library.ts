@@ -73,7 +73,7 @@ function library() {
   // Cass Avenue. Four red piers stand clear of the glazed doors and bronze screens.
   const granite = 0x393730;
   stone.push(b(0,8.76,17.1,91,17.44,.8,marble),b(0,7.98,20,23,2.08,5,granite),
-    b(0,-.68,20.3,23,.94,5.8,shade),b(0,-.82,23.4,14,.87,.52,marble),
+    b(0,-.59,20.3,23,1.1,5.8,shade),b(0,-.71,23.4,14,1,.46,marble),b(0,-.83,23.83,14,.9,.46,white),
     b(0,19.27,10.8,10,2.95,8,shade),b(0,20.8,10.8,10.5,.32,8.5,white));
   for (const [y,c] of [[8.3,shade],[14.44,white],[14.74,shade],[17.21,white]]) stone.push(b(0,y,17.49,90,.22,.64,c));
   for (let i=-11;i<=11;i++) {
@@ -212,7 +212,7 @@ export default [
         f: { x: 0, z: a, dx: 1, dz: 0 }, under: .2,
       }));
       // Cass slopes down from the stacks. Hold the floor under the portico at the threshold.
-      const slabs = [...stairs, ...[[18.2,23.2,-.21,-.21],[23.2,23.66,-.21,-.51]].map(([a,b,h,k])=>({
+      const slabs = [...stairs, ...[[18.2,23.2,-.04,-.04],[23.2,24.06,-.04,-.51]].map(([a,b,h,k])=>({
         ...stairs[0], p: [-6.86,a,6.86,a,6.86,b,-6.86,b], up: [.15,.15,.15,.15], share: [1,1,1,1], level: [h,h,k,k],
       }))];
       return { x: 0, z: 0, own: slabs.map(q=>q.p), slabs, kerbs: [] };
