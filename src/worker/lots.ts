@@ -160,17 +160,18 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
           bays.push(bay);
           for (const e of first ? [0, WIDE] : [WIDE]) {
             const a = at(s + e, 0), b = at(s + e, DEEP);
-            // On a bend the stripe need not be parallel to the car.
-            if (!walks.stripe(a.x, a.z, b.x, b.z)) marks.push([a.x, a.z, b.x, b.z]);
+            // On a straight aisle the bay test already covers both stripes.
+            if (simple.s.length === 2 || !walks.stripe(a.x, a.z, b.x, b.z)) marks.push([a.x, a.z, b.x, b.z]);
           }
           first = false;
         }
         row.length = 0;
       };
       for (let s = 1; s + WIDE < l.len - 1; s += WIDE) {
+        if (!free(s)) { end(); continue; }
         const q = at(s + WIDE / 2, DEEP / 2);
         // Neighbours share cells even on a straight row. On a bend their centres come too close.
-        if (free(s) && !row.some((b) => (q.x - b.q.x) ** 2 + (q.z - b.q.z) ** 2 < 2.4 ** 2)) row.push({ s, q });
+        if (!row.some((b) => (q.x - b.q.x) ** 2 + (q.z - b.q.z) ** 2 < 2.4 ** 2)) row.push({ s, q });
         else end();
       }
       end();
