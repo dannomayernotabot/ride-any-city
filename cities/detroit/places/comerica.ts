@@ -59,12 +59,12 @@ function diamond() {
   grain.putImageData(dots,0,0); g.resetTransform(); g.fillStyle = g.createPattern(grain.canvas, 'repeat')!; g.fillRect(0,0,2048,2048);
 
   const field = new THREE.BufferGeometry();
-  field.setAttribute('position', new THREE.Float32BufferAttribute(wall.flatMap(p => at(p,.076)),3));
+  field.setAttribute('position', new THREE.Float32BufferAttribute(wall.flatMap(p => at(p,0)),3));
   field.setAttribute('uv', new THREE.Float32BufferAttribute(wall.flatMap(([x,z]) => [(52+x)*12/2048,1-(86+z)*12/2048]),2));
   field.setIndex(THREE.ShapeUtils.triangulateShape(wall.map(p => new THREE.Vector2(...p)), []).flat().reverse());
   field.computeVertexNormals();
   const turf = painted(field, g, .63);
-  turf.material.polygonOffset = true; turf.material.polygonOffsetFactor = -1.2; turf.material.polygonOffsetUnits = -18;
+  turf.material.polygonOffset = true; turf.material.polygonOffsetFactor = -.4; turf.material.polygonOffsetUnits = -6;
   return turf;
 }
 
@@ -513,8 +513,8 @@ export default [
   {
     name: 'Comerica Park', lat: 42.3391866, lon: -83.0487568, look: 60,
     // Extend the level floor through centre field, short of the street corners behind the bleachers.
-    frontage: { width: 0, noParking: 0, level: [13, -4, 82.5, 46] },
-    stadium: { floor: [52, 64], outline: [
+    frontage: { width: 0, noParking: 0, level: [0, 0, 95.5, 52] },
+    stadium: { floor: [52, 73], outline: [
       [-108.6,-132.1],[4.8,-124.3],[4.7,-121.8],[11.9,-121.3],[12.1,-123.9],[80.6,-120.3],[90,-110.8],[87,-108],
       [99,-96],[102,-99],[108,-93],[108,-61],[102,-54],[102,-44],[108,-44],[108.6,104],[105,119],[97,127],
       [88,130],[48,131],[40,133.6],[31,131],[-22,131],[-25,120],[-31,114],[-40,111.5],[-50,114],[-57,121],[-59,132],
