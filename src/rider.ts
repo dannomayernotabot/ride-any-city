@@ -72,6 +72,8 @@ export class Rider {
     const man = await (await import('./scene/cyclist')).cyclist();
     if (this.man) return false;
     man.group.matrixAutoUpdate = false; this.rig.add(man.group); this.shade = shade(); this.red = red(); this.shade.add(this.red); this.rig.add(this.shade); this.man = man; this.seen = null;
+    // The rider may already have taken off while the bicycle was loading.
+    if (this.flight.on) { man.change(true, true); this.swap.t = 1; }
     this.pose(0);
     return true;
   }
