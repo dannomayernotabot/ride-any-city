@@ -5,8 +5,8 @@ import { THING } from '../shared/types';
 import { Dogs, prams } from './animals';
 import type { Eye } from './many';
 import { world as shared } from './materials';
-import { Act, Crowd, dress, type Dress } from './people';
-import { type Doing, STRIDE } from './poses';
+import { Act, Crowd, dress, type Dress, unlike } from './people';
+import { type Doing, KID, STRIDE } from './poses';
 import type { Props } from './props';
 import type { Station } from './skiwear';
 import { band, type Path, pivot, sideOf, type Streets, turnTo, yawTo } from './streets';
@@ -35,6 +35,7 @@ export class Walkers {
   private tick = 0; private here = 0; private many = 0; private wait = 0; private time = 0;
   /** Where people wait: src/scene/transit.ts puts its stops here. */ spots: Spot[] = [];
   private snow?: typeof import('./skiwear'); private lifts: Station[] = []; private paths: Path[] = [];
+  private banks: { p: Path; i: number }[] = []; private places = 0;
   private queue: Omit<Spot, 'many'>[] = [];
   private night = false; private lastX = 0; private lastZ = 0;
   constructor(private streets: Streets, private props: Props, eye: Eye, private most: number, /** How many wear a jacket. */ readonly chill: number) {
@@ -67,7 +68,52 @@ export class Walkers {
       }
     }
     if (this.snow && !phone) this.queue = this.snow.entrance(this.streets.world, this.lifts, x, z);
+    // A bank can go on for a kilometre. Count only the part in sight, not
+    // the whole path, and give it a share of the same people as the streets.
+    this.banks = [];
+    let closest = Infinity, length = 0;
+    for (const p of this.streets.banks) {
+      const a = p.road.pts;
+      for (let i = 1; i < p.s.length; i++) {
+        const d = Math.hypot(a[i * 3] - x, a[i * 3 + 2] - z);
+        if (d > 145) continue;
+        closest = Math.min(closest, d);
+        this.banks.push({ p, i }); length += p.s[i] - p.s[i - 1];
+      }
+    }
+    const share = 1 - smooth(24, 105, closest), limit = this.most * (.5 + .5 * busy);
+    this.places = Math.floor(share * Math.min(limit * .7, length / 7.2) * (shared.night.value > .5 ? .36 : 1));
     this.many = this.paths.reduce((a, p) => a + Math.min(p.len, 260) / (p.road.verge ? 45 : p.road.rank === 1 && !p.road.walk ? 18 : p.road.walk > 2.4 || !p.road.rank ? 5 : 9), 0) * (0.7 + 2.3 * busy);
+  }
+  private stroll(m: Walker, index: number, me: Me) {
+    const last = this.all[index - 1], pair = index % 2 && m.seed < .7 && last.on?.bank && last.job === 'walk' ? last : null;
+    for (let go = 0; go < 8; go++) {
+      const { p, i } = one(this.banks), b = p.bank!, k = 4 * i;
+      const friend = go === 0 ? pair : null, on = friend?.on ?? p;
+      const s = friend?.s ?? p.s[i - 1] + (.1 + .8 * Math.random()) * (p.s[i] - p.s[i - 1]);
+      const dir = friend?.dir ?? (Math.random() < .5 ? 1 : -1);
+      const rest = !friend && b[k - 1] && b[k + 3] && Math.random() < .12;
+      const room = Math.min(1.2, Math.min(b[k - 2], b[k + 2]) - .55);
+      const off = friend ? (friend.off > 0 ? Math.min(-.24, friend.off - .74) : Math.max(.24, friend.off + .74))
+        : rest ? .23 : (Math.random() * 2 - 1) * room;
+      const q = this.streets.at(on, s, off, !!rest), d = Math.hypot(q.x - me.x, q.z - me.z);
+      if (d < 6 || d > 145 || !this.free(q.x, q.z, m, friend ? .56 : 1.9)) continue;
+      const child = !!friend && Math.random() < .4;
+      m.dress = unlike(friend ? [friend.dress] : [], this.crowd.cast, this.chill, [], child);
+      if (child) { m.dress.size = KID; m.dress.head = .26; m.dress.kit &= ~bit('purse'); }
+      m.mates = []; m.more = m.side = m.stuck = m.aside = 0; m.halt = false; m.slope = [0, 0];
+      m.on = on; m.x = q.x; m.y = q.y; m.z = q.z; m.s = s; m.dir = dir; m.off = off;
+      if (rest) {
+        m.job = 'stand'; m.yaw = yawTo(-q.dz, q.dx); m.v = m.want = 0;
+        m.rest = one<Doing>(['snap', 'pockets', 'drink']);
+        m.act = new Act(m.seed, m.rest);
+      } else {
+        m.job = 'walk'; m.yaw = yawTo(q.dx * dir, q.dz * dir); m.v = m.want = friend?.want ?? .88 + Math.random() * .5;
+        m.way = child ? 'walk' : one<Doing>(['walk', 'walk', 'stroll', 'stroll', 'sip']);
+        m.rest = one(REST[m.way]!); m.act = new Act(m.seed, m.way);
+      }
+      return;
+    }
   }
   /** Put the load in the same hand through every step, stop and turn. */
   private wrap(m: Walker) {
@@ -152,7 +198,7 @@ export class Walkers {
     for (const k of [-0.7, 0.8]) { const x = me.x + s * k - f.x, z = me.z + c * k - f.z, a = (x * dx + z * dz) * f.dir, b = z * dx - x * dz; near = Math.min(near, a); far = Math.max(far, a); low = Math.min(low, b); high = Math.max(high, b); }
     const room = 0.74, ahead = near - room, lies = low - room < 0 && high + room > 0, sees = 2.6 + f.want * 0.7;
     if (far < -0.35 || ahead > sees || !lies) { if (far < -0.35 || ahead > sees) f.side = 0; f.stuck = 0; return 1; }
-    const [w, e] = band(r), side = sideOf(r, f.off), fits = (by: number) => { const to = side * (f.off + by), q = this.streets.at(f.on!, clamp(f.s + f.dir * Math.max(0, near), 0, f.on!.len), f.off + by); return to > w - 0.25 && to < Math.max(w, e) + 0.3 && this.streets.paved(r, q.x, q.z); };
+    const [w, e] = band(r), side = sideOf(r, f.off), fits = (by: number) => { const to = side * (f.off + by), q = this.streets.at(f.on!, clamp(f.s + f.dir * Math.max(0, near), 0, f.on!.len), f.off + by); return f.on!.bank ? Math.abs(to) <= .56 : to > w - 0.25 && to < Math.max(w, e) + 0.3 && this.streets.paved(r, q.x, q.z); };
     const ways = [low - room, high + room], [a, b] = ways.map(fits);
     if (!f.side || !(f.side < 0 ? a : b)) f.side = a && (!b || -ways[0] < ways[1]) ? -1 : b ? 1 : 0;
     // So fast that they can still stop in front of it. Nowhere to go: they do stop, and after a while they turn back.
@@ -164,7 +210,7 @@ export class Walkers {
   }
   /** Goes along with somebody, side by side. */
   private join(m: Walker, o: Walker) {
-    if (o.job !== 'walk' || !o.on || o.way === 'leash' || o.way === 'push' || o.way === 'shelter') return false;
+    if (o.job !== 'walk' || !o.on || o.on.bank || m.dress.head || o.way === 'leash' || o.way === 'push' || o.way === 'shelter') return false;
     const r = o.on.road, s = sideOf(r, o.off), [a, b] = band(r), space = this.snow ? .96 : .72, way = s * o.off + space < b ? 1 : -1, off = o.off + s * way * space;
     if (s * o.off + way * space < a) return false;
     const q = this.streets.at(o.on, o.s, off);
@@ -182,7 +228,7 @@ export class Walkers {
       }
       return null;
     };
-    const m = this.all.find((o) => !o.on), at = m && this.streets.walks.map(on).find((q) => q); if (!m || !at) return false;
+    const m = this.all.find((o, i) => i >= this.places && !o.on), at = m && this.streets.walks.map(on).find((q) => q); if (!m || !at) return false;
     Object.assign(m, at, { job: 'walk', way, rest, x, y, z, yaw, v, want: 1.15, halt: false, more: 0, look: 0, mates: [], dress: who, act }); return true;
   }
   /** Go around people waiting on the way to the lift. Leave room for the tail behind their shoulder too. */
@@ -252,7 +298,7 @@ export class Walkers {
       this.lastX = me.x; this.lastZ = me.z;
       if (this.night !== (shared.night.value > .5)) {
         this.night = shared.night.value > .5;
-        for (const f of this.all) if (f.on && (inBoots(f) || (!this.night && this.resort(f.x, f.z)))) this.wrap(f);
+        for (const f of this.all) if (f.on && !f.on.bank && (inBoots(f) || (!this.night && this.resort(f.x, f.z)))) this.wrap(f);
       }
     }
     this.tick++; this.time += dt; this.dogs.n = 0; this.prams.n = 0;
@@ -263,18 +309,21 @@ export class Walkers {
     this.all.forEach((f, i) => {
       const bx = f.x - me.x, bz = f.z - me.z;
       // Whoever you have left behind turns up again farther ahead.
-      if (!f.on || Math.hypot(bx, bz) > (bx * mx + bz * mz < 0 ? 85 : 135)) {
-        f.on = null; if (i >= Math.min(this.many, this.most * (0.5 + 0.5 * busy)) || (this.tick + i) % 7) return;
+      const bank = i < this.places;
+      if (!f.on || bank !== !!f.on.bank || Math.hypot(bx, bz) > (bank ? 150 : bx * mx + bz * mz < 0 ? 85 : 135)) {
+        // Bring both members of a pair out on the same tick.
+        f.on = null; if (i >= Math.min(this.many + this.places, this.most * (0.5 + 0.5 * busy)) || (this.tick + (bank ? i >> 1 : i)) % 7) return;
         const o = this.all[i - 1], least = this.here < 60 ? 6 : 62;
-        if (!(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, i, me, least, i % 3 && busy > 0.2 && this.here < 60 ? 70 : 125, busy);
+        if (bank) this.stroll(f, i, me);
+        else if (!(i % 2 && f.seed < 0.45 && o.on && Math.hypot(o.x - me.x, o.z - me.z) > least && this.join(f, o))) this.spawn(f, i, me, least, i % 3 && busy > 0.2 && this.here < 60 ? 70 : 125, busy);
         if (!f.on) return;
-        if (this.snow) { if (f.job === 'talk') f.mates.forEach(w => this.wrap(w)); else this.wrap(f); }
+        if (this.snow && !bank) { if (f.job === 'talk') f.mates.forEach(w => this.wrap(w)); else this.wrap(f); }
       }
       const px = f.x - me.x, pz = f.z - me.z, away = Math.hypot(px, pz), over = px * -mz + pz * mx, ahead = px * mx + pz * mz, coming = riding && ahead > 0 && ahead < 5.5 && Math.abs(over) < 1;
       let look = glance(f, away), doing = f.rest;
       if (f.job === 'stand' || f.job === 'talk') {
         let steps = false; const o = this.off(me, f.x, f.z), level = Math.abs(f.y - me.y) < 1.3;
-        if (level && (o.d < 0.72 || coming)) {
+        if (!bank && level && (o.d < 0.72 || coming)) {
           // Away from the bike, or else to its other side: wherever there is pavement.
           const [x, z] = coming ? [over < 0 ? mz : -mz, over < 0 ? -mx : mx] : [o.x, o.z], to = [[x, z], [-z, x], [z, -x], [-x, -z]].find(([a, b]) => streets.paved(f.on!.road, f.x + a * 0.5, f.z + b * 0.5)), k = dt * (coming ? 1.3 : 0.9);
           if (to) { f.x += to[0] * k; f.z += to[1] * k; steps = true; f.act.step(0, k / (inBoots(f) ? STRIDE : cast[f.dress.who].stride) / f.dress.size); }
@@ -288,7 +337,7 @@ export class Walkers {
         else if (steps) doing = 'walk';
       } else {
         const slow = !riding && away < 6.5 && Math.abs(f.y - me.y) < 1.3;
-        if ((this.tick + i) % 8 === 0) {
+        if (!bank && (this.tick + i) % 8 === 0) {
           this.kerb(f);
           if (this.snow && !coming && away < 24 && (!f.on.road.rank || f.on.road.walk > 2)) this.pass(f);
         }
@@ -302,7 +351,8 @@ export class Walkers {
         const lean = f.v > 0.3 || across ? clamp(Math.atan2(move / dt, Math.max(h ? 0.35 : 0.8, f.v)), h ? -1.25 : -0.6, h ? 1.25 : 0.6) * f.dir : 0;
         const [by, feet] = pivot(f.yaw, yawTo(q.dx * f.dir, q.dz * f.dir) + lean, dt); f.yaw += by;
         // A line of people can stretch past the usual range for keeping clear of trees and walls.
-        if (away < 60 || streets.world.bystanders.some((g) => g.bodies.length && Math.abs(g.x - q.x) < 40 && Math.abs(g.z - q.z) < 40)) {
+        if (bank) f.y = q.y;
+        else if (away < 60 || streets.world.bystanders.some((g) => g.bodies.length && Math.abs(g.x - q.x) < 40 && Math.abs(g.z - q.z) < 40)) {
           streets.world.push(f, .3);
           if (f.dress.kit & CARRY) this.snow!.clearLoad(streets.world, f);
           f.off += clamp((f.x - q.x) * -q.dz + (f.z - q.z) * q.dx, -1.5 * dt, 1.5 * dt);
@@ -313,8 +363,8 @@ export class Walkers {
       // A sidewalk can spill past the end of a street onto the snow. Leave the village approaches open.
       const pistes = streets.world.pistes;
       if (streets.world.onField(f.x, f.z) || pistes?.at(f.x, f.z)?.kind === 'run') { f.on = null; return; }
-      const y = streets.ground(f.x, f.z);
-      if (this.snow && away < 32) {
+      const y = bank ? f.y : streets.ground(f.x, f.z);
+      if (!bank && this.snow && away < 32) {
         // A promenade slab can stand a step above a mapped path. Ignore roofs and furniture.
         const w = streets.world;
         if (f.slab === undefined || (this.tick + i) % 6 === 0) {
@@ -323,7 +373,7 @@ export class Walkers {
         }
         f.y = y + f.slab;
       } else f.y = Math.abs(f.y - y) > 1 ? y : f.y + (y - f.y) * Math.min(1, dt * 12);
-      if (away < 40 && (this.tick + i) % 6 === 0) { const l = streets.world, a = Math.sin(f.yaw), b = -Math.cos(f.yaw), h = l.land(f.x, f.z); f.slope = [(l.land(f.x + a * 0.4, f.z + b * 0.4) - h) / 0.4, (l.land(f.x - b * 0.3, f.z + a * 0.3) - h) / 0.3]; }
+      if (!bank && away < 40 && (this.tick + i) % 6 === 0) { const l = streets.world, a = Math.sin(f.yaw), b = -Math.cos(f.yaw), h = l.land(f.x, f.z); f.slope = [(l.land(f.x + a * 0.4, f.z + b * 0.4) - h) / 0.4, (l.land(f.x - b * 0.3, f.z + a * 0.3) - h) / 0.3]; }
       f.act.to(pose(f, doing), doing === 'talk' ? f.seed : undefined); f.act.step(dt, 0);
       f.look += clamp(look - f.look, -2.6 * dt, 2.6 * dt);
       const kept = HOLDS[f.job === 'talk' ? f.rest : doing] ?? 0;

@@ -868,7 +868,7 @@ export function buildSpans(ways: Span[], site: Site): Spans {
   /** Piers below a way and whatever lies beside it. They stand beside the streets below, not in them. */
   function carry(way: number) {
     const { w, from, to } = local[way], look = looks[way], apart = look.steel ? 16 : look.guide ? 36 : w.rank ? 32 : 20;
-    if (w.bank || w.tram || to === from) return;
+    if (w.bank || w.tram || w.clear || to === from) return;
     const all = bits[to - 1], end = all.s + all.len;
     for (let next = Math.min(apart / 2, end / 2), tries = 0, i = from; next < end; ) {
       while (i < to - 1 && bits[i].s + bits[i].len < next) i++;

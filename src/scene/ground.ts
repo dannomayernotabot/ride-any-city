@@ -265,7 +265,18 @@ const SURFACE = /* glsl */ `
   #endif
   if (kind > 11.5 && kind < 12.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
     vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
-    if (uOld > .5) { float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1); vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46); c *= .8 + .34 * h21(vec2(one, row)); c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y))); }
+    if (uOld > .5 || sub == 1.) {
+      float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1);
+      vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46);
+      float tone = h21(vec2(one, row));
+      c *= .8 + .34 * tone;
+      if (sub == 1.) {
+        c *= mix(vec3(1.), vec3(1.15, .94, .68), smoothstep(.72, .96, tone));
+        e += .012 * (vnoise(b * 22.) - .5);
+        slope += s.n * .55;
+      }
+      c *= 1. - .55 * fine * (1. - smoothstep(.006, .022, min(e.x, e.y)));
+    }
     else c *= 1. - .3 * fine * (1. - smoothstep(.01, .03, (.5 - abs(fract(b.x / 6.) - .5)) * 6.));
     c *= mix(vec3(1.), s.rel, .8) * (.72 + .4 * vnoise(b * vec2(1.7, .3)) + .1 * vnoise(b * 6.)); sRough = mix(.9, .5, uWet); c *= mix(1., .7, uWet);
   } else if (kind > 9.5 && kind < 12.5) { // kerbstones: granite or poured concrete, one after the other, chipped, dark from tyres and dirt at the foot

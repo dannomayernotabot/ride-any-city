@@ -300,7 +300,7 @@ export function waterOf(t: Terrain, sea: [number, number], ice?: Mask): Surf {
   return out;
 }
 /** A strip along every shore, on which the water washes up and drains off. It is drawn like the water around it, only with foam. */
-export function washes(t: Terrain, water: Lake[], mask: Mask, sea: [number, number], out: Surf) {
+export function washes(t: Terrain, water: Lake[], mask: Mask, sea: [number, number], out: Surf, channel?: (x: number, z: number) => boolean) {
   const { g } = t, S = g.size, W = 6, wet = (x: number, z: number) => (mask.at(x, z) & WATER) !== 0;
   if (!t.level) return;
   for (const { rings, small } of water) if (!small) for (const r of rings) {
@@ -309,7 +309,7 @@ export function washes(t: Terrain, water: Lake[], mask: Mask, sea: [number, numb
     for (let i = 0; i < n; i++) {
       const o = i * 2, q = ((i + 1) % n) * 2, dx = r[q] - r[o], dz = r[q + 1] - r[o + 1], l = Math.hypot(dx, dz), mx = (r[o] + r[q]) / 2, mz = (r[o + 1] + r[q + 1]) / 2, ux = dz / l, uz = -dx / l;
       const a = l > 0.01 && mx >= 0 && mz >= 0 && mx < S && mz < S && wet(mx + ux * 1.4, mz + uz * 1.4), b = l > 0.01 && mx >= 0 && mz >= 0 && mx < S && mz < S && wet(mx - ux * 1.4, mz - uz * 1.4);
-      way.push(a === b ? null : a ? [ux, uz] : [-ux, -uz]);
+      way.push(a === b || channel?.(mx, mz) ? null : a ? [ux, uz] : [-ux, -uz]);
     }
     let along = 0, last: [number, number] | null = null;
     for (let i = 0; i < n; i++) {
@@ -334,7 +334,7 @@ export const levelAt = (t: Terrain, x: number, z: number) => {
 const isBuilt = (t: Terrain, x: number, z: number) => { const { n, cell } = t.g; return t.built[clamp(Math.round(z / cell), 0, n) * (n + 1) + clamp(Math.round(x / cell), 0, n)] === 1; };
 
 /** Walls along the water where there is a town, with a rim of stone and, beside streets, a railing. */
-export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: Trim, near: boolean, old: boolean, banks: number[], over: (x: number, z: number, pad: number) => number, lines: Pick<Way, 'p' | 'rank'>[]) {
+export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: Trim, near: boolean, old: boolean, banks: number[], over: (x: number, z: number, pad: number) => number, lines: Pick<Way, 'p' | 'rank'>[], channel?: (x: number, z: number) => boolean) {
   const { g } = t, S = g.size, stone = old ? 0x9c9384 : 0x97948c, rim = old ? 0xb5ab99 : 0xaaa79f, wet = (x: number, z: number) => (mask.at(x, z) & WATER) !== 0;
   if (!t.level) return;
   // Index the streets and paths only if there is a high quay that might need a railing.
@@ -356,7 +356,8 @@ export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: 
     const parts = Math.max(1, Math.ceil(len / 7)), ux = dx / len, uz = dz / len;
     for (let q = 0; q < parts; q++) {
       const ax = r[j] + (dx * q) / parts, az = r[j + 1] + (dz * q) / parts, bx = r[j] + (dx * (q + 1)) / parts, bz = r[j + 1] + (dz * (q + 1)) / parts, mx = (ax + bx) / 2, mz = (az + bz) / 2;
-      if (mx < 0 || mz < 0 || mx >= S || mz >= S || !isBuilt(t, mx, mz)) continue;
+      // Overlap the tapered end of a walk rather than leaving a gap in the wall.
+      if (mx < 0 || mz < 0 || mx >= S || mz >= S || !isBuilt(t, mx, mz) || (channel?.(ax, az) && channel(bx, bz))) continue;
       // One side has to be water and the other must not: the edge of a tile or of the next piece of water is no shore.
       const l = wet(mx - uz * 1.3, mz + ux * 1.3), o = wet(mx + uz * 1.3, mz - ux * 1.3);
       if (l === o) continue;

@@ -1000,6 +1000,9 @@ function canyon(l: Line, mask: Mask): { gap: number; town: number; shore: [boole
 /** Which palm grows there. In the dry west of America it is the tall fan palm, in its southeast a short one; by a warm sea the one that leans over the beach. */
 const palmOf = (r: Region, shore: boolean, dice: number) => (r.cc === 'us' && (r.dry > 0.3 || (r.dry > 0 && r.dry < 0.2)) ? (dice < 0.85 ? TREE.fan : TREE.palm) : shore && !r.europe && r.dry > 0 && r.dry < 0.6 && dice < 0.75 ? TREE.coco : TREE.palm);
 const palmSize = (r: Region, kind: number, dice: number) => (kind === TREE.fan ? (r.dry > 0.3 ? 0.78 + dice * 0.52 : 0.4 + dice * 0.22) : (r.europe || (r.dry > 0.6 && r.cc !== 'us') || r.dry === 0 ? 0.55 : 0.8) + dice * 0.4);
+export function streetTree(region: Region, palms: boolean, sea: boolean, dice: number) {
+  return palms ? palmOf(region, sea, dice) : TREE.leaf;
+}
 /** How thick a trunk is, for whoever rides into it. */
 export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kind === TREE.tall ? 0.17 * size : 0.2);
 const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
@@ -1105,7 +1108,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     const name = names.at(mid.x, mid.z, mid.dx, mid.dz), same = name ? word(name) : seed + n, dice = (k: number) => hash(same, k);
     const lined = dice(41) < (gap < 15 ? 0 : gap < 18 ? 0.22 : gap < 24 ? 0.6 : 0.88) * region.trees * (1 - region.dry * 0.35), thin = region.cc === 'us' && region.dry > 0.3;
     for (const side of l.walk ? [-1, 1] : []) {
-      const taken: number[] = [], sea = shore[side < 0 ? 0 : 1] && region.palm > 0.1, palms = gap >= 18 && dice(42) < (sea ? 0.9 : region.palm * (l.rank > 2 ? 0.8 : 0.4)), kind = palms ? palmOf(region, sea, dice(43)) : TREE.leaf, step = palms ? 9.5 + dice(44) * 4 : photo ? 8.5 : 8 + dice(44) * 3.5;
+      const taken: number[] = [], sea = shore[side < 0 ? 0 : 1] && region.palm > 0.1, palms = gap >= 18 && dice(42) < (sea ? 0.9 : region.palm * (l.rank > 2 ? 0.8 : 0.4)), kind = streetTree(region, palms, sea, dice(43)), step = palms ? 9.5 + dice(44) * 4 : photo ? 8.5 : 8 + dice(44) * 3.5;
       if (!known && l.walk > 1.5 && (photo ? gap > 10 : lined || palms) && !(!photo && gap < 18 && side === (dice(45) < 0.5 ? 1 : -1))) for (let s = 5 + r(7, side) * (palms ? 2 : 6); s < l.len - 3; s += step + (photo && !palms ? r(8 + side, s) * 4 : 0)) {
         // The heads of palms are too small for the photo.
         const off = l.half + (l.verge ? l.verge / 2 + 0.1 : 0.95), q = spot(l, s, side * off), crown = photo ? photo.wooded(q.x, q.z, 4) : 0;
