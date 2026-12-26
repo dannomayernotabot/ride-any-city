@@ -345,6 +345,21 @@ function skier(L: Dress, q: Pose) {
   bone(B.board, hx, hy, hz, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0);
 }
 
+/** Seated uphill of the heel edge, boots still strapped in, looking down the run. */
+function sitting(L: Dress, q: Pose) {
+  const tilt = q.cross, y = .093, look = .4 * Math.sin(q.seed + q.time * .52);
+  lay(B.board, 0, y, 0, -1, -tilt, 0, -tilt, .68, .73);
+  put(HIP, 0, .145, .72);
+  for (const i of [0, 3]) {
+    const e = i ? 1 : -1, x = e * .27, h = y + x * tilt + .09;
+    put(ANKLE + i, x, h, .096);
+    lay(i ? B.footR : B.footL, x, h, .096, .14 * e, .73, -.68, -tilt, .68, .73);
+    put(HAND + i, e * .31, .48 + tilt * x, .32 + e * .05);
+  }
+  body(L, 0, .96, -.28, 1, 0, 0, 1, 0, look, .17, 0, 1, -.3, 1);
+  for (const b of [B.skiL, B.skiR, B.poleL, B.poleR]) bone(b, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0);
+}
+
 function boarder(L: Dress, q: Pose) {
   // The board goes ahead, the body stands across it and looks over the shoulder in front.
   const g = L.side, { sit } = q, seat = SEAT / L.size, still = 1 - smooth(.25, 1.6, q.speed), hard = Math.min(1, Math.abs(q.lean) / .55), tilt = q.lean * (1 - still), toes = tilt * g, flex = mix(.35 + .5 * hard, .1, still) + .02 * Math.sin(q.time * 13 + q.seed) * (1 - still), h = .99 - .36 * flex;
@@ -371,7 +386,10 @@ function boarder(L: Dress, q: Pose) {
 }
 
 /** Puts figure k of a team into its pose, where stand() has set it up. */
-function figure(T: Team, k: number, L: Dress, q: Pose) { E = T.next; O = k * BONES * 16; (L.kind === 'board' ? boarder : skier)(L, q); }
+function figure(T: Team, k: number, L: Dress, q: Pose, rest: boolean) {
+  E = T.next; O = k * BONES * 16;
+  (L.kind !== 'board' ? skier : rest ? sitting : boarder)(L, q);
+}
 /** Where a figure stands, the way it looks, and how steep the snow is along that way. */
 function stand(x: number, y: number, z: number, yaw: number, steep: number, size: number) {
   const s = Math.sin(yaw), c = Math.cos(yaw), n = size / Math.sqrt(1 + steep * steep);
@@ -416,6 +434,8 @@ class Blocks {
 // ---- The survey that also cuts the trees and draws the run on the map.
 
 type Land = (x: number, z: number) => number | null;
+// The main descents draw a much steadier stream than the side trails.
+const BUSY = new Set(['Heavenly Daze', 'Stampede', 'Storm Peak South', 'Storm Peak North', 'Face', 'See Me', 'Vogue', 'Sitz', 'All Out']);
 type Run = NonNullable<World['pistes']>['runs'][number];
 const pocket = portable(), LIMIT = pocket ? 23 : 136, RANGE = pocket ? 320 : 940;
 const N = 7, STEP = .2, YAW = 2, LEAN = 3, CHEST = 4, SPEED = 5, PUSH = 6;
@@ -440,7 +460,7 @@ function glade(r: Run, x: number, z: number, land: Land) {
 
 /** Distance down a run, not point number. A trail can have vertices 20 cm apart at a fork, 200 m apart below it. */
 class Trail {
-  pts: P3[]; at: number[] = [0]; long: number; pace: number; gap: number;
+  pts: P3[]; at: number[] = [0]; long: number; pace: number; gap: number; busy: boolean;
   constructor(readonly run: Run, readonly id: number, X: number, Z: number, land: Land) {
     const p = this.pts = run.area ? glade(run, X, Z, land) : run.widths.map((r, i): P3 => [run.p[i * 2] - X, run.p[i * 2 + 1] - Z, r]);
     const hi = land(p[0][0], p[0][1]), lo = land(p.at(-1)![0], p.at(-1)![1]);
@@ -449,7 +469,8 @@ class Trail {
     this.long = this.at.at(-1)!;
     const grade = run.grade || 3;
     this.pace = grade <= 2 ? 5.2 : grade === 3 ? 8 : 12;
-    this.gap = (grade <= 2 ? 32 : grade === 3 ? 47 : 72) * (pocket ? 1.65 : 1);
+    this.busy = BUSY.has(run.name) && this.long > 120;
+    this.gap = (this.busy ? 23 : grade <= 2 ? 32 : grade === 3 ? 47 : 72) * (pocket ? 1.65 : 1);
   }
   sample(d: number, out: P3) {
     let a = 0, b = this.at.length - 1;
@@ -466,6 +487,8 @@ function* carve(t: Trip, land: Land): Generator<undefined, number[]> {
   const { line, seed, pace, stop, school } = t, a: P3 = [0, 0, 0], b: P3 = [0, 0, 0], m: P3 = [0, 0, 0], path: number[] = [];
   const easy = line.pace < 6, hard = line.pace > 9, radius = school ? 4.3 : easy ? 6.3 : hard ? 1.9 : 4.5;
   const wave = (hard ? 30 : 42) * (.9 + .22 * seed), side = t.lane > 0 ? 1 : -1;
+  // Regroup along the sides, not on top of the same point at the foot.
+  const finish = line.busy && !t.queue ? line.long - 4 - 36 * seed : line.long;
   let s = 0, v = pace, brake = stop, slip = 0, hold = 0, grade = 1;
   for (let i = 0; i < 5000; i++) {
     if (i % 96 === 95) yield;
@@ -479,21 +502,23 @@ function* carve(t: Trip, land: Land): Generator<undefined, number[]> {
     const width = Math.max(0, Math.min(m[2], .5 * (a[2] + b[2])) - 2.4);
     const fan = smooth(0, 18, s) * smooth(0, 16, line.long - s);
     const swing = Math.min(width * .46, radius) * Math.sin(turn) * (.84 + .16 * Math.sin(.046 * s));
-    const aside = smooth(42, 3, stop - s) * (1 - smooth(1, 29, s - stop));
-    const u = mix(t.lane * width * .43 + swing, side * .83 * width, aside) * (.52 + .48 * fan);
+    const aside = Math.max(smooth(42, 3, stop - s) * (1 - smooth(1, 29, s - stop)), finish < line.long ? smooth(36, 2, finish - s) : 0);
+    const u = mix(t.lane * width * .55 + swing, side * .83 * width, aside) * (.52 + .48 * fan);
     const x = (a[0] + 4 * m[0] + b[0]) / 6 - u * dz / d, z = (a[1] + 4 * m[1] + b[1]) / 6 + u * dx / d;
-    const to = Math.min(brake > s ? brake : Infinity, line.long + (t.queue ? 1 : 0)) - s;
-    const want = Math.min(pace * grade * (1 - .12 * Math.abs(Math.sin(turn))), Math.sqrt(5 * Math.max(0, to)));
+    const to = Math.min(brake > s ? brake : Infinity, finish + (t.queue ? 1 : 0)) - s;
+    // Push over the brow before picking up speed on a steep trail.
+    const leave = hard && line.busy ? 3.2 + 10 * smooth(0, 95, s) : Infinity;
+    const want = Math.min(leave, pace * grade * (1 - .12 * Math.abs(Math.sin(turn))), Math.sqrt(5 * Math.max(0, to)));
     v += clamp(want - v, -.62, .41);
     if (hold) { v = 0; hold--; }
     const stopping = hold || (to < 5 && (!t.queue || brake < line.long));
     slip += ((stopping ? side * 1.34 : 0) - slip) * .3;
     path.push(x, z, Math.atan2(dx, -dz), slip, 0, v, 0);
-    if (s >= line.long) break;
+    if (s >= finish) break;
     if (hold) continue;
     s += Math.max(.04, v * STEP);
     if (s >= brake) { s = brake; brake = Infinity; hold = Math.floor((6 + 11 * seed) / STEP); v = 0; }
-    s = Math.min(s, line.long);
+    s = Math.min(s, finish);
   }
   if (t.queue) {
     // The survey stops in open snow. Round the corner towards Christie and
@@ -584,7 +609,7 @@ const behind = (q: Queue, d: number, r = 0): P2 => [q.front[0] - Math.sin(q.yaw)
 
 interface One {
   id: number; look: Dress; worn: number; seed: number; night: boolean; phase: number;
-  ride?: Passenger;
+  rest?: P3; ride?: Passenger;
   from?: Lift; to?: Queue; off?: [number, number, Guest]; on?: [number, number, Guest]; keys: number[];
   since: number; come: number; path?: Float32Array; work?: Generator<undefined, number[]>;
   after?: One; nth: number; far?: Float32Array; pair?: boolean;
@@ -617,7 +642,7 @@ function approach(l: Lift, q: Queue, top: boolean, id: number) {
   return new Float32Array(path);
 }
 
-interface Choice { key: number; d: number; phase: number; line?: Trail; q?: Queue; top?: boolean; ride?: Passenger }
+interface Choice { key: number; d: number; phase: number; line?: Trail; q?: Queue; top?: boolean; ride?: Passenger; rest?: P3 }
 
 /** Choose nearby stretches of map lines, favouring the nearest party on each run. */
 class Runs {
@@ -657,8 +682,12 @@ class Runs {
       }
       const n = Math.max(1, Math.round(line.long / line.gap));
       let first: Choice | undefined;
-      for (let j = 0; j < n; j++) {
-        const key = 10000 + line.id * 1000 + j * 8, was = old.get(key), phase = (j + .2 + .6 * hash(key, 7)) / n;
+      // The next wave sets off while the first is still down the hill. Only
+      // new arrivals use the estimate. Keep each skier on their actual line.
+      const wave = line.busy ? time * .76 * line.pace / line.long : 0;
+      for (let j = 0; j < (line.busy ? 2*n : n); j++) {
+        const key = 10000 + line.id * 1000 + j * 8, was = old.get(key), phase = ((j + .2 + .6 * hash(key, 7)) / n + wave) % 2;
+        if (phase >= 1 && (!was || !Number.isFinite(was.since))) continue;
         line.sample(line.long * phase, at);
         const d = was?.path && Number.isFinite(was.since) ? distance(was.now[0], was.now[1]) : distance(at[0], at[1]);
         if (d >= RANGE) continue;
@@ -667,6 +696,21 @@ class Runs {
         if (!first || first.d > party.d) first = party;
       }
       if (first) first.d *= .6;
+      if (!line.busy) continue;
+      // At the lip, then in little groups along alternating edges. Leave the
+      // middle clear for turns and the foot clear for the lift lanes.
+      const next: P3 = [0, 0, 0];
+      for (let j = 0; j * 92 + 52 < line.long; j++) {
+        const key = 500000 + line.id * 100 + j * 2, s = j * 92 + 23 + hash(key, 6) * (j ? 36 : 9);
+        line.sample(s, at); line.sample(s + 6, next);
+        const yaw = Math.atan2(next[0] - at[0], at[1] - next[1]), side = (j + line.id) % 2 ? 1 : -1;
+        const w = side * Math.max(0, at[2] - 4 - hash(key, 2) * 3), u = Math.sin(yaw), v = Math.cos(yaw);
+        const count = !j || hash(key, 3) < .55 ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          const a = at[0] + w*v + 2.8*k*u, b = at[1] + w*u - 2.8*k*v, d = distance(a, b);
+          if (d < RANGE) options.push({ key: key + k, d, phase: 0, rest: [a, b, yaw] });
+        }
+      }
     }
     for (const [i, q] of this.queues.entries()) {
       // On a small phone the station may be here before the tile at the middle of the cable.
@@ -701,26 +745,33 @@ class Runs {
     }
     return options.sort((a, b) => a.d - b.d);
   }
-  start({ key, phase, q, line, top, ride }: Choice, land: Land, left: number) {
+  start({ key, phase, q, line, top, ride, rest }: Choice, land: Land, left: number) {
     const h = (k: number) => hash(key, k), outfit = (i: number, kind: Kind, child = false) => dress(i, kind, one(JACKETS, i, 17), child);
+    // Classes go home at dusk, leaving room for more adults on the easy runs.
+    const night = line && line.pace < 6 ? key % 3 !== 1 : key % 3 === 0;
+    if (rest) {
+      const board = !(key % 2) && h(5) < .68;
+      if (!board) rest[2] += (h(4) > .5 ? 1 : -1) * 1.35;
+      return [somebody(key, outfit(key, board ? 'board' : 'ski'), { rest, night })];
+    }
     if (ride) {
       const g = ride.guest;
       return [somebody(key, dress(key, g.kind, JACKETS[g.jacket], false, g.size), { ride, night: false })];
     }
-    if (q) return [somebody(key, outfit(key, 'ski'), { phase, path: approach(q.lift, q, !!top, key), from: top ? q.lift : undefined, to: top ? undefined : q })];
+    if (q) return [somebody(key, outfit(key, 'ski'), { phase, night, path: approach(q.lift, q, !!top, key), from: top ? q.lift : undefined, to: top ? undefined : q })];
     const trail = line!, easy = trail.pace < 6, school = left >= 5 && easy && trail.long > 170 && (h(2) < .045 || (trail.run.name === 'Stampede' && key % 1000 === 48));
     const pair = !school && left >= 2 && trail.long > 75 && h(3) < .19;
     const look = school ? dress(key, 'ski', JACKETS[11]) : outfit(key, h(4) < .27 ? 'board' : 'ski');
     look.side = h(8) < .65 ? 1 : -1;
     const end = trail.pts.at(-1)!;
     const queue = this.queues.find(q => q.lift.what === 'six' && !q.lift.middle && Math.hypot(q.front[0]-end[0], q.front[1]-end[1]) < 62);
-    const trip = { line: trail, seed: h(10), lane: h(9) * 2 - 1, pace: school ? 3.35 : trail.pace * (.87 + .27 * h(6)),
+    const trip = { line: trail, seed: h(10), lane: h(9) * 2 - 1, pace: school ? 3.35 : trail.pace * (.65 + .48 * h(6)),
       stop: !school && trail.long > 145 && h(13) < .26 ? trail.long * (.32 + .36 * h(12)) : Infinity, school, pair, queue };
-    const lead = somebody(key, look, { phase, night: !school, work: carve(trip, land), pair, far: school || pair ? new Float32Array(0) : undefined, to: school || pair ? undefined : queue });
+    const lead = somebody(key, look, { phase, night: night && !school, work: carve(trip, land), pair, far: school || pair ? new Float32Array(0) : undefined, to: school || pair ? undefined : queue });
     const party = [lead];
     for (let j = 1; j <= (school ? 4 : pair ? 1 : 0); j++) {
       const id = key + j;
-      party.push(somebody(id, outfit(id, school ? 'wedge' : h(14) > .3 ? 'ski' : 'board', school), { after: lead, nth: j, night: !school }));
+      party.push(somebody(id, outfit(id, school ? 'wedge' : h(14) > .3 ? 'ski' : 'board', school), { after: lead, nth: j, night: night && !school }));
     }
     return party;
   }
@@ -958,6 +1009,7 @@ class Crowd {
   private floor(l: Lift, top: boolean) { const k = `${l.id}${top}`, had = this.floors.get(k); if (had !== undefined) return had; const h = l.floor(this.local, top); if (h !== null) this.floors.set(k, h); return h; }
   /** Finds where somebody is now. */
   private at(p: One, time: number): boolean {
+    if (p.rest) { S.fill(0); S.set(p.rest); return true; }
     const lead = p.after ?? p, path = lead.path; if (!path || lead.since !== lead.since) return false; const t = time - lead.since, end = lasts(lead); if (t < 0) return false;
     if (lead.far) return this.school(p, lead, t);
     if (t >= end) { if (p.on) return this.wait(p, time, lead.since + end); read(path, end - 1e-6); S[SPEED] = 0; return true; }
@@ -1050,7 +1102,7 @@ class Crowd {
       p.x = p.z = 0; here.push(p);
     }
     for (const p of here) {
-      if (!this.loose(p, time)) continue;
+      if (p.rest || !this.loose(p, time)) continue;
       const a = p.now, x = a[0], z = a[1];
       this.room(p, this.rider.x, this.rider.y, 2.65, this.velocity.x, this.velocity.y);
       for (const b of here) {
@@ -1073,6 +1125,8 @@ class Crowd {
       const posts = this.posts.around(x, z, 2);
       for (let i = 0; i < posts.length; i += 3) this.room(p, posts[i], posts[i+1], 2.65);
     }
+    const rx = this.rider.x + this.velocity.x * dt, rz = this.rider.y + this.velocity.y * dt;
+    const ex = eye.x - rx, ez = eye.z - rz, back = ex*ex + ez*ez;
     let n = 0;
     for (const p of here) {
       const e = p.aside, k = p.seen === frame - 1 ? soon : 1, free = this.loose(p, time);
@@ -1096,8 +1150,14 @@ class Crowd {
           const d = Math.hypot(dx,dz) || .001;
           this.clear(p, a + (dx || .001)*gap/d, b + dz*gap/d, 1);
         };
-        avoid(this.rider.x + this.velocity.x * dt, this.rider.y + this.velocity.y * dt, 1.9);
         for (let j = 0; j < n; j++) avoid(here[j].now[0], here[j].now[1], 1.55);
+        // Leave a little space behind the rider too. Somebody overtaking
+        // from uphill can otherwise fill the camera on the way past.
+        if (back > 1 && back < 49) {
+          const t = clamp(((p.now[0]-rx)*ex + (p.now[1]-rz)*ez) / back, 0, 1);
+          if (t > 0) avoid(rx + t*ex, rz + t*ez, 1.35);
+        }
+        avoid(rx, rz, 1.9);
       }
       const x = p.now[0], z = p.now[1], g = p.ground, y = this.local(x, z);
       if (y === null || (late && !this.lit(x, z)) || (p.seen !== frame - 1 && this.world!.indoors(x + this.root.position.x, z + this.root.position.z))) { this.off(p); continue; }
@@ -1128,7 +1188,7 @@ class Crowd {
       const q = POSE; q.lean = S[LEAN]; q.speed = S[SPEED]; q.chest = S[CHEST]; q.push = S[PUSH]; q.sit = S[SIT]; q.hold = S[HOLD]; q.tight = S[TIGHT]; q.steep = steep; q.cross = cross; q.time = time; q.seed = p.seed; q.next = 0;
       const path = p.path, t = time - p.since, going = path && !p.far && t < lasts(p); if (going && read(path, t + .3)) q.next = clamp((S[LEAN] - q.lean) * 5, -1, 1);
       q.highBar = !!p.ride || p.to?.lift.what === 'plain' || p.from?.what === 'plain';
-      figure(p.team, p.slot, l, q);
+      figure(p.team, p.slot, l, q, !!p.rest);
       if (p.team === fine && !q.sit) {
         if (l.kind === 'board') this.touch(B.board, 0, .122);
         else { this.touch(B.skiL, -.095, .042); this.touch(B.skiR, .095, .042); }
