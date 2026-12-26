@@ -101,9 +101,15 @@ function dress(s:Row,front:Front,w:number,h:number,bays:number,snow:boolean){
       }
       box(brick,0,h-.63,.05,w,1.14,.31);
     }
+  }else if(id===18){
+    // At Lyon Drug the inner pilasters stop on a stone course above the sign.
+    const sill=h-3.42;
+    for(const side of [-1,1])post(side*(half-.22),h-.17,brick,.42);
+    for(let j=1;j<bays;j++)box(brick,(j/bays-.5)*w,(sill+h-.51)/2,.14,.4,h-.51-sill,.34);
+    box(buff,0,sill,.16,w,.18,.51);
   }else{
-    const piers=id===-89?6:id===-157?4:id===18?bays:id===164?3:id===199||id===182?2:1;
-    for(let j=0;j<=piers;j++)post((j/piers-.5)*(w-.43),h-.17,id===18?brick:trim,piers===1?.28:.42);
+    const piers=id===-89?6:id===-157?4:id===164?3:id===199||id===182?2:1;
+    for(let j=0;j<=piers;j++)post((j/piers-.5)*(w-.43),h-.17,trim,piers===1?.28:.42);
   }
   cap(0,h+.09,w+.07,.65,id===18||id===95?buff:trim);
   if([18,95,164,-62,327,-152].includes(id)){
