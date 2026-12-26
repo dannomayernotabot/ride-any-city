@@ -39,22 +39,26 @@ function monroe() {
   }
   awning(-25, -7.45, 14.4, navy); awning(-11, -7.27, 10.5, 0x354d3e, 23);
   awning(3, -7.2, 13.8, wine); awning(16, -7.38, 7.7, navy, 17);
-  awning(26, -7.36, 6.3, 0x6d4536); awning(35, -7.4, 8.6, navy);
+  awning(26, -7.36, 6.3, 0x6d4536); // The next shop already has a canopy.
   awning(-8, 7.16, 9.5, 0x513c39, 19); awning(19, 7.6, 11, 0x33473f);
   awning(42, 7.71, 12, wine);
 
-  // Red timber shopfronts at the corner. Leave the mapped windows and doors behind them.
-  for (const [start, count, c] of [[-36.9, 8, wine], [-12.1, 5, 0x55332e], [3.4, 6, 0x244046]]) {
-    const x = start + count * 1.55, z = 7.26 + x * .014;
-    for (const [y, h, d, colour] of [[3.45,.55,.34,c],[3.85,.18,.54,c],[3.98,.08,.6,iron],[.44,.48,.32,c]]) {
-      paint.push(block(3.1 * count, h, d, 0, 0, 0, colour).rotateY(-.014).translate(x, y, z));
+  // The south frontage has three bays per shop, with the door in the middle.
+  const bay = 2.378;
+  for (const [first, count, c] of [[0, 9, wine], [9, 6, 0x55332e], [15, 9, 0x244046]]) {
+    const start = -37.18 + first * bay, x = start + count * bay / 2, z = 7.26 + x * .014;
+    for (const [y, h, d, colour] of [[3.45,.55,.34,c],[3.85,.18,.54,c],[3.98,.08,.6,iron]]) {
+      paint.push(block(bay * count, h, d, 0, 0, 0, colour).rotateY(-.014).translate(x, y, z));
     }
     const post = join([block(.23, 3.25, .38, 0, 1.79, 0, c), block(.35, .28, .42, 0, .28, 0, iron),
       block(.34, .14, .48, 0, 3.12, 0, c), block(.28, .08, .41, 0, 2.98, 0, cream)]);
     for (let i = 0; i < count; i++) {
-      const u = start + i * 3.1, v = 7.26 + u * .014;
+      const u = start + i * bay, v = 7.26 + u * .014;
       paint.push(post.clone().translate(u, 0, v));
-      if (i % 2 === 0) {
+      if (i % 3 !== 1) {
+        paint.push(block(bay, .43, .32, 0, 0, 0, c).rotateY(-.014).translate(u + bay / 2, .44, v + bay * .007));
+      }
+      if (i % 3 === 0) {
         wire.push(block(.1, .1, .76, u, 2.85, v - .37, iron), block(.3, .1, .3, u, 2.76, v - .68, iron));
         bulbs.push(block(.19, .32, .19, u, 2.55, v - .68, cream));
       }
