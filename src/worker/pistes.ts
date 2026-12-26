@@ -1,4 +1,4 @@
-import { clamp, mix, originAt, toLatLon, toLocal, type Origin } from '../shared/geo';
+import { clamp, mix, originAt, smooth, toLatLon, toLocal, type Origin } from '../shared/geo';
 import type { Stop } from '../places';
 import { LAWN, Mask, WOOD } from './geom';
 import { inRing } from './rings';
@@ -194,7 +194,7 @@ export class Pistes {
   }
 
   /** A named piste wins over a service track or a glade it crosses. */
-  at(x: number, z: number, ux = 0, uz = 0) {
+  at(x: number, z: number, ux = 0, uz = 0, follow = '') {
     let found: Run | undefined, best = Infinity;
     for (const r of this.runs) if (near(r, x, z)) {
       const { p, widths } = r;
@@ -204,11 +204,32 @@ export class Pistes {
         const t = clamp((a*dx+b*dz)/(dx*dx+dz*dz || 1), 0, 1), w = mix(widths[i/2-1], widths[i/2], t);
         const d = (a-dx*t)**2 + (b-dz*t)**2;
         const along = Math.abs(ux*dx + uz*dz) / (Math.hypot(dx,dz) || 1);
-        const score = d / (w*w) - .12*along + (r.kind === 'track' ? 1 : 0) + (r.name ? 0 : 3);
+        const score = d / (w*w) - .12*along - (follow && r.name === follow ? 1.2 : 0) + (r.kind === 'track' ? 1 : 0) + (r.name ? 0 : 3);
         if (d <= w*w && score < best) { found = r; best = score; }
       }
     }
     return found;
+  }
+
+  /** Look a turn ahead. Leave the middle free, and only ease back towards the
+   * run if the present heading would take the skis out towards its edge. */
+  guide(run: Run, x: number, z: number, ux: number, uz: number, speed: number) {
+    if (run.area || run.gladed || run.kind !== 'run') return 0;
+    const { p, widths } = run, lead = 7 + speed * 1.15;
+    let best = Infinity, turn = 0;
+    for (let i = 2; i < p.length; i += 2) {
+      const dx = p[i]-p[i-2], dz = p[i+1]-p[i-1], a = x+lead*ux-p[i-2], b = z+lead*uz-p[i-1];
+      const len = dx*dx+dz*dz || 1, t = clamp((a*dx+b*dz)/len, 0, 1);
+      const u = t*dx-a, v = t*dz-b, d = u*u+v*v;
+      if (d >= best) continue;
+      best = d;
+      const w = mix(widths[i/2-1], widths[i/2], t), side = v*ux-u*uz;
+      // The far end and a run crossed at right angles are not bends.
+      const along = Math.abs(dx*ux+dz*uz) / Math.sqrt(len);
+      const end = (i === 2 && !t) || (i === p.length-2 && t === 1);
+      turn = end ? 0 : smooth(.4, .8, along) * smooth(.35*w, .83*w, Math.abs(side)) * clamp(1.4*side/lead, -.48, .48);
+    }
+    return turn;
   }
 }
 

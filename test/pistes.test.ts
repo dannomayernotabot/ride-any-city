@@ -48,3 +48,18 @@ it('loads ski data only in winter near a surveyed mountain', () => {
     expect(regionFor(lat, lon).snow).toBe(0);
   }
 });
+
+it('keeps a gliding line at a fork and only helps near an edge', () => {
+  const at: [number, number] = [40, -106];
+  const run = (name: string, line: number[]) => ({ name, kind: 'run' as const, zone: 0, area: false, grade: 3, line });
+  const hill = new Pistes({ at, hills: [{ name: 'Hill', ring: [0,0, 2000,0, 2000,2000] }], runs: [
+    run('Main', [500,0,160, 500,1800,160]), run('Fork', [500,0,160, 740,1800,160]),
+  ] }, originAt(...at));
+  const main = hill.runs[0];
+  expect(hill.at(62, 90, 0, 1)?.name).toBe('Fork');
+  expect(hill.at(62, 90, 0, 1, 'Main')).toBe(main);
+  expect(hill.guide(main, 62, 90, 0, 1, 15)).toBeGreaterThan(0);
+  expect(hill.guide(main, 62, 90, 0, -1, 15)).toBeLessThan(0);
+  expect(hill.guide(main, 50, 90, 0, 1, 15)).toBe(0);
+  expect(hill.guide(main, 62, 90, 1, 0, 15)).toBe(0);
+});

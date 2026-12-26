@@ -30,6 +30,7 @@ export class Skis {
   tuck = 0; plough = 0; stop = 0; push = 0; phase = 0; lean = 0; skid = 0; spray = 0; crouch = 0; impact = 0; flood = 0;
   /** The plane under both skis. */
   hill!: World; y = 0; pitch = 0; roll = 0; distance = 0;
+  private trail = '';
   private held = 0; private side = 1; private climb?: number; private rest = 1.2; private slip = 0;
 
   fit(w: World, r: Rider) {
@@ -45,7 +46,13 @@ export class Skis {
     if (i.go || i.turn || i.sprint || i.hop || v || (this.rest -= dt) <= 0) r.waiting = r.gazing = false;
     if (!r.gazing) r.lift = Math.max(0, r.lift - dt * 1.8);
     r.bump = r.knock = r.hard = 0;
-    r.steer = near(r.steer, i.turn, dt, i.turn ? 6 : 9);
+    // At a fork continue the same run only until the rider carves away.
+    const glide = i.go && !i.turn && !i.brake;
+    const ux = Math.sin(r.yaw), uz = -Math.cos(r.yaw), run = w.pistes?.at(r.x, r.z, ux, uz, glide ? this.trail : '');
+    this.trail = glide && run?.kind === 'run' ? run.name : '';
+    const help = glide && !r.air && run && v > 3
+      ? w.pistes!.guide(run, r.x, r.z, ux, uz, v) * i.go * smooth(3, 6, v) : 0;
+    r.steer = near(r.steer, i.turn || help, dt, i.turn ? 6 : 9);
     const edge = Math.abs(r.steer), skid = smooth(0.55, 1, edge) * fast;
     r.rate = r.steer * (2.35 / (1 + v * 0.089)) * (r.air ? 0.25 : 1);
     r.lean = this.lean = near(this.lean, clamp(r.rate * v / G, -0.64, 0.64), dt, 6);
@@ -64,7 +71,7 @@ export class Skis {
     this.crouch = near(this.crouch, r.air ? .43 : this.impact, dt, this.impact > this.crouch ? 23 : 6);
     this.impact *= Math.exp(-dt*4);
 
-    const grade = w.pistes?.at(r.x, r.z)?.grade, green = grade === 1 || grade === 2;
+    const green = run?.grade === 1 || run?.grade === 2;
     // Gravity along the skis, drag against the jacket and snow cut away in the turn.
     const drag = (green ? 0.024 : 0.013) * (1 - 0.65 * this.tuck);
     let a = -G * Math.sin(this.pitch) - 0.19 - drag * v * v - v * (0.14 * edge + 0.32 * skid);
@@ -74,6 +81,8 @@ export class Skis {
       a = Math.max(a + pole * (1 - smooth(2, 5, v)) * (1 - step), Math.min(pole, (1.3 - v) * 4));
     }
     r.v = r.waiting ? 0 : clamp(v + (r.air ? 0 : a * dt), 0, 27);
+    // In untracked snow shed the glide in a few metres, but leave the pole stroke alone.
+    if (!r.air && (!run || run.gladed) && r.v > 2) r.v = near(r.v, 2, dt, 3.8);
     // Look only a boot length ahead for a lip. The longer average under the skis would round off a small jump.
     const x = Math.sin(r.yaw + this.slip), z = -Math.cos(r.yaw + this.slip);
     const rise = r.v * clamp((w.land(r.x + 0.3 * x, r.z + 0.3 * z) - w.land(r.x, r.z)) / 0.3, -1, 1);
@@ -99,8 +108,9 @@ export class Skis {
       r.yaw += r.rate * h;
       const way = r.yaw + this.slip, x = Math.sin(way), z = -Math.cos(way), d = r.v * h;
       const p = { x: r.x + x * d, z: r.z + z * d };
-      // The tips reach a metre ahead of the boots. Leave room to pivot away on the spot.
-      const clear = Math.max(0, r.y - this.y), nx = p.x + TIP * x, nz = p.z + TIP * z, tips = { x: nx, z: nz };
+      // At walking pace step the tips round a trunk. Only the boots anchor a pivot.
+      const reach = TIP * smooth(.65, 2, r.v);
+      const clear = Math.max(0, r.y - this.y), nx = p.x + reach * x, nz = p.z + reach * z, tips = { x: nx, z: nz };
       const front = w.push(tips, 0.35, clear);
       p.x += tips.x - nx; p.z += tips.z - nz;
       const hit = Math.max(front, w.push(p, 0.52, clear), movers?.push(p, 0.52, r.y) ?? 0);
