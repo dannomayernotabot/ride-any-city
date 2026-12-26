@@ -7,7 +7,7 @@ export interface Local {
   group?: string; rank?: number; grand?: boolean;
 }
 
-const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging ice_cream hairdresser pharmacy bicycle_rental butcher gift books florist'.split(' '));
+const SHOPS = new Set('shop grocery clothing_store restaurant fast_food cafe bar beer bakery alcohol_shop art_gallery bank lodging ice_cream hairdresser pharmacy butcher gift books florist'.split(' '));
 const KINDS: Record<string, Kind> = {
   park: 'Park', garden: 'Park', nature_reserve: 'Park', cinema: 'Stage', theatre: 'Stage', arts_centre: 'Stage', library: 'Library', museum: 'Museum', aquarium: 'Museum', townhall: 'Landmark', courthouse: 'Landmark', marketplace: 'Market', stadium: 'Stadium', zoo: 'Zoo', castle: 'Castle', viewpoint: 'Viewpoint', attraction: 'Landmark', monument: 'Monument', memorial: 'Monument',
   christian: 'Church', muslim: 'Mosque', jewish: 'Temple', buddhist: 'Temple', hindu: 'Temple', sikh: 'Temple', shinto: 'Temple', marina: 'Water', beach: 'Beach', lighthouse: 'Tower',
@@ -24,7 +24,7 @@ sells(WARES.books, 'books stationery newsagent');
 sells(WARES.salon, 'hairdresser beauty nail_salon barber');
 sells(WARES.gallery, 'art_gallery art gallery gift jewelry watches furniture interior_decoration antiques florist');
 sells(WARES.dress, 'clothing_store clothes shoes boutique fashion fashion_accessories bag leather fabric cosmetics perfumery second_hand wedding baby_goods');
-sells(WARES.desk, 'lodging hotel bank cinema theatre massage tattoo laundry dry_cleaning travel_agency estate_agent insurance optician copyshop bicycle_rental car_repair tailor funeral_directors ticket telecommunication mobile_phone locksmith hearing_aids');
+sells(WARES.desk, 'lodging hotel bank cinema theatre massage tattoo laundry dry_cleaning travel_agency estate_agent insurance optician copyshop car_repair tailor funeral_directors ticket telecommunication mobile_phone locksmith hearing_aids');
 sells(WARES.market, 'grocery supermarket greengrocer');
 sells(WARES.goods, 'convenience alcohol_shop alcohol wine beverages butcher seafood frozen_food kiosk paint photo camera hifi garden_centre wholesale toys hardware doityourself pharmacy chemist drugstore electronics computer sports outdoor pet variety_store department_store bicycle music video_games tobacco cannabis variety general');
 /** The same by name, for the many that the map only calls a shop. */
@@ -44,9 +44,12 @@ export function waresOf(cls: string, sub: string, name = ''): number {
   return INSIDE.get(sub) ?? INSIDE.get(cls) ?? NAMED.find(([, r]) => r.test(name))?.[0] ?? WARES.any;
 }
 /** What a point on the street map is to somebody who rides by, or null when it says nothing about where one is. */
-export function localOf(cls: string, sub: string): Omit<Local, 'x' | 'z' | 'name'> | null {
+export function localOf(cls: string, sub: string, inside = false): Omit<Local, 'x' | 'z' | 'name'> | null {
   // A mural or a sculpture is filed under galleries, but nobody hangs a sign over it.
   if (sub === 'artwork') return null;
+  // A bike-share dock can be named after a whole intersection. Only a rental
+  // counter inside a building or an explicit shop gets a sign.
+  if (cls === 'bicycle_rental' || sub === 'bicycle_rental') return inside || cls === 'shop' || sub === 'shop' ? shopOf('bicycle') : null;
   if (SHOPS.has(sub)) return shopOf(sub);
   const kind = KINDS[sub] ?? (cls === sub ? undefined : KINDS[cls]);
   if (kind) return sub === 'memorial' ? { kind, shop: false, group: sub } : { kind, shop: false };

@@ -45,6 +45,9 @@ describe('places of a small town', () => {
     expect(localOf('grocery', 'marketplace')?.kind).toBe('Market');
     expect(localOf('place_of_worship', 'christian')?.kind).toBe('Church');
     expect(localOf('parking', 'parking')).toBeNull();
+    expect(localOf('bicycle_rental', 'bicycle_rental')).toBeNull();
+    expect(localOf('bicycle_rental', 'bicycle_rental', true)?.shop).toBe(true);
+    expect(localOf('shop', 'bicycle_rental')?.shop).toBe(true);
     expect(localOf('office', 'lawyer')).toBeNull();
   });
   it('lists no more than two of a kind, the near ones first', () => {

@@ -405,7 +405,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   eachLocal(layers, size, (x, z, name, what, cls, sub) => {
       locals.push({ name, x: x + x0, z: z + z0, ...what });
       if (what.shop || ['Stage', 'Library', 'Museum', 'Landmark'].includes(what.kind)) pois.push({ x, z, name, kind: what.kind || cls, shop: what.shop, wares: waresOf(cls, sub, name) });
-  });
+  }, (x, z) => houses.some(b => !b.min && !b.cover && inRing(b.rings[0], x, z) && !b.rings.slice(1).some(r => inRing(r, x, z))));
   // The open ground: what is paved, and what is lawn.
   const middle = photo ? mapped.flatMap((l) => (l.rank > 1 && l.rank !== RAIL && !l.dirt ? Array.from({ length: Math.floor(l.len / 1.6) }, (_, i) => ({ ...spot(l, i * 1.6), r: l.half + Math.max(2.5, l.walk + 0.8) }))
     // The photo shows a path a little beside where the map has it, and there would be two.
@@ -697,11 +697,15 @@ function glowsOf(walls: Wall[], x0: number, z0: number): number[] {
 interface Sheet { rings: number[][]; rgb: number; kind: number; /** The outline of a whole park. */ park: boolean }
 type Geo = { x: number; y: number }[][];
 /** The places with a name that people know their town by. */
-function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z: number, name: string, what: NonNullable<ReturnType<typeof localOf>>, cls: string, sub: string) => void) {
+function eachLocal(layers: VectorTile['layers'], size: number, fn: (x: number, z: number, name: string, what: NonNullable<ReturnType<typeof localOf>>, cls: string, sub: string) => void, inside?: (x: number, z: number) => boolean) {
   each(layers, 'poi', (q, geo, s) => {
-    const cls = String(q.class), sub = String(q.subclass), what = q.name ? localOf(cls, sub) : null;
-    if (what && worship(what.kind)) what.rank = Number(q.rank);
-    if (what) for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) fn((p.x * size) / s, (p.y * size) / s, String(q.name), what, cls, sub);
+    if (!q.name) return;
+    const cls = String(q.class), sub = String(q.subclass), rental = cls === 'bicycle_rental' || sub === 'bicycle_rental';
+    for (const r of geo) for (const p of r) if (p.x >= 0 && p.y >= 0 && p.x < s && p.y < s) {
+      const x = p.x * size / s, z = p.y * size / s, what = localOf(cls, sub, rental && inside?.(x, z));
+      if (what && worship(what.kind)) what.rank = Number(q.rank);
+      if (what) fn(x, z, String(q.name), what, cls, sub);
+    }
   });
 }
 /** Fetches what a square will be built from. Whatever fails here is asked for again when it is needed. */
