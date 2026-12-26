@@ -60,7 +60,7 @@ function board(x: number, z: number, heading: number) {
 
 export default [{
   name: 'Square lift directions', lat: 40.45782, lon: -106.80389,
-  build: () => group(board(12.8, -34.28, 75), board(-11.3, 36.2, 72)),
+  build: () => group(board(12.8, -34.28, 75), board(-11.2, 34.2, 72)),
   fit(o, land) {
     for (const b of o.children) {
       const p = b.position, y = land(o.position.x + p.x, o.position.z + p.z);
