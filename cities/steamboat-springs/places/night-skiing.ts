@@ -106,7 +106,12 @@ function beside([, ...p]: Run, x: number, z: number) {
   near[2] = 1e9;
   for (let i = 1, done = 0; i < p.length; i++) {
     const [a, b] = p[i - 1], u = p[i][0] - a, v = p[i][1] - b, l = Math.hypot(u, v), along = ((x - a) * u + (z - b) * v) / l, right = ((z - b) * u - (x - a) * v) / l, t = Math.min(l, Math.max(0, along)), d = Math.hypot(right, along - t);
-    if (d < near[2]) { near[0] = done + (i === 1 ? Math.min(l, along) : i === p.length - 1 ? Math.max(0, along) : t); near[1] = Math.sign(right) * d; near[2] = d; }
+    if (d < near[2]) {
+      // Continue the last grooming pass straight through the apron. Distance
+      // to the endpoint would turn the ribs in a fan under the last light.
+      const beyond = (i === 1 && along < 0) || (i === p.length - 1 && along > l);
+      near[0] = done + (beyond ? along : t); near[1] = beyond ? right : Math.sign(right) * d; near[2] = d;
+    }
     done += l;
   }
   return near;
