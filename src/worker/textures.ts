@@ -15,11 +15,16 @@ async function pixels(url: string, w: number, h: number): Promise<Uint8ClampedAr
 
 /** The same with a height: two pictures below each other, then two of half the size side by side. */
 function raised(s: Uint8ClampedArray, size: number, at = 0): Uint8Array {
-  const n = size * size, h = size / 2, out = new Uint8Array(n * 4), low = (x: number, y: number, side: number) => s[(at + 2 * n + Math.min(h - 1, y) * size + Math.min(h - 1, x) + side * h) * 4];
+  const n = size * size, h = size / 2, out = new Uint8Array(n * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const i = y * size + x, u = x >> 1, v = y >> 1, a = u + (x & 1), b = v + (y & 1);
+    // Both small pictures use the same four neighbours. Repeat the last row and column at the edge.
+    const i = y * size + x, j = (at + 2 * n + (y >> 1) * size + (x >> 1)) * 4;
+    const dx = (x & 1) && x < size - 1 ? 4 : 0, dy = (y & 1) && y < size - 1 ? size * 4 : 0;
     out[i * 4] = s[(at + i) * 4]; out[i * 4 + 1] = s[(at + i + n) * 4];
-    for (const q of [0, 1]) out[i * 4 + 2 + q] = (low(u, v, q) + low(a, v, q) + low(u, b, q) + low(a, b, q)) / 4;
+    for (let q = 0; q < 2; q++) {
+      const k = j + q * h * 4;
+      out[i * 4 + 2 + q] = (s[k] + s[k + dx] + s[k + dy] + s[k + dx + dy]) / 4;
+    }
   }
   return out;
 }
@@ -29,9 +34,10 @@ function bumped(s: Uint8ClampedArray, n: number, at = 0): Uint8Array {
   for (let i = 0; i < n; i++) { out[i * 4] = s[(at + i) * 4]; out[i * 4 + 1] = s[(at + i + n) * 4]; out[i * 4 + 2] = s[(at + i + 2 * n) * 4]; out[i * 4 + 3] = 255; }
   return out;
 }
+const linear = Float64Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
 function meanOf(colour: Uint8Array, n: number): [number, number, number] {
   const sum = [0, 0, 0], all = Math.ceil((n * 4) / 28);
-  for (let i = 0; i < n * 4; i += 28) for (let k = 0; k < 3; k++) sum[k] += (colour[i + k] / 255) ** 2.2;
+  for (let i = 0; i < n * 4; i += 28) for (let k = 0; k < 3; k++) sum[k] += linear[colour[i + k]];
   return [sum[0] / all, sum[1] / all, sum[2] / all];
 }
 

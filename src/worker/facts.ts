@@ -7,7 +7,7 @@ import { areaOf, polygons } from './rings';
 
 export type Use = '' | 'house' | 'flats' | 'office' | 'shop' | 'works' | 'parking' | 'small' | 'cover' | 'stand' | 'public' | 'bridge';
 export interface Raw {
-  rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
+  street?: string; rings: number[][]; x0: number; x1: number; z0: number; z1: number; lo: number;
   /** Height in metres, 0 if nobody knows. */ hi: number;
   /** A local survey can fill a gap without changing estimates next door. */ measured?: number;
   /** A flat roof and the street level the survey used, in metres. */ deck?: { h: number; base: number; floors: number; recorded: boolean };
@@ -16,7 +16,7 @@ export interface Raw {
   /** First floor when the map gives a level instead of a clearance in metres. */ first?: number;
   /** Shared ground outline of a measured podium and the storeys on it. */ podium?: number[];
   /** Number of storeys, 0 if nobody knows. */ floors: number;
-  given: string; hidden: boolean; use: Use; mat: string; shape: string; tile: string;
+  given: string; hidden: boolean; use: Use; hotel?: boolean; mat: string; shape: string; tile: string;
   /** Shared by an outline and all its parts. */ group?: string; book?: Page;
   /** May be a connector. Even a positive level gives no clearance in metres. */ span?: boolean;
   /** Christian, muslim and so on for a house of prayer. */ faith: string;
@@ -53,25 +53,29 @@ export function fromStreets(layer: VectorTileLayer | undefined, size: number): R
     if (f.type !== 3 || (lo && high <= lo)) continue;
     // Five metres is what this map says when it does not know. One entry holds hundreds of houses that happen to have the same height and colour.
     const kind = q.building ?? q.class, span = kind === 'bridge' || (!kind && (lo > 0 || Number(q.layer) > 0 || (q.layer === undefined && high === 5)));
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), lo, hi: high === 5 && !lo ? 0 : high, floors: 0, given: String(q.colour ?? ''), hidden: !!q.hide_3d, use: '', mat: '', shape: '', tile: '', faith: '', span });
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), street: address(q), lo, hi: high === 5 && !lo ? 0 : high, floors: 0, given: String(q.colour ?? ''), hidden: !!q.hide_3d, use: '', mat: '', shape: '', tile: '', faith: '', span });
   }
   return out;
 }
 
+const address = (q: Record<string, unknown>) => typeof q['addr:street'] === 'string' ? q['addr:street'] : undefined;
 const text = (v: unknown) => (v === undefined || v === null ? '' : String(v)), number = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
 /** Buildings and parts of buildings from Overture. A building that has parts is only an outline around them. */
 export function fromOverture(tile: VectorTile, size: number): Raw[] {
-  const out: Raw[] = [], whole = tile.layers.building, some = tile.layers.building_part, split = new Set<string>(), use = new Map<string, Use>();
+  const out: Raw[] = [], whole = tile.layers.building, some = tile.layers.building_part, split = new Set<string>(), parents = new Map<string, { use: Use; hotel: boolean; street?: string }>();
   if (some) for (let i = 0; i < some.length; i++) { const q = some.feature(i).properties; if (!q.is_underground) split.add(text(q.building_id)); }
   for (const layer of [whole, some]) if (layer) for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i), q = f.properties, id = text(layer === whole ? q.id : q.building_id);
     if (f.type !== 3 || q.is_underground === true || q.is_underground === 'true') continue;
-    const kind = layer === whole ? useOf(text(q.class), text(q.subtype)) : (use.get(id) ?? '');
-    if (layer === whole) use.set(id, kind);
+    const parent = layer === some ? parents.get(id) : undefined;
+    const kind = layer === whole ? useOf(text(q.class), text(q.subtype)) : (parent?.use ?? '');
+    // Hotels share the office use. Keep the distinction when only the outline names the class.
+    const hotel = q.class === 'hotel' || (!q.class && !!parent?.hotel);
+    if (layer === whole && id && split.has(id)) parents.set(id, { use: kind, hotel, street: address(q) });
     const floors = clamp(Math.round(number(q.num_floors)), 0, 160), min = number(q.min_height), first = min ? 0 : number(q.min_floor), lo = min || first * 3.3, hi = clamp(number(q.height), 0, 830);
     if (lo && (hi || floors * 3.3) && (hi || floors * 3.3) <= lo) continue;
     const span = q.class === 'bridge' || (layer === whole && !kind && !floors && (number(q.level) > 0 || lo > 0));
-    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), lo, hi, first, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '', span });
+    for (const rings of polygons(f.loadGeometry(), size / layer.extent)) if (!TINY.has(text(q.class)) || Math.abs(areaOf(rings[0])) < 500) out.push({ rings, ...box(rings[0]), street: address(q) ?? parent?.street, lo, hi, first, floors, given: text(q.facade_color), group: id || undefined, hidden: layer === whole && split.has(id), use: kind, hotel, mat: text(q.facade_material), shape: text(q.roof_shape), tile: text(q.roof_color), faith: FAITH[text(q.class)] ?? '', span });
   }
   return out;
 }

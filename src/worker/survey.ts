@@ -75,9 +75,21 @@ export async function askEarly(net: Net, tx: number, ty: number) {
 const cities = import.meta.glob<City>('../../cities/*/city.ts', { eager: true, import: 'default' });
 export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: number; lon: number }) {
   return Object.entries(files).flatMap(([path, load]) => {
-    const city = cities[path.replace(/[^/]+$/, 'city.ts')];
+    const city = cities[path.replace(/(?:places\/)?[^/]+$/, 'city.ts')];
     return city && distance(city.start, at) < 50000 ? [load] : [];
   });
+}
+
+/** What sets the ordinary blocks of a city apart. A city without this file gets the usual mix and no empty lots. */
+export interface Habits {
+  /** Shares of the five parked bodies. */ parked?: number[];
+  /** Gaps between homes are old lots, some mown and some overgrown. */ vacant?: boolean;
+  /** Quarters missing from the map's neighbourhood points, with their reach in metres. */
+  areas?: { name: string; lat: number; lon: number; reach: number }[];
+}
+const habits = import.meta.glob<Habits>('../../cities/*/places/habits.ts', { import: 'habits' });
+export function habitsNear(tx: number, ty: number) {
+  return nearby(habits, { lat: latOf((ty + .5) / TILES), lon: lonOf((tx + .5) / TILES) })[0]?.();
 }
 
 // Small cities keep a single, lazy book alongside city.ts. The same 40 m
@@ -133,7 +145,7 @@ export class Survey {
     // Start both books together. A missing page must not turn into a cached empty one.
     const packed = this.file(name, tx, ty).then(async (file): Promise<Sheet | Entry[] | null> => {
       // Leave the cache to streets, trees and fronts in cities without roof surveys.
-      if (kind === 'heights' && !file) { this.kept.delete(name); return null; }
+      if ((kind === 'heights' || kind === 'streets') && !file) { this.kept.delete(name); return null; }
       if (!file) return null;
       return again(async () => {
         try {

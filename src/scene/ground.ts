@@ -102,7 +102,7 @@ vec3 wakes_(vec2 p, vec2 along, bool deep) {
               deep ? smoothstep(.42, .73, thread + .7 * broken) : 0.);
 }
 void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool rill, bool channel, float big, inout vec2 water, inout vec3 c, inout vec2 slope, inout float rough) {
-  bool gutter = kind == 0. && (sub == 2. || channel || rill), street = kind == 0. && sub > 0. || stoneRoad;
+  bool gutter = kind == 0. && (sub == 2. || channel || rill), street = kind == 0. && sub > 0. && sub != 7. || stoneRoad;
   float half_ = vTint.g * 255. / 8., edge = gutter ? vGrid.y : half_ - abs(vGrid.y);
   if (rill) {
     float end_ = dot(vTint.rg, vec2(256., 1.)) * (255. / 64.);
@@ -342,8 +342,12 @@ Look woodland(vec2 at, bool close_) {
 const SURFACE = /* glsl */ `
   float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.);
   float byte_ = floor(vTint.a * 255. + .5), kind = floor(byte_ / 16. + .5), sub = byte_ - kind * 16., dist = length(vViewPosition);
+  // The tunnel roof blocks direct sun even where the shadow map leaks at a joint.
+  bool covered = sub == 7.;
+  if (covered) sub = 0.;
   vec3 c = vTint.rgb; vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   #ifndef DOUBLE_SIDED
+  bool storm = uRunoff.x + uRunoff.y > 0., sheltered = covered && storm;
   bool channel = kind == 0. && sub == 6., rill = kind == 0. && sub == 4.;
   if ((channel || rill) && uRunoff.y == 0.) discard;
   bool stoneRoad = kind == 13. && sub >= 2.;
@@ -430,7 +434,7 @@ const SURFACE = /* glsl */ `
       float silt = smoothstep(.42, .75, vnoise(at * .6 + 7.) * .5 + vnoise(at * 3.7) * .2 + .5 * (1. - smoothstep(0., .34, y))); o.c = mix(o.c, vec3(.07, .057, .042) * (.6 + .8 * vnoise(at * 23.)), .75 * silt); o.r = mix(o.r, .95, silt);
       o.c *= 1. - .45 * (1. - smoothstep(0., .07, vGrid.y)); o.hold += max(.4 * in_ * in_, .8 * pool(at) * (1. - smoothstep(.7, 1.3, y + .5 * (vnoise(at * 1.3 + 7.) - .5)))); litter = many * .6 + in_ * in_ * (.2 + 1.2 * smoothstep(.35, .7, vnoise(at * .35 + 3.)));
     }
-    c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
+    c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; if (!sheltered) water = rain(wet, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
   } else if (kind < 1.5) { // pavement: poured concrete, or slabs
     if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
     else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); }
@@ -463,7 +467,7 @@ const SURFACE = /* glsl */ `
     c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water * vec2(1., .5), .55, c, slope, sRough);
     if (sub > 2.5) sRough = max(sRough, .75); // leaves and needles drink the rain, as a lawn does: under a lamp every wet crumb would be a white dot
   } else if (kind < 4.5) { // paint, worn off where the asphalt stands up
-    Soil q = plain_(); if (close_) q = soil(TARMAC, at); float worn = smoothstep(.58, .8, vnoise(at * 5.) * .42 + vnoise(at * 1.1) * .4 + vnoise(at * 17.) * .16 + (q.h - .5) * .22), l = dot(q.rel, vec3(.3, .59, .11)); water = rain(wet, .3);
+    Soil q = plain_(); if (close_) q = soil(TARMAC, at); float worn = smoothstep(.58, .8, vnoise(at * 5.) * .42 + vnoise(at * 1.1) * .4 + vnoise(at * 17.) * .16 + (q.h - .5) * .22), l = dot(q.rel, vec3(.3, .59, .11)); if (!sheltered) water = rain(wet, .3);
     c = mix(c * .78 * (.72 + .28 * l) * (.86 + .2 * vnoise(at * .9)), vec3(.105) * l, worn * .8); slope = q.n * .55; sRough = mix(.6, .82, worn); soak(water, mix(.72, .45, worn), c, slope, sRough);
   #endif
   } else if (kind < 5.5) { // flat roofs
@@ -474,6 +478,12 @@ const SURFACE = /* glsl */ `
     c = mix(c * grey(s.rel), c * s.rel, k > .5 ? .55 : .1) * (.82 + .32 * big); slope = s.n; sRough = mix(.86, .4, uWet); c *= mix(1., .7, uWet);
   } else if (kind == 7. && sub == 2.) { // Strip lights under cover.
     sGlow = c * (1. + 2. * uNight);
+  } else if (kind == 7. && sub == 3.) { // Each board runs across the trail. Let the gaps fade into the distance.
+    float board = vGrid.x / .21, width = pp.x / .21, cut = abs(fract(board) - .5);
+    float joint = smoothstep(.44 - width * .5, .5, cut) * (1. - smoothstep(.07, .32, width));
+    float streak = vnoise(vGrid * vec2(82., 2.) + floor(board));
+    c *= .89 + .23 * h21(vec2(floor(board), 1.)) + (streak - .5) * .24 * fine - .48 * joint;
+    sRough = .76; soak(water, .54, c, slope, sRough);
   } else { // plain: kerbs, concrete, bridges
     if (sub > .5 && upright > .5) { // cast between rough boards, no two of which left the same mark. Rain ran down over it for fifty years
       float b = vGrid.x / .17, one = h21(vec2(floor(b), 3.)), seen = 1. - smoothstep(.2, .6, pp.x / .17);
@@ -482,9 +492,9 @@ const SURFACE = /* glsl */ `
     Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(wet, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
   }
   #ifndef DOUBLE_SIDED
-  if (uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, rill, channel, big, water, c, slope, sRough);
+  if (storm && !covered) runoff_(at, kind, sub, stoneRoad, rill, channel, big, water, c, slope, sRough);
   if ((channel || rill) && gStream <= sift_()) discard;
-  if (kind == 0. && gLevel > 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
+  if (!covered && kind == 0. && gLevel > 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
   #endif
   // Where the land is too steep for soil the rock shows: layer upon layer, with dark streaks where the rain runs down. In town people hold it with walls of stone, and plant what is left between them.
   float flat_ = abs(normalize(vNormal * mat3(viewMatrix)).y), soil = float(kind > 8.5 && kind < 9.5 || kind > 1.5 && kind < 3.5), wild = kind > 15.5 ? 1. : soil * (1. - smoothstep(.7, .83, flat_ + (vnoise(at * .06) - .5) * .12)), town_ = kind > 8.5 && kind < 9.5 ? smoothstep(.35, .6, vGrid.x) * (1. - smoothstep(.92, .95, flat_)) : 0.;
@@ -530,6 +540,7 @@ const SURFACE = /* glsl */ `
   }
   #endif
   diffuseColor.rgb = c;
+  if (covered) sShade = 0.;
 `;
 /** Standing water mirrors the sky, and below it a row of houses with windows. The mean of both, that is enough for anything rough, would look like mud. The ground has no texture unit left for uLxSky, so the sky comes from the environment. */
 const POOL = /* glsl */ `

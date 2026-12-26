@@ -4,9 +4,9 @@
 import { LIT } from './light';
 
 export const CONCRETE = /* glsl */ `
-  float part = vTint.a * 255. - 192.;
+  float part = byte_ - 192.;
   if (part > 2. && part < 9.) {
-    bool stands = part > 5.; vec3 up_ = normalize(vNormal) * mat3(viewMatrix); float ny = up_.y, u = vGrid.x, v = vGrid.y; vec2 b = upright > .5 ? vec2(u, vSpot.y) : at;
+    bool stands = part > 4.; vec3 up_ = normalize(vNormal) * mat3(viewMatrix); float ny = up_.y, u = vGrid.x, v = vGrid.y; vec2 b = upright > .5 ? vec2(u, vSpot.y) : at;
     if (close_) { Soil q = soil(CONCRETE, b); s.rel = pow(q.rel, vec3(1.3)); s.n = q.n; }
     float moss = clamp((c.g - max(c.r, c.b)) * 14. + .35, 0., 1.), cloud = vnoise(b * .23 + 5.) * .6 + vnoise(b * .9 + 11.) * .4;
     c *= mix(vec3(1.), s.rel, .8) * (.72 + .46 * cloud); slope = s.n * .7; sRough = .93;
@@ -31,16 +31,15 @@ export const CONCRETE = /* glsl */ `
       if (part > 7.) { // ivy, red in places by October
         float reach_ = vnoise(vec2(u * .17, 7.)) * .7 + vnoise(b * .8) * .3 - .1 * v / 4., on_ = smoothstep(.36, .44, reach_ + (vnoise(b * 6.) - .5) * .12); vec2 i = floor(b * 9.), f = fract(b * 9.) - .5; float r = h21(i), far_ = smoothstep(.02, .06, pp.x);
         float leaf = mix((1. - smoothstep(.2, .62, length(f + (vec2(r, h21(i + 3.)) - .5) * .4))), .5, far_); vec3 ivy = mix(vec3(.022, .042, .012), vec3(.06, .085, .022), mix(r, .5, far_)); ivy = mix(ivy, vec3(.19, .03, .018) * (.6 + .8 * r), smoothstep(.55, .7, vnoise(b * .3 + 20.)) * uFall * .8);
-        c = mix(c, ivy * (.35 + .95 * leaf), on_); slope = mix(slope, f * leaf * .7 * (1. - far_), on_); sRough = mix(sRough, .62, on_); v += on_ * 9.;
+        c = mix(c, ivy * (.35 + .95 * leaf), on_); slope = mix(slope, f * leaf * .7 * (1. - far_), on_); sRough = mix(sRough, .62, on_);
       }
-      // What people sprayed on it, and the grey squares with which the city painted that over. No words.
-      if (stands && vGrid.x > 0. && dist < 90. && v > .12 && v < 2.7) {
-        float cell_ = floor(u / 2.9), r = h21(vec2(cell_, floor(at.x * .02) + floor(at.y * .02) * 7.)); vec2 q = vec2(fract(u / 2.9) * 2.9 - 1.45, v - 1.25);
-        if (r > .55 && r < .84) { float w = .5 + .75 * h21(vec2(cell_, 4.)), t = .35 + .55 * h21(vec2(cell_, 6.)); vec2 e = vec2(w, t) - abs(q + vec2(0., .3 * (h21(vec2(cell_, 9.)) - .5))); float in_ = smoothstep(0., .03, min(e.x, e.y) + (vnoise(b * 9.) - .5) * .05); c = mix(c, mix(vec3(.3, .295, .27), vec3(.21, .2, .185), h21(vec2(cell_, 2.))) * (.85 + .2 * cloud), in_ * .88); }
-        else if (r >= .84) {
-          float o = h21(vec2(cell_, 12.)) * 6.283, d = vnoise(q * vec2(2.6, 2.1) + o) * .6 + vnoise(q * 5.3 - o) * .4 + .22 - length(q / vec2(1.35, .75)) * .42; d *= 1. - smoothstep(.82, .97, max(abs(q.x) / 1.45, abs(q.y) / 1.1)); vec3 ink = .5 + .5 * cos(o + vec3(0., 2.1, 4.2)); ink = mix(ink * ink, vec3(.55), .15) * .55;
-          float fill_ = smoothstep(.2, .225, d), rim_ = smoothstep(.15, .17, d) - smoothstep(.235, .26, d) + smoothstep(.33, .345, d) - smoothstep(.375, .39, d); c = mix(c, ink * (.75 + .5 * smoothstep(-.6, .6, q.y)), fill_ * .82); c = mix(c, vec3(.03), clamp(rim_, 0., 1.) * .8);
-        }
+      // A roller leaves slightly uneven ends. The cast texture and bolt holes still show through.
+      if (part == 5. && dist < 90.) {
+        vec2 q = vec2(mod(u, 10.) - 5., v - 1.12);
+        float roll = h21(vec2(floor(u * 4.5), sign(q.y))), size_ = h21(vec2(floor(u * .1), 8.));
+        vec2 edge = vec2(.72 + .32 * size_, .45 + .14 * size_ + .06 * roll) - abs(q);
+        float fade = .006 + max(pp.x, pp.y), paint = smoothstep(-fade, fade, min(edge.x, edge.y) + .02 * (vnoise(b * 55.) - .5));
+        c = mix(c, c * vec3(.68, .7, .73) + .024, paint * (1. - smoothstep(55., 90., dist)));
       }
     } else if (ny < 0.) { // the underside: never washed, sooty, white where water has come through
       // The light from below is that of open land, half of it in the sun. Below a deck the ground lies in the shade, so the sun's colour is taken out again.

@@ -24,7 +24,7 @@ const usage = `Run npm run city -- followed by one of these.
 const HOME = 'dannomayernotabot/jetpack-city';
 // Steamboat Springs has more files: a street and the avenue.
 const street = { 'aspen.ts': 32, 'streets.ts': 8, 'fences.ts': 8, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8 };
-const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'later.ts': 16, 'book.json': 128, 'NOTES.md': 16 };
+const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'later.ts': 16, 'book.json': 128, 'NOTES.md': 32 };
 const folder = (slug) => `cities/${slug}`, pictures = (slug) => join('city-pictures', slug);
 const read = (path) => readFileSync(path, 'utf8');
 function need(ok, message) { if (!ok) throw new Error(message); }
@@ -219,13 +219,16 @@ function standing({ point, start, at: [px, pz] }) {
   return { errors, warnings, seen, instances, loaded: near.map((m) => m.name) };
 
   // A still picture with some things taken out of it. What changes is what they covered.
-  function still(...without) {
-    // Hiding is not enough: models that load late are switched on again in every frame.
-    const was = without.map((o) => o.parent), view = document.getElementById('view'), g = canvas(180);
-    without.forEach((o) => o.removeFromParent());
-    window.ride.settle();
-    g.drawImage(view, 0, 0, 320, 180);
-    without.forEach((o, i) => { was[i]?.add(o); });
+  function still(without) {
+    // Late models switch themselves back on every frame. Skip one in the draw
+    // order, keeping its parent and its place among the other models.
+    const siblings = without?.parent?.children, at = siblings?.indexOf(without) ?? -1;
+    const view = document.getElementById('view'), g = canvas(180);
+    if (at >= 0) siblings.splice(at, 1);
+    try {
+      window.ride.settle();
+      g.drawImage(view, 0, 0, 320, 180);
+    } finally { if (at >= 0) siblings.splice(at, 0, without); }
     return g.getImageData(0, 0, 320, 180).data;
   }
   function canvas(high) { return Object.assign(document.createElement('canvas'), { width: 320, height: high }).getContext('2d', { willReadFrequently: true }); }
@@ -233,9 +236,10 @@ function standing({ point, start, at: [px, pz] }) {
   /** How much of the picture a landmark fills, how much of it is in clear view, and how much sticks out at the top. */
   function landmark() {
     const { o } = marks.all.find((m) => m.mark.name === point.name);
+    if (!o?.visible) { warnings.push('the landmark is not ready for a clear view check'); return; }
+    let a, b;
     r.show(false);
-    const a = still(), b = still(o);
-    r.show(true);
+    try { a = still(); b = still(o); } finally { r.show(true); }
     // Its whole outline, as if nothing else were there. Two more pictures fit above this one, for what is cut off.
     const g = canvas(540), Point = camera.position.constructor, Matrix = camera.matrixWorld.constructor, p = [new Point(), new Point(), new Point()], at = new Matrix(), one = new Matrix();
     o.updateMatrixWorld(true);
@@ -288,6 +292,8 @@ function standing({ point, start, at: [px, pz] }) {
 
 // Also runs in Chrome. Inspect the actual lazy chunk, including models too distant to see at the start.
 async function measure(url) {
+  // The ride is over. Stop streaming tiles and animating the models we're about to rebuild.
+  window.dispatchEvent(new Event('city:leave'));
   const marks = (await import(url)).default;
   if (!Array.isArray(marks) || !marks.length) throw new Error('Export a default array of landmarks, or remove the empty landmarks.ts.');
   const results = [];
@@ -303,12 +309,12 @@ async function measure(url) {
       throw new Error(`Check the clearing, bearing and footprint of ${m.name}.`);
     const times = [];
     let draws = 0, triangles = 0, points = 0, instanced = 0;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       await new Promise(requestAnimationFrame);
-      const start = performance.now(), o = m.build();
+      const key = `build:${results.length}:${i}`, start = performance.mark(key), o = m.build();
       // Jumps, tree lines and paths take shape only once there is ground to fit them to.
       m.fit?.(o, () => 0);
-      times.push(performance.now() - start);
+      times.push({ key, elapsed: performance.mark(key + ':end').startTime - start.startTime });
       m.move?.(o, 1, 1);
       o.updateMatrixWorld(true);
       o.traverse((mesh) => {
@@ -327,7 +333,26 @@ async function measure(url) {
         for (const mat of [mesh.material].flat()) mat.dispose();
       });
     }
-    results.push({ name: m.name, triangles, instanced, points, draws, ms: times.sort((a, b) => a - b)[1], late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
+    results.push({ name: m.name, triangles, instanced, points, draws, times, late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
+  }
+  return results;
+}
+
+/** Chrome's thread clock (microseconds) stops when another job gets the CPU.
+ * Keep elapsed time on platforms without thread timestamps. */
+async function costs(browser, page, url) {
+  await browser.startTracing(page, { categories: ['-*', 'blink.user_timing'] });
+  let results, trace;
+  try { results = await page.evaluate(measure, url); }
+  finally { trace = await browser.stopTracing(); }
+  const ticks = new Map();
+  for (const e of JSON.parse(trace).traceEvents) if (e.name.startsWith('build:')) ticks.set(e.name, e.tts);
+  for (const m of results) {
+    const times = m.times.map(({ key, elapsed }) => {
+      const us = ticks.get(key + ':end') - ticks.get(key);
+      return us > 0 ? us / 1000 : elapsed;
+    });
+    m.ms = times.sort((a, b) => a - b)[Math.floor(times.length / 2)];
   }
   return results;
 }
@@ -481,6 +506,11 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       await page.evaluate((again) => { window.ride.city().life.walkers.group.visible = false; if (again) window.ride.setLight(0); }, i > 0 && lights.includes('night'));
       await page.waitForTimeout(1000);
       await page.waitForFunction(() => !window.ride.sky.measuring);
+      // Late models spend their first twenty frames out of sight while shaders compile.
+      await page.waitForFunction((name) => {
+        const m = window.ride.city().marks.find(name);
+        return !m?.mark.late || m.o?.visible;
+      }, point.name, { timeout: 5000 }).catch(() => {});
       await page.waitForFunction(() => {
         const { rider: r, city } = window.ride, a = r.yaw + r.look.yaw;
         return ![0, 4, 8, 12].some((n) => city().life.cars.push({ x: r.x + n * Math.sin(a), z: r.z - n * Math.cos(a) }, 5, r.y) > 0);
@@ -528,7 +558,7 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
   if (broken) throw new Error(`Stopped early. The pages show what was done until then.\n${broken.message.split('\n')[0]}`);
   if (issues.length) throw new Error(issues[0]);
   if (chunk && !looking) {
-    const results = await page.evaluate(measure, '/' + chunk.fileName);
+    const results = await costs(browser, page, '/' + chunk.fileName);
     let draws = 0, triangles = 0, particles = 0, slowest = 0, bad = false, more = 0;
     for (const m of results) {
       m.triangles += Math.max(m.instanced, instances.get(m.name) ?? 0);

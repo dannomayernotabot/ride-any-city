@@ -154,9 +154,10 @@ export function frontagesOf(list: Placed[]): Frontage[] {
   return list.flatMap(({ mark, x, z }) => {
     if (!mark.frontage) return [];
     const look = mark.look ?? 0, a = look * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), at = (u: number, v: number): [number, number] => [x + c * u - s * v, z + s * u + c * v];
-    const { lights, free, wall, level, ...rest } = mark.frontage;
+    const { lights, free, unlit, wall, level, ...rest } = mark.frontage;
     return [{ ...rest, x, z,
       lights: lights?.map(([u, h, v, power, reach, i, j, ...rgb]) => { const [p, q] = at(u, v); return [p, h, q, power, reach, c * i - s * j, s * i + c * j, ...rgb]; }),
+      unlit: unlit?.map(([u, v]) => at(u, v)),
       free: free?.map(([u, v, r]) => [...at(u, v), r] as [number, number, number]),
       wall: wall && [...at(wall[0], wall[1]), ...at(wall[2], wall[3])] as Frontage['wall'],
       level: level && { x: at(level[0], level[1])[0], z: at(level[0], level[1])[1], look, floor: [level[2], level[3]] as [number, number] } }];

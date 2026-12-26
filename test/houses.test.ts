@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { latOf, lonOf, TILES } from '../src/shared/geo';
+import { WARES } from '../src/shared/locals';
 import { emblemsOf, readBook } from '../src/worker/book';
 import { regionFor } from '../src/shared/region';
-import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, MODERN, PLASTER, readHouses, SHED } from '../src/worker/buildings';
+import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, houseStreets, MODERN, PLASTER, readHouses, SHED } from '../src/worker/buildings';
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
 import { grandOf } from '../src/worker/grand';
 import { directory, find, tileId } from '../src/worker/overture';
@@ -43,6 +44,54 @@ describe('what a building is', () => {
   it('hides the outline of a building that has parts, and what lies under ground', () => {
     const out = fromOverture({ layers: { building: layer([{ id: 'a', class: 'office', height: 90 }, { id: 'b', height: 5, is_underground: true }]), building_part: layer([{ building_id: 'a', height: 90, min_height: 20 }, { building_id: 'a', num_floors: 6 }]) } } as never, 4096);
     expect(out.map((o) => [o.hidden, o.use, o.lo, o.hi, o.floors])).toEqual([[true, 'office', 0, 90, 0], [false, 'office', 20, 90, 0], [false, 'office', 0, 0, 6]]);
+  });
+  it('keeps the hotel front on an unlabelled wing but respects a different class on the wing', () => {
+    const front = (part?: string) => {
+      const building = layer([{ id: 'a', class: 'hotel', height: 13 }]);
+      const building_part = part === undefined ? undefined : layer([{ building_id: 'a', class: part, height: 13 }]);
+      const raw = fromOverture({ layers: { building, building_part } } as never, 1800);
+      return readHouses(raw, 1800, regionFor(40.46, -106.8, 'us'), 7, () => false, true)[0];
+    };
+    expect(front('').skin).toBe(front().skin);
+    expect(front('').lodge).toBe(true);
+    expect(front('office').lodge).toBeFalsy();
+  });
+  it('faces the addressed street on a corner, then the closest street, never the service lane', () => {
+    const front = houseStreets([{ name: 'Oak Street', p: [0, 30, 100, 30] }, { name: 'Elm Street', p: [70, 0, 70, 100] }], [{ rank: 1, p: [0, 62, 100, 62] }]);
+    const rings = [box(50, 50, 10)];
+    expect(front({ rings, street: 'OAK STREET' })).toMatchObject({ z: -1 });
+    expect(front({ rings })).toMatchObject({ x: 1 });
+    expect(front({ rings: [box(130, 90, 10)] })).toMatchObject({ x: -1 });
+    expect(houseStreets([], [{ rank: 1, p: [0, 62, 100, 62] }])({ rings })).toBeUndefined();
+  });
+  it('reaches the uphill street from the floor above a daylight basement', () => {
+    const region = regionFor(47.63, -122.36, 'us'), g = new Ground(1, 100, new Float32Array(4));
+    g.fill = x => Math.max(0, Math.min(3.5, (54 - x) / 4));
+    const [house] = readHouses([raw(40, 40, 14, { use: 'house', hi: 6.6, shape: 'flat' })], 100, region, 7, () => false, true);
+    const face = houseStreets([{ name: 'Oak', p: [27, 0, 27, 100] }], [{ rank: 1, p: [59, 0, 59, 100] }]);
+    const fits: number[] = [];
+    buildHouses([house], g, new Mask(100), new Surf(true), new Surf(), region, true, x => x < 31, [], undefined, fits, undefined, x => x < 34, face);
+    expect(house.front?.nx).toBe(-1);
+    expect(house.front?.path?.d).toBeGreaterThan(0);
+    const i = fits.findIndex((v, i) => i % 13 === 10 && v >= 0);
+    expect(fits[i - 4]).toBeCloseTo(house.ref + 3.3);
+  });
+  it('puts the mapped trade behind a painted sign even when its name suggests something else', () => {
+    const size = 1024, g = new Ground(1, size, new Float32Array(4)), mask = new Mask(size);
+    const list = [raw(100, 100, 14, { hi: 8, use: 'shop' })], name = 'Market Bistro';
+    const at: [number, number] = [latOf(103 / size / TILES), lonOf(107 / size / TILES)];
+    const pages = readBook(list, [{ at, name, signs: [{ shape: 'painted', text: 'MARKET', w: 7 }] }], 0, 0, size);
+    const houses = readHouses(list, size, regionFor(40.46, -106.8, 'us'), 7, () => false, true);
+    mask.fill([box(90, 90, 34, 9)], ROAD);
+    buildHouses(houses, g, mask, new Surf(true), new Surf(), regionFor(40.46, -106.8, 'us'), true);
+    const shop = { x: 107, z: 103, name, shop: true, wares: WARES.cafe };
+    const street = [{ name: '', pts: new Float32Array([60, 94, 160, 94]) }];
+    const signs = emblemsOf(pages, street, [shop], g, 0, 0);
+    expect([...signs.windows.values()]).toEqual([WARES.cafe, WARES.cafe]);
+    // The map can supply a trade even when the point didn't get its own sign.
+    const bike = emblemsOf(pages, street, [], g, 0, 0, [{ x: 107, z: 103, name, wares: WARES.bicycle }]);
+    expect([...bike.windows.values()]).toEqual([WARES.bicycle, WARES.bicycle]);
+    expect(emblemsOf(pages, street, [], g, 0, 0).windows.size).toBe(0);
   });
   it('hangs one board when the shop and its address belong to different tiles', () => {
     const size = 1649, region = regionFor(47.61, -122.34, 'us'), g = new Ground(1, size, new Float32Array(4));
@@ -109,6 +158,16 @@ describe('what a building is', () => {
     };
     expect([tower(), tower(1945), tower(1920), tower(1920, undefined, 'brick'), tower(1920, 'glass')])
       .toEqual([GLASS, GLASS, PLASTER, BRICK, GLASS]);
+  });
+  it('keeps older flats, surveyed brick and offices out of the ski lodge pattern', () => {
+    const region = regionFor(40.46, -106.8, 'us');
+    const lodge = (year?: number, more: Partial<Raw> = {}) => {
+      const o = raw(300, 300, 28, { use: 'flats', hi: 13, ...more });
+      if (year) o.book = { outline: o, built: [], high: 13, signs: [], front: { year } };
+      return !!readHouses([o], 1800, region, 7, () => false, true)[0].lodge;
+    };
+    expect([lodge(), lodge(1964), lodge(1965), lodge(1980, { mat: 'brick' }), lodge(1990, { use: 'office' }), lodge(1990, { use: 'office', hotel: true })])
+      .toEqual([true, false, true, false, false, true]);
   });
   it('puts few new fronts between the old houses of Amsterdam, and more in Rotterdam', () => {
     const block = [...Array(400)].map((_, i) => raw(100 + (i % 20) * 60, 100 + Math.floor(i / 20) * 60, 25, { hi: 17, use: i % 2 ? 'office' : 'flats' }));

@@ -152,19 +152,28 @@ function patchPicture() {
 /** The points of one mesh. Where each tree begins is noted, because its height follows the ground later. */
 class Heap {
   n = 0; readonly from: number[] = []; private pos: Float32Array; private nor: Float32Array; private uv: Float32Array; private col: Float32Array;
-  constructor(private room: number) { this.pos = new Float32Array(room * 3); this.nor = new Float32Array(room * 3); this.uv = new Float32Array(room * 2); this.col = new Float32Array(room * 3); }
+  constructor(private room: number, private points = false) {
+    const faces = points ? 0 : room;
+    this.pos = new Float32Array(room * 3); this.nor = new Float32Array(faces * 3); this.uv = new Float32Array(faces * 2); this.col = new Float32Array(faces * 3);
+  }
   /** Twice the room. Without it a full list would drop what does not fit and say nothing. */
   private grow() { this.room *= 2; for (const k of ['pos', 'nor', 'uv', 'col'] as const) { const a = new Float32Array(this[k].length * 2); a.set(this[k]); this[k] = a; } }
   put(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, c = 1) {
     if (this.n === this.room) this.grow();
     const i = this.n++, o = i * 3, p = this.pos, q = this.nor, t = this.col;
-    p[o] = x; p[o + 1] = y; p[o + 2] = z; q[o] = nx; q[o + 1] = ny; q[o + 2] = nz; t[o] = t[o + 1] = t[o + 2] = c; this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    p[o] = x; p[o + 1] = y; p[o + 2] = z;
+    if (this.points) return;
+    q[o] = nx; q[o + 1] = ny; q[o + 2] = nz; t[o] = t[o + 1] = t[o + 2] = c; this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
   }
   /** Only what the material needs goes to the graphics card. */
   geometry(index: number[][], what: ('nor' | 'uv' | 'col')[] = ['nor', 'uv', 'col']) {
     const g = new THREE.BufferGeometry(), names = { pos: 'position', nor: 'normal', uv: 'uv', col: 'color' };
     for (const k of ['pos', ...what] as const) { const size = k === 'uv' ? 2 : 3; g.setAttribute(names[k], new THREE.BufferAttribute(this[k].slice(0, this.n * size), size)); }
-    if (index.length) { const all = new Uint32Array(index.reduce((n, l) => n + l.length, 0)); let at = 0; for (const l of index) { all.set(l, at); at += l.length; } g.setIndex(new THREE.BufferAttribute(all, 1)); }
+    if (index.length) {
+      const Index = this.n <= 65535 ? Uint16Array : Uint32Array, all = new Index(index.reduce((n, l) => n + l.length, 0));
+      let at = 0; for (const l of index) { all.set(l, at); at += l.length; }
+      g.setIndex(new THREE.BufferAttribute(all, 1));
+    }
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(170, 3, 0), 560);
     return g;
   }
@@ -309,7 +318,7 @@ function soft(m: THREE.MeshLambertMaterial, leaves: boolean) {
 const RIDGE: [number | null, number, number][] = [[-0.55, 0.16, 0], [-0.15, 0.6, 0.8], [0.35, 0.6, 1], [0.85, STEP + 0.09, 1], [null, STEP + 0.05, 1]];
 
 function row() {
-  const n = ROW.length, all: Stuff = { wood: new Heap(n * 660), twigs: new Heap(n * 340), bulbs: new Heap(n * 260), bark: [], snow: [], grate: [], cards: [], phase: [], tips: [] }, flat = new Heap(n * 10), floor: number[] = [], over: number[] = [];
+  const n = ROW.length, all: Stuff = { wood: new Heap(n * 660), twigs: new Heap(n * 340), bulbs: new Heap(n * 260, true), bark: [], snow: [], grate: [], cards: [], phase: [], tips: [] }, flat = new Heap(n * 10), floor: number[] = [], over: number[] = [];
   const heaps = [all.wood, all.twigs, all.bulbs, flat], note = () => { for (const h of heaps) h.from.push(h.n); };
   ROW.forEach((tree, i) => {
     note(); grow(i, tree, all);

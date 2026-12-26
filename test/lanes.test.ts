@@ -3,6 +3,50 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { type Highway, lanesAt, nearSquare, readRoads, type Stretch } from '../src/worker/lanes';
 import { coverage, unpack } from '../src/worker/survey';
+import { sections } from '../src/worker/sections';
+import { approachFill, lineOf, roadbed, settle } from '../src/worker/streets';
+import { regionFor } from '../src/shared/region';
+import { RAIL } from '../src/worker/ways';
+// @ts-expect-error a tool without types
+import { streets } from '../tools/streets.mjs';
+
+it('keeps cars off tram tracks without cutting away their approach to a bridge', () => {
+  const tram = lineOf({ p: [0, 20, 100, 20], rank: RAIL, half: 1.5, oneway: 0, bridge: false, dirt: false, tram: true, steps: false }, 1);
+  const lines = [tram, { ...tram, p: [60, 0, 60, 100], rank: 7, half: 7, tram: false }];
+  const road = roadbed(lines, 100), { fill } = approachFill(lines, 100, road);
+  expect(road(20, 20)).toBe(true);
+  expect(fill(20, 20, 2)).toBe(1);
+  expect(fill(60, 20, 2)).toBe(0);
+});
+
+it('keeps a protected lane on its own side when the tile reverses and joins two streets', async () => {
+  const files = new Map(), tags = { highway: 'tertiary', 'cycleway:both': 'lane', 'cycleway:right:buffer': '0.9', 'cycleway:right:separation': 'bollard', 'cycleway:left': 'no' };
+  streets([{ tags, geometry: [{ lat: 0, lon: 0 }, { lat: 0, lon: .001 }] }], 2000, files);
+  const sheet = await unpack(new Uint8Array(files.get('s-streets-8192-8192.bin')).buffer);
+  const road = lineOf({ p: [150, 0, 10, 0], rank: 3, half: 5.2, oneway: 0, bridge: false, dirt: false, tram: false, steps: false }, 1);
+  const [plain, bike] = sections([road], sheet, 2000, false);
+  expect(plain.section).toBeUndefined();
+  expect(bike.section).toMatchObject({ left: 26, right: 0 });
+  expect(plain.len + bike.len).toBeCloseTo(road.len);
+});
+
+it('reverses a left-turn bay but keeps both directions out of the shared lane beside it', async () => {
+  const files = new Map(), tags = { highway: 'primary', lanes: '5', 'lanes:backward': '2' };
+  streets([
+    { tags: { ...tags, 'lanes:forward': '2', 'lanes:both_ways': '1' }, geometry: [{ lat: 0, lon: 0 }, { lat: 0, lon: .001 }] },
+    { tags: { highway: 'primary', lanes: '4' }, geometry: [{ lat: 0, lon: .001 }, { lat: 0, lon: .00113 }] },
+    { tags: { ...tags, 'lanes:forward': '3', 'turn:lanes:forward': 'left||' }, geometry: [{ lat: 0, lon: .00113 }, { lat: 0, lon: .002 }] },
+  ], 2000, files);
+  const sheet = await unpack(new Uint8Array(files.get('s-streets-8192-8192.bin')).buffer);
+  const street = lineOf({ p: [170, 0, 10, 0], rank: 5, half: 7, oneway: 0, bridge: false, dirt: false, tram: false, steps: false }, 1);
+  const parts = sections([street], sheet, 2000, false);
+  settle(parts, regionFor(40, -106, 'us'), 0, () => false);
+  expect(parts).toHaveLength(1);
+  const turns = parts[0].section!.turns!;
+  expect(turns.map(t => t.dir)).toEqual([-1, 0]);
+  expect(turns[1].from - turns[0].till).toBeCloseTo(12, 0);
+  expect(parts[0].pass).toEqual([-3.3, 3.3]);
+});
 
 const road = (p: number[], n: number, layer = 0, ramp = false): Highway => ({ p, box: [Math.min(p[0], p[p.length - 2]), Math.min(p[1], p[p.length - 1]), Math.max(p[0], p[p.length - 2]), Math.max(p[1], p[p.length - 1])], ramp, bridge: layer > 0, layer, facts: { n, known: true } });
 const line = (p: number[], more: Partial<Stretch> = {}): Stretch => ({ p, rank: 7, ramp: false, oneway: 1, bridge: false, ...more });

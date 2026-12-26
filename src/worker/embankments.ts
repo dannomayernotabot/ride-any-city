@@ -5,7 +5,8 @@ import type { Occupied } from './streets';
 /** The grid under the two roads must keep every corner that can support a wheel.
  * Give the exposed earth its own grade, with the same edges as the adjoining hills. */
 export function gradeBanks(g: Ground, road: Occupied, paths: Occupied | null) {
-  if (!g.fine || !g.split) return g;
+  // A cut for a trail already follows its paving. Only grade raised banks.
+  if (!g.fine || !g.split || g.lowered) return g;
   const { n, cell, h } = g.fine, w = n + 1, factor = n / g.n;
   const hills = new Ground(g.n, g.size, g.h), y = h.slice(), work: number[] = [];
   const split = g.split;

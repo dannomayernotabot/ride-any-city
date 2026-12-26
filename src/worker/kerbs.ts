@@ -132,7 +132,9 @@ export interface Plan { lines: Line[]; roads: Near; walks: Near; kerbs: Edge[]; 
 export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
   const plan: Plan = { lines, roads: new Near(), walks: new Near(), kerbs: [], rims: [] }, rounds: Piece[] = [], more: Piece[] = [];
   lines.forEach((l, nth) => {
-    if (l.rank < 2 || l.rank === RAIL) return;
+    // A streetcar can leave traffic and run down the median. Neither
+    // sidewalk should cover the track when the carriageways part.
+    if (l.rank < 2 || (l.rank === RAIL && !l.tram)) return;
     const of = l, own = (nth % 5) * 0.0025, m = bends(l), all = l.half + l.walk;
     for (let i = 1; i < l.s.length; i++) {
       const o = i * 2 - 2, d = l.s[i] - l.s[i - 1];
@@ -174,12 +176,15 @@ export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
       if (!t) continue;
       const b = spot(o, t.s), sin = Math.abs(a.dx * b.dz - a.dz * b.dx);
       if (sin < 0.35) continue;
+      // A side street may stop just short of the avenue's centre line.
+      // Set the rounded corner out from the through street in that case.
+      const centre = o.main && (c.s === 0 || c.s === l.len) ? b : a;
       for (const da of [-1, 1]) for (const db of [-1, 1]) {
         const ux = a.dx * da, uz = a.dz * da, vx = b.dx * db, vz = b.dz * db, cos = ux * vx + uz * vz, half = Math.sqrt((1 - cos) / (1 + cos));
         const r0 = clamp(Math.min(l.walk || 3, o.walk || 3) + 0.4, 1.2, 4), far = Math.min(r0 / half, 5.5), r = far * half, A = o.half / sin, B = l.half / sin;
         const room = (q: Line, s: number, dir: number, need: number, x: number, z: number) => { const e = s + dir * need; if (e < 0 || e > q.len) return false; const p = spot(q, e), w = spot(q, s); return Math.hypot(p.x - w.x - x * need, p.z - w.z - z * need) < 0.7; };
         if (!room(l, c.s, da, A + far, ux, uz) || !room(o, t.s, db, B + far, vx, vz)) continue;
-        const cx = a.x + ux * A + vx * B, cz = a.z + uz * A + vz * B, bis = Math.hypot(ux + vx, uz + vz) || 1, h = Math.hypot(r, far), mx = cx + ((ux + vx) / bis) * h, mz = cz + ((uz + vz) / bis) * h;
+        const cx = centre.x + ux * A + vx * B, cz = centre.z + uz * A + vz * B, bis = Math.hypot(ux + vx, uz + vz) || 1, h = Math.hypot(r, far), mx = cx + ((ux + vx) / bis) * h, mz = cz + ((uz + vz) / bis) * h;
         const from = Math.atan2(cz + uz * far - mz, cx + ux * far - mx);
         let sweep = Math.atan2(cz + vz * far - mz, cx + vx * far - mx) - from;
         sweep = Math.atan2(Math.sin(sweep), Math.cos(sweep));

@@ -34,7 +34,7 @@ function diamond() {
     for (let j = -144; j < 144; j += 12) g.fillRect(j, -160, 6, 320);
     g.restore();
   }
-  const clay = '#bb7950', chalk = '#fff8e7';
+  const clay = '#bb7950';
   g.lineJoin = 'round'; g.strokeStyle = '#9e6041'; g.lineWidth = 7.8; g.stroke(path);
   g.strokeStyle = '#582d2555'; g.lineWidth = 1.8; g.stroke(path);
   g.save(); g.translate(-25.3,-7.33); g.rotate(.02);
@@ -45,26 +45,38 @@ function diamond() {
   g.fillStyle = '#488141'; g.fillRect(-12.7,-12.7,25.4,25.4); g.restore();
   g.fillStyle = clay; dot(0,0,4.1); dot(18.44,0,2.75); dot(38.8,0,2.8);
   g.fillStyle = '#9b5e3f'; dot(18.2,0,1.18); dot(-.25,0,1.7);
-  g.strokeStyle = g.fillStyle = chalk; g.lineWidth = .14;
-  g.fillRect(18.36,-.31,.16,.62); g.beginPath(); g.moveTo(0,0); g.lineTo(.22,-.22); g.lineTo(.44,-.22); g.lineTo(.44,.22); g.lineTo(.22,.22); g.fill();
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(.22,.22*s); g.lineTo(77,77*s); g.stroke();
-    g.strokeRect(-.9,.36*s,1.83,1.22*s);
-    g.beginPath(); g.arc(2,13*s,1.52,0,Math.PI*2); g.stroke();
-    g.save(); g.translate(19.4,19.4*s); g.rotate(Math.PI/4); g.fillRect(-.24,-.24,.48,.48); g.restore();
-  }
-  g.save(); g.translate(38.8,0); g.rotate(Math.PI/4); g.fillRect(-.24,-.24,.48,.48); g.restore(); g.restore();
+  const home = g.getTransform().inverse();
+  g.restore();
   const grain = canvas(128,128), dots = grain.createImageData(128,128);
   for (let i = 3; i < dots.data.length; i += 4) dots.data[i] = (i * 3517 ^ (i * 7499 >> 9)) & 31;
   grain.putImageData(dots,0,0); g.resetTransform(); g.fillStyle = g.createPattern(grain.canvas, 'repeat')!; g.fillRect(0,0,2048,2048);
 
   const field = new THREE.BufferGeometry();
-  field.setAttribute('position', new THREE.Float32BufferAttribute(wall.flatMap(p => at(p,.076)),3));
+  field.setAttribute('position', new THREE.Float32BufferAttribute(wall.flatMap(p => at(p,0)),3));
   field.setAttribute('uv', new THREE.Float32BufferAttribute(wall.flatMap(([x,z]) => [(52+x)*12/2048,1-(86+z)*12/2048]),2));
   field.setIndex(THREE.ShapeUtils.triangulateShape(wall.map(p => new THREE.Vector2(...p)), []).flat().reverse());
   field.computeVertexNormals();
   const turf = painted(field, g, .63);
-  turf.material.polygonOffset = true; turf.material.polygonOffsetFactor = -1.2; turf.material.polygonOffsetUnits = -18;
+  turf.material.polygonOffset = true; turf.material.polygonOffsetFactor = -.4; turf.material.polygonOffsetUnits = -6;
+  // Only two texels span a chalk line. Draw in metres from the plate on the same surface, even at night.
+  turf.material.onBeforeCompile = shader => {
+    shader.uniforms.toPlate = { value: new THREE.Matrix3().set(home.a,home.c,home.e, home.b,home.d,home.f, 0,0,1) };
+    shader.fragmentShader = 'uniform mat3 toPlate;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      vec2 p = (toPlate * vec3(vec2(vMapUv.x,1.-vMapUv.y)*2048.,1.)).xy;
+      p.y = abs(p.y);
+      float plate = max(max(p.y-.22,p.x-.44),p.y-p.x);
+      float rubber = max(abs(p.x-18.44)-.08,p.y-.31);
+      float bags = min(abs(p.x-19.4)+abs(p.y-19.06),abs(p.x-38.8)+p.y)*.7071-.24;
+      float boxLine = abs(max(abs(p.x-.015)-.915,abs(p.y-.97)-.61));
+      float circle = abs(length(p-vec2(2.,13.))-1.52);
+      float foul = max(.97-p.x,abs(p.x-p.y)*.7071);
+      float d = min(min(plate,rubber),min(bags,min(foul,min(boxLine,circle))-.065));
+      float edge = max(.007,.6*fwidth(d));
+      float chalk = (1.-smoothstep(-edge,edge,d))*min(1.,.14/edge);
+      float rim = 1.-smoothstep(.008,.035,abs(bags));
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.93,.88,.77),chalk*(.96-.27*rim));
+      totalEmissiveRadiance *= diffuseColor.rgb;`);
+  };
   return turf;
 }
 
@@ -133,42 +145,48 @@ const upper: P2[] = [[62,-114],[43,-120],[17,-122],[-47,-85],[-78,-55],[-88,-39]
 const bays = [1,1,4,3,1,1,1,1,3,3,2,1,1];
 
 // Closed glass doors under the awnings behind home plate and at the garage walk.
-function entry(a: P2, b: P2, deck: Strips, glass: Strips, glow: Strips, rise = 0) {
+function entry(a: P2, b: P2, sill: number, deck: Strips, glass: Strips, glow: Strips, bridge = false) {
   const w = length(a,b), dx = (b[0]-a[0])/w, dz = (b[1]-a[1])/w;
-  const p = (x: number, y: number, out: number): P3 => [a[0]+dx*x-dz*out,y+rise,a[1]+dz*x+dx*out];
+  const p = (x: number, y: number, out: number): P3 => [a[0]+dx*x-dz*out,sill+y,a[1]+dz*x+dx*out];
   const span = (y: number, d: number, h: number, e: number, tone: number) =>
-    deck.face(tone,p(.5,y,d),p(w-.5,y,d),p(w-.5,h,e),p(.5,h,e));
-  span(12.6,0,11.8,3.3,green);
-  span(11.8,3.3,11.25,3.3,green);
-  span(11.25,3.3,11.25,0,shade);
-  for (const y of [11.25,11.8]) deck.beam(trim,p(.5,y,3.3),p(w-.5,y,3.3),.075);
-  for (const x of [.5,w-.5]) {
-    deck.face(steel,p(x,12.6,0),p(x,11.8,3.3),p(x,11.25,3.3),p(x,11.25,0));
-    deck.beam(green,p(x,9.9,.3),p(x,11.3,2.8),.12);
+    deck.face(tone,p(.75,y,d),p(w-.75,y,d),p(w-.75,h,e),p(.75,h,e));
+  span(4.55,0,3.94,3.3,green);
+  span(3.94,3.3,3.5,3.3,green);
+  span(3.5,3.3,3.5,0,shade);
+  for (const y of [3.5,3.94]) deck.beam(trim,p(.75,y,3.3),p(w-.75,y,3.3),.06);
+  for (const x of [.75,w-.75]) {
+    deck.face(steel,p(x,4.55,0),p(x,3.94,3.3),p(x,3.5,3.3),p(x,3.5,0));
+    deck.beam(green,p(x,2.27,0),p(x,3.55,2.8),.09);
   }
-  deck.beam(green,p(1,7,.16),p(1,11.3,.16),.08);
-  for (let i=0; i<4; i++) {
-    const l = 1+(w-2)*i/4, r = l+(w-2)/4, mid = (l+r)/2;
-    glass.face(0x507380,p(l,7,.06),p(r,7,.06),p(r,11.3,.06),p(l,11.3,.06));
-    for (const x of [mid,r]) deck.beam(green,p(x,7,.16),p(x,11.3,.16),.08);
-    for (const y of [8.55,10.65]) deck.beam(steel,p(l,y,.16),p(r,y,.16),.09);
-    for (const x of [mid-.18,mid+.18]) {
-      deck.beam(0xd2af70,p(x,8.9,.21),p(x,9.75,.21),.046);
-      for (const y of [8.95,9.7]) deck.beam(steel,p(x,y,.06),p(x,y,.21),.04);
+  const pairs = Math.round((w-2)/2);
+  deck.beam(green,p(1,0,.13),p(1,3.5,.13),.065);
+  for (let i=0; i<pairs; i++) {
+    const l = 1+(w-2)*i/pairs, r = l+(w-2)/pairs, mid = (l+r)/2;
+    deck.face(green,p(l,0,.09),p(r,0,.09),p(r,.52,.09),p(l,.52,.09));
+    glass.face(0x507380,p(l,.52,.06),p(r,.52,.06),p(r,3.5,.06),p(l,3.5,.06));
+    for (const x of [mid,r]) deck.beam(green,p(x,0,.13),p(x,3.5,.13),.065);
+    deck.beam(green,p(l,.52,.13),p(r,.52,.13),.055);
+    for (const y of [.09,2.38]) deck.beam(steel,p(l,y,.12),p(r,y,.12),.09);
+    // The narrow bridge reaches just the middle pair. The side panes are fixed.
+    if (!bridge || i === (pairs-1)/2) for (const x of [mid-.18,mid+.18]) {
+      deck.beam(0xd2af70,p(x,.83,.22),p(x,1.51,.22),.034);
+      for (const y of [.88,1.46]) deck.beam(steel,p(x,y,.06),p(x,y,.22),.03);
     }
-    glow.beam(0xffca84,p(l+.3,11.18,2.7),p(r-.3,11.18,2.7),.075);
-    deck.beam(steel,p(mid,12.6,0),p(mid,11.8,3.3),.05);
+    glow.beam(0xffca84,p(l+.3,3.45,2.7),p(r-.3,3.45,2.7),.055);
+    deck.beam(steel,p(mid,4.55,0),p(mid,3.94,3.3),.05);
   }
 }
 
 // The mapped bridge stops at the edge of the grounds, short of the stands.
 // Carry it across the sidewalk to the upper doors of the concourse.
+const walk = { x: -95, z: -48.5, halfX: 3.25, halfZ: 1.3, top: 14.15 };
+const linked = new WeakSet();
 function garageWalk(deck: Strips, brick: Strips, glass: Strips, glow: Strips, beams: Parts) {
-  const z = -48.5, front = -92;
+  const { z, top } = walk, front = -92;
   brick.side(0x904c38,[front,z-4],[front,z+4],6,19);
-  entry([front,z-4],[front,z+4],deck,glass,glow,6.4);
-  beams.push(dye(box(25,.34,8.5,-80,19,z),green),dye(box(6.5,.54,2.6,-95,13.79,z),step));
-  deck.beam(step,[front,13.8,z-4],[front,13.8,z+4],.28);
+  entry([front,z-4],[front,z+4],top,deck,glass,glow,true);
+  beams.push(dye(box(25,.34,8.5,-80,19,z),green),dye(box(walk.halfX*2,.54,walk.halfZ*2,walk.x,top-.27,z),step));
+  deck.beam(step,[front,top-.28,z-4],[front,top-.28,z+4],.28);
   for (const s of [-1,1]) {
     const edge = z+s*4, rail = z+s*1.17;
     brick.side(0x904c38,[front,edge],[-67,edge],6,19);
@@ -182,10 +200,10 @@ function garageWalk(deck: Strips, brick: Strips, glass: Strips, glow: Strips, be
       glow.beam(0xffca84,[x+1,18.55,a],[x+5,18.55,a],.065);
     }
     deck.beam(step,[front,13.8,edge],[-67,13.8,edge],.28);
-    deck.beam(green,[-98,13.65,rail],[front,13.65,rail],.18);
-    for (const h of [14.2,15.24]) deck.beam(steel,[-98,h,rail],[front,h,rail],.06);
-    for (let i=0; i<=36; i++) deck.beam(steel,[-98+i/6,14,rail],[-98+i/6,15.24,rail],i%9 ? .022 : .065);
-    deck.beam(green,[front,11.8,rail],[-94.4,13.6,rail],.14);
+    deck.beam(green,[-98,top-.41,rail],[front,top-.41,rail],.18);
+    for (const h of [top+.14,top+1.18]) deck.beam(steel,[-98,h,rail],[front,h,rail],.06);
+    for (let i=0; i<=36; i++) deck.beam(steel,[-98+i/6,top-.06,rail],[-98+i/6,top+1.18,rail],i%9 ? .022 : .065);
+    deck.beam(green,[front,11.8,rail],[-94.4,top-.46,rail],.14);
   }
 }
 
@@ -302,7 +320,8 @@ function park() {
     deck.face(steel,at(u(-.21),18.7),at(v(-.21),18.7),at(r,top-.55),at(l,top-.55));
     const back = u(.67), end = v(.67);
     brick.side(0x904c38,back,end,-2,13);
-    for (const h of [13,18]) deck.beam(h===13 ? step : green,at(back,h),at(end,h),.34);
+    deck.beam(green,at(back,18),at(end,18),.34);
+    if (i!==5 && i!==6) deck.beam(step,at(back,13),at(end,13),.34);
     soffit(.22,.67,13,steel);
     soffit(.24,.67,18,shade);
     for (const t of [0,.5]) {
@@ -315,9 +334,12 @@ function park() {
       glow.beam(0xffca84,at(p(.2),17.62),at(p(.3),17.62),.075);
       const stop = between(back,end,t+.5);
       if ((i===5 && t) || (i===6 && !t)) {
-        entry(foot,stop,deck,glass,glow);
+        brick.side(0x904c38,foot,stop,13,15.35);
+        deck.beam(step,at(foot,15.35),at(stop,15.35),.14);
+        entry(foot,stop,10.6,deck,glass,glow);
         continue;
       }
+      if (i===5 || i===6) deck.beam(step,at(foot,13),at(stop,13),.34);
       deck.beam(green,at(foot,9.5),at(stop,9.5),.34);
       glass.side(0x364e58,p(.06),p(.44),5.4,9.3);
       deck.side(shade,p(.06),p(.44),10.5,12.4);
@@ -332,6 +354,9 @@ function park() {
     }
     if (i===9 && !j) deck.face(steel,at(u(-.21),19.4),at(l,top-.1),at(l,top+4.5),at(u(-.21),19.5));
   }
+
+  // Exposed ends of the landing on Montcalm, in the same frame as the stands.
+  for (const z of [-25,8]) deck.side(0xae9380,[-89,z],[-82,z],9,10.6);
 
   // Low bleachers flank a dark batter's eye. Two gaps in the warning track lead out to the streets.
   for (const [i,back,end,count] of [
@@ -513,15 +538,15 @@ export default [
   {
     name: 'Comerica Park', lat: 42.3391866, lon: -83.0487568, look: 60,
     // Extend the level floor through centre field, short of the street corners behind the bleachers.
-    frontage: { width: 0, noParking: 0, level: [13, -4, 82.5, 46] },
-    stadium: { floor: [52, 64], outline: [
+    frontage: { width: 0, noParking: 0, level: [0, 0, 95.5, 52] },
+    stadium: { floor: [52, 73], outline: [
       [-108.6,-132.1],[4.8,-124.3],[4.7,-121.8],[11.9,-121.3],[12.1,-123.9],[80.6,-120.3],[90,-110.8],[87,-108],
       [99,-96],[102,-99],[108,-93],[108,-61],[102,-54],[102,-44],[108,-44],[108.6,104],[105,119],[97,127],
       [88,130],[48,131],[40,133.6],[31,131],[-22,131],[-25,120],[-31,114],[-40,111.5],[-50,114],[-57,121],[-59,132],
       [-108,132],[-108.6,20],[-104,19],[-106,6],[-105,-7],[-102,-21],[-108,-22],
     ] },
     body: [
-      [[-102,-44.5],[-77,-44.5],[-77,-36.5],[-102,-36.5]],
+      [[-102.28,-44.5],[-77,-44.5],[-77,-36.5],[-102.28,-36.5]],
       [[53.3,-71.1],[37,-72],[25,-60],[-22.4,-34.6],[-47.2,-10.8],[-50,-6],[-51,0],[-50,6],[-47.3,10.5],
         [-23.5,35.3],[8,58],[18,58],[32,72.4],[39,72.2],[43,88],[36.3,104.1],[32.6,106.1],[17,106.1],[-6,106.1],[-53,72.1],
         [-84.4,39.7],[-91.4,29.4],[-97.1,-1],[-90.7,-28],[-82.1,-41.4],[-51.4,-71.1],[9.6,-106.1],[35,-104.4],[39,-89],[59,-88]],
@@ -529,6 +554,18 @@ export default [
       [[91,-21],[91,25],[75,43.6],[68,45],[45.4,66.3],[56.5,78],[81,64],[89,57],[95,54],[98,25],[98,-21]],
     ],
     build: park,
+    visit(o, _time, _night, _x, _z, world) {
+      if (linked.has(world)) return false;
+      linked.add(world);
+      // Use the slab’s centre and axes. Leave riders on the sidewalk below.
+      const c = Math.cos(o.rotation.y), s = -Math.sin(o.rotation.y);
+      const { x, y, z } = o.localToWorld(new THREE.Vector3(walk.x-10,walk.top,walk.z+8));
+      world.walkways.push((a,b,_ground,feet) => {
+        const u = a-x, v = b-z;
+        if (feet+1.3 > y && Math.abs(u*c+v*s) <= walk.halfX && Math.abs(v*c-u*s) <= walk.halfZ) return y;
+      });
+      return false;
+    },
     move(o, _, night) {
       flood(o, night, 0xfff5de, .52, 60);
       shine(o, night, 4);

@@ -10,7 +10,7 @@ import { inRing, polygons } from '../src/worker/rings';
 import { cut, Ground, gridHeight, HOUSE, Mask, ROAD, Surf, WOOD } from '../src/worker/geom';
 import { despike } from '../src/worker/horizon';
 import { decodePng } from '../src/worker/png';
-import { findCrossings, lineOf, plant, roadways, underRail } from '../src/worker/streets';
+import { findCrossings, lineOf, Names, plant, roadways, underRail } from '../src/worker/streets';
 import { afloat, BridgeNet, clipLine, connected, deckOver, EXT, finer, hangs, lengths, touching, type Way } from '../src/worker/ways';
 
 const way = (p: number[], more: Partial<Way> = {}): Way => ({ p, rank: 3, half: 4, oneway: 0, bridge: false, dirt: false, tram: false, steps: false, ...more });
@@ -141,6 +141,16 @@ describe('buildings', () => {
 });
 
 describe('streets', () => {
+  it('names an alley at the junction without a post, but not midblock or under a through street', () => {
+    const names = new Names([
+      { name: 'Main', road: 'street', pts: new Float32Array([0, 0, 100, 0]) },
+      { name: 'Lane', road: 'service', pts: new Float32Array([20, -20, 20, 20]) },
+      { name: 'Bridge', road: 'street', pts: new Float32Array([80, -20, 80, 20]) },
+    ]);
+    expect(names.junction(21, 2, 'Main')).toBe('Lane');
+    expect(names.junction(50, 0, 'Main')).toBe('');
+    expect(names.junction(80, 0, 'Main')).toBe('');
+  });
   it('cuts a street at the edge of a tile', () => {
     expect(clipLine([-5, 5, 15, 5], 0, 0, 10, 10)).toEqual([[0, 5, 10, 5]]);
     expect(clipLine([-5, -5, -1, 20], 0, 0, 10, 10)).toEqual([]);

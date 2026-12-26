@@ -4,9 +4,9 @@ import { bar, box, dye, flood, group, join, lights, made, rect, rod, shine, type
 
 // From the narrow end at Grand River towards State, in metres from the middle of the lawn.
 const trees = [[-8,-31],[-10,-18],[2,-16],[-10,-6],[8,-5],[-10,6],[14,7],[-10,18],[19,18],[-5,28],[9,29],[24,31],[1,40]];
-const posts = [[-9,-13],[3,-13],[-9,-1],[10,-1],[-9,11],[16,11],[-9,23],[22,23]];
-const benches = [[-8,-8],[-8,1],[-8,10],[13,3],[13,12],[13,21]];
-const tables = [[-1,-15],[5,-10],[9,0],[-5,17],[2,18],[6,19],[5,26],[18,25]];
+const posts = [[-11,-28],[-4,-28],[-9,-13],[3,-13],[-9,-1],[10,-1],[-9,11],[16,11],[-9,23],[22,23]];
+const benches = [[-10,-33],[-10,-25],[-8,-8],[-8,1],[-8,10],[13,3],[13,12],[13,21]];
+const tables = [[-1,-15],[5,-10],[9,0],[-5,17],[2,18],[6,19],[5,26],[18,25],[-7,-25],[-4,-23]];
 
 const iron = 0x303734, cedar = 0xab6740, cream = 0xffdfa0;
 const block = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => dye(box(w, h, d, x, y, z), c);

@@ -34,6 +34,19 @@ it('keeps one storey above the road with either map, respecting a measured botto
   for (const s of [wall, roof]) expect(new Set(s.pos.done().filter((_, i) => i % 3 === 1))).toEqual(new Set([7, 11]));
 });
 
+it('joins a hidden base only when the taller part matches it, even with split end faces', () => {
+  const strip = [33, 13, 36, 14, 26, 38, 23, 38, 20, 38, 30, 12];
+  const base = [10, 38, 40, 38, 40, 42, 40, 55, 10, 55, 10, 42];
+  for (const x of [10, 12]) {
+    const top = [x, 42, 40, 42, 40, 55, 10, 55];
+    const raw = fromStreets(layer({ render_height: 5 }, [strip, rings[1], base, top]) as never, EXT);
+    raw[1].hi = 16; raw[2].hi = 10; raw[2].hidden = true; raw[3].hi = 30;
+    const [span] = read(raw);
+    expect(span.min).toBe(x === 10 ? 5 : 0);
+    expect(raw[2].hidden).toBe(x !== 10);
+  }
+});
+
 it('rejects a crossing when either unmeasured end wall falls short of the floor', () => {
   const strip = [21, 20, 25, 20, 25, 36, 21, 36], a = [20, 15, 26, 15, 26, 20, 20, 20], b = [20, 36, 26, 36, 26, 41, 20, 41];
   for (const tall of [0, 1, 2]) {
