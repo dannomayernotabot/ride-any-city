@@ -132,6 +132,35 @@ const lower: P2[] = [[69,-96],[49,-97],[25,-98],[-30,-67],[-60,-38],[-66,-30],[-
 const upper: P2[] = [[62,-114],[43,-120],[17,-122],[-47,-85],[-78,-55],[-88,-39],[-95,-9],[-89,25],[-81,37],[-48,71],[2,107],[25,107],[41,107],[43,104]];
 const bays = [1,1,4,3,1,1,1,1,3,3,2,1,1];
 
+// Closed glass doors under the two awnings behind home plate, eight metres above the field.
+function entry(a: P2, b: P2, deck: Strips, glass: Strips, glow: Strips) {
+  const w = length(a,b), dx = (b[0]-a[0])/w, dz = (b[1]-a[1])/w;
+  const p = (x: number, y: number, out: number): P3 => [a[0]+dx*x-dz*out,y,a[1]+dz*x+dx*out];
+  const span = (y: number, d: number, h: number, e: number, tone: number) =>
+    deck.face(tone,p(.5,y,d),p(w-.5,y,d),p(w-.5,h,e),p(.5,h,e));
+  span(12.6,0,11.8,3.3,green);
+  span(11.8,3.3,11.25,3.3,green);
+  span(11.25,3.3,11.25,0,shade);
+  for (const y of [11.25,11.8]) deck.beam(trim,p(.5,y,3.3),p(w-.5,y,3.3),.075);
+  for (const x of [.5,w-.5]) {
+    deck.face(steel,p(x,12.6,0),p(x,11.8,3.3),p(x,11.25,3.3),p(x,11.25,0));
+    deck.beam(green,p(x,9.9,.3),p(x,11.3,2.8),.12);
+  }
+  deck.beam(green,p(1,7,.16),p(1,11.3,.16),.08);
+  for (let i=0; i<4; i++) {
+    const l = 1+(w-2)*i/4, r = l+(w-2)/4, mid = (l+r)/2;
+    glass.face(0x507380,p(l,7,.06),p(r,7,.06),p(r,11.3,.06),p(l,11.3,.06));
+    for (const x of [mid,r]) deck.beam(green,p(x,7,.16),p(x,11.3,.16),.08);
+    for (const y of [8.55,10.65]) deck.beam(steel,p(l,y,.16),p(r,y,.16),.09);
+    for (const x of [mid-.18,mid+.18]) {
+      deck.beam(0xd2af70,p(x,8.9,.21),p(x,9.75,.21),.046);
+      for (const y of [8.95,9.7]) deck.beam(steel,p(x,y,.06),p(x,y,.21),.04);
+    }
+    glow.beam(0xffca84,p(l+.3,11.18,2.7),p(r-.3,11.18,2.7),.075);
+    deck.beam(steel,p(mid,12.6,0),p(mid,11.8,3.3),.05);
+  }
+}
+
 function park() {
   const deck = new Strips(), seats = new Strips(), brick = new Strips(), glass = new Strips(), glow = new Strips();
   const beams: Parts = [], lamps = new Strips(), hedges: Parts = [];
@@ -245,7 +274,7 @@ function park() {
     deck.face(steel,at(u(-.21),18.7),at(v(-.21),18.7),at(r,top-.55),at(l,top-.55));
     const back = u(.67), end = v(.67);
     brick.side(0x904c38,back,end,-2,13);
-    for (const h of [9.5,13,18]) deck.beam(h===13 ? step : green,at(back,h),at(end,h),.34);
+    for (const h of [13,18]) deck.beam(h===13 ? step : green,at(back,h),at(end,h),.34);
     soffit(.22,.67,13,steel);
     soffit(.24,.67,18,shade);
     for (const t of [0,.5]) {
@@ -255,10 +284,16 @@ function park() {
       deck.beam(steel,at(pier,top-.3),at(foot,16),.38);
       deck.beam(steel,at(pier,top-.5),at(between(d,c,t),high+3),.3);
       const p = (k: number) => between(u(.68),v(.68),t+k);
+      glow.beam(0xffca84,at(p(.2),17.62),at(p(.3),17.62),.075);
+      const stop = between(back,end,t+.5);
+      if ((i===5 && t) || (i===6 && !t)) {
+        entry(foot,stop,deck,glass,glow);
+        continue;
+      }
+      deck.beam(green,at(foot,9.5),at(stop,9.5),.34);
       glass.side(0x364e58,p(.06),p(.44),5.4,9.3);
       deck.side(shade,p(.06),p(.44),10.5,12.4);
       for (const k of [.15,.25,.35]) deck.beam(green,at(p(k),5.4),at(p(k),12.5),.11);
-      glow.beam(0xffca84,at(p(.2),17.62),at(p(.3),17.62),.075);
     }
     if (i===1 || i===12) {
       const side = i===1 ? u : v;
