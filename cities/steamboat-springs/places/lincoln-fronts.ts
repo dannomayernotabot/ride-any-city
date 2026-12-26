@@ -59,6 +59,9 @@ function gas(){
   f.position.set(0,4.5,-.145);
   return faces(f);
 }
+function blade(name:string,width:number,high:number,x:number,y:number,col:number){
+  return {p:board(name,width,high,0,col),width,high,x,y};
+}
 function row(){
   const o=new THREE.Group(), paint=new THREE.MeshStandardMaterial({roughness:.73}), lamps=new THREE.MeshBasicMaterial();
   paint.userData.frosted=lamps.userData.frosted=true;
@@ -77,6 +80,7 @@ function row(){
   o.add(bank);
   const shack=board('THE SHACK',5.4,.64,0,0x613822,false);
   const center=board('LINCOLN COMMERCIAL CENTER',4.94,.61,0,blue,false);
+  const pizza=blade('BEAU JO’S',1.91,1.04,-2.79,4.31,pine), mezcal=blade('DEL MEZCAL',2.86,1.25,.25,3.42,oxblood);
   const signs:[number,number,number,number,number,THREE.Group][]=[
     [-76,-15.5,3.42,1.54,4.68,board('CONOCO',3.42,1.54,4.68,0x99251a)],
     [378,16.8,2.84,1.36,2.81,board('BMO',2.84,1.36,2.81,blue)],
@@ -84,16 +88,17 @@ function row(){
     [415.8,14.1,4.74,1.96,7.75,board('TITLE CO.',4.74,1.96,7.75,pine)],
   ];
   signs[2][5].add(gas());
-  o.add(shack,center,...signs.map(r=>r[5]));
+  o.add(shack,center,pizza.p,mezcal.p,...signs.map(r=>r[5]));
   const lit=new Set<THREE.MeshLambertMaterial>();
   o.traverse(m=>{if(m instanceof THREE.Mesh&&m.material.emissiveMap)lit.add(m.material);});
-  o.userData.row={wood,light,arches,fans,peaks,bank,shack,center,signs,lit,seen:-1,tiles:[]};
+  o.userData.row={wood,light,arches,fans,peaks,bank,shack,center,pizza,mezcal,signs,lit,seen:-1,tiles:[]};
   return o;
 }
 interface Row {
   wood:THREE.InstancedMesh; light:THREE.InstancedMesh; arches:THREE.InstancedMesh; peaks:THREE.InstancedMesh;
   fans:THREE.InstancedMesh; bank:THREE.Mesh;
-  shack:THREE.Group; center:THREE.Group; signs:[number,number,number,number,number,THREE.Group][]; lit:Set<THREE.MeshLambertMaterial>;
+  shack:THREE.Group; center:THREE.Group; pizza:ReturnType<typeof blade>; mezcal:ReturnType<typeof blade>;
+  signs:[number,number,number,number,number,THREE.Group][]; lit:Set<THREE.MeshLambertMaterial>;
   seen:number; tiles:Float32Array[];
 }
 const base=new THREE.Matrix4(), tilt=new THREE.Matrix4(), tint=new THREE.Color(), scale=new THREE.Vector3();
@@ -155,7 +160,7 @@ function dress(s:Row,front:Front,w:number,h:number,bays:number,snow:boolean){
     for(let j=1;j<bays;j++)box(brick,(j/bays-.5)*w,(sill+h-.51)/2,.14,.4,h-.51-sill,.34);
     box(buff,0,sill,.16,w,.18,.51);
   }else{
-    const piers=id===-89?6:id===-157?4:id===164?3:id===199||id===182?2:1;
+    const piers=id===-89?6:id===-157?4:id===164?3:1;
     for(let j=0;j<=piers;j++)post((j/piers-.5)*(w-.43),h-.17,trim,piers===1?.28:.42);
   }
   cap(0,h+.09,w+.07,.65,id===18||id===95?buff:trim);
@@ -203,6 +208,16 @@ function dress(s:Row,front:Front,w:number,h:number,bays:number,snow:boolean){
       s.shack.position.set(0,y,1.74).applyMatrix4(base);
       s.shack.rotation.setFromRotationMatrix(base); s.shack.rotateY(Math.PI);
     }
+  }
+  // At Seventh, hang the signs off centre to clear the lamp and tree.
+  if(id===210||id===199){
+    const {p,x,y,width,high}=id===210?s.pizza:s.mezcal, z=width/2+.28;
+    p.visible=true;
+    p.position.set(x,y,z).applyMatrix4(base);
+    p.rotation.setFromRotationMatrix(base); p.rotateY(Math.PI/2);
+    box(iron,x,y,z,.27,high+.13,width+.12);
+    for(const side of [-1,1])box(iron,x,y+side*high*.39,.16,.085,.08,.4);
+    if(snow)box(white,x,y+high/2+.12,z,.33,.11,width+.16);
   }
   if(id===154){
     // Ruby Jane has two display cases with a rail of coats either side of the door.
@@ -254,7 +269,7 @@ function fit(o:THREE.Object3D,s:Row,world:World){
   s.tiles=tiles.map(d=>d.faces!);
   const {wood,light,arches,fans,peaks}=s;
   wood.count=light.count=arches.count=fans.count=peaks.count=0;
-  s.shack.visible=s.center.visible=s.bank.visible=false;
+  s.shack.visible=s.center.visible=s.pizza.p.visible=s.mezcal.p.visible=s.bank.visible=false;
   for(const [a,c,w,h,y,p] of s.signs){
     const [u,v]=along(a,c),x=u+o.position.x,z=v+o.position.z;
     p.visible=!!world.tile(x,z);

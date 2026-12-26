@@ -111,7 +111,7 @@
     "at": [40.485812, -106.833544], "name": "Beau Jo's Pizza", "address": "704 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 704 Lincoln · https://www.openstreetmap.org/node/8580691812", "sure": 0.9,
     "wall": "brick", "color": "#b28251", "trim": "#655538", "floors": 1, "height": 5.5, "windows": "punched", "top": "cornice",
-    "signs": [{"text": "BEAU JO’S", "shape": "blade", "street": "Lincoln Avenue", "board": "#2f5747", "ink": "#fff0ce", "light": "lit", "w": 2.87, "h": 1.29, "up": 3.62}]
+    "signs": [{"text": "BEAU JO’S", "shape": "band", "street": "7th Street", "board": "#2f5747", "ink": "#fff0ce", "light": "lit", "w": 6.5, "h": 0.94}]
   },
   {
     "at": [40.485903, -106.833788], "name": "Federal Land Bank Association", "address": "708 Lincoln Avenue",
@@ -139,7 +139,7 @@
   {
     "at": [40.485551, -106.834059], "name": "Del Mezcal Tacos + Margaritas", "address": "729 Lincoln Avenue",
     "source": "NRHP 14000387 §7, 729 Lincoln · https://steamboat.mainstreetsteamboat.com/heart/ · https://www.openstreetmap.org/node/13606907643", "sure": 0.76,
-    "signs": [{"text": "DEL\nMEZCAL", "shape": "hanging", "street": "Lincoln Avenue", "board": "#f5cf78", "ink": "#582220", "light": "lit", "w": 2.7, "h": 1.47, "up": 3.28}]
+    "signs": [{"text": "DEL MEZCAL", "shape": "band", "street": "Lincoln Avenue", "board": "#f5cf78", "ink": "#582220", "light": "lit", "w": 3.54, "h": 0.79}]
   },
   {
     "at": [40.485241, -106.834086], "name": "Urbane",
