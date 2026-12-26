@@ -8,6 +8,7 @@ import { phone, plan } from './machine';
 import { WHEELS } from './manner';
 import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
+import { gridFor } from './worker/survey';
 import { regionFor, type Region } from './shared/region';
 import { crossing, halfOf, pickStart, ridingOffset, type Start } from './shared/start';
 import { BOOK, forFeet, LANES, LATE, RISE, SURVEY, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type Setup, type TileData, RELIEF } from './shared/types';
@@ -67,6 +68,8 @@ const bedsOf = (floors: Floor[]) => floors.flatMap((f) => f.bed ? [{ x: f.x, z: 
 export class World {
   pistes?: Pistes; /** Settled once the ski runs are known. Only where there are some, and only in winter. */ readonly slopes?: Promise<void>;
   origin: Origin; region: Region;
+  /** From rider metres back to the construction grid for details drawn across squares. */
+  readonly grid: { x: number; z: number; scale: number };
   readonly hasWinter: boolean;
   readonly tiles = new Map<string, Loaded>();
   readonly group = new THREE.Group();
@@ -99,6 +102,8 @@ export class World {
     this.floors = new Floors(paved, (x, z) => this.land(x, z)); this.beds = bedsOf(paved);
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
+    const g = gridFor(...tileAt(this.origin, 0, 0));
+    this.grid = { x: (this.origin.x - g.x) * g.scale, z: (this.origin.y - g.y) * g.scale, scale: g.scale / this.origin.scale };
     this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
     this.hasWinter = this.region.snow > 0;
     if (summer) this.region.snow = 0;
