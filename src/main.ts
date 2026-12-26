@@ -266,7 +266,10 @@ async function load({ result, aim, ...place }: Place) {
     // Let the workers raise the first streets while the card is still making the sky.
     const town = !!place.town && place.look === undefined, stop = result ?? bound;
     const reach = stop?.site ? reachOf(origin, stop) : place.see ? 340 : 110;
-    if (!town) world.update(0, 0, { reach });
+    // Find land on the map while the sky loads. A street near the middle of a lake may face away from it.
+    const shore = result?.kind === 'Water' && !place.exact ? world.mapPlace(0, 0)
+      .then((p) => p.wet ? ashore(world, 0, 0) : null).catch(() => null) : null;
+    if (!town && !shore) world.update(0, 0, { reach });
     // Neither the streets nor the distant hills need to wait for the sky shaders.
     const hillsFor = () => world.horizon().catch((e) => { if (turn === turnOfCity) console.warn('horizon', e); return null; });
     const distant = town ? null : hillsFor();
@@ -311,7 +314,12 @@ async function load({ result, aim, ...place }: Place) {
     let to = { x: 0, z: 0 };
     if (town) { ui.status('Looking for the middle of town…', 0.12); to = heartOf(await lookUp(), 0, 0) ?? to; if (turn !== turnOfCity) return; passed('middle'); }
     const search = place.exact && place.look !== undefined ? 175 : 900;
-    if (town) world.update(to.x, to.z, { reach });
+    if (shore) {
+      const at = await shore;
+      if (turn !== turnOfCity) return;
+      if (at) to = { x: at[0], z: at[1] };
+    }
+    if (town || shore) world.update(to.x, to.z, { reach });
     const forest = inSteamboat(place.lat, place.lon) ? import('./landmarks/lifts').then(m => m.forest(origin)).catch(() => undefined) : undefined;
     const hills = Promise.all([distant ?? hillsFor(), forest]).then(([d, cover]) => {
       if (!d || turn !== turnOfCity) { cover?.map.dispose(); return; }
@@ -334,12 +342,6 @@ async function load({ result, aim, ...place }: Place) {
         if (s) {
           if (!stood) { stood = waited; passed('streets'); stage('the hills'); }
           if (now.horizon || waited > stood + (phone ? 12000 : 250) || waited >= 3000 * slow) break;
-        } else if (result?.kind === 'Water' && !place.exact && world.wet(to.x, to.z)) {
-          // A worldwide search can start farther from land than any of the loaded streets.
-          const [x, z] = await ashore(world, to.x, to.z).catch(() => [to.x, to.z]);
-          if (turn !== turnOfCity) return;
-          const [lat, lon] = toLatLon(origin, x, z);
-          return void load({ ...place, lat, lon, exact: true, result });
         } else {
           radius = search;
           if (world.stands(to.x, to.z, search)) break;
@@ -429,7 +431,7 @@ function stand(w: World, x: number, z: number, look?: number, see = false, stop:
   const kind = stop?.kind;
   if (stop?.site) {
     const at = approach(w, x, z, stop);
-    if (at) return at;
+    if (at || kind === 'Water') return at;
   }
   const seen = see ? w.view(x, z, (kind && FROM[kind]) ?? 85) : null, s = seen ?? w.start_at(x, z, undefined, radius);
   return s && { look: s.yaw, ...s };
