@@ -67,6 +67,8 @@ One short list brings thousands of measured trees, wall materials and freeway la
 - `trees` are heights measured from above (WRI and Meta CHMv2). Keep the literal `{quadkey}` in the URL. Compare the crowns with photos and leave out areas with poor coverage, because a listed square replaces the ordinary trees.
 - `book` takes wall materials from OpenStreetMap. Your own book.json wins over it.
 - `lanes` takes motorways, trunk roads and ramps from OpenStreetMap. Set `date` in UTC for a result you can repeat.
+- `pistes` uses the same Overpass URL, licence and optional date as `lanes`. Give each entry in `hills` a `name` and a `boundary` of [lat, lon] pairs around the snow, keeping streets and car parks outside. See [Steamboat Springs](steamboat-springs/data.json).
+  In winter this replaces mountain paths and service roads with mapped runs and cat tracks. Optional `woods` gives the origin and public file of forest rings for measuring widths. Set `PISTES_JSON` to reuse a saved Overpass response with tags and geometry.
 
 Photograph the same pins before and after.
 
