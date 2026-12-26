@@ -784,7 +784,7 @@ function step(dt: number, real: number) {
     const m = rider.manner;
     sound.update(dt, noise = { skiing: rider.skiing, edge: Math.min(1, rider.skis.spray + .35 * Math.abs(rider.skis.lean)), v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
     tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on, rider.skiing);
-    c.world.update(rider.x, rider.z, { camera, flight: rider.flight.on ? rider.flight : undefined });
+    c.world.update(rider.x, rider.z, { camera, rider, flight: rider.flight.on ? rider.flight : undefined });
     c.world.grow(dt);
     if (c.world.blend) c.world.blend = mode === 'riding' ? Math.max(0, c.world.blend - dt) : 0;
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }

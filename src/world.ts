@@ -5,6 +5,7 @@ import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
 import * as THREE from 'three';
 import { phone, plan } from './machine';
+import { WHEELS } from './manner';
 import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
@@ -58,6 +59,7 @@ export interface Loaded { data: TileData; retry: number; group: THREE.Group; wal
   relief?: Uint8Array; roofs?: Pick<Mesh, 'pos' | 'idx'>; tops?: Tops; topped?: number; /** Was asked for again while the camera flew in. */ mended?: boolean }
 
 
+type Wheels = { x: number; y: number; z: number; yaw: number };
 const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 4, curb: 5, road: 6, mark: 7, deck: 0, roof: 0 };
 
 const bedsOf = (floors: Floor[]) => floors.flatMap((f) => f.bed ? [{ x: f.x, z: f.z, fill: filling(f.bed) }] : []);
@@ -189,7 +191,7 @@ export class World {
   private away(i: number, j: number, x: number, z: number) { const s = tileSize(this.origin), [a, b] = tileCorner(this.origin, i, j); return Math.hypot(Math.max(0, a - x, x - a - s), Math.max(0, b - z, z - b - s)); }
 
   /** The squares for placement first. The one under the approaching camera can start next without holding up the ride. */
-  update(x: number, z: number, { reach, look, camera, flight }: { reach?: number; look?: number; camera?: THREE.Camera; flight?: { vx: number; vz: number; speed: number } } = {}) {
+  update(x: number, z: number, { reach, look, camera, flight, rider }: { rider?: Wheels; reach?: number; look?: number; camera?: THREE.Camera; flight?: { vx: number; vz: number; speed: number } } = {}) {
     const [cx, cy] = tileAt(this.origin, x, z), now = performance.now();
     this.at = [x, z];
     if (this.rising) this.settled = now + 3000;
@@ -243,7 +245,7 @@ export class World {
         // A rider can stay on this street long after the flight ends.
         const measured = survey & ~(d.missing ?? 0);
         if (this.dead || (repair && (old !== this.tiles.get(key) || (!measured && performance.now() > this.settled && !this.outOfSight(d, camera!))))) { d.map?.close(); return; }
-        this.put(d);
+        this.put(d, rider);
       }).catch((e) => {
         if (this.dead || revision !== this.revision.get(key)) return;
         console.warn('tile', key, e);
@@ -321,33 +323,27 @@ export class World {
   }
   /** Far towers make way for the real street once it is there. */
   thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.get(key)?.group.visible; }
-  private put(d: TileData) {
-    const old = this.tiles.get(d.key), swap = !!old?.group.visible && (phone || performance.now() < this.settled || !!((old.data.missing ?? 0) & LOCAL));
+  // A later survey can move a street by metres. Try the new floor under both
+  // wheels before changing the picture. A bad fit waits for the usual retry.
+  private shifts(old: Loaded, next: Loaded, { x, y, z, yaw }: Wheels) {
+    const d = next.data;
+    if (this.away(d.tx, d.ty, x, z) > 14) return false;
+    const height = (s: number) => this.floor(x + s * Math.sin(yaw), z - s * Math.cos(yaw), y).y;
+    const along = [-0.8, -WHEELS.rear, 0, -WHEELS.front, 0.8], before = along.map(height);
+    this.tiles.set(d.key, next);
+    try { return along.some((s, i) => Math.abs(height(s) - before[i]) > 0.02); }
+    finally { this.tiles.set(d.key, old); }
+  }
+  private put(d: TileData, rider?: Wheels) {
+    const old = this.tiles.get(d.key), before = old?.data.missing ?? 0, swap = !!old?.group.visible && (phone || performance.now() < this.settled || !!(before & LOCAL));
     if (old) {
-      const before = old.data.missing ?? 0, after = d.missing ?? 0;
+      const after = d.missing ?? 0;
       if ((old.data.lod < d.lod && !(phone && this.away(d.tx, d.ty, ...this.at) > plan.near)) || (old.data.lod === d.lod && !(before & REPLAN) && (after === before || (after & ~before)))) { d.map?.close(); return; }
-      if (swap && (before & LOCAL) && this.away(d.tx, d.ty, ...this.at) < 150) this.blend = .45;
-      this.drop(old, swap);
     }
     const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
     group.position.set(d.x, 0, d.z);
-    // Roofs are read again for the jetpack and the birds.
-    if (!d.lod && d.meshes.roof) keep(d.meshes.roof.pos, d.meshes.roof.idx);
-    for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
-      if (!m) continue;
-      const mesh = this.sheet(d, name, m);
-      if (swap || (this.rising && !old)) {
-        group.visible = mesh.visible = false;
-        if (name === 'land' || name === 'water') base.push(mesh);
-        else if (name === 'wall' || name === 'roof') { tall.push(mesh); if (!swap) mesh.position.y = -DEEP; }
-        else layers.push([mesh]);
-      }
-      group.add(mesh);
-    }
     // Whoever flies needs to know where the roofs are, not what they look like.
     const relief = d.relief, top = d.meshes.roof, roofs = d.lod || !top ? undefined : { pos: top.pos, idx: top.idx };
-    d.meshes = {};
-    stand(d);
     const walls = new Cells(24), decks = new Cells(24), lanes = new Cells(24), posts = new Cells(16), deckSegs: Loaded['deckSegs'] = [], laneSegs: Loaded['laneSegs'] = [], s = d.solid;
     const drifts = d.drifts && new Cells(2);
     if (drifts && d.drifts) {
@@ -380,10 +376,32 @@ export class World {
       decks.add(deckSegs.length, road.pts[i], road.pts[i + 2], road.pts[i + 3], road.pts[i + 5], road.half + 1);
       deckSegs.push({ road, i });
     }
+    const next: Loaded = { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, drifts, names: new Names(d.streets), relief, roofs };
+    // A landmark that came late brings its own ground and has to stand on it.
+    if (old && !old.data.lod && !d.lod && rider && !(before & REPLAN) && this.shifts(old, next, rider)) { d.map?.close(); return; }
+    if (old) {
+      if (swap && (before & LOCAL) && this.away(d.tx, d.ty, ...this.at) < 150) this.blend = .45;
+      this.drop(old, swap);
+    }
+    // Roofs are read again for the jetpack and the birds.
+    if (!d.lod && d.meshes.roof) keep(d.meshes.roof.pos, d.meshes.roof.idx);
+    for (const [name, m] of Object.entries(d.meshes) as [Layer, Mesh | undefined][]) {
+      if (!m) continue;
+      const mesh = this.sheet(d, name, m);
+      if (swap || (this.rising && !old)) {
+        group.visible = mesh.visible = false;
+        if (name === 'land' || name === 'water') base.push(mesh);
+        else if (name === 'wall' || name === 'roof') { tall.push(mesh); if (!swap) mesh.position.y = -DEEP; }
+        else layers.push([mesh]);
+      }
+      group.add(mesh);
+    }
+    d.meshes = {};
+    stand(d);
     if (!group.visible) this.hidden.push(...[base, ...layers, tall].filter((l) => l.length));
     if (swap && !group.visible) this.leaving.set(group, old!.group); else if (swap) this.bury(old!.group);
     this.group.add(group);
-    this.tiles.set(d.key, { data: d, retry: performance.now() + (d.missing === LATE ? 60000 : 5000), group, walls, decks, deckSegs, lanes, laneSegs, posts, drifts, names: new Names(d.streets), relief, roofs });
+    this.tiles.set(d.key, next);
     this.version++;
   }
   private sheet(d: TileData, name: Layer, m: Mesh) {
