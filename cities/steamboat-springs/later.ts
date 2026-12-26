@@ -18,7 +18,7 @@ export function atBase(part: keyof Awaited<ReturnType<typeof lodges>>, plan: Omi
   return { ...plan, build: () => new THREE.Group(), late: { near: 1250, async load() {
     const draw = (await lodges())[part], ring=plan.body![0];
     // The street can be several floors higher at the far end. Wait for both ends before laying the sills.
-    const fit: Landmark['fit'] = part==='grand' ? (o,land) => {
+    const fit: Landmark['fit'] = part==='grand' || part==='shops' ? (o,land) => {
       if (o.children.length) return;
       const {x,y,z}=o.position, c=Math.cos(o.rotation.y), s=Math.sin(o.rotation.y);
       const at=(u:number,v:number)=>land(x+c*u+s*v,z-s*u+c*v);

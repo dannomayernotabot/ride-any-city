@@ -49,6 +49,10 @@ class Lodge {
     if (f.geometry.attributes.position.count) o.add(f);
     return o;
   }
+  lamp(x: number, y: number, z: number) {
+    this.block('paint',rail,.25,.49,.21,x,y,z);
+    this.lamps.push(dye(box(.17,.31,.14,x,y-.01,z-.08).rotateY(-Math.atan2(this.s,this.c)).translate(this.x,0,this.z),0xffe1ad));
+  }
   // Broad piers with small lanterns just below the lintel.
   porch(x: number, z: number, y: number, w: number, bays: number) {
     this.block('wood',bark,w+.8,.52,1.18,x,y+3.7,z);
@@ -59,8 +63,7 @@ class Lodge {
       this.block('ashlar',sand,.69,4.6,.68,a,y-1.1,z);
       this.block('paint',zinc,.79,.13,.79,a,y+1.25,z);
       this.block('wood',0x885537,.79,.35,.65,a,y+3.31,z);
-      this.block('paint',rail,.25,.49,.21,a,y+2.61,z-.31);
-      this.lamps.push(dye(box(.17,.31,.14,a,y+2.6,z-.39).rotateY(-Math.atan2(this.s,this.c)).translate(this.x,0,this.z),0xffe1ad));
+      this.lamp(a,y+2.61,z-.31);
     }
   }
   // A cross gable has its ridge along z. The two rake boards come down past the eaves.
@@ -190,42 +193,54 @@ export function range() {
 
 type Grade = (x: number, z: number) => number;
 // Set each sill above the high end of its bay. Only the stone below it cuts into the hill.
-function street(l: Lodge, p: P2[], grade: Grade, ceiling: number) {
+function street(l: Lodge, p: P2[], grade: Grade, ceiling: number, shops=false) {
   for(let i=0;i<p.length;i++) {
     const [x,z]=p[i], [u,v]=p[(i+1)%p.length], n=Math.hypot(u-x,v-z);
-    const bays=Math.max(1,Math.round(n/3.55)), span=n/bays;
+    const bays=Math.max(1,Math.round(n/(shops?3.24:3.55))), span=n/bays;
     l.wall(x,z,Math.atan2(v-z,u-x));
     const at=(j:number):P2=>[x+(u-x)*j/bays,z+(v-z)*j/bays];
     for(let j=0;j<bays;j++) {
       const a=at(j), b=at(j+1), mid=(j+.5)*span;
-      const high=Math.max(grade(...a),grade(...b),grade(...at(j+.5)));
-      const sill=Math.max(-14,Math.ceil((high+.23)*4)/4), h=ceiling-sill;
+      const ground=grade(...at(j+.5)), high=Math.max(grade(...a),grade(...b),ground);
+      const sill=shops ? Math.ceil((high+.08)*10)/10 : Math.max(-14,Math.ceil((high+.23)*4)/4), h=ceiling-sill;
       const foot=h<2 ? ceiling : sill;
       l.block('ashlar',0x927966,span,foot+26,.3,mid,foot/2-13,0,front|top|left|right);
       if(h<2) continue;
       // Only the first edge of this triangle is a window wall.
       const inside:P2=[a[0]-(v-z)/n,a[1]+(u-x)/n];
-      const floors=Math.max(1,Math.round(h/3.3));
-      l.rooms.ring([a,b,inside],sill,ceiling,{skip:[1,2],style:'plaster',bay:span,floor:h/floors,above:true,colour:0xb9916e,seed:(i+j)*.37});
+      const shop=shops && h>=3, floors=shops ? (h>=6?2:1) : Math.max(1,Math.round(h/3.3));
+      l.rooms.ring([a,b,inside],sill,ceiling,{skip:[1,2],style:shop?'loft':'plaster',bay:span,floor:h/floors,
+        shop,above:!shop,colour:shops?0x88512e:0xb9916e,seed:(i+j)*.37});
       for(let k=1;k<floors;k++) l.block('wood',oak,span,.22,.24,mid,sill+k*h/floors,0);
       l.block('wood',bark,span,.13,.4,mid,sill+.06,0);
-      if(j%2===0) {
+      if(shops) {
+        // The gabled end already has a continuous porch.
+        if(i===2) continue;
+        l.block('wood',oak,.25,h+1.5,.37,j*span,ceiling-h/2-.75,-.1);
+        if(!shop) continue;
+        const head=sill+h/floors*.78;
+        l.block('wood',bark,span,.25,.85,mid,head,-.31);
+        l.block('paint',zinc,span,.09,1.04,mid,head+.16,-.4);
+        if(j%2===0) l.lamp(j*span,sill+2.15,-.36);
+        const steps=Math.min(5,Math.ceil((sill-ground)/.18));
+        for(let k=0;k<steps;k++)
+          l.block('ashlar',sand,Math.min(2.25,span-.36),1,.33,mid,sill-.52-k*.18,-.35-k*.33,front|top|left|right);
+      } else if(j%2===0) {
         l.block('ashlar',sand,.54,h+2,.58,j*span,sill+h/2-1,-.11);
         l.block('wood',oak,.82,.29,.87,j*span,ceiling-.26,-.18);
         l.block('ashlar',0x7c6451,.71,3,.78,j*span,sill-.83,-.11);
         l.block('paint',rail,.77,.12,.83,j*span,sill+.71,-.11);
       }
     }
-    l.block('wood',bark,n+.4,.34,.93,n/2,ceiling-.12,-.22);
+    if(!shops) l.block('wood',bark,n+.4,.34,.93,n/2,ceiling-.12,-.22);
   }
   l.wall();
 }
 
 // The western shops bend round a court. Their tower stands on the short wing, well in front of the long ridge.
-export function shops(ring: P2[]) {
+export function shops(ring: P2[], grade: Grade = () => 0) {
   const l=new Lodge();
-  l.part('ashlar',prism(ring,-10,-2.8,0x977d64));
-  l.rooms.ring(ring,-2.8,4.6,{style:'loft',bay:3.24,floor:3.7,shop:true,colour:0x88512e,seed:.64});
+  street(l,ring,grade,4.6,true);
   l.part('wood',prism(ring,4.55,4.84,bark));
   for(const [x,z,w,d,h] of [[-23.5,3,37,16,11.2],[6.5,6.4,35,20.6,10.3],[24,-7.1,20,13.8,10.8]]) {
     l.rooms.ring(rect(w,d,x,z),4.72,h,{style:'plaster',bay:3.25,floor:3.2,above:true,colour:0xbd996e,seed:x*.143});
@@ -235,15 +250,15 @@ export function shops(ring: P2[]) {
   }
   l.wall();
   l.ridge(-13,-14,20,20,4.76,4.8,true);
-  l.porch(-13,-24.25,-3.5,18.9,5);
+  l.porch(-13,-24.25,-3.5,19.5,6);
+  l.block('ashlar',sand,19.97,1.8,.95,-13,-4.19,-24.6);
+  l.block('ashlar',sand,20.05,1.6,.39,-13,-4.3,-25.25);
   l.block('wood',bark,20.9,.49,.8,-13,4.47,-24.21);
   for(let j=-3;j<=3;j++) {
     const h=4.66-1.19*Math.abs(j);
     l.block('wood',bark,.24,h,.42,-13+j*2.5,4.59+h/2,-24.2);
   }
   for(let j=-3;j<=3;j++) l.block('wood',bark,.22,4.08,.47,-13+j*20/6,2.45,-24.15);
-  l.porch(23.3,-14.27,-2.9,17.7,5);
-  l.porch(5.5,-5.28,-2.8,15.9,4);
   const x=-13,z=-11;
   l.block('stone',0xd3b591,7.4,15.3,7.6,x,11,z);
   for(const h of [9.7,15.65,18.4]) l.block('wood',bark,7.87,.46,8.04,x,h,z);
