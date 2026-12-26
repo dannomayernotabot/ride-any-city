@@ -7,6 +7,7 @@ import { BANDS, BRICK, buildHouses, DECKS, GLASS, HOME, houseStreets, MODERN, PL
 import { fromOverture, neighbours, type Raw, useOf } from '../src/worker/facts';
 import { grandOf } from '../src/worker/grand';
 import { directory, find, tileId } from '../src/worker/overture';
+import { pitches } from '../src/worker/pitches';
 import { attic, inset } from '../src/worker/roofs';
 import { Ground, Mask, ROAD, Surf } from '../src/worker/geom';
 import { areaOf } from '../src/worker/rings';
@@ -174,6 +175,15 @@ describe('what a building is', () => {
     const late = (lat: number, lon: number) => readHouses(block, 1800, regionFor(lat, lon, 'nl'), 7, () => false, true).filter((o) => [GLASS, BANDS, MODERN].includes(o.style)).length / 400;
     expect(late(52.37, 4.89)).toBeLessThan(0.1);
     expect(late(51.92, 4.48)).toBeGreaterThan(0.3);
+  });
+  it('only infers an outdoor field where the centre is open', () => {
+    const ring = box(0, 0, 180, 150), field = box(32, 47, 116, 56);
+    const arena = { ring, kind: 'stadium', tag: '' }, roof = raw(0, 0, 180, { rings: [ring], hidden: true });
+    const games = (buildings: Raw[], plots = [arena]) => pitches(plots, [], true, () => false, buildings);
+    expect(games([roof])).toHaveLength(0);
+    expect(games([])[0].game).toBe('american_football');
+    expect(games([{ ...roof, rings: [ring, field] }])[0].game).toBe('american_football');
+    expect(games([roof], [arena, { ring: field, kind: 'pitch', tag: 'american_football' }])[0].ring).toBe(field);
   });
   it('knows the stands of a stadium, and the great museums of older American cities', () => {
     expect([useOf('grandstand', ''), useOf('stadium', 'entertainment')]).toEqual(['stand', 'stand']);

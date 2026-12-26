@@ -262,8 +262,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       if (cls === 'pitch' || cls === 'stadium' || cls === 'track') sports.push({ x, z, kind: cls, tag: String(q.sport ?? sub) });
     }
   });
-  const games = pitches(plotsOfSport, sports, region.cc === 'us', inside);
   const more = await facts, raw = more ? fromOverture(more, size) : fromStreets(layers.building, size);
+  const games = pitches(plotsOfSport, sports, region.cc === 'us', inside, raw);
   const entries = await book ?? (missing & BOOK ? await site.survey.local(tx, ty) : null);
   const fronts = entries && readBook(raw, entries, tx, ty, size);
   if (scanned && more) readHeights(raw, size, scanned);
