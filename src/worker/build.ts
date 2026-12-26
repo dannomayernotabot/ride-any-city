@@ -585,7 +585,8 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const shopFronts = near ? site.frontages?.flatMap(({ wall }) => wall && Math.max(wall[0], wall[2]) >= x0 - 10 && Math.min(wall[0], wall[2]) < x0 + size + 10 &&
     Math.max(wall[1], wall[3]) >= z0 - 10 && Math.min(wall[1], wall[3]) < z0 + size + 10 ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
   const reservedFront = shopFronts?.length ? (x: number, z: number, half: number) => shopFronts.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < half) : undefined;
-  const { solid, walls, drives, aprons, faces, entrances } = buildHouses(houses, g, mask, wall, roof, region, near, driveway, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
+  const { solid, walls, drives, aprons, faces, entrances, lights } = buildHouses(houses, g, mask, wall, roof, region, near, driveway, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
+  for (const [x, y, z] of lights) floods.push(x + x0, y, z + z0, 38, 8, 0, 0, 1, .76, .49);
   // Leave room for the far corner of a pickup and a 1.5 m walk along the doors.
   if (shopFronts) entrances.push(...shopFronts);
   const pathsIn = entrances.length ? beside(entrances, 4.75) : undefined;

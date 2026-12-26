@@ -204,6 +204,21 @@ describe('what a building is', () => {
     expect(houses[0].lodge).toBeFalsy();
     expect(houses[1].civic).toBeUndefined();
   });
+  it('keeps a connected walk ahead of the drop-off, and both ahead of a parking aisle', () => {
+    const region = regionFor(47.61, -122.33, 'us'), size = 4096;
+    const paths = [
+      { p: [98, 90, 98, 130], rank: 1, service: 'parking_aisle' },
+      { p: [90, 135, 130, 135], rank: 1, service: 'driveway' },
+      { p: [120, 109, 132, 109], rank: 0 },
+    ] as import('../src/worker/ways').Way[];
+    const door = (n: number) => {
+      const houses = readHouses([raw(100, 100, 20, { civic: 'school' })], size, region, 7, () => false, true, [], undefined, paths.slice(0, n));
+      return buildHouses(houses, new Ground(8, size, new Float32Array(81)), new Mask(size), new Surf(true), new Surf(), region, true).entrances[0];
+    };
+    expect(door(3)[0]).toBe(120);
+    expect(door(2)[1]).toBe(120);
+    expect(door(1)[0]).toBe(100);
+  });
   it('only infers an outdoor field where the centre is open', () => {
     const ring = box(0, 0, 180, 150), field = box(32, 47, 116, 56);
     const arena = { ring, kind: 'stadium', tag: '' }, roof = raw(0, 0, 180, { rings: [ring], hidden: true });
