@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Kind } from './guide';
+import type { Landmarks } from './landmarks';
 import { phone } from './machine';
 import { destination, food, TITLE, worship } from './shared/locals';
 import type { World } from './world';
@@ -30,15 +31,15 @@ export class Labels {
   constructor(private box: HTMLElement, private icon: (kind: Kind | '') => SVGElement | null, private how: (m: number) => string) {}
 
   clear() { for (const s of this.shown.values()) s.e?.remove(); this.shown.clear(); this.wait = 0; }
-  update(dt: number, world: World, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number; lift?: number }, pins: Pin[], show: boolean, /** Keeps this much in the middle free: the rider, as x and y from the left and the top, from 0 to 1. */ hide?: [number, number, number, number]) {
+  update(dt: number, city: { world: World; marks: Landmarks } | null, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number; lift?: number }, pins: Pin[], show: boolean, /** Keeps this much in the middle free: the rider, as x and y from the left and the top, from 0 to 1. */ hide?: [number, number, number, number]) {
     show &&= this.on;
     this.box.hidden = !show;
-    if (!show) return;
+    if (!show || !city) return;
     const fresh = (this.wait -= dt) < 0;
     if (fresh) {
       this.wait = 0.4;
       // Leave the controls and arrival text clear until they fade away.
-      const words = phone ? ['#map', '#street', '#detail', '#pace', '#tip', '#note', '#fly'] : ['#keys:not(.gone)', '#arrive.on', '#tip'];
+      const words = phone ? ['#arrive.on', '#map', '#street', '#detail', '#pace', '#tip', '#note', '#fly'] : ['#keys:not(.gone)', '#arrive.on', '#tip'];
       this.words = words.flatMap((selector) => {
         const r = document.querySelector(selector)?.getBoundingClientRect();
         return r?.width ? [[r.left - 4, r.top - 4, r.right + 4, r.bottom + 4] as [number, number, number, number]] : [];
@@ -51,7 +52,7 @@ export class Labels {
     // Distant directions can sit below the keys. Nearby names stay on their buildings.
     const top = phone ? 74 : this.words.reduce((y, r) => Math.max(y, r[3] + 32), 74);
     let visible = 0;
-    for (const s of fresh ? this.pick(world, camera, at, pins) : this.shown.values()) {
+    for (const s of fresh ? this.pick(city.world, city.marks, camera, at, pins) : this.shown.values()) {
       // Keep the usual shortlist for turns. Refill gaps in a sparse view without crowding a busy one.
       const spare = fresh && keep.size >= MOST;
       if (spare && visible >= (this.high ? 4 : 2)) break;
@@ -78,11 +79,12 @@ export class Labels {
       this.shown = keep;
     }
   }
-  private *pick(world: World, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number }, pins: Pin[]): Generator<Shown> {
-    const ahead = camera.getWorldDirection(new THREE.Vector3()), all: Tag[] = [], names = new Set<string>(), blocked = new Set<Pin>();
+  private *pick(world: World, marks: Landmarks, camera: THREE.PerspectiveCamera, at: { x: number; y: number; z: number }, pins: Pin[]): Generator<Shown> {
+    const eye = camera.getWorldPosition(new THREE.Vector3()), ahead = camera.getWorldDirection(new THREE.Vector3()), all: Tag[] = [], names = new Set<string>(), blocked = new Set<Pin>();
     // From above one sees over the roofs.
     const over = Math.max(0, at.y - world.land(at.x, at.z)), high = over > 25, far = high ? Math.min(1100, 330 + over * 3) : 330;
     this.high = high;
+    const chosen = document.querySelector('#arrive.on strong')?.textContent;
     const front = (x: number, z: number) => (x - at.x) * ahead.x + (z - at.z) * ahead.z > -4;
     for (const t of world.around(at.x, at.z, far)) {
       for (const l of t.data.locals) {
@@ -94,7 +96,7 @@ export class Labels {
         const sight = guide >= 0 || destination(l), group = !sight && worship(l.kind) ? 'worship' : l.group || l.kind;
         if (!sight && (d > 170 || (high && !l.kind))) continue;
         // Only what can be seen, apart from the walls of the place itself.
-        if (d > 30 && !high && world.between(at.x, at.z, l.x, l.z, Math.min(55, d * 0.55)) > 0) {
+        if (d > 30 && !high && l.name !== chosen && world.between(at.x, at.z, l.x, l.z, Math.min(55, d * 0.55)) > 0) {
           // A large building's own walls can hide its centre. Keep the guide's distance marker.
           if (guide >= 0 && d > 170 && destination(l)) blocked.add(pins[guide]);
           continue;
@@ -126,10 +128,14 @@ export class Labels {
       all.push({ id: `far ${p.name}`, name: p.name, kind: p.kind, group: p.kind, guide: !p.small && !high && d < far * 2 ? i : undefined, x: p.x, z: p.z, y: high ? world.top(p.x, p.z) + 25 : at.y + 9 + d * 0.05, d: 400 + d * (p.small ? 2 : 1), far: true });
     }
     // Keep a name already in view until another is decisively closer.
-    for (const t of all) if (this.shown.get(t.id)?.on) t.d *= 0.9;
+    for (const t of all) {
+      if (this.shown.get(t.id)?.on) t.d *= 0.9;
+      if (!t.far && t.name === chosen) t.guide = -1;
+    }
     let away = 0, shops = 0;
     for (const t of all.sort(priority)) {
-      if (names.has(t.name) || (t.far && ++away > (high ? 6 : 3)) || (!t.kind && (!high || t.group === 'food') && ++shops > 6)) continue;
+      if (names.has(t.name) || (!t.far && !high && t.name !== chosen && marks.hides(eye, t))) continue;
+      if ((t.far && ++away > (high ? 6 : 3)) || (!t.kind && (!high || t.group === 'food') && ++shops > 6)) continue;
       names.add(t.name);
       const s = this.shown.get(t.id);
       if (s?.e && t.far) {

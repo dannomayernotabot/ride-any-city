@@ -453,6 +453,7 @@ let focus: Spot | undefined;
 let wide = 0;
 function arrive(c: City, at: Spot) {
   focus = at;
+  labels.clear();
   areaWait = 0;
   townName = c.place.name;
   // A bare coordinate link can still belong to one of the city guides.
@@ -830,7 +831,7 @@ function step(dt: number, real: number) {
     if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);
-  labels.update(dt, city?.world as World, camera, rider, pins, !!city && !city.marks.indoors && mode === 'riding' && !ui.open, rider.box());
+  labels.update(dt, city, camera, rider, pins, !!city && !city.marks.indoors && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
   camera.getWorldQuaternion(farCamera.quaternion);
   if (city?.world.region.alpine && mode === 'riding') city.world.alpineView(camera, rider.x, rider.z);
