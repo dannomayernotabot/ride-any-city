@@ -39,11 +39,11 @@ export class Downpour {
           vec3 room = seed.w < .45 ? ${NEAR} : ${WIDE}, fall = vec3(1.3, -8.2 - 2.4 * fract(seed.w * 17.), .7);
           vec3 off = mod(seed.xyz * room + fall * uTime - cameraPosition, room) - room * .5, seen = fall - uGo;
           // No thinner than a point of the picture. What is thinner in truth grows pale instead.
-          float away = length(off), wide = max(.0022, away * .0007);
+          float away = length(off), wide = max(.0026, away * .0008);
           vec3 aside = cross(seen, off); aside /= max(length(aside), 1e-4);
           vec3 p = cameraPosition + off + seen * .03 * position.y + aside * wide * position.x, edge = abs(off) / room;
           vec3 moved_ = fall * (uTime - uWas); vec4 mvPosition = viewMatrix * vec4(p, 1.);
-          vSide = position.x; vMuch = .0022 / wide * smoothstep(.5, 1.6, away) * (1. - smoothstep(.36, .5, max(edge.x, max(edge.y, edge.z)))) + step(.45, seed.w) * .1 * smoothstep(5., 12., away) * (1. - smoothstep(.36, .5, max(edge.x, edge.z)));
+          vSide = position.x; vMuch = .0026 / wide * smoothstep(.5, 1.6, away) * (1. - smoothstep(.36, .5, max(edge.x, max(edge.y, edge.z)))) + step(.45, seed.w) * .1 * smoothstep(5., 12., away) * (1. - smoothstep(.36, .5, max(edge.x, edge.z)));
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
@@ -52,7 +52,7 @@ export class Downpour {
         varying float vSide, vMuch; uniform vec3 uLow, uTop; uniform float uNight;
         void main() {
           // A drop shows the bright sky upside down.
-          gl_FragColor = vec4(mix(uLow, uTop, .3) * mix(1.15, 1.7, uNight), min(vMuch * .6, .5) * (1. - vSide * vSide * .6));
+          gl_FragColor = vec4(mix(uLow, uTop, .3) * mix(1.5, 2.2, uNight), min(vMuch * 1.5, .62) * (1. - vSide * vSide * .6));
           #include <fog_fragment>
         }`,
     }));

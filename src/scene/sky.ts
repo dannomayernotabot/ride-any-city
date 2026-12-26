@@ -41,8 +41,8 @@ const SUMMER: Light = { ...LIGHTS[0], name: 'Summer sun', sun: [47, 137], sunCol
   sky: { ...LIGHTS[0].sky, rise: 47, haze: 0.75, glow: 0.72 } };
 /** Under a storm. Hardly any sun comes through, so all the light falls evenly out of a low grey ceiling, and the far end of the street is lost in the rain. */
 const STORMS: Light[] = [
-  { ...LIGHTS[0], name: 'Rainy afternoon', sun: [38, 234], sunColour: 0xdfe6ee, sunPower: 1.6, soft: 0.03, top: 0x6f7a86, low: 0x98a1a9, give: 2.4, ground: 0x5d6063, air: 1 / 2600, wet: 1, exposure: 0.82,
-    sky: { rise: 38, sky: 5, haze: 2.2, pale: 0.5, cover: 0.97, thick: 1900, dense: 0.02, soft: 0.9, cirrus: 0, glow: 0.35, town: 0 } },
+  { ...LIGHTS[0], name: 'Rainy afternoon', sun: [38, 234], sunColour: 0xdfe6ee, sunPower: 2.2, soft: 0.03, top: 0x7d8792, low: 0xa9b0b6, give: 2.4, ground: 0x5d6063, air: 1 / 3000, wet: 1, exposure: 1.25,
+    sky: { rise: 38, sky: 6, haze: 2.2, pale: 0.5, cover: 0.97, thick: 1900, dense: 0.02, soft: 0.9, cirrus: 0, glow: 0.35, town: 0 } },
   { ...LIGHTS[1], name: 'Rainy night', air: 1 / 4000, sky: { ...LIGHTS[1].sky, cover: 0.97, soft: 0.8 } },
 ];
 /** A light has a number: 0 for the day, 1 for the night, and 2 more when it rains. */
