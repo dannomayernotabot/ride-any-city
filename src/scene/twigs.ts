@@ -144,18 +144,18 @@ const roomOf = (t: Tree) => { const all = [...t.shoots.map((s) => s.at.clone().a
 type Room = ReturnType<typeof roomOf>;
 
 /** Each kind of crown as it looks from the side, and one from above. */
-function crownPicture(trees: Tree[], rooms: Room[]): THREE.Texture {
+function crownPicture(trees: Tree[], rooms: Room[], whole = false): THREE.Texture {
   const g = board(SIZE); let n = 0; const rnd = () => hash(++n, 57);
   for (const [k, [left, top, W, H]] of PLACE.entries()) {
-    const up = k < trees.length, tree = trees[up ? k : GARDEN], { wide, low, high } = rooms[up ? k : GARDEN], sx = (W / 2 - 3) / wide, sy = up ? (H - 4) / (high - low) : sx;
+    const up = k < trees.length, tree = trees[up ? k : GARDEN], { wide, low: base, high } = rooms[up ? k : GARDEN], low = whole ? 0 : base, sx = (W / 2 - 3) / wide, sy = up ? (H - 4) / (high - low) : sx;
     const at = (p: THREE.Vector3): P2 => (up ? [W / 2 + p.x * sx, 2 + (high - p.y) * sy] : [W / 2 + p.x * sx, H / 2 + p.z * sx]);
     // The three cards of a tree show the same picture, so each has only what grows more along it than across.
-    const seen = (p: THREE.Vector3, i: number) => !up || Math.abs(p.x) > Math.abs(p.z) * 0.55 || hash(i, 58) < 0.35;
+    const seen = (p: THREE.Vector3, i: number) => whole || !up || Math.abs(p.x) > Math.abs(p.z) * 0.55 || hash(i, 58) < 0.35;
     g.save(); g.translate(left, top); g.beginPath(); g.rect(1, 1, W - 2, H - 2); g.clip();
     const heaps: P2[][][] = [[], [], []];
     tree.shoots.forEach(({ at: p, way }, i) => { const e = p.clone().add(way); if (!seen(e, i)) return; const [x, y] = at(p), [u, v] = at(e), long = Math.hypot(u - x, v - y); if (long > 3) sprig(heaps, rnd, x, y, Math.atan2(v - y, u - x), long * 1.05, k === WILLOW ? 4 : 6, 0.05); });
     heaps.forEach((l, i) => strokes(g, l, 0.62, rgb(RODS, [0.86, 1.02, 1.2][i], 0.74)));
-    for (const [i, b] of tree.all.entries()) if (b.level > 1 && seen(b.p[b.p.length - 1], i + 400)) {
+    for (const [i, b] of tree.all.entries()) if ((whole || b.level > 1) && seen(b.p[b.p.length - 1], i + 400)) {
       const q = b.p.map(at);
       for (let j = 0; j + 1 < q.length; j++) { const w = Math.max(0.75, (b.r[j] + b.r[j + 1]) * sx * 0.8), [[ax, ay], [bx, by]] = [q[j], q[j + 1]], flat = Math.abs(bx - ax) / (Math.hypot(bx - ax, by - ay) + 0.01); strokes(g, [[q[j], q[j + 1]]], w, rgb(RODS, b.level > 2 ? 0.86 : 0.74, 0.95)); if (up && flat > 0.4 && b.level < 3) strokes(g, [[[ax, ay - w * 0.5], [bx, by - w * 0.5]]], Math.max(0.9, w * 0.6), rgb(SNOW, 1, 0.9)); }
       // Snow stays longest where a branch forks.
@@ -188,11 +188,14 @@ const DULL = 'outgoingLight *= vec3(.78, .87, 1.32);\n#include <opaque_fragment>
 
 /** All trees without leaves. near: the lists for the wood close by, one for each kind. leaves: makes the usual material for leaves with a picture under a number of its own. */
 export class Twigs {
+  readonly frames = PLACE.map(([x, y, w, h]) => new THREE.Vector4(x + 1, y + h - 1, w - 2, 2 - h).divideScalar(SIZE));
+  readonly profile: THREE.Texture;
   readonly far: Many; private shoots: Many; readonly all: Many[]; private banks = new Map<number, boolean>();
   /** So many of the far ones, the nearest, can throw a shadow into the map of the street. */ street = 0; readonly rooms: Room[];
 
   constructor(private near: Many[], leaves: (number: number, picture: () => THREE.Texture) => THREE.Material, afar: number) {
     const trees = near.map((_, k) => grow(k)), rooms = this.rooms = trees.map(roomOf);
+    this.profile = profile ??= crownPicture(trees, rooms, true);
     this.far = this.crowns(trees, rooms, leaves(5, () => crownPicture(trees, rooms)), afar);
     this.shoots = this.sprigs(trees, rooms, leaves(6, shootPicture));
     this.all = [this.far, this.shoots];
@@ -309,4 +312,5 @@ export class Twigs {
     const id = far.add(x, y, z, turn, 0, size, 0, tall); if (d < 125) this.street = far.n; far.tint(id, tone, light); far.own!.setXYZ(id, kind, real ? 1 : 0, light);
   }
 }
+let profile: THREE.Texture | undefined;
 const WHITE = new THREE.Color(1, 1, 1);
