@@ -233,9 +233,47 @@ export function terrainOf(around: (VectorTile | null)[], tx: number, ty: number,
   return { g: new Ground(n, size, h), level, built, wet: new Set(), hue };
 }
 
+/**
+ * The outlines of the water on a fine grid: which of its points are wet, and where on a side between two of them the shore runs.
+ * With the shore halfway along every such side a straight beach would look like a saw.
+ */
+class Outline {
+  private readonly w: number; private readonly in_: Uint8Array; private readonly cuts = new Map<number, number>();
+  constructor(water: Lake[], n: number, s: number) {
+    const w = this.w = n + 1, rows: number[][] = [];
+    this.in_ = new Uint8Array(w * w);
+    // Corners of the map often lie exactly on a line of the grid. A millimetre beside it there is no doubt on which side they are, for the neighbouring tile neither.
+    const E = 0.001 / s;
+    for (const { rings } of water) {
+      for (const r of rings) for (let i = 0, p = r.length - 2; i < r.length; p = i, i += 2) {
+        const ax = r[p] / s - E, az = r[p + 1] / s - E, bx = r[i] / s - E, bz = r[i + 1] / s - E;
+        for (let j = Math.max(0, Math.ceil(Math.min(az, bz))), end = Math.min(n, Math.ceil(Math.max(az, bz)) - 1); j <= end; j++) {
+          const x = ax + ((j - az) / (bz - az)) * (bx - ax), k = Math.floor(x);
+          (rows[j] ??= []).push(x);
+          if (k >= 0 && k < n) this.cuts.set((j * w + k) * 2, x - k);
+        }
+        for (let i = Math.max(0, Math.ceil(Math.min(ax, bx))), end = Math.min(n, Math.ceil(Math.max(ax, bx)) - 1); i <= end; i++) {
+          const z = az + ((i - ax) / (bx - ax)) * (bz - az), k = Math.floor(z);
+          if (k >= 0 && k < n) this.cuts.set((k * w + i) * 2 + 1, z - k);
+        }
+      }
+      rows.forEach((xs, j) => {
+        xs.sort((a, b) => a - b);
+        for (let q = 0; q + 1 < xs.length; q += 2) this.in_.fill(1, j * w + clamp(Math.ceil(xs[q]), 0, w), j * w + clamp(Math.ceil(xs[q + 1]), 0, w));
+      });
+      rows.length = 0;
+    }
+  }
+  wet(i: number, j: number) { return this.in_[j * this.w + i]; }
+  /** How far along the side from point i, j to the next one on the right, or below, the shore is: from 0 to 1. */
+  across(i: number, j: number) { return this.at((j * this.w + i) * 2); }
+  down(i: number, j: number) { return this.at((j * this.w + i) * 2 + 1); }
+  private at(k: number) { return clamp(this.cuts.get(k) ?? 0.5, 0.01, 0.99); }
+}
+
 /** Cuts the water out of the squares of land that it runs through, and leaves out those that are nothing but water. */
-export function cutShore(t: Terrain, mask: Mask) {
-  const { g } = t, { n, cell } = g, K = 8, s = cell / K;
+export function cutShore(t: Terrain, mask: Mask, water: Lake[] = []) {
+  const { g } = t, { n, cell } = g, K = 8, s = cell / K, exact = water.length ? new Outline(water, n * K, s) : null;
   // The same nine samples across a square serve every row, and down it every column.
   // Keep the rounding on both sides of a shared edge, even at the limit of the tile.
   const at = new Int32Array(n * (K + 1)), on = new Uint8Array((K + 1) ** 2);
@@ -246,7 +284,7 @@ export function cutShore(t: Terrain, mask: Mask) {
     for (let b = 0, k = 0; b <= K; b++) {
       const row = at[j * (K + 1) + b] * mask.n;
       for (let a = 0; a <= K; a++) {
-        const wet = mask.a[row + at[i * (K + 1) + a]] & WATER;
+        const wet = exact ? exact.wet(i * K + a, j * K + b) : mask.a[row + at[i * (K + 1) + a]] & WATER;
         on[k++] = wet ? 0 : 1;
         if (wet) some++;
       }
@@ -263,8 +301,15 @@ export function cutShore(t: Terrain, mask: Mask) {
         if (c.every(Boolean)) { if (run < 0) run = a; continue; }
         end(a);
         if (!c.some(Boolean)) continue;
-        const corner = [[x, z], [x + s, z], [x + s, z + s], [x, z + s]], p: number[] = [];
-        for (let q = 0; q < 4; q++) { const r = (q + 1) % 4; if (c[q]) p.push(...corner[q]); if (c[q] !== c[r]) p.push((corner[q][0] + corner[r][0]) / 2, (corner[q][1] + corner[r][1]) / 2); }
+        const corner = [[x, z], [x + s, z], [x + s, z + s], [x, z + s]], p: number[] = [], u = i * K + a, v = j * K + b;
+        for (let q = 0; q < 4; q++) {
+          const r = (q + 1) % 4;
+          if (c[q]) p.push(...corner[q]);
+          if (c[q] === c[r]) continue;
+          // The outline crosses the top, the right, the bottom and the left side in turn.
+          const far = !exact ? 0.5 : q % 2 ? exact.down(q === 1 ? u + 1 : u, v) : exact.across(u, q ? v + 1 : v), f = q < 2 ? far : 1 - far;
+          p.push(mix(corner[q][0], corner[r][0], f), mix(corner[q][1], corner[r][1], f));
+        }
         parts.push(p);
       }
       end(K);

@@ -14,7 +14,7 @@ import { type Door, Near, outside } from './outside';
 import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
-import { shoreline } from './shore';
+import { shoreline, strand } from './shore';
 import { bushes, patches, type Strew } from './yards';
 import { gradeBanks, retainBanks } from './embankments';
 import { banks } from './banks';
@@ -142,7 +142,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const cut = ty === 5719 && (tx === 2625 || tx === 2626) ? await import('./cut') : null;
   const undug = cut?.digCut(ground, origin, x0, z0);
   if (undug) g.resetSlopes();
-  if (water.length) cutShore(ground, mask);
+  if (water.length) cutShore(ground, mask, locks ? [] : water);
   // Some landmarks pave their ground themselves. Nothing that the map would lay there gets through.
   const floors = near ? floorsIn(site.floors ?? [], x0, z0, size) : [];
   for (const f of floors) layBed(f, g);
@@ -211,13 +211,14 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   let forms: number[] = [];
   for (const rings of fallow ?? []) soil.fill(rings, WILD);
   if (!listed) for (const rings of seen ?? []) mask.fill(rings, WOOD);
-  const sands: number[][] = [], shared: number[][][] = [], wild: { rings: number[][]; every: number }[] = [];
+  const sands: number[][] = [], beach = new Mask(size, 1024), shared: number[][][] = [], wild: { rings: number[][]; every: number }[] = [];
+  const strandRgb = region.pebbles ? 0xb3a68c : 0xd9c69a, strandKind = region.pebbles ? STRAND : SAND;
   each(layers, 'landcover', (q, geo, s) => {
     const c = String(q.class);
-    if (c === 'sand') for (const rings of polygons(geo, size / s)) sands.push(rings[0]);
+    if (c === 'sand') for (const rings of polygons(geo, size / s)) { sands.push(rings[0]); beach.fill(rings, 1); }
     const sub = String(q.subclass), tall = MEADOWS.has(sub), beds = sub === 'flowerbed' || sub === 'shrubbery';
     if (near && (beds || sub === 'scrub' || sub === 'heath' || sub === 'allotments')) for (const rings of polygons(geo, size / s)) if (sub === 'allotments') shared.push(rings); else wild.push({ rings, every: beds ? 1.6 : sub === 'scrub' ? 9 : 40 });
-    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? (region.pebbles ? [0xb3a68c, STRAND, 0] : [0xd9c69a, SAND, 0]) : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
+    const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? [strandRgb, strandKind, 0] : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
     for (const rings of polygons(geo, size / s)) {
       if (near && (sub === 'park' || sub === 'garden')) parks.push(rings);
       if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
@@ -348,6 +349,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   // Beside a freeway a strip stays clear.
   for (const l of mapped) if (l.lay) for (let s = 0, r = 0; s <= l.len; s += Math.min(5, Math.sqrt(r * 0.56))) { const q = spot(l, s); r = halfAt(l, s) + (l.ramp ? 1 : 2); mask.disc(q.x, q.z, r, ROAD); }
   else if (l.rank !== RAIL || !l.tram) { const r = l.half + l.walk * 0.8, n = Math.ceil(l.len / Math.max(1.2, Math.sqrt(r * 0.56))); for (let i = 0; i <= n; i++) { const q = spot(l, (l.len * i) / Math.max(1, n)); mask.disc(q.x, q.z, r, ROAD); } }
+  if (sands.length && !region.snow) strand(ground, water, mask, (x, z) => beach.at(x, z) !== 0, (p) => hills.drape(green, p, strandRgb, strandKind, 0.03, undefined, true));
   for (const t of risen) t.mark(mask);
   if (region.alpine) for (const b of bridges) if (!b.rank && !b.bank && b.y) {
     const last = b.y.length - 1, x = (i: number) => (b.p[2 * i] - tx * EXT) * k, z = (i: number) => (b.p[2 * i + 1] - ty * EXT) * k;
