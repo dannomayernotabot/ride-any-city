@@ -9,7 +9,7 @@ import { filling, type Floor, Floors } from './shared/floor';
 import { originAt, tileAt, TILES, tileCorner, tileSize, type Origin } from './shared/geo';
 import { regionFor, type Region } from './shared/region';
 import { pickStart, ridingOffset, type Start } from './shared/start';
-import { forFeet, LATE, RISE, SURVEY, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type Setup, type TileData, RELIEF } from './shared/types';
+import { BOOK, forFeet, LATE, RISE, SURVEY, WET, type HorizonData, type MapAsk, type MapPlace, type MapSheet, type Stadium, type Frontage, type Known, type Late, type Layer, type Mesh, type Road, type Setup, type TileData, RELIEF } from './shared/types';
 import { type Crew, takeCrew } from './crew';
 import { within } from './worker/pull';
 import { stand, vanish } from './scene/around';
@@ -45,6 +45,9 @@ export class Cells {
 const NONE: number[] = [];
 /** So many metres below their place the houses begin to grow. */
 const DEEP = 90;
+/** Missing a reservation that arrived after work on this square began. */
+const REPLAN = 262144;
+const LOCAL = SURVEY | BOOK | REPLAN;
 /** The squares around the one with the rider in it. */
 const RING: [number, number][] = Array.from({ length: 25 }, (_, q): [number, number] => [(q % 5) - 2, Math.floor(q / 5) - 2]).filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= plan.ring);
 
@@ -59,6 +62,8 @@ const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 
 
 /** Half the width between bend i / 3 and the next: a freeway is not everywhere as wide. */
 const halfOf = ({ half, lanes }: Road, i: number, t: number) => (lanes ? lanes.half[i / 3] + (lanes.half[i / 3 + 1] - lanes.half[i / 3]) * t : half);
+
+const bedsOf = (floors: Floor[]) => floors.flatMap((f) => f.bed ? [{ x: f.x, z: f.z, fill: filling(f.bed) }] : []);
 
 export class World {
   pistes?: Pistes; /** Settled once the ski runs are known. Only where there are some, and only in winter. */ readonly slopes?: Promise<void>;
@@ -91,7 +96,7 @@ export class World {
 
   /** centres: places whose towers stay in sight from afar, in local metres. */
   constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = [], summer = false, private paved: Floor[] = []) {
-    this.floors = new Floors(paved, (x, z) => this.land(x, z)); this.beds = paved.flatMap((f) => (f.bed ? [{ x: f.x, z: f.z, fill: filling(f.bed) }] : []));
+    this.floors = new Floors(paved, (x, z) => this.land(x, z)); this.beds = bedsOf(paved);
     for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
     this.origin = originAt(lat, lon);
     this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
@@ -105,13 +110,55 @@ export class World {
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(CORNER, m); o.receiveShadow = true; o.frustumCulled = false; this.samples.add(o); }
     this.samples.visible = false; this.group.add(this.samples);
   }
-  /** A district reached on the ride reserves its ground before the nearby streets are built. */
-  reserve(clear: [number, number, number][], bodies: number[]) {
+  /** Only invalidate squares touched by new plans. Ignore work still coming back from the old plans. */
+  private revision = new Map<string, number>();
+  reserve(clear: [number, number, number][], bodies: number[], frontages: Frontage[], floors: Floor[], rails: number[][], stadiums: Stadium[]) {
     this.clear.push(...clear);
+    this.frontages.push(...frontages);
+    if (floors.length) {
+      this.paved.push(...floors);
+      this.floors = new Floors(this.paved, (x, z) => this.land(x, z));
+      this.beds.push(...bedsOf(floors));
+    }
     const from = this.bodies.length;
     this.bodies.push(...bodies);
     for (let i = from; i < this.bodies.length; i += 4) this.still.add(i, this.bodies[i], this.bodies[i + 1], this.bodies[i + 2], this.bodies[i + 3], 2);
+
+    const keys = new Set<string>();
+    const touch = (x: number, z: number, r: number) => { for (const [i, j] of this.squares(x, z, r)) keys.add(i + '/' + j); };
+    const line = (p: number[]) => {
+      for (let i = 2; i < p.length; i += 2) {
+        const x = p[i - 2], z = p[i - 1], a = p[i], b = p[i + 1];
+        touch((x + a) / 2, (z + b) / 2, Math.max(Math.abs(a - x), Math.abs(b - z)) / 2 + 100);
+      }
+    };
+    for (const c of clear) touch(...c);
+    for (const f of frontages) {
+      touch(f.x, f.z, Math.max(f.width, f.noParking));
+      for (const c of f.free ?? []) touch(...c);
+      for (const [x, , z, , r] of f.lights ?? []) touch(x, z, r);
+      if (f.wall) line(f.wall);
+      if (f.level) touch(f.level.x, f.level.z, 80);
+    }
+    for (const f of floors) f.own.forEach(line);
+    for (const m of stadiums) touch(m.x, m.z, 220);
+    rails.forEach(line);
+    this.plain?.forEach(line);
+    for (const key of keys) {
+      const t = this.tiles.get(key);
+      if (t) { t.data.missing = (t.data.missing ?? 0) | REPLAN; t.retry = 0; }
+      if (this.asked.has(key) || this.towers.has(key)) {
+        this.revision.set(key, (this.revision.get(key) ?? 0) + 1);
+        this.asked.delete(key);
+        this.towers.get(key)?.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+        this.towers.get(key)?.removeFromParent();
+        this.towers.delete(key);
+      }
+    }
+    this.check = 0;
   }
+  /** A new landmark must stand on the finished ground, clear of the building it replaces. */
+  rebuilding(x: number, z: number) { return !!((this.tile(x, z)?.data.missing ?? 0) & REPLAN); }
   /** Streets that are known to have no sidewalk. */ plain: Setup['plain'];
   start(rails: number[][], stadiums?: Stadium[]) {
     const { lat, lon } = this.origin;
@@ -179,24 +226,25 @@ export class World {
       // A phone has room for the kerbs of one to four squares, those that the rider is close to. The others keep their houses and streets.
       const first = i < required, away = phone ? this.away(tx, ty, x, z) : 0, lod = first || (phone ? away < plan.near : range(tx, ty) < 2) ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
       if ((this.asked.get(key) ?? 0) > now) continue;
-      const repair = old && old.data.lod === lod, survey = (old?.data.missing ?? 0) & SURVEY;
+      const repair = old && old.data.lod === lod, survey = (old?.data.missing ?? 0) & LOCAL, revision = this.revision.get(key);
       let soon = false;
       if (repair) {
         if (!old.data.missing || !camera) continue;
         // The first squares wait only a moment for their houses and trees. What came too late is made up for while the camera still flies in.
-        soon = now < this.settled && !old.mended && (old.data.missing & ~LATE) !== 0;
+        soon = !!(survey & REPLAN) && !old.retry || now < this.settled && !old.mended && (old.data.missing & ~LATE) !== 0;
         if (!soon && (old.retry > now || (!survey && !this.outOfSight(old.data, camera)))) continue;
         old.mended = true; old.retry = now + 30000;
       } else if (old && old.data.lod < lod && !(phone && away > plan.near + 450)) continue;
       this.asked.set(key, Infinity);
-      this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first: first && !phone, patient: soon || phone }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair && !soon ? 5 : 0)).then((d) => {
+      this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first: first && !phone, patient: soon || !!survey || phone }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair && !soon ? 5 : 0)).then((d) => {
+        if (revision !== this.revision.get(key)) { d.map?.close(); return; }
         this.asked.delete(key);
         // A rider can stay on this street long after the flight ends.
-        const measured = survey && !((d.missing ?? 0) & SURVEY);
+        const measured = survey & ~(d.missing ?? 0);
         if (this.dead || (repair && (old !== this.tiles.get(key) || (!measured && performance.now() > this.settled && !this.outOfSight(d, camera!))))) { d.map?.close(); return; }
         this.put(d);
       }).catch((e) => {
-        if (this.dead) return;
+        if (this.dead || revision !== this.revision.get(key)) return;
         console.warn('tile', key, e);
         if (first && tx === cx && ty === cy) this.failed++;
         this.asked.set(key, performance.now() + (reach === undefined ? 8000 : 500));
@@ -231,16 +279,17 @@ export class World {
   private raise(tx: number, ty: number) {
     const key = `${tx}/${ty}`;
     if (this.towers.has(key)) return;
+    const revision = this.revision.get(key);
     this.towers.set(key, null);
     this.crew.do<TileData>({ do: 'tile', tx, ty, lod: 2 }, () => 4.5).then((d) => {
-      if (this.dead) return;
+      if (this.dead || revision !== this.revision.get(key)) return;
       const g = new THREE.Group(), mid = Math.hypot(d.x + d.size / 2, d.z + d.size / 2);
       g.position.set(d.x, sunk(mid), d.z);
       for (const [m, mat] of [[d.meshes.wall, this.mats.farWall], [d.meshes.roof, this.mats.farRoof]] as const) if (m) g.add(new THREE.Mesh(geometry(m), mat));
       this.towers.set(key, g);
       this.skyline.add(g);
       this.version++;
-    }).catch((e) => { if (this.dead) return; console.warn('skyline', key, e); setTimeout(() => this.towers.delete(key), 30000); });
+    }).catch((e) => { if (this.dead) return; console.warn('skyline', key, e); setTimeout(() => { if (revision === this.revision.get(key)) this.towers.delete(key); }, 30000); });
   }
   /** While the camera flies in, new houses grow out of the ground instead of being there at once. */
   rising = false;
@@ -272,10 +321,10 @@ export class World {
   /** Far towers make way for the real street once it is there. */
   thin() { for (const [key, g] of this.towers) if (g) g.visible = !this.tiles.get(key)?.group.visible; }
   private put(d: TileData) {
-    const old = this.tiles.get(d.key), swap = !!old?.group.visible && (phone || performance.now() < this.settled);
+    const old = this.tiles.get(d.key), swap = !!old?.group.visible && (phone || performance.now() < this.settled || !!((old.data.missing ?? 0) & LOCAL));
     if (old) {
       const before = old.data.missing ?? 0, after = d.missing ?? 0;
-      if ((old.data.lod < d.lod && !(phone && this.away(d.tx, d.ty, ...this.at) > plan.near)) || (old.data.lod === d.lod && (after === before || (after & ~before)))) { d.map?.close(); return; }
+      if ((old.data.lod < d.lod && !(phone && this.away(d.tx, d.ty, ...this.at) > plan.near)) || (old.data.lod === d.lod && !(before & REPLAN) && (after === before || (after & ~before)))) { d.map?.close(); return; }
       this.drop(old, swap);
     }
     const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
@@ -350,9 +399,9 @@ export class World {
     return mesh;
   }
   /** Trees that came later than their square. They are added to it as it stands, and grow from near to far (scene/sprout.ts). */
-  private plant({ key, lod, meshes, grown }: Late) {
+  private plant({ key, lod, meshes, grown, request }: Late) {
     const t = this.tiles.get(key), d = t?.data;
-    if (this.dead || !d || d.lod !== lod || !((d.missing ?? 0) & LATE)) return;
+    if (this.dead || !d || d.request !== request || d.lod !== lod || !((d.missing ?? 0) & LATE)) return;
     // There are none to be had. So the square is built anew once it is out of sight.
     if (!grown) { t.retry = 0; return; }
     const both = (a: Float32Array, b: Float32Array) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, had = d.posts.length;

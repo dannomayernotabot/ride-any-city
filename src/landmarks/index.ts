@@ -206,7 +206,7 @@ export class Landmarks {
   readonly group = new THREE.Group();
   private version = -1;
   private all: { mark: Landmark; x: number; z: number; o: THREE.Object3D | null; placed: boolean; reach?: THREE.Box3; tops?: Tops | null; work?: ReturnType<typeof topsOf>;
-    /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ asked?: boolean; retry?: number; pause?: number; came?: boolean; rests?: boolean; wait?: number;
+    /** For late ones: on its way, at rest far away, and for how many pictures it still waits for its shaders. */ added?: boolean; asked?: boolean; retry?: number; pause?: number; came?: boolean; rests?: boolean; wait?: number;
     /** For places: the file it is in, what it has given to the world, and its own moving parts. */ from?: Source; given?: Set<unknown>; body?: Body }[]; private body = new Body(1);
   /** The files that were asked for, and when the next place may be built. */
   private asked = new Map<Source, Retry>(); private next = 0;
@@ -277,11 +277,11 @@ export class Landmarks {
       job.then((file) => {
         if (!this.group.parent) return;
         const more = placedIn([file], world.origin).filter((m) => f.at || Math.hypot(m.x, m.z) < REACH);
-        world.reserve(clearingsOf(more), bodiesOf(more));
         for (const m of more) {
           m.mark.arrive?.(world, m.x, m.z);
-          this.all.push({ ...m, o: null, placed: false });
+          this.all.push({ ...m, added: true, o: null, placed: false });
         }
+        world.reserve(clearingsOf(more), bodiesOf(more), frontagesOf(more), floorsOf(more), railsOf(more), stadiumsOf(more));
         world.start(railsOf(this.all), stadiumsOf(this.all));
         this.waiting.splice(this.waiting.indexOf(f), 1);
       }, (e) => failed(f, e));
@@ -304,6 +304,7 @@ export class Landmarks {
       }
       const first = !m.placed;
       if (first) {
+        if (m.added && !m.mark.roaming && world.rebuilding(m.x, m.z)) continue;
         const y = m.mark.roaming ? 0 : land(m.x, m.z);
         if (y === null || (!m.o && built)) continue;
         // Places come while somebody is riding, so there is a rest after each.

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { bodiesOf, FILES, type Waiting, type Landmark, Landmarks, landmarksNear, modelsOf, planOf } from '../src/landmarks';
+import { originAt } from '../src/shared/geo';
 import { PLACES } from '../src/landmarks/places';
 import type { World } from '../src/world';
 
@@ -25,7 +26,7 @@ describe('landmarks', () => {
     const load = vi.fn(async (_summer?: boolean) => ({ A: [mark({ build: () => new THREE.Group() })] }))
       .mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error());
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), waiting: Waiting[] = [];
-    const world = { origin: { lat: 0, lon: 0, x: .5, y: .5, scale: 4e7 }, reserve: vi.fn(), start: vi.fn(), tile: () => null } as unknown as World;
+    const world = { origin: originAt(0, 0), rebuilding: () => false, reserve: vi.fn(), start: vi.fn(), tile: () => null } as unknown as World;
     FILES.push({ at: [[0, 0]], load });
     vi.useFakeTimers();
     try {
