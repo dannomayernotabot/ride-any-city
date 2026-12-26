@@ -205,6 +205,14 @@ function grow(seed: number, [X, Z, H, R, fork]: Tree, { wood: w, twigs, bulbs, b
     const base = w.n, at: number[] = [], frames = l.p.map((_, i) => frame(l, i)); let len = 0;
     l.p.forEach((p, i) => {
       const [s, t] = frames[i], k = l.r[i]; if (i) len += long(less(p, l.p[i - 1])); at.push(len);
+      // Taper to one point where the painted twigs take over. Keep every
+      // bend in the wood and every bulb along the wire.
+      if (!k) {
+        const b = w.n, [x,y,z] = norm(less(p,l.p[i-1]));
+        w.put(X+p[0], p[1], Z+p[2], x,y,z, wire ? WIRED[0] : THIN[0], wire ? (from+len/pitch)/TURNS : len*1.4, tint);
+        for (let j = b-n-1; j < b-1; j++) bark.push(j, j+1, b);
+        return;
+      }
       for (let j = 0; j <= n; j++) {
         const [c, q] = RING[n - 3][j], nx = t[0] * c + s[0] * q, ny = t[1] * c + s[1] * q, nz = t[2] * c + s[2] * q;
         w.put(X + p[0] + nx * k, p[1] + ny * k, Z + p[2] + nz * k, nx, ny, nz, wire ? WIRED[0] + (WIRED[1] - WIRED[0]) * (0.004 + 0.992 * j / n) : THIN[0] + (THIN[1] - THIN[0]) * (j / n), wire ? (from + len / pitch) / TURNS : len * 1.4, tint);
@@ -242,7 +250,7 @@ function grow(seed: number, [X, Z, H, R, fork]: Tree, { wood: w, twigs, bulbs, b
   const small = R < 1.35, start = () => Math.floor(r(0, BULBS)) * TURNS / BULBS, lean: P3 = [r(-0.09, 0.09), 0, r(-0.07, 0.07)], top: P3 = [lean[0] * 1.6, fork, lean[2] * 1.6];
   tube(low ? { p: [[0, -0.3, 0], [lean[0] * 0.3, 0.2, lean[2] * 0.3], top, [top[0], fork + 0.16, top[2]]], r: [r0 * 1.6, r0 * 1.22, r0 * 1.1, r0 * 0.4], side: [0, 0, 1] }
     : { p: [[0, -0.3, 0], [lean[0] * 0.1, 0.16, lean[2] * 0.1], [lean[0], fork * 0.52, lean[2]], top], r: [r0 * 1.55, r0 * 1.14, r0 * 0.96, r0 * 0.8], side: [0, 0, 1] }, 6, 0.22, start());
-  cushion([0, 0, 0], r(0.7, 0.86) + r0, r(0.15, 0.2), 18, -0.1);
+  cushion([0, 0, 0], r(0.7, 0.86) + r0, r(0.15, 0.2), 12, -0.1);
   { const o = w.n, k = 0.62; for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) w.put(X + u * k, 0.05, Z + v * k, 0, 1, 0, u < 0 ? GRATE[0] : GRATE[1], v < 0 ? GRATE[2] : GRATE[3]); grate.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
 
   // One shoot goes on upwards, or two to four steep stems where the trunk splits low. The other limbs leave them on the way up, one after the other around the
@@ -259,14 +267,14 @@ function grow(seed: number, [X, Z, H, R, fork]: Tree, { wood: w, twigs, bulbs, b
     const w1 = r(0, 6), w2 = r(0, 6), w3 = r(0, 6), line = bend(from, c, goal, 12).map(([x, y, z], k): P3 => { const u = k / 12, q = len * 0.05 * Math.sin(u * Math.PI); return [x + q * Math.sin(u * 7 + w1), y + q * 0.6 * Math.sin(u * 8 + w2), z + q * Math.sin(u * 6.4 + w3)]; });
     if (lead) leads.push({ line, a, thick });
     const az = Math.atan2(goal[2], goal[0]);
-    tube({ p: [0, 3, 6, 9, 12].map((k) => line[k]), r: [0, 0.25, 0.5, 0.75, 1].map((u) => thick * slim(u)), side: [-Math.sin(az), 0, Math.cos(az)] }, 4, lead && low ? 0.6 : r(0.95, 1.15), start());
+    tube({ p: [0, 3, 6, 9, 12].map((k) => line[k]), r: [0, 0.25, 0.5, 0.75].map((u) => thick * slim(u)).concat(0), side: [-Math.sin(az), 0, Math.cos(az)] }, 3, lead && low ? 0.6 : r(0.95, 1.15), start());
     // A handful of snow stays in the lowest fork.
     if (i === stems && !small) cushion(low ? [top[0], fork + r0 * 0.6, top[2]] : [line[1][0], line[1][1] + thick * 0.5, line[1][2]], 0.09, 0.08, 4);
     spray(line[10], goal, 0.7 + R * 0.14);
     for (let j = lead ? 1 : 0; j < (many > 6 ? 3 : 4); j++) {
       const o = line[[4, 6, 8, 10][j]], s = (i + j) % 2 ? 1 : -1, b = shell(a + s * r(0.42, 0.85) * (lead && !low ? 2.2 : 1), Math.min(1.3, e + r(-0.46, 0.34) + (j - 1.5) * 0.12), r(0.88, 1.04)), end = mix(o, b, Math.min(1, (0.42 + 0.42 * Math.min(R, 3.4)) / long(less(b, o))));
       const d = Math.atan2(end[2] - o[2], end[0] - o[0]), q = thick * (0.54 - j * 0.08), knee: P3 = [o[0] + (end[0] - o[0]) * 0.55, o[1] + (end[1] - o[1]) * 0.36, o[2] + (end[2] - o[2]) * 0.55], twig = bend(o, knee, end, 2), l = 0.5 + 0.17 * Math.min(R, 3.4);
-      tube({ p: twig, r: [q, q * 0.66, q * 0.28], side: [-Math.sin(d), 0, Math.cos(d)] }, 3, j < 2 ? r(1.9, 2.4) : 0, start(), false);
+      tube({ p: twig, r: [q, q * 0.66, 0], side: [-Math.sin(d), 0, Math.cos(d)] }, 3, j < 2 ? r(1.9, 2.4) : 0, start(), false);
       // Where it ends the twigs go on, and more of them leave it to both sides.
       for (const [z, g, k] of [[end, d + s * 0.25, 1.1], [twig[1], d - s * r(0.6, 1), 1], [mix(twig[1], end, 0.5), d + s * r(0.7, 1.1), 0.9]] as [P3, number, number][]) { const m = l * k * r(0.85, 1.2); spray(z, [z[0] + Math.cos(g) * m * 0.62, z[1] + m * r(0.25, 0.65), z[2] + Math.sin(g) * m * 0.55], m); }
     }
