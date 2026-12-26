@@ -125,6 +125,7 @@ Check 20–40 prominent houses and shops near the start and along your routes. S
    "top": "cornice", "ground": { "wall": "stone" } }]
 ```
 
+For parts that begin above street level, such as a glass span between stone wings, use `"raised": { "wall": "glass" }`.
 Replace the example with sourced facts. Put `at` inside one outline, set confidence `sure` from 0.6 to 1 and check that only the intended house changes. Use only [supported fields](../tools/book-rules.mjs). Add plain lettering last. Try `"signs": [{ "text": "CAFE", "shape": "band", "street": "Main Street" }]` and verify the door.
 
 ## Hunt for flaws

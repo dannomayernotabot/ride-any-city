@@ -118,7 +118,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       // Colours by which the street map means glass and brick.
       if (style !== HOME && style !== SHED) style = given === '#5a81a0' ? (h > 20 ? GLASS : BANDS) : given === '#bd8161' && h < 90 ? BRICK : style;
       style = o.use === 'bridge' ? GLASS : grand ? (grand.kind === 'temple' ? BLANK : HALL) : local(style, h, s, region);
-      const knownSkin = book && frontOf(book.wall, book.windows);
+      const raised = min ? book?.raised : undefined;
+      const knownSkin = raised?.wall ? frontOf(raised.wall) : book && frontOf(book.wall, book.windows);
       const skin = knownSkin ?? skinOf(style, o.use, o.mat, h, area, s, region, about);
       if (knownSkin !== undefined) style = skin >= SHINGLED ? HOME : Math.floor(skin);
       const own = MATERIALS.has(given) ? -1 : (colour(given) ?? -1);
@@ -130,7 +131,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
       if (o.podium) house.podium = o.podium;
       if (book || floors) house.book = floors === book?.floors ? book : { ...book, floors };
       if (book) {
-        if (book.color) house.rgb = colour(book.color)!;
+        const paint = raised?.color ?? book.color;
+        if (paint) house.rgb = colour(paint)!;
         if (book.top) {
           house.crest = false;
           house.attic = book.top === 'mansard' && h - min > 5;

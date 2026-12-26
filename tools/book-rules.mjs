@@ -19,7 +19,8 @@ function fields(o, spec, check) {
 }
 /** Checks one entry. at: whether a position is allowed. check(ok, why) says what to do about a mistake. */
 export function entry(e, at, check) {
-  fields(e, { at, name: text, address: text, source: text, sure: (n) => Number.isFinite(n) && n >= 0.6 && n <= 1, ...front, ground: (g) => fields(g, finish, check), signs: Array.isArray }, check);
+  const material = g => fields(g, finish, check);
+  fields(e, { at, name: text, address: text, source: text, sure: (n) => Number.isFinite(n) && n >= 0.6 && n <= 1, ...front, ground: material, raised: material, signs: Array.isArray }, check);
   for (const k of ['at', 'source', 'sure']) check(k in e, `missing ${k}`);
   const { at: _at, source, sure, address, name, signs = [], ...face } = e;
   check(Object.keys(face).length || signs.length, 'no front or signs');

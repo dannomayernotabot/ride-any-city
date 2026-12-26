@@ -8,6 +8,7 @@ import { areaOf, inRing } from './rings';
 type Finish = { wall?: 'brick' | 'painted brick' | 'stone' | 'terracotta' | 'concrete' | 'stucco' | 'glass' | 'metal' | 'wood' | 'shingle' | 'panels'; color?: string };
 export interface Front extends Finish {
   trim?: string; floors?: number; height?: number; ground?: Finish;
+  /** Parts that start above the street, such as a glazed span between wings. */ raised?: Finish;
   windows?: 'punched' | 'ribbon' | 'arched' | 'loft' | 'bay' | 'curtain' | 'none';
   top?: 'cornice' | 'parapet' | 'gable' | 'flat' | 'mansard';
 }
