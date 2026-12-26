@@ -3,6 +3,7 @@ import type { Skis } from '../ski';
 import type { World } from '../world';
 import { clamp, smooth } from '../shared/geo';
 import { patch } from './materials';
+import { join } from './models';
 import { lights, READABLE } from './readable';
 import { ankle, equipment, goggles, ribs, staff } from './ski-kit';
 import { SkiSnow } from './ski-snow';
@@ -17,12 +18,36 @@ const contact = ribs.flatMap(([z,w,y],i) => {
   return points;
 });
 
+/** One draw, including the hinges. The shadow follows the same seven rigid parts without a bone texture. */
+function together(parts: THREE.Mesh[], material: THREE.MeshStandardMaterial) {
+  const g = join(parts.map(o => o.geometry)), piece = new Uint8Array(g.attributes.position.count);
+  let start = 0;
+  parts.forEach((o,i) => { const end = start + o.geometry.attributes.position.count; piece.fill(i,start,end); start = end; });
+  g.setAttribute('piece', new THREE.BufferAttribute(piece,1));
+  const mesh = new THREE.Mesh(g,material), shadow = new THREE.MeshDepthMaterial();
+  const pose = { value: parts.map(o => o.matrix) };
+  for (const m of [material,shadow]) {
+    const compile = m.onBeforeCompile;
+    m.customProgramCacheKey = () => m === shadow ? 'skis-shadow' : 'skis';
+    m.onBeforeCompile = function(s,r) {
+      compile.call(this,s,r); s.uniforms.uKit = pose;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\nattribute float piece; uniform mat4 uKit[${parts.length}];`)
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = mat3(uKit[int(piece)]) * objectNormal;')
+        .replace('#include <begin_vertex>', 'vec3 transformed = (uKit[int(piece)] * vec4(position,1.)).xyz;');
+    };
+  }
+  mesh.customDepthMaterial = shadow; mesh.frustumCulled = false;
+  mesh.renderOrder = 9; mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** Works in the plane of the snow, along the skis. Feet and hands have the same targets as the bindings and grips. */
 export class Skier {
   readonly group = new THREE.Group();
   readonly show = { value: 0 };
-  private snow = new SkiSnow();
-  private pair; private glasses; private held = false;
+  readonly snow = new SkiSnow();
+  private pair; private glasses; private kit; private held = false;
   constructor() {
     const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: true }), 'skis',
       ['attribute float finish; varying float kind; varying vec3 localAt;', 'kind = finish; localAt = position;'],
@@ -42,11 +67,13 @@ export class Skier {
         vec3 tint = mix(vec3(.9,.28,.12),vec3(.08,.6,.96),smoothstep(-.5,.35,r.y));
         sGlow = (street_(r) * .53 + (.08 + .19 * smoothstep(.1,.7,-r.y))) * tint;
       }`], lights, { ...READABLE, uShow: this.show });
-    const mesh = (g: THREE.BufferGeometry) => { const o = new THREE.Mesh(g, m); o.renderOrder = 9; o.castShadow = o.receiveShadow = true; this.group.add(o); return o; };
+    const mesh = (g: THREE.BufferGeometry) => new THREE.Mesh(g,m);
     const { ski, cuff } = equipment(), pole = staff();
     this.pair = ([1,-1] as const).map(e => ({ e, ski: mesh(ski), cuff: mesh(cuff), pole: mesh(pole), was: new THREE.Matrix4() }));
-    this.group.add(this.snow.group);
-    this.glasses = mesh(goggles()); this.glasses.matrixAutoUpdate = false;
+    this.glasses = mesh(goggles());
+    const [a,b] = this.pair;
+    this.kit = together([this.glasses,a.ski,b.ski,a.cuff,b.cuff,a.pole,b.pole],m);
+    this.group.add(this.kit,this.snow.group);
   }
 
   private leg(e: 1 | -1, knee: number) {
@@ -55,7 +82,7 @@ export class Skier {
     return { to, knee, boot: ski.quaternion };
   }
 
-  hold() { this.held = true; for (const { ski, was } of this.pair) { ski.updateMatrix(); was.copy(ski.matrix); } }
+  hold() { this.held = true; for (const { ski, was } of this.pair) was.copy(ski.matrix); }
 
   /** Carry the skis with the legs as the pack takes the weight. */
   private settle(k: number, way: THREE.Matrix4, body: THREE.Matrix4, w: World) {
@@ -90,11 +117,11 @@ export class Skier {
     const low = Math.min(.39, .093*fast + .135*tuck + .17*crouch + .085*stop + .20*turn + .036*plough + .035*stroke);
     const hips = new THREE.Vector3(lean*.63, .899-low, .077 + low*.59 - turn*.075);
     const counter = .84*skid + .22*lean, bow = .31 + fast*.15 + tuck*.68 + stroke*.23 + .25*crouch;
-    for (const { e, ski, pole } of this.pair) {
+    this.kit.geometry.setDrawRange(0,Infinity);
+    for (const { e, ski } of this.pair) {
       const edge = -.99*lean + e*plough*.22;
       ski.position.set(e*(.153 + .146*plough + .07*stop - .025*tuck), 0, -e*(lean*.2 + .097*stroke));
       ski.rotation.set(0,e*.246*plough,edge,'YXZ');
-      pole.visible = true;
     }
     this.settle(k,way,body,s.hill);
     this.snow.update(s,body,this.pair,v,time);
@@ -115,10 +142,11 @@ export class Skier {
 
   /** The hands go to the jetpack controls. Let the skis stream back together and level them before touchdown. */
   fly(s: Aloft, k: number, way: THREE.Matrix4, w: World, body: THREE.Matrix4) {
-    this.snow.group.visible = false;
+    // The two poles come last in the draw. Stow them to free both hands.
+    const g = this.kit.geometry;
+    g.setDrawRange(0,g.attributes.position.count - 2*this.pair[0].pole.geometry.attributes.position.count);
     const up = smooth(.04,1.2,s.high), trail = up*(1-s.ready)*clamp(.15 + s.v*.014, .15,.56);
-    for (const { e, ski, pole } of this.pair) {
-      pole.visible = false;
+    for (const { e, ski } of this.pair) {
       ski.quaternion.copy(s.ground).slerp(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-trail*.35), up);
       ski.position.set(e*.154,.014 + .135*up,trail*.51-e*.062).applyQuaternion(ski.quaternion);
     }
@@ -128,9 +156,10 @@ export class Skier {
 
   fit(head: THREE.Matrix4, shin: (side: 1 | -1) => THREE.Vector3) {
     this.glasses.matrix.copy(head);
-    for (const { e, ski, cuff } of this.pair) {
+    for (const { e, ski, cuff, pole } of this.pair) {
       cuff.position.copy(ankle).applyQuaternion(ski.quaternion).add(ski.position);
       cuff.quaternion.setFromUnitVectors(p.copy(Y).applyQuaternion(ski.quaternion),shin(e)).multiply(ski.quaternion);
+      ski.updateMatrix(); cuff.updateMatrix(); pole.updateMatrix();
     }
   }
 }

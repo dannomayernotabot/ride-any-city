@@ -307,6 +307,7 @@ export class Cyclist {
   /** Off the bicycle and into the straps, or back. The pack unfolds from the rucksack, and the bicycle fades away. at once: for a rider who appears somewhere else. */
   change(aloft: boolean, now = false, skiing = false) {
     if (skiing && this.skiing && !now) this.skier!.hold();
+    this.skier?.snow.clear();
     this.skiing = skiing;
     if (skiing && !this.skier) { this.skier = new Skier(); this.group.add(this.skier.group); }
     this.on = aloft; this.figure.hold();

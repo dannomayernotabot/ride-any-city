@@ -59,6 +59,12 @@ export class SkiSnow {
     this.group.add(this.cuts, this.mist);
   }
 
+  /** A fading pair of skis must not tow the last tracks along behind the bicycle. */
+  clear() {
+    this.group.visible = false; this.count = this.due = 0; this.distance = this.last = -1; this.gap = true;
+    for (const f of this.flakes) f.life = 0;
+  }
+
   private cut(s: Skis, body: THREE.Matrix4, pair: Foot[]) {
     const row = this.rows[this.head];
     row.gap = this.gap; row.at = this.distance = s.distance; this.gap = false;
@@ -91,12 +97,9 @@ export class SkiSnow {
 
   update(s: Skis, body: THREE.Matrix4, pair: Foot[], speed: number, time: number) {
     // Points stay where the skier left them as the camera and the whole figure move on.
+    if (time < this.last || s.distance < this.distance || (!s.distance && this.count)) this.clear();
     this.group.matrix.copy(body).invert(); this.group.visible = true;
-    const dt = Math.min(.06, Math.max(0,time-this.last));
-    if (time < this.last || s.distance < this.distance || (!s.distance && this.count)) {
-      this.count = this.due = 0; this.distance = -1; this.gap = true;
-      for (const f of this.flakes) f.life = 0;
-    }
+    const dt = this.last < 0 ? 0 : Math.min(.06, time-this.last);
     this.last = time; this.flood.value = s.flood;
     const down = body.elements[13] <= s.y + .001;
     if (!down) this.gap = true;
