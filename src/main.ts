@@ -117,7 +117,9 @@ function asked(): Place { return city?.place ?? readHash(location.hash) ?? HOME;
 /** The very spot where the rider is now, up on a bridge or below it. */
 function spot({ place, world: w }: City): Place {
   const { x, y, z, yaw } = rider, [lat, lon] = toLatLon(w.origin, x, z), f = w.floor(x, z, Infinity);
-  return { ...place, lat, lon, look: ((yaw * 180) / Math.PI + 3600) % 360, exact: true, top: (f.deck && f.y > w.land(x, z) + 1 && y > f.y - 1) || undefined };
+  const target = rider.gazing && rider.waiting && !rider.flight.on && focus?.x === x && focus.z === z ? focus.aim : undefined;
+  const aim: Place['aim'] = target && [target.x - x, target.z - z, target.up];
+  return { ...place, lat, lon, aim, look: ((yaw * 180) / Math.PI + 3600) % 360, exact: true, top: (f.deck && f.y > w.land(x, z) + 1 && y > f.y - 1) || undefined };
 }
 /** Goes to a place. The address of the page changes with it; when it is the same as before, the browser would say nothing. */
 function go(p: Place) {
@@ -236,7 +238,7 @@ function closeCity() {
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
-async function load({ result, ...place }: Place) {
+async function load({ result, aim, ...place }: Place) {
   const wasAlpine = city?.world.region.alpine;
   closeCity();
   const turn = turnOfCity, began = performance.now();
@@ -380,9 +382,14 @@ async function load({ result, ...place }: Place) {
       while (turn === turnOfCity && !world.stands(h.x, h.z, 200) && performance.now() - since < 15000) await new Promise((ok) => setTimeout(ok, 300));
       if (turn === turnOfCity) { heart(world, false); showPlaces(place); }
     });
+    if (aim) {
+      const [dx, dz, up] = aim;
+      s.look = Math.atan2(dx, -dz);
+      s.aim = { x: s.x + dx, z: s.z + dz, up };
+    }
     arrive(now, s);
-    // Whoever loads the page again comes back to the point that was picked on the map.
-    if (dropped) history.replaceState(history.state, '', writeHash(spot(now)));
+    // Save the finished view immediately. The original search pin may be a whole block away.
+    if (dropped || result) history.replaceState(null, '', writeHash(spot(now)));
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
@@ -428,7 +435,9 @@ function stand(w: World, x: number, z: number, look?: number, see = false, stop:
   return s && { look: s.yaw, ...s };
 }
 
+let focus: Spot | undefined;
 function arrive(c: City, at: Spot) {
+  focus = at;
   const target = bound && c.marks.find(bound.name);
   const [x, z] = bound && bound.look === undefined ? toLocal(c.world.origin, bound.lat, bound.lon) : [at.x, at.z];
   // Overlooks with a raised camera already show the view over the rider's head.
@@ -472,7 +481,11 @@ async function jump(s: Stop) {
     ui.cover(false); mode = 'riding'; ui.riding(true);
   }
   const at = stand(w, x, z, s.look, see, s, s.exact, false, reach);
-  if (at) { arrive(city, at); fly = 0.45; mode = 'flying'; ui.riding(false); } else bound = null;
+  if (at) {
+    arrive(city, at);
+    if (s.site) history.pushState(null, '', writeHash(spot(city)));
+    fly = 0.45; mode = 'flying'; ui.riding(false);
+  } else bound = null;
 }
 /** On with the jetpack and up, or straight down onto whatever is below. */
 async function pack() {

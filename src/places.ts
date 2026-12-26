@@ -2,7 +2,8 @@ import { readCities, type City } from './city';
 import { distance } from './shared/geo';
 import type { Kind, Sight } from './guide';
 
-export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. Without a bearing the spot may be in a house or on water, and the nearest open ground is meant. */ exact?: boolean; /** Up on the bridge there, not below it. */ top?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean; /** Keep the search result until the first streets are ready. */ result?: Stop }
+export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. Without a bearing the spot may be in a house or on water, and the nearest open ground is meant. */ exact?: boolean; /** Up on the bridge there, not below it. */ top?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean; /** Keep the search result until the first streets are ready. */ result?: Stop;
+  /** From the bicycle to the subject, metres east and south, then degrees up. */ aim?: [number, number, number] }
 
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
@@ -368,13 +369,17 @@ export async function around(text: string, at: { lat: number; lon: number }, rea
 export function readHash(hash: string): Place | null {
   let text: string;
   try { text = decodeURIComponent(hash.replace(/^#/, '')); } catch { return null; } // a link that was cut off or mangled
-  const [lat, lon, look, cc, ...name] = text.split(',');
+  const [lat, lon, bearing, cc, ...name] = text.split(','), [look, ...offset] = (bearing ?? '').split('~');
   const a = parseFloat(lat), b = parseFloat(lon), c = parseFloat(look);
   if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 85 || Math.abs(b) > 180) return null;
-  return { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : look === 'town' ? { town: true } : /^(-?[\d.]+)?!(top)?$/.test(look ?? '') ? { exact: true, ...(look.endsWith('top') ? { top: true } : {}) } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
+  const p: Place = { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : look === 'town' ? { town: true } : /^(-?[\d.]+)?!(top)?$/.test(look) ? { exact: true, ...(look.endsWith('top') ? { top: true } : {}) } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
+  const [x, z, up] = offset.map(Number);
+  if (p.exact && p.look !== undefined && offset.length === 3 && Math.hypot(x, z) <= 1000 && Math.abs(up) <= 90) p.aim = [x, z, up];
+  return p;
 }
 export function writeHash(p: Place): string {
   // A metre more or less puts somebody on the wrong side of a wall.
-  const at = (v: number) => v.toFixed(p.exact ? 6 : 5), exact = p.exact ? `!${p.top ? 'top' : ''}` : '';
+  const at = (v: number) => v.toFixed(p.exact ? 6 : 5), aim = p.aim ? '~' + p.aim.map((v) => +v.toFixed(2)).join('~') : '';
+  const exact = p.exact ? `!${p.top ? 'top' : ''}${aim}` : '';
   return `#${at(p.lat)},${at(p.lon)},${p.look !== undefined ? Math.round(p.look) + exact : p.see ? 'to' : p.town ? 'town' : exact},${p.cc},${encodeURIComponent(p.name)}`;
 }
