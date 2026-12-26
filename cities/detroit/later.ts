@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../src/landmarks';
-import station from './places/old-station';
+import station from './places/station';
 
 // The streets need clearings and solid outlines before the models arrive.
 export const from = (load: () => Promise<{ default: Landmark[] }>, near: number, ...places: Omit<Landmark, 'build' | 'late'>[]): Landmark[] => places.map((place) => ({
