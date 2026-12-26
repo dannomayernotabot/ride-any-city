@@ -84,7 +84,8 @@ function museum() {
   function sash(x: number, y: number, z: number, w: number, h: number, colour: number, turn = 0) {
     const pane = (p: Parts, c: number, a: number, b: number, d: number, u: number, v: number, t: number) =>
       p.push(dye(block(a, b, d, u, v, -t).rotateY(turn).translate(x, y, z), c));
-    pane(glass, 0x8595a8, w, h, 0.05, 0, 0, 0.02);
+    // Bury the glass edges under the trim so they never share its outer faces.
+    pane(glass, 0x8595a8, w - 0.12, h - 0.12, 0.05, 0, 0, 0.02);
     for (const s of [-1, 1]) {
       pane(paint, colour, 0.085, h, 0.14, s * (w - 0.085) / 2, 0, 0.06);
       pane(paint, colour, w - 0.17, 0.08, 0.13, 0, s * (h - 0.08) / 2, 0.06);
