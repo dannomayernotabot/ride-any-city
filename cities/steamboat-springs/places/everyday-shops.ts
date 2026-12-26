@@ -353,15 +353,25 @@ const hospital = (s: Shop) => {
   const roof = 0x56695c, timber = 0x7c3f2b, sand = 0xb0674c, brick = 0xb5876f, dark = 0x8f6552, edge = 0x3f3d39, shade = 0x1d1815;
   // The hall behind the porch, with its low hipped roof.
   s.put('brick', prism(rect(9.4, 10.6, 2.6, 5.6), 2, 7.2, brick)).hip(2.6, 5.6, 9.4, 10.6, 7.3, 8.8, 0.9, roof, edge).block('paint', edge, 2, 0.75, 2, 2.6, 8.35, 5.6).block('paint', edge, 2.7, 0.12, 2.7, 2.6, 9.1, 5.6); for (const y of [5.7, 6.4]) s.put('brick', prism(rect(9.5, 10.7, 2.6, 5.6), y, y + 0.2, dark));
-  s.upper([[12, -26.6], [8.67, -18.31], [6.86, -8.27], [7.9, -8.21], [6.95, 1.73], [6.8, 9.23], [7.89, 18.33], [6.85, 18.75], [8.43, 27.37], [-8, 27.4], [-8, -26.6]], 5.45, 'brick', brick, edge, 0x8f8c86, 1.5);
+  // Follow the bend of the window wall, set back just behind the glass.
+  s.upper([[10.9, -26.6], [8.53, -18.15], [7, -8.3], [7.9, -8.21], [6.95, 1.73], [6.8, 9.23], [7.89, 18.33], [6.85, 18.75], [8.43, 27.37], [-8, 27.4], [-8, -26.6]], 5.45, 'brick', 0xa27660, edge, 0x8f8c86, 1.5);
+  // A projecting brick course at the join with the window wall.
+  const bend: P2 = [8.67, -18.16];
+  s.front([7.15, -8.31], bend).board('brick', dark, 0, 3.64, 10, 0.22, 0.38, -0.25);
+  s.front(bend, [11.09, -26.88]).board('brick', dark, 0, 3.64, 9.09, 0.22, 0.38, -0.25);
   // The porch reaches fifteen metres out to the drive: sandstone piers, timber beams, a shingle roof.
   s.ridge({ axis: 'u', at: 5.5, from: 7.2, to: 22.2, l: 0.9, r: 10.1, top: 5.75, el: 4.5, roof, edge: timber, over: 0.8, end: [0, 1.1] });
   for (const u of [9.4, 15.6, 22.4]) { s.truss('u', 5.5, u, 4.5, 5.45, 4.05, timber, 0.3); for (const v of [1.1, 9.9]) s.block('ashlar', sand, 1.45, 4.7, 1.45, u, -1.6, v).block('ashlar', 0xc28a70, 1.65, 0.14, 1.65, u, 3.1, v).block('wood', timber, 0.42, 0.95, 0.42, u, 3.2, v); }
   for (const v of [1.1, 9.9]) s.block('wood', timber, 15.4, 0.36, 0.34, 15, 3.95, v);
   // On the map the porch is a closed block. Dark sides make it the shade under a roof, and the arch of the doors shines out of it.
   const arch = (w: number, h: number) => { const a = new THREE.Shape(); a.moveTo(-w / 2, 0); a.lineTo(-w / 2, h - w / 2); a.absarc(0, h - w / 2, w / 2, Math.PI, 0, true); a.lineTo(w / 2, 0); a.closePath(); return a; };
-  const end = s.front([22.15, 9.29], [22.15, 1.79]);
-  end.board('paint', shade, 0, -1.4, 7.4, 5.3, 0.2).shape('wood', timber, arch(3.8, 3.5), 0, -0.05, 0.25).shape('glass', 0x7d9096, arch(3.45, 3.32), 0, -0.05, 0.28); s.room(new THREE.ExtrudeGeometry(arch(3.3, 3.2), { depth: 0.02, bevelEnabled: false }).rotateY(Math.PI / 2).translate(22.44, 0, 5.54)); for (const x of [-0.85, 0, 0.85]) end.board('wood', timber, x, -0.05, 0.09, x ? 2.35 : 3.2, 0.33); end.board('wood', timber, 0, 2.2, 3.5, 0.11, 0.33);
+  // Set the frame inside the outer piers, clear of the shop lamps on the map wall.
+  const door = 22.55, end = s.front([door, 9.29], [door, 1.79]);
+  end.board('paint', shade, 0, -1.4, 7.6, 5.3, 0.2).board('wood', timber, 0, 3.75, 8.8, 0.3, 0.3);
+  end.shape('wood', timber, arch(3.8, 3.5), 0, -0.05, 0.25).shape('glass', 0x7d9096, arch(3.45, 3.32), 0, -0.05, 0.28);
+  s.room(new THREE.ExtrudeGeometry(arch(3.3, 3.2), { depth: 0.02, bevelEnabled: false }).rotateY(Math.PI / 2).translate(door + 0.29, 0, 5.54));
+  for (const x of [-0.85, 0, 0.85]) end.board('wood', timber, x, -0.05, 0.09, x ? 2.35 : 3.36, 0.33);
+  end.board('wood', timber, 0, 2.2, 3.5, 0.11, 0.33);
   for (const side of [s.front([7, 9.32], [22.1, 9.32]), s.front([22.1, 1.74], [7, 1.74])]) { side.board('paint', shade, 0, -1.4, 15, 5.3, 0.2); for (const x of [-4.5, 0, 4.5]) side.pane(x, 0.5, 2.6, 1.9, 3, 0x3f3d39, false, 0.1); }
   // Right of the porch the name, in two lines above two windows.
   const f = s.front([6.95, 1.7], [7.9, -8.21]); f.board('brick', brick, 0, -1.5, 9.8, 6.6, 0.62).board('ashlar', sand, 0, -1.5, 9.9, 2.3, 0.7); for (const y of [2.5, 5]) f.board('brick', dark, 0, y, 9.9, 0.2, 0.66);
