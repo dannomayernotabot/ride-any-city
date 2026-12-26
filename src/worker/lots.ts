@@ -80,13 +80,13 @@ export class Walks {
     return false;
   }
 
-  // The longest pickup may point slightly askew. The kind can change when
-  // the next tile arrives, so reserve its full reach even at the kerb.
+  // Reserve the longest pickup including mirrors and bumpers (parkedBox).
+  // Its kind can change at the kerb and in a bay it may stand .03 radians askew.
   car(x: number, z: number, yaw: number) {
-    return this.hit(x, z, Math.sin(yaw), -Math.cos(yaw), 2.9, 1.05);
+    return this.hit(x, z, Math.sin(yaw), -Math.cos(yaw), 2.98, 1.23);
   }
   bay(q: Spot) {
-    return this.hit(q.x, q.z, -q.dz, q.dx, 2.92, WIDE / 2 + .06);
+    return this.hit(q.x, q.z, -q.dz, q.dx, 3.02, WIDE / 2 + .06);
   }
   stripe(ax: number, az: number, bx: number, bz: number) {
     const len = Math.hypot(bx - ax, bz - az);
