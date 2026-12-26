@@ -4,7 +4,9 @@ import { box, dye, Facade, flood, group, join, lights, made, plate, prism, rect,
 
 const ochre = 0xcf9453, buff = 0xe3ae67, russet = 0x995737, rock = 0x7a705f, sandstone = 0xb9a384;
 const iron = 0x383333, slate = 0x7c7971, green = 0x446564, blue = 0x394658, sides = [-1,1];
-const b = (x: number,y: number,z: number,w: number,h: number,d: number,c: number) => dye(box(w,h,d,x,y,z),c);
+// Reuse the same corners and normals for the hundreds of dressed stones and window bars.
+const cube = box(1,1,1).toNonIndexed().deleteAttribute('uv');
+const b = (x: number,y: number,z: number,w: number,h: number,d: number,c: number) => dye(cube.clone().scale(w,h,d).translate(x,y,z),c);
 const at = (g: THREE.BufferGeometry,x: number,y: number,z: number) => g.clone().translate(x,y,z);
 function round(r: number, h: number, rim: number, colour: number, d = .21) {
   const s = new THREE.Shape();
@@ -34,6 +36,7 @@ const narrow = join([b(0,0,0,1.48,3.33,.18,iron),b(0,1.74,-.08,1.68,.22,.3,russe
 const arch = join([round(1.65,2.57,.24,russet),round(1.39,2.54,.13,sandstone,.24).translate(0,0,.08),
   b(0,-2.49,0,3.44,.24,.48,russet),b(0,-.41,0,.13,3.87,.15,iron),b(0,-.66,0,2.77,.14,.12,iron)]);
 const pane = round(1.29,2.43,0,blue,.08);
+const warrenArch = arch.clone().scale(.66,1,1), warrenPane = pane.clone().scale(.66,1,1);
 const clockGable = peak(7.62,6.43,5.85,ochre);
 const tall = join([round(.59,2.24,.15,russet),b(0,-2.26,0,1.3,.14,.3,sandstone)]);
 const light = round(.48,2.2,0,blue,.09);
@@ -46,15 +49,15 @@ function main() {
   const unlit: Parts = [], brick: Parts = [], stone: Parts = [], trim: Parts = [], roofs: Parts = [], panes: Parts = [], faces: Parts = [], lamps: Parts = [];
   const walls = new Facade();
   // Cass faces the clock. Behind it two courts open around the middle range.
-  const range = (x: number,z: number,w: number,d: number,h: number,rise: number,front = false) => {
+  const range = (x: number,z: number,w: number,d: number,h: number,rise: number,skip: number[] = []) => {
     const p = rect(w,d,x,z);
-    walls.ring(p,0,h,{style:'brick',colour:ochre,bay:3.2,floor:h/4,above:true,skip:front?[0]:[]});
+    walls.ring(p,0,h,{style:'brick',colour:ochre,bay:3.2,floor:h/4,above:true,skip});
     stone.push(prism(p,-1.5,.35,rock),prism(rect(w+.25,d+.25,x,z),3.73,4,sandstone));
     trim.push(b(x,h-.36,z,w+.7,.52,d+.7,russet),b(x,h,z,w+1.1,.26,d+1.1,green));
     const inset = Math.min(w,d)*.46;
     roofs.push(prism(rect(w+.83,d+.83,x,z),h+.09,h+rise,slate,rect(w-2*inset,d-2*inset,x,z)));
   };
-  range(-37,1,22.8,40,16.6,7);
+  range(-37,2.5,22.8,37,16.6,7);
   range(1,.5,21.4,38,16.3,6.8);
   range(-.5,27.4,94.6,23,16.8,7.7);
   range(-39,28,17.8,25.4,19,7.2);
@@ -69,8 +72,8 @@ function main() {
   for (const x of [-32,-8,28]) roofs.push(at(turret,x,23,27));
   for (const s of sides) {
     const wing = -1+s*17.5, end = -1+s*37.1;
-    range(wing,-31.1,21,25.6,16.6,7.4,true);
-    range(end,-32.22,18.2,32.42,19,7.9,true);
+    range(wing,-31.1,21,25.6,16.6,7.4,[0]);
+    range(end,-32.22,18.2,32.42,19,7.9,s<0?[0,3]:[0]);
     for (const [x,w,z,h,n] of [[wing,21,-43.9,16.6,4],[end,18.2,-48.43,19,4]]) {
       const outer = x===end;
       brick.push(b(x,(h+3)/2,z+.46,w,h-3,.9,ochre));
@@ -118,6 +121,48 @@ function main() {
       roofs.push(at(turret,x,25.16,-32.22));
     }
   }
+  // Warren Avenue wraps around the corner pavilion. The middle bay rises through the roof.
+  const north = (g: THREE.BufferGeometry) => g.rotateY(Math.PI/2).translate(-47.2,0,-32.22);
+  brick.push(north(b(0,11.38,.5,32.42,15.24,1,ochre)),north(b(0,12.85,-.31,9.4,12.52,.76,ochre)),
+    north(peak(9.4,7.6,9.32,ochre).translate(0,19,-.69)));
+  stone.push(north(b(0,1.42,.35,32.42,4.91,1.1,rock)),north(b(0,3.75,-.94,9.64,9.42,2.1,rock)),
+    north(b(0,8.34,-1.04,10.05,.49,2.4,sandstone)),north(b(0,8.72,-1,9.83,.31,2.2,rock)));
+  for (const y of [4.06,8.53,13.46,17.91]) trim.push(north(b(0,y,-.08,32.52,.19,.45,russet)));
+  for (const s of sides) {
+    const x = s*4.53;
+    trim.push(north(b(x,14.13,-.72,.55,11.4,.6,russet)),north(at(finial,x,18.84,-.74)));
+    for (let i=0;i<4;i++) {
+      const u = s*(6.2+2.76*i);
+      for (const y of [1.73,6.17,15.77]) {
+        trim.push(north(at(narrow,u,y,-.29)));
+        ((i+s+Math.floor(y))%3 ? unlit : panes).push(north(b(u,y,-.4,1.28,3.06,.08,blue)));
+      }
+      trim.push(north(at(warrenArch,u,11.34,-.35)));
+      panes.push(north(at(warrenPane,u,11.34,-.21)));
+    }
+    for (const u of [1.04,3.04]) {
+      trim.push(north(b(s*u,14.05,-.74,1.55,9.97,.23,iron)),north(b(s*u,13.65,-.96,1.77,.53,.43,russet)));
+      for (const y of [11.24,16.47]) panes.push(north(b(s*u,y,-.89,1.36,4.45,.1,blue)));
+      for (const y of [12.25,17.3]) trim.push(north(b(s*u,y,-.96,1.46,.14,.14,iron)));
+    }
+    stone.push(north(b(s*3.87,3.04,-2,.95,7.6,.48,rock)),north(b(s*3.87,6.82,-2.1,1.19,.33,.77,sandstone)),
+      north(b(s*2.51,4.92,-2.12,1.01,.23,.51,sandstone)));
+    trim.push(north(b(s*2.51,5.94,-2.01,.69,1.96,.14,iron)),north(b(s*2.51,5.94,-2.11,.09,2,.12,rock)));
+    trim.push(north(b(s*.69,1.16,-2.16,1.33,2.49,.21,russet)),north(b(s*.18,1.07,-2.4,.08,.64,.11,sandstone)));
+    panes.push(north(b(s*.69,1.37,-2.28,1.05,1.73,.08,blue)));
+    lamps.push(north(b(s*2.84,3.15,-2.22,.32,.8,.46,0xffd68d)));
+  }
+  trim.push(north(round(.89,.13,.24,russet).translate(0,22.1,-.88)),north(b(0,21.46,-.73,.39,1.98,.16,iron)),
+    north(round(1.61,2.61,0,iron).translate(0,2.51,-2.09)));
+  for (let i=0;i<3;i++) stone.push(north(round(2.41-i*.28,2.85,.29,i===1?sandstone:rock,.53).translate(0,2.51,-2.65+i*.2)));
+  stone.push(north(b(0,-.48,-2.65,6.2,.75,1.47,sandstone)),north(b(0,-.59,-3.56,6.4,.65,.46,rock)),
+    north(b(0,4.98,-2.49,.49,.85,.57,sandstone)));
+  // The path beside the pavilion ends at a smaller arched door.
+  const side = (g: THREE.BufferGeometry) => g.rotateY(Math.PI/2).translate(-48.4,0,-14.43);
+  stone.push(side(b(0,1.43,-.26,3.86,4.86,.63,rock)),side(b(0,3.93,-.32,4.06,.28,.92,sandstone)),
+    side(round(1.58,2.2,.34,sandstone,.42).translate(0,1.93,-.93)),side(b(0,-.47,-.78,3.55,.6,1.23,sandstone)));
+  trim.push(side(round(1.25,2.15,0,iron).translate(0,1.93,-.68)),side(b(0,1.92,-.77,2.5,.12,.18,russet)));
+  for (const s of sides) panes.push(side(b(s*.56,1,-.7,.98,1.56,.09,blue)));
   // The rusticated entrance gives way to a paired arch, then six smaller lights and a three-window balcony.
   const centre = -1, depth = -43.04;
   stone.push(b(centre,3.01,depth,14.3,8.9,13.92,rock));
@@ -180,9 +225,9 @@ function main() {
 export default [
   {
     name: 'Old Main', lat: 42.3550412, lon: -83.0672847, look: 67.6, clear: 36,
-    frontage: { width: 0, noParking: 0, free: [[-1,-54,7]], lights: [[-6,4,-52,31,11,0,-1,1,.74,.41],[4,4,-52,31,11,0,-1,1,.74,.41]] },
+    frontage: { width: 0, noParking: 0, free: [[-1,-54,7],[-54,-31,6.2]], lights: [[-50,3,-32,41,11,-1,0,1,.74,.41],[-6,4,-52,31,11,0,-1,1,.74,.41],[4,4,-52,31,11,0,-1,1,.74,.41]] },
     body: [[[-48,41],[-18,39],[18,40],[36,39],[36,41.2],[44.5,49.8],[44.5,46.7],[47,46.7],[48,40],[48,14],[36,14],[36,16],[12,16],[12,-18],[28,-18],[28,-16],[45,-16],
-      [45,-48],[27,-48],[27,-44],[6,-44],[6,-50],[4,-50],[4,-53],[-6,-53],[-6,-50],[-8,-50],[-8,-44],[-29,-44],[-29,-48],[-47,-48],[-47,-16],[-48,-16]]],
+      [45,-48],[27,-48],[27,-44],[6,-44],[6,-50],[4,-50],[4,-53],[-6,-53],[-6,-50],[-8,-50],[-8,-44],[-29,-44],[-29,-48],[-47.2,-48],[-47.2,-37],[-49.5,-37],[-49.5,-35.4],[-51,-35.4],[-51,-29],[-49.5,-29],[-49.5,-27.4],[-47.2,-27.4],[-47.2,-16],[-49.5,-16],[-49.5,-12.4],[-48.4,-12.4],[-48.4,15]]],
     build: main, move(o, _, night) {
       flood(o.children[0],night,0xffddac,.4,50);
       flood(o.children[1],night,0xffc786,.3);
