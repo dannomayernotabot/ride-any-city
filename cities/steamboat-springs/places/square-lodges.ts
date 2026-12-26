@@ -9,6 +9,7 @@ const right=1, left=2, top=4, bottom=8, back=16, front=32, all=63;
 const oak = 0x68412c, bark = 0x472e23, zinc = 0x343a3e, rail = 0x322f2a, sand = 0xa38b72;
 class Lodge {
   rooms = new Facade();
+  displays?: Facade;
   private lamps: Parts = [];
   private pieces = new Map<Made, Parts>();
   private beams = new Map<Made, { p: number[]; rgb: number[] }>();
@@ -44,6 +45,12 @@ class Lodge {
       g.computeVertexNormals(); this.part(m,g);
     }
     for (const [m,p] of this.pieces) o.add(made(p,m));
+    if(this.displays){
+      // The first bay of a shop has a door. Use its second bay for windows over stone.
+      const shops=this.displays.mesh(), grid=shops.geometry.attributes.grid;
+      for(let i=0;i<grid.count;i++)grid.setX(i,grid.getX(i)+1);
+      o.add(shops);
+    }
     if (this.lamps.length) o.add(lights(this.lamps,0xffc785));
     const f = this.rooms.mesh();
     if (f.geometry.attributes.position.count) o.add(f);
@@ -309,15 +316,43 @@ export function shops(ring: P2[], grade: Grade = () => 0) {
   return l.finish();
 }
 
+// Split even the short returns into bays. Measure both the wall and the face of the sill
+// so the rising pavement can meet only stone. At the uphill corner it reaches the ballroom.
+function stepped(l:Lodge, a:P2, b:P2, low:number, high:number, grade:Grade, hall=false) {
+  const [x,z]=a, dx=b[0]-x,dz=b[1]-z, length=Math.hypot(dx,dz);
+  const bays=Math.max(1,Math.round(length/3.72)), span=length/bays;
+  const at=(t:number,out=0):P2=>[x+dx*t/bays+dz*out/length,z+dz*t/bays-dx*out/length];
+  for(let j=0;j<bays;j++){
+    let y=low;
+    for(let k=0;k<=4;k++)for(const out of [0,.32])y=Math.max(y,grade(...at(j+k/4,out))+.24);
+    const sill=high-y<2.6?high:Math.ceil(y*5)/5, h=high-sill, mid=(j+.5)*span;
+    if(sill>low)l.block('ashlar',0x886f5a,span,sill-low+.15,.31,mid,(low+sill-.15)/2,-.01,front|top|left|right);
+    if(!h)continue;
+    const start=at(j),end=at(j+1);
+    const floors=h>=6.2?2:1, shop=!hall&&h>=3.5;
+    const wall=shop?(l.displays??=new Facade()):l.rooms;
+    wall.ring([start,end,at(j,-1)],sill,high,{skip:[1,2],style:hall?'bands':'loft',bay:span,floor:h/floors,
+      colour:hall?sand:0x907359,above:!shop,shop,seed:.58+j*.13});
+    l.block('wood',bark,span,.14,.45,mid,sill+.06,-.04);
+    if(shop){
+      const head=sill+.76*h/floors;
+      l.block('wood',oak,span,.19,.57,mid,head,-.21);
+      l.block('paint',zinc,span,.09,.76,mid,head+.14,-.28);
+      l.block('wood',oak,.14,h,.31,j*span,sill+h/2,-.09);
+    }
+  }
+}
+
 // Only the lobby follows the whole footprint. The upper floors turn the corners in much shorter runs.
-function lobby(l: Lodge, p: P2[], bottom: number, top: number, entries: number[][] = []) {
+function lobby(l: Lodge, p: P2[], bottom: number, top: number, entries: number[][] = [], grade?:Grade) {
   l.part('ashlar',prism(p,-26,bottom,0x806858));
-  l.rooms.ring(p,bottom,top,{style:'loft',floor:4.1,bay:3.72,colour:0x907359,shop:true,seed:.58});
+  if(!grade)l.rooms.ring(p,bottom,top,{style:'loft',floor:4.1,bay:3.72,colour:0x907359,shop:true,seed:.58});
   l.part('paint',prism(p,top-.36,top,zinc));
   for(let i=0;i<p.length;i++) {
     const [x,z]=p[i], [u,v]=p[(i+1)%p.length], n=Math.hypot(u-x,v-z);
-    if(n<4) continue;
     l.wall(x,z,Math.atan2(v-z,u-x));
+    if(grade)stepped(l,[x,z],[u,v],bottom,top,grade);
+    if(n<4)continue;
     l.block('wood',bark,n+.6,.49,.94,n/2,top-.42,-.25);
     // A centred entrance needs a full bay between the two nearest piers.
     const middle=entries.some(([a,b])=>Math.hypot((x+u)/2-a,(z+v)/2-b)<.5);
@@ -354,32 +389,42 @@ function suites(l: Lodge, p: P2[], bottom: number, top: number, floors: number, 
 export function sheraton(ring: P2[], grade: Grade = () => 0) {
   const l=new Lodge();
   const tip: P2=[12.5,45.5];
-  const entries=[[38.65,35.9,1.455,22.58,5],[52.3,9.3,Math.PI/2,28.6,7],[22.62,58.4,Math.PI,19.6,5]];
-  lobby(l,[...ring.slice(0,34),tip,...ring.slice(37)],-2.61,6.95,entries);
-  lobby(l,[tip,...ring.slice(33,37)],-5.4,2.22,entries);
+  const entries=[[5.75,3,0,10.6,3],[38.65,35.9,1.455,22.58,5],[52.3,9.3,Math.PI/2,28.6,7],[22.62,58.4,Math.PI,19.6,5]];
+  lobby(l,[...ring.slice(0,34),tip,...ring.slice(37)],-2.61,6.95,entries,grade);
+  lobby(l,[tip,...ring.slice(33,37)],-5.4,2.22,entries,grade);
   // Ballroom to the northwest, shops at the south end, tall spine and angled north wing between.
   // The bank reaches the lobby roof at the uphill end. The ballroom
   // follows that wall right to the corner, at its surveyed height.
   const hall: P2[]=[ring[ring.length-1],...ring.slice(0,5),[-24.9,-7.7],[-57.6,-7.7]];
-  l.rooms.ring(hall,6.95,10.14,{style:'bands',bay:3.5,floor:3.19,colour:sand,above:true});
   l.part('paint',prism(hall,10.02,10.44,zinc));
   for(let i=0;i<hall.length;i++) {
     const [x,z]=hall[i], [u,v]=hall[(i+1)%hall.length], w=Math.hypot(u-x,v-z);
     l.wall(x,z,Math.atan2(v-z,u-x));
+    stepped(l,[x,z],[u,v],6.95,10.14,grade,true);
     l.block('wood',bark,w+.84,.32,.91,w/2,10.06,-.12);
     l.block('paint',zinc,w+1,.19,1.08,w/2,10.34,-.12);
   }
   for(const [x,z,a,w,n] of entries) {
-    const y=grade(x,z)+.05;
+    const c=Math.cos(a),s=Math.sin(a);
+    const y=Math.max(...[-1.7,0,1.7].map(u=>grade(x+c*u+s*.4,z+s*u-c*.4)))+.19;
     l.wall(x,z,a);
     l.porch(0,-1.79,y,w,n);
     l.block('paint',zinc,w+1.4,.21,2.45,0,y+4.05,-1);
-    for(const s of [-1,1]) {
-      l.block('wood',bark,.18,3.28,.39,s*1.63,y+1.63,-.19);
-      l.block('glass',0x374853,1.52,3.21,.19,s*.79,y+1.33,-.11);
-      l.block('paint',0xd0af7d,.08,.65,.14,s*.17,y+1.27,-.28);
+    l.block('stone',0xbdab94,3.79,.71,1.71,0,y-.355,-.76);
+    for(let i=1;i<=3;i++){
+      if(y-grade(x+s*(1.61+.34*i),z-c*(1.61+.34*i))>.17*i+.06)
+        l.block('stone',0xab9a85,3.79,.65,.36,0,y-.325-.17*i,-1.45-.34*i);
     }
-    l.block('wood',oak,4.12,.33,.41,0,y+3.05,-.22);
+    l.block('paint',0x3b332b,2.95,.029,.94,0,y+.015,-.95);
+    for(const side of [-1,1]) {
+      l.block('wood',bark,.18,3.26,.52,side*1.63,y+1.63,-.26);
+      l.block('glass',0x435a62,1.52,3.05,.19,side*.79,y+1.53,-.27);
+      l.block('paint',rail,.08,3.02,.21,side*.04,y+1.51,-.38);
+      l.block('paint',rail,1.52,.18,.21,side*.79,y+.1,-.38);
+      l.block('paint',0xd0af7d,.08,.77,.14,side*.21,y+1.27,-.54);
+    }
+    l.block('wood',oak,4.12,.33,.59,0,y+3.05,-.33);
+    l.block('paint',rail,3.13,.11,.23,0,y+2.4,-.38);
   }
   l.wall();
   const high: P2[]=[[-57.6,-7.7],[-.6,-7.7],[-.6,3.2],[12.4,3.2],[12.4,-7.3],[39,-7.3],
