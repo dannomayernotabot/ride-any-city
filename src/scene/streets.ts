@@ -22,14 +22,29 @@ export class Streets {
     if (this.seen === this.world.version) return null;
     this.seen = this.world.version;
     let changed = false;
-    for (const [tile, { paths }] of this.routes) if (this.world.tiles.get(tile.key)?.data !== tile) {
-      for (const p of paths) p.gone = true;
+    const kept = new Map<Path, Path>();
+    for (const { data } of this.world.tiles.values()) if (!data.lod && !this.routes.has(data)) { this.routes.set(data, this.measure(data)); changed = true; }
+    for (const [tile, { paths }] of this.routes) {
+      const now = this.world.tiles.get(tile.key)?.data;
+      if (now === tile) continue;
+      const next = now && this.routes.get(now);
+      for (const p of paths) {
+        p.gone = true;
+        // Rebuilding the houses needn't empty an unchanged crossing. Match from
+        // the first bend, allowing the new survey to correct the ground height.
+        if (!next) continue;
+        const a = p.road, v = a.pts;
+        for (const [q, end] of next.ends.get(this.cell(v[0], v[2])) ?? []) {
+          const b = q.road;
+          if (!end && a.rank === b.rank && a.oneway === b.oneway && a.half === b.half && a.walk === b.walk && a.verge === b.verge &&
+            v.length === b.pts.length && v.every((x, i) => i % 3 === 1 || x === b.pts[i])) { kept.set(p, q); break; }
+        }
+      }
       this.routes.delete(tile); changed = true;
     }
-    for (const { data } of this.world.tiles.values()) if (!data.lod && !this.routes.has(data)) { this.routes.set(data, this.measure(data)); changed = true; }
     if (!changed) return null;
     this.wait = 0;
-    return (p) => p.gone ? null : p;
+    return (p) => p.gone ? kept.get(p) ?? null : p;
   }
   /** Measure the streets and index their ends just once for each square. */
   private measure(tile: TileData) {
