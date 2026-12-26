@@ -221,6 +221,7 @@ export class Traffic {
     // Where a divided road rejoins, its two map lines pinch together at
     // the seam. Follow the lane on the far side of that pinch.
     const split = p.road.oneway !== r.oneway && lanes && r.lanes && sharp < 0.55;
+    let tangent = 0.42;
     if (split && r.lanes) {
       // Count from the median. The two through lanes keep their order
       // even where the map makes the split look like a turn.
@@ -228,8 +229,11 @@ export class Traffic {
         const a = this.lanes(r, dir).filter(i => r.lanes!.kinds[i] === '.');
         return dir > 0 ? a : a.reverse();
       };
-      const i = through(r, to.dir)[through(p.road, c.dir).indexOf(lane)];
+      const row = through(p.road, c.dir).indexOf(lane), i = through(r, to.dir)[row];
       if (i !== undefined) off = r.lanes.first[r.lanes.first.length >> 1] + (i + 0.5) * r.lanes.wide;
+      // Only the lanes beside the median bow into opposing traffic.
+      // The outside lanes need the full bend to stay clear of the kerb.
+      if (!straight && row === 0) tangent *= 0.25;
     }
     const merge = straight && p.road.oneway && !r.oneway && !lanes && !r.lanes && Math.abs(c.off - off * to.dir) > 1;
     // Leave a full wheelbase for each half of an articulated vehicle
@@ -238,9 +242,7 @@ export class Traffic {
     const cut = Math.min(merge ? Math.max(5, Math.min(38, p.len - c.s)) : split && p.road.oneway ? 15 : straight ? ease : 3 + r.half + long * 0.25, p.len * 0.45);
     const into = Math.min(split && r.oneway ? 15 : straight ? ease : 3 + p.road.half + long * 0.25, to.p.len * 0.45);
     const from = c.dir > 0 ? p.len - cut : cut, start = join ? clamp(join + to.dir * into, 0, to.p.len) : to.dir > 0 ? into : to.p.len - into;
-    // At a fork the tangents point into the opposing lane. Stay close to
-    // the chord between lane centres until the carriageways are apart.
-    const A = this.streets.at(p, from, c.off), B = this.streets.at(to.p, start, off), k = Math.hypot(B.x - A.x, B.z - A.z) * (split && !straight ? 0.105 : 0.42), curve: Curve = { was: p, x: [], z: [], s: [0], len: 0, to: to.p, dir: to.dir, off, from, start, turn: to.turn };
+    const A = this.streets.at(p, from, c.off), B = this.streets.at(to.p, start, off), k = Math.hypot(B.x - A.x, B.z - A.z) * tangent, curve: Curve = { was: p, x: [], z: [], s: [0], len: 0, to: to.p, dir: to.dir, off, from, start, turn: to.turn };
     // At the town end of a ramp there may only be signals on the cross street.
     // Drivers turning off beside the ramp face the same light as those going on.
     if (flows(r) !== flows(p.road) || !straight && all.some(n => flows(n.p.road))) {
