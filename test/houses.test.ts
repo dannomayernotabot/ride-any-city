@@ -110,6 +110,16 @@ describe('what a building is', () => {
     expect([tower(), tower(1945), tower(1920), tower(1920, undefined, 'brick'), tower(1920, 'glass')])
       .toEqual([GLASS, GLASS, PLASTER, BRICK, GLASS]);
   });
+  it('keeps older flats, surveyed brick and offices out of the ski lodge pattern', () => {
+    const region = regionFor(40.46, -106.8, 'us');
+    const lodge = (year?: number, more: Partial<Raw> = {}) => {
+      const o = raw(300, 300, 28, { use: 'flats', hi: 13, ...more });
+      if (year) o.book = { outline: o, built: [], high: 13, signs: [], front: { year } };
+      return !!readHouses([o], 1800, region, 7, () => false, true)[0].lodge;
+    };
+    expect([lodge(), lodge(1964), lodge(1965), lodge(1980, { mat: 'brick' }), lodge(1990, { use: 'office' }), lodge(1990, { use: 'office', hotel: true })])
+      .toEqual([true, false, true, false, false, true]);
+  });
   it('puts few new fronts between the old houses of Amsterdam, and more in Rotterdam', () => {
     const block = [...Array(400)].map((_, i) => raw(100 + (i % 20) * 60, 100 + Math.floor(i / 20) * 60, 25, { hi: 17, use: i % 2 ? 'office' : 'flats' }));
     const late = (lat: number, lon: number) => readHouses(block, 1800, regionFor(lat, lon, 'nl'), 7, () => false, true).filter((o) => [GLASS, BANDS, MODERN].includes(o.style)).length / 400;

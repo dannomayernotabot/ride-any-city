@@ -392,7 +392,7 @@ const FRONT = /* glsl */ `
   else if (style < 2.5) { bare = step(2.5, few); slats = few * (1. - bare); } else if (style > 9.5 && style < 10.5) mottled = step(1.5, few); else if (style > 10.5) slim = min(few, 1.);
   if (style > 11.5) { what = style < 12.5 ? 5 : style < 13.5 ? 1 : 2; style = 0.; } else if (style < .5) what = 4;
   else if (style > 8.5) what = style < 9.5 ? (brown > .5 ? 1 : 3) : style < 10.5 ? 1 : slim > .5 ? (few > 1.5 || fract(seed * 29.) < .55 ? 8 : 2) : 7; else if (style > 7.5) what = 2;
-  else if (style < 1.5) what = 1; else if (style < 2.5) what = kind > 2.5 ? 4 : kind > 1.5 || (kind < .5 && fract(seed * 17.3) > .62) ? 3 : 2; else if (style > 4.5 && style < 5.5) what = 6; else if (style > 5.5) what = brown > .5 ? 1 : style < 6.5 ? 3 : 2; else what = 2;
+  else if (style < 1.5) what = 1; else if (style < 2.5) what = kind > 2.5 ? 4 : kind > 1.5 || (kind < .5 && bare < .5 && fract(seed * 17.3) > .62) ? 3 : 2; else if (style > 4.5 && style < 5.5) what = 6; else if (style > 5.5) what = brown > .5 ? 1 : style < 6.5 ? 3 : 2; else what = 2;
   if (shop > .5 && height < 0.) { what = 3; wall = vec3(.36, .33, .29); }
   if (what == 1) {
     // Bricks of one house come out of one kiln: nearly the same colour. Only a few old lofts are patched together from whatever was at hand.
@@ -444,7 +444,12 @@ const FRONT = /* glsl */ `
     }
   } else if (style < 2.5) {
     float w = .17 + .08 * fract(seed * 5.3); lo = vec2(.5 - w, .13 + .1 * step(.5, fract(seed * 3.1))); hi = vec2(.5 + w, .82); trim = tone * .75 + .16; frame = .13; deep = .2;
-    if (bare > .5) { float k = .22 + .14 * fract(seed * 5.3); lo = vec2(.5 - k, .3); hi = vec2(.5 + k, .78); trim = tone * .8; frame = 0.; deep = .13; bars = 3.; }
+    if (bare > .5 && kind != 1.) { // Lodge windows, paired doors above the stone base
+      bool base_ = kind == 2.; float k = min(.37, (base_ ? 1.03 : 1.35) / bay);
+      lo = vec2(.5 - k, base_ ? .24 : .08); hi = vec2(.5 + k, .8); bars = 3.; frame = .09; deep = .23; trim = vec3(.085, .046, .027);
+      wall *= .7 + .3 * smoothstep(.0, .22, 1. - f.y);
+    }
+    else if (bare > .5) { float k = .22 + .14 * fract(seed * 5.3); lo = vec2(.5 - k, .3); hi = vec2(.5 + k, .78); trim = tone * .8; frame = 0.; deep = .13; bars = 3.; }
     else {
     float course = smoothstep(.945, .95, f.y); wall *= 1. + .1 * seen * course; bump.y += closeUp * ((1. - smoothstep(0., .02, abs(f.y - .99))) - (1. - smoothstep(0., .012, abs(f.y - .945)))) * .7; }
   } else if (style < 3.5) { lo = vec2(.025, .0); hi = vec2(.975, 1.); trim = fract(seed * 7.7) < .4 ? vec3(.3, .32, .33) : vec3(.1, .11, .12); wall = trim; frame = 0.; deep = .05; sMetal = .6; sRough = .4; bump = vec3(0., 0., 1.); }
@@ -573,6 +578,8 @@ const FRONT = /* glsl */ `
       if (glass > .01) {
         // Behind the glass: a curtain or a blind close by, then the room. In front: whatever the pane mirrors.
         vec3 d = normalize(vec3(-see.xy, -see.z)); float lit = step(1. - (style > 2.5 ? .42 : .34) - shop * ground * .7, r1 * .98 + .01), sh = shop * ground;
+        // Each short lodge wing starts at bay zero. Vary occupancy between wings.
+        if (bare > .5 && kind != 1. && sh < .5) lit = step(.56, h21(cell + seed * 91. + floor(vWallN.xz * 13. + bay * 6.)));
         // Houses are lit room by room. Offices are lit by floor: on some all lamps burn, where somebody cleans or works late, on others a few groups of rooms next to each other, and many are dark. In a tower of homes a flat has two or three windows in a row.
         float desks = step(2.5, style) * step(floors > 12. ? .15 : .4, fract(seed * 61.)) * (1. - sh), by = h21(vec2(cell.y, floor(seed * 570.))), row_ = 1.;
         if (desks > .5) { float many = 2. + floor(fract(by * 17.) * 5.); lit = step(1. - (by < .14 ? 1. : by < .5 ? .05 : by < .8 ? .3 : .62), h21(vec2(floor(cell.x / many + by * 7.), cell.y + floor(seed * 310.)))) * step(.04, r1); row_ = .55 + .6 * fract(by * 29.); }
