@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { promenade, Streets } from '../src/scene/streets';
 import { channel } from '../src/worker/channel';
-import { Ground, Mask, Surf, WATER } from '../src/worker/geom';
+import { GRANITE, Ground, Mask, Surf, WATER } from '../src/worker/geom';
 import { Trim } from '../src/worker/trim';
 import { World } from '../src/world';
 
 // Two streets share a rough survey. The waterway and the two walks continue beyond the tile.
-function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east = 0, near = true, reverse = false, crossings = false, room = 20 } = {}) {
+function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east = 0, near = true, reverse = false, crossings = false, room = 20, span = 14 } = {}) {
   const size = 240, n = 16, z = 120, way = [[-15, z], [length, z]];
   const ring = [[-18, z - half], [258, z - half], [258, z + half], [-18, z + half], [-18, z - half]];
   const feature = (type: number, properties: Record<string, string | number>, p: number[][]) => ({ type, properties, loadGeometry: () => [p.map(([x, y]) => ({ x, y }))] });
@@ -30,7 +30,7 @@ function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east 
   if (!stream) return;
   const wet = new Surf(), deck = new Surf(), walls: number[] = [];
   const unit = size / 4096;
-  const bridge = { p: [42, z - 14, 42, z + 14].map(v => v / unit), y: [40, 40], layer: 1, half: 5, rank: 3, bridge: true, tram: false, steps: false, dirt: false, oneway: 0 };
+  const bridge = { p: [42, z - span, 42, z + span].map(v => v / unit), y: [40, 40], layer: 1, half: 5, rank: 3, bridge: true, tram: false, steps: false, dirt: false, oneway: 0 };
   stream.shape((_, v) => Math.abs(v - z) > half + room, crossings ? [bridge] : [], east, 0, unit);
   stream.draw(wet, deck, new Trim(deck, []), walls, () => Infinity, near);
   const ids = Array.from({ length: stream.floors.length / 10 }, (_, i) => i * 10);
@@ -40,7 +40,7 @@ function reach({ kind = 'river', half = 4, banks = [-1, -1], length = 270, east 
     const k = i * 12, a = wet.pos.a;
     return { x: a[k], y: a[k + 1], left: a[k + 2], right: a[k + 5] };
   });
-  return { walls, sections, world, paths: stream.promenades, end: wet.pos.a[wet.count * 3 - 1], levels: Array.from({ length: wet.count }, (_, i) => wet.pos.a[i * 3 + 1]), floors: stream.floors };
+  return { walls, sections, world, deck, paths: stream.promenades, end: wet.pos.a[wet.count * 3 - 1], levels: Array.from({ length: wet.count }, (_, i) => wet.pos.a[i * 3 + 1]), floors: stream.floors };
 }
 
 describe('a stream between lower walks', () => {
@@ -97,6 +97,25 @@ describe('a stream between lower walks', () => {
       if (Math.abs(q.x - 42) < 6 || Math.abs(q.x - 150) < 2) expect([q.left, q.right]).toEqual([116, 124]);
       if (q.x >= 90 && q.x < 99) expect(q.right).toBeCloseTo(124);
     }
+  });
+  it('carries both treads through short bridge abutments without a break at either joint', () => {
+    const { sections, world } = reach({ crossings: true, span: 6.5 })!;
+    for (const q of sections) if (q.x > 32 && q.x < 52) {
+      for (const [off, up] of [[.22, 1 / 6], [.67, 1 / 3]]) {
+        expect(world.land(q.x, q.right + off) - q.y).toBeCloseTo(up);
+        expect(world.land(q.x, q.left - off) - q.y).toBeCloseTo(up);
+      }
+    }
+  });
+  it('brings the top of the planted wall gently up to the bridge', () => {
+    const { deck } = reach({ crossings: true })!;
+    const p = deck.pos.a, slopes = [];
+    for (let i = 0; i < deck.count; i += 4) if (deck.col.a[4 * i + 3] === GRANITE * 16 && p[i * 3] < 65) {
+      const k = i * 3;
+      slopes.push(Math.abs((p[k + 7] - p[k + 10]) / (p[k + 3] - p[k])));
+    }
+    expect(slopes.length).toBeGreaterThan(0);
+    expect(Math.max(...slopes)).toBeLessThan(.45);
   });
   it('keeps every stroll on the level pavement under the bridge and past the stairs', () => {
     const { world, paths, sections } = reach({ crossings: true })!, streets = new Streets(world);

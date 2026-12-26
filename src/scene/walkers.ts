@@ -92,10 +92,10 @@ export class Walkers {
       const friend = go === 0 ? pair : null, on = friend?.on ?? p;
       const s = friend?.s ?? p.s[i - 1] + (.1 + .8 * Math.random()) * (p.s[i] - p.s[i - 1]);
       const dir = friend?.dir ?? (Math.random() < .5 ? 1 : -1);
-      const rest = !friend && b[k - 1] && b[k + 3] && Math.random() < .12, sit = rest && Math.random() < .6;
+      const rest = !friend && b[k - 1] && b[k + 3] && Math.random() < .12;
       const room = Math.min(1.2, Math.min(b[k - 2], b[k + 2]) - .55);
       const off = friend ? (friend.off > 0 ? Math.min(-.24, friend.off - .74) : Math.max(.24, friend.off + .74))
-        : rest ? (sit ? -.1 : .23) : (Math.random() * 2 - 1) * room;
+        : rest ? .23 : (Math.random() * 2 - 1) * room;
       const q = this.streets.at(on, s, off, !!rest), d = Math.hypot(q.x - me.x, q.z - me.z);
       if (d < 6 || d > 145 || !this.free(q.x, q.z, m, friend ? .56 : 1.9)) continue;
       const child = !!friend && Math.random() < .4;
@@ -105,8 +105,7 @@ export class Walkers {
       m.on = on; m.x = q.x; m.y = q.y; m.z = q.z; m.s = s; m.dir = dir; m.off = off;
       if (rest) {
         m.job = 'stand'; m.yaw = yawTo(-q.dz, q.dx); m.v = m.want = 0;
-        m.rest = sit ? 'curb' : one<Doing>(['snap', 'pockets', 'drink']);
-        if (sit) { m.y -= .14 * m.dress.size; m.dress.kit &= ~(bit('pack') | bit('purse')); }
+        m.rest = one<Doing>(['snap', 'pockets', 'drink']);
         m.act = new Act(m.seed, m.rest);
       } else {
         m.job = 'walk'; m.yaw = yawTo(q.dx * dir, q.dz * dir); m.v = m.want = friend?.want ?? .88 + Math.random() * .5;
