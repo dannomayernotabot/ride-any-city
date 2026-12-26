@@ -79,8 +79,8 @@ function endWall(z: number, brick: Batch, trim: Batch, frame: Batch, panes: Batc
   for (const k of sides) {
     // Round inset stones, stepped coping and the lower flanking windows.
     const x = k*3.91;
-    for (const [r, dz, col] of [[.64,.04,buff],[.55,.07,stone],[.47,.09,0x9f9986],[.38,.11,buff],[.2,.13,stone]])
-      trim.parts.push(dye(rod(r, r, .05, 0, 0, 0, 24).rotateX(-pi/2).translate(x, 8.07, z-dz+.025), col));
+    trim.parts.push(lathe([[.64,0],[.64,.04],[.55,.07],[.47,.045],[.38,.11],[.2,.13],[0,.13]],stone,16)
+      .rotateX(-pi/2).translate(x,8.07,z));
     const edge = (h: number, w: number, d: number, colour: number) =>
       trim.beam([0, h, z+.4], [5.12*k, h-1.13, z+.4], w, d, colour);
     edge(11.19, .24, .98, buff); edge(11.36, .11, 1.1, silver);
@@ -200,7 +200,92 @@ function signboard(frame: Batch) {
   return o;
 }
 
-function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch) {
+// One little sheet for the handwritten boards and the cut flowers. Three sprays cross in each pail.
+const prices = ['BOUQUETS $12','SOURDOUGH $6','JAM $7','APPLES $3 / lb','PEARS $2 / lb','PLUMS $4 / lb','HONEY $9','MUMS $8'];
+function paint() {
+  const c = document.createElement('canvas'), p = c.getContext('2d')!;
+  c.width = 1024; c.height = 1024;
+  p.textAlign = 'center';
+  prices.forEach((text,i) => {
+    const x = i%4*256, y = (i>>2)*128;
+    p.fillStyle = '#ae7945'; p.fillRect(x,y,256,128);
+    p.fillStyle = i%3 ? '#1d2727' : '#22382d'; p.fillRect(x+6,y+6,244,116);
+    p.fillStyle = '#fffbe4'; p.font = 'bold 36px Chalkboard SE, sans-serif';
+    const [name,cost] = text.split(' $');
+    p.fillText(name,x+128,y+48,222);
+    p.fillStyle = i%2 ? '#ffe073' : '#ffbb90'; p.font = 'bold 65px Chalkboard SE, sans-serif';
+    p.fillText('$'+cost,x+128,y+107,206);
+  });
+  for (let j = 0; j < 4; j++) {
+    p.save(); p.translate(128+j*256,620);
+    for (let i = 0; i < 24; i++) {
+      const a = 2.4*i+j, x = 102*Math.cos(a)*Math.sqrt(1-i/27), y = -194+64*Math.sin(a)-i*5;
+      p.strokeStyle = i%2 ? '#739642' : '#36582b'; p.lineWidth = 6;
+      p.beginPath(); p.moveTo(0,0); p.lineTo(x,y); p.stroke();
+      p.fillStyle = i%3 ? '#456d32' : '#83a53c';
+      p.beginPath(); p.ellipse(x*.75,-100-i*3,11,60,x*.012,0,2*pi); p.fill();
+      p.fillStyle = [['#ffad08','#fff35a'],['#fa406e','#ff91ad'],['#fffdeb','#fff4bb'],['#bc67c4','#e499e2']][j][i%2];
+      for (let n = 0; n < 8; n++) {
+        const b = n*pi/4+a;
+        p.beginPath(); p.ellipse(x+10*Math.sin(b),y+10*Math.cos(b),6,13,-b,0,2*pi); p.fill();
+      }
+      p.fillStyle = j ? '#f5961a' : '#6c3517';
+      p.beginPath(); p.arc(x,y,j ? 6 : 10,0,2*pi); p.fill();
+    }
+    p.restore();
+  }
+  // Preserves, paper bands and a rolled gold lid. Last square on the sheet is the scored crust.
+  for (const [i,colour] of ['#b22c22','#651927','#d47b0f'].entries()) {
+    const x = i*256;
+    p.fillStyle = colour; p.fillRect(x,654,256,370);
+    p.fillStyle = '#ffeab9'; p.fillRect(x+54,789,148,153);
+    p.fillStyle = colour; p.beginPath(); p.ellipse(x+128,863,21,42,0,0,2*pi); p.fill();
+    p.fillStyle = '#eabc5e'; p.fillRect(x,654,256,62);
+    p.fillStyle = '#956332'; p.fillRect(x,716,256,9);
+  }
+  const crust = p.createLinearGradient(0,712,0,1024);
+  crust.addColorStop(0,'#ae5214'); crust.addColorStop(.45,'#eea33c'); crust.addColorStop(1,'#8b4312');
+  p.fillStyle = crust; p.fillRect(768,665,256,359);
+  p.fillStyle = '#ffdc8b';
+  for (const x of [844,896,948]) {
+    p.beginPath(); p.ellipse(x,866,9,78,.26,0,2*pi); p.fill();
+  }
+  return c;
+}
+
+let artwork: HTMLCanvasElement | undefined;
+function labels() {
+  const map = new THREE.CanvasTexture(artwork ??= paint()); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({map,alphaTest:.45,side:THREE.DoubleSide,emissiveMap:map,emissive:0xffe9c6});
+}
+
+class Display {
+  parts: Parts = [];
+  constructor(private turn: number) {}
+  goods(shape: THREE.BufferGeometry, tile: number, yaw: number, x: number, y: number, z: number) {
+    const g = shape.clone(), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i,(tile+.02+.96*uv.getX(i))/4,.004+uv.getY(i)*.335);
+    this.parts.push(g.rotateY(yaw).translate(x,y,z).rotateY(this.turn).translate(0,0,-4.9));
+  }
+  card(x: number, y: number, z: number, w: number, h: number, yaw: number, tile: number) {
+    const g = new THREE.PlaneGeometry(w,h), uv = g.attributes.uv;
+    for (let i = 0; i < 4; i++) uv.setXY(i, (tile%4+.005+.99*uv.getX(i))/4,
+      (tile < 8 ? 7-(tile>>2)+uv.getY(i)*.98+.01 : 3+uv.getY(i)*3)/8);
+    this.parts.push(g.rotateY(yaw).translate(x,y,z).rotateY(this.turn).translate(0,0,-4.9));
+  }
+}
+
+const bucket = lathe([[.12,0],[.17,.3],[.18,.33],[0,.33]],0x82919c,8);
+const jar = new THREE.CylinderGeometry(.075,.078,.21,8,1,true);
+const lid = dye(new THREE.CircleGeometry(.075,8).rotateX(-pi/2),0xeabc5e);
+const loaf = new THREE.SphereGeometry(1,8,3,0,2*pi,0,pi*.65).scale(.229,.122,.15);
+for (let i = 0; i < loaf.attributes.uv.count; i++) {
+  const v = loaf.attributes.position;
+  loaf.attributes.uv.setXY(i,.5+v.getX(i)*1.96,.5+v.getZ(i)*2.81);
+}
+const wares = [0,1,2,3,7,4,0,1,6,5, 1,3,0,4,2, 7,2,5,1,3, 4,1,6,7,0, 5,2,3,4,0, 6,1,7];
+
+function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch, display: Display) {
   const pine = seed%2 ? 0xb08254 : 0xc3935f;
   for (const k of sides) {
     frame.beam([x-.45,.04,z+k*1.23],[x+.38,.89,z+k*1.23],.075,.08,steel);
@@ -216,8 +301,44 @@ function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch) {
     wood.add(x+.595*k,1-drop/2,z,.036,drop,length,cloth);
     if (long) wood.add(x+.615*k,.31,z,.01,.035,length,stone);
   }
+  const kind = wares[seed], k = Math.sign(x), side = seed%2 ? 1 : -1;
+  const flowers = kind === 0 || kind === 7, high = seed%3 === 0;
+  const post = x-.5*k, end = z+side*1.28, y = high ? 1.99 : 1.29;
+  wood.add(post,(y+1)/2,end,.042,y-1,.042,pine);
+  wood.add(post,y,end,.05,.32,.65,0x66402e);
+  display.card(post-.031*k,y,end,.65,.32,-k*pi/2,kind);
+  if (flowers) {
+    for (let i = -3; i <= 3; i++) {
+      const a = x+.21*Math.sin(i*2.5+seed), b = z+i*.409;
+      const colour = (i+seed+4)%4;
+      wood.parts.push(bucket.clone().translate(a,1.015,b));
+      for (let j = 0; j < 3; j++) {
+        const h = .76+.126*Math.sin(i*3+j+seed) + (colour === 0 ? .13 : 0);
+        display.card(a,1.19+h/2,b,.59,h,i+j*pi/3,8+colour);
+      }
+    }
+    return;
+  }
+  if (kind === 1 || kind === 2 || kind === 6) {
+    for (let i = 0; i < 2; i++) {
+      const a = x+k*(i-.5)*.51, y = 1.09+i*.19;
+      wood.add(a,(1+y)/2,z,.48,y-1,2.78,i ? 0x926742 : pine);
+      if (kind === 1) {
+        for (let j = -3; j <= 3; j++) {
+          if ((seed+3*j+i)%11 === 0) continue;
+          const b = z+j*.37+.02*Math.sin(j*4), yaw = .43*Math.cos(seed+j)+i*.22;
+          display.goods(loaf,3,yaw,a,y+.052,b);
+        }
+      } else for (let j = -5; j <= 5; j++) {
+        const u = a-k*.081+.023*Math.sin(j*4), b = z+j*.235;
+        display.goods(jar,kind === 6 ? 2 : +(j<i),k*pi/2,u,y+.105,b);
+        wood.parts.push(lid.clone().translate(u,y+.21,b));
+      }
+    }
+    return;
+  }
   for (let i = -1; i <= 1; i++) {
-    const v = z+i*.94, u = x+Math.sin(seed+i)*.1, fruit = [0xa52e20,0x859638,0xe48328,0x59373c][(seed+i+5)%4];
+    const v = z+i*.94, u = x+Math.sin(seed+i)*.1, fruit = [0xa52e20,0x859638,0xe48328,0x59373c][i ? (seed+i+5)%4 : kind === 3 ? 0 : kind === 4 ? 1 : 3];
     if (i === 1 && seed%3 === 0) {
       wood.add(u,1.14,v,.68,.3,.64,0x554334);
       for (let j = 0; j < 7; j++) {
@@ -246,7 +367,7 @@ function stall(x: number, z: number, seed: number, wood: Batch, frame: Batch) {
 }
 
 function shed() {
-  const bricks: Parts = [], stonework: Parts = [], metal: Parts = [], roofs: Parts = [], windows: Parts = [], stalls: Parts = [], bulbs: Parts = [];
+  const bricks: Parts = [], stonework: Parts = [], metal: Parts = [], roofs: Parts = [], windows: Parts = [], stalls: Parts = [], cards: Parts = [], bulbs: Parts = [];
   const frame = new Batch(), sign = signboard(frame);
   const ends = [new Batch(), new Batch(), new Batch(), new Batch()] as const;
   endWall(0, ...ends);
@@ -272,7 +393,7 @@ function shed() {
   const lamp = dye(rod(.3,.3,.04,0,-.02,0,12),0xffecd1);
   for (const [arm,[end,bays]] of [[32.4,3],[34.7,4],[42.1,5],[34.7,4]].entries()) {
     const trim = new Batch(), steelwork = new Batch(), roof = new Batch(), panes = new Batch(), wood = new Batch(), glow = new Batch();
-    const a = -arm*pi/2;
+    const a = -arm*pi/2, display = new Display(a);
     const at = new THREE.Matrix4().makeRotationY(a).setPosition(-end*Math.sin(a),0,-4.9-end*Math.cos(a));
     [bricks,stonework,metal,windows].forEach((p,i) => p.push(face[i].clone().applyMatrix4(at)));
     corner(steelwork,trim,panes,roof);
@@ -286,15 +407,16 @@ function shed() {
     pendant(0,5.9,-16,3.04);
     pendant(0,5.9,-16-(bays-1)*step,3.04);
     pendant(0,7.42,-6.06,4);
-    stall(4.8,-8.5,21+arm,wood,steelwork);
-    if (arm < 2) stall(-4.8,-8.5,26+arm,wood,steelwork);
+    stall(4.8,-8.5,21+arm,wood,steelwork,display);
+    if (arm < 2) stall(-4.8,-8.5,26+arm,wood,steelwork,display);
     for (const k of sides) glow.add(3.91*k,3.4,-end-.26,.38,.075,.19,0xffdeac);
     for (let i = 0; i < bays; i++) {
       const z = -16-(i+.5)*step, k = (i+arm)%2 ? 1 : -1;
-      stall(4.8*k,z,arm*5+i,wood,steelwork);
-      if (i === [0,1,3,2][arm]) stall(-4.1*k,z+.3,29+arm,wood,steelwork);
+      stall(4.8*k,z,arm*5+i,wood,steelwork,display);
+      if (i === [0,1,3,2][arm]) stall(-4.1*k,z+.3,29+arm,wood,steelwork,display);
       pendant(4.8*k,4.34,z,1.95);
     }
+    cards.push(...display.parts);
     trim.finish(a,stonework); steelwork.finish(a,metal); roof.finish(a,roofs);
     panes.finish(a,windows); wood.finish(a,stalls); glow.finish(a,bulbs);
   }
@@ -302,11 +424,13 @@ function shed() {
     vertexColors: true, roughness: .16, metalness: .3, transparent: true, opacity: .56, depthWrite: false, side: THREE.DoubleSide,
   }));
   glazing.material.forceSinglePass = true;
-  const tables = made(stalls,'wood');
+  const tables = made(stalls,'wood'), signs = new THREE.Mesh(join(cards),labels());
+  signs.userData.ownMap = signs.receiveShadow = signs.castShadow = true;
   const inside = group(made(bricks,'brick'),made(stonework,'stone'),made(metal,'paint'),tables,lights(bulbs,0xffc579));
-  const o = group(inside,made(roofs,'steel'),glazing,sign);
+  const o = group(inside,made(roofs,'steel'),glazing,sign,signs);
   o.userData.light = (night: number) => {
     shine(inside,night,4); flood(inside,night,0xffc187,.26,5); flood(tables,night,0xffcb91,.54,4);
+    signs.material.emissiveIntensity = .13+night*.33;
     sign.material.emissiveIntensity = .32 + night*.68;
   };
   return o;

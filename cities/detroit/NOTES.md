@@ -2,6 +2,8 @@
 
 ## Sources
 
+- **detroit-market-day**. Estimated Saturday bustle, goods and lighting from Michael Barera https://commons.wikimedia.org/?curid=132926663, Shed 2 arches from Andrew Jameson https://commons.wikimedia.org/?curid=8786939 & 8786959 (CC BY-SA 3.0), Etx313 https://commons.wikimedia.org/?curid=34741674 (CC BY 4.0), plan w59440453 © OpenStreetMap contributors https://osm.org/copyright (ODbL).
+
 - **detroit-scott** — Plan, tags and approach © OpenStreetMap contributors https://osm.org/copyright (ODbL 1.0) w107194067 w107194267 r9146545 w106948981, with stone, heights and spray estimated by eye from Mkrajenke12 https://commons.wikimedia.org/?curid=50230562 and Drklinkert https://commons.wikimedia.org/?curid=62238688 (both CC BY-SA 4.0).
 - **detroit-market** — Plan © OpenStreetMap contributors https://osm.org/copyright (ODbL 1.0) w59440457 w59440453 w59440438 w581362403, roof USGS https://basemap.nationalmap.gov (PD), heights est. from Andrew Jameson https://commons.wikimedia.org/?curid=8786950 & https://commons.wikimedia.org/?curid=8786959, stalls Michael Barera https://commons.wikimedia.org/?curid=132926663 (CC BY-SA 3.0).
 - **detroit-forecourts** — Estimated parking conflicts from the walk, steps, drive and museum outline (w105615145, w557852373, w68961607, r1553447, © OpenStreetMap contributors, https://www.openstreetmap.org/copyright, ODbL 1.0) and checked the open entrance against Michael Barera’s photo (https://commons.wikimedia.org/wiki/File:Detroit_Institute_of_Arts_July_2018_1.jpg, CC BY-SA 4.0).
