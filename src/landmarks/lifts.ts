@@ -18,7 +18,7 @@ import { bar, box, dye, group, join, lathe, made, prism, rect, rod, type Parts, 
 // blue eight-seat ones on the Steamboat Gondola are published facts. Shapes and measures are estimates.
 // The skiers of cities/steamboat-springs/places/slope-skiers.ts count on where the full chairs of Christie, Barrows
 // and the Poma are: whoever changes their speed, spacing or filling has to change it there too.
-interface Lift { name: string; points: P2[]; kind: 'gondola' | 'chair_lift' | 'platter' }
+interface Lift { name: string; points: P2[]; kind: 'gondola' | 'chair_lift' | 'platter'; /** Station with a separate building on the map. */ mappedHut?: number }
 const iron = 0x283641, red = 0xa42e2a, zinc = 0x8b959b, concrete = 0x99968e, shellGrey = 0xc3c9cb, dark = 0x1d2429, white = 0xe9f0fa;
 const block = (colour: number, ...p: Parameters<typeof box>) => dye(box(...p), colour);
 /** How high the cable runs over the ground in a station, and half the way between the two cables. */
@@ -235,6 +235,20 @@ function mast() {
   for (const s of [-1, 1]) p.push(limb([0, 4.6, -3], [s * HALF, 4.35, -3], .09, .09, iron), block(0x5f6567, .2, .3, 1.7, s * HALF, 4.32, -3));
   return p;
 }
+/** Short enclosure over the return wheel. Leave both chair lanes open under the drive. */
+function terminal() {
+  const rim = (w: number, d: number): P2[] => [[-w, -d], [w, -d], [w, d-1.3], [w-.45, d-.45], [w-1.3, d], [1.3-w, d], [.45-w, d-.45], [-w, d-1.3]];
+  const parts = [prism(rect(2.3, 3), -3, .65, concrete), prism(rect(1.5, 2.1), .65, 3.5, iron, rect(1.9, 2.6)),
+    prism(rim(3.8, 6.3), 3.4, 3.8, red, rim(4, 6.5)), prism(rim(4, 6.5), 3.8, 5.1, 0x314854),
+    prism(rim(4.1, 6.6), 5.1, 5.45, shellGrey, rim(3.7, 6.2)), prism(rim(3.7, 6.2), 5.45, 5.85, shellGrey, rim(2.3, 4.8))];
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 6; j++) parts.push(block(0x587481, .06, .91, 1.75, s*4, 4.45, j*1.9-5.4));
+    parts.push(block(dark, .6, .2, 11, s*HALF, 3.35, -.6), block(zinc, .12, .12, 11, s*HALF, 3.22, -.6),
+      block(dark, 1.1, 1.18, .12, s*HALF, 3.95, -6.5), block(zinc, .055, 2.8, .08, s*.29, 2, 1.35));
+  }
+  for (let j = 0; j < 9; j++) parts.push(block(zinc, .6, .045, .045, 0, .82+j*.3, 1.35));
+  return parts;
+}
 /** A hut for the lift crew, and its windows. */
 const HUT = 2.2;
 function hut(x: number, z: number, colour: number): [Parts, Parts] {
@@ -313,7 +327,7 @@ function gear(g: Guest, i: number): Parts {
 }
 const RACKS: Partial<Record<Yard, [number, number, number][]>> = { foot: [[7.7, 13.6, 0], [7.7, 17.4, 0]], six: [[8.9, -1.1, 90]] };
 /** Lamps on poles, with their height, and the hut of the crew. */
-const POLES: Partial<Record<Yard, P3[]>> = { foot: [[-5.9, 18.2, 5.2], [5.9, 18.2, 5.2]], six: [[-9.4, 9.6, 5.2], [6.9, 1.2, 5.2]], three: [[7.6, 5.2, 4.6]], plate: [[-2.6, 3.4, 4.6]] }, HUTS: Partial<Record<Yard, [number, number, number]>> = { six: [8.7, -5, 0x3b5568], three: [5.8, 1.4, 0x2f5a45], perch: [5.8, 1.4, 0x2f5a45] };
+const POLES: Partial<Record<Yard, P3[]>> = { foot: [[-5.9, 18.2, 5.2], [5.9, 18.2, 5.2]], six: [[-9.4, 9.6, 5.2], [6.9, 1.2, 5.2]], three: [[7.6, 5.2, 4.6]], plate: [[-2.6, 3.4, 4.6]] }, HUTS: Partial<Record<Yard, [number, number, number]>> = { six: [8.7, -5, 0x3b5568], turn: [8.7, -5, 0x3b5568], three: [5.8, 1.4, 0x2f5a45], perch: [5.8, 1.4, 0x2f5a45] };
 /** What burns there at night, for the map of the night's lights: where, how high, how strong, how far it reaches, and whether it shines on the sign. */
 function lampsOf(yard: Yard): [number, number, number, number, number, boolean?][] {
   const all: ReturnType<typeof lampsOf> = (POLES[yard] ?? []).map(([u, v, y]) => [u, y - .1, v, 62, 17]), h = HUTS[yard];
@@ -403,6 +417,8 @@ function lift(section: Lift, part: number, joint: boolean, known: Known, towers?
   const dx = ex / length, dz = ez / length, yaw = Math.atan2(-dx, -dz);
   const gondola = section.kind === 'gondola', poma = section.kind === 'platter', blue = section.name.includes('Blue'), seats = section.name.startsWith('Christie') ? 6 : section.name.startsWith('Barrows') ? 3 : 0, roofed = gondola || seats === 6, close = near(section);
   const half = poma ? 1.2 : HALF, arc = Math.PI * half, lap = 2 * (length + arc);
+  const simple = section.kind === 'chair_lift' && !seats;
+  const booth = (last: boolean): P2 | undefined => section.mappedHut === part + Number(last) ? undefined : [last ? 7.5 : -7.5, 1.5];
   // On Christie the chairs hang 39 m apart, the others are estimates. Its upper section keeps time with the lower one: at the middle
   // station, where the wheels of both stand close together, their chairs pass by each other at a distance of 11 m.
   const lower = part ? 2 * (toLocal(origin, ...section.points[0]).reduce((a, b) => Math.hypot(a, b)) + arc) : 0, beat = lower / (2 * Math.ceil((lower / 2 - arc) / 39)) / 3.4;
@@ -414,23 +430,30 @@ function lift(section: Lift, part: number, joint: boolean, known: Known, towers?
     else tall[at.length - 2] = 7.5;
   }
   // Under a roof the cable runs level, and at the top of Barrows from where one gets off.
-  const spans = at.length - 1, level = [roofed ? LEVEL : 0, roofed ? LEVEL : seats === 3 ? 15 : 0];
+  const spans = at.length - 1, hall = roofed ? LEVEL : simple ? 6.6 : 0, level = [hall, seats === 3 ? 15 : hall];
   const [lat, lon] = toLatLon(origin, ex / 2, ez / 2), cos = Math.cos(yaw), sin = Math.sin(yaw);
   /** From the frame of a station to that of the lift. */
   const from = (last: boolean, u: number, v: number): P2 => { const s = last ? -1 : 1; return [(last ? ex : -ex) / 2 + s * (cos * u + sin * v), (last ? ez : -ez) / 2 + s * (cos * v - sin * u)]; };
   const xz = (s: number, off = 0): P2 => [dx * (s - length / 2) - dz * off, dz * (s - length / 2) + dx * off];
   // What nobody rides through: the floor of a gondola, or else legs, masts, huts and towers.
-  const solid: P2[][] = [];
+  const solid: P2[][] = [], spots: P3[] = [];
   for (const last of [false, true]) {
     const put = (ring: P2[]) => solid.push(ring.map(([u, v]) => from(last, u, v))), h = HUTS[yardOf(section, part, last) ?? 'top'];
     if (gondola) put([[-5.8, -15.9], [5.8, -15.9], [5.8, 5.2], [3.4, 6.7], [-3.4, 6.7], [-5.8, 5.2]]); else if (roofed) for (const z of LEGS) put(rect(1.35, 1.9, 0, z)); else if (seats) put(rect(1.6, 1.9, 0, -.2)); else if (!poma) put(rect(2.3, 3));
     if (h) put(rect(HUT, HUT, h[0], h[1]));
+    if (simple) {
+      // A roof in the building survey is often the terminal itself. Reserve the
+      // turnaround, its cabin and the narrow cable approach, not the whole hillside.
+      spots.push([...from(last, 0, 0), 11.5], [...from(last, 0, -11), 10], [...from(last, 0, -19), 6]);
+      const p = booth(last);
+      if (p) put(rect(HUT, HUT, ...p));
+    }
     // The ramp too, but for its last hand's breadth, and the gates before it. A bicycle fits between them.
     if (gondola && !last && !joint) { put(rect(4.9, 4.7, 0, 8.85)); for (let l = 0; l < 6; l++) put(rect(.2, .8, (l - 3) * 1.45 + .3, 13.2)); }
   }
-  if (close) at.forEach((s, i) => { if (poma || (i && i < spans)) { const [x, z] = xz(s), r = poma ? .18 : .5; solid.push(rect(2 * r, 2 * r, x, z)); } });
+  at.forEach((s, i) => { if (poma || (i && i < spans)) { const [x, z] = xz(s), r = poma ? .18 : .5; solid.push(rect(2 * r, 2 * r, x, z)); } });
   return {
-    name: section.name, lat, lon, body: solid,
+    name: section.name, lat, lon, body: solid, spots,
     build() {
       let shown = Infinity, dressed = Infinity, still = Infinity, cars: THREE.InstancedMesh;
       if (gondola) {
@@ -512,7 +535,16 @@ function lift(section: Lift, part: number, joint: boolean, known: Known, towers?
               if (gondola) { set(parts, [sunk(once('floor', floor).clone(), -3, most)]); set(winter, bank(deep)); set(inside, [once('inside', () => [...ceiling(), ...rails(), ...tubes()]).clone()]); }
               else { set(parts, [once('rails', rails).clone()]); set(glow, [lit(once('ceiling', ceiling).clone(), 15, 0xffd09a, true, true), ...tubes().map((g) => lit(g, 30, 0xffc98a))]); }
             } else if (seats) set(parts, [sunk(once('mast', mast).clone(), .6, Math.max(0, h - base[i] - CABLE))]);
-            else set(parts, [block(iron, 2.3, 7, 3, 0, CABLE - 3, 0), block(0x354a56, 7.7, 2.1, 13, 0, CABLE + .35, 0), block(red, 7.9, .52, 13.3, 0, CABLE - .51, 0), block(0x7e888b, 8.3, .45, 13.6, 0, CABLE + 1.54, 0)]);
+            else {
+              const name = letters(title(section)), p = booth(last);
+              set(parts, [once('terminal', terminal).clone(), name.clone().scale(.83, 1, 1).translate(0, 4.45, 6.51),
+                name.clone().scale(.62, 1, 1).rotateY(Math.PI).translate(0, 4.45, -6.51)]);
+              if (p) {
+                const [u, v] = p, ground = deep(u, v);
+                set(parts, [once('booth', () => hut(0, 0, iron)[0]).clone().translate(u, ground, v)]);
+                set(glow, [lit(once('booth glass', () => hut(0, 0, iron)[1]).clone().translate(u, ground, v), 5, 0xffb765, false)]);
+              }
+            }
             if (roofed || seats) known.hubs.set(keyOf(section, part, last), { x: o.position.x + x, y: o.position.y + h, z: o.position.z + z, yaw, spin: speed / half });
             // The name over the way in.
             if (roofed && !i && !joint && !part) set(gondola ? inside : parts, [block(iron, 6.3, .86, .1, 0, 5.42, BACK + .05), letters(title(section)).clone().translate(0, 5.42, BACK + .115)]);
