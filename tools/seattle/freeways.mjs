@@ -1,28 +1,11 @@
-// The lanes of the freeways, trunk roads and ramps in and around Seattle, from OpenStreetMap (ODbL), packed into public/seattle/lanes.bin:
-//   node tools/seattle/freeways.mjs <roads.json>
-// If there is no such file yet, it is asked for once and kept there. How to read what comes out: src/worker/lanes.ts.
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+// The lanes of freeways, trunk roads and ramps. See src/worker/lanes.ts for the other half.
 import { Pack } from './pack.mjs';
 
-const OUT = fileURLToPath(new URL('../../public/seattle/lanes.bin', import.meta.url));
-/** South, west, north, east: Seattle, Mercer Island and both ends of all bridges. */
-const TOWN = [47.475, -122.445, 47.75, -122.18];
-/** Points are counted from the corner of this square of the map at zoom 14: 2048 to a square, 80 cm each. */
-const TILES = 16384, EXT = 2048, CORNER = [2618, 5710], UNIT = (40075016.686 * Math.cos((47.61 * Math.PI) / 180)) / TILES / EXT;
+const TILES = 16384, EXT = 2048;
 /** Metres: a lane, and a wall between two carriageways. */
 const LANE = 3.6, WALL = 0.6;
 
-async function fetched(file) {
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).elements;
-  const query = `[out:json][timeout:120][bbox:${TOWN}];way["highway"~"^(motorway|trunk)(_link)?$"]->.w;.w out tags geom;node(w.w)["highway"="motorway_junction"];out;`;
-  const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: query }), headers: { 'user-agent': 'open-source-city-game/1.0' } });
-  if (!r.ok) throw new Error(`OpenStreetMap answered ${r.status}`);
-  fs.writeFileSync(file, await r.text());
-  return fetched(file);
-}
-
-const place = ({ lat, lon }) => { const r = (lat * Math.PI) / 180; return [(((lon + 180) / 360) * TILES - CORNER[0]) * EXT, (((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * TILES - CORNER[1]) * EXT]; };
+const place = (corner, { lat, lon }) => { const r = (lat * Math.PI) / 180; return [(((lon + 180) / 360) * TILES - corner[0]) * EXT, (((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * TILES - corner[1]) * EXT]; };
 const list = (v) => (v ?? '').split(';').map((s) => s.trim()).filter((s) => s && s !== 'none');
 
 /** One letter for each of n lanes, from left to right as they are driven. way: '', ':forward' or ':backward'. src/worker/lanes.ts says what they mean. */
@@ -41,18 +24,21 @@ function letters(t, n, way) {
   }).join('');
 }
 
-function read(elements) {
+// Never allocate arrays from an unchecked map tag.
+const count = value => /^\d{1,2}$/.test(value) ? +value : 0;
+function read(elements, area, corner) {
   const exits = new Map(), key = (p) => `${p.lat} ${p.lon}`, roads = [], before = new Map();
   for (const e of elements) if (e.type === 'node' && e.tags.ref) exits.set(key(e), e.tags.ref);
   const ways = elements.filter((e) => e.type === 'way' && (!e.tags.tunnel || e.tags.tunnel === 'no'));
   for (const w of ways) before.set(key(w.geometry.at(-1)), w.tags);
   for (const { tags: t, geometry: g } of ways) {
-    if (!g.some((p) => p.lat > TOWN[0] && p.lat < TOWN[2] && p.lon > TOWN[1] && p.lon < TOWN[3])) continue;
-    const ramp = t.highway.endsWith('_link'), motorway = t.highway.startsWith('motorway'), flips = t.oneway === 'reversible', one = flips || t.oneway === 'yes', n = +t.lanes || 0;
+    if (!g.some((p) => p.lat > area[0] && p.lat < area[2] && p.lon > area[1] && p.lon < area[3])) continue;
+    const ramp = t.highway.endsWith('_link'), motorway = t.highway.startsWith('motorway'), flips = t.oneway === 'reversible', one = flips || t.oneway === 'yes', n = count(t.lanes);
     let lanes = '', back = 0;
     if (n && one) { lanes = letters(t, n, flips ? ':forward' : ''); if (flips && /^\.*$/.test(lanes)) lanes = [...letters(t, n, ':backward')].reverse().join(''); }
     else if (n) {
-      const both = +(t['lanes:both_ways'] ?? 0), on = +(t['lanes:forward'] ?? (t['lanes:backward'] ? n - both - t['lanes:backward'] : Math.ceil((n - both) / 2)));
+      const both = Math.min(n, count(t['lanes:both_ways'])), forward = t['lanes:forward'], backward = t['lanes:backward'];
+      const on = Math.min(n - both, forward ? count(forward) : backward ? Math.max(0, n - both - count(backward)) : Math.ceil((n - both) / 2));
       back = n - both - on;
       lanes = [...letters(t, back, ':backward')].reverse().join('') + 'c'.repeat(both) + letters(t, on, ':forward');
     }
@@ -63,13 +49,13 @@ function read(elements) {
     // Now and then a street stands where the number of a highway should.
     to.push(...refs.filter((r) => !/\d$|^\w+[ -]\d+ \w+$/.test(r)));
     refs = refs.filter((r) => !to.includes(r)).map((r) => r.replace(/^I[ -]/, 'I-').toUpperCase());
-    roads.push({ p: g.map(place), lanes, back, ramp, motorway, flips, layer: +(t.layer ?? (t.bridge ? 1 : 0)), bridge: !!t.bridge && t.bridge !== 'no', concrete: /^concrete/.test(t.surface ?? ''), mph: parseInt(t.maxspeed) || 0, bare: { no: 3, left: 2, right: 1 }[t.shoulder] ?? 0, sign: [t['junction:ref'] ?? (ramp ? exits.get(key(g[0])) : '') ?? '', [...new Set(to)].slice(0, 3).join(';'), [...new Set(refs)].slice(0, 2).join(';')].join('|') });
+    roads.push({ p: g.map((p) => place(corner, p)), lanes, back, ramp, motorway, flips, layer: +(t.layer ?? (t.bridge ? 1 : 0)), bridge: !!t.bridge && t.bridge !== 'no', concrete: /^concrete/.test(t.surface ?? ''), mph: parseInt(t.maxspeed) || 0, bare: { no: 3, left: 2, right: 1 }[t.shoulder] ?? 0, sign: [t['junction:ref'] ?? (ramp ? exits.get(key(g[0])) : '') ?? '', [...new Set(to)].slice(0, 3).join(';'), [...new Set(refs)].slice(0, 2).join(';')].join('|') });
   }
   return roads;
 }
 
 /** The room between a road and the next one beside it, for its shoulders, in steps of 60 cm: 0 where there is enough. thin: how much narrower its lanes have to be, in steps of 10 cm. */
-function room(roads) {
+function room(roads, unit) {
   const cells = new Map(), C = 40, ends = roads.map((r) => new Set(r.p.map(String)));
   roads.forEach((r, i) => { for (const [x, z] of finer(r.p, 12)) { const id = `${Math.floor(x / C)} ${Math.floor(z / C)}`; (cells.get(id) ?? cells.set(id, new Set()).get(id)).add(i); } });
   roads.forEach((r, i) => {
@@ -85,7 +71,7 @@ function room(roads) {
         for (let q = 1; q < o.p.length; q++) {
           const [cx, cz] = o.p[q - 1], ex = o.p[q][0] - cx, ez = o.p[q][1] - cz, m = Math.hypot(ex, ez) || 1, t = ((x - cx) * ex + (z - cz) * ez) / (m * m);
           if (t < 0 || t > 1 || Math.abs(ex * dx + ez * dz) < 0.94 * m) continue;
-          const off = (cx + ex * t - x) * -dz + (cz + ez * t - z) * dx, free = (Math.abs(off) * UNIT - wide(r) - wide(o) - WALL) / 2;
+          const off = (cx + ex * t - x) * -dz + (cz + ez * t - z) * dx, free = (Math.abs(off) * unit - wide(r) - wide(o) - WALL) / 2;
           for (const side of [off < 0 ? 0 : 1, ...(r.ramp || o.ramp ? [] : [2])]) least[side] = Math.min(least[side], free);
         }
       }
@@ -104,7 +90,7 @@ function finer(p, step) {
 }
 
 /** Joins what goes on unchanged, and leaves out points that hardly bend the line. */
-function join(roads) {
+function join(roads, unit) {
   const says = (r) => [r.kind, r.sign, r.room, r.thin].join('\n'), from = new Map(), out = [], used = new Set();
   for (const r of roads) { const k = `${r.p[0]}\n${says(r)}`; (from.get(k) ?? from.set(k, []).get(k)).push(r); }
   const next = (r) => from.get(`${r.p.at(-1)}\n${says(r)}`)?.find((o) => !used.has(o)), last = new Set(roads.map((r) => `${r.p.at(-1)}\n${says(r)}`));
@@ -114,7 +100,7 @@ function join(roads) {
     used.add(r);
     const p = [...r.p];
     for (let o = next(r); o; o = next(o)) { used.add(o); p.push(...o.p.slice(1)); }
-    out.push({ ...r, p: slim(p.map((q) => q.map(Math.round)), 0.8 / UNIT) });
+    out.push({ ...r, p: slim(p.map((q) => q.map(Math.round)), 0.8 / unit) });
   }
   return out;
 }
@@ -126,20 +112,21 @@ function slim(p, off) {
   return most <= off ? [p[0], p.at(-1)] : [...slim(p.slice(0, at + 1), off).slice(0, -1), ...slim(p.slice(at), off)];
 }
 
-const file = process.argv[2];
-if (!file) { console.log('node tools/seattle/freeways.mjs <roads.json>'); process.exit(1); }
-const roads = read(await fetched(file));
-room(roads);
-for (const r of roads) r.kind = [r.lanes, r.back, r.ramp * 1 + r.bridge * 2 + r.flips * 4 + r.concrete * 8 + r.motorway * 16, r.layer, r.bare, r.mph].join(',');
-const joined = join(roads).sort((a, b) => Math.floor(a.p[0][1] / 2000) - Math.floor(b.p[0][1] / 2000) || a.p[0][0] - b.p[0][0]);
-const kinds = [...new Set(joined.map((r) => r.kind))].sort(), signs = [...new Set(joined.map((r) => r.sign))].sort(), pack = new Pack();
-let sx = 0, sz = 0;
-for (const r of joined) {
-  pack.list('n').push(r.p.length); pack.list('kind').push(kinds.indexOf(r.kind)); pack.list('sign').push(signs.indexOf(r.sign)); pack.list('left').push(r.room[0]); pack.list('right').push(r.room[1]); pack.list('thin').push(r.thin);
-  let [x, z] = [sx, sz];
-  r.p.forEach(([u, v], i) => { pack.list('x').push(u - x); pack.list('z').push(v - z); x = u; z = v; if (!i) { sx = u; sz = v; } });
+export function freeways(elements, area, corner, latitude) {
+  const unit = (40075016.686 * Math.cos((latitude * Math.PI) / 180)) / TILES / EXT;
+  const roads = read(elements, area, corner);
+  if (!roads.length) throw Error('No freeways in this area');
+  room(roads, unit);
+  for (const r of roads) r.kind = [r.lanes, r.back, r.ramp * 1 + r.bridge * 2 + r.flips * 4 + r.concrete * 8 + r.motorway * 16, r.layer, r.bare, r.mph].join(',');
+  const joined = join(roads, unit).sort((a, b) => Math.floor(a.p[0][1] / 2000) - Math.floor(b.p[0][1] / 2000) || a.p[0][0] - b.p[0][0]);
+  const kinds = [...new Set(joined.map((r) => r.kind))].sort(), signs = [...new Set(joined.map((r) => r.sign))].sort(), pack = new Pack();
+  let sx = 0, sz = 0;
+  for (const r of joined) {
+    pack.list('n').push(r.p.length); pack.list('kind').push(kinds.indexOf(r.kind)); pack.list('sign').push(signs.indexOf(r.sign)); pack.list('left').push(r.room[0]); pack.list('right').push(r.room[1]); pack.list('thin').push(r.thin);
+    let [x, z] = [sx, sz];
+    r.p.forEach(([u, v], i) => { pack.list('x').push(u - x); pack.list('z').push(v - z); x = u; z = v; if (!i) { sx = u; sz = v; } });
+  }
+  pack.list('text').push(...Buffer.from(JSON.stringify([kinds, signs])));
+  console.log(`${roads.length} roads, ${joined.length} joined, ${signs.length} signs`);
+  return pack.done();
 }
-pack.list('text').push(...Buffer.from(JSON.stringify([kinds, signs])));
-const b = pack.done();
-fs.writeFileSync(OUT, b);
-console.log(`${roads.length} roads, ${joined.length} joined, ${joined.reduce((a, r) => a + r.p.length, 0)} points, ${kinds.length} kinds, ${signs.length} signs, ${(b.length / 1024).toFixed(1)} kB`, pack.sizes);

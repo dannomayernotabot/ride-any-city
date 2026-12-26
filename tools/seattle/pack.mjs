@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { SIZE } from './shape.mjs';
 
-/** So many steps make up the side of a square: one step is 2.5 cm. */
-export const STEPS = 65536, K = STEPS / SIZE;
+/** So many steps make up the side of a square: about 2.5 cm per step in Seattle. */
+export const STEPS = 65536;
 export class Pack {
+  constructor(size = SIZE) { this.size = size; this.k = STEPS / size; }
   lists = new Map();
   empty = true;
   sizes = {};
@@ -18,15 +19,15 @@ export class Pack {
     for (const p of list) {
       n.push(p.length);
       px = sx; pz = sz;
-      p.forEach(([x, z], i) => { const u = Math.round(x * K), v = Math.round(z * K); xs.push(u - px); zs.push(v - pz); px = u; pz = v; if (!i) { sx = u; sz = v; } });
+      p.forEach(([x, z], i) => { const u = Math.round(x * this.k), v = Math.round(z * this.k); xs.push(u - px); zs.push(v - pz); px = u; pz = v; if (!i) { sx = u; sz = v; } });
       this.empty = false;
     }
   }
   /** Things: x and z, and what else is known of each, one list for each kind of number. Sorted by place, so that steps are short. coarse: how many steps make one here. */
   spots(name, list, more = {}, coarse = 1) {
-    const s = [...list].filter((o) => o.x >= 0 && o.z >= 0 && o.x < SIZE && o.z < SIZE).sort((a, b) => Math.floor(a.z / 50) - Math.floor(b.z / 50) || a.x - b.x), xs = this.list(`${name}.x`), zs = this.list(`${name}.z`);
+    const s = [...list].filter((o) => o.x >= 0 && o.z >= 0 && o.x < this.size && o.z < this.size).sort((a, b) => Math.floor(a.z / 50) - Math.floor(b.z / 50) || a.x - b.x), xs = this.list(`${name}.x`), zs = this.list(`${name}.z`);
     let px = 0, pz = 0;
-    for (const o of s) { const u = Math.round((o.x * K) / coarse), v = Math.round((o.z * K) / coarse); xs.push(u - px); zs.push(v - pz); px = u; pz = v; this.empty = false; }
+    for (const o of s) { const u = Math.round((o.x * this.k) / coarse), v = Math.round((o.z * this.k) / coarse); xs.push(u - px); zs.push(v - pz); px = u; pz = v; this.empty = false; }
     for (const [k, f] of Object.entries(more)) { const l = this.list(`${name}.${k}`); for (const o of s) l.push(Math.round(f(o))); }
   }
   done() {

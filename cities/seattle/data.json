@@ -1,0 +1,10 @@
+{
+  "area": [47.45, -122.47, 47.76, -122.2],
+  "latitude": 47.61,
+  "trees": "installed",
+  "book": { "directory": "tools/seattle/book", "licence": "MIT" },
+  "lanes": {
+    "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0",
+    "date": "2026-12-25T22:51:56Z", "area": [47.475, -122.445, 47.75, -122.18], "corner": [2618, 5710]
+  }
+}

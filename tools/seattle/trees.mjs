@@ -55,6 +55,10 @@ export function trees(get, out) {
     c.own.forEach((t, i) => list.push({ ...t, h: i ? c.h * (0.8 + 0.18 * chance(t.x, t.z)) : c.h, r }));
   }
   const own = list.filter((t) => t.x >= 0 && t.z >= 0 && t.x < SIZE && t.z < SIZE);
-  out.spots('tree', own, { h: (t) => Math.min(255, t.h * 4), r: (t) => Math.min(120, t.r * 10), s: (t) => speciesOf(t.name), t: (t) => t.trunk * 50, p: (t) => +!!t.pit }, 8);
+  treeSpots(out, own);
   return { all: own.length, named: own.filter((t) => t.trunk).length, firs: own.filter((t) => FIRS.has(t.name)).length };
+}
+
+export function treeSpots(out, own) {
+  out.spots('tree', own, { h: (t) => Math.min(255, t.h * 4), r: (t) => Math.min(120, t.r * 10), s: (t) => speciesOf(t.name), t: (t) => t.trunk * 50, p: (t) => +!!t.pit }, 8);
 }

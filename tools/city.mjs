@@ -1,4 +1,4 @@
-// Run from a checkout with npm run city -- new|photos|outline|look|check|hand-in. Only look and check need Chrome.
+// Run from a checkout with npm run city -- new|data|photos|outline|look|check|hand-in. Only look and check need Chrome.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { cpus, loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { build, createServer, preview } from 'vite';
+import { data, sources } from './city-data.mjs';
 import { entry } from './book-rules.mjs';
 import { outline, photos } from './city-research.mjs';
 
@@ -14,6 +15,7 @@ const usage = `Run npm run city -- followed by one of these.
   new "City name" [slug]                 start a folder
   outline "Name, city"                   find a place on the street map
   outline way/123 [bearing]              measure a building for landmarks.ts
+  data <slug>                            pack the open sources in data.json
   photos <slug>                          fetch free photos of every sight
   look <slug> [night|both]               photograph the start and stops
   look <slug> "Sight" [night|both] [--at lat,lon,look[,up]]...   try up to 12 points, or use start for streets
@@ -22,7 +24,7 @@ const usage = `Run npm run city -- followed by one of these.
 const HOME = 'dannomayernotabot/ride-any-city';
 // Steamboat Springs has more files: a street, the avenue, and places/ with models that come when the rider gets near.
 const street = { 'aspen.ts': 32, 'streets.ts': 8, 'fences.ts': 8, 'houses.ts': 96, 'lots.ts': 8, 'masonry.ts': 16, 'lincoln.ts': 8, 'later.ts': 16 };
-const sizes = { 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
+const sizes = { 'data.json': 8, 'city.ts': 8, 'landmarks.ts': 128, 'book.json': 128, 'NOTES.md': 16 };
 const folder = (slug) => `cities/${slug}`, pictures = (slug) => join('city-pictures', slug);
 const read = (path) => readFileSync(path, 'utf8');
 function need(ok, message) { if (!ok) throw new Error(message); }
@@ -81,7 +83,9 @@ function find(text, pattern) {
 // A quick screen for mistakes, not a substitute for reading the diff.
 function inspect(slug, final) {
   const dir = folder(slug);
-  need(existsSync(`${dir}/city.ts`), `Missing ${dir}/city.ts. Check the slug or start with new.`);
+  const dataOnly = !existsSync(`${dir}/city.ts`) && existsSync(`${dir}/data.json`);
+  need(dataOnly || existsSync(`${dir}/city.ts`), `Missing ${dir}/city.ts. Check the slug or start with new.`);
+  if (final && existsSync(`${dir}/data.json`)) need(existsSync(`${dir}/NOTES.md`), `Add source credits to ${dir}/NOTES.md.`);
   const aspen = slug === 'steamboat-springs', limits = aspen ? { ...sizes, ...street } : sizes;
   const files = readdirSync(dir, { withFileTypes: true }).filter((f) => f.name !== '.DS_Store' && !(aspen && f.name === 'places'));
   if (aspen && existsSync(`${dir}/places`)) for (const f of readdirSync(`${dir}/places`, { withFileTypes: true })) if (f.name !== '.DS_Store') {
@@ -90,12 +94,13 @@ function inspect(slug, final) {
   }
   for (const f of files) {
     const path = `${dir}/${f.name}`, place = f.name.startsWith('places/');
-    need(f.isFile() && Object.hasOwn(limits, f.name), `Leave ${path} out. Use only city.ts, landmarks.ts, book.json and NOTES.md.`);
+    need(f.isFile() && Object.hasOwn(limits, f.name) && (!dataOnly || ['data.json', 'NOTES.md'].includes(f.name)), `Leave ${path} out. Use only city.ts, landmarks.ts, book.json, data.json and NOTES.md.`);
     need(statSync(path).size <= limits[f.name] * 1024, `${path} exceeds ${limits[f.name]} KiB.`);
     const text = read(path);
     // Plain words such as “street views” are fine. The product with capitals is not.
     const banned = find(text, /google\s*(maps|earth|street\s*view)|maps\.google|google\.\w+\/maps|maps\.app\.goo|\b(api[_-]?key|access[_-]?token|google-analytics|gtag)\b/i) || find(text, /\bStreet ?View\b/);
     need(!banned, `${path} ${banned} looks like a forbidden source, key or tracker. Remove it, or reword the line.`);
+    if (f.name === 'data.json') { sources(slug); continue; }
     if (f.name === 'book.json') {
       let book;
       try { book = JSON.parse(text); } catch (e) { need(false, `${path} is not valid JSON. ${e.message}`); }
@@ -560,7 +565,7 @@ ${[
 }
 
 async function main() {
-  const commands = ['new', 'outline', 'photos', 'look', 'check', 'hand-in'];
+  const commands = ['data', 'new', 'outline', 'photos', 'look', 'check', 'hand-in'];
   need(command === 'lint' || (commands.includes(command) && arg?.trim() && (['new', 'outline', 'look'].includes(command) || !rest.length)), usage);
   // Let Vite discover the very same folders as the menu, without starting a dev server.
   const vite = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
@@ -577,12 +582,17 @@ async function main() {
     if (command === 'new') need(!existsSync(folder(slug)), `${folder(slug)} already exists. Keep working there or choose another slug.`);
     const slugs = command === 'lint' ? readdirSync('cities', { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name) : command === 'new' ? [] : [slug], final = ['lint', 'check', 'hand-in'].includes(command);
     for (const id of slugs) row('Files and source scan', inspect(id, final));
+    if (command === 'data') {
+      if (!existsSync(`${folder(slug)}/data.json`)) return console.log('No sources configured. See Optional city data in cities/README.md.');
+      return await data(slug);
+    }
     const places = await vite.ssrLoadModule('/src/places.ts');
     if (command === 'new') {
       need(!places.CITIES.some((p) => slugOf(p.name) === slug), `The slug “${slug}” belongs to a city that is built in without a folder. Choose one yourself, for example: npm run city -- new "${arg.trim()}" ${slug}-city`);
       return scaffold(arg.trim(), slug);
     }
     for (const id of slugs) {
+      if (command === 'lint' && !existsSync(`${folder(id)}/city.ts`)) continue;
       city = places.FOLDERS.get(id);
       need(city, `No city found in ${folder(id)}.`);
       const sights = city.stops.filter((s) => !s.everyday).length;

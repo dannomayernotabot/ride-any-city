@@ -1,0 +1,103 @@
+// City sources stay on the build side. Only the small squares and the lane file go to the rider.
+import fs from 'node:fs';
+import { originAt, tileAt, tileSize } from '../src/shared/geo.ts';
+import { canopy } from './canopy.mjs';
+import { book } from './seattle/book.mjs';
+import { freeways } from './seattle/freeways.mjs';
+import { indexOfSquares } from './seattle/pack.mjs';
+import { inside } from './seattle/shape.mjs';
+
+function check(ok, reason) { if (!ok) throw Error(reason); }
+function bounds(a) {
+  check(Array.isArray(a) && a.length === 4 && a.every(Number.isFinite) && a[0] < a[2] && a[1] < a[3] && Math.max(Math.abs(a[0]), Math.abs(a[2])) <= 85 && a[1] >= -180 && a[3] <= 180, 'Use [south, west, north, east] in degrees.');
+}
+export function sources(slug) {
+  const file = `cities/${slug}/data.json`, data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  bounds(data.area);
+  const { area, latitude = (area[0] + area[2]) / 2, lanes, book, trees } = data;
+  check(Number.isFinite(latitude) && latitude >= area[0] && latitude <= area[2], 'Check the packing latitude.');
+  check(Object.keys(data).every(k => ['area', 'latitude', 'lanes', 'book', 'trees'].includes(k)) && (lanes || book || trees), `Check the layers in ${file}.`);
+  for (const source of [lanes, book]) if (source) {
+    if (source === book && source.directory) {
+      check(source.directory === `tools/${slug}/book` && source.licence === 'MIT', 'Use a local book of credited observations.');
+      continue;
+    }
+    check(source.url === 'https://overpass-api.de/api/interpreter' && source.licence === 'ODbL-1.0', 'Use OpenStreetMap via Overpass with its ODbL-1.0 licence.');
+    check(!source.date || /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(source.date), 'Use a UTC date.');
+  }
+  if (lanes) {
+    bounds(lanes.area ?? area);
+    if (lanes.corner) check(Array.isArray(lanes.corner) && lanes.corner.length === 2 && lanes.corner.every(Number.isInteger), 'Use a zoom 14 tile corner.');
+  }
+  if (book && !book.directory) {
+    const tags = book.columns;
+    check(tags?.wall && Object.keys(tags).every(k => ['wall', 'color', 'floors'].includes(k) && typeof tags[k] === 'string' && /^[\w:]+$/.test(tags[k])), 'Check the wall, color and floors tags.');
+  }
+  if (trees && trees !== 'installed') {
+    check(trees.url === 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif' && trees.licence === 'CC-BY-4.0', 'Use the CHMv2 height grid under CC-BY-4.0.');
+  }
+  for (const layer of [book, trees]) if (layer && layer !== 'installed') {
+    layer.area ??= area;
+    bounds(layer.area);
+    const [s, w, n, e] = layer.area;
+    check(s >= area[0] && w >= area[1] && n <= area[2] && e <= area[3], 'Keep the squares inside the survey area.');
+  }
+  return { area, latitude, lanes, book, trees };
+}
+
+async function ways({ url, date }, area, query) {
+  const data = `[out:json][timeout:120]${date ? `[date:"${date}"]` : ''}[bbox:${area}];${query}`;
+  const response = await fetch(url + '?' + new URLSearchParams({ data }), { headers: { 'user-agent': 'open-source-city-game/1.0' }, signal: AbortSignal.timeout(135000) });
+  check(response.ok, `OpenStreetMap answered ${response.status}`);
+  const { elements, remark } = await response.json();
+  check(!remark && elements?.length, remark || 'No matching ways. Check the area and tags.');
+  return elements;
+}
+
+// Keep only measured wall finishes and storeys. No addresses, occupants or free text.
+async function fronts(source) {
+  const { directory, columns, area } = source;
+  if (directory) return fs.readdirSync(directory).sort().filter(f => /-(walls|signs)\.json$/.test(f)).map(f => [f, JSON.parse(fs.readFileSync(directory + '/' + f, 'utf8'))]);
+  const list = await ways(source, area, `way["building"]["${columns.wall}"];out tags geom;`);
+  const materials = new Map(Object.entries({ granite: 'stone', marble: 'stone', cement_block: 'concrete', mirror: 'glass' }));
+  const rows = [];
+  for (const { id, tags, geometry: g, bounds: b } of list) {
+    const value = tags[columns.wall], wall = materials.get(value) ?? value;
+    if (!['brick', 'stone', 'concrete', 'glass', 'stucco', 'wood', 'metal'].includes(wall) || tags['building:part'] || tags.building === 'roof') continue;
+    const lat = (b.minlat + b.maxlat) / 2, lon = (b.minlon + b.maxlon) / 2;
+    if (lat < area[0] || lon < area[1] || lat > area[2] || lon > area[3] || !inside(g.map(p => [p.lon, p.lat]), lon, lat)) continue;
+    const color = tags[columns.color], floors = +tags[columns.floors];
+    rows.push({ at: [+lat.toFixed(8), +lon.toFixed(8)], source: `https://www.openstreetmap.org/way/${id}`, sure: 0.8, wall,
+      ...(/^#[a-f0-9]{6}$/i.test(color) && { color }), ...(Number.isInteger(floors) && floors > 0 && floors < 256 && { floors }) });
+  }
+  console.log(`${list.length - rows.length} ways skipped for finish, location or outline`);
+  return [['OpenStreetMap', rows]];
+}
+
+export async function data(slug) {
+  const { area, latitude, lanes, trees, book: pages } = sources(slug), out = `public/${slug}/`;
+  const size = tileSize(originAt(latitude, 0));
+  const files = pages ? book(await fronts(pages), pages.area, size) : new Map();
+  if (pages) check(files.size, 'No usable fronts. Check the source before replacing the book.');
+  if (lanes) {
+    const box = lanes.area ?? area, corner = lanes.corner ?? tileAt(originAt(box[2], box[1]), 0, 0);
+    const roads = await ways(lanes, box, 'way["highway"~"^(motorway|trunk)(_link)?$"]->.w;.w out tags geom;node(w.w)["highway"="motorway_junction"];out;');
+    files.set('lanes.bin', freeways(roads, box, corner, latitude));
+  }
+  if (trees === 'installed') {
+    const have = fs.readdirSync(out).filter(f => /^s-trees-\d+-\d+\.bin$/.test(f));
+    check(have.length, 'The installed tree survey is missing.');
+    console.log(`Keeping ${have.length} installed tree squares`);
+  } else if (trees) await canopy(trees, size, files);
+  // A failed or partial download must never replace the old city.
+  fs.mkdirSync(out, { recursive: true });
+  for (const [name, body] of files) fs.writeFileSync(out + name, body);
+  // Remove obsolete squares when the area shrinks or a source is dropped.
+  for (const f of fs.readdirSync(out)) {
+    if (files.has(f) || (trees === 'installed' && f.startsWith('s-trees-'))) continue;
+    if (/^(lanes\.bin|s-book-\d+-\d+\.json|s-trees-\d+-\d+\.bin)$/.test(f)) fs.unlinkSync(out + f);
+  }
+  if (pages || trees) indexOfSquares(out);
+  else fs.rmSync(out + 's-index.json', { force: true });
+  console.log(`${out} — ${files.size} files, ${[...files.values()].reduce((sum, b) => sum + Buffer.byteLength(b), 0)} bytes before the index`);
+}
