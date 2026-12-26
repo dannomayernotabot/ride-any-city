@@ -7,7 +7,7 @@ import { gap, hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, ty
 import { runsNear } from '../shared/ski';
 import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
-import { BOOK, BUSY, forFeet, LANES, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
+import { BOOK, BUSY, DOOR_CLEARANCE, forFeet, LANES, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
 import { emblemsOf, readBook } from './book';
 import { Bustle, hangMore, hangPlates, screens } from './boards';
 import { Access, type Door, Near, outside } from './outside';
@@ -586,7 +586,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     Math.max(wall[1], wall[3]) >= z0 - 10 && Math.min(wall[1], wall[3]) < z0 + size + 10 ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
   const reservedFront = shopFronts?.length ? (x: number, z: number, half: number) => shopFronts.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < half) : undefined;
   const { solid, walls, drives, aprons, faces, entrances, lights, publicWays } = buildHouses(houses, g, mask, wall, roof, region, near, driveway, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
-  const doorways = publicWays.length ? beside(publicWays, 1.8) : undefined;
+  const doorways = publicWays.length ? beside(publicWays, DOOR_CLEARANCE) : undefined;
   for (const [x, z, a, b] of publicWays) {
     const n = Math.ceil(Math.hypot(a - x, b - z));
     for (let i = 0; i < n; i++) mask.disc(x + (a - x) * i / n, z + (b - z) * i / n, 1.8, DRIVE);
@@ -601,7 +601,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
   if (bookSigns) fillWindows(bookSigns.signed, bookSigns.windows, wall);
   const paths = near ? roadways(lines, true) : null;
-  const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || !!doorways?.(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const shares = custom?.parked;
   for (const { name, lat, lon, reach } of custom?.areas ?? []) {
     const [x, z] = toLocal(origin, lat, lon);

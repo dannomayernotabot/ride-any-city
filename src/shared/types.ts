@@ -47,6 +47,8 @@ export interface Named { name: string; pts: Float32Array; road?: 'street' | 'ser
 export const RISE = { road: 0.06, walk: 0.19, foot: 0.038 };
 /** A street that belongs to those on foot, not just a path. */
 export const forFeet = (r: { rank: number; half: number }) => !r.rank && r.half > 2;
+/** Half a 4.3 m engine door plus room for the foot of a mast or a bin. */
+export const DOOR_CLEARANCE = 2.65;
 /** What stands on the pavements: its number, how wide it is around its middle and how high, in metres. */
 export const THING = {
   hydrant: { id: 0, r: 0.17, h: 0.75 }, bin: { id: 1, r: 0.27, h: 0.92 }, bench: { id: 2, r: 0.3, h: 0.5 }, planter: { id: 3, r: 0.4, h: 0.6 },

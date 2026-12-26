@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { contact, type Probe } from '../shared/cars';
 import { gap, hash, toLocal } from '../shared/geo';
-import type { Road } from '../shared/types';
+import { DOOR_CLEARANCE, type Road } from '../shared/types';
 import { Coaches, MODELS, type Section, WORK } from './coach';
 import { type Eye, Many } from './many';
 import { bar, box, dye, join, rod } from './models';
@@ -84,12 +84,12 @@ export class Transit {
   }
   /** Which row of the signs belongs to a line. -1: a line that isn't on the map; -2: out of service. */
   sign(line: number): number { return line >= 0 ? line : line < -1 ? this.lines.length : this.lines.length + 1 + Math.floor(Math.random() * 5); }
-  /** The apron crosses the sidewalk. Allow for a 4.3 m door and the foot of the mast. */
+  /** The apron crosses the sidewalk and may start in the next tile. */
   mastSite(r: Road, x: number, z: number) {
     if (!this.streets.paved(r, x, z)) return false;
     for (const { data } of this.streets.world.around(x, z, 60)) {
       const p = data.publicWays;
-      if (p) for (let i = 0; i < p.length; i += 4) if (gap(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) < 2.65) return false;
+      if (p) for (let i = 0; i < p.length; i += 4) if (gap(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) < DOOR_CLEARANCE) return false;
     }
     return true;
   }
