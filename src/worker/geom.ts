@@ -170,6 +170,45 @@ export class Ground {
   /** Squares with water in them: what is left of each as flat shapes, none if it is all water. */ readonly dry = new Map<number, number[][]>();
   constructor(readonly n: number, readonly size: number, readonly h: Float32Array) { this.cell = size / n; }
 
+  /** Keep the outline after cutting away other paving, before splitting at every fold of the hills. */
+  private paths: number[] = [];
+  private crossings: { p: number[]; lift: number }[] = [];
+  private nearPath = new Map<number, number[][]>();
+  // Keep only street pieces that cross a path. Test the actual polygons within each cell.
+  private touchesPath(p: number[], mark: boolean) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) {
+      x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]);
+    }
+    for (let x = x0 >> 3; x <= x1 >> 3; x++) for (let z = z0 >> 3; z <= z1 >> 3; z++) {
+      const key = x * 65536 + z, near = this.nearPath.get(key);
+      if (mark) { if (near) near.push(p); else this.nearPath.set(key, [p]); }
+      else if (near) for (const path of near) if (within(p, path).length >= 6) return true;
+    }
+    return false;
+  }
+  pathData() {
+    if (!this.paths.length) return;
+    const out = this.paths.slice();
+    for (const { p, lift } of this.crossings) if (this.touchesPath(p, false)) out.push(p.length, -lift * 1000, ...turned(p));
+    return new Float32Array(out);
+  }
+  path(out: Surf, poly: number[], rgb: number, kind: number, lift: number, f: Frame = FLAT, crossing = false) {
+    let parts: number[][] | undefined;
+    if (this.kept.length) {
+      let x0 = Infinity, x1 = -Infinity;
+      for (let i = 0; i < poly.length; i += 2) { x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]); }
+      parts = this.outside(poly, x0, x1);
+    }
+    for (const p of parts ?? [poly]) {
+      const before = out.idx.n;
+      this.drape(out, p, rgb, kind, lift, f, false, true);
+      if (out.idx.n === before) continue;
+      if (crossing) this.crossings.push({ p, lift });
+      else { const q = turned(p); this.touchesPath(q, true); this.paths.push(q.length, lift * 1000, ...q); }
+    }
+  }
+
   /** The measured hills, and what a landmark has filled up there. */
   bare(x: number, z: number) { const g = this.split?.[clamp(Math.floor(z / this.cell), 0, this.n - 1) * this.n + clamp(Math.floor(x / this.cell), 0, this.n - 1)] ? this.fine! : this; return gridHeight(g.h, g.n, x / g.cell, z / g.cell); }
   /** For foundations that cross the edge of the tile. */

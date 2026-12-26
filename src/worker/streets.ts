@@ -602,7 +602,8 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const street = (put: Put): Put => !off ? put : (p, rgb, kind, f) => {
     for (const q of off(p, put === mark ? rgb : undefined)) put(q, rgb, kind, f);
   };
-  const surface = street(road), stripes = street(mark), shoulder = street(curb), rail = into(s.mark, RISE.road + .028), symbol = street(into(s.mark, RISE.road + .019));
+  const crossing = (out: Surf, lift: number): Put => !near ? into(out, lift) : (p, rgb, kind, f) => g.path(out, p, rgb, kind, lift + own, f, true);
+  const surface = street(crossing(s.road, RISE.road)), stripes = street(mark), shoulder = street(crossing(s.curb, edge)), rail = into(s.mark, RISE.road + .028), symbol = street(into(s.mark, RISE.road + .019));
   let nth = 0;
   // A freeway has no pavements, and its lanes and shoulders come from its own plan.
   const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
@@ -613,19 +614,22 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     const goes = new Map(lines.map((l) => [l, l.tram ? -1 : (l.dirt ? 0 : l.stone ? 100 : 200) + l.rank * 5 + l.half / 10])), order = (p: Piece) => (p.beside ? 150 : p.of.lay?.ramp ? 201 : goes.get(p.of)!);
     for (const [n, p] of (plan.roads.list as Piece[]).entries()) {
       const mine = order(p);
-      for (const q of plan.roads.left(p.poly, (o: Piece, id) => { const v = order(o); return v > mine || (v === mine && id < n); })) if (p.of.lay) g.drape(s.road, q, ...madeOf(p.of, p.beside), RISE.road, p.f); else surface(q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? setts : p.of.slabs ? PANELS : STREET, p.f);
+      for (const q of plan.roads.left(p.poly, (o: Piece, id) => { const v = order(o); return v > mine || (v === mine && id < n); })) if (p.of.lay) g.path(s.road, q, ...madeOf(p.of, p.beside), RISE.road, p.f, true); else surface(q, p.of.dirt ? 0x8f7b5e : p.of.stone ? stone : wide(p.of), p.of.dirt ? DIRT : p.of.stone ? setts : p.of.slabs ? PANELS : STREET, p.f);
     }
   }
   // The same for lanes, which end at the streets, and for paths: the paved ones first, then the wide ones.
   const all = () => true, once = (seen: Near, lay: Put): Put => (poly, rgb, kind, f) => { for (const q of seen.left(poly, all)) lay(q, rgb, kind, f); seen.add({ poly, f, own: 0, of: lines[0] }); };
   const paths = new Near(), lanes = new Near(), verges = new Near();
-  const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, 0.046, f), foot = once(paths, (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, 0.038, f)), lane_ = once(lanes, (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.drape(s.road, q, rgb, kind, RISE.road, f); });
+  // Paint already has its own depth offset. It isn't a step under the wheel.
+  const dash: Put = (poly, rgb, kind, f) => g.drape(s.mark, poly, rgb, kind, RISE.foot, f);
+  const foot = once(paths, (poly, rgb, kind, f) => g.path(s.walk, poly, rgb, kind, RISE.foot, f));
+  const lane_ = once(lanes, (poly, rgb, kind, f) => { for (const q of plan!.roads.left(poly, all)) g.path(s.road, q, rgb, kind, RISE.road, f, true); });
   if (near) for (const l of lines.filter((l) => l.rank === 0).sort((a, b) => +a.dirt - +b.dirt || b.half - a.half)) {
     // Ways for bicycles have a line along their middle, but not where a street crosses them.
     if (l.trail && !region.snow) for (let s = 1.5; s + 1.5 < l.len; s += 3.7) { const q = spot(l, s + 0.5); if (!plan!.roads.holds(q.x, q.z) && !plan!.walks.holds(q.x, q.z)) strip(l, s, s + 1, 0, 0.1, dash, region.yellow ? YELLOW : WHITE, PAINT); }
     const rgb = l.dirt ? 0x9c8767 : l.tar ? 0x5e5e60 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.tar ? ASPHALT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
     // A paved underpass continues beneath the kerb and footway above it.
-    if (l.tunnel && !l.dirt) { ribbon(l, l.half, into(s.walk, 0.085), TAR, ASPHALT); continue; }
+    if (l.tunnel && !l.dirt) { ribbon(l, l.half, (p, rgb, kind, f) => g.path(s.walk, p, rgb, kind, 0.085, f), TAR, ASPHALT); continue; }
     // Cleared paths still stand out when the surrounding paving is snowed in.
     if (region.snow && !l.dirt && !l.steps) { ribbon(l, l.half, foot, 0x99938a, SLABS); continue; }
     if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, foot, rgb, kind); continue; }
@@ -648,10 +652,10 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     }
     if (!near && l.rank < 3) continue;
     if (l.lay) {
-      if (near) { shoulders(l, curb); markLanes(l, mark, region); } else whole(l, road);
+      if (near) { shoulders(l, crossing(s.curb, edge)); markLanes(l, mark, region); } else whole(l, road);
       continue;
     }
-    if (l.measured) { l.gravel = edge + own; ribbon(l, l.half + .75, curb, 0x948b7a, PEBBLES); }
+    if (l.measured) { l.gravel = edge + own; ribbon(l, l.half + .75, crossing(s.curb, edge), 0x948b7a, PEBBLES); }
     else if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, shoulder, 0x8d8778, DIRT, !!region.snow);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? setts : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
     if (taken && l.rank > 1 && !l.measured) paint(l, stripes, symbol, q => marker(g, s.curb, q), region, taken, (c) => { const m = l.main ?? lines[c.other].main; return m && lit(m, spot(l, c.s)) ? m : undefined; });
@@ -1120,7 +1124,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const e = Math.min(0.75, l.walk * 0.32), a = { x: q.x - q.dx * e - q.dz * e, z: q.z - q.dz * e + q.dx * e }, b = { x: q.x + q.dx * e - q.dz * e, z: q.z + q.dz * e + q.dx * e };
         for (const [k, rgb, kind, up] of [[1, 0x77746d, PLAIN, 0.012], [0.86, 0x6b5642, DIRT, 0.016]]) {
           const f = (p: { x: number; z: number }) => [q.x + (p.x - q.x) * k, q.z + (p.z - q.z) * k];
-          g.drape(floor, [...f(a), ...f(b), ...f({ x: 2 * q.x - a.x, z: 2 * q.z - a.z }), ...f({ x: 2 * q.x - b.x, z: 2 * q.z - b.z })], rgb, kind, RISE.walk + up, q);
+          g.path(floor, [...f(a), ...f(b), ...f({ x: 2 * q.x - a.x, z: 2 * q.z - a.z }), ...f({ x: 2 * q.x - b.x, z: 2 * q.z - b.z })], rgb, kind, RISE.walk + up, q, true);
         }
       }
       // The city itself draws the lanterns of its main street, one every seventeen metres and a tall one after each corner. It finds them by the height of the post.

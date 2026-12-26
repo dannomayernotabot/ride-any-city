@@ -245,7 +245,7 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
     for (const [r, sides] of plan.roads.at(w.poly)) { parts = subtract(parts, r.poly, sides); if (!parts.length) break; }
     // Where the pavement of another street lies already there is no second one, or their joints would cross each other.
     if (parts.length) for (const [r, sides, k] of plan.walks.at(w.poly)) if (k < n && (r.of !== w.of || Math.abs(r.f.dx * w.f.dz - r.f.dz * w.f.dx) > 0.01)) { parts = subtract(parts, r.poly, sides); if (!parts.length) break; }
-    for (const p of parts) if (Math.abs(area2(p)) > 1.6 || belongs(plan, p.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (p.length / 2), p.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (p.length / 2))) g.drape(walk, p, pave, SLABS, RISE.walk, w.f);
+    for (const p of parts) if (Math.abs(area2(p)) > 1.6 || belongs(plan, p.reduce((a, v, i) => a + (i % 2 ? 0 : v), 0) / (p.length / 2), p.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) / (p.length / 2))) g.path(walk, p, pave, SLABS, RISE.walk, w.f, true);
   }
   /** Which parts of an edge no roadway covers, and no landmark that paves its own ground. */
   const open = (e: Edge) => {
@@ -266,13 +266,13 @@ export function layPavements(plan: Plan, g: Ground, walk: Surf, curb: Surf, pave
       if ((b - a) * len < 0.03 || ((b - a) * len < 1.2 && !belongs(plan, e.ax + dx * (a + b) * 0.5 + e.nx * 0.3, e.az + dz * (a + b) * 0.5 + e.nz * 0.3))) continue;
       upright(g, curb, e, a, b, 0.0, RISE.walk + 0.018, -e.nx, -e.nz, stone, KERBSTONE);
       const [x0, z0, x1, z1] = [e.ax + dx * a, e.az + dz * a, e.ax + dx * b, e.az + dz * b], [ox, oz] = [e.nx * STONE, e.nz * STONE];
-      g.drape(curb, [x0, z0, x1, z1, x1 + ox, z1 + oz, x0 + ox, z0 + oz], stone, KERBSTONE, RISE.walk + 0.018, f);
+      g.path(curb, [x0, z0, x1, z1, x1 + ox, z1 + oz, x0 + ox, z0 + oz], stone, KERBSTONE, RISE.walk + 0.018, f, true);
       const l = e.of, q = e.ins;
       if (!l || !q || l.stone || l.dirt) continue;
       // Seen from the kerb the roadway lies on the side where v grows.
       const w = 1.4, by = (t: number, i: number) => (q[i] + (q[i + 2] - q[i]) * t) * w, turn = -e.nx * -f.dz - e.nz * f.dx < 0 ? -1 : 1;
       const gutter = [x0, z0, x1, z1, x1 + by(b, 0), z1 + by(b, 1), x0 + by(a, 0), z0 + by(a, 1)];
-      for (const p of g.offBank?.(gutter) ?? [gutter]) g.drape(road, p, l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f);
+      for (const p of g.offBank?.(gutter) ?? [gutter]) g.path(road, p, l.slabs ? 0xff0000 : l.pan ? 0x800000 : 0, GUTTER, RISE.road + 0.0125, turn < 0 ? { x: e.bx, z: e.bz, dx: -f.dx, dz: -f.dz } : f, true);
     }
   }
   for (const e of plan.rims) if (!gone(e)) {

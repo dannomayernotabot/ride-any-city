@@ -56,9 +56,9 @@ export function stairs(lines: Line[], doors: Line[], g: Ground, under: (x: numbe
           trim.face(V(a, -w, base), V(a, w, base), V(a, w, y), V(a, -w, y), [-dx, 0, -dz], front);
           trim.face(V(a, -w, y), V(a, w, y), V(b, w, y), V(b, -w, y), [0, 1, 0], tread, l.dirt ? DIRT : PLAIN, a);
         }
-        if (first) pts.push(...V(s, 0, y0 - LIFT));
-        pts.push(...V(full, 0, y1 - LIFT));
-        if (e - full > 0.05) pts.push(...V(e, 0, y1 - LIFT));
+        if (first) pts.push(...V(s, 0, y0));
+        pts.push(...V(full, 0, y1));
+        if (e - full > 0.05) pts.push(...V(e, 0, y1));
         // Low walls along both sides hold the steps, and most carry a railing.
         for (const side of [-1, 1]) {
           const n0: [number, number, number] = [-dz * side, 0, dx * side], n1: [number, number, number] = [dz * side, 0, -dx * side], p = w * side, q = l.half * side, more = l.dirt ? 0 : 0.2;

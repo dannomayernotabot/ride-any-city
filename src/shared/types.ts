@@ -8,8 +8,9 @@ export interface Road {
   pts: Float32Array;
   /** A crossing between the two service drives of a freeway. */ frontage?: boolean;
   /** Lower deck under a square, including its open approaches. */ tunnel?: 'ramp' | 'covered';
+  /** Stair landings give the finished height and stop exactly at their ends. */ steps?: boolean;
   rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean; /** Not a bridge but land that was built: nobody can be below it. */ raised?: boolean;
-  /** Segments to ride at paving height on an alley or a narrow bridge approach. */ drive?: number[];
+  /** Segments to ride at paving height on an alley. */ drive?: number[];
   /** Centre of each bike lane. Zero where there is none. */ bike?: [number, number];
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean; /** Height of the gravel shoulder. */ gravel?: number;
@@ -43,7 +44,7 @@ export interface Emblem {
 export interface Named { name: string; pts: Float32Array; road?: 'street' | 'service' }
 
 /** How far streets lie above the bare ground. Pavements are a step higher than the roadway, and streets without cars have none. */
-export const RISE = { road: 0.06, walk: 0.19, foot: 0.035 };
+export const RISE = { road: 0.06, walk: 0.19, foot: 0.038 };
 /** A street that belongs to those on foot, not just a path. */
 export const forFeet = (r: { rank: number; half: number }) => !r.rank && r.half > 2;
 /** What stands on the pavements: its number, how wide it is around its middle and how high, in metres. */
@@ -72,6 +73,7 @@ export interface TileData {
   /** Walls seen in glass: start in the tile and vector along it, floor zero, top, storey height, foot, colour, style (+16 for shops), seed, bays. */ faces?: Float32Array;
   /** Walls to a street for scene/fittings.ts, FIT numbers each: x and z of both ends, the ground at both, the lowest floor, the top, how many floors and bays, the bay with the door or -1, 1 for a shop plus 2 for a house of wood or 4 for a lobby, the seed. */ fits?: Float32Array;
   /** Wall ends stay on the construction grid until the fittings are chosen. Multiply by this to get rider metres. */ fitScale?: number;
+  /** Convex paths in construction metres. Coordinate count, rise in millimetres (negative for crossing streets), then x,z pairs. */ paths?: Float32Array;
   /** Snowbank triangles kept after the kerbs go to the GPU. */ drifts?: Pick<Mesh, 'pos' | 'idx'>;
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
   key: string; tx: number; ty: number; lod: number;

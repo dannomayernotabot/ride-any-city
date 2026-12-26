@@ -84,8 +84,8 @@ export function setTree(t: Tree, kind: number, x: number, y: number, z: number, 
 
 /** The open soil around a street tree: downtown a square with a rim around it, elsewhere a round patch in the pavement or the grass. */
 function soil(x: number, z: number, g: Ground, floor: Surf, pit: boolean) {
-  if (!pit) { g.drape(floor, [0, 1, 2, 3, 4, 5, 6].flatMap((a) => [x + Math.cos(a * 0.8976) * 0.58, z + Math.sin(a * 0.8976) * 0.58]), 0x57483a, DIRT, RISE.walk + 0.014); return; }
-  for (const [e, rgb, kind, up] of [[0.72, 0x6d6a63, PLAIN, 0.012], [0.62, 0x57483a, DIRT, 0.016]]) g.drape(floor, [x - e, z - e, x + e, z - e, x + e, z + e, x - e, z + e], rgb, kind, RISE.walk + up);
+  if (!pit) { g.path(floor, [0, 1, 2, 3, 4, 5, 6].flatMap((a) => [x + Math.cos(a * 0.8976) * 0.58, z + Math.sin(a * 0.8976) * 0.58]), 0x57483a, DIRT, RISE.walk + 0.014, undefined, true); return; }
+  for (const [e, rgb, kind, up] of [[0.72, 0x6d6a63, PLAIN, 0.012], [0.62, 0x57483a, DIRT, 0.016]]) g.path(floor, [x - e, z - e, x + e, z - e, x + e, z + e, x - e, z + e], rgb, kind, RISE.walk + up, undefined, true);
 }
 
 // Keep the view from Kerry Park open from the Needle to the bay. The whole slope fits in one tile.

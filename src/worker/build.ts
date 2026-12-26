@@ -671,7 +671,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
 
   for (const [i, d] of drives.entries()) g.drape(walk, d, [0xa9a69d, 0x9d9a92, 0x5f6062][i % 7 ? 0 : 1], PLAIN, 0.03);
 
-  for (const a of aprons) g.drape(curb, a, 0xa39f96, PLAIN, RISE.walk + 0.026);
+  for (const a of aprons) g.path(curb, a, 0xa39f96, PLAIN, RISE.walk + 0.026, undefined, true);
 
   const lying: number[] = [];
   if (near) {
@@ -793,19 +793,10 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
       const j = b.count && b.reversed ? pts.length - 3 - i * 3 : i * 3;
       pts[j] = (b.p[i * 2] - tx * EXT) * k + x0; pts[j + 1] = b.y![i]; pts[j + 2] = (b.p[i * 2 + 1] - ty * EXT) * k + z0;
     }
-    // Narrow paths normally ride on bare ground. At a landing both
-    // wheels need the paving height, including the one still on the path.
-    if (b.footbridge) for (const r of roads) if (!r.rank && !r.bridge && !r.dirt && !forFeet(r)) {
-      const p = r.pts, end = p.length - 3;
-      for (const i of [0, pts.length - 3]) {
-        if (p[0] === pts[i] && p[2] === pts[i + 2]) (r.drive ??= []).push(0);
-        if (p[end] === pts[i] && p[end + 2] === pts[i + 2]) (r.drive ??= []).push(end - 3);
-      }
-    }
     roads.push({ ...b.count && { count: b.count }, ...b.frontage && { frontage: true }, pts, rank: b.rank, half: b.half, walk: 0, verge: 0, oneway: b.oneway, bridge: true, lanes: b.lay && laid(b.p.map((v, i) => (v - (i % 2 ? ty : tx) * EXT) * k), b.lay, pts, x0, z0) });
   }
   for (const { pts, half, raised, frontage } of spans.joints) roads.push({ ...frontage && { frontage }, ...raised && { raised }, pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
-  for (const { pts, half } of flights.ways) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
+  for (const { pts, half } of flights.ways) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true, steps: true });
   if (map) {
     if (trails) piste!.draw(map.g, x0, z0, 768/size, 768, 768);
     for (const b of houses) if (b.min < 2.4) map.area(b.rings, '#d5cfc3');
@@ -849,7 +840,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
       fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), kerb, cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
-    fits: f32(fits), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, grounds, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
+    fits: f32(fits), paths: g.pathData(), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, grounds, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }
 
