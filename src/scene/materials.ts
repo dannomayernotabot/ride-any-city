@@ -20,6 +20,7 @@ export const world = {
   /** Leaves closer to the camera than this many metres make room for the view: see rider.ts. */ clear: { value: 0 },
   night: { value: 0 },
   wet: { value: 0 },
+  /** Wetness at this time of day without a storm. */ baseWet: { value: 0 },
   /** How hard drops fall into the puddles, 0 to 1. */ rain: { value: 0 },
   /** Rain on the slope and water that has reached the gutter. */ runoff: { value: new THREE.Vector2() },
   snow: { value: 0 },

@@ -757,8 +757,10 @@ function frame(now: number) {
 }
 /** Lets a storm come and go: first the drops, then the water in the streets, which stays for a while in the sun. */
 function weather(dt: number) {
-  if (!city || city.world.region.snow || mode === 'loading') return;
+  if (!city || mode === 'loading') return;
   const c = city, base = lightFor(lightNo % 2, c.world).wet;
+  shared.baseWet.value = base;
+  if (c.world.region.snow) return;
   storm.on = rains(lightNo);
   if (storm.on && !c.downpour) {
     const { mesh } = c.downpour = new Downpour(phone ? 2200 : 7000);
