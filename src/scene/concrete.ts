@@ -53,9 +53,9 @@ export const CONCRETE = /* glsl */ `
       c *= 1. - .1 * fine * smoothstep(.3, .5, abs(fract(u * 26.) - .5)) * (1. - smoothstep(8., 20., dist)); // grooves
       float gap_ = abs(mod(u, 32.) - 16.); c = mix(c, vec3(.028), (1. - smoothstep(.05, .07 + pp.x, gap_)) * .92); c = mix(c, vec3(.17, .165, .155), (smoothstep(.07, .08, gap_) - smoothstep(.2, .21 + pp.x, gap_)) * .5);
       float crack = abs(vnoise(vec2(u * .05, v * .7) + 40.) - .5) * .8; c *= 1. - .55 * fine * (1. - smoothstep(.002, .008, crack)) * step(.6, vnoise(at * .06 + 8.));
-      slope *= .7; float pool = smoothstep(.56, .68, vnoise(at * .23 + 40.) * .75 + vnoise(at * 1.1) * .25) * uWet; sRough = mix(.9, mix(.4, .05, pool), uWet); slope *= 1. - .9 * pool;
+      slope *= .7; float pool = smoothstep(.56, .68, vnoise(at * .23 + 40.) * .75 + vnoise(at * 1.1) * .25) * gWet; sRough = mix(.9, mix(.4, .05, pool), gWet); slope *= 1. - .9 * pool;
     }
-    c *= mix(1., ny > .5 ? .6 : .8, uWet);
+    c *= mix(1., ny > .5 ? .6 : .8, gWet);
   } else`;
 
 /** Wire mesh: diamonds of thin wire between posts and two rails. What lies between is cut away. */

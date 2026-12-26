@@ -13,7 +13,7 @@ const icon = (name: string) => { const s = document.createElementNS(SVG, 'svg'),
 const swap = (id: string, name: string) => $(id).querySelector('use')!.setAttribute('href', `#i-${name}`);
 /** The little picture that goes with a kind of place. */
 export const symbol = (k: Kind | ''): SVGElement | null => (k ? icon(ICONS[k]) : null);
-const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night': 'moon', 'Winter sun': 'sun', 'Snowy night': 'moon', 'Summer sun': 'sun' };
+const SKIES: Record<string, string> = { 'October afternoon': 'sun', 'Wet night': 'moon', 'Rainy afternoon': 'rain', 'Rainy night': 'rain', 'Winter sun': 'sun', 'Snowy night': 'moon', 'Summer sun': 'sun' };
 
 export interface Actions {
   at(): MapRide | null;
@@ -47,7 +47,7 @@ function lessons(skiing: boolean) {
     ['search', 'Find a street or place by name'],
     phone ? ['pin', 'Tap Landmarks to visit a sight'] : ['L', 'Visit a landmark'],
     phone ? ['down', 'Tap the city name to switch cities'] : ['C', 'Search all cities'],
-    phone ? ['more', 'Tap Time of day in the menu'] : ['T', 'Switch between day and night'],
+    phone ? ['more', 'Tap Time and weather in the menu'] : ['T', 'Change the time of day and the weather'],
   ]);
   if (skiing) group('On skis', phone ? [
     ['hold', 'Hold to glide'], ['slide', 'Slide left or right to carve'], ['brake', 'Slide down to brake'], ['fast', 'Slide up to tuck'], ['Jump', 'Tap Jump'], ['pack', 'Double-tap to fly uphill'],

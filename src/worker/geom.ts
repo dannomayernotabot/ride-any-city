@@ -27,6 +27,10 @@ export const STREET = 1 / 16, GUTTER = 2 / 16, /** A street of concrete slabs. *
 /** Concrete out of doors. What hangs measures its second pattern number down from its upper edge, what stands measures it up from the ground. And wire mesh. They are finer kinds of stone and of iron: there is room for such between two whole numbers. */
 export const CAST = 12.25, /** An upright wall with a patch of fresh paint. */ PATCHED = 12.3125, STAND = 12.375, /** The same, overgrown with ivy. */ GROWN = 12.5, MESH = 11.25;
 export const STRIP_LIGHT = PLAIN + 2 / 16;
+/** A gutter across the mouth of a side street. Only the water is visible. */
+export const CHANNEL = GUTTER + 4 / 16;
+/** Water along an exposed kerb where there is no separate gutter slab. */
+export const RILL = 4 / 16;
 /** Asphalt, paint or a concrete wall beneath a tunnel roof. */
 export const COVERED = 7 / 16;
 
@@ -172,6 +176,8 @@ export class Ground {
 
   /** The measured hills, and what a landmark has filled up there. */
   bare(x: number, z: number) { const g = this.split?.[clamp(Math.floor(z / this.cell), 0, this.n - 1) * this.n + clamp(Math.floor(x / this.cell), 0, this.n - 1)] ? this.fine! : this; return gridHeight(g.h, g.n, x / g.cell, z / g.cell); }
+  /** The same smoothed hills on either side of a tile edge, up to forty metres beyond it. */
+  around?: (x: number, z: number) => number;
   fill?: (x: number, z: number, y: number) => number;
   /** Paving left on the ground after carrying the street and its paint up a bank. */
   offBank?: (poly: number[], paint?: number) => number[][];

@@ -6,7 +6,7 @@ import { rush } from './scene/rush';
 const remember = (v?: string): string | null => { try { if (v !== undefined) localStorage.setItem('muted', v); return localStorage.getItem('muted'); } catch { return null; } };
 
 /** What there is to hear. push, brake, effort, stand: shares from 0 to 1. sea: how near open water is. */
-export interface Heard { skiing?: boolean; edge?: number; v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
+export interface Heard { skiing?: boolean; edge?: number; v: number; push: number; pace: number; phase: number; brake: number; effort: number; air: boolean; surface: Surface; wet: number; /** How hard it rains, 0 to 1. */ rain: number; night: number; sea: number; /** Streets with traffic around. */ busy: number; flying: boolean; /** How hard the jetpack pushes, below zero without one, and how high it is. */ jet: number; high: number; outside: boolean }
 interface Layer { gain: GainNode; tone: BiquadFilterNode; loud: number }
 
 /** Metres between two joints, and how hard they hit. */
@@ -149,9 +149,9 @@ export class Sound {
     if ((this.passing -= dt) < 0) { this.passing = (7 + Math.random() * 16) / (0.4 + h.busy); this.car(0.05 + 0.05 * Math.random()); }
     if ((this.gull -= dt) < 0) { this.gull = 5 + Math.random() * 14; if (h.sea > 0.05 && h.night < 0.5 && h.wet < 0.8) this.cry(h.sea); }
     if ((this.horn -= dt) < 0) { this.horn = 70 + Math.random() * 90; if (h.sea > 0.25) this.ferry(h.sea); }
-    this.set('rain', h.wet > 0.6 ? 0.045 : 0, 0, 0.6);
+    this.set('rain', h.rain * 0.09, 0, 0.6);
     // Single drops on the helmet.
-    if (h.wet > 0.6 && !h.flying && (this.drop -= dt) < 0) { this.drop = 0.03 + Math.random() * 0.16; this.play(this.click, 0.008 + Math.random() * 0.02, 0, 0.25 + Math.random() * 0.35, Math.random() * 1.6 - 0.8); }
+    if (h.rain > 0.3 && !h.flying && (this.drop -= dt) < 0) { this.drop = 0.03 + Math.random() * 0.16; this.play(this.click, 0.008 + Math.random() * 0.02, 0, 0.25 + Math.random() * 0.35, Math.random() * 1.6 - 0.8); }
     if (this.wasAir && !h.air && !h.skiing) this.rattle(0.5);
     this.wasAir = h.air;
   }
