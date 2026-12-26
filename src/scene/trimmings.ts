@@ -52,9 +52,12 @@ export class Trimmings {
   }
   private hang(x: number, z: number) {
     const a: number[] = [];
-    for (const { data: d } of this.world.tiles.values()) if (!d.lod && d.fits && x > d.x - SMALL && z > d.z - SMALL && x < d.x + d.size + SMALL && z < d.z + d.size + SMALL) for (let i = 0; i < d.fits.length; i += FIT) {
-      const ax = d.fits[i], az = d.fits[i + 1], bx = d.fits[i + 2], bz = d.fits[i + 3];
-      if (Math.hypot((ax + bx) / 2 + d.x - x, (az + bz) / 2 + d.z - z) - Math.hypot(bx - ax, bz - az) / 2 < SMALL) fit(a, d.fits, i / FIT, d.x - x, d.z - z);
+    for (const { data: d } of this.world.tiles.values()) if (!d.lod && d.fits && x > d.x - SMALL && z > d.z - SMALL && x < d.x + d.size + SMALL && z < d.z + d.size + SMALL) {
+      const k = d.fitScale ?? 1, ox = (d.x - x) / k, oz = (d.z - z) / k;
+      for (let i = 0; i < d.fits.length; i += FIT) {
+        const ax = d.fits[i], az = d.fits[i + 1], bx = d.fits[i + 2], bz = d.fits[i + 3];
+        if (Math.hypot((ax + bx) / 2 + ox, (az + bz) / 2 + oz) - Math.hypot(bx - ax, bz - az) / 2 < SMALL / k) fit(a, d.fits, i / FIT, d.x - x, d.z - z, k);
+      }
     }
     if (this.small) { this.group.remove(this.small); this.small.dispose(); }
     this.small = a.length ? this.build(new Float32Array(a), 0, a.length / BIT) : undefined;

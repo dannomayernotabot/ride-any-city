@@ -71,6 +71,7 @@ export interface TileData {
   /** Match late trees to the exact build of this square. */ request?: number;
   /** Walls seen in glass: start in the tile and vector along it, floor zero, top, storey height, foot, colour, style (+16 for shops), seed, bays. */ faces?: Float32Array;
   /** Walls to a street for scene/fittings.ts, FIT numbers each: x and z of both ends, the ground at both, the lowest floor, the top, how many floors and bays, the bay with the door or -1, 1 for a shop plus 2 for a house of wood or 4 for a lobby, the seed. */ fits?: Float32Array;
+  /** Wall ends stay on the construction grid until the fittings are chosen. Multiply by this to get rider metres. */ fitScale?: number;
   /** Snowbank triangles kept after the kerbs go to the GPU. */ drifts?: Pick<Mesh, 'pos' | 'idx'>;
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
   key: string; tx: number; ty: number; lod: number;

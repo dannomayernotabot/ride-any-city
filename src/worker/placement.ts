@@ -1,6 +1,6 @@
 import { RUN } from '../shared/blocks';
 import { tileCorner, tileSize, type Origin } from '../shared/geo';
-import { BIT, FIT, type Late, type TileData } from '../shared/types';
+import { BIT, type Late, type TileData } from '../shared/types';
 import type { Site } from './build';
 
 // Build in the square's own metres. Even a small change of scale can put a
@@ -49,7 +49,7 @@ export function placement(site: Site, origin: Origin, tx: number, ty: number) {
     meshes(d);
     if (d.lod === 2) return d;
     plants(d);
-    local(d.faces, 12, 1); local(d.faces, 12, 1, 2); local(d.fits, FIT, 1); local(d.fits, FIT, 1, 2);
+    local(d.faces, 12, 1); local(d.faces, 12, 1, 2); d.fitScale = k;
     local(d.bits, BIT); local(d.bits, BIT, 2, 3); local(d.flues, 3); local(d.drifts?.pos, 3);
     // Late trees still need the original rings.
     if (d.fields) d.fields = d.fields.map(field => field.map(ring => ring.map(v => v * k)));
