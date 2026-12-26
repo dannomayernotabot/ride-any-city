@@ -93,7 +93,8 @@ function main() {
         }
       }
       if (!outer) {
-        roofs.push(at(turret,x+s*4,23,-31.1));
+        // The octagonal skirt reaches through the downhill side of the hip.
+        roofs.push(at(turret,x+s*4,23,-31.1),dye(rod(1.52,1.25,3,x+s*4,20,-31.1,8),slate));
         trim.push(b(x-s*4,18,-41.84,3.44,2.12,3.96,slate),peak(4.26,2.37,6,green).translate(x-s*4,19.02,-44));
         for (const k of sides) {
           trim.push(at(tall,x-s*4+k*.61,18.77,-44.18));
