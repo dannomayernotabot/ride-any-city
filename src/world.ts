@@ -65,6 +65,17 @@ const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 
 
 const bedsOf = (floors: Floor[]) => floors.flatMap((f) => f.bed ? [{ x: f.x, z: f.z, fill: filling(f.bed) }] : []);
 
+function nearby(d: TileData, x: number, z: number, pad: number) {
+  return d.lod === 0 && x > d.x - pad && z > d.z - pad && x < d.x + d.size + pad && z < d.z + d.size + pad;
+}
+
+function distanceToLane({ road, i }: Loaded['laneSegs'][number], x: number, z: number) {
+  const p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2];
+  const k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1)));
+  const u = p[i] + dx * k - x, v = p[i + 2] + dz * k - z;
+  return { road, d: Math.sqrt(u * u + v * v), half: halfOf(road, i, k) };
+}
+
 export class World {
   pistes?: Pistes; /** Settled once the ski runs are known. Only where there are some, and only in winter. */ readonly slopes?: Promise<void>;
   origin: Origin; region: Region;
@@ -512,7 +523,7 @@ export class World {
   tile(x: number, z: number): Loaded | undefined { const [i, j] = tileAt(this.origin, x, z); return this.tiles.get(`${i}/${j}`); }
   /** Tiles whose houses may reach this point. */
   *around(x: number, z: number, pad: number): Generator<Loaded> {
-    for (const t of this.tiles.values()) { const d = t.data; if (d.lod === 0 && x > d.x - pad && z > d.z - pad && x < d.x + d.size + pad && z < d.z + d.size + pad) yield t; }
+    for (const t of this.tiles.values()) if (nearby(t.data, x, z, pad)) yield t;
   }
   *locals(): Generator<Local> {
     // Keep the first search's order, but the finished squares know the buildings too.
@@ -565,11 +576,17 @@ export class World {
     // The rounded ends of a street or forecourt can reach past the drawn edge.
     if (path) return path;
     let up = 0;
-    for (const [road, d, half] of this.lanesAt(x, z)) {
-      if (!road.rank) continue;
-      if (d < half) return RISE.road;
-      if (road.gravel && d < half + .75) up = Math.max(up, road.gravel);
-      if (d < half + road.walk) up = Math.max(up, RISE.walk);
+    // Both wheels of every car ask this. Avoid creating an iterator and
+    // a tuple for each piece of street under the wheel.
+    for (const t of this.tiles.values()) {
+      if (!nearby(t.data, x, z, 12)) continue;
+      for (const id of t.lanes.get(x, z)) {
+        const { road, d, half } = distanceToLane(t.laneSegs[id], x, z);
+        if (!road.rank) continue;
+        if (d < half) return RISE.road;
+        if (road.gravel && d < half + .75) up = Math.max(up, road.gravel);
+        if (d < half + road.walk) up = Math.max(up, RISE.walk);
+      }
     }
     return up;
   }
@@ -603,8 +620,8 @@ export class World {
   /** The streets around a point, how far their middle is away, and half their width there. */
   private *lanesAt(x: number, z: number): Generator<[Road, number, number]> {
     for (const t of this.around(x, z, 12)) for (const id of t.lanes.get(x, z)) {
-      const { road, i } = t.laneSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], k = Math.min(1, Math.max(0, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1)));
-      yield [road, Math.hypot(p[i] + dx * k - x, p[i + 2] + dz * k - z), halfOf(road, i, k)];
+      const { road, d, half } = distanceToLane(t.laneSegs[id], x, z);
+      yield [road, d, half];
     }
   }
   /** What the wheels roll on there. */
@@ -678,7 +695,7 @@ export class World {
     };
     let sum = 0, weight = 0, inside = 0;
     let rise = this.rise(x, z), best = this.land(x, z) + rise, deck = false, end = -Infinity;
-    for (const t of this.around(x, z, 12)) for (const id of t.decks.get(x, z)) {
+    for (const t of this.tiles.values()) if (nearby(t.data, x, z, 12)) for (const id of t.decks.get(x, z)) {
       const { road, i } = t.deckSegs[id], p = road.pts, dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], l = dx * dx + dz * dz || 1;
       const k = ((x - p[i]) * dx + (z - p[i + 2]) * dz) / l;
       // Cover the outside of a bend. Two streets meeting at an angle can leave a wider wedge.
