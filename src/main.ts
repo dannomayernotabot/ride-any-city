@@ -257,7 +257,8 @@ async function load({ result, aim, ...place }: Place) {
     const skyReady = post.finished(2000);
     // A phone gets all the time it needs. It must arrive, and then be quick.
     const slow = phone ? 8 : 1, tell = (text: string, from: number, to: number) => (share: number) => { if (phone) ui.status(text, from + (to - from) * share); };
-    const waiting: Waiting[] = [], marks = await landmarksNear(place.lat, place.lon, phone ? 8000 : 1200, waiting, summer), origin = originAt(place.lat, place.lon);
+    // The streets are built around the models. A city whose file came too late would keep ordinary buildings in their places, so a slow connection gets the time.
+    const waiting: Waiting[] = [], marks = await landmarksNear(place.lat, place.lon, 8000, waiting, summer), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks'); stage('building the first streets');
     const centres = [place, ...CITIES].map((c) => toLocal(origin, c.lat, c.lon)).filter(([x, z], i) => !i || (Math.hypot(x, z) > 1500 && Math.hypot(x, z) < 25000));
