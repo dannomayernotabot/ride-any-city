@@ -692,14 +692,28 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     const { gap, town, shore } = canyon(l, mask), old = region.old, mid = spot(l, l.len / 2);
     // Cars park where there is room beside the houses. Nobody parks at the kerb in the lanes of an old town, in Japan, or on a road that passes homes at a distance; and before homes with drives there are few.
     const few = region.cc === 'jp' ? 0.04 : town > 0.35 ? 0.6 : old ? 0.5 : 0.17, lane = gap < (old ? 13.5 : 11) || (!old && l.rank > 2 && town < 0.3 && gap > 36);
-    if (l.rank <= 4 && l.half >= 3.3 && l.walk && !lane) for (const side of [-1, 1]) {
-      if (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4) || (old && gap < 17 && side === (r(31, 0) < 0.5 ? 1 : -1))) continue;
+    // On a highway only the surveyed, built-up part through town gets kerb parking.
+    const main = l.rank === 5 && l.half >= 8 && !l.oneway && !l.ramp && !l.lay && !l.pass && l.main;
+    let from = Infinity, to = -Infinity;
+    if (main) for (const [x, z] of main.stops) {
+      const [s, d] = beside(l, x, z);
+      if (s > 0 && s < l.len && Math.abs(d) < l.half + 9) { from = Math.min(from, s); to = Math.max(to, s); }
+    }
+    const before = out.cars.length, kerb = l.half - (main ? 1.2 : 1.05);
+    if ((l.rank <= 4 || main) && l.half >= 3.3 && l.walk && !lane) for (const side of [-1, 1]) {
+      if (!main && (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4) || (old && gap < 17 && side === (r(31, 0) < 0.5 ? 1 : -1)))) continue;
       if (l.pass?.some((off) => side * off > l.half - 3.4)) continue;
       // The two sides have nothing to do with each other: other cars, in other places.
-      for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += 6.3) {
-        if (r(3 + side, s) > few || near(l, s, 9)) continue;
-        const q = spot(l, s, side * (l.half - 1.05));
-        if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, side * (l.half - 1.05), 0.9, 0))) continue;
+      for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += main ? 6.2 + r(33 + side, s) * 0.8 : 6.3) {
+        if (r(3 + side, s) > (main ? 0.7 : few) || near(l, s, main ? 12 : 9)) continue;
+        if (main && (s < from || s > to || by(l, main.stops, side, s, 16))) continue;
+        const off = side * kerb, q = spot(l, s, off);
+        if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, off, 0.9, 0))) continue;
+        if (main) {
+          if ([-3, -1.5, 0, 1.5, 3].some((e) => { const a = spot(l, s + e, side * (l.half + 0.4)); return mask.at(a.x, a.z) & DRIVE; })) continue;
+          // A coach cuts across the inside of a bend. Leave the kerb clear through the turn.
+          if ([-9, -3, 3, 9].some((e) => { const a = spot(l, s + e, off); return Math.abs((a.x - q.x) * q.dz - (a.z - q.z) * q.dx) > 0.1; })) continue;
+        }
         if (l.piers?.some((p) => Math.abs(p.s - s) < 5 && side * p.off > l.half - 3.4)) continue;
         // The car is straight even where the kerb turns.
         if ([-2.8, -1.4, 0, 1.4, 2.8].some((e) => occupied(q.x + q.dx * e, q.z + q.dz * e, 1.2, 2, l))) continue;
@@ -707,6 +721,11 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const [y, pitch, lean] = g.stand(q.x, q.z, q.dx * ahead, q.dz * ahead);
         out.cars.push(q.x + x0, y + RISE.road, q.z + z0, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), lean);
       }
+    }
+    // Where cars occupy the outer strip, keep even a passing coach inside the dashes.
+    if (main && out.cars.length > before) {
+      const pass = l.half / 2 - 1.5;
+      l.pass = [-pass, pass];
     }
     // A street without pavements only gets the lights where it meets the main street.
     if (!l.walk && !l.cross.some((c) => { const m = lines[c.other].main; return m && lit(m, spot(l, c.s)); })) return;
