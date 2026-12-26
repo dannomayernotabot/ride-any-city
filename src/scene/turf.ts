@@ -63,9 +63,10 @@ export class Turf {
         bool tall = how.g > .15; float line = max(.0085, 1.4 * d * uDot), sink = 1., much = thin_ * uMuch * (.35 + .65 * fades);
         if (tall) { much = thin_ * uMuch * min(1., 6. / (max(d, 1.5) * line * (one > 2. ? 10. : one > .75 ? 170. : 1080.))); if (one > .75 && one < 2.) much *= 1. - smoothstep(14., 22., d); if (one > 2.) much *= 1. - .85 * smoothstep(24., ${FAR.toFixed(1)}, d); sink = clamp((much - root.w) / (much * .3 + 1e-4), 0., 1.) * (1. - .9 * smoothstep(18., ${FAR.toFixed(1)}, d)); fades = 1.; }
         if (how.r > .25 + .6 * r2 && d > .35 && much > root.w && (tall || one < 2.)) {
-          float a = r * 6.283, edge = 1. - smoothstep(.2, .7, textureLod(uHow, uv + vec2(cos(a), sin(a)) * .28 / uFrom.z, 0.).r), len = how.g * (.45 + 1.1 * r2 * r2 + .35 * r) * (1. + 1.1 * edge) * (.25 + .75 * fades) * sink, t = blade.y;
+          // The longest blades must not all lean the same way.
+          float a = (tall ? fract(r + root.x * 7.3) : r) * 6.283, edge = 1. - smoothstep(.2, .7, textureLod(uHow, uv + vec2(cos(a), sin(a)) * .28 / uFrom.z, 0.).r), len = how.g * (.45 + 1.1 * r2 * r2 + .35 * r) * (1. + 1.1 * edge) * (.25 + .75 * fades) * sink, t = blade.y;
           vec2 wind = vec2(.8, .6), side = normalize(vec2(to.z, -to.x)); float gust = vnoise(at * .16 - wind * uTime * .55), sway = (gust - .35) * .9 + .16 * sin(uTime * (3.1 + r) + a * 5. + at.x * 1.7);
-          vec2 lean = vec2(cos(a), sin(a)) * (.22 + .62 * r2) + wind * sway * min(1., len * 7.); float wide = max((.0024 + .0088 * len) * (.7 + .6 * r) * (one > .75 ? 1.35 : 1.), d * uDot * (one > 2. ? 1.5 : 1.));
+          vec2 lean = vec2(cos(a), sin(a)) * (tall ? .12 + .36 * r2 : .22 + .62 * r2) + wind * sway * min(1., len * 7.); float wide = max((.0024 + .0088 * len) * (.7 + .6 * r) * (one > .75 ? 1.35 : 1.), d * uDot * (one > 2. ? 1.5 : 1.));
           transformed = vec3(at.x, how.a + uFrom.w - .006, at.y) + vec3(lean.x, 0., lean.y) * len * t * t + vec3(0., len * t * (1. - .3 * dot(lean, lean) * t), 0.); side = normalize(mix(side, vec2(-sin(a), cos(a)), .35)); transformed.xz += side * blade.x * wide * (1. - t * t * .85);
           // Blades stand in all directions, and light shines through them: whichever way the sun is, half of them glow.
           vec2 n = vec2(-side.y, side.x) * .75 + side * blade.x * .4; n *= sign(dot(n, uSun.xz) + 1e-4); vNormal = normalize((viewMatrix * vec4(normalize(vec3(n.x, .75, n.y)), 0.)).xyz);

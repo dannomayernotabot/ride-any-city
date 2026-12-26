@@ -15,7 +15,7 @@ import { wire } from './wires';
 import { sortBits, Trim } from './trim';
 import { buildHouses, houseStreets, clearsWalk, HOME, PIERS, readHouses, SHED, shopAt, signBand, type Unit, type Sight, trade, yards, type House, type Wall } from './buildings';
 import { shoreline } from './shore';
-import { bushes, patches, type Strew } from './yards';
+import { bushes, patches, vacant, type Strew } from './yards';
 import { gradeBanks, retainBanks } from './embankments';
 import { banks } from './banks';
 import { disc } from './kerbs';
@@ -44,7 +44,7 @@ import { roadsNear } from './lanes';
 import { Highways, laid } from './highways';
 import { between, guard } from './roadwork';
 import type { Overture } from './overture';
-import { aged, C, HARD, OTHER, soilOf, SQUARE, townAt, WILD } from './soil';
+import { aged, C, HARD, OPEN_GRASS, OTHER, RESIDENTIAL, soilOf, SQUARE, townAt, WILD } from './soil';
 import { kerryView } from './grove';
 import { type Bare, grow, later } from './late';
 import { serviceDrives, type Survey } from './survey';
@@ -191,6 +191,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   if (near) for (const { unlit } of site.frontages ?? []) if (unlit) dark.push([unlit.flatMap(([x, z]) => [x - x0, z - z0])]);
   each(layers, 'landuse', (q, geo, s) => {
     const c = String(q.class), paved = PAVED.has(c);
+    if (near && region.cc === 'us' && c === 'residential') for (const rings of polygons(geo, size / s)) soil.fill(rings, RESIDENTIAL);
     if (near && (c === 'university' || c === 'college' || c === 'school')) campus.push(...polygons(geo, size / s));
     if (near && (c === 'park' || c === 'garden')) parks.push(...polygons(geo, size / s));
     if (!paved && !(c in GREEN)) return;
@@ -220,6 +221,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (near && (beds || sub === 'scrub' || sub === 'heath' || sub === 'allotments')) for (const rings of polygons(geo, size / s)) if (sub === 'allotments') shared.push(rings); else wild.push({ rings, every: beds ? 1.6 : sub === 'scrub' ? 9 : 40 });
     const [rgb, kind, bit] = c === 'wood' ? [wood, GRASS, WOOD] : c === 'sand' ? (region.pebbles ? [0xb3a68c, STRAND, 0] : [0xd9c69a, SAND, 0]) : c === 'rock' ? [0x8f8a82, ROCK, 0] : c === 'ice' ? [0xeef3f6, PLAIN, 0] : c === 'farmland' ? [tint(0x94995c, 0xb8a06a, region.dry), GRASS, 0] : sub === 'allotments' || beds ? [0x5a4a38, MULCH, 0] : tall ? [meadow, MEADOW, LAWN] : [lawn, GRASS, LAWN];
     for (const rings of polygons(geo, size / s)) {
+      if (near && region.cc === 'us' && sub === 'grass' && Math.abs(areaOf(rings[0])) > 5000) soil.fill(rings, OPEN_GRASS);
       if (near && (sub === 'park' || sub === 'garden')) parks.push(rings);
       if (near && (c === 'wood' || c === 'sand' || sub === 'cemetery')) dark.push(rings);
       if (c !== 'wood' || !near) sheets.push({ rings, rgb, kind, park: q.subclass === 'park' }); if (bit) mask.fill(rings, bit === WOOD && listed ? LAWN : bit); else soil.fill(rings, OTHER); if (c !== 'rock') map?.area(rings, c === 'wood' ? '#a9c08a' : c === 'sand' ? '#eadfba' : '#c3d3a4');
@@ -509,6 +511,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (const [a, b, r, turn] of region.blocks ?? []) { const [x, z] = toLocal(origin, a, b); if (x > x0 - r && z > z0 - r && x < x0 + size + r && z < z0 + size + r) fences.push(...blocks([x - x0, z - z0, r, turn], g, mask, seed, curb, green, bits, strew)); }
     for (const t of risen) { t.build(g, seed, lawn, meadow, { green, walk, stone: deck }, bits); fences.push(...t.solid); for (const [a, b, c, d] of t.tall) uncut.push(a + x0, b + z0, c + x0, d + z0); }
     yards(houses, mask);
+    if (region.cc === 'us' && !region.snow && region.dry < .5) {
+      for (const rings of [...parks, ...campus, ...dark, ...shared]) soil.fill(rings, OTHER);
+      vacant(lines, g, mask, soil, seed, green, x0, z0, props, listed, plots, fences, uncut, (x, z) => closed(x, z) || coverAt(x, z) > 150 || held.over(x, z) > .1);
+    }
     planted = plots.length;
     // For hand-built landmarks the aerial also shows the roof. Do not
     // mistake that patch of dark pixels for a clump of trees.
