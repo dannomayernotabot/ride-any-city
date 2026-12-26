@@ -257,7 +257,7 @@ async function load({ result, aim, ...place }: Place) {
     const skyReady = post.finished(2000);
     // A phone gets all the time it needs. It must arrive, and then be quick.
     const slow = phone ? 8 : 1, tell = (text: string, from: number, to: number) => (share: number) => { if (phone) ui.status(text, from + (to - from) * share); };
-    // The streets are built around the models. A city whose file came too late would keep ordinary buildings in their places, so a slow connection gets the time.
+    // Let the workers build around the models on the first pass when possible.
     const waiting: Waiting[] = [], marks = await landmarksNear(place.lat, place.lon, 8000, waiting, summer), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
     passed('landmarks'); stage('building the first streets');
@@ -786,6 +786,7 @@ function step(dt: number, real: number) {
     tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on, rider.skiing);
     c.world.update(rider.x, rider.z, { camera, flight: rider.flight.on ? rider.flight : undefined });
     c.world.grow(dt);
+    if (c.world.blend) c.world.blend = mode === 'riding' ? Math.max(0, c.world.blend - dt) : 0;
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
     const high = mode === 'flying' ? fly < 0.7 : rider.flight.on && rider.flight.over > 190;
     c.props.update(v3.set(rider.x, rider.y, rider.z), high);
@@ -838,7 +839,7 @@ const shot = (dt: number): Shot => {
     for (let i = 0; i < 48; i++) { const a = i * 2.4, r = 40 + 26 * i, x = rider.x + Math.cos(a) * r, z = rider.z + Math.sin(a) * r; if (city.world.tile(x, z)) found = Math.min(found, city.world.land(x, z)); }
     low = Math.abs(found - low) > 150 ? found : low + (found - low) * 0.2;
   }
-  return { far, farCamera, near, camera, sky, me: rider.rig, low: Math.min(low, city?.horizon?.valley ?? Infinity), dt };
+  return { far, farCamera, near, camera, sky, blend: city?.world.blend, me: rider.rig, low: Math.min(low, city?.horizon?.valley ?? Infinity), dt };
 };
 let low = 1e4, lowWait = 0;
 let area = '', areaWait = 0;

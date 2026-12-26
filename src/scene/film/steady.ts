@@ -16,8 +16,8 @@ export class Steady {
   readonly pair = new Pair({ type: THREE.HalfFloatType, depthBuffer: false });
   private pass: Pass;
   constructor(common: Record<string, THREE.IUniform>, pic: THREE.Texture, mark: THREE.Texture) {
-    this.pass = new Pass({ ...common, tPic: { value: pic }, tMark: { value: mark }, tWas: { value: null }, uOut: { value: new THREE.Vector2() }, uStill: { value: 0 }, uFresh: { value: 1 }, uScale: { value: 1 } }, /* glsl */ `
-      varying vec2 vUv; uniform sampler2D tPic; uniform highp sampler2D tMark, tWas; uniform vec2 uIn, uOut, uJit; uniform mat4 uPast; uniform float uStill, uFresh, uScale, uBase;
+    this.pass = new Pass({ ...common, tPic: { value: pic }, tMark: { value: mark }, tWas: { value: null }, uOut: { value: new THREE.Vector2() }, uBlend: { value: 0 }, uStill: { value: 0 }, uFresh: { value: 1 }, uScale: { value: 1 } }, /* glsl */ `
+      varying vec2 vUv; uniform sampler2D tPic; uniform highp sampler2D tMark, tWas; uniform vec2 uIn, uOut, uJit; uniform mat4 uPast; uniform float uBlend, uStill, uFresh, uScale, uBase;
       ${WHERE} ${SOUND}
       // Brightness and two colour differences, squeezed so that a lamp does not outweigh everything around it.
       vec3 pack(vec3 c) { c *= uBase; c /= 1. + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(.25, .5, .25)), .5 * (c.r - c.b), dot(c, vec3(-.25, .5, -.25))); }
@@ -43,7 +43,10 @@ export class Steady {
         vec3 now = sum / all, mean = m1 / 9., wide = sqrt(max(m2 / 9. - mean * mean, 0.));
         if (uFresh > .5 || any(lessThan(was, vec2(0.))) || any(greaterThan(was, vec2(1.)))) { gl_FragColor = vec4(unpack(now), far_); return; }
         // Where the light has changed, as on the road in front of a car, the old picture gets the new light and keeps its grain. Else the limits below would turn every bright grain into a square.
-        vec3 near, old = before(was, near), more = mean - near; old += more * smoothstep(.6, 1.4, abs(more.x) / (wide.x + .003));
+        vec3 near, old = before(was, near), more = mean - near;
+        // A street was just rebuilt. Dissolve the old view only where the camera and the subject are still.
+        if (uBlend > 0. && moved < .5 && mark.z < .5) { gl_FragColor = vec4(unpack(mix(now, old, uBlend)), far_); return; }
+        old += more * smoothstep(.6, 1.4, abs(more.x) / (wide.x + .003));
         // Standing still, an old picture may differ more: wires and far windows are there in one frame and gone in the next.
         vec3 room = min(wide * mix(2.4, 1.05, move), max(hi - mean, mean - lo)) + 2e-4, o = old - mean, k3 = abs(o / room); float k = max(k3.x, max(k3.y, k3.z)); if (k > 1.) old = mean + o / k;
         // What was hidden behind something nearer has no past worth keeping.
@@ -53,9 +56,9 @@ export class Steady {
       }`);
   }
   /** still: for how many frames the camera has not moved. */
-  run(r: THREE.WebGLRenderer, still: number, fresh: boolean, scale: number) {
+  run(r: THREE.WebGLRenderer, still: number, fresh: boolean, scale: number, blend = 0) {
     const u = this.pass.on; this.pair.turn();
-    u.tWas.value = this.pair.was.texture; u.uStill.value = still; u.uFresh.value = fresh ? 1 : 0; u.uScale.value = scale > 0.95 ? 2.2 : 1.6; u.uOut.value.set(this.pair.now.width, this.pair.now.height);
+    u.uBlend.value = blend; u.tWas.value = this.pair.was.texture; u.uStill.value = still; u.uFresh.value = fresh ? 1 : 0; u.uScale.value = scale > 0.95 ? 2.2 : 1.6; u.uOut.value.set(this.pair.now.width, this.pair.now.height);
     this.pass.run(r, this.pair.now);
   }
 }

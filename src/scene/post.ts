@@ -16,7 +16,7 @@ const READY: Program[] = [], kindOf = (o: THREE.Mesh) => (o instanceof THREE.Ins
 const only = (list: THREE.Object3D[]) => Object.assign(new THREE.Object3D(), { traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible: () => {} });
 
 /** What the camera is to film. low: the lowest ground around, where haze gathers. me: the rider. dt: seconds since the last picture. */
-export interface Shot { far: THREE.Scene; farCamera: THREE.PerspectiveCamera; near: THREE.Scene; camera: THREE.PerspectiveCamera; sky: Sky; me: THREE.Object3D; low: number; dt: number }
+export interface Shot { far: THREE.Scene; farCamera: THREE.PerspectiveCamera; near: THREE.Scene; camera: THREE.PerspectiveCamera; sky: Sky; me: THREE.Object3D; low: number; dt: number; blend?: number }
 
 /** How many million points are drawn, from the best computers to the weakest. The full picture is put together from several frames, so fewer points cost less than one would think. */
 const STEPS = [3.4, 2.2, 1.5, 1.05, 0.75, 0.52, 0.36];
@@ -399,7 +399,7 @@ export class Post {
     part('shafts', () => this.air.draw(r, at, this.in, fresh, this.step > 3));
     part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
     part('water', () => forWater(r, this.whole.texture, camera));
-    part('steady', () => this.steady.run(r, this.still, fresh, this.scale));
+    part('steady', () => this.steady.run(r, this.still, fresh, this.scale, s.blend ? Math.exp(-Math.max(.008, s.dt) / .12) : 0));
     const pic = this.steady.pair.now.texture;
     part('eye and glow', () => this.eye.run(r, pic, sun, l.night, s.dt, fresh));
     // The last step goes to the page and may have to wait for it, which would count as work. So it is timed on a picture of its own.

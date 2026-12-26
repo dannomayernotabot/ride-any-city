@@ -277,6 +277,8 @@ export class Landmarks {
       job.then((file) => {
         if (!this.group.parent) return;
         const more = placedIn([file], world.origin).filter((m) => f.at || Math.hypot(m.x, m.z) < REACH);
+        const away = (m: Placed) => Math.hypot(m.x - rider.x, m.z - rider.z);
+        more.sort((a, b) => away(a) - away(b));
         for (const m of more) {
           m.mark.arrive?.(world, m.x, m.z);
           this.all.push({ ...m, added: true, o: null, placed: false });
@@ -313,6 +315,7 @@ export class Landmarks {
         // Its shaders are made while one cannot see it yet. Otherwise the ride would stop for them.
         if (m.mark.late) { m.wait = 20; changed = true; }
       }
+      if ((m.wait === 1 || (first && !m.wait && (m.added || m.from))) && Math.hypot(m.x - rider.x, m.z - rider.z) < 180) world.blend = .45;
       if (m.mark.late) { if (m.wait) m.wait--; m.o!.visible = !m.wait; }
       if (first || slept || (m.mark.fit && this.version !== world.version)) {
         m.mark.fit?.(m.o!, land);

@@ -47,7 +47,7 @@ const NONE: number[] = [];
 const DEEP = 90;
 /** Missing a reservation that arrived after work on this square began. */
 const REPLAN = 262144;
-const LOCAL = SURVEY | BOOK | LANES | REPLAN;
+const LOCAL = SURVEY | BOOK | LANES | LATE | REPLAN;
 /** The squares around the one with the rider in it. */
 const RING: [number, number][] = Array.from({ length: 25 }, (_, q): [number, number] => [(q % 5) - 2, Math.floor(q / 5) - 2]).filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= plan.ring);
 
@@ -74,6 +74,7 @@ export class World {
   /** Counts up whenever a tile comes or goes. */
   version = 0;
   failed = 0;
+  /** Seconds to blend in a repair close to the rider. */ blend = 0;
   /** Parked cars only block the way once their models are here. */
   parked = false;
   /** Until when to wait before asking again. Infinity while the job runs. */
@@ -224,17 +225,20 @@ export class World {
     }
     for (const [i, [tx, ty]] of wanted.entries()) {
       // A phone has room for the kerbs of one to four squares, those that the rider is close to. The others keep their houses and streets.
-      const first = i < required, away = phone ? this.away(tx, ty, x, z) : 0, lod = first || (phone ? away < plan.near : range(tx, ty) < 2) ? 0 : 1, key = `${tx}/${ty}`, old = this.tiles.get(key);
+      const first = i < required, away = phone ? this.away(tx, ty, x, z) : 0, key = `${tx}/${ty}`, old = this.tiles.get(key);
       if ((this.asked.get(key) ?? 0) > now) continue;
-      const repair = old && old.data.lod === lod, survey = (old?.data.missing ?? 0) & LOCAL, revision = this.revision.get(key);
+      const survey = (old?.data.missing ?? 0) & LOCAL, revision = this.revision.get(key);
+      // Keep the finer square if one is already standing, including when repairing it.
+      const keep = old?.data.lod === 0 && !(phone && away > plan.near + 450);
+      const lod = first || keep || (phone ? away < plan.near : range(tx, ty) < 2) ? 0 : 1, repair = old && old.data.lod === lod;
       let soon = false;
       if (repair) {
         if (!old.data.missing || !camera) continue;
         // The first squares wait only a moment for their houses and trees. What came too late is made up for while the camera still flies in.
-        soon = !!(survey & REPLAN) && !old.retry || now < this.settled && !old.mended && (old.data.missing & ~LATE) !== 0;
+        soon = (!!(survey & REPLAN) && !old.retry) || (now < this.settled && !old.mended && (old.data.missing & ~LATE) !== 0);
         if (!soon && (old.retry > now || (!survey && !this.outOfSight(old.data, camera)))) continue;
-        old.mended = true; old.retry = now + 30000;
-      } else if (old && old.data.lod < lod && !(phone && away > plan.near + 450)) continue;
+        old.mended = true; old.retry = now + (survey ? 8000 : 30000);
+      }
       this.asked.set(key, Infinity);
       this.crew.do<TileData>({ do: 'tile', tx, ty, lod, first: first && !phone, patient: soon || !!survey || phone }, () => rank(tx, ty) + lod * 2 + (first ? -10 : repair && !soon ? 5 : 0)).then((d) => {
         if (revision !== this.revision.get(key)) { d.map?.close(); return; }
@@ -325,6 +329,7 @@ export class World {
     if (old) {
       const before = old.data.missing ?? 0, after = d.missing ?? 0;
       if ((old.data.lod < d.lod && !(phone && this.away(d.tx, d.ty, ...this.at) > plan.near)) || (old.data.lod === d.lod && !(before & REPLAN) && (after === before || (after & ~before)))) { d.map?.close(); return; }
+      if (swap && (before & LOCAL) && this.away(d.tx, d.ty, ...this.at) < 150) this.blend = .45;
       this.drop(old, swap);
     }
     const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
