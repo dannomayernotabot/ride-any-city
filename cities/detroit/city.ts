@@ -3,10 +3,10 @@ import type { City } from '../../src/city';
 export default {
   state: 'soon',
   author: 'dannomayernotabot',
-  start: { name: 'Detroit', lat: 42.3309, lon: -83.0459, cc: 'us', look: 330 },
+  start: { name: 'Detroit', lat: 42.330582, lon: -83.077, cc: 'us', look: 202, exact: true },
   stops: [
     { name: 'Campus Martius', kind: 'Square', lat: 42.33210, lon: -83.04670, look: 174, exact: true, up: 2 },
-    { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.3304, lon: -83.0770, look: 197, exact: true, up: 6 },
+    { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.32987, lon: -83.07729, look: 198, exact: true, up: 6 },
     { name: 'Guardian Building', kind: 'Tower', lat: 42.32935, lon: -83.04665, look: 40, exact: true, up: 30 },
     { name: 'Ambassador Bridge', kind: 'Bridge', lat: 42.3150, lon: -83.0742, look: 200, exact: true, up: 8 },
     { name: 'Fox Theatre', kind: 'Stage', lat: 42.33835, lon: -83.05150, look: 285, exact: true, up: 14 },
