@@ -3,7 +3,7 @@ import type { City } from '../../src/city';
 export default {
   state: 'soon',
   author: 'dannomayernotabot',
-  start: { name: 'Detroit', lat: 42.330582, lon: -83.077, cc: 'us', look: 202, exact: true },
+  start: { name: 'Detroit', lat: 42.330648, lon: -83.076955, cc: 'us', look: 198, exact: true },
   stops: [
     { name: 'Campus Martius', kind: 'Square', lat: 42.33210, lon: -83.04670, look: 174, exact: true, up: 2 },
     { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.32987, lon: -83.07729, look: 198, exact: true, up: 6 },
