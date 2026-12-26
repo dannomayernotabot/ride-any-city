@@ -310,7 +310,7 @@ export function shops(ring: P2[], grade: Grade = () => 0) {
 }
 
 // Only the lobby follows the whole footprint. The upper floors turn the corners in much shorter runs.
-function lobby(l: Lodge, p: P2[], bottom: number, top: number) {
+function lobby(l: Lodge, p: P2[], bottom: number, top: number, entries: number[][] = []) {
   l.part('ashlar',prism(p,-26,bottom,0x806858));
   l.rooms.ring(p,bottom,top,{style:'loft',floor:4.1,bay:3.72,colour:0x907359,shop:true,seed:.58});
   l.part('paint',prism(p,top-.36,top,zinc));
@@ -319,8 +319,11 @@ function lobby(l: Lodge, p: P2[], bottom: number, top: number) {
     if(n<4) continue;
     l.wall(x,z,Math.atan2(v-z,u-x));
     l.block('wood',bark,n+.6,.49,.94,n/2,top-.42,-.25);
-    for(let j=0;j<n-.6;j+=n/Math.round(n/6.7)) {
-      l.block('ashlar',sand,.67,top-bottom,.61,j,(top+bottom)/2,-.12);
+    // A centred entrance needs a full bay between the two nearest piers.
+    const middle=entries.some(([a,b])=>Math.hypot((x+u)/2-a,(z+v)/2-b)<.5);
+    const bays=Math.round(n/6.7) | (middle ? 1 : 0);
+    for(let j=0;j<n-.6;j+=n/bays) {
+      l.block('ashlar',sand,.67,top-bottom+1,.61,j,(top+bottom-1)/2,-.12);
       l.block('wood',oak,1,.32,.95,j,top-.82,-.21);
     }
   }
@@ -351,8 +354,9 @@ function suites(l: Lodge, p: P2[], bottom: number, top: number, floors: number, 
 export function sheraton(ring: P2[], grade: Grade = () => 0) {
   const l=new Lodge();
   const tip: P2=[12.5,45.5];
-  lobby(l,[...ring.slice(0,34),tip,...ring.slice(37)],-2.61,6.95);
-  lobby(l,[tip,...ring.slice(33,37)],-5.4,2.22);
+  const entries=[[38.65,35.9,1.455,22.58,5],[52.3,9.3,Math.PI/2,28.6,7],[22.62,58.4,Math.PI,19.6,5]];
+  lobby(l,[...ring.slice(0,34),tip,...ring.slice(37)],-2.61,6.95,entries);
+  lobby(l,[tip,...ring.slice(33,37)],-5.4,2.22,entries);
   // Ballroom to the northwest, shops at the south end, tall spine and angled north wing between.
   // The bank reaches the lobby roof at the uphill end. The ballroom
   // follows that wall right to the corner, at its surveyed height.
@@ -365,14 +369,14 @@ export function sheraton(ring: P2[], grade: Grade = () => 0) {
     l.block('wood',bark,w+.84,.32,.91,w/2,10.06,-.12);
     l.block('paint',zinc,w+1,.19,1.08,w/2,10.34,-.12);
   }
-  for(const [x,z,a,w,n] of [[38.65,35.9,1.455,22.58,6],[52.3,9.3,Math.PI/2,28.6,7],[22.62,58.4,Math.PI,19.6,5]]) {
+  for(const [x,z,a,w,n] of entries) {
     const y=grade(x,z)+.05;
     l.wall(x,z,a);
     l.porch(0,-1.79,y,w,n);
     l.block('paint',zinc,w+1.4,.21,2.45,0,y+4.05,-1);
     for(const s of [-1,1]) {
       l.block('wood',bark,.18,3.28,.39,s*1.63,y+1.63,-.19);
-      l.block('glass',0x374853,1.52,2.91,.19,s*.79,y+1.48,-.11);
+      l.block('glass',0x374853,1.52,3.21,.19,s*.79,y+1.33,-.11);
       l.block('paint',0xd0af7d,.08,.65,.14,s*.17,y+1.27,-.28);
     }
     l.block('wood',oak,4.12,.33,.41,0,y+3.05,-.22);
