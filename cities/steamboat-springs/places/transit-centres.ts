@@ -39,7 +39,7 @@ function bench(wood: Parts, metal: Parts) {
 }
 
 // A level pad with open space in front of the seat. The roof is hipped like the one behind Stockbridge.
-function shelter(name: string, stop: string) {
+function shelter(name: string, stop: string, paintEdge: boolean) {
   const face = board(name, stop), wood: Parts = [], metal: Parts = [], pad: Parts = [];
   bench(wood, metal);
   for (const x of [-1.75, 1.75]) {
@@ -77,7 +77,8 @@ function shelter(name: string, stop: string) {
     dye(box(2.86, 0.029, 0.068, 0, 2.022, -0.84), 0xffedc5)], 0xffda9f);
   pad.push(prism(rect(4.7, 3.2, 0, -0.45), -0.4, 0, 0x999893));
   for (const x of [-1.41, -0.47, 0.47, 1.41]) pad.push(dye(box(0.016, 0.01, 3.19, x, 0, -0.45), 0x5a5b55));
-  for (let i = -2; i <= 2; i++) metal.push(dye(box(0.92, 0.016, 0.115, 0.94 * i, 0, -1.92), 0xe7a642));
+  // In a parking lot the whole boarding edge is painted along the aisle.
+  if (paintEdge) for (let i = -2; i <= 2; i++) metal.push(dye(box(0.92, 0.016, 0.115, 0.94 * i, 0, -1.92), 0xe7a642));
   const bay = group(made(wood, 'wood'), made(metal, 'paint'), made(pad, 'concrete'), glass, face, lamp);
   // The seat and the paving under cover stay clear of snow.
   for (const o of bay.children) if (o instanceof THREE.Mesh) o.material.userData.frosted = true;
@@ -92,6 +93,6 @@ function move(o: THREE.Object3D, _time: number, night: number) {
 }
 
 export default [
-  { name: 'Stockbridge boarding', lat: 40.4938197, lon: -106.849989, look: 195, body, build: () => shelter('Stockbridge', '10'), move },
-  { name: 'Gondola boarding', lat: 40.457697, lon: -106.805863, look: 325, body, build: () => shelter('Gondola', '101'), move },
+  { name: 'Stockbridge boarding', lat: 40.4938197, lon: -106.849989, look: 195, body, build: () => shelter('Stockbridge', '10', false), move },
+  { name: 'Gondola boarding', lat: 40.457697, lon: -106.805863, look: 325, body, build: () => shelter('Gondola', '101', true), move },
 ] satisfies Landmark[];
