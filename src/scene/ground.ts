@@ -161,7 +161,7 @@ void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool bend, bool cha
   vec2 tilt = wave.x * vec2(-axis.y, axis.x) + .62 * wave.y * axis;
   if (channel) {
     // Only a thin mirror. Leave the paving and its paint to the road underneath.
-    gStream = .48 * reach * (1. - smoothstep(-.18 - e, .14 + e, rim));
+    gStream = .8 * reach * (1. - smoothstep(-.18 - e, .14 + e, rim));
     float glint = smoothstep(-.06, .23, wave.y - dot(tilt, gEye.xz));
     c += normalize(uLow + 1e-5) * (.022 + .085 * glint);
     slope = .27 * tilt;
