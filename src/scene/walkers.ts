@@ -310,7 +310,9 @@ export class Walkers {
         if (f.v > 0.25 || across || feet > 0.12 * dt || (!stop && was <= f.v)) doing = f.way; else if (stop && !look) look = 0.7 * Math.sin(this.time * 0.6 + f.seed * 40);
         f.act.step(0, Math.min(0.2, Math.max(Math.hypot(f.x - x0, f.z - z0), feet)) / (f.way === 'run' ? 2.03 : inBoots(f) ? STRIDE : cast[f.dress.who].stride) / f.dress.size);
       }
-      if (streets.world.onField(f.x, f.z)) { f.on = null; return; }
+      // A sidewalk can spill past the end of a street onto the snow. Leave the village approaches open.
+      const pistes = streets.world.pistes;
+      if (streets.world.onField(f.x, f.z) || (pistes?.hill(f.x, f.z) && pistes.at(f.x, f.z)?.kind === 'run')) { f.on = null; return; }
       const y = streets.ground(f.x, f.z);
       if (this.snow && away < 32) {
         // A promenade slab can stand a step above a mapped path. Ignore roofs and furniture.

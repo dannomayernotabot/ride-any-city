@@ -6,17 +6,18 @@ import { type Body, HEAD, LIMB, type V } from './poses';
 import { bit, WINTER_KIT, type Sewing, type Skull } from './wear';
 
 // Only the lines from the same open maps the lifts use. No new request for the map or its woods.
-const maps = import.meta.glob<{ kind: string; points: [number, number][] }[]>('/public/*/lifts.json', { import: 'lines', eager: true });
+const maps = import.meta.glob<{ name: string; kind: string; points: [number, number][] }[]>('/public/*/lifts.json', { import: 'lines', eager: true });
+export const liftLines = Object.values(maps).flat();
 export type Station = [number, number, number?];
 export function stations(o: Origin) {
-  return Object.values(maps).flatMap(lines => lines.flatMap(l => {
+  return liftLines.flatMap(l => {
     const stops: Station[] = l.points.map(([lat, lon]) => toLocal(o, lat, lon));
     if (l.kind === 'gondola' && stops.length > 1) {
       const [[x, z], [a, b]] = stops;
       stops[0][2] = Math.atan2(a - x, z - b);
     }
     return stops;
-  })).filter(([x, z]) => Math.hypot(x, z) < 30000);
+  }).filter(([x, z]) => Math.hypot(x, z) < 30000);
 }
 
 // Some gondolas have no adjoining footpath. Use the same six 1.45 m lanes as
