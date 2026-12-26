@@ -67,6 +67,15 @@ export default [
   // market
   // Belle Isle
   // scott
+  ...from(() => import('./places/scott'), 1100, {
+    name: 'Scott Fountain', lat: 42.3350274, lon: -82.9993271, look: 334, clear: 3,
+    frontage: { width: 0, noParking: 0, level: [0, 0, 18, 18],
+      lights: [[12,0],[-12,0],[0,12],[0,-12]].map(([x,z]) => [x, 1.2, z, 45, 11, 0, 0, .62, .88, 1]) },
+    body: [Array.from({ length: 64 }, (_, i): [number, number] => {
+      const a = i * Math.PI / 32;
+      return [18.3 * Math.cos(a), 18.3 * Math.sin(a)];
+    })],
+  }),
   // Woodward Avenue
   // fox
   ...from(() => import('./places/fox'), 1600, {
