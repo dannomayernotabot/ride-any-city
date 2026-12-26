@@ -108,7 +108,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
         if (own && own < high) floors = Math.max(1, Math.round(floors * own / high));
         if ((!o.hi && !o.measured) || (h < floors * 2.5 && !min)) h = floors * (o.use === 'house' ? 3.05 : 3.5) + 0.6;
       }
-      if (book?.height && page?.outline === o && plain) h = book.height;
+      // A whole building can stand above the street. Never lower a wing to a parent's roof.
+      if (book?.height && page?.outline === o && !grand && !cover && book.height > min) h = book.height;
       if (h - min < 1) h = min + (cover ? 0.4 : 2.5);
       if (!near && h < 14 && area < 1500) continue;
       const about = quarterOf(usual(o), small(o), region);
@@ -262,7 +263,8 @@ export function settle(raw: Raw[]) {
       continue;
     }
     // Without anything below, a low long part is a bridge between two houses; a tall one is a tower.
-    if (held < n * 0.3 && (outline > n * 0.5 || (b.hi - b.lo > 20 && Math.abs(areaOf(r)) > 300))) b.lo = 0;
+    const height = b.book?.outline === b && b.book.front?.height || b.hi;
+    if (held < n * 0.3 && (outline > n * 0.5 || (height - b.lo > 20 && Math.abs(areaOf(r)) > 300))) b.lo = 0;
   }
 }
 type Cap = 'dome' | 'spire' | 'ridge' | 'sweep';

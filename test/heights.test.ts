@@ -31,6 +31,8 @@ it('matches a roof from another starting latitude, leaves recorded heights and c
   expect(read(outline(20, 17)).h).toBe(17);
   expect(read(outline(22)).h).toBeCloseTo(7.8);
   expect(read(outline(20), true).h).toBe(13);
+  expect(read({ ...outline(20, 73), lo: 3 }, true)).toMatchObject({ min: 3, h: 13 });
+  expect(read({ ...outline(20, 73), lo: 15 }, true).h).toBe(73);
 });
 
 it('seats a mapped start floor on its measured podium, even on a slope', () => {
