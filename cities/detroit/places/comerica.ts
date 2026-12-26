@@ -451,14 +451,14 @@ function scoreboard(beams: Parts, deck: Strips, lamps: Strips, brick: Strips) {
   deck.face(steel,p(-27,12,-5),p(27,12,-5),p(27,12,0),p(-27,12,0));
   const g = canvas(1536,384);
   g.fillStyle = '#081c28'; g.fillRect(0,0,1536,384);
-  // From home, leave the yellow foul pole in front of the base lights, clear of the line score.
-  g.save(); g.translate(111,164); g.rotate(Math.PI/4);
+  // Leave a margin behind the foul pole so all four base lights show from the stop.
+  g.save(); g.translate(212,192); g.scale(.8,.8); g.rotate(Math.PI/4);
   g.strokeStyle = '#657f87'; g.lineWidth = 6; g.strokeRect(-55,-55,110,110);
   for (const [x,y] of [[-55,-55],[55,-55],[-55,55],[55,55]]) {
     g.fillStyle = x===55 && y<0 ? '#ffc44a' : '#82979a'; g.fillRect(x-19,y-19,38,38);
   }
-  g.restore(); g.fillStyle = '#bb6b37'; g.fillRect(227,18,6,348);
-  g.save(); g.translate(242,0); g.scale(.84,1);
+  g.restore(); g.fillStyle = '#bb6b37'; g.fillRect(310,18,6,348);
+  g.save(); g.translate(325,0); g.scale(.79,1);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const label = (text: string, x: number, y: number, size: number, colour: string) => {
     g.font = '700 '+size+'px Arial, sans-serif'; g.fillStyle = colour; g.fillText(text,x,y);
