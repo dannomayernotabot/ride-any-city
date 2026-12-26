@@ -525,7 +525,18 @@ function saturday(o: THREE.Object3D, world: World, stands: number[][]) {
 }
 
 const visit: NonNullable<Landmark['visit']> = (o,time,night,x,z,world) => {
-  if (o.visible && Math.hypot(x,z)<103) (o.userData.visit ??= saturday(o,world,o.userData.stands))(time,night);
+  if (!o.visible || Math.hypot(x,z)>=103) return false;
+  // The fine street tile can arrive after the shed. Keep the counters and
+  // the people on the new floor without retaining geometry on phones.
+  if (o.userData.ground!==world.version) {
+    const {x,z} = o.position;
+    if (world.tile(x,z)) {
+      const y = world.land(x,z);
+      if (y!==o.position.y) { o.position.y=y; o.userData.fresh=true; }
+      o.userData.ground=world.version;
+    }
+  }
+  (o.userData.visit ??= saturday(o,world,o.userData.stands))(time,night);
   return false;
 };
 
