@@ -30,7 +30,7 @@ import { level, reserved } from './grounds';
 import { areaOf, inRing, polygons } from './rings';
 import type { Floor } from '../shared/floor';
 import { floorsIn, layBed, layFloor } from './floor';
-import type { Elevation, MapTiles } from './sources';
+import { mapTags, type Elevation, type MapTiles } from './sources';
 import { along, BRICKS, LANTERN, LIGHTS, NARROW, NINTH, STOPS, TRUNKS } from '../../cities/steamboat-springs/lincoln';
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf, mixParking } from './lots';
@@ -553,7 +553,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const walkAt = (x: number, z: number) => g.height(x, z) + (pavedRoad(x, z) ? RISE.road : streetsPlan?.walks.holds(x, z) ? RISE.walk : RISE.foot);
   // End a driveway at the service lane on the bank, before the drop to the street below.
   const access = raised ? (x: number, z: number) => onRoad(x, z) || (!!raised[Math.floor(z / g.cell) * n + Math.floor(x / g.cell)] && lanes.holds(x, z)) : onRoad;
-  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, access, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined);
+  const shopFronts = near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
+  const reservedFront = shopFronts?.length ? (x: number, z: number, half: number) => shopFronts.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < half) : undefined;
+  const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, access, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0, trades) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
@@ -803,7 +805,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   } : townAt(mask, soil, region.europe);
   const pending = !known && (missing & LATE) && late;
   if (known || pending) {
-    const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
+    const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: shopFronts, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
     if (measured?.some(m => m.grove)) bare.local = (out, forms) => kit!.plantLocal(measured, g, mask, out, forms, x0, z0);
     if (known) {
       const add = grow(known, bare, walk);
@@ -875,7 +877,7 @@ export async function localsAround(site: Site, tx: number, ty: number, reach: nu
 }
 function each(layers: VectorTile['layers'], name: string, fn: (q: Record<string, unknown>, geo: Geo, extent: number, type: number) => void) {
   const l = layers[name];
-  if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(f.properties, f.loadGeometry(), l.extent, f.type); }
+  if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(mapTags(f.properties), f.loadGeometry(), l.extent, f.type); }
 }
 function lifted(p: number[], g: Ground, x0: number, z0: number): Float32Array {
   const out: number[] = [];

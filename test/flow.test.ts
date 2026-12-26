@@ -8,6 +8,20 @@ const road = (from: number, to: number, kinds: string, first: number, x = 0): Ro
   return { pts, rank: 7, half: 9, walk: 0, verge: 0, oneway: 1, bridge: false, lanes: { n: kinds.length, wide: 3.6, kinds, mph: 60, first: new Float32Array([first, first]), half, ends: [x, -from, 0, -to] } } as unknown as Road;
 };
 
+it('stops short of the handlebars even on the first step up a ramp', () => {
+  const flow = new Flow(() => {});
+  flow.learn([road(0, 600, '.', -1.8)]);
+  // Only the front of the bicycle is in the way.
+  const scene: Scene = { x: -1.85, y: 0, z: -303, yaw: Math.PI / 2, v: 0, left: false, reach: 250, most: 0, busy: 1, others: [], seen: () => true, flow: () => 25, leave: () => false };
+  const car = flow.enter(0, 0, -300, 0, -1, 20)!;
+  for (let i = 0; i < 30; i++) flow.step(1 / 30, scene, () => 0);
+  expect(car.v).toBe(0);
+  expect(car.z - car.long / 2 - scene.z).toBeGreaterThan(.35);
+  scene.x = -3;
+  flow.step(1 / 30, scene, () => 0);
+  expect(car.v).toBeGreaterThan(0);
+});
+
 it('lets cars from a ramp in, and nobody drives through anybody or stands still', () => {
   let seed = 3; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const flow = new Flow((c) => { c.seed = random(); if (c.seed < 0.1) { c.long = 19; c.wide = 2.55; c.heavy = true; } }, random), last = new Map<Car, number>();

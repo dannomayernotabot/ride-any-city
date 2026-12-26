@@ -6,7 +6,7 @@ import type { Site } from './build';
 import type { Pistes } from './pistes';
 import { runsNear } from '../shared/ski';
 import { within } from './pull';
-import { MapTiles } from './sources';
+import { mapTags, MapTiles } from './sources';
 import { isWater } from './terrain';
 
 type Tags = VectorTileFeature['properties'];
@@ -438,7 +438,7 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
       const mine = (p: Point) => p.x >= x && p.y >= y && p.x < x+size && p.y < y+size;
       for (let i = 0; i < l.length; i++) {
         const f = l.feature(i);
-        use(f.properties, f.type, () => {
+        use(mapTags(f.properties), f.type, () => {
           if (partial && f.type !== 1 && layer !== 'water_name' && layer !== 'water') {
             const [left, top, right, bottom] = f.bbox();
             if (x+right*scale < -pad || y+bottom*scale < -pad || x+left*scale > width+pad || y+top*scale > height+pad) return [];
@@ -643,7 +643,7 @@ function shapesOf(tile: VectorTile, layer: string): Shape[] {
       p.x /= l.extent; p.y /= l.extent;
       box[0] = Math.min(box[0], p.x); box[1] = Math.min(box[1], p.y); box[2] = Math.max(box[2], p.x); box[3] = Math.max(box[3], p.y);
     }
-    out.push({ q: f.properties, type: f.type, lines, box });
+    out.push({ q: mapTags(f.properties), type: f.type, lines, box });
   }
   layers.set(layer, out);
   return out;

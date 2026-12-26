@@ -1,5 +1,6 @@
 import { beams, bridge } from './lamps';
 import * as THREE from 'three';
+import { movingContact, type Probe, SHOULDER } from '../shared/cars';
 import { clamp, smooth } from '../shared/geo';
 import type { Road } from '../shared/types';
 import { type Fleet, KINDS, kindOf, paintOf, trafficIn } from './cars';
@@ -29,6 +30,7 @@ const DOWN = 1000;
 class Trail {
   private p: number[] = []; private x = 0; private y = 0; private z = 0;
   constructor(private long: number) {}
+  copy() { const t = Object.assign(new Trail(this.long), this); t.p = this.p.slice(); return t; }
   add(x: number, y: number, z: number) { const n = this.p.length; this.x = x; this.y = y; this.z = z; if (!n || Math.hypot(x - this.p[n - 3], z - this.p[n - 1]) >= 0.5) { this.p.push(x, y, z); if (n > (this.long * 2 + 200) * 3) this.p.splice(0, 300); } }
   at(behind: number): [number, number, number] {
     let x = this.x, y = this.y, z = this.z, left = behind;
@@ -104,7 +106,7 @@ export class Traffic {
       if (flows(r) || (!bound && (r.rank < 2 || r.half < 2.4 || (two ? r.rank > 5 : r.rank < 3 && Math.random() < (c.sort === 'garbage' ? 0 : 0.55)) || (long > 6 && c.sort !== 'garbage' && (r.rank < 3 || r.half < 4)) || (long > 10 && r.rank > 5) || p.len < Math.min(long, 14) + 4))) continue;
       const s = Math.min(p.len - 3, long / 2 + Math.random() * Math.max(0, p.len - long)), lines = bound ? transit.on(p).filter((o) => transit.lines[o.line].kind === c.sort) : [], line = lines[Math.floor(Math.random() * lines.length)], dir = line ? line.dir : r.oneway ? 1 : Math.random() < 0.5 ? 1 : -1, off = this.place(c, r, dir), q = streets.at(p, s, off), d = Math.hypot(q.x - x, q.z - z);
       if (streets.world.shut?.(q.x, q.z)) continue;
-      if (d < near || d > far || this.all.some((o) => { if (o === c || !o.on) return false; for (let k = 0; k < o.parts.length; k += 4) if (Math.hypot(o.parts[k] - q.x, o.parts[k + 1] - q.z) < 3 + o.parts[k + 3] + long / (c.make ? 1.3 : 2)) return Math.abs(o.y - q.y) < 4; return false; })) continue;
+      if (d < Math.max(near, c.make ? c.len + 3 : 0) || d > far || this.all.some((o) => { if (o === c || !o.on) return false; for (let k = 0; k < o.parts.length; k += 4) if (Math.hypot(o.parts[k] - q.x, o.parts[k + 1] - q.z) < 3 + o.parts[k + 3] + long / (c.make ? 1.3 : 2)) return Math.abs(o.y - q.y) < 4; return false; })) continue;
       const dx = q.dx * dir, dz = q.dz * dir, base = c.base;
       Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
       c.s += base * dir; c.v = c.want * 0.6;
@@ -155,19 +157,25 @@ export class Traffic {
     for (let i = 3; i < a.length; i += 3) { const l = p.s[i / 3] - p.s[i / 3 - 1] || 1, dx = (a[i] - a[i - 3]) / l, dz = (a[i + 2] - a[i - 1]) / l, t = clamp((x - a[i - 3]) * dx + (z - a[i - 1]) * dz, 0, l), d = Math.hypot(a[i - 3] + dx * t - x, a[i - 1] + dz * t - z); if (d < best) { best = d; at = p.s[i / 3 - 1] + t; } }
     return at;
   }
-  /** Keeps a point out of moving cars. */
-  push(p: { x: number; z: number }, r: number, y: number): number {
+  private touch(c: Car, p: Probe, r: number, y: number, push: boolean) {
     let hit = 0;
-    for (const c of this.all) {
-      if (!c.on || Math.abs(c.y - y) > 4) continue;
-      for (let k = 0; k < c.parts.length; k += 4) {
-        const dx = p.x - c.parts[k], dz = p.z - c.parts[k + 1], half = c.parts[k + 3]; if (dx * dx + dz * dz > (half + 3) ** 2 || (!k && !c.make && Math.abs(c.y - y) > 2)) continue;
-        const fx = Math.sin(c.parts[k + 2]), fz = -Math.cos(c.parts[k + 2]), a = dx * fx + dz * fz, b = -dx * fz + dz * fx, A = half + r * 0.6 - Math.abs(a), B = c.wide / 2 + r * 0.6 - Math.abs(b);
-        if (A <= 0 || B <= 0) continue;
-        if (B < A) { const e = b < 0 ? -B : B; p.x -= fz * e; p.z += fx * e; } else { const e = a < 0 ? -A : A; p.x += fx * e; p.z += fz * e; }
-        hit = Math.max(hit, Math.min(A, B));
-      }
+    if (Math.abs(c.y - y) > (c.make ? 4 : 2)) return 0;
+    for (let k = 0; k < c.parts.length; k += 4) {
+      const x = c.parts[k], z = c.parts[k + 1], half = c.parts[k + 3];
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 > (half + 3) ** 2) continue;
+      const bus = c.sort === 'short' || c.sort === 'rapid' || c.sort === 'trolley' || c.sort === 'hybrid';
+      const model = c.sort === 'car' ? c.kind : c.sort === 'garbage' || c.sort === 'van' ? c.sort : bus ? k ? 'joint' : 'bus' : 'other';
+      const h = movingContact(p, r, x, z, c.parts[k + 2], half, c.wide, model, y - c.y);
+      if (!h) continue;
+      if (push) { p.x += h.x * h.depth; p.z += h.z * h.depth; }
+      hit = Math.max(hit, h.depth);
     }
+    return hit;
+  }
+  /** Keeps a point out of moving cars. */
+  push(p: Probe, r: number, y: number): number {
+    let hit = 0;
+    for (const c of this.all) if (c.on) hit = Math.max(hit, this.touch(c, p, r, y, true));
     return hit;
   }
   /** walkers: tells of everybody who is on the roadway. */
@@ -203,10 +211,14 @@ export class Traffic {
       const heavy = long > 6 ? 0.6 : c.dress ? 0.45 : 1, need = 1.9 + Math.max(0, c.v * 1.35 + (c.v * (c.v - lead)) / (2 * Math.sqrt(1.7 * heavy * 2.2))), a = clamp(1.7 * heavy * (1 - (c.v / Math.max(0.1, want)) ** 4 - (need / Math.max(0.1, gap)) ** 2), -8, 2.2), was = c.v;
       c.v = Math.max(0, c.v + a * dt); if (c.v < 0.12 && a < 0.05) c.v = 0;
       const force = (c.v - was) / dt; c.brake = clamp(c.brake + (force < -0.55 || c.v < 0.1 ? 7 : -5) * dt, 0, 1);
+      // Even full braking can be too late. Try the step first, including
+      // the swing of the tail in a turn, before letting it move the rider.
+      const near = c.v > 0 && Math.abs(c.y - me.y) <= 4 && (c.x - me.x) ** 2 + (c.z - me.z) ** 2 < ((c.make ? c.len : front) + 3 + c.v * dt) ** 2;
+      const saved = near ? { ...c, parts: c.parts.slice(), trail: c.trail?.copy() ?? null } : null;
       if (!this.roll(c, c.v * dt)) { c.on = null; return; }
       c.rolled = (c.rolled + c.v * dt) % 1e3;
       if (c.joins && c.on && !c.curve && (this.tick + i) % 5 === 0 && this.freeway?.enter(c, this.coat(c))) { c.on = null; return; }
-      if (c.make) { this.haul(c, dt, me); return; }
+      if (c.make) { this.haul(c, dt, me); if (saved) this.yieldTo(c, saved, me); return; }
       // The rear axle is drawn along by the front one.
       let dx = c.fx - c.rx, dz = c.fz - c.rz; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; c.rx = c.fx - dx * base * 2; c.rz = c.fz - dz * base * 2; const yaw = yawTo(dx, dz), turned = turnTo(c.yaw, yaw); c.yaw = yaw;
       if (d > base * 2 + 4) { c.on = null; return; }
@@ -220,6 +232,7 @@ export class Traffic {
       if (this.jammed(c, i, dt, me)) return;
       const soon = c.curve ?? (c.next && Math.abs(c.next.from - c.s) < 32 ? c.next : null); c.blink = soon && Math.abs(soon.turn) > 0.5 ? Math.sign(soon.turn) : 0;
       c.parts[0] = c.x; c.parts[1] = c.z; c.parts[2] = c.yaw; c.parts[3] = c.len / 2;
+      if (saved) this.yieldTo(c, saved, me);
       if (c.dress) { // Those on two wheels lean into the bend, and put a foot down when they stop.
         const bank = clamp(-Math.atan((spin * c.v * c.v) / 9.81), -0.4, 0.4), bike = c.sort === 'bike'; c.lean += (bank - c.lean) * Math.min(1, dt * 6);
         c.act.to(bike ? (c.v < 0.5 ? 'wait' : 'ride') : 'scoot', bike ? 0.75 : 0); c.act.step(dt, force < -0.3 || c.pitch < -0.045 ? 0 : (c.v * dt) / 5.2);
@@ -228,6 +241,10 @@ export class Traffic {
       this.fleet.moving.push({ who: c, seed: c.seed, kind: c.kind, colour: this.coat(c), x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, rolled: c.rolled, brake: c.brake, driver: left ? 1 : -1, taxi: c.taxi, dip: c.dip, lean: c.lean, steer: c.steer, blink: c.blink });
     });
     this.show();
+  }
+  private yieldTo(c: Car, saved: Car, me: { x: number; y: number; z: number; yaw: number }) {
+    const p = { x: me.x, z: me.z, bike: me };
+    if (this.touch(c, p, SHOULDER, me.y, false) > 1e-7) Object.assign(c, saved, { v: 0, brake: 1 });
   }
   private coat(c: Car) { return c.taxi ? this.coats[c.taxi - 1] : paintOf(c.kind, c.seed); }
   /** The cars on the ramps, for the stream. */

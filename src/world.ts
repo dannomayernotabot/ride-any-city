@@ -1,5 +1,5 @@
 import { runsNear } from './shared/ski';
-import { joinCurbs, parkedBody } from './shared/cars';
+import { contact, joinCurbs, parkedBody, type Probe } from './shared/cars';
 import type { Pistes } from './worker/pistes';
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
@@ -794,7 +794,7 @@ export class World {
     return edge + r;
   }
   /** Moves a point out of the walls, trees, posts and parked cars it touches. Returns how hard it touched. Who is off the ground clears what is lower. */
-  push(p: { x: number; z: number }, r: number, clear = 0, /** Walls that end below this height do not count. With Infinity those of houses never do. */ above = -Infinity): number {
+  push(p: Probe, r: number, clear = 0, /** Walls that end below this height do not count. With Infinity those of houses never do. */ above = -Infinity): number {
     let hit = 0;
     for (let go = 0; go < 3; go++) {
       let deep = 0, nx = 0, nz = 0;
@@ -830,7 +830,7 @@ export class World {
           if (i >= t.data.firm ? clear >= 1.6 : above === Infinity) continue;
           if (i < fixed) touch(solid, i);
           else {
-            const car = this.carAt(t.data, i, p.x, p.z, r);
+            const car = this.carAt(t.data, i, p, r);
             if (car && car.depth > deep) { deep = car.depth; nx = car.x; nz = car.z; }
           }
         }
@@ -876,15 +876,12 @@ export class World {
 
   /** Project onto the long and short axes. A flat tailgate pushes straight back,
    * even between the sides of an open bed or when the car appears around us. */
-  private carAt(d: TileData, i: number, x: number, z: number, r: number) {
-    const k = (i - d.fixed - 4) / 12 * 7, a = d.cars, dx = x - a[k], dz = z - a[k + 2];
+  private carAt(d: TileData, i: number, p: Probe, r: number) {
+    const k = (i - d.fixed - 4) / 12 * 7, a = d.cars, dx = p.x - a[k], dz = p.z - a[k + 2];
     if (!this.parked || dx * dx + dz * dz > (4 + r) ** 2) return;
-    const { long, wide } = parkedBody(this.region.cc, a[k + 5]), fx = Math.sin(a[k + 3]), fz = -Math.cos(a[k + 3]);
-    const along = dx * fx + dz * fz, across = dz * fx - dx * fz;
-    const end = long / 2 + r - Math.abs(along), side = wide / 2 + r - Math.abs(across);
-    if (end <= 0 || side <= 0 || !this.canPark(a, k)) return;
-    const e = (end < side ? along : across) < 0 ? -1 : 1;
-    return end < side ? { depth: end, x: fx * e, z: fz * e } : { depth: side, x: -fz * e, z: fx * e };
+    const { long, wide } = parkedBody(this.region.cc, a[k + 5]);
+    const hit = contact(p, r, a[k], a[k + 2], a[k + 3], long / 2, wide);
+    if (hit && this.canPark(a, k)) return hit;
   }
 
   /** How far one gets on a straight line from a to b, from 0 to 1, before a wall or a parked car comes closer than r. */
@@ -894,7 +891,7 @@ export class World {
       const x = ax + (bx - ax) * k, z = az + (bz - az) * k;
       const far = (s: ArrayLike<number>, i: number) => { const dx = s[i + 2] - s[i], dz = s[i + 3] - s[i + 1], q = Math.min(1, Math.max(0, ((x - s[i]) * dx + (z - s[i + 1]) * dz) / (dx * dx + dz * dz || 1))), ex = x - s[i] - dx * q, ez = z - s[i + 1] - dz * q; return ex * ex + ez * ez > r * r; };
       for (const t of this.around(x, z, 60)) for (const i of t.walls.get(x, z)) {
-        if (i >= t.data.fixed ? this.carAt(t.data, i, x, z, r) : (this.parked || i < t.data.firm) && !far(t.data.solid, i)) return false;
+        if (i >= t.data.fixed ? this.carAt(t.data, i, { x, z }, r) : (this.parked || i < t.data.firm) && !far(t.data.solid, i)) return false;
       }
       for (const i of this.still.get(x, z)) if (!far(this.bodies, i)) return false;
       return true;

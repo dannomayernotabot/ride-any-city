@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contact, type Probe } from '../shared/cars';
 import { hash, toLocal } from '../shared/geo';
 import type { Road } from '../shared/types';
 import { Coaches, MODELS, type Section, WORK } from './coach';
@@ -145,6 +146,18 @@ export class Transit {
   hired(wheels: Wheels) { for (const b of this.hires) { const away = Math.hypot(b.x - this.eye.at.x, b.z - this.eye.at.z); if (this.eye.in(b.x, b.y + 0.5, b.z, 1.2)) wheels.put(b.kind, b.colour, b.x, b.y, b.z, b.yaw, away, 0, 0.09, 0, 0.25, 0.35); } }
   /** The food trucks, drawn together with the buses. */
   stand(coaches: Coaches) { for (const f of this.food) coaches.put({ model: NAMES.indexOf('food'), colour: f.colour, at: (d) => [f.x - f.dx * d, f.y - f.up * d, f.z - f.dz * d], rolled: 0, brake: false, blink: 0, row: 0 }); }
+  /** These trucks stand by the kerb but aren't in the map's parked cars.
+   * Their serving shelf projects 33 cm on the pavement side only. */
+  push(p: Probe, r: number, y: number) {
+    let hit = 0;
+    if (this.coaches) for (const f of this.food) {
+      if (Math.abs(f.y - y) > 3) continue;
+      const x = f.x - f.dx * 2.6 - f.dz * .165, z = f.z - f.dz * 2.6 + f.dx * .165;
+      const h = contact(p, r, x, z, yawTo(f.dx, f.dz), 3.67, 2.63);
+      if (h) { p.x += h.x * h.depth; p.z += h.z * h.depth; hit = Math.max(hit, h.depth); }
+    }
+    return hit;
+  }
   /** Whether a vehicle of this line may go on there in this direction. */
   leads(line: number, dir: number, p: Path) { return this.on(p).some((o) => o.line === line && o.dir === dir); }
   close() { this.gone = true; this.group.removeFromParent(); this.wires.close(); this.coaches?.close(); this.rails.geometry.dispose(); (this.rails.material as THREE.Material).dispose(); for (const m of [this.masts, this.flags, this.huts]) { m.mesh.geometry.dispose(); (m.mesh.material as THREE.Material).dispose(); m.mesh.dispose(); } }
