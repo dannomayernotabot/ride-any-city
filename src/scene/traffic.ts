@@ -238,7 +238,9 @@ export class Traffic {
     const cut = Math.min(merge ? Math.max(5, Math.min(38, p.len - c.s)) : split && p.road.oneway ? 15 : straight ? ease : 3 + r.half + long * 0.25, p.len * 0.45);
     const into = Math.min(split && r.oneway ? 15 : straight ? ease : 3 + p.road.half + long * 0.25, to.p.len * 0.45);
     const from = c.dir > 0 ? p.len - cut : cut, start = join ? clamp(join + to.dir * into, 0, to.p.len) : to.dir > 0 ? into : to.p.len - into;
-    const A = this.streets.at(p, from, c.off), B = this.streets.at(to.p, start, off), k = Math.hypot(B.x - A.x, B.z - A.z) * 0.42, curve: Curve = { was: p, x: [], z: [], s: [0], len: 0, to: to.p, dir: to.dir, off, from, start, turn: to.turn };
+    // At a fork the tangents point into the opposing lane. Stay close to
+    // the chord between lane centres until the carriageways are apart.
+    const A = this.streets.at(p, from, c.off), B = this.streets.at(to.p, start, off), k = Math.hypot(B.x - A.x, B.z - A.z) * (split && !straight ? 0.105 : 0.42), curve: Curve = { was: p, x: [], z: [], s: [0], len: 0, to: to.p, dir: to.dir, off, from, start, turn: to.turn };
     // At the town end of a ramp there may only be signals on the cross street.
     // Drivers turning off beside the ramp face the same light as those going on.
     if (flows(r) !== flows(p.road) || !straight && all.some(n => flows(n.p.road))) {
