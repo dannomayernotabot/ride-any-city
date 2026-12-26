@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { P2, P3 } from '../kit';
-import { grade } from '../pikeplace';
+import { grade } from './plan';
 
 export const brass = 0xb59359, iron = 0x242423, teal = 0x276263, cream = 0xf0e2c4;
 export const pitch = 7.42 / 18, mid = 2.45;

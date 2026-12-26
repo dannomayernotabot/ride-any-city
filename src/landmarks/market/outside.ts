@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Land } from './batch';
 import { dye, Facade, flood, group, lights, made, type P2, type P3, type Parts, prism, rect, rod, shine } from '../kit';
-import { arcade, bay, corner, economy, frame, type Frame, grade, grid, main, north, promenade, sanitary, tables, terrace, theatre, triangle, width, wings } from '../pikeplace';
+import { arcade, bay, corner, economy, frame, type Frame, grade, grid, main, north, promenade, sanitary, tables, terrace, theatre, triangle, width, wings } from './plan';
 
 const green = 0x305744, fir = 0x1d3934, iron = 0x30373a, chalk = 0xeee3c9, clay = 0x944938, buff = 0xc3aa86;
 const roof = 0x686760, soot = 0x332b29, red = 0xa92c24;

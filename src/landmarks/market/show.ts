@@ -3,7 +3,7 @@ import { clamp, hash } from '../../shared/geo';
 import type { Doing } from '../../scene/poses';
 import { grip } from '../../scene/poses';
 import { turnTo } from '../../scene/streets';
-import { grade } from '../pikeplace';
+import { grade } from './plan';
 import { salmon } from './fish';
 import type { Noise } from './noise';
 import { Shape } from './shape';

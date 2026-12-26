@@ -6,7 +6,7 @@ import type { Doing } from '../../scene/poses';
 import { pivot } from '../../scene/streets';
 import { HOLDS } from '../../scene/walkers';
 import { bit } from '../../scene/wear';
-import { bay, footing, grade, vans } from '../pikeplace';
+import { bay, footing, grade, vans } from './plan';
 import { Batch, finish, type Land, type Tick } from './batch';
 import { footway, sellers } from './bouquets';
 import { Shape } from './shape';

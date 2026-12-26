@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeAttributes } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash, tint } from '../../shared/geo';
 import { flood, made, type P2, type P3 } from '../kit';
-import { promenade, tables } from '../pikeplace';
+import { promenade, tables } from './plan';
 import { angle, Batch, type Land, type Tick } from './batch';
 
 // The arcade and the outdoor counters run at slightly different angles.

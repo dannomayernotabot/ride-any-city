@@ -1,8 +1,9 @@
 // These files all cover Seattle. Keep the list light enough to use before Three.js arrives.
+export let market: typeof import('./pikeplace');
 export const districts = [
   () => import('./seattle'),
   () => import('./puget'),
-  () => import('./pikeplace'),
+  () => import('./pikeplace').then(m => market = m),
   () => import('./center'),
   () => import('./waterfront'),
   () => import('./terrace'),

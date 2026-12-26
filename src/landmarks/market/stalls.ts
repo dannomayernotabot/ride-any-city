@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hash, tint } from '../../shared/geo';
-import { bay, grade } from '../pikeplace';
+import { bay, grade } from './plan';
 import type { P3 } from '../kit';
 import { Batch, cream, finish, iron, type Tick } from './batch';
 import { Cards } from './cards';

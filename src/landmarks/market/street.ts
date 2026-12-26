@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cars, Row, standing } from '../../scene/cars';
 import { Under } from '../../scene/many';
 import { RISE } from '../../shared/types';
-import { vans } from '../pikeplace';
+import { vans } from './plan';
 import type { Land, Tick } from './batch';
 
 function deliveries(hall: THREE.Object3D, land: Land) {

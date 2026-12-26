@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { bay, footing, grade, width } from '../pikeplace';
-import { front, wall } from './floor';
+import { bay, footing, front, grade, wall, width } from './plan';
 import { Batch, canvas, cream, finish, iron, type Land, mid, pitch, surface, teal, type Tick } from './batch';
 import { rachel } from './rachel';
 import { seafood } from './fish';

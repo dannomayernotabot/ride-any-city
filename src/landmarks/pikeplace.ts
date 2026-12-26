@@ -7,6 +7,7 @@ import { rect, type P2, type P3 } from './kit';
 
 import { floor } from './market/floor';
 
+export { front, wall } from './market/floor';
 export { CORNERS } from './corner';
 
 // The clock in seattle.ts is the survey point. x follows First Avenue, z goes down Pike to the bay.
