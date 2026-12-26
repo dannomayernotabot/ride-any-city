@@ -216,6 +216,8 @@ let dropped = false;
 /** Says where one has come down: the street, the park or the sight, and the neighbourhood. */
 async function welcome() {
   const c = city!, w = c.world, { x, z, yaw } = rider, street = w.street(x, z, Math.sin(yaw), -Math.cos(yaw)), sight = pins.find((p) => Math.hypot(p.x - x, p.z - z) < 60)?.name;
+  const run = w.pistes?.at(x, z, Math.sin(yaw), -Math.cos(yaw));
+  if (run?.name) { ui.arrive(run.name, run.detail); return; }
   // Only the map knows the parks, and the neighbourhoods whose squares are not here yet.
   const p = await within(w.mapPlace(x, z).catch(() => null), 2500);
   if (c !== city) return;
@@ -852,7 +854,9 @@ function showHud(c: City) {
   const speed = `${Math.round(Math.abs(rider.v) * (w.region.mph ? 2.237 : 3.6))}`, unit = w.region.mph ? 'mph' : 'km/h';
   // High up the neighbourhood says more than the street right below.
   const here = f.on && !f.landed ? '' : c.marks.called(rider.x, rider.z, rider.roof && rider.vy > -5);
-  if (here) ui.hud(here, area || c.place.name, speed, unit);
+  const run = up <= 60 && w.pistes?.at(rider.x, rider.z, dx, dz);
+  if (run && run.name) ui.hud(run.name, run.detail, speed, unit);
+  else if (here) ui.hud(here, area || c.place.name, speed, unit);
   else if (up > 60) ui.hud(area || c.place.name, area ? c.place.name : '', speed, unit); else ui.hud(street, [cross && `at ${cross}`, area || c.place.name].filter(Boolean).join(', '), speed, unit);
   rider.screenText(speed, unit);
   ui.drawMap(w, rider.x, rider.z, rider.yaw);

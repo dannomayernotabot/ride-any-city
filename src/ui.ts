@@ -207,7 +207,11 @@ export class Ui {
     this.act.opened(open);
     if (open) { const i = $<HTMLInputElement>('search'); i.value = ''; this.eager = false; this.results([]); this.hint(why); if (!phone) i.focus(); } else { this.seek?.abort(); clearTimeout(this.wait); $('view').focus(); }
   }
-  private choose(p: Place) { this.toggle(false); this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town, result: p.result }); }
+  private choose(p: Place) {
+    this.toggle(false);
+    if (p.result && this.act.at()?.world.pistes?.stops.includes(p.result)) { this.act.jump(p.result); return; }
+    this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town, result: p.result });
+  }
   private hint(t: string) { $('hint').textContent = t; }
   private look(typed: string, wait = 250) {
     const text = typed.trim();
@@ -215,7 +219,10 @@ export class Ui {
     this.seek?.abort();
     if (!text) { this.results([]); this.hint(''); return; }
     // First what is known here: well-known cities and whatever was found before. The rest of the world follows a moment later.
-    const have = join(suggest(text), this.heard.filter((p) => fits(text, p.name, p.detail)));
+    const world = this.act.at()?.world;
+    const runs = (world?.pistes?.stops ?? []).filter(s => fits(text, s.name)).sort((a,b) => fits(text,b.name)-fits(text,a.name)).slice(0, 4);
+    const local = runs.map(s => ({ ...s, result: s, cc: world!.region.cc, detail: s.everyday! }));
+    const have = join([...local, ...suggest(text)], this.heard.filter((p) => fits(text, p.name, p.detail)));
     this.results(have);
     this.hint('');
     // One letter says too little to ask the whole world about, unless the script needs no more.
@@ -227,7 +234,7 @@ export class Ui {
         const r = await search(text, s.signal);
         for (const p of r) if (!this.heard.some((o) => o.name === p.name && o.detail === p.detail)) this.heard.unshift(p);
         this.heard.length = Math.min(this.heard.length, 200);
-        const fit = (p: Found) => +(fits(text, p.name, p.detail) > 0), list = join(suggest(text), [...r].sort((a, b) => fit(b) - fit(a))), at = this.at < 0 ? null : this.picks[this.at];
+        const fit = (p: Found) => +(fits(text, p.name, p.detail) > 0), list = join([...local, ...suggest(text)], [...r].sort((a, b) => fit(b) - fit(a))), at = this.at < 0 ? null : this.picks[this.at];
         this.results(list);
         if (at) { this.at = list.findIndex((p) => p.name === at.name && p.lat === at.lat); this.mark(); }
         this.found = text;

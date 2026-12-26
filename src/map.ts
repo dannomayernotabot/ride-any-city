@@ -79,7 +79,7 @@ export class BigMap {
   /** What lies on top of the map: the buttons and the lines of text. */ private covers: { x: number; y: number; w: number; h: number }[] = [];
 
   constructor(private act: MapActs) {
-    this.search = new MapSearch({ ...act, visit: (s) => this.visit(s) }, REACH);
+    this.search = new MapSearch({ ...act, sights: () => [...(act.sights() ?? []), ...(this.world?.pistes?.stops ?? [])], visit: (s) => this.visit(s) }, REACH);
     this.ui = build(this, this.search.box);
     const { land, box, say } = this.ui;
     const read = () => { if (!say.hidden) { say.hidden = true; this.cover(); } };

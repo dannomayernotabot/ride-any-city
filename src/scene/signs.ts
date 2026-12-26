@@ -22,6 +22,7 @@ const tint = new Map<string | number, THREE.Color>(), tone = (s: string | number
 const BOARDS: [string, string][] = [['#1f2a2c', '#f4ead2'], ['#f4eee0', '#22302b'], ['#7d2a22', '#fbf1dc'], ['#214a6b', '#ffffff'], ['#f2b21b', '#1c1a14'], ['#2c5b49', '#f6f1df'], ['#ffffff', '#b3261e'], ['#3a2b45', '#f3e6f6']];
 const LAMPS: [string, string][] = [['#f6f4ec', '#c01f1c'], ['#c51d1a', '#ffffff'], ['#f3c313', '#17150f'], ['#f7f5ee', '#1a1c1e'], ['#1348a6', '#ffffff'], ['#0d7a45', '#ffffff'], ['#15171b', '#ffd23a'], ['#f5f3ea', '#12489c'], ['#e4610f', '#ffffff'], ['#c51d1a', '#ffe14a'], ['#17181d', '#54e0f0'], ['#b01668', '#ffffff'], ['#f3c313', '#b3170f'], ['#17181d', '#ff5fa0']];
 const FACE = ['Georgia, serif', '"Overpass Variable", sans-serif', '"Trebuchet MS", sans-serif', 'Futura, "Century Gothic", sans-serif', '"Gill Sans", Optima, sans-serif'];
+const BADGE = FACE.length;
 const HAN = /[\u3040-\u30fa\u3400-\u9fff\uac00-\ud7af\uff10-\uff5a]/;
 
 /** The large picture. Names that are no longer needed stay in it until their layer is wanted. */
@@ -57,6 +58,17 @@ class Names {
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     g.fillStyle = g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
     if (kind >= LOOK.row) { this.road(text, w, h, kind, wide); return; }
+    if (of === BADGE) {
+      const grade = Number(text);
+      g.beginPath();
+      if (grade <= 2) g.arc(32, 32, 23, 0, Math.PI*2);
+      else if (grade === 3) g.rect(11, 11, 42, 42);
+      else for (const x of grade === 4 ? [32] : [17,47]) {
+        const w = grade === 4 ? 25 : 14;
+        g.moveTo(x, 5); g.lineTo(x+w, 32); g.lineTo(x, 59); g.lineTo(x-w, 32); g.closePath();
+      }
+      g.fill(); return;
+    }
     if (plate && !plate.cut) { const e = plate.framed ? 6 : 4; g.lineWidth = plate.framed ? 1.6 : plate.on === 'blade' ? 3 : 2.4; g.strokeRect(e, e, wide - e * 2, H - e * 2); }
     const face = !plate ? FACE[of as number] : plate.cut ? '"Times New Roman", Georgia, serif' : plate.ink === '#16181a' ? '"Helvetica Neue", Arial, sans-serif' : '"Overpass Variable", Overpass, sans-serif';
     const font = (size: number) => { g.font = `${plate ? 700 : 600} ${size}px ${face}`; }, name = plate?.cut ? text.toUpperCase() : text;
@@ -230,6 +242,18 @@ export class Signs {
       all.push({ deep: 0.05, ...b, shape, tone: tone(back), ink: tone(ink), key: b.text && `${b.text}|${typeof b.face === 'number' ? b.face : style}${b.seed > 0.72 && b.kind !== SCREEN ? 'r' : ''}|${across(...shape).toFixed(2)}${shape[1] > shape[0] ? 'u' : ''}${b.kind >= LOOK.row ? shape.map((v) => v.toFixed(1)) : ''}` });
     };
     const name: [string, string] = [plate.back, plate.ink], sort = plate.point ? POINTED : plate.framed ? FRAMED : PAINTED;
+    for (const { x: a, z: b, nx, nz, boards } of this.world.pistes?.forks ?? []) {
+      const d = Math.hypot(a-x, b-z);
+      if (d > 105) continue;
+      const ground = this.world.land(a,b), top = ground + 1.5 + (boards.length-1)*.51;
+      posts.push([a, ground-.35, b, top-ground+.5]);
+      boards.forEach(({ name, grade, side }, i) => {
+        const plate = { y: top-i*.51, nx, nz, h: .46, kind: PAINTED, seed: .32, d };
+        const text = side < -.25 ? '↖  ' + name : name + (side > .25 ? '  ↗' : '  ↑');
+        add({ ...plate, x: a+.23*nz+.08*nx, z: b-.23*nx+.08*nz, w: 2.65, face: 1, text }, [0x103450, 0xffffff]);
+        add({ ...plate, x: a-1.325*nz+.08*nx, z: b+1.325*nx+.08*nz, w: .46, face: BADGE, text: String(grade) }, [0xffffff, grade <= 2 ? 0x008341 : grade === 3 ? 0x0064c1 : 0x090e19]);
+      });
+    }
     for (const t of this.world.around(x, z, 460)) {
       for (const s of t.data.shops) {
         const d = Math.hypot(s.x - x, s.z - z), seed = hash(Math.round(s.x * 10), Math.round(s.z * 10));

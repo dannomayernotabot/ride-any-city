@@ -2,6 +2,7 @@ import type { VectorTile, VectorTileFeature } from '@mapbox/vector-tile';
 import { clamp, mix, tileCorner, tileSize, toLocal } from '../shared/geo';
 import type { MapAsk, MapName, MapPlace, MapSheet } from '../shared/types';
 import type { Site } from './build';
+import { runsNear } from '../shared/ski';
 import { within } from './pull';
 import { MapTiles } from './sources';
 import { isWater } from './terrain';
@@ -405,7 +406,8 @@ function numbered(q: Tags) {
 }
 
 export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
-  const { all, whole, size, level } = await squares(site, ask), fine = level === 14;
+  const [{ all, whole, size, level }, piste] = await Promise.all([squares(site, ask), runsNear(site.origin, site.region.snow)]);
+  const fine = level === 14;
   const { w, h, dpr } = ask, width = w/dpr, height = h/dpr, k = ask.k/dpr, close = k > .3;
   // Without the graphics card, which needs half a second for the first thousand houses. The ride would stand still for so long.
   const canvas = new OffscreenCanvas(w, h), g = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -468,6 +470,12 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
   await paint('water', q => isWater(q) ? WATER : undefined);
   for (const rings of lakes) mask.fill(rings, LAKE);
   if (k > .5) await paint('building', q => below(q) ? undefined : '#e3ded3');
+  const winter = (kind: string, lines: Point[][]) => !piste || !['service','track','path'].includes(kind) ? lines : lines.flatMap(line =>
+    piste.outside(line.flatMap(p => [p.x, p.y]), ask.x, ask.z, 1/k).map(points => {
+      const result: Point[] = [];
+      for (let i = 0; i < points.length; i += 2) result.push({ x: points[i], y: points[i+1] });
+      return result;
+    }));
   const runways = new Path2D();
   each('aeroway', false, (q, type, read) => { if (type === 2 && q.class === 'runway') trace(runways, read()); });
   for (const square of all) {
@@ -479,12 +487,13 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
       if (!road) return;
       // Pavements and crossings would double every street in town. In a park the paths are the streets.
       const onFoot = q.class === 'path' && (q.subclass === 'footway' || q.subclass === 'steps');
-      lay(road, onFoot ? read().filter(r => { const p = r[r.length >> 1]; return mask.at(p.x, p.y) === LAWN; }) : read());
+      lay(road, winter(String(q.class), onFoot ? read().filter(r => { const p = r[r.length >> 1]; return mask.at(p.x, p.y) === LAWN; }) : read()));
     }, [square]);
     g.fillStyle = PAVED; g.fill(squaresAndPiers);
     await pause();
   }
   g.lineCap = 'butt'; g.lineWidth = Math.max(1.5, 45*k); g.strokeStyle = PAVED; g.stroke(runways); g.lineCap = 'round';
+  piste?.draw(g, ask.x, ask.z, k, width, height);
   await roads(g, levels);
   await pause();
   if (ask.bare) return { picture: canvas.transferToImageBitmap(), names: [], whole, dots: [] };
@@ -554,8 +563,14 @@ export async function drawMapSheet(site: Site, ask: MapAsk): Promise<MapSheet> {
     // The street on top of a tunnel is not the tunnel.
     if (rank > 5 && /\btunnel$/i.test(text)) return;
     if (!ref && abbreviate) text = shorten(text);
-    for (const line of read()) add(text, rank, ref, line);
+    for (const line of winter(kind, read())) add(text, rank, ref, line);
   });
+  if (piste && k > .15) for (const { name, kind, area, p } of piste.within(ask.x, ask.z, width/k, height/k)) {
+    if (!name || area || (kind !== 'run' && k < .5)) continue;
+    const line: Point[] = [];
+    for (let i = 0; i < p.length; i += 2) line.push({ x: (p[i]-ask.x)*k, y: (p[i+1]-ask.z)*k });
+    add(name, 3, false, line);
+  }
   each('waterway', true, (q, type, read) => {
     if (type !== 2 || !q.name || below(q) || (q.class !== 'river' && q.class !== 'canal')) return;
     for (const line of read()) add(String(q.name), RIVER, false, line);
@@ -671,6 +686,7 @@ export async function placeAt(site: Site, x: number, z: number, k?: number, rest
   }
   out.inside = shapes('building').some(s => !below(s.q) && has(s, u, v));
 
+  const piste = await runsNear(site.origin, site.region.snow), hill = piste?.hill(x, z), run = piste?.at(x, z);
   let best = k ? clamp(12/k, 30, 90) : 30;
   each('transportation_name', 2, (q, d) => {
     const rank = ways.get(String(q.class))?.[0];
@@ -678,6 +694,7 @@ export async function placeAt(site: Site, x: number, z: number, k?: number, rest
     // From afar nobody can point at a small one.
     if (k && k < .085 && rank < 4) return;
     // The street is a better answer than the path or the driveway beside it.
+    if (hill && rank < 2) return;
     if (rank < 2) d += 6;
     if (d < best) { best = d; out.street = q.name ? String(q.name).split(';')[0].trim() : numbered(q); }
   });
@@ -722,5 +739,6 @@ export async function placeAt(site: Site, x: number, z: number, k?: number, rest
     each('waterway', 2, (q, d) => { if (q.name && d < Math.min(best, 150) && !below(q)) { best = d; out.water = String(q.name); } });
     each('water_name', 1, (q, d, p) => { if (q.name && (sea ? d < Math.min(best, 400) : has(pool!, p.x, p.y))) { best = sea ? d : 0; out.water = String(q.name); } });
   }
+  if (run?.name) { out.street = run.name; out.area = run.detail; out.park = undefined; }
   return out;
 }
