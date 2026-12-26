@@ -65,9 +65,10 @@ export class Labels {
       // Measuring the text forces a layout. Wait until the anchor is in view.
       if (fits && !s.e) this.make(s, at);
       const half = s.wide / 2 + 5;
-      const overlaps = ([a, b, c, d]: [number, number, number, number]) => px - half < c && px + half > a && py - 32 < d && py + 4 > b;
-      const free = fits && px > half && px < w - half && !taken.some(overlaps)
-        && (!s.shop || !(signs ??= city.signs.emblems.letters(camera, w, h)).some(overlaps));
+      const free = fits && px > half && px < w - half && !taken.some(([a, b, c, d]) => px - half < c && px + half > a && py - 32 < d && py + 4 > b)
+        // Only the tag itself can cover lettering. Leave the extra space between tags out of this test.
+        && (!s.shop || !(signs ??= city.signs.emblems.letters(camera, w, h)).some(([a, b, c, d]) =>
+          px - s.wide / 2 < c && px + s.wide / 2 > a && Math.round(py) - 24 < Math.round(d) && py > b));
       if (spare) {
         if (!free) { s.e?.remove(); continue; }
         const hidden = [...keep.values()].findLast(q => !q.on)!;
