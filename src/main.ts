@@ -343,8 +343,11 @@ async function load({ result, aim, ...place }: Place) {
           if (!stood) { stood = waited; passed('streets'); stage('the hills'); }
           if (now.horizon || waited > stood + (phone ? 12000 : 250) || waited >= 3000 * slow) break;
         } else {
+          if (radius >= search) break;
+          // The wider search can include squares we already have from the fly-in.
           radius = search;
-          if (world.stands(to.x, to.z, search)) break;
+          tried = -1;
+          if (world.stands(to.x, to.z, radius)) continue;
         }
       }
       // A short failure heals by itself. After nine seconds without a single street, or at once without any connection, say so instead of making people wait.
@@ -450,7 +453,9 @@ function arrive(c: City, at: Spot) {
 async function drop(x: number, z: number, result?: Stop) {
   const c = city;
   if (!c) return;
-  const w = c.world, at = Math.hypot(x, z) > 12000 || (result && !w.stands(x, z, reachOf(w.origin, result))) ? null : result ? approach(w, x, z, result) : ground(w, x, z), turn = turnOfCity;
+  const w = c.world, turn = turnOfCity;
+  const ready = Math.hypot(x, z) <= 12000 && (!result || w.stands(x, z, reachOf(w.origin, result)));
+  const at = !ready ? null : result ? approach(w, x, z, result) : ground(w, x, z);
   bound = null; dropped = true;
   // Down to the ground, also for whoever hangs in the air.
   if (rider.flight.on) { rider.fly(false, w); landed(); }
