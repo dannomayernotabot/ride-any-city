@@ -81,7 +81,7 @@ function museum() {
     paint.push(dye(bar([x, y, z], [u, v, t], r, r, 6), colour));
 
   // The sash sits behind the casing. Turn the whole opening together for the side and rear walls.
-  function sash(x: number, y: number, z: number, w: number, h: number, colour: number, turn = 0) {
+  function sash(x: number, y: number, z: number, w: number, h: number, colour: number, turn = 0, fixed = false) {
     const pane = (p: Parts, c: number, a: number, b: number, d: number, u: number, v: number, t: number) =>
       p.push(dye(block(a, b, d, u, v, -t).rotateY(turn).translate(x, y, z), c));
     // Bury the glass edges under the trim so they never share its outer faces.
@@ -90,6 +90,7 @@ function museum() {
       pane(paint, colour, 0.085, h, 0.14, s * (w - 0.085) / 2, 0, 0.06);
       pane(paint, colour, w - 0.17, 0.08, 0.13, 0, s * (h - 0.08) / 2, 0.06);
     }
+    if (fixed) return; // The three fixed panes share one sill around the bay.
     pane(paint, colour, w - 0.17, 0.045, 0.065, 0, 0, 0.087);
     pane(cement, trim, w + (colour === blue ? 0 : 0.03), 0.08, 0.23, 0, -h / 2 - 0.04, 0.1);
   }
@@ -259,8 +260,13 @@ function museum() {
   for (let i = 1; i < 44; i++) put(paint, white, 0.043, 0.7, 0.043, -8.9 + i * 8.05 / 44, 4.45, -13.16);
   for (const x of [-8.9, -0.85]) for (let i = 1; i < 11; i++) put(paint, white, 0.043, 0.7, 0.043, x, 4.45, -13.16 + 0.185 * i);
   sash(-2.54, 5.2, -11.1, 0.94, 1.73, trim);
-  put(paint, trim, 2.99, 2.43, 0.39, -6.67, 5.2, -11.29);
-  for (const x of [-7.59, -6.67, -5.75]) sash(x, 5.2, -11.485, 0.89, 1.69, white);
+  const bay: [number, number][] = [[-8.57, -11.08], [-7.47, -11.68], [-5.87, -11.68], [-4.77, -11.08]];
+  const ledge: [number, number][] = [[-8.88, -11.08], [-7.51, -11.84], [-5.83, -11.84], [-4.46, -11.08]];
+  paint.push(prism(bay, 4, 6.27, trim), prism(ledge, 4.32, 4.4, white), prism(ledge, 6.27, 6.5, trim));
+  for (let i = 1; i < bay.length; i++) {
+    const [x, z] = bay[i - 1], [u, v] = bay[i];
+    sash((x + u) / 2, 5.33, (z + v) / 2, Math.hypot(u - x, v - z) - 0.2, 1.86, white, Math.atan2(z - v, u - x), true);
+  }
   for (const x of [-2.5, -4.34, -6.31]) {
     sash(x, 2.49, -11.1, 1.13, 1.74, trim);
     for (let j = -2; j <= 2; j++) {
