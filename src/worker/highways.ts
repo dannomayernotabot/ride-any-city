@@ -240,6 +240,23 @@ export class Highways {
     for (const o of new Set(c.filter((_, i) => i % 2 === 0).map((i) => this.paths[i]))) {
       if (o === p) continue;
       const t = o.onto(q.x, q.z), r = o.raw(t.s), run = o.run(t.s), mid = t.s > 3 && t.s < o.len - 3, same = r.dx * q.dx + r.dz * q.dz;
+      // Opposite carriageways meet at a single map point. Their inner
+      // stripes and shoulders start only once the lanes have parted.
+      if (own.one && run.one && !own.ramp && !run.ramp && same < -0.5 && t.d < SAME && (end ? t.s : o.len - t.s) < SAME) {
+        const span = Math.min(24, p.len / 2, o.len / 2);
+        let side = 0, d = 0;
+        while (d < span) {
+          d = Math.min(span, d + 1);
+          const a = p.raw(end ? s - d : d), b = o.raw(end ? d : o.len - d);
+          const gap = (b.z - a.z) * a.dx - (b.x - a.x) * a.dz;
+          side = Math.sign(gap);
+          if (Math.abs(gap) > (own.n * own.wide + run.n * run.wide) / 2 + 0.2) break;
+        }
+        if (side) {
+          const a = end ? s - d : 0, b = end ? s : d;
+          p.edges.push([side, a, b, 0]); p.shut.push([side, a, b]);
+        }
+      }
       // Of two that only begin at the same point the larger one stays.
       if (t.d > SAME || (run.flips || own.flips ? Math.abs(same) : same) < 0.5 || !run.one || !own.one || (!mid && (weight(run) < weight(own) || (weight(run) === weight(own) && this.paths.indexOf(o) > this.paths.indexOf(p))))) continue;
       const d = t.d - (run.ramp ? 0 : 1) - (mid ? 1 : 0);
