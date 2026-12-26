@@ -76,7 +76,7 @@
   {
     "at": [40.484812, -106.832854], "name": "Bjorn’s Honey",
     "source": "https://steamboat.mainstreetsteamboat.com/directory/", "sure": 0.71,
-    "wall": "brick", "color": "#ac6147", "trim": "#d9b788", "floors": 2, "windows": "punched", "top": "cornice", "ground": {"wall": "stone", "color": "#c39773"},
+    "wall": "brick", "color": "#995442", "trim": "#c7a37c", "floors": 2, "height": 8.9, "windows": "punched", "top": "flat", "ground": {"wall": "stone", "color": "#c39773"},
     "signs": [{"text": "BJORN’S HONEY", "shape": "band", "street": "Lincoln Avenue", "board": "#f5c753", "ink": "#402324", "light": "lit"}]
   },
   {
