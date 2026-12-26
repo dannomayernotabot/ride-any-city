@@ -482,13 +482,20 @@ function arrival(l:Lodge, grade:Grade, ceiling:number, a:number) {
     if(Math.abs(j)===1){
       l.block('paint',rail,2,.12,.35,u,floor+.06,-.18);
       l.block('paint',rail,.12,2.73,.31,u,floor+1.37,-.18);
-      for(const side of [-1,1])l.block('paint',0xdab377,.07,.89,.17,u+side*.21,floor+1.3,-.32);
+      for(const side of [-1,1]){
+        const pull=u+side*.21;
+        l.block('paint',0xdab377,.055,.89,.06,pull,floor+1.3,-.22);
+        for(const h of [.96,1.64])l.block('paint',0xc89b5c,.045,.055,.15,pull,floor+h,-.14);
+      }
     }else l.block('wood',oak,2,.35,.37,u,floor+.17,-.15);
   }
   for(const side of [-1,1]){
     l.block('ashlar',sand,.82,ceiling-floor+4,.89,7*side,(ceiling+floor-4)/2,-.17);
     l.block('wood',oak,.36,ceiling-floor-4.6,.61,3.6*side,(ceiling+floor+4.6)/2,-.18);
-    l.lamp(side*3.34,floor+2.21,-.42);
+    // Mount each lantern on the jamb beside the door.
+    l.block('paint',rail,.14,.31,.045,side*3,floor+2.21,-.26);
+    l.block('paint',rail,.08,.09,.11,side*3,floor+2.21,-.31);
+    l.lamp(side*3,floor+2.21,-.42);
   }
   l.block('glass',0x657d81,12.8,2.43,.12,0,floor+6.85,-.13);
   for(let j=-5;j<=5;j++)l.block('wood',oak,.13,2.6,.33,j*1.16,floor+6.85,-.21);
