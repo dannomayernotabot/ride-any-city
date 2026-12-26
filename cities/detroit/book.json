@@ -1,4 +1,6 @@
 [
+  { "at": [42.33155, -83.046855], "name": "Parc", "source": "https://www.openstreetmap.org/way/107622364 · https://commons.wikimedia.org/wiki/File:The_lawn_at_Campus_Martius_Park.jpg", "sure": 0.96,
+    "height": 4.4, "floors": 1, "wall": "glass", "color": "#536466", "trim": "#dfd7c4" },
   { "at": [42.33606, -83.04091], "source": "https://www.openstreetmap.org/way/107458391 · https://commons.wikimedia.org/?curid=46008451", "sure": 0.94,
     "floors": 30, "wall": "glass", "windows": "curtain", "color": "#11639b" },
   { "at": [42.3348933, -83.0423845], "name": "Five Guys", "source": "https://www.openstreetmap.org/way/110580104 · https://www.openstreetmap.org/node/10805211407 · https://commons.wikimedia.org/?curid=46008451", "sure": 0.9,

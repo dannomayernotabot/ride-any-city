@@ -49,6 +49,8 @@
 - Bridge heights, grades, widths, bank slopes and retaining wall heights estimated from © OpenStreetMap contributors osm.org/copyright (ODbL) via OpenFreeMap 8740459 443535726 443535731 443535729 30259903 455536785 455536799 89413703 747431052 377273644 1434815562 168177942, USGS 3DEP mapterhorn.com/attribution & USDA/USGS basemap.nationalmap.gov (PD), banks checked vs Jason Zhang commons.wikimedia.org/?curid=75792295 (CC BY-SA 3.0), Ab5602 commons.wikimedia.org/?curid=116986766 (CC BY-SA 4.0) & formulanone commons.wikimedia.org/?curid=149818317 (CC BY-SA 2.0).
 - Views, heights & details estimated from © OpenStreetMap contributors (ODbL) 4898838 330839648 742989450 735053634 107458391 & book.json, Antony-22 commons.wikimedia.org/?curid=168326540, Michael Barera commons.wikimedia.org/?curid=114596132 & Monroe above, JJonahJackalope commons.wikimedia.org/?curid=118450682 (CC BY-SA 4.0), Andrew Jameson commons.wikimedia.org/?curid=8955230 (CC BY-SA 3.0).
 
+- © OpenStreetMap contributors (ODbL, link above) 107622364, 107622380, 107339858, 8745237, 500362790 for Parc’s one storey, the lawn and street names, with roof height, finishes and edging estimated from the lawn photo above.
+
 ## What I checked
 
 The start is Campus Martius. Compare Michigan Central Station from the park, the Guardian Building from below and the Fox Theatre from across the street. The pale station arches, copper-coloured piers and vertical theatre sign should all be in frame.
