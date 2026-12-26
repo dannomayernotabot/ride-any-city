@@ -37,8 +37,12 @@ export class Labels {
     const fresh = (this.wait -= dt) < 0;
     if (fresh) {
       this.wait = 0.4;
-      // On a phone the street, the speed and the hints stand where the tags are.
-      if (phone) this.words = ['map', 'street', 'detail', 'pace', 'tip', 'note', 'fly'].flatMap((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r?.width ? [[r.left - 4, r.top - 4, r.right + 4, r.bottom + 4] as [number, number, number, number]] : []; });
+      // Leave the controls and arrival text clear until they fade away.
+      const words = phone ? ['#map', '#street', '#detail', '#pace', '#tip', '#note', '#fly'] : ['#keys:not(.gone)', '#arrive.on', '#tip'];
+      this.words = words.flatMap((selector) => {
+        const r = document.querySelector(selector)?.getBoundingClientRect();
+        return r?.width ? [[r.left - 4, r.top - 4, r.right + 4, r.bottom + 4] as [number, number, number, number]] : [];
+      });
     }
     // Only count a name towards the mix once it actually fits on screen.
     const count = new Map<string, number>();
