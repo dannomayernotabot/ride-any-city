@@ -564,11 +564,6 @@
     "ground": {"wall": "stone", "color": "#897565"}
   },
   {
-    "at": [40.460238, -106.798378],
-    "source": "https://www.openstreetmap.org/way/237600663", "sure": 0.72,
-    "wall": "wood", "color": "#805940", "trim": "#52372a"
-  },
-  {
     "at": [40.461673, -106.798518],
     "source": "https://www.openstreetmap.org/way/237600664", "sure": 0.72,
     "wall": "stucco", "color": "#e3d5bb", "trim": "#644d3f", "top": "flat"
