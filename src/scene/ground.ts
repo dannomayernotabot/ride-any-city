@@ -289,7 +289,7 @@ const SURFACE = /* glsl */ `
       o.c *= 1. - .45 * (1. - smoothstep(0., .07, vGrid.y)); o.hold += max(.4 * in_ * in_, .8 * pool(at) * (1. - smoothstep(.7, 1.3, y + .5 * (vnoise(at * 1.3 + 7.) - .5)))); litter = many * .6 + in_ * in_ * (.2 + 1.2 * smoothstep(.35, .7, vnoise(at * .35 + 3.)));
     }
     c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
-    if (water.y > .3 && uWet > .9) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine; }
+    if (water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
   } else if (kind < 1.5) { // pavement: poured concrete, or slabs
     if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
     else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); }

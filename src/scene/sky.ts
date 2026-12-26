@@ -39,8 +39,18 @@ const WINTER: Light[] = [
 ];
 const SUMMER: Light = { ...LIGHTS[0], name: 'Summer sun', sun: [47, 137], sunColour: 0xffebd2, sunPower: 12, air: 1 / 34000,
   sky: { ...LIGHTS[0].sky, rise: 47, haze: 0.75, glow: 0.72 } };
+/** Under a storm. Hardly any sun comes through, so all the light falls evenly out of a low grey ceiling, and the far end of the street is lost in the rain. */
+const STORMS: Light[] = [
+  { ...LIGHTS[0], name: 'Rainy afternoon', sun: [38, 234], sunColour: 0xdfe6ee, sunPower: 1.6, soft: 0.03, top: 0x6f7a86, low: 0x98a1a9, give: 2.4, ground: 0x5d6063, air: 1 / 2600, wet: 1, exposure: 0.82,
+    sky: { rise: 38, sky: 5, haze: 2.2, pale: 0.5, cover: 0.97, thick: 1900, dense: 0.02, soft: 0.9, cirrus: 0, glow: 0.35, town: 0 } },
+  { ...LIGHTS[1], name: 'Rainy night', air: 1 / 4000, sky: { ...LIGHTS[1].sky, cover: 0.97, soft: 0.8 } },
+];
+/** A light has a number: 0 for the day, 1 for the night, and 2 more when it rains. */
+export const rains = (n: number) => n > 1;
+/** In which order they follow each other. Where snow lies it does not rain. */
+export const skiesOf = (w?: { region: { snow: number } }) => (w?.region.snow ? [0, 1] : [0, 2, 1, 3]);
 export const lightFor = (n: number, w?: { hasWinter: boolean; region: { snow: number } }) =>
-  w?.region.snow ? WINTER[n] : w?.hasWinter && !n ? SUMMER : LIGHTS[n];
+  w?.region.snow ? WINTER[n % 2] : rains(n) ? STORMS[n - 2] : w?.hasWinter && !n ? SUMMER : LIGHTS[n];
 
 export class Sky {
   readonly dome: THREE.Mesh;
@@ -101,7 +111,7 @@ export class Sky {
     u.uSun.value.copy(this.towards); u.uSunColour.value.set(l.sunColour).multiplyScalar(Math.min(1, l.sunPower / 3));
     // At night it is the moon.
     const disc = l.night > 0.5 ? 160 : 600;
-    world.night.value = l.night; world.wet.value = l.wet;
+    world.night.value = l.night; world.wet.value = l.wet; world.rain.value = l.wet > 0.9 ? 1 : 0;
     world.sun.value.copy(this.towards); world.sunColour.value.copy(u.uSunColour.value);
     for (const s of [this.sun, this.farSun]) { s.color.set(l.sunColour); s.intensity = l.sunPower; }
     this.farSun.position.copy(this.towards).multiplyScalar(1000);

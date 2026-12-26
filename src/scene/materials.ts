@@ -20,6 +20,7 @@ export const world = {
   /** Leaves closer to the camera than this many metres make room for the view: see rider.ts. */ clear: { value: 0 },
   night: { value: 0 },
   wet: { value: 0 },
+  /** How hard drops fall into the puddles, 0 to 1. */ rain: { value: 0 },
   snow: { value: 0 },
   /** Towards the sun, and the colours of the sky, for reflections in glass. */
   sun: { value: new THREE.Vector3(0, 1, 0) },
@@ -78,7 +79,7 @@ vec3 street_(vec3 r) {
 }
 `;
 
-const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uLxSky: world.sky, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
+const shared = () => ({ uTime: world.time, uNight: world.night, uWet: world.wet, uRain: world.rain, uSun: world.sun, uSunColour: world.sunColour, uTop: world.top, uLow: world.low, uLxSky: world.sky, uOld: world.old, uStone: world.stone, uFall: world.fall, ...mats, ...cover });
 
 export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [string, string], fragment: [string, string, string], last = (s: string) => s, own: Record<string, THREE.IUniform> = {}) {
   const glass = fragment[1].includes('mirrored(');
@@ -86,7 +87,7 @@ export function patch(m: THREE.MeshStandardMaterial, key: string, vertex: [strin
     Object.assign(s.uniforms, shared(), glass && mirrors, own);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${vertex[0]}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex[1]}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime, uNight, uWet;\n${NOISE}\n${SKIN}\n${glass ? MIRROR : ''}\n${fragment[0]}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime, uNight, uWet, uRain;\n${NOISE}\n${SKIN}\n${glass ? MIRROR : ''}\n${fragment[0]}`)
       .replace('#include <color_fragment>', fragment[1])
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMetal;')

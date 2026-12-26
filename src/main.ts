@@ -28,11 +28,12 @@ import { Tips } from './tips';
 import { approach, reachOf } from './approach';
 import { ashore, footing, ground, type Spot } from './drop';
 import { Strewn } from './scene/strewn';
+import { Downpour, Storm } from './scene/storm';
 import { Signs } from './scene/signs';
 import { loadMaterials, sendLayers, SLABS, SLATE, TILES, want } from './scene/textures';
 import { settle, turn as inTurn } from './shared/ask';
 import { FARTHER } from './scene/shade';
-import { lightFor, LIGHTS, Sky } from './scene/sky';
+import { lightFor, rains, skiesOf, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { bestLocals, destination, EVERYDAY, heartOf, livelier } from './shared/locals';
 import { symbol, Ui } from './ui';
@@ -83,8 +84,9 @@ near.add(rider.rig);
 camera.layers.enable(FARTHER);
 
 let summer = false;
-interface City { extras: Extra[]; flakes?: Flurries; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
+interface City { extras: Extra[]; flakes?: Flurries; downpour?: Downpour; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
 let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
+const storm = new Storm(); let covered = false, coverWait = 0;
 
 const ui = new Ui({
   at: () => city && mode === 'riding' ? { world: city.world, x: rider.x, z: rider.z, yaw: rider.yaw, find: (name) => city!.marks.find(name) } : null,
@@ -99,7 +101,7 @@ const ui = new Ui({
     try { history.replaceState(history.state, '', writeHash(here)); } catch (e) { console.warn('spot', e); }
     void load(here);
   },
-  light: () => setLight((lightNo + 1) % LIGHTS.length),
+  light: () => { const skies = skiesOf(city?.world); setLight(skies[(skies.indexOf(lightNo < skies.length ? lightNo : lightNo % 2) + 1) % skies.length]); },
   mute: () => { sound.mute(); return sound.muted; },
   share: () => { const u = new URL(location.href); if (city) u.hash = writeHash(spot(city)); return u.href; },
   reset,
@@ -234,8 +236,8 @@ function setLight(n: number) {
 
 function closeCity() {
   const old = city;
-  city = null; turnOfCity++;
-  if (old) { old.flakes?.close(); old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); for (const e of old.extras) e.close(); old.horizon?.close(); old.world.close(); }
+  city = null; turnOfCity++; storm.settle();
+  if (old) { old.flakes?.close(); old.downpour?.close(); old.props.close(); old.trim.close(); old.turf.close(); old.strewn.close(); old.life.close_(); old.signs.close(); old.marks.close(); for (const e of old.extras) e.close(); old.horizon?.close(); old.world.close(); }
 }
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
@@ -744,6 +746,21 @@ function frame(now: number) {
     else soon(3500, () => { sound.open(); soon(0, () => sound.build()); });
   });
 }
+/** Lets a storm come and go: first the drops, then the water in the streets, which stays for a while in the sun. */
+function weather(dt: number) {
+  if (!city || city.world.region.snow || mode === 'loading') return;
+  const c = city, base = lightFor(lightNo % 2, c.world).wet;
+  storm.on = rains(lightNo);
+  if (storm.on && !c.downpour) {
+    const { mesh } = c.downpour = new Downpour(phone ? 2200 : 7000);
+    // The first drops fall once the card has their shader ready.
+    void post.arrive(mesh, near, camera).then(() => { if (city === c) near.add(mesh); });
+  }
+  shared.wet.value = storm.update(dt, base); shared.rain.value = Math.max(storm.rain, base > 0.9 ? 0.5 : 0);
+  if ((coverWait -= dt) > 0) return;
+  // Under a bridge, in a tunnel or in a house no rain falls.
+  coverWait = 0.25; covered = storm.rain > 0 && (c.marks.indoors || !!c.world.floor(rider.x, rider.z, rider.y + 0.5).tunnel || c.world.floor(rider.x, rider.z, Infinity).y > rider.y + 3);
+}
 /** What there was to hear last. */
 let noise: Heard | null = null;
 function step(dt: number, real: number) {
@@ -751,6 +768,7 @@ function step(dt: number, real: number) {
   shared.was.value = shared.time.value;
   shared.time.value += dt;
   const time = shared.time.value;
+  weather(dt);
   if (city && mode !== 'loading') {
     const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false, thumb: phone };
     rider.still = calm.matches || ui.busy;
@@ -783,7 +801,7 @@ function step(dt: number, real: number) {
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     ui.skiing(rider.skiing, rider.outside);
     const m = rider.manner;
-    sound.update(dt, noise = { skiing: rider.skiing, edge: Math.min(1, rider.skis.spray + .35 * Math.abs(rider.skis.lean)), v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
+    sound.update(dt, noise = { skiing: rider.skiing, edge: Math.min(1, rider.skis.spray + .35 * Math.abs(rider.skis.lean)), v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, rain: covered ? shared.rain.value * 0.35 : shared.rain.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
     tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on, rider.skiing);
     c.world.update(rider.x, rider.z, { camera, ...(rider.flight.on ? { flight: rider.flight } : { rider }) });
     c.world.grow(dt);
@@ -822,6 +840,7 @@ function step(dt: number, real: number) {
     city.flakes.breath.visible = mode === 'riding';
     city.flakes.breath.material.uniforms.speed.value = Math.abs(rider.v);
   }
+  if (city?.downpour) city.downpour.update(dt, farCamera.position, storm.rain, covered);
   sky.dome.position.copy(farCamera.position);
   city?.props.flora.frame(renderer, camera, dt);
   camera.getWorldDirection(ahead).setY(0).normalize();
@@ -884,7 +903,7 @@ function showHud(c: City) {
 addEventListener('city:leave', () => { stage(''); closeCity(); });
 addEventListener('hashchange', () => { dropped = false; const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
 size();
-ui.lightName(LIGHTS[0].name);
+ui.lightName(lightFor(0).name);
 ui.machine(tells(), eased, less, () => { anew(); location.reload(); });
 // Let the test rider keep the street triangles before the first tile arrives.
 if ('rideRobot' in window && typeof window.rideRobot === 'function') window.rideRobot({ World, Cells, WHEELS, Ray: THREE.Ray, pack });
