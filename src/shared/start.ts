@@ -18,7 +18,7 @@ const LESS_GOOD = [130, 60, 14, 0, 0, 0];
  * A good place to start: on a proper street close to the wanted point, looking the wanted way if there is one
  * and otherwise toward the longer part of the street. Footpaths only count where there are no streets, as in Venice.
  */
-export function pickStart(roads: Iterable<Road>, x: number, z: number, left: boolean, heading?: number): Start | null {
+export function pickStart(roads: Iterable<Road>, x: number, z: number, left: boolean, heading?: number, clear?: (x: number, z: number) => boolean): Start | null {
   let best = Infinity, out: Start | null = null;
   for (const r of roads) {
     if (r.rank >= LESS_GOOD.length || r.bridge) continue;
@@ -38,9 +38,10 @@ export function pickStart(roads: Iterable<Road>, x: number, z: number, left: boo
       } else if (before > (whole - before) * (r.oneway ? 6 : 1)) yaw += Math.PI;
       const d = Math.hypot(px - x, pz - z) + LESS_GOOD[r.rank] + turn * 22 + (turn > 0.7 ? 90 : 0) + (r.rank && r.half < 2.4 ? 20 : 0) + (whole < 25 ? 30 : 0);
       if (d >= best) continue;
+      const off = ridingOffset(r, left, yaw !== forward), a = px + Math.cos(yaw) * off, b = pz + Math.sin(yaw) * off;
+      if (clear && !clear(a, b)) continue;
       best = d;
-      const off = ridingOffset(r, left, yaw !== forward);
-      out = { x: px + Math.cos(yaw) * off, z: pz + Math.sin(yaw) * off, yaw };
+      out = { x: a, z: b, yaw };
     }
   }
   return out;

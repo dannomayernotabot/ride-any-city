@@ -701,7 +701,14 @@ export class World {
       const d = this.tiles.get(`${i}/${j}`)?.data;
       if (d && !d.lod) roads.push(...d.roads);
     }
-    return pickStart(roads, x, z, this.region.left, heading);
+    // A drive can finish right at a wall. Keep the requested bearing, a little farther back.
+    const at = pickStart(roads, x, z, this.region.left, heading);
+    if (!at || heading === undefined) return at;
+    const clear = (a: number, b: number) => {
+      const u = a + 10 * Math.sin(heading), v = b - 10 * Math.cos(heading);
+      return !this.indoors(a, b) && !this.indoors(u, v) && !this.between(a, b, u, v, 0);
+    };
+    return clear(at.x, at.z) ? at : pickStart(roads, x, z, this.region.left, heading, clear);
   }
   /** A spot on a street with a clear view of what stands at (x, z), and the way to look. ideal: how far off it looks best. */
   view(x: number, z: number, ideal: number): (Start & { look: number }) | null {
