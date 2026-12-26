@@ -5,10 +5,10 @@ import { WARES } from '../../../src/shared/locals';
 
 const iron = 0x242627, brass = 0xd39a53, amber = 0xffe4ae, cedar = 0x98522f, navy = 0x1c405c, oxblood = 0x602c25;
 
-// The display bike stands on a rail just outside the window. Both wheels sit on it.
-function hardtail(parts: Parts) {
+// Keep the bike above the parked cars, with both tyres on the rail.
+function hardtail(parts: Parts, rail: number) {
   const paint = 0xff9228, alloy = 0xc8c5b4;
-  const put = (g: THREE.BufferGeometry, colour: number) => parts.push(dye(g.translate(-1.1, .86, -.78), colour));
+  const put = (g: THREE.BufferGeometry, colour: number) => parts.push(dye(g.translate(-1.1, rail + .375, -.78), colour));
   const tube = (a: P3, b: P3, r: number, c = paint) => put(bar(a, b, r, r, 6), c);
   for (const x of [-.56, .56]) {
     put(new THREE.TorusGeometry(.331, .044, 6, 32).translate(x, 0, 0), 0x141718);
@@ -113,9 +113,14 @@ function front(shop: boolean) {
       }
     }
     for (const y of [.61, 1.39]) put(cedar, 3.29, y, -.41, 3.23, .084, .095);
-    put(iron, -1.1, .44, -.64, 2.36, .09, .51, steel);
-    for (const x of [-1.66, -.54]) put(iron, x, .14, -.68, .076, .68, .08, steel);
-    hardtail(steel);
+    const rail = 1.18;
+    put(iron, -1.1, rail - .045, -.64, 2.36, .09, .51, steel);
+    for (const x of [-1.66, -.54]) {
+      put(iron, x, rail / 2 - .1, -.68, .076, rail + .1, .08, steel);
+      beam([x, .42, -.68], [x, .42, -.32], .035);
+      beam([x, rail - .07, -.85], [x, .42, -.37], .025);
+    }
+    hardtail(steel, rail);
 
     // A shallow timber truss above the canvas. Leave the roof and its snow alone.
     put(cedar, 0, 4.13, -.15, 6.34, .2, .34);
@@ -151,11 +156,11 @@ function front(shop: boolean) {
   }
   const letters = lettering(shop);
   const o = group(made(wood, 'wood'), made(steel, 'paint'), letters, lights(lamps, 0xffcf89));
-  // Without the book sign the map puts a house window here. Set one three-bay shop behind the jambs.
+  // Keep the book's side windows. Replace the café behind the bike with a clothing display.
   if (shop) {
     const room = new Facade().ring(rect(9.82, .08, 0, -.09), .055, 2.6,
       { style: 'glass', colour: 0x645140, bay: 3.27, floor: 2.6, shop: true, seed: .59, skip: [1, 2, 3] }).mesh();
-    // As in furnishShop, keep the seed and hang outdoor clothing behind the gear.
+    // Preserve the seed as in furnishShop.
     const info = room.geometry.attributes.info;
     for (let i = 0; i < info.count; i++) info.setZ(i, info.getZ(i) + WARES.dress);
     o.add(room);
