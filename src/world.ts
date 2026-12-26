@@ -19,7 +19,7 @@ import { free, keep } from './scene/lean';
 import { lampsIn } from './scene/lamps';
 import { frost } from './scene/snow';
 import { inView } from './scene/blocks';
-import { lay, lift } from './scene/cover';
+import { cover, lay, lift } from './scene/cover';
 import { front, surface, treetops } from './scene/materials';
 import { fieldPaint } from './scene/fields';
 import { waterMaterial } from './scene/water';
@@ -104,6 +104,7 @@ export class World {
     this.origin = originAt(lat, lon);
     const g = gridFor(...tileAt(this.origin, 0, 0));
     this.grid = { x: (this.origin.x - g.x) * g.scale, z: (this.origin.y - g.y) * g.scale, scale: g.scale / this.origin.scale };
+    cover.uGroundGrid.value.set(this.grid.x, this.grid.z, this.grid.scale);
     this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
     this.hasWinter = this.region.snow > 0;
     if (summer) this.region.snow = 0;
