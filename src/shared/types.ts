@@ -82,6 +82,7 @@ export interface TileData {
   meshes: Partial<Record<Layer, Mesh>>;
   /** x, y, z, size, kind of TREE, turn */ trees: Float32Array; /** Where trees were surveyed, four more numbers for each: species (see species.ts), height, radius of the crown and width of the trunk in metres. */ forms?: Float32Array;
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
+  /** End of the automatically mixed curb spaces, before the car parks. */ kerb?: number;
   /** x, y, z, turn, pitch, seed, lean to the side */ cars: Float32Array;
   /** x, y, z, turn, and what it is: 1 hangs on a wall, 0 stands on a pole, -1 on the pole of a highway, -2 if that stands on a bridge, 2 is a low one in a park */ lamps: Float32Array;
   /** Shop windows that light the sidewalk at night: x, y, z and the way they face. */ glows?: Float32Array;

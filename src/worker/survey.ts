@@ -75,9 +75,14 @@ export async function askEarly(net: Net, tx: number, ty: number) {
 const cities = import.meta.glob<City>('../../cities/*/city.ts', { eager: true, import: 'default' });
 export function nearby<T>(files: Record<string, () => Promise<T>>, at: { lat: number; lon: number }) {
   return Object.entries(files).flatMap(([path, load]) => {
-    const city = cities[path.replace(/[^/]+$/, 'city.ts')];
+    const city = cities[path.replace(/(?:places\/)?[^/]+$/, 'city.ts')];
     return city && distance(city.start, at) < 50000 ? [load] : [];
   });
+}
+
+const parking = import.meta.glob<number[]>('../../cities/*/places/parking.ts', { import: 'weights' });
+export function parkingNear(tx: number, ty: number) {
+  return nearby(parking, { lat: latOf((ty + .5) / TILES), lon: lonOf((tx + .5) / TILES) })[0]?.();
 }
 
 // Small cities keep a single, lazy book alongside city.ts. The same 40 m

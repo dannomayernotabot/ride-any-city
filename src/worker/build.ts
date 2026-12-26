@@ -1,5 +1,5 @@
 import { localOf, type Local, WARES, waresOf, worship } from '../shared/locals';
-import { parkedBody } from '../shared/cars';
+import { parkedLines } from '../shared/cars';
 import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
@@ -33,7 +33,7 @@ import { floorsIn, layBed, layFloor } from './floor';
 import type { Elevation, MapTiles } from './sources';
 import { along, BRICKS, LANTERN, LIGHTS, NARROW, NINTH, STOPS, TRUNKS } from '../../cities/steamboat-springs/lincoln';
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
-import { baysOf } from './lots';
+import { baysOf, mixParking } from './lots';
 import { reliefOf } from './relief';
 import { approachFill, BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { readGround, readHeights } from './heights';
@@ -47,7 +47,7 @@ import type { Overture } from './overture';
 import { aged, C, HARD, OPEN_GRASS, OTHER, RESIDENTIAL, soilOf, SQUARE, townAt, WILD } from './soil';
 import { kerryView } from './grove';
 import { type Bare, grow, later } from './late';
-import { serviceDrives, type Survey } from './survey';
+import { parkingNear, serviceDrives, type Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
 import { planBridges } from './levels';
@@ -93,6 +93,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const kit = site.plain?.length ? await import('./local') : null, streetsHere = near && kit?.localStreets(origin, x0, z0, size, site.plain!);
   const local = streetsHere ? soon(SURVEY, streetsHere, performance.now() + 8000) : null;
   const roofs = lod < 2 ? soon(BOOK, site.survey.get('heights', tx, ty)) : null;
+  const localCars = near && region.cc === 'us' && parkingNear(tx, ty), weights = localCars && soon(BOOK, localCars);
   const pages = site.survey.get('book', tx, ty), book = lod < 2 ? soon(BOOK, pages) : pages.catch(() => null);
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
@@ -488,6 +489,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
   const paths = near ? roadways(lines, true) : null;
   const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  const shares = weights ? await weights ?? undefined : undefined;
+  // Keep curb spaces separate from marked bays until all the clearances are known.
+  const streetCars = props.cars;
+  props.cars = [];
   if (near && region.street.plate.on === 'wall') hangPlates(props.corners, walls, x0, z0, sizeOf);
   const automatic = measured?.some((m) => m.poles) ? lines.filter((l) => !l.measured?.poles) : lines;
   const { poles, wires } = paths ? wire(automatic, g, mask, names, region, walls, props.posts, occupied, paths, under, x0, z0, seed) : { poles: [], wires: [] };
@@ -551,11 +556,13 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const { bays, marks } = baysOf(lines, open, taken!, seed);
     if (cleared) for (const b of bays) cleared.keep(disc(b.x, b.z, 3.2, 8));
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
+    const from = props.cars.length;
     for (const b of bays) if (b.car >= 0) {
       if (avoid) for (const d of [-1, 1]) avoid.add(b.x + b.dx * d, b.z + b.dz * d, 1.35);
       const [y, pitch, lean] = g.stand(b.x, b.z, Math.sin(b.yaw), -Math.cos(b.yaw));
       props.cars.push(b.x + x0, y + 0.01, b.z + z0, b.yaw, pitch, b.car, lean);
     }
+    if (region.cc === 'us') mixParking(props.cars, shares, from);
   }
 
   for (const [i, d] of drives.entries()) g.drape(walk, d, [0xa9a69d, 0x9d9a92, 0x5f6062][i % 7 ? 0 : 1], PLAIN, 0.03);
@@ -609,7 +616,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       }
       list.length = to;
     };
-    clear(props.cars, 7); clear(props.lamps, 5); clear(props.things, 6); clear(props.posts, 4, 1);
+    clear(streetCars, 7); clear(props.cars, 7); clear(props.lamps, 5); clear(props.things, 6); clear(props.posts, 4, 1);
     clear(props.signals, 5, 2, playing); clear(plots, 8, 2, playing); clear(poles, 5, 2, playing);
   }
   if (trails) clearBelow((x, z) => trails.open(x, z) ? -Infinity : Infinity, { ...props, forms }, x0, z0);
@@ -641,8 +648,11 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       for (let i = locals.length - 1; i >= 0; i--) { const l = locals[i]; if (l.shop && Math.hypot(l.x - x, l.z - z) < width && plain(l.name).startsWith(own)) locals.splice(i, 1); }
       if (x >= x0 && x < x0 + size && z >= z0 && z < z0 + size) locals.push({ name: name.text, x, z, kind: '', shop: false, up: name.up });
     }
-    if (radius > 0) for (let i = props.cars.length - 7; i >= 0; i -= 7) if (Math.hypot(props.cars[i] - x, props.cars[i + 2] - z) < radius) props.cars.splice(i, 7);
+    if (radius > 0) for (const cars of [streetCars, props.cars]) for (let i = cars.length - 7; i >= 0; i -= 7) if (Math.hypot(cars[i] - x, cars[i + 2] - z) < radius) cars.splice(i, 7);
   }
+  if (region.cc === 'us' && streetCars.length) mixParking(streetCars, shares);
+  const kerb = region.cc === 'us' ? streetCars.length : 0;
+  if (streetCars.length) props.cars = streetCars.concat(props.cars);
   if (cleared) {
     const { keep } = cleared;
     for (const p of [...drives, ...aprons]) keep(p);
@@ -654,12 +664,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     for (let i = 0; i < props.cars.length; i += 7) keep(disc(props.cars[i] - x0, props.cars[i + 2] - z0, 3.5, 8));
   }
   const drifts = cleared && streetsPlan ? (await import('./snowbanks')).plough(streetsPlan, cleared.areas, g, mask, curb, region.snow, under) : undefined;
-  // Both sides and the centre, from bumper to bumper. The rider tests the whole box.
-  for (let i = 0; i < props.cars.length; i += 7) {
-    const x = props.cars[i] - x0, z = props.cars[i + 2] - z0, s = Math.sin(props.cars[i + 3]), c = Math.cos(props.cars[i + 3]);
-    const { long, wide } = parkedBody(region.cc, props.cars[i + 5]), h = long / 2;
-    for (const o of [-wide / 2, 0, wide / 2]) solid.push(x + c * o - s * h, z + s * o + c * h, x + c * o + s * h, z + s * o - c * h);
-  }
+  for (let i = 0; i < props.cars.length; i += 7) parkedLines(region.cc, props.cars, i, solid, solid.length, x0, z0);
 
   if (near) parkLamps(lines, props, x0, z0, region.left, { parks, campus, dark, risen, away, g, mask, posts, solid, occupied, under, playing: closed, avoid });
   else if (!listed) blanket = canopy(g, mask, region, tx, ty);
@@ -730,7 +735,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
       fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
-    fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
+    fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), kerb, cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
     fits: f32(fits), drifts, tall: uncut.length ? f32(uncut) : undefined, flues: flues?.length ? f32(flues) : undefined, ...sortBits(bits, size), solid: world(solid), firm, fixed, wet: wetGrid, level: ground.level ?? undefined, roads, courts: f32(yard), shops, hangs, boards, emblems: bookSigns?.emblems ?? [], streets, areas, locals, busy: bustle.bytes(), poles: f32(poles), wires: f32(wires), map: map?.done(), missing,
   };
 }

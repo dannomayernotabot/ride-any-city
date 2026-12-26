@@ -1,5 +1,5 @@
 import { runsNear } from './shared/ski';
-import { parkedBody } from './shared/cars';
+import { joinCurbs, parkedBody } from './shared/cars';
 import type { Pistes } from './worker/pistes';
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
@@ -340,6 +340,7 @@ export class World {
       const after = d.missing ?? 0;
       if ((old.data.lod < d.lod && !(phone && this.away(d.tx, d.ty, ...this.at) > plan.near)) || (old.data.lod === d.lod && !(before & REPLAN) && (after === before || (after & ~before)))) { d.map?.close(); return; }
     }
+    if (d.kerb) joinCurbs(d, (x, y) => this.tiles.get(`${x}/${y}`)?.data);
     const group = new THREE.Group(), base: THREE.Mesh[] = [], tall: THREE.Mesh[] = [], layers: THREE.Mesh[][] = [];
     group.position.set(d.x, 0, d.z);
     // Whoever flies needs to know where the roofs are, not what they look like.

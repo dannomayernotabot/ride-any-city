@@ -1,3 +1,4 @@
+import { COLOURS, PARKED, SPACING, paintIndex, parkedSeed } from '../shared/cars';
 import { hash } from '../shared/geo';
 import { inside } from './geom';
 import { type Line, spot, type Spot, type Taken, yawOf } from './streets';
@@ -114,4 +115,58 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
     }
   });
   return { bays, marks };
+}
+
+// Group the whites, blacks and greys as the eye sees them.
+const shade = (p: number) => p < 5 ? 0 : p < 9 ? 1 : p < 13 ? 2 : p < 16 ? 3 : p < 19 ? 4 : p < 21 ? 5 : p;
+
+/** Both curbs share one pool. On a packed block leave a space instead
+ * of repeating the same car. In marked lots keep every occupied bay. */
+export function mixParking(cars: number[], shares = PARKED, lot?: number) {
+  const curb = lot === undefined, from = lot ?? 0, reach = curb ? SPACING : 8, cells = new Map<number, number[]>();
+  const order: number[] = [];
+  for (let i = from; i < cars.length; i += 7) order.push(i);
+  // Draw spaces from both curbs. Fill gaps before parking nose to tail.
+  if (curb) order.sort((a, b) => cars[a + 5] * 17 % 1 - cars[b + 5] * 17 % 1);
+  const count = order.length;
+  const hatch = shares[1] + shares[2] < shares[0] ? reach : reach * .7;
+  const distance = new Float32Array(5);
+  for (let n = 0; n < order.length; n++) {
+    const i = order[n];
+    const x = cars[i], z = cars[i + 2], seed = cars[i + 5], key = Math.floor(x / reach) * 4096 + Math.floor(z / reach);
+    distance.fill(reach * reach);
+    let used = 0;
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
+      const row = cells.get(key + u * 4096 + v);
+      if (!row) continue;
+      for (let j = 0; j < row.length; j += 4) {
+        const d = (x - row[j]) ** 2 + (z - row[j + 1]) ** 2, k = row[j + 2];
+        if (d >= reach * reach) continue;
+        distance[k] = Math.min(distance[k], d);
+        // Even the two sizes of hatchback look alike side by side.
+        if ((k === 1 || k === 2) && d < hatch * hatch) distance[3 - k] = Math.min(distance[3 - k], d);
+        used |= 1 << row[j + 3];
+      }
+    }
+    const far = Math.max(distance[0], distance[1], distance[2], distance[3], distance[4]);
+    if (curb && far < reach * reach) { cars[i + 5] = -1; continue; }
+    if (curb && n < count && distance.some(d => d < 10 * 10)) { order.push(i); continue; }
+    let sum = 0, kind = 0;
+    for (let k = 0; k < 5; k++) if (distance[k] === far) sum += shares[k];
+    let pick = seed * sum;
+    for (let k = 0; k < 5; k++) if (distance[k] === far && (pick -= shares[k]) <= 0) { kind = k; break; }
+    let paint = paintIndex(seed);
+    for (let j = 0; j < COLOURS.length && used & (1 << shade(paint)); j++) paint = (paint + 7) % COLOURS.length;
+    cars[i + 5] = parkedSeed(kind, paint, seed);
+    let row = cells.get(key);
+    if (!row) cells.set(key, row = []);
+    row.push(x, z, kind, shade(paint));
+  }
+  if (!curb) return;
+  let end = from;
+  for (let i = from; i < cars.length; i += 7) if (cars[i + 5] >= 0) {
+    if (i !== end) cars.copyWithin(end, i, i + 7);
+    end += 7;
+  }
+  cars.length = end;
 }

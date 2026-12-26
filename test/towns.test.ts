@@ -11,6 +11,8 @@ import { wings } from '../src/worker/roofs';
 import { noWalk } from '../src/worker/local';
 import { lineOf, onlyGrass } from '../src/worker/streets';
 import type { Way } from '../src/worker/ways';
+import { COLOURS, joinCurbs, paintIndex, parkedSeed } from '../src/shared/cars';
+import { mixParking } from '../src/worker/lots';
 import { KINDS, kindOf, paintOf } from '../src/scene/cars';
 
 const shop = (x: number, z: number): Local => ({ name: `Shop ${x} ${z}`, x, z, kind: '', shop: true });
@@ -201,6 +203,36 @@ describe('sidewalks in the suburbs', () => {
 });
 
 describe('cars', () => {
+  it('keeps each chosen body and paint through the tile transfer', () => {
+    for (let k = 0; k < 5; k++) for (const i of COLOURS.keys()) for (const r of [0, 1]) {
+      const seed = Math.fround(parkedSeed(k, i, r));
+      expect([kindOf('us', seed, true), paintIndex(seed)]).toEqual([k, i]);
+    }
+  });
+  it('shares the available cars between curbs across a grid boundary', () => {
+    const row = [0, 1, 2, 3, 4, 5].flatMap(i => [38 + i % 2 * 6, 0, 30 + i * 4, 0, 0, .4, 0]);
+    mixParking(row);
+    const bodies = row.filter((_, i) => i % 7 === 5).map(s => KINDS[kindOf('us', s, true)].body);
+    expect(bodies.length).toBe(4);
+    expect(new Set(bodies).size).toBe(4);
+  });
+  it('keeps curb models distinct across tiles and their collision lines with them', () => {
+    const tile = (tx: number, kinds: number[]) => ({
+      tx, ty: 0, x: 100 * tx, z: 0, size: 100, kerb: kinds.length * 7, fixed: 4,
+      cars: new Float32Array(kinds.flatMap((k, i) => [tx ? 104 : 96, 0, 40 + i * 7, 0, 0, parkedSeed(k, 5, .3), 0])),
+      solid: new Float32Array(4 + 12 * kinds.length),
+    });
+    const left = tile(0, [4]), right = tile(1, [4]);
+    joinCurbs(right, (x, y) => x === 0 && y === 0 ? left : undefined);
+    const k = kindOf('us', right.cars[5], true);
+    expect(k).not.toBe(4);
+    expect(right.solid[9] - right.solid[11]).toBeCloseTo(KINDS[k].long);
+    const full = tile(0, [0, 1, 3, 4]), next = tile(1, [4, 3]);
+    next.kerb = 7; // The second car is in a marked bay.
+    next.solid[16] = 104;
+    joinCurbs(next, (x, y) => x === 0 && y === 0 ? full : undefined);
+    expect([next.kerb, next.cars.length, next.cars[2], next.solid.length, next.solid[4]]).toEqual([0, 7, 47, 16, 104]);
+  });
   it('are pickups in America and hardly ever in France', () => {
     const share = (cc: string) => Array.from({ length: 1000 }, (_, i) => kindOf(cc, i / 1000)).filter((k) => KINDS[k].body === 'pickup').length / 1000;
     expect(share('us')).toBeCloseTo(0.17, 1);
