@@ -119,7 +119,18 @@ export class Transit {
     for (const s of this.here) if (s.street && !this.flags.full) {
       const y = streets.ground(s.x, s.z); this.flags.add(s.x, y, s.z, s.yaw + Math.PI / 2);
       // Where many wait there is a roof, behind the sign and along the kerb.
-      if (streets.bustle(s.x, s.z) > 5 && hash(this.seed(s.x, s.z, 7, 3), 4) < 0.45 && !this.huts.full) { const c = Math.cos(s.yaw), k = Math.sin(s.yaw), a = -4.2, b = 1.5, hx = s.x + c * a - k * b, hz = s.z + k * a + c * b; if ([[-1.6, 0.8], [1.6, 0.8], [-1.6, -0.6], [1.6, -0.6]].every(([u, v]) => { const px = hx + c * u - k * v, pz = hz + k * u + c * v; return world.rise(px, pz) > 0.1 && !world.push({ x: px, z: pz }, 0.2); })) this.huts.add(hx, streets.ground(hx, hz), hz, s.yaw); }
+      if (streets.bustle(s.x, s.z) > 5 && hash(this.seed(s.x, s.z, 7, 3), 4) < 0.45 && !this.huts.full) {
+        const c = Math.cos(s.yaw), k = Math.sin(s.yaw);
+        // The posts can straddle a tree pit. Leave room for feet in front of the bench too.
+        for (const a of [-4.2, -1.2, -7.2]) {
+          const hx = s.x + c * a - k * 1.5, hz = s.z + k * a + c * 1.5;
+          const free = (u: number, v: number, r: number) => { const x = hx + c * u - k * v, z = hz + k * u + c * v; return world.rise(x, z) > .1 && !world.push({ x, z }, r); };
+          if (![[-1.6, .8], [1.6, .8], [-1.6, -.6], [1.6, -.6]].every(([u, v]) => free(u, v, .2))) { if (a === -4.2) break; continue; }
+          if (![-1.6, -.8, 0, .8, 1.6].every(u => free(u, -.55, .85))) continue;
+          this.huts.add(hx, streets.ground(hx, hz), hz, s.yaw);
+          break;
+        }
+      }
     }
     this.flags.done(); this.huts.done(); this.park(x, z);
   }
