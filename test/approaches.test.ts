@@ -1,8 +1,10 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { expect, it } from 'vitest';
-import { Ground } from '../src/worker/geom';
+import { regionFor } from '../src/shared/region';
+import { Ground, Mask, Surf } from '../src/worker/geom';
 import { planBridges } from '../src/worker/levels';
 import type { Elevation, MapTiles } from '../src/worker/sources';
+import { buildSpans } from '../src/worker/spans';
 import { EXT } from '../src/worker/ways';
 
 it('carries both sidewalks over the cutting even when one runs backwards', async () => {
@@ -49,4 +51,10 @@ it('carries both sidewalks over the cutting even when one runs backwards', async
   }
   expect(other.crossing).toBeUndefined();
   expect(g.height(512, 500)).toBe(0);
+  const { joints } = buildSpans(spans, { tx: 0, ty: 0, k: 0.5, below: () => 0, mask: new Mask(g.size), lines: [], occupied: () => false,
+    region: regionFor(0, 0), near: false, deck: new Surf(), roof: new Surf(), mark: new Surf() });
+  // Starting on a service drive is different from riding up to it from the ground.
+  expect(joints.filter((j) => j.raised)).toHaveLength(road.approaches!.length);
+  expect(joints.some((j) => j.raised && j.pts[0] === 492 && j.pts[2] === 500)).toBe(true);
+  expect(joints.some((j) => j.raised && j.pts[0] > 500 && j.pts[0] < 600)).toBe(false);
 });
