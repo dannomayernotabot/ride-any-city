@@ -571,7 +571,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
           if (u) fits.push(ax - nz * a, az + nx * a, ax - nz * d, az + nx * d, g.height(ax - nz * a, az + nx * a), g.height(ax - nz * d, az + nx * d), u.floor, top, (top - u.floor) / u.h, n, -1, 1, b.seed);
         }
       }
-      if (dressed) dress(trim, b, p, parts, region, ref, top, fh, floors, shop, !!pitched || !!rises, here ? door.bay : -1, front, wall, onRoad, start, g);
+      if (dressed) dress(trim, b, p, parts, region, ref, top, fh, floors, shop, !!pitched || !!rises, here ? door.bay : -1, front, wall, onRoad, start, g, !!fitted);
     }
     if (door && !lobby) {
       const { part: p, bay, ground } = door, w = p.len / p.bays, t = (bay + 0.5) * w, q: Spot = { x: p.ax + ((p.bx - p.ax) * t) / p.len, z: p.az + ((p.bz - p.az) * t) / p.len, tx: (p.bx - p.ax) / p.len, tz: (p.bz - p.az) / p.len, nx: p.nx, nz: p.nz };
@@ -1065,7 +1065,7 @@ function projections(b: House, p: Part, region: Region, floors: number, door: nu
   return start;
 }
 /** Cornices, bay windows, balconies and fire escapes on a side that faces the street. */
-function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number, front: Wall | null, wall: Surf, onRoad: (x: number, z: number) => boolean, start: number, g: Ground) {
+function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref: number, top: number, fh: number, floors: number, shop: boolean, pitched: boolean, door: number, front: Wall | null, wall: Surf, onRoad: (x: number, z: number) => boolean, start: number, g: Ground, fitted: boolean) {
   const tx = (p.bx - p.ax) / p.len, tz = (p.bz - p.az) / p.len, q: Spot = { x: p.ax, z: p.az, tx, tz, nx: p.nx, nz: p.nz }, on = (t: number): Spot => ({ ...q, x: q.x + tx * t, z: q.z + tz * t }), pick = (k: number) => (b.seed * k) % 1;
   const look = Math.round((b.skin % 1) * 16), american = !region.old, raw = b.style === BRICK && look >= RAW, bare = b.style === PLASTER && (look & 3) === BARE;
   const end = b.book?.top, edge = b.book?.trim ? colour(b.book.trim) : undefined;
@@ -1076,6 +1076,17 @@ function dress(trim: Trim, b: House, p: Part, parts: Part[], region: Region, ref
     // The dark ones on brackets are American. Elsewhere a brick house ends in a plain band of stone, and a house of today in hardly anything.
     if (ledge) trim.cornice(q, p.len, top, edge ?? (b.style !== BRICK ? lighter(b.rgb) : american ? LEDGES[Math.floor(pick(37) * LEDGES.length)] : 0xc9c1b0), meets(parts[p.prev], -1), meets(parts[p.next], 1), b.style === BRICK && !american ? 0.18 : 0.3 + pick(47) * 0.2, american && b.style === BRICK && pick(41) < 0.7);
     else if (end === 'parapet' || b.style === BRICK || b.style === PLASTER || b.style === MODERN) trim.box(q, -0.04, p.len + 0.04, top - 0.05, top + 0.07, -0.24, 0.05, edge ?? lighter(b.rgb));
+  }
+  // A low roof can leave room for a recessed panel but no upper window.
+  // Keep the panels level even when the shops step up the hill.
+  if (fitted && !ledge && floors === 2 && front?.units && (b.style === PLASTER || b.style === BRICK)) {
+    const stone = lighter(b.rgb), y = top - 1.08;
+    for (const u of front.units) if (u && u.clear === top && u.wide > 3 && u.floor + u.h < y - .37) {
+      const a = u.mid - u.wide / 2 + .35, d = u.mid + u.wide / 2 - .35;
+      trim.box(q, a, d, y, y + .12, -.03, .085, stone);
+      trim.box(q, a, d, y + .5, y + .62, -.03, .085, stone);
+      for (const t of [a, d - .19]) trim.box(q, t, t + .19, y + .12, y + .5, -.03, .085, stone);
+    }
   }
   const bay = p.len / p.bays;
   if (start >= 0) for (let c = start; c < p.bays; c += 3) if (c !== door) {
