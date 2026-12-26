@@ -587,17 +587,8 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const { solid, walls, drives, aprons, faces, entrances } = buildHouses(houses, g, mask, wall, roof, region, near, access, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
   // Leave room for the far corner of a pickup and a 1.5 m walk along the doors.
   if (shopFronts) entrances.push(...shopFronts);
-  const pathsIn = entrances.length && new Pieces(entrances.map(p => ({ p })), 4.75, 32);
-  const noBay = pathsIn || spots ? (x: number, z: number) => {
-    if (keptOpen(x, z)) return true;
-    if (!pathsIn) return false;
-    const near = pathsIn.at(x, z);
-    for (let i = 0; i < near.length; i += 2) {
-      const [a, b, c, d] = entrances[near[i]];
-      if (gap(x, z, a, b, c, d) < 4.75) return true;
-    }
-    return false;
-  } : undefined;
+  const pathsIn = entrances.length ? beside(entrances, 4.75) : undefined;
+  const noBay = pathsIn || spots ? (x: number, z: number) => keptOpen(x, z) || !!pathsIn?.(x, z) : undefined;
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0, trades) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
@@ -836,6 +827,12 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const pending = !known && (missing & LATE) && late;
   if (known || pending) {
     const bare: Bare = { tx, ty, lod, locks, cut, x0, z0, size, seed, region, mask, g: hills, open: fields.concat(plazas), houses, planted, onRoad, playing: closed, paved: growsNot, fronts: shopFronts, avoid, over: bridges.length || risen.length ? over : null, lift: risen.length ? (list, n) => { for (const t of risen) t.lift(list, n, x0, z0); } : undefined };
+    // A tree beside a storage row needs a patch of open soil in the asphalt.
+    const rows = houses.filter(b => b.storage);
+    if (rows.length) {
+      const aisle = beside(rows.map(b => b.rings[0].concat(b.rings[0].slice(0, 2))), 7);
+      bare.aisle = (x, z) => aisle(x, z) && coverAt(x, z) > 150;
+    }
     if (measured?.some(m => m.grove)) bare.local = (out, forms) => kit!.plantLocal(measured, g, mask, out, forms, x0, z0);
     if (known) {
       const add = grow(known, bare, walk);
@@ -907,6 +904,18 @@ export async function localsAround(site: Site, tx: number, ty: number, reach: nu
 function each(layers: VectorTile['layers'], name: string, fn: (q: Record<string, unknown>, geo: Geo, extent: number, type: number, id: number | undefined) => void) {
   const l = layers[name];
   if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(mapTags(f.properties), f.loadGeometry(), l.extent, f.type, f.id); }
+}
+/** Keep only the nearby pieces of long shop fronts or storage rows in the search. */
+function beside(lines: number[][], pad: number) {
+  const pieces = new Pieces(lines.map(p => ({ p })), pad, 32);
+  return (x: number, z: number) => {
+    const near = pieces.at(x, z);
+    for (let i = 0; i < near.length; i += 2) {
+      const p = lines[near[i]], j = near[i + 1];
+      if (gap(x, z, p[j], p[j + 1], p[j + 2], p[j + 3]) < pad) return true;
+    }
+    return false;
+  };
 }
 const G = 28;
 /** Estimate the ground beside the streets from the photo and the surrounding buildings. */
