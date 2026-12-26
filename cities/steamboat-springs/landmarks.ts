@@ -1951,6 +1951,7 @@ town.push({
 // along the same curb to keep the entrance steps clear.
 town.push({
   name:'Lincoln Avenue bus stops',lat:40.486779,lon:-106.835722,look:38,
+  body:STOPS.flatMap(([x,z])=>[rect(3.56,1.42,x,z),rect(.1,.1,x+Math.sign(z)*2.28,z-Math.sign(z)*.51)]),
   build(){return new THREE.Group();},
   fit(o,land){
     if(o.children.length)return;
