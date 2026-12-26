@@ -350,6 +350,11 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         // decks without lifting the street network above it a second time.
         // A footway on a lower storey need not be a trail through the bank.
         const low = ground.filter(w => !w.rank && !w.steps && (w.tunnel || (!w.onFoot && (w.layer ?? 0) < 0)));
+        // A freeway beside an abutment can be closer than one height sample.
+        if (!grid.fine) for (const c of x) {
+          const w = decks[c.up];
+          if (c.deck < 0 && !c.along && c.low.rank === 7 && w.rank >= 2 && w.rank <= 5 && !low.includes(c.low)) low.push(c.low);
+        }
         if (low.length || out.some(w => w.footbridge)) passages(grid, tx, ty, unit, low, out);
       }
       return out;
@@ -371,19 +376,25 @@ function passages(g: Ground, tx: number, ty: number, unit: number, paths: Way[],
     const t = ((x - w.p[i]) * a.dx + (y - w.p[i + 1]) * a.dy) / len;
     const top = mix(w.y![i / 2], w.y![i / 2 + 1], t);
     const u = (x - tx * EXT) * unit, v = (y - ty * EXT) * unit;
-    if (top - g.height(u, v) > 4.2) continue;
-    w.passage = true;
+    const gap = top - g.height(u, v);
+    if (gap > 4.2) continue;
+    if (low.rank) {
+      if (w.rank < 2 || w.rank > 5 || w.ramp || !w.layer || gap < 0.6) continue;
+      // Only cut where the highway fits below a low end of the span.
+      const edge = Math.min(...ends(w).map(k => Math.hypot(w.p[k] - x, w.p[k + 1] - y) * unit)) - low.half;
+      if (edge <= 0 || edge > g.cell || Math.min(u, v, g.size - u, g.size - v) < w.half + 34) continue;
+    } else w.passage = true;
     if (g.fine) continue;
     let j = 0;
     while (j + 4 < low.p.length && spotOn(low.p, j, x, y).d > .01) j += 2;
     const b = spotOn(low.p, j, x, y);
-    const reach = w.half + 34;
+    const reach = w.half + 34, flat = low.rank ? low.half - 1 : low.half + step, clear = low.rank ? 4.7 : 3.25;
     for (let r = Math.max(1, Math.ceil((v - reach) / step)); r < n && r * step < v + reach; r++) for (let q = Math.max(1, Math.ceil((u - reach) / step)); q < n && q * step < u + reach; q++) {
       const dx = q * step - u, dz = r * step - v, side = Math.abs(dx * b.dy - dz * b.dx);
       const past = Math.max(0, Math.abs(dx * a.dy - dz * a.dx) - w.half - 3);
-      const fade = (1 - smooth(low.half + step, low.half + step + 3, side)) * (1 - smooth(8, 24, past));
+      const fade = (1 - smooth(flat, flat + (low.rank ? 2 : 3), side)) * (1 - smooth(8, low.rank ? 31 : 24, past));
       if (!fade) continue;
-      const h = g.height(q * step, r * step), limit = top - 3.25 + past * 0.08, k = r * (n + 1) + q;
+      const h = g.height(q * step, r * step), limit = top - clear + past * 0.08, k = r * (n + 1) + q;
       if (h > limit) cuts.set(k, Math.min(cuts.get(k) ?? h, mix(h, limit, fade)));
     }
   }
