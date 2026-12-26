@@ -470,7 +470,9 @@ const FRONT = /* glsl */ `
     else { float w = .2 + .2 * h21(vec2(here, 4.)); lo = vec2(.5 - w, .32); hi = vec2(.5 + w, .8); frame = .035; deep = .1; trim = vec3(.4, .4, .39); if (here > .93) hi = lo; }
     float slab = step(.955, f.y) * step(.5, fract(seed * 13.)) * seen; wall = mix(wall, wall * .8, slab);
   } else if (style < 11.5) { // flats of this century
-    float k = h21(vec2(floor(cell.x / 2. + fract(seed * 3.) * 2.), floor(seed * 70.))); lo = vec2(k < .5 ? .12 : .3, .12); hi = vec2(k < .5 ? .88 : .8, .84); if (r1 * 3. < .5 && k > .5) hi.x = .62; trim = vec3(.03); frame = .05; deep = .12; if (cell.y > floors - 1.5 && k > .8) hi = lo;
+    float k = h21(vec2(floor(cell.x / 2. + fract(seed * 3.) * 2.), floor(seed * 70.))); lo = vec2(k < .5 ? .12 : .3, .12); hi = vec2(k < .5 ? .88 : .8, .84); if (r1 * 3. < .5 && k > .5) hi.x = .62; trim = vec3(.03); frame = .05; deep = .12;
+    if (kind == 1. && cell.y > .5) { float w = (hi.x - lo.x) * .5; lo.x = .5 - w; hi.x = .5 + w; }
+    else if (cell.y > floors - 1.5 && k > .8) hi = lo;
   }
   // One strip per shop. The door and the clear aisle share its bay.
   float unit = floor(cell.x / 3.), aisle = (doorBay - unit * 3. + .5) * bay, pavement = vPavement;

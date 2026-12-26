@@ -21,6 +21,8 @@ export interface Laid {
   /** x and z of both ends as the map has them. A ramp begins beside the middle of the road it leaves, and here both have the same point. */ ends: number[];
 }
 export const SHOP_HEIGHT = 4.5, SHOP_HEAD = 2.12;
+/** The first three rows above the street can have window boxes. */
+export const FLOWER_ROWS = 3;
 export interface Shop { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; name: string; kind: string }
 /** One line of a green sign above a highway: its middle, the way it looks and its size. */
 export interface Board { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; text: string }

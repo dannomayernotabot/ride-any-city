@@ -1,7 +1,7 @@
 import earcut from 'earcut';
 import { hash, clamp } from '../shared/geo';
 import type { Region } from '../shared/region';
-import { RISE, SHOP_HEAD, SHOP_HEIGHT } from '../shared/types';
+import { FLOWER_ROWS, RISE, SHOP_HEAD, SHOP_HEIGHT } from '../shared/types';
 import { DRIVE, GRAVEL, Ground, HOUSE, Mask, ROAD, SHINGLE, Surf, WATER, YARD } from './geom';
 import type { Front } from './book';
 import { box, neighbours, type Raw, type Use } from './facts';
@@ -361,7 +361,8 @@ const local = (style: number, h: number, r: number, region: Region) => ((style =
 export const SHUT = 1, /** Pale ones. */ PALE = 2, /** No mouldings at all, and plain windows. */ BARE = 3, SMOOTH = 4, STONE = 8, BOARDS = 12, // plaster
   DARK = 1, /** Mixed old bricks. */ MOTTLED = 2, /** Flat arches of brick over the windows. */ ARCHED = 4, /** The same, over a white ground floor. */ STUCCOED = 8, /** Hollow blocks between posts of concrete. */ RAW = 12, // brick
   SLIM = 1, /** Siding of large panels. */ PANELS = 2, // small houses, with shutters from 4 on
-  /** Tiles that look like brick, on the MODERN fronts of East Asia, which are SLIM too. */ BROWN = 2;
+  /** Tiles that look like brick, on the MODERN fronts of East Asia, which are SLIM too. */ BROWN = 2,
+  /** Centre the upper windows over their boxes, even on the top floor. */ SILLS = 4;
 const coat = (style: number, look: number) => style + look / 16;
 /** The shader pairs a window pattern with its masonry. Use the closest finish in the recorded colour. */
 function frontOf(wall?: Front['wall'], windows?: Front['windows']) {
@@ -538,8 +539,10 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
       if (here && lobby) p.lobby = door.ground - ref;
       const dressed = near && street && p.outer && (foot !== BLANK || b.book?.top);
       const start = dressed ? projections(b, p, region, floors, here ? door.bay : -1, shop, ref, fh) : -1;
+      // Lowering the roof can turn a row with window boxes into the top floor.
+      const frontSkin = fitted && street && style === MODERN && floors > 1 && floors <= FLOWER_ROWS + 1 ? coat(MODERN, SILLS) : style;
       if (!shop) for (let upper = ground && floors > 1 ? 1 : 0; upper >= 0; upper--) {
-        const split = ground && !upper, high = split ? ref + fh : top, skin = split ? foot : style, rgb = split ? baseRGB ?? b.rgb : b.rgb;
+        const split = ground && !upper, high = split ? ref + fh : top, skin = split ? foot : frontSkin, rgb = split ? baseRGB ?? b.rgb : b.rgb;
         const entry = here && (!upper || lobby) ? door.bay : -1, a = upper ? ref + fh : y0, c = upper ? ref + fh : y1;
         if (near && skin !== BLANK && skin !== GLASS && skin !== DECKS && (len > g.cell / 2 || Math.max(ga, gb) + RISE.walk > ref + 0.2)) {
           windows(wall, p, g, walk, upper || b.min ? a : undefined, high, ref, fh, floors, rgb, skin, b.seed, entry);

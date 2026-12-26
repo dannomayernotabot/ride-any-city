@@ -1,5 +1,5 @@
 import { hash } from '../shared/geo';
-import { FIT } from '../shared/types';
+import { FIT, FLOWER_ROWS } from '../shared/types';
 
 // The small things that end up on every wall over the years: rain pipes, vents, meters, lamps, cables, boxes of flowers.
 // A square has thousands of walls to a street, and nobody sees such things from afar. So the worker only notes the walls, and the boxes are made here, for those around the rider.
@@ -60,7 +60,7 @@ export function fit(out: number[], walls: Float32Array, i: number, ox: number, o
     }
   } else if (floors > 1 && pick(51) < 0.3) {
     // Boxes of flowers under a few windows.
-    for (let k = 1; k < Math.min(floors, 4); k++) for (let c = 0; c < bays; c++) if (hash(id + k * 13, c + 5) < 0.22) {
+    for (let k = 1; k < floors && k <= FLOWER_ROWS; k++) for (let c = 0; c < bays; c++) if (hash(id + k * 13, c + 5) < 0.22) {
       const t = (c + 0.5) * bay, w = Math.min(0.55, bay * 0.22), y = ref + k * fh + fh * 0.13, green = [0x3d5a2c, 0x4c6330, 0x5a5a2a][(c + k) % 3];
       box(t, -w, w, y - 0.16, y, 0, 0.2, 0x5b4433);
       for (let j = 0; j < 5; j++) box(t - w + (j + 0.5) * w * 0.4, -w * 0.17, w * 0.17, y, y + 0.08 + 0.12 * hash(id + j, c + k), 0.03, 0.2, j % 2 && pick(52) < 0.6 ? 0xa8443a : green);
