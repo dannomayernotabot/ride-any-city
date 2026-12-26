@@ -657,7 +657,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   /** Whether one of these places beside the street is within pad metres along it, on this side. */
   const by = (l: Line, at: [number, number][], side: number, s: number, pad: number) => at.some(([x, z]) => { const [a, off] = beside(l, x, z); return off * side > 0 && off * side < l.half + 9 && Math.abs(a - s) < pad; });
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
-  const furniture = (l: Line, side: number, taken: number[], r: (k: number, s: number) => number) => {
+  const furniture = (l: Line, side: number, taken: number[], r: (k: number, s: number) => number, hydrants?: number[]) => {
     if (l.walk < 1.6) return;
     // Behind the snow that lies at the kerb.
     const back = region.snow && l.walk > 3 ? 0.45 : 0;
@@ -672,6 +672,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
           if (mask.at(x, z) & (HOUSE | WATER) || occupied(x, z, t.r) || tar(x, z, false)) return;
         }
         put(out.things, o, turn, t.id, r(24 + side, s));
+        if (t === THING.hydrant) hydrants?.push(s);
         for (let e = -long; e <= long + 0.01; e += Math.max(0.45, t.r)) post({ ...o, x: o.x + o.dx * e, z: o.z + o.dz * e }, t.r, t.h);
         taken.push(s);
       };
@@ -700,9 +701,10 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (s > 0 && s < l.len && Math.abs(d) < l.half + 9) { from = Math.min(from, s); to = Math.max(to, s); }
     }
     const before = out.cars.length, kerb = l.half - (main ? 1.2 : 1.05);
-    if ((l.rank <= 4 || main) && l.half >= 3.3 && l.walk && !lane) for (const side of [-1, 1]) {
-      if (!main && (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4) || (old && gap < 17 && side === (r(31, 0) < 0.5 ? 1 : -1)))) continue;
-      if (l.pass?.some((off) => side * off > l.half - 3.4)) continue;
+    const park = (side: number, hydrants?: number[]) => {
+      if ((l.rank > 4 && !main) || l.half < 3.3 || lane) return;
+      if (!main && (r(1 + side, 0) < (l.rank === 2 ? 0.12 : 0.4) || (old && gap < 17 && side === (r(31, 0) < 0.5 ? 1 : -1)))) return;
+      if (l.pass?.some((off) => side * off > l.half - 3.4)) return;
       // The two sides have nothing to do with each other: other cars, in other places.
       for (let s = 8 + r(15 + side, 1) * 3; s < l.len - 6; s += main ? 6.2 + r(33 + side, s) * 0.8 : 6.3) {
         if (r(3 + side, s) > (main ? 0.7 : few) || near(l, s, main ? 12 : 9)) continue;
@@ -710,6 +712,8 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const off = side * kerb, q = spot(l, s, off);
         if (!inside(q) || [-2, 0, 2].some((e) => held(l, s + e, off, 0.9, 0))) continue;
         if (main) {
+          // Leave 4.6 m clear even beyond the bumper of a pickup. The next tile places its own hydrants.
+          if (hydrants?.some((at) => Math.abs(at - s) < 7.6) || Math.min(q.x, q.z, g.size - q.x, g.size - q.z) < 8) continue;
           if ([-3, -1.5, 0, 1.5, 3].some((e) => { const a = spot(l, s + e, side * (l.half + 0.4)); return mask.at(a.x, a.z) & DRIVE; })) continue;
           // A coach cuts across the inside of a bend. Leave the kerb clear through the turn.
           if ([-9, -3, 3, 9].some((e) => { const a = spot(l, s + e, off); return Math.abs((a.x - q.x) * q.dz - (a.z - q.z) * q.dx) > 0.1; })) continue;
@@ -721,12 +725,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         const [y, pitch, lean] = g.stand(q.x, q.z, q.dx * ahead, q.dz * ahead);
         out.cars.push(q.x + x0, y + RISE.road, q.z + z0, yaw + (r(51 + side, s) - 0.5) * 0.05, pitch, r(61 + side, s), lean);
       }
-    }
-    // Where cars occupy the outer strip, keep even a passing coach inside the dashes.
-    if (main && out.cars.length > before) {
-      const pass = l.half / 2 - 1.5;
-      l.pass = [-pass, pass];
-    }
+    };
     // A street without pavements only gets the lights where it meets the main street.
     if (!l.walk && !l.cross.some((c) => { const m = lines[c.other].main; return m && lit(m, spot(l, c.s)); })) return;
     // A street has trees or it has none, along all of its length, and they are of one kind. So its name decides. Between fronts that stand close there is no room for any.
@@ -769,7 +768,14 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         post(q, 0.17, 9);
         taken.push(at);
       }
-      furniture(l, side, taken, r);
+      const hydrants: number[] | undefined = main ? [] : undefined;
+      furniture(l, side, taken, r, hydrants);
+      park(side, hydrants);
+    }
+    // Where cars occupy the outer strip, keep even a passing coach inside the dashes.
+    if (main && out.cars.length > before) {
+      const pass = l.half / 2 - 1.5;
+      l.pass = [-pass, pass];
     }
     for (const [i, c] of l.cross.entries()) {
       const o = lines[c.other], main = l.main ?? o.main;
