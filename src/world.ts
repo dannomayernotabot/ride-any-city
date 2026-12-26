@@ -562,7 +562,7 @@ export class World {
         continue;
       }
       // Past a steep joint use the end only to fill a gap. Otherwise its flat extension makes a step on the next slope.
-      if ((road.lanes || road.frontage || road.raised) && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
+      if ((road.lanes || road.frontage || (road.raised && p.length > 6)) && q !== k) { if (h < y + 1.3) end = Math.max(end, h); continue; }
       // A mapped pavement on the ground can extend into the first metres of a deck.
       if (!deck && road.frontage && road.rank && rise === RISE.walk && off < half && h >= best - rise) { best -= rise; rise = 0; }
       if (h > best && (h < y + 1.3 || road.raised)) { best = h; deck = true; rise = 0; }
