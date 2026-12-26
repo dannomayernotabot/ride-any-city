@@ -4,7 +4,7 @@
 import { LIT } from './light';
 
 export const CONCRETE = /* glsl */ `
-  float part = vTint.a * 255. - 192.;
+  float part = byte_ - 192.;
   if (part > 2. && part < 9.) {
     bool stands = part > 5.; vec3 up_ = normalize(vNormal) * mat3(viewMatrix); float ny = up_.y, u = vGrid.x, v = vGrid.y; vec2 b = upright > .5 ? vec2(u, vSpot.y) : at;
     if (close_) { Soil q = soil(CONCRETE, b); s.rel = pow(q.rel, vec3(1.3)); s.n = q.n; }

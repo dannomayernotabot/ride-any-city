@@ -15,10 +15,13 @@ export interface Way {
   /** Which of several levels it is on, as the map has it. */ layer?: number;
   /** A paved walk that can have lamps in a park, or one the map says is lit. */ pathLight?: 'paved' | 'lit';
   /** A paved way made for bicycles. */ trail?: boolean;
+  /** A bike route can continue across a drive as a shared footway. */ bikes?: 'path' | 'footway';
   /** The kind of transit line running above the street here. */ metro?: string;
   /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
   /** A crossing between the two service drives of a freeway. */ frontage?: boolean;
+  /** A separate trail bridge, as distinct from a pavement beside a street. */ footbridge?: boolean;
   /** A short path under a bridge. */ tunnel?: boolean;
+  /** A lower footway with no indication of shared use. */ onFoot?: boolean;
   /** Leads onto a freeway or off it. */ ramp?: boolean;
   /** What lies side by side on a freeway: see highways.ts. */ lay?: Lay;
 }
@@ -57,6 +60,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
       // Short river-trail underpasses already have the road or railway
       // above them on a deck. Reserve the ground underneath for the trail.
       if (tunnel && !street) {
+        if (sub === 'steps' || q.indoor === 'yes' || q.indoor === 1 || q.access === 'private') continue;
         let length = 0;
         for (let j = 2; j < p.length; j += 2) length += Math.hypot(p[j] - p[j - 2], p[j + 1] - p[j - 1]);
         if (length * metres > 45) continue;
@@ -68,12 +72,20 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
       const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined, ramp };
       if (q.class === 'service' && (service === 'driveway' || service === 'parking_aisle')) way.service = service;
       if (way.service === 'parking_aisle' && q.surface === 'paved') way.pavedAisle = true;
+      if (!bridges && !tunnel && !way.layer && !way.rank && !way.dirt && !way.steps && (trail || q.bicycle === 'yes' || q.bicycle === 'designated')) {
+        if (trail || sub === 'path') way.bikes = 'path';
+        else if (sub === 'footway' && (q.foot === 'yes' || q.foot === 'designated')) way.bikes = 'footway';
+      }
       if (!bridges && !tunnel && !way.rank && (sub === 'footway' || sub === 'path') && q.indoor !== 'yes' && q.access !== 'private' && Number(q.width ?? half * 2) >= 1.8) {
         const lit = String(q.lit ?? ''), paved = q.surface === 'paved' || q.surface === 'asphalt' || q.surface === 'concrete' || (!q.surface && (sub === 'footway' || trail));
         if (lit === 'yes' || lit === 'true' || lit === '1') way.pathLight = 'lit';
         else if (!lit && paved) way.pathLight = 'paved';
       }
+      if (sub === 'footway' && (tunnel || (way.layer ?? 0) < 0) && q.bicycle !== 'yes' && q.bicycle !== 'designated') way.onFoot = true;
       if (!bridges) { if (tunnel) way.tunnel = true; (street ? tunnels : out).push(way); continue; }
+      // Paving alone can be a promenade on a pier. Look for a raised
+      // crossing or explicit shared use before reshaping the banks.
+      if (!way.rank && sub === 'path' && !way.dirt && ((q.surface === 'paved' && Number(q.layer) > 0) || q.bicycle === 'yes' || trail)) way.footbridge = true;
       for (const part of clipLine(p, 0, 0, EXT, EXT)) {
         for (let a = 0; a < part.length; a += 2) { part[a] += tx * EXT; part[a + 1] += ty * EXT; }
         out.push({ ...way, p: part });

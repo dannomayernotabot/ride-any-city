@@ -1,7 +1,7 @@
 import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import { RISE, treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, STREET, STRIP_LIGHT, type Surf, WATER, within } from './geom';
+import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, PLANKS, ROAD, STAND, STREET, STRIP_LIGHT, type Surf, WATER, within } from './geom';
 import { type Approach, type Edge, inside, minus, sides, turned, without } from './kerbs';
 import type { House } from './buildings';
 import { inRing } from './rings';
@@ -15,11 +15,11 @@ import { EXT, floats, hangs, lengths, RAIL, steep, toCables, type Way } from './
 // at its outer edges, what lies between two of them is closed, and the same piers carry all of it.
 
 /** A straight bit of a way: its shape seen from above and where it lies. */
-export interface Bit { id: number; /** Around everything that may belong to the same deck. */ box: number[]; poly: number[]; planes: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; /** Half its width: at its widest, and at both ends. */ half: number; ha: number; hb: number; /** Height above the water if it floats, or 0. */ float: number }
+export interface Bit { skew?: number; id: number; /** Around everything that may belong to the same deck. */ box: number[]; poly: number[]; planes: number[]; way: number; ax: number; az: number; bx: number; bz: number; dx: number; dz: number; len: number; s: number; ya: number; yb: number; /** Half its width: at its widest, and at both ends. */ half: number; ha: number; hb: number; /** Height above the water if it floats, or 0. */ float: number }
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
 /** An open edge of a deck, with its direction to the outside. */
 export interface Rim { bank?: boolean; ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
-export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; houses?: House[]; deck: Surf; roof: Surf; mark: Surf }
+export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; houses?: House[]; walk?: Surf; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
   /** Ends of low road bridges where a quay must fit below the roadway. */
   landings: { x: number; z: number; half: number }[];
@@ -145,7 +145,12 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     return o;
   };
   const holds = (planes: number[], x: number, z: number, pad = 0) => { for (let i = 0; i < planes.length; i += 3) if (planes[i] * x + planes[i + 1] * z + planes[i + 2] < -pad) return false; return true; };
-  const yOf = (b: Bit, x: number, z: number) => mix(b.ya, b.yb, clamp(((x - b.ax) * b.dx + (z - b.az) * b.dz) / b.len, 0, 1));
+  const yOf = (b: Bit, x: number, z: number) => {
+    const u = (x - b.ax) * b.dx + (z - b.az) * b.dz;
+    // A slant joint starts at a different distance along each edge.
+    const start = b.skew ? b.skew * ((z - b.az) * b.dx - (x - b.ax) * b.dz) : 0;
+    return mix(b.ya, b.yb, clamp((u - start) / (b.len - start), 0, 1));
+  };
   const guided = (w: Way) => w.rank === RAIL && !!w.metro && !(w.metro === 'subway' && rusty);
   const joins = (a: Bit, b: Bit) => { const v = local[a.way].w, w = local[b.way].w; return (v.crossing && v.crossing === w.crossing) || (steel_[a.id] && steel_[b.id]) || (guided(v) && w.rank > 1) || (guided(w) && v.rank > 1) ? WIDE : JOIN; };
 
@@ -175,19 +180,34 @@ export function buildSpans(ways: Span[], site: Site): Spans {
         // overlapping the road on the same layer still belongs to that deck.
         const j = i ? i - 1 : 1, dx = x[i] - x[j], dz = z[i] - z[j];
         const along = !w.rank && !w.steps && o < 0 && w.layer === local[b.way].w.layer && Math.abs(dx * b.dz - dz * b.dx) < 0.1 * Math.hypot(dx, dz);
-        if (Math.abs(v - y[i]) < (along ? 8 : 2.6)) { best = o; to = v + (w.rank || o < -half ? 0 : 0.14); }
+        // A walk over a trail passage belongs to its deck too, however steep the bank.
+        const through = local[b.way].w.passage && !w.rank && o < 1;
+        if (Math.abs(v - y[i]) < (along ? 8 : through ? 5 : 2.6)) { best = o; to = v + (w.rank || o < -half ? 0 : 0.14); }
       }
       y[i] = to;
     }
     const across: [number, number][] = [];
     for (let i = 0; i < n; i++) { if (w.lay) { across.push([w.lay.nx[i], w.lay.nz[i]]); continue; } const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1), dx = x[c] - x[a], dz = z[c] - z[a], l = Math.hypot(dx, dz) || 1; across.push([-dz / l, dx / l]); }
+    // Turn the first cross section of an approach to the exact edge of its deck.
+    let skew = 0;
+    if (w.bank && w.rank && !w.lay && !w.crossing) for (const b of near_(x[0], z[0], x[0], z[0])) {
+      if (!local[b.way].w.passage || b.half !== half) continue;
+      const d = b.ax === x[0] && b.az === z[0] ? -1 : b.bx === x[0] && b.bz === z[0] ? 1 : 0;
+      const [nx, nz] = across[0], dot = d * (b.dx * nz - b.dz * nx);
+      if (dot < 0.9) continue;
+      skew = -d * (b.dx * nx + b.dz * nz) / dot;
+      across[0] = [-d * b.dz, d * b.dx];
+      y[0] = d > 0 ? b.yb : b.ya;
+      w.passage = true;
+      break;
+    }
     for (let i = 0, s = 0; i + 1 < n; i++) {
       const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], len = Math.hypot(dx, dz), h = halves[i], o = halves[i + 1];
       if (len < 0.01) continue;
       const [px, pz] = across[i], [qx, qz] = across[i + 1], p = turned([x[i] + px * h, z[i] + pz * h, x[i + 1] + qx * o, z[i + 1] + qz * o, x[i + 1] - qx * o, z[i + 1] - qz * o, x[i] - px * h, z[i] - pz * h]);
       const box = [Math.min(p[0], p[2], p[4], p[6]) - WIDE, Math.min(p[1], p[3], p[5], p[7]) - WIDE, Math.max(p[0], p[2], p[4], p[6]) + WIDE, Math.max(p[1], p[3], p[5], p[7]) + WIDE];
       const [at, high] = floats(((x[i] + x[i + 1]) / 2) / k + tx * EXT, ((z[i] + z[i + 1]) / 2) / k + ty * EXT, k);
-      const id = bits.push({ id: bits.length, box, poly: p, planes: sides(p), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half: Math.max(h, o), ha: h, hb: o, float: at > 0.93 && wet((x[i] + x[i + 1]) / 2, (z[i] + z[i + 1]) / 2) ? high : 0 }) - 1;
+      const id = bits.push({ skew: i ? 0 : skew, id: bits.length, box, poly: p, planes: sides(p), way, ax: x[i], az: z[i], bx: x[i + 1], bz: z[i + 1], dx: dx / len, dz: dz / len, len, s, ya: y[i], yb: y[i + 1], half: Math.max(h, o), ha: h, hb: o, float: at > 0.93 && wet((x[i] + x[i + 1]) / 2, (z[i] + z[i + 1]) / 2) ? high : 0 }) - 1;
       cellsOf(box[0], box[1], box[2], box[3], (c) => { const l = cells.get(c); if (l) l.push(id); else cells.set(c, [id]); });
       s += len;
     }
@@ -195,10 +215,11 @@ export function buildSpans(ways: Span[], site: Site): Spans {
   });
 
   /** Roads on the ground, so that no pier stands on one. In the mountains paths run under bridges too, and nothing may stand on them. */
+  const paths = region.alpine || ways.some(w => w.passage);
   let lanes: Map<number, number[]> | null = null, roads: Set<number> | null = null;
   const onLane = (x: number, z: number, r: number): boolean => {
     if (occupied(x, z, r, 1)) return true;
-    if (!region.alpine) return false;
+    if (!paths) return false;
     if (!lanes) {
       lanes = new Map();
       for (const l of lines) if (!l.rank) for (let i = 2; i < l.p.length; i += 2) {
@@ -223,15 +244,30 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     const { w, from, to, through } = local[b.way], lay = kind === CAST ? w.lay : undefined, i = b.id - from, one = lay ? 3.4 / lay.wide : 1;
     // The last metre of pavement and paint follows the cross slope of
     // the street at the joint, then levels out across the deck.
-    if (through && (kind === ASPHALT || kind === PAINT)) {
+    if (((through || (w.passage && w.bank)) && (kind === ASPHALT || kind === PAINT)) || kind === PLANKS) {
       const join = (ax: number, az: number, dx: number, dz: number) => {
-        const len = Math.min(1, b.len / 2), c = ax * dx + az * dz + len, edge = cut(p, -dx, -dz, c);
+        const len = Math.min(w.bank ? 4 : w.footbridge ? 2.3 : 1, b.len * (w.bank ? 0.9 : 0.5)), c = ax * dx + az * dz + len, edge = cut(p, -dx, -dz, c);
         if (edge.length < 6) return;
-        site.ground.drape(s, edge, rgb, kind, (x, z, h) => lift + mix(y(x, z) - h, RISE.road - 0.08, clamp((c - dx * x - dz * z) / len, 0, 1)),
-          { x: b.ax - b.dx * b.s, z: b.az - b.dz * b.s, dx: b.dx, dz: b.dz });
+        // Use one grid across the joint. Where the trail cuts into the
+        // hillside the bank may rise through the edge of the asphalt.
+        const grid = w.passage && site.ground.fine ? site.ground.fine : site.ground;
+        const lay = (q: number[]) => grid.drape(s, q, rgb, kind, (x, z, h) => {
+          const t = clamp((c - dx * x - dz * z) / len, 0, 1), up = y(x, z) - h;
+          if (!w.footbridge) return lift + mix(w.passage ? Math.max(0, up) : up, RISE.road - .08, t);
+          // Carry the cross slope at the landing onto the first boards,
+          // without following the stream bed down under the bridge.
+          const off = (z - az) * dx - (x - ax) * dz;
+          const fall = site.ground.height(ax - dz * off, az + dx * off) - site.ground.height(ax, az);
+          return lift + Math.max(RISE.foot - .08, up + fall * t);
+        }, { x: b.ax - b.dx * b.s, z: b.az - b.dz * b.s, dx: b.dx, dz: b.dz });
+        // On a long slope keep the narrow paint and the wide road on the same curve.
+        if (w.passage && w.bank) {
+          const mid = c - len / 2;
+          lay(cut(edge, dx, dz, -mid)); lay(cut(edge, -dx, -dz, mid));
+        } else lay(edge);
         p = cut(p, dx, dz, -c);
       };
-      if (b.id === from) join(b.ax, b.az, b.dx, b.dz);
+      if ((through || w.footbridge) && b.id === from) join(b.ax, b.az, b.dx, b.dz);
       if (b.id === to - 1) join(b.bx, b.bz, -b.dx, -b.dz);
     }
     let first = -1, last = -1;
@@ -283,7 +319,11 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     for (const o of others) if (o.id < b.id) { parts = parts.flatMap((p) => without(p, o.poly, o.planes)); if (!parts.length) break; }
     const stairs = !w.rank && Math.abs(b.yb - b.ya) / b.len > 0.28, open = look.steel && near, low = below((b.ax + b.bx) / 2, (b.az + b.bz) / 2);
     for (const p of parts) {
-      if (!stairs && !open) sheet(deck, p, b, 0.08, 1, look.top, look.kind);
+      if (w.footbridge) {
+        // The underside of a low footbridge shades out grass at the two landings.
+        if (site.walk) site.ground.drape(site.walk, p, 0x786554, PLAIN, 0.028, undefined, true);
+        sheet(deck, p, b, .08, 1, 0x876e57, PLANKS);
+      } else if (!stairs && !open) sheet(deck, p, b, 0.08, 1, look.top, look.kind);
       if (!open && !(b.float && b.float < 5)) sheet(deck, p, b, -look.slab, -1, SHADE, CAST);
       if (b.float >= 5) sheet(deck, p, b, 1, 1, SHADE, STAND, () => low);
     }
@@ -347,11 +387,17 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       }
     }
   }
+  // Reserve the landings for the trail after placing piers. Earlier
+  // marking would hide the river from the pier and collision tests.
+  for (const { w, from, to } of local) if (w.footbridge) for (let i = from; i < to; i++) {
+    const b = bits[i];
+    for (let j = 0; j <= b.len; j++) mask.disc(b.ax + b.dx * j, b.az + b.dz * j, b.half + 1.6, ROAD);
+  }
   out.posts.push(...buildFrames({ tx, ty, k, size, near, deck, below, decks }));
   // The street below a raised approach still carries its traffic and furniture.
   // Place both on the new surface, leaving the freeway and its ramps alone.
   const ground = ways.find((w) => w.approaches)?.crossing?.g;
-  if (ground?.junctions) ground.offBank = (poly, rgb) => {
+  if (ground?.junctions || ways.some(w => w.bank && w.passage)) site.ground.offBank = (poly, rgb) => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < poly.length; i += 2) {
       x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]);
@@ -360,8 +406,9 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     let parts = [poly];
     for (const b of near_(x0, z0, x1, z1)) {
       const w = local[b.way].w;
-      if (!w.bank || !w.frontage || !w.crossing) continue;
-      if (rgb !== undefined) for (const p of parts) sheet(mark, turned(within(p, b.poly)), b, 0.095, 1, rgb, PAINT);
+      // Cut shoulders at trail passages and at the same raised approaches as the gutters.
+      if (!w.passage && !(ground?.junctions && w.bank && w.frontage && w.crossing)) continue;
+      if (!w.passage && rgb !== undefined) for (const p of parts) sheet(mark, turned(within(p, b.poly)), b, 0.095, 1, rgb, PAINT);
       parts = parts.flatMap(p => without(p, b.poly, b.planes));
       if (!parts.length) break;
     }
@@ -424,7 +471,14 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     for (const o of others) {
       const t = inside(e, o.planes, 0.02);
       if (t) { free = minus(free, t); bare = minus(bare, t); }
-      if (Math.abs(o.dx * b.dx + o.dz * b.dz) > 0.8 && beyond(e, o) > 0.05) { const q = inside(e, o.planes, -joins(b, o)); if (q) free = minus(free, q); }
+      if (Math.abs(o.dx * b.dx + o.dz * b.dz) > 0.8 && beyond(e, o) > 0.05) {
+        // On the approach the parapet starts where the sidewalk stops.
+        // Leave room to join it sideways, not beyond its end.
+        const gap = joins(b, o), planes = w.passage && !local[o.way].w.rank
+          ? o.planes.map((v, i, p) => i % 3 === 2 && Math.abs(p[i - 2] * o.dx + p[i - 1] * o.dz) > .8 ? v - gap : v) : o.planes;
+        const q = inside(e, planes, -gap);
+        if (q) free = minus(free, q);
+      }
     }
     const at = (t: number): [number, number, number] => [mix(e.ax, e.bx, t), mix(e.az, e.bz, t), mix(b.ya, b.yb, t)];
     // At a skew crossing the side street cuts the two sides of a strip at
@@ -478,6 +532,12 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       wall(roof, ax + X, az + Z, ay + 0.9, ay + 2.85, bx + X, bz + Z, by + 0.9, by + 2.85, e.nx, e.nz, b.s, 0x8b9088, MESH, 0);
       if (b.float) out.solid.push(ax + X, az + Z, bx + X, bz + Z);
     }
+    // A sidewalk may overlap a sloping deck in plan but sit above
+    // its underside. Continue the slab face behind it over a passage.
+    if (w.passage && w.rank) for (const [t0, t1] of free.reduce(minus, [[0, 1]] as [number, number][])) {
+      const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1);
+      wall(deck, ax, az, ay - look.slab, ay + .08, bx, bz, by - look.slab, by + .08, e.nx, e.nz, b.s, CONCRETE, CAST);
+    }
     // A footway beside a roadway is a step higher.
     if (!w.rank) for (const [t0, t1] of free.reduce(minus, [[0, 1]] as [number, number][])) { const [ax, az, ay] = at(t0), [bx, bz, by] = at(t1); wall(deck, ax, az, ay - 0.1, ay + 0.08, bx, bz, by - 0.1, by + 0.08, e.nx, e.nz, b.s, LIGHT); }
     for (const [t0, t1] of free) if ((t1 - t0) * len > 0.12) edge(b, side, look, e, at(t0), at(t1), b.s + t0 * len);
@@ -488,7 +548,7 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     const { w } = local[b.way], { nx, nz } = e, ga = below(ax + nx * 0.4, az + nz * 0.4), gb = below(bx + nx * 0.4, bz + nz * 0.4), wa = wet(ax, az), wb = wet(bx, bz), low = Math.min(ay - ga, by - gb), high = Math.max(ay - ga, by - gb);
     // A river trail can pass directly under an abutment on the steep banks. The deck and its railing stay, but the space underneath is open.
     let passage = false;
-    if (region.alpine) for (let j = 0, n = Math.ceil(Math.hypot(bx - ax, bz - az)); j <= n && !passage; j++) { const x = mix(ax, bx, j / n), z = mix(az, bz, j / n); passage = (mask.at(x, z) & ROAD) !== 0 || onLane(x, z, 0.2); }
+    if (paths) for (let j = 0, n = Math.ceil(Math.hypot(bx - ax, bz - az)); j <= n && !passage; j++) { const x = mix(ax, bx, j / n), z = mix(az, bz, j / n); passage = (mask.at(x, z) & ROAD) !== 0 || onLane(x, z, 0.2); }
     // Near its ends a bridge stands on solid walls, not on air. A street can pass under the low end too: there the side stays open.
     const over = !(w.bank && w.crossing) && high > 1.6 && (w.bank || low < look.thick + 2.1) && [0, 0.5, 1].some((t) => occupied(mix(ax, bx, t), mix(az, bz, t), 0.5)), thick = over && w.rank > 1 ? Math.min(0.4, look.thick) : look.thick;
     const bank = w.bank && w.frontage && !!w.crossing;
@@ -500,7 +560,7 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     // It rises from the street little by little, so that no wall begins in the middle of nowhere.
     // Close the exposed side of the retaining wall, keeping the turn into the street open.
     const open = w.crossing && w.bank && (!w.transverse || b.s < 9 || low < 0.6);
-    const full = open ? 0.08 : look.steel ? 0.1 : look.guide ? 0.55 : w.rank > 5 ? 0.92 : w.rank ? (poured ? 0.78 : 0.3) : 0.2, rise = (tall: number, water: boolean) => (water ? full : 0.08 + (full - 0.08) * smooth(0.25, 0.9, tall)), ka = rise(ay - ga, wa), kb = rise(by - gb, wb), shut = Math.max(ka, kb) > 0.1;
+    const full = open ? 0.08 : look.steel ? 0.1 : look.guide ? 0.55 : w.rank > 5 ? 0.92 : w.rank ? (poured ? 0.78 : 0.3) : 0.2, rise = (tall: number, water: boolean) => (water || w.footbridge ? full : 0.08 + (full - 0.08) * smooth(0.25, 0.9, tall)), ka = rise(ay - ga, wa), kb = rise(by - gb, wb), shut = Math.max(ka, kb) > 0.1;
     // Two approaches can follow the very same edge, in different length pieces.
     if (bank && !shut && rims.some(r => {
       if (!r.bank || r.nx * nx + r.nz * nz < 0.999) return false;
@@ -515,6 +575,10 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     else wall(deck, ax, az, fa, ay + ka, bx, bz, fb, by + kb, nx, nz, u, look.side, look.body);
     if (b.float) hull(b, ax, az, bx, bz, nx, nz, u, Math.min(ay, by) - look.thick);
     rims.push({ ax, az, ay, bx, bz, by, nx, nz, bank, s: u, rank: w.rank, way: b.way, side, tall: low });
+    if (w.footbridge) {
+      if (b.id === local[b.way].from) wall(deck, ax, az, ga - .4, ay + ka, ax - nx * .24, az - nz * .24, ga - .4, ay + ka, -b.dx, -b.dz, 0, CONCRETE);
+      if (b.id === local[b.way].to - 1) wall(deck, bx, bz, gb - .4, by + kb, bx - nx * .24, bz - nz * .24, gb - .4, by + kb, b.dx, b.dz, 0, CONCRETE);
+    }
     if (!shut) return;
     /** A strip along the edge, from so far inside and so high to so far inside and so high. */
     const ribbon = (o0: number, a0: number, b0: number, o1: number, a1: number, b1: number, up: number, rgb: number, kind: number, v0: number, v1: number) => face(deck, ax - nx * o0, ay + a0, az - nz * o0, bx - nx * o0, by + b0, bz - nz * o0, bx - nx * o1, by + b1, bz - nz * o1, ax - nx * o1, ay + a1, az - nz * o1, -nx * (1 - up), up, -nz * (1 - up), u, u + Math.hypot(bx - ax, bz - az), v0, v0, v1, v1, rgb, kind);
@@ -530,7 +594,15 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     ribbon(wide, ka, kb, wide, 0, 0, 0, look.side, look.body, 0, full);
     if (!near || w.rank === RAIL && !look.steel || Math.min(ka, kb) < full * 0.5) return;
     const X = -nx * 0.1, Z = -nz * 0.1;
-    if (w.rank !== RAIL && poured && w.rank < 6 && low > 4 && highway(ax + nx * 2, az + nz * 2)) wall(roof, ax + X, az + Z, ay + ka, ay + ka + 1.97, bx + X, bz + Z, by + kb, by + kb + 1.97, nx, nz, u, 0x8b9088, MESH);
+    if (w.footbridge) {
+      const iron = 0x483832, n = Math.ceil(b.len / 2.6);
+      for (const h of [.38, .6, .82, 1.04, 1.3]) beam(ax + X, az + Z, ay + h, bx + X, bz + Z, by + h, h > 1.2 ? .07 : .025, h > 1.2 ? .09 : .04, iron, true);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, x = mix(ax, bx, t) + X, z = mix(az, bz, t) + Z, y = mix(ay, by, t);
+        column(x, z, .083, y + .14, y + 1.29, 4, Math.atan2(b.dz, b.dx) + Math.PI / 4, iron, PLAIN, y);
+        if (i) beam(x, z, y + 1.24, x - (bx - ax) / n, z - (bz - az) / n, y - (by - ay) / n + .29, .055, .12, iron, true);
+      }
+    } else if (w.rank !== RAIL && poured && w.rank < 6 && low > 4 && highway(ax + nx * 2, az + nz * 2)) wall(roof, ax + X, az + Z, ay + ka, ay + ka + 1.97, bx + X, bz + Z, by + kb, by + kb + 1.97, nx, nz, u, 0x8b9088, MESH);
     else if (w.rank && w.rank !== RAIL && poured) { beam(ax + X, az + Z, ay + ka + 0.3, bx + X, bz + Z, by + kb + 0.3, 0.05, 0.09, 0x8b9088, true); for (let s = Math.ceil(u / 2.4) * 2.4 - u, l = Math.hypot(bx - ax, bz - az); s < l; s += 2.4) { const t = s / l, x = mix(ax, bx, t) + X, z = mix(az, bz, t) + Z, y = mix(ay + ka, by + kb, t); beam(x - b.dx * 0.05, z - b.dz * 0.05, y + 0.22, x + b.dx * 0.05, z + b.dz * 0.05, y + 0.22, 0.04, 0.22, 0x8b9088); } }
     else if (w.rank !== RAIL) { const h = w.rank ? 0.86 : 0.98; wall(roof, ax + X, az + Z, ay + ka, ay + ka + h, bx + X, bz + Z, by + kb, by + kb + h, nx, nz, u, DARK, IRON); beam(ax + X, az + Z, ay + ka + h + 0.05, bx + X, bz + Z, by + kb + h + 0.05, 0.035, 0.06, DARK, true); }
     // The narrow gangway beside the tracks of an old elevated railway.

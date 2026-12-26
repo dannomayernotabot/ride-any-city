@@ -23,10 +23,12 @@ class Grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
 /** What a surface is made of. The number travels in the fourth colour byte and the shader draws from it. */
 export const ASPHALT = 0, SLABS = 1, GRASS = 2, DIRT = 3, PAINT = 4, GRAVEL = 5, SHINGLE = 6, PLAIN = 7, SAND = 8, LAND = 9, KERBSTONE = 10, IRON = 11, STONE = 12, /** Setts in rows, on roadways. */ SETTS = 13, /** Smaller ones in arcs, on squares. */ ARCS = 14, /** One rail in the street. */ TRACK = 15, /** Bare rock. */ ROCK = 16;
 /** Kinds within a kind, for the sixteenths between two of them. On a STREET the colour is no colour: green is half its width in eighths of a metre. A GUTTER lies along a kerb, v is how far away that is, and red says whether it is of concrete. */
-export const STREET = 1 / 16, GUTTER = 2 / 16, /** A street of concrete slabs. */ PANELS = 3 / 16, /** Loose stones, and a beach of them. */ PEBBLES = DIRT + 1 / 16, /** Grass that nobody mows, and grass that is mown for games. */ MEADOW = GRASS + 1 / 16, FIELD = GRASS + 2 / 16, STRAND = SAND + 1 / 16, /** Chips of bark. */ MULCH = DIRT + 2 / 16, /** The floor of a wood. */ FOREST = DIRT + 3 / 16, /** Concrete cast between boards. */ FORMED = PLAIN + 1 / 16, /** Bricks as American towns laid them on their streets: across, one row of broad ones and one of narrow ones in turn. */ COURSES = SETTS + 1 / 16;
+export const STREET = 1 / 16, GUTTER = 2 / 16, /** A street of concrete slabs. */ PANELS = 3 / 16, /** Loose stones, and a beach of them. */ PEBBLES = DIRT + 1 / 16, /** Grass that nobody mows, and grass that is mown for games. */ MEADOW = GRASS + 1 / 16, FIELD = GRASS + 2 / 16, STRAND = SAND + 1 / 16, /** Chips of bark. */ MULCH = DIRT + 2 / 16, /** The floor of a wood. */ FOREST = DIRT + 3 / 16, /** Concrete cast between boards. */ FORMED = PLAIN + 1 / 16, /** Cleared boards laid across a trail. */ PLANKS = PLAIN + 3 / 16, /** Bricks as American towns laid them on their streets: across, one row of broad ones and one of narrow ones in turn. */ COURSES = SETTS + 1 / 16;
 /** Concrete out of doors. What hangs measures its second pattern number down from its upper edge, what stands measures it up from the ground. And wire mesh. They are finer kinds of stone and of iron: there is room for such between two whole numbers. */
 export const CAST = 12.25, STAND = 12.375, /** The same, overgrown with ivy. */ GROWN = 12.5, MESH = 11.25;
 export const STRIP_LIGHT = PLAIN + 2 / 16;
+/** Asphalt, paint or a concrete wall beneath a tunnel roof. */
+export const COVERED = 7 / 16;
 
 export class Surf {
   pos = new Grow(new Float32Array(3072));
@@ -189,24 +191,25 @@ export class Ground {
   // Draw only the changed squares at that detail. The rider needs one continuous grid.
   fine?: Ground;
   split?: Uint8Array;
+  lowered = false;
   private refresh?: () => void;
-  refine(factor: number, tops: Map<number, number>) {
+  refine(factor: number, tops: Map<number, number>, lower = false) {
     const n = this.n * factor, w = n + 1, split = new Uint8Array(this.n ** 2);
     for (const o of tops.keys()) {
       const a = (o % w) / factor, b = Math.floor(o / w) / factor;
       // A point on a shared edge belongs to both squares. Leave shorelines alone.
       const cells = [];
       for (let j = Math.max(0, Math.ceil(b) - 1); j <= b && j < this.n; j++) for (let i = Math.max(0, Math.ceil(a) - 1); i <= a && i < this.n; i++) cells.push(j * this.n + i);
-      if (cells.some((c) => this.dry.has(c))) tops.delete(o);
+      if (!lower && cells.some((c) => this.dry.has(c))) tops.delete(o);
       else for (const c of cells) split[c] = 1;
     }
     if (!tops.size) return;
     const h = new Float32Array(w * w), fine = new Ground(n, this.size, h);
-    this.fine = fine; this.split = split;
+    this.fine = fine; this.split = split; this.lowered = lower;
     // The bridge planner and the ramps may still change the wider hills.
     this.refresh = () => {
       for (let j = 0, o = 0; j <= n; j++) for (let i = 0; i <= n; i++, o++) h[o] = gridHeight(this.h, this.n, i / factor, j / factor);
-      for (const [o, y] of tops) h[o] = Math.max(h[o], y);
+      for (const [o, y] of tops) h[o] = lower ? Math.min(h[o], y) : Math.max(h[o], y);
       fine.resetSlopes();
     };
     this.refresh();
@@ -275,7 +278,12 @@ export class Ground {
         if (z0 < j * cell) box = cut(box, 0, 1, -j * cell);
         if (box.length > 4 && z1 > (j + 1) * cell) box = cut(box, 0, -1, (j + 1) * cell);
         if (box.length < 6) continue;
-        if (this.split?.[j * n + i]) { this.fine!.drape(out, box, rgb, kind, lift, f); continue; }
+        if (this.split?.[j * n + i]) {
+          const parts = ashore && dry.get(j * n + i);
+          if (parts) for (const part of parts) this.fine!.drape(out, within(box, part), rgb, kind, lift, f);
+          else this.fine!.drape(out, box, rgb, kind, lift, f);
+          continue;
+        }
         const c = (i + j + 1) * cell, w = n + 1, o = j * w + i;
         // Flat cells use the first triangle throughout. On a fold, split only what reaches the diagonal.
         const flat = Math.abs(h[o] + h[o + w + 1] - h[o + w] - h[o + 1]) < 0.0001;

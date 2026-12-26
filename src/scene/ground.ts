@@ -222,6 +222,9 @@ Look woodland(vec2 at, bool close_) {
 const SURFACE = /* glsl */ `
   float sRough = .95, sMetal = 0.; vec3 sGlow = vec3(0.);
   float byte_ = floor(vTint.a * 255. + .5), kind = floor(byte_ / 16. + .5), sub = byte_ - kind * 16., dist = length(vViewPosition);
+  // The tunnel roof blocks direct sun even where the shadow map leaks at a joint.
+  bool covered = sub == 7.;
+  if (covered) sub = 0.;
   vec3 c = pow(vTint.rgb, vec3(2.2)); vec2 slope = vec2(0.); vec2 at = vSpot.xz;
   gUp = normalize(vNormal * mat3(viewMatrix)); gEye = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); gFar = dist;
   float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(gUp.y), .5); gLevel = 1. - smoothstep(.018, .06, length(gUp.xz) / max(gUp.y, .1));
@@ -333,6 +336,12 @@ const SURFACE = /* glsl */ `
     c = mix(c * grey(s.rel), c * s.rel, k > .5 ? .55 : .1) * (.82 + .32 * big); slope = s.n; sRough = mix(.86, .4, uWet); c *= mix(1., .7, uWet);
   } else if (kind == 7. && sub == 2.) { // Strip lights under cover.
     sGlow = c * (1. + 2. * uNight);
+  } else if (kind == 7. && sub == 3.) { // Each board runs across the trail. Let the gaps fade into the distance.
+    float board = vGrid.x / .21, width = pp.x / .21, cut = abs(fract(board) - .5);
+    float joint = smoothstep(.44 - width * .5, .5, cut) * (1. - smoothstep(.07, .32, width));
+    float streak = vnoise(vGrid * vec2(82., 2.) + floor(board));
+    c *= .89 + .23 * h21(vec2(floor(board), 1.)) + (streak - .5) * .24 * fine - .48 * joint;
+    sRough = .76; soak(water, .54, c, slope, sRough);
   } else { // plain: kerbs, concrete, bridges
     if (sub > .5 && upright > .5) { // cast between rough boards, no two of which left the same mark. Rain ran down over it for fifty years
       float b = vGrid.x / .17, one = h21(vec2(floor(b), 3.)), seen = 1. - smoothstep(.2, .6, pp.x / .17);
@@ -368,6 +377,7 @@ const SURFACE = /* glsl */ `
   litter *= 1. - smoothstep(.1, .5, wild + town_); if (upright < .5 && dist < 90. && litter * uFall > .002) { vec2 n; float dark; vec4 l = strewn(at, litter * uFall, n, dark); l.a *= 1. - smoothstep(60., 90., dist); c = mix(c * dark, l.rgb * mix(1., .7, water.x), l.a); slope = mix(slope, n * .8, l.a); sRough = mix(sRough, mix(.72, .34, water.x), l.a); sShade = mix(sShade, 1., l.a); }
   slope = slope * (1. - smoothstep(60., 170., dist)) + normalize(uSun.xz + 1e-4) * gLean;
   if (upright < .5) gPool = 1. - smoothstep(.06, .3, sRough); diffuseColor.rgb = c;
+  if (covered) sShade = 0.;
 `;
 /** Standing water mirrors the sky, and below it a row of houses with windows. The mean of both, that is enough for anything rough, would look like mud. The ground has no texture unit left for uLxSky, so the sky comes from the environment. */
 const POOL = /* glsl */ `

@@ -15,17 +15,30 @@ import { BridgeNet, clipLine, connected, deckOver, EXT, finer, floats, lengths, 
 /** One tile's ways in the units of the whole map, cut off at its edges. */
 interface Sheet { bridges: Way[]; ground: Way[]; /** Platforms above the street. */ stands: number[][] }
 const usual = new WeakMap<VectorTile, Sheet>(), alpine = new WeakMap<VectorTile, Sheet>();
-function sheetOf(t: VectorTile, tx: number, ty: number, paths: number): Sheet {
+function sheetOf(t: VectorTile, tx: number, ty: number, unit: number, paths: boolean): Sheet {
   const sheets = paths ? alpine : usual;
   let s = sheets.get(t);
   if (s) return s;
   const ground: Way[] = [], stands: number[][] = [], layer = t.layers.transportation;
-  for (const w of waysOf(t, tx, ty, false, paths)) for (const p of clipLine(w.p, 0, 0, EXT, EXT)) { for (let i = 0; i < p.length; i += 2) { p[i] += tx * EXT; p[i + 1] += ty * EXT; } ground.push({ ...w, p }); }
+  for (const w of waysOf(t, tx, ty, false, unit)) for (const p of clipLine(w.p, 0, 0, EXT, EXT)) { for (let i = 0; i < p.length; i += 2) { p[i] += tx * EXT; p[i + 1] += ty * EXT; } ground.push({ ...w, p }); }
   if (layer) for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i), q = f.properties, k = EXT / layer.extent;
     if (f.type === 3 && q.subclass === 'platform' && Number(q.layer ?? 0) > 0) stands.push(f.loadGeometry()[0].flatMap((a) => [a.x * k + tx * EXT, a.y * k + ty * EXT]));
   }
-  sheets.set(t, (s = { bridges: waysOf(t, tx, ty, true), ground, stands }));
+  const bridges = waysOf(t, tx, ty, true);
+  // Underground concourses and building passages have no street deck above them.
+  // Outside the mountains add only short tunnels confirmed by a crossing.
+  const tunnels = paths ? [] : ground.filter(w => w.tunnel);
+  if (tunnels.length) {
+    const over = crossings(bridges.filter(w => w.rank && w.rank < RAIL), [], tunnels, new Pieces(tunnels), unit, 0, () => true);
+    const through = new Set(over.map(c => c.low).filter(w => !w.onFoot));
+    for (let i = ground.length - 1; i >= 0; i--) if (ground[i].tunnel && !through.has(ground[i])) ground.splice(i, 1);
+  }
+  // A path can end on a pier or be cut at a tile edge. Only reshape
+  // a short span when there are actual paths to meet at both ends.
+  for (const w of bridges) if (w.footbridge) w.footbridge = ends(w).every(i =>
+    ground.some(o => !o.rank && !o.steps && ends(o).some(j => w.p[i] === o.p[j] && w.p[i + 1] === o.p[j + 1])));
+  sheets.set(t, (s = { bridges, ground, stands }));
   return s;
 }
 
@@ -39,9 +52,9 @@ interface Cross { up: number; from: number; to: number; x: number; y: number; lo
 interface Knoll { x: number; y: number; high: number; flat: number; reach: number; /** Pieces of the roads below, which stay where they are: both ends and half the width. */ low: number[] }
 
 /** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
-export interface Span extends Way { crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean; skywalk?: boolean }
+export interface Span extends Way { passage?: boolean; crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean; skywalk?: boolean }
 interface Roadbed { road(x: number, y: number, pad: number, least: number): boolean; fill(x: number, z: number, pad: number): number }
-export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
+export interface Plan { ways: Way[]; tunnels?: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
 /** How high a footbridge over a street usually is. */
 const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
@@ -50,7 +63,7 @@ const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
 export async function planBridges(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, area: (VectorTile | null)[], rails: number[][], missing: () => void, pathsBelow = false, keepWay?: (w: Way) => boolean): Promise<Plan> {
   const all: { t: Sheet; own: boolean }[] = [], seen = new Set<string>(), lost = new Set<string>(), size = EXT * TILES, reach = 450 / unit, until = performance.now() + 1800;
   // A late neighbour can shorten the run, but must never cost us the decks on our own sheet. Nor do they come down to the ground at its edge.
-  area.forEach((t, q) => { const x = tx + (q % 3) - 1, y = ty + Math.floor(q / 3) - 1; if (t) { seen.add(`${x}/${y}`); all[q] = { t: sheetOf(t, x, y, pathsBelow ? unit : 0), own: q === 4 }; } });
+  area.forEach((t, q) => { const x = tx + (q % 3) - 1, y = ty + Math.floor(q / 3) - 1; if (t) { seen.add(`${x}/${y}`); all[q] = { t: sheetOf(t, x, y, unit, pathsBelow), own: q === 4 }; } });
   async function optional<T>(p: Promise<T>, end = until) {
     const got = await within(p.then((value) => ({ value }), () => null), end - performance.now());
     if (!got) missing();
@@ -70,7 +83,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     const next = new Set<string>();
     for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
     if (!next.size || seen.size > 30) break;
-    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); if (t === undefined) lost.add(o); return t ? sheetOf(t, x, y, pathsBelow ? unit : 0).bridges.filter(keep) : []; }))).flat());
+    found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); if (t === undefined) lost.add(o); return t ? sheetOf(t, x, y, unit, pathsBelow).bridges.filter(keep) : []; }))).flat());
     ways = connected(found, seeds.length);
   }
   // Always in the same order, so that every tile works out exactly the same heights.
@@ -130,7 +143,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
       const need = room(n.ways[c.up], c.low);
       if (drop.has(c.low) || drop.has(n.ways[c.up])) return 0;
       // A street that begins where the bridge ends does not pass below it. And where a ramp leaves another deck, it can't be high above it yet.
-      if (c.deck < 0) return n.toLand(c.up, (c.from + c.to) / 2) < c.low.half ? 0 : need;
+      if (c.deck < 0) return !c.low.tunnel && n.toLand(c.up, (c.from + c.to) / 2) < c.low.half ? 0 : need;
       const far = from === n ? n.apart(c.up, c.from, c.deck, c.s, 130) * 0.045 : Infinity;
       return far < 2.5 ? 0 : Math.min(need, far);
     });
@@ -179,6 +192,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   let grid: Ground | undefined;
   return {
     ways: list.map((l) => l.w),
+    tunnels: pathsBelow ? undefined : here.find(s => s.own)?.t.ground.filter(w => w.tunnel).map(w => ({ ...w, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) })),
     raise(g) {
       grid = g;
       const n = g.n, at = (i: number) => (i * g.cell) / unit;
@@ -251,9 +265,67 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
         if (high.length >= 2) approaches(grid, tx, ty, unit, list, out, streets, walks, below, x, raw, land);
         if (road) sideStreets(grid, tx, ty, unit, list, out, streets, below, x, land);
       }
+      if (grid) {
+        // A lower layer may already be in a cutting. Check the finished
+        // decks without lifting the street network above it a second time.
+        // A footway on a lower storey need not be a trail through the bank.
+        const low = ground.filter(w => !w.rank && !w.steps && (w.tunnel || (!w.onFoot && (w.layer ?? 0) < 0)));
+        if (low.length || out.some(w => w.footbridge)) passages(grid, tx, ty, unit, low, out);
+      }
       return out;
     },
   };
+}
+
+/** The survey can measure the top of the bridge instead of the path under it.
+ * Cut a shallow trough across the full road width, including the sidewalks.
+ * Use the finished deck heights: the end of the span may be much lower than its middle. */
+function passages(g: Ground, tx: number, ty: number, unit: number, paths: Way[], spans: Span[]) {
+  const roads = spans.filter(w => w.rank && w.rank < RAIL && !w.lay && !w.crossing);
+  const factor = 4, n = factor * g.n, step = g.size / n, cuts = new Map<number, number>();
+  for (const { up, x, y, low } of crossings(roads, [], paths, new Pieces(paths), unit, 0, () => true)) {
+    const w = roads[up];
+    let i = 0;
+    while (i + 4 < w.p.length && spotOn(w.p, i, x, y).d > .01) i += 2;
+    const a = spotOn(w.p, i, x, y), len = Math.hypot(w.p[i + 2] - w.p[i], w.p[i + 3] - w.p[i + 1]);
+    const t = ((x - w.p[i]) * a.dx + (y - w.p[i + 1]) * a.dy) / len;
+    const top = mix(w.y![i / 2], w.y![i / 2 + 1], t);
+    const u = (x - tx * EXT) * unit, v = (y - ty * EXT) * unit;
+    if (top - g.height(u, v) > 4.2) continue;
+    w.passage = true;
+    if (g.fine) continue;
+    let j = 0;
+    while (j + 4 < low.p.length && spotOn(low.p, j, x, y).d > .01) j += 2;
+    const b = spotOn(low.p, j, x, y);
+    const reach = w.half + 34;
+    for (let r = Math.max(1, Math.ceil((v - reach) / step)); r < n && r * step < v + reach; r++) for (let q = Math.max(1, Math.ceil((u - reach) / step)); q < n && q * step < u + reach; q++) {
+      const dx = q * step - u, dz = r * step - v, side = Math.abs(dx * b.dy - dz * b.dx);
+      const past = Math.max(0, Math.abs(dx * a.dy - dz * a.dx) - w.half - 3);
+      const fade = (1 - smooth(low.half + step, low.half + step + 3, side)) * (1 - smooth(8, 24, past));
+      if (!fade) continue;
+      const h = g.height(q * step, r * step), limit = top - 3.25 + past * 0.08, k = r * (n + 1) + q;
+      if (h > limit) cuts.set(k, Math.min(cuts.get(k) ?? h, mix(h, limit, fade)));
+    }
+  }
+  // A small stream is often narrower than a height sample. Remove a
+  // false summit under a short straight trail bridge, keeping both banks.
+  if (!g.fine) for (const w of spans) if (w.footbridge) {
+    const p = w.p, x = (p[0] - tx * EXT) * unit, z = (p[1] - ty * EXT) * unit;
+    const dx = (p.at(-2)! - p[0]) * unit, dz = (p.at(-1)! - p[1]) * unit, len = Math.hypot(dx, dz);
+    if (len < 10 || len > 22) continue;
+    const a = g.height(x, z), b = g.height(x + dx, z + dz), u = x + dx / 2, v = z + dz / 2;
+    if (g.height(u, v) < Math.max(a, b) + .25 || Math.abs(a - b) > 1) continue;
+    for (let r = Math.max(1, Math.ceil((v - 10) / step)); r < n && r * step < v + 10; r++) for (let q = Math.max(1, Math.ceil((u - 10) / step)); q < n && q * step < u + 10; q++) {
+      const X = q * step - u, Z = r * step - v, along = Math.abs(X * dx + Z * dz) / len, side = Math.abs(X * dz - Z * dx) / len;
+      // Ease back into the bank at the rail. A full-width trench can
+      // undermine the neighbouring waterfront and its retaining wall.
+      if (along >= len * .31 || side >= w.half + step * 1.5) continue;
+      const i = r * (n + 1) + q, h = g.height(q * step, r * step);
+      const bed = mix(Math.min(a, b) - 1 + along * .17, h, smooth(w.half, w.half + step * 1.5, side));
+      if (bed < h) cuts.set(i, Math.min(cuts.get(i) ?? h, bed));
+    }
+  }
+  if (cuts.size) g.refine(factor, cuts, true);
 }
 
 /** A short street bridge with local drives along the sides of a freeway.

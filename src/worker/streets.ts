@@ -14,14 +14,14 @@ import { lengths, Pieces, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { service?: Way['service']; pavedAisle?: boolean; measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
+export interface Line { tunnel?: boolean; service?: Way['service']; pavedAisle?: boolean; measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
 /** What is known about a main street beyond the map, in metres from the corner of the tile: the corners with traffic lights, the bus stops, trees that the city itself plants, and the block paved with bricks, with a point on that side of the street. */
-export interface Main { lights: [number, number][]; stops: [number, number][]; trunks: [number, number][]; bricks?: { from: [number, number]; to: [number, number]; by: [number, number] } }
+export interface Main { narrow?: [number, number][]; lights: [number, number][]; stops: [number, number][]; trunks: [number, number][]; bricks?: { from: [number, number]; to: [number, number]; by: [number, number] } }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, service: w.service, pavedAisle: w.pavedAisle, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
+  return { p, s, len: s[s.length - 1], rank: w.rank, tunnel: w.tunnel, service: w.service, pavedAisle: w.pavedAisle, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
 }
 
 /** The point at s metres along, off metres to the right of it. */
@@ -449,7 +449,7 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
   const street = (put: Put): Put => !off ? put : (p, rgb, kind, f) => {
     for (const q of off(p, put === mark ? rgb : undefined)) put(q, rgb, kind, f);
   };
-  const surface = street(road), stripes = street(mark);
+  const surface = street(road), stripes = street(mark), shoulder = street(curb);
   let nth = 0;
   // A freeway has no pavements, and its lanes and shoulders come from its own plan.
   const plan = near ? planStreets(lines.map((l) => (l.lay ? { ...l, rank: 1 } : l)), courts) : null, stone = region.setts?.[3] ?? BRICK, setts = region.setts ? SETTS : COURSES;
@@ -471,6 +471,8 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     // Ways for bicycles have a line along their middle, but not where a street crosses them.
     if (l.trail && !region.snow) for (let s = 1.5; s + 1.5 < l.len; s += 3.7) { const q = spot(l, s + 0.5); if (!plan!.roads.holds(q.x, q.z) && !plan!.walks.holds(q.x, q.z)) strip(l, s, s + 1, 0, 0.1, dash, region.yellow ? YELLOW : WHITE, PAINT); }
     const rgb = l.dirt ? 0x9c8767 : l.tar ? 0x5e5e60 : l.stone ? stone : SLAB_GREY, kind = l.dirt ? DIRT : l.tar ? ASPHALT : l.stone ? ARCS : l.half > 2 ? SLABS : PLAIN;
+    // A paved underpass continues beneath the kerb and footway above it.
+    if (l.tunnel && !l.dirt) { ribbon(l, l.half, into(s.walk, 0.085), TAR, ASPHALT); continue; }
     // Cleared paths still stand out when the surrounding paving is snowed in.
     if (region.snow && !l.dirt && !l.steps) { ribbon(l, l.half, foot, 0x99938a, SLABS); continue; }
     if (l.half > 2 || !laid || !l.p.some((_, i) => i % 2 && laid(l.p[i - 1], l.p[i]))) { ribbon(l, l.half, foot, rgb, kind); continue; }
@@ -497,9 +499,9 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
       continue;
     }
     if (l.measured) { l.gravel = edge + own; ribbon(l, l.half + .75, curb, 0x948b7a, PEBBLES); }
-    else if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, street(curb), 0x8d8778, DIRT);
+    else if (near && !l.dirt && !l.walk && l.rank > 1) ribbon(l, l.half + 0.35, shoulder, 0x8d8778, DIRT);
     if (!near || l.rank < 2) ribbon(l, l.half, plan ? lane_ : road, l.dirt ? 0x8f7b5e : l.stone ? stone : l.rank === 1 ? 0x626265 : wide(l), l.dirt ? DIRT : l.stone ? setts : l.rank === 1 ? ASPHALT : l.slabs ? PANELS : STREET);
-    if (taken && l.rank > 1 && !l.measured) paint(l, stripes, region, taken, (c) => { const m = l.main ?? lines[c.other].main; return !!m && lit(m, spot(l, c.s)); });
+    if (taken && l.rank > 1 && !l.measured) paint(l, stripes, region, taken, (c) => { const m = l.main ?? lines[c.other].main; return m && lit(m, spot(l, c.s)) ? m : undefined; });
     const m = l.measured;
     if (m?.crossings) for (const q of l.cross) {
       const p = spot(l, q.s), at = (p.x - m.x) * m.c + (p.z - m.z) * m.s;
@@ -564,7 +566,7 @@ function striped(l: Line, i: number, side: number, taken: Taken): boolean {
   const c = l.cross[i], from = c.s + side * (c.half + 0.6), next = l.cross[i + side], room = side < 0 ? from - (next ? next.s + next.half : 0) : (next ? next.s - next.half : l.len) - from;
   return Math.max(l.rank, c.rank) >= 3 && l.walk > 0 && c.rank >= 2 && room >= 13 && ![-0.7, 0, 0.7].some((k) => taken(l, from + side * 2.3, k * l.half, 0, 2));
 }
-function paint(l: Line, put: Put, region: Region, taken: Taken, /** Whether the zebras there are of bricks. */ red: (c: Cross) => boolean) {
+function paint(l: Line, put: Put, region: Region, taken: Taken, /** Whether the zebras there are of bricks. */ red: (c: Cross) => Main | undefined) {
   // Where the paint stops: at every crossing, and before the zebra if there is one.
   const stops: [number, number][] = [[-1, 0]];
   l.cross.forEach((c, i) => {
@@ -573,7 +575,10 @@ function paint(l: Line, put: Put, region: Region, taken: Taken, /** Whether the 
     for (const side of [-1, 1]) {
       const from = c.s + side * r, to = from + side * 4.6;
       if (!striped(l, i, side, taken)) continue;
-      if (red(c)) crosswalk(l, Math.min(from + side * 0.3, from + side * 4.05), put); else zebra(l, Math.min(from + side * 0.9, from + side * 3.7), put);
+      const brick = red(c), at = spot(l, from + side * .4);
+      if (brick?.narrow?.some(([x, z]) => Math.hypot(at.x - x, at.z - z) < 3)) crosswalk(l, from + side * .4 - .9, put, 1.8);
+      else if (brick) crosswalk(l, Math.min(from + side * 0.3, from + side * 4.05), put);
+      else zebra(l, Math.min(from + side * 0.9, from + side * 3.7), put);
       const enters = side < 0 || !l.oneway;
       if (enters && l.half > 2.6) {
         const sgn = (side < 0 ? 1 : -1) * (region.left ? -1 : 1);
@@ -623,8 +628,8 @@ function zebra(l: Line, s: number, put: Put) {
 }
 
 /** The crosswalks of a main street: red bricks between two bands of darker ones, with a pale edge. */
-function crosswalk(l: Line, s: number, put: Put) {
-  for (const [at, long, rgb, kind] of [[0, 0.16, WHITE, PAINT], [0.16, 0.62, 0x6f3b30, SETTS], [0.78, 2.19, 0x96594a, SETTS], [2.97, 0.62, 0x6f3b30, SETTS], [3.59, 0.16, WHITE, PAINT]]) strip(l, s + at, s + at + long, 0, l.half * 2 - 0.5, put, rgb, kind);
+function crosswalk(l: Line, s: number, put: Put, width = 3.75) {
+  for (const [at, long, rgb, kind] of [[0, 0.16, WHITE, PAINT], [0.16, 0.62, 0x6f3b30, SETTS], [0.78, 2.19, 0x96594a, SETTS], [2.97, 0.62, 0x6f3b30, SETTS], [3.59, 0.16, WHITE, PAINT]]) strip(l, s + at * width / 3.75, s + (at + long) * width / 3.75, 0, l.half * 2 - 0.5, put, rgb, kind);
 }
 
 /** Looks up which street a point is on. */
@@ -701,6 +706,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   };
   /** Whether one of these places beside the street is within pad metres along it, on this side. */
   const by = (l: Line, at: [number, number][], side: number, s: number, pad: number) => at.some(([x, z]) => { const [a, off] = beside(l, x, z); return off * side > 0 && off * side < l.half + 9 && Math.abs(a - s) < pad; });
+  const narrow = (l: Line, side: number, s: number) => l.main?.narrow && by(l, l.main.narrow, side, s, 23);
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
   const furniture = (l: Line, side: number, taken: number[], r: (k: number, s: number) => number, hydrants?: number[]) => {
     if (l.walk < 1.6) return;
@@ -708,7 +714,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
     const back = region.snow && l.walk > 3 ? 0.45 : 0;
     for (let s = 4 + r(20 + side, 1) * 4; s < l.len - 4; s += 5.2) {
       const p = r(22 + side, s), at = (off: number) => spot(l, s, side * off), q = at(l.half + 0.62 + back);
-      if (near(l, s, 5.5) || (l.main && by(l, l.main.stops, side, s, 4.2)) || !inside(q) || [-1, 0, 1].some((e) => held(l, s + e, side * (l.half + 0.75), 0.5)) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
+      if (narrow(l, side, s) || near(l, s, 5.5) || (l.main && by(l, l.main.stops, side, s, 4.2)) || !inside(q) || [-1, 0, 1].some((e) => held(l, s + e, side * (l.half + 0.75), 0.5)) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
       const reach = l.half + l.walk + 2, w = at(reach), town = (mask.at(w.x, w.z) & BLOCK) !== 0, k = town ? 1 : 0.22, street = yawOf(q.dz * side, -q.dx * side);
       const add = (t: { id: number; r: number; h: number }, o: Spot, turn: number, long = 0) => {
         // The feet of a rack or bench can reach past the kerb on a bend.
@@ -799,7 +805,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       }
       // The city itself draws the lanterns of its main street, one every seventeen metres and a tall one after each corner. It finds them by the height of the post.
       if (l.main) for (let s = 6, corner = true; s < l.len - 2;) {
-        const lamp = near(l, s, 4.5) || by(l, l.main.stops, side, s, 3.6) || by(l, l.main.trunks, side, s, 2) ? undefined : foot(l, s, side * (l.half + 0.55));
+        const lamp = narrow(l, side, s) || near(l, s, 4.5) || by(l, l.main.stops, side, s, 3.6) || by(l, l.main.trunks, side, s, 2) ? undefined : foot(l, s, side * (l.half + 0.55));
         if (!lamp) { corner ||= l.cross.some((c) => Math.abs(c.s - s) < c.half + 4.5 && lines[c.other].rank > 1 && !lines[c.other].main); s += 1; continue; }
         post(lamp.q, 0.13, corner ? LANTERN.tall : LANTERN.low);
         taken.push(lamp.at);
@@ -834,7 +840,8 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
           // A street that ends at the main street has its light on the far side of that.
           const past = s < 0 || s > l.len, ends = past && far && !!o.main && !lines.some((p) => p !== l && p !== o && p.rank > 1 && p.cross.some((k) => { const q = spot(p, k.s), a = spot(l, c.s); return lines[k.other] === o && Math.hypot(q.x - a.x, q.z - a.z) < 8; }));
           if (past && !ends) continue;
-          const signal = foot(l, s, side, far ? dir : -dir, ends);
+          const offset = narrow(l, Math.sign(side), s) ? side + Math.sign(side) * 2.8 : side;
+          const signal = foot(l, s, offset, far ? dir : -dir, ends);
           if (!signal) continue;
           const { q, at } = signal;
           put(out.signals, q, yawOf(-q.dx * dir, -q.dz * dir), Math.abs(at - c.s) * (far ? 1 : -1) + wait);
