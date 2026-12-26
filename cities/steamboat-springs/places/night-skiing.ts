@@ -245,6 +245,7 @@ type Foot = { x: number; z: number } | { track: number; up: number };
 
 function hill(h: Hill): Landmark {
   const range = Math.max(...h.masts.map(([x, z]) => Math.hypot(x, z))) + 60;
+  const marked = new WeakSet();
   return {
     name: h.name, lat: h.lat, lon: h.lon,
     // Nothing grows on the open runs. The discs overlap by a third.
@@ -362,7 +363,19 @@ function hill(h: Hill): Landmark {
     },
     fit(o, land) { const { x, y, z } = o.position; o.userData.fit((a: number, b: number) => { const v = land(x + a, z + b); return v === null ? null : v - y; }); },
     move(o, _time, night) { o.userData.work(3); glowing(o, night); if (o.userData.on > .02) o.userData.face(0, 60); },
-    visit(o, _time, night, x, z, world) { o.userData.summer = !world.region.snow; glowing(o, night); if (o.userData.on > .02) { o.userData.face(x, z); outshine(o); } return false; },
+    visit(o, _time, night, x, z, world) {
+      // Round feet like tree trunks. A phone may build this hill more than once.
+      if (!marked.has(world)) {
+        for (const [u, v] of h.masts) {
+          const x = o.position.x + u, z = o.position.z + v;
+          world.bystanders.push({ x, z, bodies: [x, z, .46] });
+        }
+        marked.add(world);
+      }
+      o.userData.summer = !world.region.snow; glowing(o, night);
+      if (o.userData.on > .02) { o.userData.face(x, z); outshine(o); }
+      return false;
+    },
   };
 }
 
