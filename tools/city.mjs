@@ -219,13 +219,16 @@ function standing({ point, start, at: [px, pz] }) {
   return { errors, warnings, seen, instances, loaded: near.map((m) => m.name) };
 
   // A still picture with some things taken out of it. What changes is what they covered.
-  function still(...without) {
-    // Hiding is not enough: models that load late are switched on again in every frame.
-    const was = without.map((o) => o.parent), view = document.getElementById('view'), g = canvas(180);
-    without.forEach((o) => o.removeFromParent());
-    window.ride.settle();
-    g.drawImage(view, 0, 0, 320, 180);
-    without.forEach((o, i) => { was[i]?.add(o); });
+  function still(without) {
+    // Late models switch themselves back on every frame. Skip one in the draw
+    // order, keeping its parent and its place among the other models.
+    const siblings = without?.parent?.children, at = siblings?.indexOf(without) ?? -1;
+    const view = document.getElementById('view'), g = canvas(180);
+    if (at >= 0) siblings.splice(at, 1);
+    try {
+      window.ride.settle();
+      g.drawImage(view, 0, 0, 320, 180);
+    } finally { if (at >= 0) siblings.splice(at, 0, without); }
     return g.getImageData(0, 0, 320, 180).data;
   }
   function canvas(high) { return Object.assign(document.createElement('canvas'), { width: 320, height: high }).getContext('2d', { willReadFrequently: true }); }
@@ -233,9 +236,10 @@ function standing({ point, start, at: [px, pz] }) {
   /** How much of the picture a landmark fills, how much of it is in clear view, and how much sticks out at the top. */
   function landmark() {
     const { o } = marks.all.find((m) => m.mark.name === point.name);
+    if (!o?.visible) { warnings.push('the landmark is not ready for a clear view check'); return; }
+    let a, b;
     r.show(false);
-    const a = still(), b = still(o);
-    r.show(true);
+    try { a = still(); b = still(o); } finally { r.show(true); }
     // Its whole outline, as if nothing else were there. Two more pictures fit above this one, for what is cut off.
     const g = canvas(540), Point = camera.position.constructor, Matrix = camera.matrixWorld.constructor, p = [new Point(), new Point(), new Point()], at = new Matrix(), one = new Matrix();
     o.updateMatrixWorld(true);
@@ -502,6 +506,11 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       await page.evaluate((again) => { window.ride.city().life.walkers.group.visible = false; if (again) window.ride.setLight(0); }, i > 0 && lights.includes('night'));
       await page.waitForTimeout(1000);
       await page.waitForFunction(() => !window.ride.sky.measuring);
+      // Late models spend their first twenty frames out of sight while shaders compile.
+      await page.waitForFunction((name) => {
+        const m = window.ride.city().marks.find(name);
+        return !m?.mark.late || m.o?.visible;
+      }, point.name, { timeout: 5000 }).catch(() => {});
       await page.waitForFunction(() => {
         const { rider: r, city } = window.ride, a = r.yaw + r.look.yaw;
         return ![0, 4, 8, 12].some((n) => city().life.cars.push({ x: r.x + n * Math.sin(a), z: r.z - n * Math.cos(a) }, 5, r.y) > 0);
