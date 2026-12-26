@@ -208,6 +208,18 @@ function through(r: number[], ways: Way[], near: number[], k: number) {
   return false;
 }
 
+// A path meeting the middle of an end face can split that straight edge in two.
+function corners(r: number[]) {
+  if (r.length <= 8) return r;
+  const q: number[] = [];
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const k = (i + 2) % r.length, dx = r[i] - r[j], dz = r[i + 1] - r[j + 1], u = r[k] - r[i], v = r[k + 1] - r[i + 1];
+    if (Math.abs(dx * v - dz * u) > 1e-7 || dx * u + dz * v <= 0) q.push(r[i], r[i + 1]);
+    if (q.length > 8) return r;
+  }
+  return q;
+}
+
 /** Both maps can lose the bridge class. Require a narrow strip joining two different
  * buildings across an open street. The short faces can be cut at quite different angles. */
 function skywalks(raw: Raw[], ways: Way[], size: number, edge: number, height: (o: Raw) => number) {
@@ -215,10 +227,11 @@ function skywalks(raw: Raw[], ways: Way[], size: number, edge: number, height: (
   let streets: Pieces | undefined;
   const roads = ways.filter(w => w.rank >= 2 && w.rank <= 5 && !w.layer && !w.bridge && !w.tunnel && !w.ramp);
   for (const b of raw) {
-    const q = b.rings[0];
-    if (!b.span || b.hidden || b.book || b.rings.length !== 1 || q.length !== 8 || (b.lo && b.lo < 2.4)) continue;
+    if (!b.span || b.hidden || b.book || b.rings.length !== 1 || (b.lo && b.lo < 2.4)) continue;
     // A clipped outline has no reliable ends.
     if (b.x0 <= .5 - edge || b.z0 <= .5 - edge || b.x1 >= size + edge - .5 || b.z1 >= size + edge - .5) continue;
+    const q = corners(b.rings[0]);
+    if (q.length !== 8) continue;
     const len = (i: number) => Math.hypot(q[i] - q[(i + 2) % 8], q[i + 1] - q[(i + 3) % 8]);
     const first = len(0) < len(2) ? 0 : 2, width = Math.max(len(first), len(first + 4));
     if (width > 8 || Math.min(len(first), len(first + 4)) < 2) continue;
@@ -246,9 +259,17 @@ function skywalks(raw: Raw[], ways: Way[], size: number, edge: number, height: (
     // including the wall the span meets. Keep that measured base when the tower misses it.
     const restore = [one, two].filter(o => o.hidden);
     if (!restore.every(o => {
-      if (!o.group || !o.hi || !o.floors) return false;
-      const parts = raw.filter(p => p !== o && p.group === o.group);
-      return parts.length === 1 && parts[0].hi > o.hi && !r.some((x, i) => !(i % 2) && holds(parts[0], x, r[i + 1]));
+      if (!o.hi) return false;
+      // Without a shared id or a floor count, require every corner of the
+      // taller part to be a vertex of the lower outline in the same map.
+      const outline = o.rings[0];
+      const inset = (p: Raw) => !p.hidden && p.hi > o.hi && p.x0 >= o.x0 && p.x1 <= o.x1 && p.z0 >= o.z0 && p.z1 <= o.z1 &&
+        p.rings[0].every((x, i, ring) => i % 2 || outline.some((u, j) => !(j % 2) && u === x && outline[j + 1] === ring[i + 1]));
+      const parts = o.group ? raw.filter(p => p !== o && p.group === o.group) : raw.filter(inset);
+      if (parts.length !== 1) return false;
+      const [top] = parts;
+      if (o.group && !o.floors && !inset(top)) return false;
+      return top.hi > o.hi && !r.some((x, i) => !(i % 2) && holds(top, x, r[i + 1]));
     })) continue;
     for (const o of restore) o.hidden = false;
     b.use = 'bridge'; b.span = false; b.rings = [r]; Object.assign(b, box(r));
