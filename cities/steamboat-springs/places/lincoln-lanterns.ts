@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../../src/landmarks';
 import type { World } from '../../../src/world';
-import { bar, dye, group, join, lathe, type P2, type P3, type Parts } from '../../../src/landmarks/kit';
+import { bar, dye, group, join, type P2, type P3, type Parts } from '../../../src/landmarks/kit';
 import { LANTERN } from '../lincoln';
 
 // The street lanterns of Lincoln Avenue: black fluted posts with a pale acorn, and at the corners taller ones whose lantern hangs from a short arm over the road.
@@ -11,6 +11,17 @@ import { LANTERN } from '../lincoln';
 const IRON = 0x17191b, SNOW = 0xf2f6fb, { low, tall, arm } = LANTERN, HANG = tall - 0.35;
 /** Closer than this (metres) one sees the grooves and rings. */
 const CLOSE = 45, MOST = 200;
+
+/** At a pointed end one of each pair of triangles has two corners on the axis. */
+function lathe(line: P2[], colour: number, n: number) {
+  const g = new THREE.LatheGeometry(line.map(([r, y]) => new THREE.Vector2(r, y)), n);
+  const strip = (line.length - 1) * 6, start = line[0][0] ? 0 : 3, end = line.at(-1)![0] ? strip : strip - 3;
+  if (start || end < strip) {
+    const faces = g.index!.array.filter((_, i) => i % strip >= start && i % strip < end);
+    g.setIndex(new THREE.BufferAttribute(faces, 1));
+  }
+  return dye(g, colour);
+}
 
 /** A post with its foot, radius by height. */
 function post(high: number, foot: P2[], r0: number, r1: number): Parts {
