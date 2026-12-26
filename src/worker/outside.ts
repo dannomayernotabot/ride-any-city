@@ -44,6 +44,14 @@ export class Access {
     this.mask.fill([poly], ROAD);
   }
 
+  private clear(x: number, z: number, u: number, v: number, d = Math.hypot(u - x, v - z)) {
+    for (let s = .5; s < d; s += .6) for (const side of [-.7, 0, .7]) {
+      const a = x + ((u - x) * s - (v - z) * side) / d, b = z + ((v - z) * s + (u - x) * side) / d;
+      if (this.mask.at(a, b) & (HOUSE | WATER)) return false;
+    }
+    return true;
+  }
+
   /** Closest point on a walk we can actually reach, or on the lane serving a stop. */
   private nearest(x: number, z: number, reach: number, lane = false) {
     this.pieces ??= new Pieces(this.lines, 0, 32);
@@ -56,12 +64,7 @@ export class Access {
       const t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1), 0, 1);
       const u = a + dx * t, v = b + dz * t, d = Math.hypot(u - x, v - z);
       if (d >= reach || !dx && !dz) continue;
-      let free = true;
-      for (let s = .5; s < d && free; s += .6) for (const side of [-.7, 0, .7]) {
-        const a = x + ((u - x) * s - (v - z) * side) / d, b = z + ((v - z) * s + (u - x) * side) / d;
-        if (this.mask.at(a, b) & (HOUSE | WATER)) { free = false; break; }
-      }
-      if (free) {
+      if (this.clear(x, z, u, v, d)) {
         const len = Math.hypot(dx, dz);
         end = { u, v, d, dx: dx / len, dz: dz / len, l }; reach = d;
       }
@@ -75,6 +78,7 @@ export class Access {
 
   stops(sights: Sight[], paved: (x: number, z: number) => boolean, onRoad: (x: number, z: number) => boolean) {
     const pads = new Near();
+    const row: { x: number; z: number; dx: number; dz: number; ahead: boolean; behind: boolean }[] = [];
     for (const { x, z, cls, sub } of sights) {
       if (cls !== 'bus' && sub !== 'bus_stop' && sub !== 'bus_station') continue;
       this.strips.push({ p: [x, z, x, z], half: 2.5 });
@@ -91,8 +95,19 @@ export class Access {
       const edge = (t: number, w: number) => [u + dx * t - dz * side * (l.half + w), v + dz * t + dx * side * (l.half + w)];
       this.g.drape(this.walk, [...edge(-6, .1), ...edge(6, .1), ...edge(6, .22), ...edge(-6, .22)], YELLOW, PAINT, .042);
       pads.add(x, z, 4);
-      this.connect(a, b, 60);
+      // A row of terminal platforms shares a walk to the exits at either end.
+      const pad = { x: a, z: b, dx, dz, ahead: false, behind: false };
+      for (const p of row) {
+        const r = p.x - a, t = p.z - b, gap = Math.hypot(r, t);
+        if (gap < 4 || gap > 27 || Math.abs(r * dz - t * dx) > 2 || Math.abs(r * p.dz - t * p.dx) > 2) continue;
+        if (!this.clear(a, b, p.x, p.z, gap)) continue;
+        if (gap > 12) this.pave(a, b, p.x, p.z, .95, true);
+        pad[r * dx + t * dz > 0 ? 'ahead' : 'behind'] = true;
+        p[r * p.dx + t * p.dz > 0 ? 'behind' : 'ahead'] = true;
+      }
+      row.push(pad);
     }
+    for (const p of row) if (!p.ahead || !p.behind) this.connect(p.x, p.z, 60);
   }
 }
 
