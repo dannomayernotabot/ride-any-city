@@ -20,7 +20,7 @@ export interface Raw {
   /** Shared by an outline and all its parts. */ group?: string; book?: Page;
   /** May be a connector. Even a positive level gives no clearance in metres. */ span?: boolean;
   /** Public buildings with classroom or hall windows, even at cottage size. */
-  civic?: 'school' | 'hall';
+  civic?: 'school' | 'fire' | 'public' | 'hall';
   /** Christian, muslim and so on for a house of prayer. */ faith: string;
 }
 
@@ -38,9 +38,12 @@ const USES: Record<string, Use> = {
 /** What is never large. An outline of more than 500 square metres that claims to be one of these is a mistake in the map. */
 const TINY = new Set(['cabin', 'hut', 'toilets', 'guardhouse', 'kiosk', 'static_caravan']);
 const KINDS: Record<string, Use> = { residential: 'flats', commercial: 'office', industrial: 'works', outbuilding: 'small', agricultural: 'works', education: 'public', medical: 'public', civic: 'public', religious: 'public', entertainment: 'public', transportation: 'public' };
-function civic(cls: unknown): Raw['civic'] {
+export function civic(cls: unknown): Raw['civic'] {
   if (cls === 'school' || cls === 'kindergarten') return 'school';
-  if (cls === 'library' || cls === 'fire_station' || cls === 'clinic' || cls === 'church' || cls === 'chapel') return 'hall';
+  if (cls === 'fire_station') return 'fire';
+  if (cls === 'police' || cls === 'police_station' || cls === 'prison' || cls === 'jail' || cls === 'courthouse' ||
+      cls === 'townhall' || cls === 'town_hall' || cls === 'hospital' || cls === 'library' || cls === 'clinic') return 'public';
+  if (cls === 'church' || cls === 'chapel') return 'hall';
 }
 const FAITH: Record<string, string> = { church: 'christian', cathedral: 'christian', chapel: 'christian', monastery: 'christian', presbytery: '', mosque: 'muslim', temple: 'buddhist', shrine: 'shinto', synagogue: 'jewish' };
 export const useOf = (cls: string, sub: string): Use => USES[cls] ?? (cls ? 'public' : (KINDS[sub] ?? ''));
@@ -58,7 +61,7 @@ export function fromStreets(layer: VectorTileLayer | undefined, size: number): R
     const f = layer.feature(i), q = f.properties, high = Number(q.render_height ?? 5), lo = Number(q.render_min_height ?? 0);
     if (f.type !== 3 || (lo && high <= lo)) continue;
     // Five metres is what this map says when it does not know. One entry holds hundreds of houses that happen to have the same height and colour.
-    const kind = q.building ?? q.class, hall = civic(kind), span = kind === 'bridge' || (!kind && (lo > 0 || Number(q.layer) > 0 || (q.layer === undefined && high === 5)));
+    const kind = q.building ?? q.class, hall = civic(q.amenity) ?? civic(kind) ?? civic(q.class), span = kind === 'bridge' || (!kind && (lo > 0 || Number(q.layer) > 0 || (q.layer === undefined && high === 5)));
     for (const rings of polygons(f.loadGeometry(), size / layer.extent)) out.push({ rings, ...box(rings[0]), street: address(q), lo, hi: high === 5 && !lo ? 0 : high, floors: 0, given: String(q.colour ?? ''), hidden: !!q.hide_3d, use: hall ? 'public' : '', civic: hall, mat: '', shape: '', tile: '', faith: '', span });
   }
   return out;

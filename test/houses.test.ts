@@ -195,6 +195,15 @@ describe('what a building is', () => {
     expect(late(52.37, 4.89)).toBeLessThan(0.1);
     expect(late(51.92, 4.48)).toBeGreaterThan(0.3);
   });
+  it('recognises an unclassified jail but leaves the house across the courtyard alone', () => {
+    const town = regionFor(40.49, -106.84, 'us'), wing = raw(100, 100, 40, { hi: 8,
+      rings: [[100,100,140,100,140,140,130,140,130,125,120,125,120,140,110,140,110,125,100,125], box(105,105,10)] });
+    const houses = readHouses([wing, raw(150, 100, 10, { use: 'house' })], 1800, town, 7, () => false, true,
+      [{ x: 110, z: 110, cls: 'school', sub: '' }, { x: 130, z: 110, cls: 'prison', sub: '' }]);
+    expect(houses[0]).toMatchObject({ civic: 'public', use: 'public' });
+    expect(houses[0].lodge).toBeFalsy();
+    expect(houses[1].civic).toBeUndefined();
+  });
   it('only infers an outdoor field where the centre is open', () => {
     const ring = box(0, 0, 180, 150), field = box(32, 47, 116, 56);
     const arena = { ring, kind: 'stadium', tag: '' }, roof = raw(0, 0, 180, { rings: [ring], hidden: true });
