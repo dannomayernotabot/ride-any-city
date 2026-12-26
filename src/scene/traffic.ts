@@ -293,6 +293,12 @@ export class Traffic {
     }
     return 16;
   }
+  /** On equal room, finish a turn on green first, then favour green.
+   * As at a merge, the driver's seed breaks the remaining ties. */
+  private before(a: Car, b: Car) {
+    const priority = (c: Car) => !this.props.go(c.yaw) ? 0 : Math.abs(c.curve?.turn ?? 0) > 0.35 ? 2 : 1;
+    return (priority(a) - priority(b) || a.seed - b.seed || a.x - b.x || a.z - b.z) > 0;
+  }
   /** In a circle of stopped drivers, let the one with most room edge out.
    * Only waive yields inside the circle while the others stay put. */
   private untangle() {
@@ -307,7 +313,7 @@ export class Traffic {
       let best = 1, driver: Car | undefined;
       for (const a of loop) {
         const room = this.clearance(a, queue);
-        if (room > best) { best = room; driver = a; }
+        if (room > best || room === best && driver && this.before(a, driver)) { best = room; driver = a; }
       }
       if (driver) driver.first = { still: new Map(loop.map((o) => [o, [o.x, o.z]])), room: best };
     }
