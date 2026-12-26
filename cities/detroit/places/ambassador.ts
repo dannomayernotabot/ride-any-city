@@ -44,11 +44,24 @@ function bridge() {
     p.push(dye(bar([x, road(z), z], [x, road(e), e], 0.4, 0.4, 4), STEEL), dye(bar([x, road(z) - 5.4, z], [x, road(e) - 5.4, e], 0.4, 0.4, 4), STEEL));
   }
   for (const s of [-1, 1]) p.push(dye(bar([x, TOP, s * HALF], [x, 26, s * (HALF + 270)], 0.43, 0.43, 6), STEEL));
+  // The Detroit approach falls towards shore. Carry the lattice under the deck
+  // to the anchorage. The road itself places its piers around streets below.
+  const cross: Parts = [], bay = (495 - HALF) / 23, height = (z: number) => ROAD + Math.min(0, (z + 303) * .05);
+  const brace = (a: P3, b: P3, r: number) => p.push(dye(bar(a, b, r, r, 4), STEEL));
+  for (let i = 0; i < 23; i++) {
+    const z = -HALF - i * bay, e = z - bay, y = height(z), h = height(e);
+    brace([x, y, z], [x, h, e], .39);
+    brace([x, y - 7.8, z], [x, h - 7.8, e], .4);
+    brace([x, y - 7.8, z], [x, y, z], .23);
+    brace([x, y - 7.8, z], [x, (y + h) / 2, (z + e) / 2], .27);
+    brace([x, h - 7.8, e], [x, (y + h) / 2, (z + e) / 2], .27);
+    cross.push(dye(bar([x, y - 7.8, z], [-x, y - 7.8, z], .19, .19, 4), STEEL));
+  }
   const side = join(p);
   // Both towers stand on the same water datum as the hangers.
   const north = gate(), south = north.clone();
   north.position.z = -HALF; south.position.z = HALF;
-  return group(lights([side, side.clone().translate(2 * SIDE, 0, 0)], 0x52bfc4), north, south);
+  return group(lights([side, side.clone().translate(2 * SIDE, 0, 0), ...cross], 0x52bfc4), north, south);
 }
 
 export default [
