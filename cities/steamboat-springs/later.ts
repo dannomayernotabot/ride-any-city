@@ -23,6 +23,21 @@ export default [
   ...from(() => import('./places/slope-skiers'), 1500, { name: 'Skiers on Howelsen Hill', lat: 40.483323, lon: -106.838484 }),
   ...from(() => import('./places/night-skiing'), 3000, { name: 'Howelsen Hill night skiing', lat: 40.4815, lon: -106.839 }),
   // The mountain village and the way there.
+  ...from(() => import('./places/transit-centres'), 700, ...[
+    { name: 'Stockbridge boarding', lat: 40.4938197, lon: -106.849989, look: 195, walk: false },
+    { name: 'Gondola boarding', lat: 40.457697, lon: -106.805863, look: 325, walk: true },
+  ].map(({ walk, ...place }): Omit<Landmark, 'build'> => ({
+    ...place,
+    frontage: { width: 0, noParking: walk ? 0 : 5, level: walk ? [0,-0.9,2.35,2.1] : undefined, lights: [[0,2.88,-0.24,5,5,0,0,1,0.8,0.55]] },
+    body: [[[-1.86,-0.78],[-1.64,-0.78],[-1.64,0.06],[1.64,0.06],[1.64,-0.78],[1.86,-0.78],[1.86,0.94],[-1.86,0.94]]],
+    // Wheels rise to the finished pad. At Gondola the approach follows the slope of the walk.
+    floor() {
+      const p = [-2.35,-2.05,2.35,-2.05,2.35,1.15,-2.35,1.15], paving = { rgb: 0x999893, kind: 1, f: { x: 0, z: 0, dx: 1, dz: 0 } };
+      const apron = walk ? [{ ...paving, p: [-2.35,-5.23,2.35,-2.26,2.35,-2.05,-2.35,-2.05], up: 0.035 }] : [];
+      return { x: 0, z: 0, own: [p, ...apron.map((a) => a.p)], kerbs: [], slabs: [
+        { ...paving, p, up: 0.16, share: [1,1,1,1], level: [0.16,0.16,0.16,0.16], under: 0.08 }, ...apron] };
+    },
+  }))),
   ...from(() => import('./places/slope-skiers'), 1500, { name: 'Skiers on Christie Peak', lat: 40.45735, lon: -106.80375 }),
   ...from(() => import('./places/night-skiing'), 5000,
     { name: 'Christie Peak night skiing', lat: 40.458, lon: -106.796,
