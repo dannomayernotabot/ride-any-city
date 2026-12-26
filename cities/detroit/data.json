@@ -8,6 +8,6 @@
   },
   "book": {
     "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-25T22:51:56Z",
-    "columns": { "wall": "building:material", "color": "building:colour", "floors": "building:levels" }
+    "columns": { "wall": "building:material", "color": "building:colour", "floors": "building:levels", "year": "start_date" }
   }
 }
