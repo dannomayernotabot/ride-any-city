@@ -48,6 +48,17 @@ export default [
       ] };
     },
   }),
+  // Hart Plaza
+  ...from(() => import('./places/hart'), 780, {
+    name: 'Hart Plaza', lat: 42.3271142, lon: -83.0440815,
+    body: [Array.from({ length: 40 }, (_, i) => [9 * Math.cos(i*Math.PI/20), 9 * Math.sin(i*Math.PI/20)])],
+    floor() {
+      const p = Array.from({ length: 40 }, (_,i) => [14*Math.cos(i*Math.PI/20),14*Math.sin(i*Math.PI/20)]).flat();
+      return { x:0, z:0, own:[p], kerbs:[], slabs:[{ p, up:.04, rgb:0x968a7e, kind:14, f:{ x:0,z:0,dx:1,dz:0 } }] };
+    },
+    frontage: { width: 0, noParking: 0, free: [[0,0,10]], level: [0,0,9,9],
+      lights: [[7,0],[-7,0],[0,7],[0,-7]].map(([x,z]) => [x,1.6,z,38,10,0,0,.24,.68,1]) },
+  }),
   // Downtown
   // campus
   ...from(() => import('./places/campus'), 1100, {
