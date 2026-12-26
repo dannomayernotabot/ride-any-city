@@ -242,7 +242,8 @@ async function measure(url) {
       throw new Error('Each landmark needs a name, lat, lon and build function.');
     if ((m.clear !== undefined && !(m.clear >= 0 && Number.isFinite(m.clear))) ||
         (m.look !== undefined && !(m.look >= 0 && m.look < 360)) ||
-        m.body?.some((ring) => ring.length < 3 || ring.some((p) => p.length !== 2 || !p.every(Number.isFinite))))
+        // Two points are a fence.
+        m.body?.some((ring) => ring.length < 2 || ring.some((p) => p.length !== 2 || !p.every(Number.isFinite))))
       throw new Error(`Check the clearing, bearing and footprint of ${m.name}.`);
     const times = [];
     let draws = 0, triangles = 0, points = 0;
