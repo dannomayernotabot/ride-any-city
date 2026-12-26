@@ -347,8 +347,8 @@ function park() {
   const model = group(diamond(),painted(seats.geometry(),benches(),.39),made([deck.geometry(),...beams], 'paint'),
     made([brick.geometry()], 'brick'), made([glass.geometry()], 'glass'), made(hedges,'grass'),
     lights([lamps.geometry()],0xe6f5ff), lights([glow.geometry()],0xffc483),board);
-  // Aim the stop down the left-centre alley without moving the surveyed field.
-  for (const m of model.children) m.position.set(-10,0,19);
+  // The ground is centred between the foul poles. Keep the surveyed field in place.
+  for (const m of model.children) m.position.set(-10,0,8);
   return model;
 }
 
@@ -386,23 +386,25 @@ function scoreboard(beams: Parts, deck: Strips, lamps: Strips, brick: Strips) {
     deck.beam(steel,arc(i,0),arc(i+2,3.8),.11);
   }
   put(box(30,4.6,1.3,0,31,0),green);
-  // The back is seen close up from the street. Run the maintenance walk behind the two towers.
-  brick.face(0x91543e,p(-27,-2,-5),p(27,-2,-5),p(27,7,-5),p(-27,7,-5));
+  // Retain the drop to the seats under the board. Taper the terrace short of the sidewalk.
+  const rear = (x: number, h: number) => p(x,h,-9.5+.15*x);
+  brick.face(0x91543e,rear(-27,-2),rear(27,-2),rear(27,8),rear(-27,8));
+  deck.beam(step,rear(-27,8),rear(27,8),.2);
+  for (const y of [8.3,9.55]) deck.beam(green,rear(-26,y),rear(26,y),.09);
+  for (const x of [-27,27]) brick.face(0x814832,rear(x,-2),p(x,-2,2),p(x,8,2),rear(x,8));
+  deck.face(steel,rear(-27,8),rear(27,8),p(27,8,2),p(-27,8,2));
   for (let x=-26; x<=26; x+=6.5) {
-    deck.beam(step,p(x,-2,-5.05),p(x,7,-5.05),.31);
+    deck.beam(step,rear(x,-2),rear(x,8),.31);
+    deck.beam(green,rear(x,8),rear(x,9.7),.14);
     deck.beam(steel,p(x,12,-1.35),p(x,29,-1.35),.22);
     if (x===26) break;
     deck.beam(steel,p(x,13,-1.4),p(x+6.5,28.8,-1.4),.12);
     deck.beam(steel,p(x+6.5,13,-1.4),p(x,28.8,-1.4),.12);
-    deck.face(shade,p(x+.9,1,-5.1),p(x+5.6,1,-5.1),p(x+5.6,5.5,-5.1),p(x+.9,5.5,-5.1));
-    for (let j=1; j<6; j++) deck.beam(green,p(x+j,1,-5.2),p(x+j,5.5,-5.2),.06);
+    for (let j=1; j<20; j++) deck.beam(green,rear(x+j*.325,8.3),rear(x+j*.325,9.55),.034);
     deck.beam(steel,p(x,12,-5),p(x,13.3,-5),.06);
   }
   for (const y of [12,12.7,13.3]) deck.beam(trim,p(-27,y,-5),p(27,y,-5),y===12 ? .22 : .05);
   deck.face(steel,p(-27,12,-5),p(27,12,-5),p(27,12,0),p(-27,12,0));
-  deck.beam(step,p(-27,7,-5),p(27,7,-5),.3);
-  for (const x of [-27,27]) brick.face(0x814832,p(x,-2,-5),p(x,-2,2),p(x,7,2),p(x,7,-5));
-  deck.face(steel,p(-27,7,-5),p(27,7,-5),p(27,7,2),p(-27,7,2));
   const g = canvas(1536,384);
   g.fillStyle = '#081c28'; g.fillRect(0,0,1536,384);
   // From home, leave the yellow foul pole in front of the base lights, clear of the line score.
@@ -436,21 +438,21 @@ function scoreboard(beams: Parts, deck: Strips, lamps: Strips, brick: Strips) {
 
 export default [
   {
-    name: 'Comerica Park', lat: 42.339236, lon: -83.048641, look: 60,
-    // The field is below street level. Finish the apron with the shorter blend inside the kerb.
-    frontage: { width: 0, noParking: 0, level: [13, 0, 85, 87] },
-    stadium: { floor: [48, 71], outline: [
-      [-108.6,-121.1],[4.8,-113.3],[4.7,-110.8],[11.9,-110.3],[12.1,-112.9],[80.6,-109.3],[90,-99.8],[87,-97],
-      [99,-85],[102,-88],[108,-82],[108,-50],[102,-43],[102,-33],[108,-33],[108.6,115],[105,130],[97,138],
-      [88,141],[48,142],[40,144.6],[31,142],[-22,142],[-25,131],[-31,125],[-40,122.5],[-50,125],[-57,132],[-59,143],
-      [-108,143],[-108.6,31],[-104,30],[-106,17],[-105,4],[-102,-10],[-108,-11],
+    name: 'Comerica Park', lat: 42.3391866, lon: -83.0487568, look: 60,
+    // Extend the level floor through centre field, short of the street corners behind the bleachers.
+    frontage: { width: 0, noParking: 0, level: [13, -4, 82.5, 46] },
+    stadium: { floor: [52, 64], outline: [
+      [-108.6,-132.1],[4.8,-124.3],[4.7,-121.8],[11.9,-121.3],[12.1,-123.9],[80.6,-120.3],[90,-110.8],[87,-108],
+      [99,-96],[102,-99],[108,-93],[108,-61],[102,-54],[102,-44],[108,-44],[108.6,104],[105,119],[97,127],
+      [88,130],[48,131],[40,133.6],[31,131],[-22,131],[-25,120],[-31,114],[-40,111.5],[-50,114],[-57,121],[-59,132],
+      [-108,132],[-108.6,20],[-104,19],[-106,6],[-105,-7],[-102,-21],[-108,-22],
     ] },
     body: [
-      [[53.3,-60.1],[37,-61],[25,-49],[-22.4,-23.6],[-47.2,0.2],[-50,5],[-51,11],[-50,17],[-47.3,21.5],
-        [-23.5,46.3],[8,69],[18,69],[32,83.4],[39,83.2],[43,99],[36.3,115.1],[32.6,117.1],[17,117.1],[-6,117.1],[-53,83.1],
-        [-84.4,50.7],[-91.4,40.4],[-97.1,10],[-90.7,-17],[-82.1,-30.4],[-51.4,-60.1],[9.6,-95.1],[35,-93.4],[39,-78],[59,-77]],
-      [[53.3,-60.1],[74,-38.6],[94,-18],[94,-35],[84,-63],[84,-67],[104,-52],[107,-55],[69,-95],[64,-91],[66,-88],[59,-77]],
-      [[91,-10],[91,36],[75,54.6],[68,56],[45.4,77.3],[56.5,89],[81,75],[89,68],[95,65],[98,36],[98,-10]],
+      [[53.3,-71.1],[37,-72],[25,-60],[-22.4,-34.6],[-47.2,-10.8],[-50,-6],[-51,0],[-50,6],[-47.3,10.5],
+        [-23.5,35.3],[8,58],[18,58],[32,72.4],[39,72.2],[43,88],[36.3,104.1],[32.6,106.1],[17,106.1],[-6,106.1],[-53,72.1],
+        [-84.4,39.7],[-91.4,29.4],[-97.1,-1],[-90.7,-28],[-82.1,-41.4],[-51.4,-71.1],[9.6,-106.1],[35,-104.4],[39,-89],[59,-88]],
+      [[53.3,-71.1],[74,-49.6],[94,-29],[94,-46],[84,-74],[84,-78],[104,-63],[106.7,-65.4],[74.9,-109.8],[64,-102],[66,-99],[59,-88]],
+      [[91,-21],[91,25],[75,43.6],[68,45],[45.4,66.3],[56.5,78],[81,64],[89,57],[95,54],[98,25],[98,-21]],
     ],
     build: park,
     move(o, _, night) {
