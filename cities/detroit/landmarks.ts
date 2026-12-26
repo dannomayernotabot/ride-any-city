@@ -84,8 +84,6 @@ export default [
   ...later,
   // Woodward Avenue.
   ...from(() => import('./places/old-fox'), 1600, { name: 'Fox Theatre', lat: 42.338329, lon: -83.052679, clear: 20, look: 60 }),
-  // West Grand Boulevard.
-  ...from(() => import('./places/old-motown'), 900, { name: 'Hitsville U.S.A.', lat: 42.364091, lon: -83.088407, clear: 12, look: 334 }),
   // The ballpark.
   ...from(() => import('./places/old-comerica'), 1700, { name: 'Comerica Park', lat: 42.339116, lon: -83.048647 }),
   // The Guardian and the bridge.
