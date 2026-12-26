@@ -452,12 +452,15 @@ class Show {
   }
   /** Each hill keeps its own start house, rails and twigs, even if the other is out of view. */
   private gather() {
-    for (const m of this.still) { m.removeFromParent(); (m.material as THREE.Material).dispose(); m.geometry.dispose(); }
     const wood = made(this.wood, 'wood'); frost(wood.material as THREE.Material);
     const tree = new THREE.InstancedMesh(sprig(), needles(), this.twigs.length), m = new THREE.Matrix4();
+    for (const old of this.still) {
+      old.removeFromParent(); (old.material as THREE.Material).dispose(); old.geometry.dispose();
+      if (old instanceof THREE.InstancedMesh) old.dispose();
+    }
     // Tops cut from small firs, stuck into the snow a little askew.
     this.twigs.forEach(([x, y, z, tall, h], i) => { tree.setMatrixAt(i, m.compose(p0.set(x,y,z), qb.setFromAxisAngle(p1.set(Math.sin(h * 40), 0, Math.cos(h * 40)), .2 * h).multiply(q0.setFromAxisAngle(Y, h * 6.3)), size.set(tall, tall, tall))); });
-    frost(tree.material as THREE.Material, 'fir'); tree.castShadow = true; tree.userData.ownMap = tree.userData.needles = true;
+    frost(tree.material as THREE.Material, 'fir'); tree.castShadow = true; tree.userData.painted = tree.userData.needles = true;
     this.still = [wood, tree]; for (const q of this.still) (q.material as THREE.Material).userData.frosted = true; this.group.add(...this.still);
   }
 
@@ -761,9 +764,13 @@ function sprig() {
   c.core(-.12, .7, .025, .012, .25, DARK, 3);
   return c.done();
 }
-/** What firs() in outdoors.ts paints its boughs with. */
+// Both hills and their replacements as the ground settles share one picture.
+// Leave it on the card until the last hill goes, even if a phone has emptied the canvas.
+let bough: THREE.CanvasTexture | undefined, users = 0;
 function needles() {
-  const m = new THREE.MeshLambertMaterial({ color: 0x738c82, map: leafPicture(BOUGH), alphaTest: .39, side: THREE.DoubleSide });
+  const m = new THREE.MeshLambertMaterial({ color: 0x738c82, map: bough ??= leafPicture(BOUGH), alphaTest: .39, side: THREE.DoubleSide });
+  users++;
+  m.addEventListener('dispose', () => { if (!--users) { bough!.dispose(); bough = undefined; } });
   m.onBeforeCompile = (s) => {
     s.vertexShader = 'attribute float shade; varying float lit_;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlit_ = shade;');
     s.fragmentShader = 'varying float lit_;\n' + s.fragmentShader;
@@ -830,7 +837,6 @@ const BIG: Hill = {
   name: 'Howelsen ski jumpers', lat: 40.48261, lon: -106.84031, look: 39, hs: 75, k: 68, fast: 21, open: .9, push: 0, every: 28, late: 0, main: true, calm: -90, stop: -123,
   team: [{ dress: RED, size: 1, far: .97 }, { dress: BLUE, size: .98, far: .9 }, { dress: PURPLE, size: .95, far: 1 }, { dress: ORANGE, size: 1.03, far: .87 }, { dress: GREEN, size: .99, far: .94 }],
 };
-// On the map a hut and trees stand where the HS45 of the game has its landing. As long as that is so, no child jumps there: see blocked().
 const YOUNG: Hill = {
   name: 'Howelsen young jumpers', lat: 40.48292, lon: -106.84029, look: 40, hs: 45, k: 41, fast: 16, open: .5, push: 1.2, every: 84, late: 14, main: false, calm: -62, stop: -84,
   team: [{ dress: ORANGE, size: .76, far: .88 }, { dress: BLUE, size: .76, far: .96 }],

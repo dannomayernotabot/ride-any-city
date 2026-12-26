@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../src/landmarks';
+import { ngon, rect } from '../../src/landmarks/kit';
 import station from './places/station';
 
 // The streets need clearings and solid outlines before the models arrive.
@@ -8,10 +9,56 @@ export const from = (load: () => Promise<{ default: Landmark[] }>, near: number,
   late: { near, load: () => load().then((m) => m.default.find((k) => k.name === place.name)!) },
 }));
 
+// From the narrow end at Grand River towards State, in metres from the middle of the lawn.
+const trees = [[-8,-31],[-10,-18],[2,-16],[-10,-6],[8,-5],[-10,6],[14,7],[-10,18],[19,18],[-5,28],[9,29],[24,31],[1,40]];
+const posts = [[-9,-13],[3,-13],[-9,-1],[10,-1],[-9,11],[16,11],[-9,23],[22,23]];
+const benches = [[-8,-8],[-8,1],[-8,10],[13,3],[13,12],[13,21]];
+const tables = [[-1,-15],[5,-10],[9,0],[-5,17],[2,18],[6,19],[5,26],[18,25]];
+
 export default [
   // Roosevelt Park. Reduced motion skips the flight, so load the station with the city.
   // station
   ...station,
+  ...from(() => import('./places/ambassador'), 1860, {
+    name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, high: true,
+    spots: [[0, -282, 14], [0, 282, 14]],
+  }),
+  ...from(() => import('./places/monroe'), 540, {
+    name: 'Greektown', lat: 42.335107, lon: -83.0421024, look: 330,
+    frontage: { width: 0, noParking: 38, free: [[-26, 0, 11], [-7, 0, 11], [12, 0, 11], [31, 0, 11]],
+      lights: [-28, -13, 2, 17, 32, 47].flatMap(x => [-1, 1].map(s =>
+        [x, 3.1, s * 5.8, 15, 8, 0, -s, 1, .63, .32])) },
+  }),
+  ...from(() => import('./places/capitol'), 510, {
+    name: 'Capitol Park', lat: 42.3330488, lon: -83.0495428,
+    frontage: { width: 0, noParking: 0, level: [5, 4, 20, 41],
+      lights: posts.map(([x,z]) => [x,4.3,z,34,12,0,0,1,.75,.44]) },
+    body: [...trees.map(([x,z]) => rect(1.6, 1.6, x, z)), ...posts.map(([x,z]) => rect(.3, .3, x, z)),
+      ...benches.map(([x,z]) => rect(.64, 2, x, z)), ...tables.map(([x,z]) => rect(1.75, 1.45, x, z))],
+    floor() {
+      // A brick border surrounds the turf. Both meet the concrete walk flush.
+      const park = [-12,-35, -6,-35, 29,31, 30,38, 26,46, -12,46];
+      const slab = (p: number[], rgb: number, kind: number) =>
+        ({ p, rgb, kind, f: { x: 0, z: 0, dx: 1, dz: 0 }, up: .19, clear: true });
+      const lawn = (r: number) => [-6-r,-9, -4,-11-r, 0,-11-r, 10+r,8, 10+r,12, 8,14+r, -4,14+r, -6-r,12];
+      return { x: 0, z: 0, own: [park], kerbs: [], slabs: [
+        slab(lawn(0), 0x769247, 2), slab(lawn(1.25), 0xa2634e, 13.0625),
+        slab([-6,22, 5,22, 12,36, -6,36], 0x758e46, 2),
+        slab([9,23, 20,23, 26,34, 15,34], 0x9a604e, 13.0625), slab(park, 0xb4aba0, 1),
+      ] };
+    },
+  }),
+  // Hart Plaza
+  ...from(() => import('./places/hart'), 780, {
+    name: 'Hart Plaza', lat: 42.3271142, lon: -83.0440815,
+    body: [Array.from({ length: 40 }, (_, i) => [9 * Math.cos(i*Math.PI/20), 9 * Math.sin(i*Math.PI/20)])],
+    floor() {
+      const p = Array.from({ length: 40 }, (_,i) => [14*Math.cos(i*Math.PI/20),14*Math.sin(i*Math.PI/20)]).flat();
+      return { x:0, z:0, own:[p], kerbs:[], slabs:[{ p, up:.04, rgb:0x968a7e, kind:14, f:{ x:0,z:0,dx:1,dz:0 } }] };
+    },
+    frontage: { width: 0, noParking: 0, free: [[0,0,10]], level: [0,0,9,9],
+      lights: [[7,0],[-7,0],[0,7],[0,-7]].map(([x,z]) => [x,1.6,z,38,10,0,0,.24,.68,1]) },
+  }),
   // Downtown
   // campus
   ...from(() => import('./places/campus'), 1100, {
@@ -138,17 +185,6 @@ export default [
       return { x:0,z:0,own,kerbs:[],slabs:own.map(p=>({p,rgb:0x928879,kind:1,f:{x:0,z:0,dx:1,dz:0},up:.04,clear:true})) };
     },
   }),
-  // Belle Isle
-  // scott
-  ...from(() => import('./places/scott'), 1100, {
-    name: 'Scott Fountain', lat: 42.3350274, lon: -82.9993271, look: 334, clear: 3,
-    frontage: { width: 0, noParking: 0, level: [0, 0, 18, 18],
-      lights: [[12,0],[-12,0],[0,12],[0,-12]].map(([x,z]) => [x, 1.2, z, 45, 11, 0, 0, .62, .88, 1]) },
-    body: [Array.from({ length: 64 }, (_, i): [number, number] => {
-      const a = i * Math.PI / 32;
-      return [18.3 * Math.cos(a), 18.3 * Math.sin(a)];
-    })],
-  }),
   // Woodward Avenue
   // fox
   ...from(() => import('./places/fox'), 1600, {
@@ -167,7 +203,8 @@ export default [
     name: 'Detroit Institute of Arts', lat: 42.359395, lon: -83.0644905, look: 244, clear: 37,
     frontage: { width: 0, noParking: 0, free: [[0,-58,12],[13.9,-69,1.7],[-13.9,-69,1.7],[-15,-56,5.5]],
       lights: [[-6,6,-55,65,14,0,-1,1,.78,.47],[0,6,-55,65,14,0,-1,1,.78,.47],[6,6,-55,65,14,0,-1,1,.78,.47]] },
-    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]]],
+    body: [[[-100,-2],[-46,-2],[-46,-49],[-14,-49],[-14,-55],[-12,-55],[-12,-64],[12,-64],[12,-55],[14,-55],[14,-49],[48,-49],[48,-4],[100,-4],[100,52],[56,52],[56,28],[46,28],[46,59],[-44,59],[-44,54],[-100,54]],
+      rect(24,8.3,-.96,-83.4),ngon(5.32,24,0,33.14,-83.45),ngon(5.32,24,0,-35.1,-83.08)],
   }),
   ...from(() => import('./places/library'), 680, {
     name: 'Detroit Public Library', lat: 42.3584832, lon: -83.0669708, look: 64, clear: 31,

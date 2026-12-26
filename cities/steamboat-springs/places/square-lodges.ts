@@ -419,3 +419,62 @@ export function grand(ring: P2[], grade: Grade = () => 0) {
   }
   return l.finish();
 }
+
+// The six fronts step both back and up along Right-o-Way. Each ridge runs all the way to the road.
+export function christie(ring: P2[], grade: Grade = () => 0) {
+  const l=new Lodge();
+  function wing(a:number,b:number,run:number,road:number,i:number) {
+    const w=b-a, d=run-road, x=(a+b)/2, z=(run+road)/2, rise=Math.min(2.55,w*.26);
+    // Keep the mapped wall height above the local grade of each wing.
+    const y=(grade(x,run)+grade(x,road))/2, h=y+5.89, floor=3.08;
+    const cedar=i%3===0?0x86583d:i%3===1?0x754b36:0x946448;
+    l.wall();
+    const walls=rect(w,d,x,z), sill=h-floor*2;
+    l.block('ashlar',0x897560,w,8,d,x,sill-4,z);
+    // The short returns between adjoining fronts have no room for a window.
+    const skip=i>=6?[0]:i===0?[0,1]:i===5?[0,3]:[0,1,3];
+    l.rooms.ring(walls,sill,h,{style:'timber',colour:cedar,above:true,floor,bay:w/3,seed:i*.17,skip});
+    if(i<6) l.block('wood',cedar,w,2*floor,d,x,h-floor,z,i===0?right:i===5?left:left|right);
+    // On the road side the bank can come up a whole storey.
+    const step=Math.max(sill,grade(a,road)+.18,grade(b,road)+.18);
+    const foot=h-step<2?h:step;
+    if(foot>sill) l.block('ashlar',0x897560,w,foot-sill,.24,x,(sill+foot)/2,road);
+    if(foot<h) l.rooms.ring(walls,foot,h,{style:'plaster',colour:0xc8ab87,above:true,floor,bay:3.15,skip:[1,2,3]});
+    l.ridge(x,z,w,d,h,rise,true,cedar);
+    if(i>=6) return;
+    // Gable beams, inset railing and a stone pier carrying the outer end of each deck.
+    l.wall(x,run,Math.PI);
+    l.block('wood',bark,w+.36,.27,.5,0,h,-.18);
+    l.block('wood',oak,.28,rise,.33,0,h+rise/2,-.19);
+    const wide=w*.66, u=(i%2?1:-1)*w*.13;
+    l.stack(u,wide,h-floor,floor,1,true);
+    l.block('wood',bark,w,.28,.41,0,h-floor-.14,-.08);
+    for(let j=-10;j<=10;j++) l.block('paint',rail,.042,.89,.05,u+j*wide/22,h-floor+.61,-1.64);
+    for(const side of [-1,1]) {
+      const post=u+side*(wide/2-.1);
+      const cap=grade(x-post,run+1.54)+1.34;
+      l.block('wood',bark,.3,h-cap,.33,post,(h+cap)/2,-1.54);
+      l.block('ashlar',sand,.59,3,.61,post,cap-1.5,-1.54);
+      l.block('paint',zinc,.68,.12,.7,post,cap,-1.54);
+      l.block('wood',oak,.24,2*floor,.28,side*(w/2-.15),h-floor,-.07);
+      l.part('wood',dye(box(Math.hypot(w*.28,rise*.4),.2,.22).rotateZ(side*.36).translate(x+side*w*.14,h+rise*.2,run+.22),oak));
+    }
+    l.block('wood',bark,wide+.38,.27,1.96,u,h-.19,-.8);
+    if(i%2===0) {
+      l.block('ashlar',sand,1.36,6,1.38,w*.23,h-.55,4);
+      l.block('paint',zinc,1.62,.22,1.64,w*.23,h+2.51,4);
+    }
+    l.wall(x,road);
+    l.block('wood',bark,w,.24,.44,0,h,-.15);
+    l.lamp(-w*.45,h-1.25,-.1);
+  }
+  for(let i=0;i<6;i++) {
+    const [a,run]=ring[2*i], b=ring[2*i+1][0];
+    wing(a,b,run,run-18.2,i);
+  }
+  wing(-32,-24,-8,-18.6,6);
+  wing(-26,-19,-12,-26.5,7);
+  wing(-19,-10.5,-9,-18.6,8);
+  wing(30.9,35,12,2.5,9);
+  return l.finish();
+}

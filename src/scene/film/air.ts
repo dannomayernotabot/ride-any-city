@@ -110,6 +110,10 @@ vec3 cover(vec3 c, vec3 v, float d, vec2 uv) {
   near_ /= all;
   // The picture of the sky has its own air in it already. Only at the horizon does it get as much as the land that ends there.
   float far_ = d >= 1. ? mix(7000., 900., smoothstep(.0, .14, dir.y)) : t, tau = haze(far_, dir.y), edge = haze(min(t, uReach), dir.y);
+  // Looking into the sun the bright air beyond the last shadow can wash out a whole skyline.
+  // Roll off that extra haze, keeping the shafts nearby and the colour of the horizon.
+  float beyond = max(tau - edge, 0.), glare = smoothstep(.74, .83, mu) * (1. - smoothstep(4000., 11000., t));
+  if (d < 1. && uSunLight.r > 1.) tau = mix(tau, edge + beyond / (1. + 6. * beyond), glare);
   // Blue light is scattered more than red: what is far away turns blue, and what shines through the haze turns warm.
   vec3 through = exp(-tau * vec3(.86, 1., 1.2));
   // The sun makes the air glow, most of all close around itself.

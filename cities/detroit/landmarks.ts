@@ -1,90 +1,126 @@
-import * as THREE from 'three';
-import { bar, box, dye, join, rod } from '../../src/scene/models';
-import { arched, group, lit } from '../../src/landmarks/famous';
-import type { Landmark } from '../../src/landmarks/index';
-import { solid } from '../../src/landmarks/seattle';
-import later from './later';
+import type { Landmark } from '../../src/landmarks';
+import { ngon, rect } from '../../src/landmarks/kit';
+import later, { from } from './later';
 
-type P3 = [number, number, number];
-type Parts = THREE.BufferGeometry[];
-
-/** Glowing letters on nothing, w by h metres. They are read from the side that `turn` faces. */
-function letters(text: string, w: number, h: number, colour: number, x: number, y: number, z: number, turn = 0) {
-  const c = document.createElement('canvas'), g = c.getContext('2d')!;
-  c.height = 128; c.width = Math.min(2048, Math.round((128 * w) / h));
-  g.fillStyle = '#fff'; g.font = '700 92px Overpass, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, c.width / 2, 70, c.width * 0.97);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: colour, transparent: true }));
-  m.position.set(x, y, z); m.rotation.y = turn;
-  return m;
-}
-
-/** The "Cathedral of Finance" of 1929: orange brick with bands of coloured tile, stepped at the top. */
-function guardian() {
-  const brick = 0xb4683f, light = 0xc98352, p: Parts = [], glass: Parts = [], tile = [0xd9cda8, 0x2f7f74, 0xc9512f, 0xe0b04a];
-  // x runs along the street, 83 metres; the taller end, to the north, is at positive x.
-  const block = (x: number, w: number, d: number, y0: number, y1: number) => {
-    p.push(dye(box(w, y1 - y0, d, x, (y0 + y1) / 2, 0), brick));
-    const n = Math.max(2, Math.round(w / 3.3)), m = Math.max(2, Math.round(d / 3.3)), rows = Math.floor((y1 - y0 - 1) / 3.75);
-    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) p.push(dye(box(0.95, y1 - y0 + 0.8, 0.6, x - w / 2 + (i * w) / n, (y0 + y1) / 2 + 0.4, (s * d) / 2 + s * 0.22), light));
-    for (let i = 0; i <= m; i++) for (const s of [-1, 1]) p.push(dye(box(0.6, y1 - y0 + 0.8, 0.95, x + (s * w) / 2 + s * 0.22, (y0 + y1) / 2 + 0.4, -d / 2 + (i * d) / m), light));
-    // Build one storey of windows and lift copies into place. Thousands of separate boxes stalled the ride.
-    const panes: Parts = [];
-    for (let i = 0; i < n; i++) for (const s of [-1, 1]) panes.push(dye(box((w / n) * 0.56, 2.1, 0.2, x - w / 2 + ((i + 0.5) * w) / n, 0, (s * d) / 2 + s * 0.06), 0x2d3439));
-    for (let i = 0; i < m; i++) for (const s of [-1, 1]) panes.push(dye(box(0.2, 2.1, (d / m) * 0.56, x + (s * w) / 2 + s * 0.06, 0, -d / 2 + ((i + 0.5) * d) / m), 0x2d3439));
-    const row = join(panes);
-    for (let j = 0; j < rows; j++) glass.push(row.clone().translate(0, y0 + 1 + j * 3.75 + 1.1, 0));
-    // A crown of tiles.
-    tile.forEach((c, i) => p.push(dye(box(w + 0.5, 0.42, d + 0.5, x, y1 - 2.6 + i * 0.62, 0), c)));
-  };
-  block(0, 83, 25, 9, 88); block(3, 72, 22.5, 88, 104); block(24, 32, 25.4, 9, 122); block(24, 25, 20, 122, 136); block(24, 17, 14.5, 136, 146); block(-28, 18, 20, 88, 117); block(-28, 12, 14, 117, 124);
-  p.push(dye(box(84, 9, 26, 0, 4.5, 0), 0x8d6a5c), dye(box(84.6, 0.7, 26.6, 0, 9.1, 0), tile[0]), dye(rod(0.16, 0.06, 26, 24, 146, 0, 6), 0xc7cbcc));
-  // The entrance on Griswold Street: a stepped arch filled with tile.
-  for (let i = 0; i < 4; i++) p.push(arched(15 - i * 1.7, 19 - i * 1.7, 0.7, 9.6 - i * 1.1, 9 - i * 0.5, -13.9 + i * 0.35, [light, tile[1], tile[0], tile[2]][i]).translate(24, 0, 0));
-  glass.push(dye(box(6.6, 11.4, 0.3, 24, 5.7, -13.1), 0x26343a));
-  for (let i = -6; i <= 6; i++) if (Math.abs(i * 6.2 - 24) > 9) glass.push(dye(box(4.2, 5.4, 0.3, i * 6.2, 4, -13.1), 0x2a3338));
-  return group(solid(p, 0.8, 0), solid(glass, 0.2, 0.35));
-}
-
-const STEEL = 0x46554f, HALF = 282, TOP = 116, ROAD = 47, SIDE = 8.6;
-/** Two legs of steel lattice under a sign. */
-function gate() {
-  const p: Parts = [], half = (y: number) => 5.4 - (y / TOP) * 2.2;
-  for (const x of [-SIDE, SIDE]) {
-    for (const a of [-1, 1]) for (const b of [-1, 1]) p.push(dye(bar([x + a * 1.35, 0, b * half(0)], [x + a * 1.1, TOP, b * half(TOP)], 0.55, 0.42, 5), STEEL));
-    for (let y = 2, i = 0; y < TOP - 5; y += 6.8, i++) for (const a of [-1, 1]) { const s = i % 2 ? 1 : -1; p.push(dye(bar([x + a * 1.25, y, -s * half(y)], [x + a * 1.25, y + 6.8, s * half(y + 6.8)], 0.22, 0.22, 4), STEEL), dye(box(0.4, 0.45, half(y) * 2, x + a * 1.25, y, 0), STEEL)); }
-  }
-  for (const [y, h] of [[ROAD - 5, 5], [80, 3.4], [TOP - 4, 6]]) p.push(dye(box(SIDE * 2, h, 3, 0, y, 0), STEEL));
-  for (const [a, b] of [[50, 78], [82, 110]]) for (const s of [-1, 1]) p.push(dye(bar([-SIDE * s, a, 0], [SIDE * s, b, 0], 0.5, 0.5, 5), STEEL));
-  for (const s of [-1, 1]) p.push(dye(bar([-SIDE * s, 4, 0], [SIDE * s, 40, 0], 0.55, 0.55, 5), STEEL));
-  for (const x of [-SIDE, SIDE]) p.push(dye(box(6.5, 7, 15, x, 2, 0), 0xa9a498));
-  // The name of the bridge glows red between the tops of the legs.
-  const sign = new THREE.Group();
-  for (const side of [-1, 1]) sign.add(letters('AMBASSADOR  BRIDGE', 30, 3.75, 0xe2432f, 0, TOP + 4.4, side * 0.4, side < 0 ? Math.PI : 0));
-  p.push(dye(box(31, 0.3, 0.6, 0, TOP + 2.2, 0), STEEL), dye(box(31, 0.3, 0.6, 0, TOP + 6.5, 0), STEEL));
-  for (let i = -5; i <= 5; i++) p.push(dye(box(0.2, 5, 0.3, i * 3, TOP + 3.6, 0), STEEL));
-  return group(solid(p, 0.6, 0.15), sign);
-}
-/** The main cables with their hangers, straight stays down to the shore, and the truss below the road. */
-function ropes() {
-  const p: Parts = [], at = (z: number) => ROAD + 5 + (TOP - ROAD - 5) * (z / HALF) ** 2, road = (z: number) => ROAD - 0.6 - 6 * (z / HALF) ** 2 * 0.3, step = 9.4;
-  for (const x of [-SIDE, SIDE]) {
-    for (let i = -30; i < 30; i++) {
-      const z = i * step, e = z + step, a: P3 = [x, at(z), z], b: P3 = [x, at(e), e];
-      p.push(dye(bar(a, b, 0.3, 0.3, 6), STEEL), dye(bar(a, [x, road(z), z], 0.07, 0.07, 4), STEEL));
-      p.push(dye(bar([x, road(z) - 5.4, z], [x, road(e), e], 0.2, 0.2, 4), STEEL), dye(bar([x, road(z) - 5.4, z], [x, road(z), z], 0.2, 0.2, 4), STEEL));
-      p.push(dye(bar([x, road(z), z], [x, road(e), e], 0.4, 0.4, 4), STEEL), dye(bar([x, road(z) - 5.4, z], [x, road(e) - 5.4, e], 0.4, 0.4, 4), STEEL));
+// Clear the entrance, podium and winter garden. Leave the map towers in place.
+const center: Omit<Landmark,'build'|'late'> = {
+  name: 'Renaissance Center', lat: 42.3289835, lon: -83.039758, look: 330.5,
+  spots: [[3.4,-4,2.4],[3,77,5],[-2.4,-114,4],[-2.9,-106,3]],
+  body: [[[-95,-102],[-22,-102],[-22,-104],[-19,-104],[-19,-107],[-11,-111.5],[-3,-113],
+    [5,-111.5],[13,-107],[13,-104],[16,-104],[16,-102],[99,-102],[99,89],[93,89],[93,94],[-94,94]],
+    ...[-11,9].map((x): [number,number][] => [[x-.21,95.5],[x+.21,95.5]]),
+    ...[-23,21].map((x): [number,number][] => [[x-3,94],[x+3,94],[x+3,99.4],[x-3,99.4]]),
+    ...[-17,-14,-11,-8,2,5,8,11].map((x): [number,number][] => [[x-.11,-114],[x+.11,-114]])],
+  frontage: { width: 0, noParking: 0,
+    free: [[-3,-113,17],[-26,-114,10],[21,-114,10],...Array.from({length:9},(_,i): [number,number,number] => [i*20-80,105,15])],
+    lights: [[-15,97],[13,97],[-11,-116],[6,-116]].map(([x,z])=>[x,4.4,z,65,15,0,0,1,.77,.49]) },
+  floor() {
+    // Swing out of the Jefferson service lane and back into it at the other end.
+    const f = {x:0,z:0,dx:1,dz:0}, curb = [26,-125,17,-117,12,-115,-18,-115,-23,-117,-32,-125];
+    const drive = [-32,-125,26,-125,17,-117,12,-115,-18,-115,-23,-117];
+    const front = [-32,-125,26,-125,26,-101,-32,-101], back = [-90,92,93,92,93,97,-90,99];
+    const slab = (p:number[],rgb:number,up:number,kind=1) => ({p,rgb,kind,f,up,clear:true});
+    const slabs = [slab(drive,0x545455,.04,0),slab([-18,-115,12,-115,12,-114.7,-18,-114.7],0xdcb566,.16,10),
+      slab([-21,-115,15,-115,15,-104,-21,-104],0x807e77,.16),
+      slab(front,0xb0a896,.16)];
+    for (let x=-18;x<12;x+=5) slabs.push(slab([x,-120,x+2,-120,x+2,-119.88,x,-119.88],0xe4dfca,.05,4));
+    const kerbs = [{p:curb,up:Array(6).fill(.16),rgb:0xd5c9b3}];
+    // A wide landing and seven treads down to the Atwater sidewalk.
+    const steps = [-20,93,18,93,18,99.4,-20,99.4];
+    for (let i=0;i<7;i++) {
+      const z=99.4-i*.55, h=.2+i*.145;
+      slabs.push(slab([-20,i===6 ? 93 : z-.55,18,i===6 ? 93 : z-.55,18,z,-20,z],0xbcb6aa,h));
+      kerbs.push({p:[-20,z,18,z],up:[h,h],rgb:0x8a837b});
     }
-    for (const s of [-1, 1]) p.push(dye(bar([x, TOP, s * HALF], [x, 26, s * (HALF + 270)], 0.3, 0.3, 6), STEEL));
-  }
-  return group(solid(p, 0.6, 0.15));
+    slabs.push(slab(back,0xb0a896,.06));
+    return { x:0,z:0,own:[front,back,steps],kerbs,slabs };
+  },
+};
+
+// Metres along the river, at the quay railing and at the inland edge of the walk.
+// Make room for the old dock and the bend where the cycleway turns inland.
+function riverWalk(): Omit<Landmark,'build'|'late'> {
+  const bank = [[-524,19.8,11],[-363,16,7.2],[-301.65,13.65,3],[-290.8,2.1,-5.6],[-271,1.61,-5.6],[-182,2.57,-4.3],
+    [-130,3.2,-5.6],[-107,2.46,-6.6],[-106,4.43,-6.6],[14,5.2,-5],[14.2,6.6,-5],[83,6.83,-4],
+    [96,4.33,-4],[133,3.4,-5],[390.6,-6.1,-15],[404,-13.2,-22.4],[418,-14,-22.4],[476,-16.9,-24],
+    [510,-14.9,-24],[540,-15.5,-25],[556,-15.8,-30],[565,-15.9,-38.4],
+    // Follow the cross-path to the water, then narrow to the path through the park.
+    [570.1,-16.5,-38.9],[572,-16.65,-19.4],[580,-16.5,-19.4],[586.36,-12.76,-19.4]];
+  const at = (x: number, side = 1) => {
+    const i = bank.findIndex(p=>p[0]>=x);
+    if (i<=0) return bank[i===0 ? 0 : bank.length-1][side];
+    const a=bank[i-1], b=bank[i];
+    return a[side]+(b[side]-a[side])*(x-a[0])/(b[0]-a[0]);
+  };
+  const poles = Array.from({length:45},(_,i)=>-516+i*24).filter(x=>x!==-300);
+  const beds = poles.filter((x,i)=>i%2===0 && (x<-305 || x>-163));
+  const places = (xs: number[], offset: number) => xs.map(x=>[x+offset,at(x+offset,2)+.82]);
+  const lamps = places(poles,0), seats = places(beds,4), gardens = places(beds,-4);
+  const blocks = (row: number[][],w: number,d: number) => row.map(([x,z]): [number,number][] =>
+    [[x-w,z-d],[x+w,z-d],[x+w,z+d],[x-w,z+d]]);
+  return {
+    name:'Detroit RiverWalk', lat:42.327924, lon:-83.0387378, look:340,
+    body:[...blocks(lamps,.13,.13),...blocks(seats,1.05,.32),...blocks(gardens,1.8,.58),
+      ...bank.slice(1).map(([x,z],i): [number,number][]=>[[bank[i][0],bank[i][1]],[x,z]])],
+    frontage:{ width:0,noParking:0,
+      lights:lamps.map(([x,z])=>[x,4.3,z,85,15,0,0,1,.82,.58]),
+      free:Array.from({length:139},(_,i)=>{
+        const x=i*8-524, a=at(x), b=at(x,2);
+        return [x,(a+b)/2,Math.hypot((a-b)/2,4)+.4];
+      }) },
+    floor() {
+      const own = bank.slice(1).map(([x,z,b],i)=>{
+        const [u,v,a]=bank[i];
+        return [u,a,x,b,x,z+.1,u,v+.1];
+      });
+      const slabs = own.flatMap(p=>{
+        const [u,a,x,b,,z,,v]=p, f={x:0,z:0,dx:1,dz:0};
+        const slab = (p:number[],rgb:number) => ({p,rgb,kind:1,f,up:.08,clear:true});
+        return [slab([u,a,x,b,x,b+1.57,u,a+1.57],0x918578),
+          slab([u,v-1.15,x,z-1.15,x,z,u,v],0xc1aa8b),slab(p,0xc2bcb1)];
+      });
+      // Leave a verge between the cycleway by the lot and the concrete walk.
+      for (const [a,b] of [[414,418],[418,476],[476,510],[510,540],[540,547]]) {
+        const u=at(a,2), v=at(b,2), p=[a,u-1.1,b,v-1.1,b,v,a,u];
+        own.push(p);
+        slabs.push({p,rgb:0x778340,kind:2,f:{x:0,z:0,dx:1,dz:0},up:.08,clear:true});
+      }
+      return {x:0,z:0,own,slabs,kerbs:[]};
+    },
+  };
 }
 
 export default [
   ...later,
-  // The Guardian and the bridge.
-  { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, build: guardian, move: (o, _, night) => lit(o, night, 0xffa860, 0.14) },
-  { name: 'Ambassador Bridge, north tower', lat: 42.314459, lon: -83.075675, clear: 14, look: 334.4, build: gate },
-  { name: 'Ambassador Bridge, south tower', lat: 42.309887, lon: -83.072719, clear: 14, look: 334.4, build: gate },
-  { name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, build: ropes },
+  // Belle Isle
+  ...from(() => import('./places/aquarium'), 730, {
+    name: 'Belle Isle Aquarium', lat: 42.3363056, lon: -82.9851841, look: 342.3, clear: 12,
+    frontage: { width: 0, noParking: 0, level: [0,0,9,41], free: [[0,-42,9]],
+      lights: [-2,2].map(x => [x,4,-41,36,10,0,-1,1,.8,.52]) },
+    body: [rect(13.2,77),rect(14.5,8.4,0,-34.8),rect(18.6,18,0,-4),rect(5.3,14,11.9,-4),
+      rect(23,10.5,.6,28.3),rect(16,5.4,.4,36.1),rect(4.6,1.3,0,-39.6)],
+  }),
+  ...from(() => import('./places/conservatory'), 970, {
+    name: 'Belle Isle Conservatory', lat: 42.3362496, lon: -82.9855809, look: 252.3, clear: 17,
+    spots: [[-24,0,13],[24,0,13],[0,17,6]],
+    frontage: { width: 0, noParking: 0, level: [0,-26,39,38],
+      free: [[-30,-6,12],[30,-6,12],[0,-15,23],[0,-43,22],[0,-71,22],[0,-104,22],[0,-136,22]],
+      lights: [-31,-5,5,31].map(x => [x,3.3,Math.abs(x)<10 ? -17 : -7,36,11,0,-1,1,.81,.52]) },
+    body: [ngon(11,32),rect(10,7,0,-13),rect(52.4,9.9),rect(22.4,9.8,0,17),rect(9.8,14,0,16.8),
+      ...[-1,1].flatMap(s => [rect(9.84,12.8,s*31),rect(5.5,9.68,s*38.55)])],
+  }),
+  ...from(() => import('./places/scott'), 1100, {
+    name: 'Belle Isle · Scott Fountain', lat: 42.3350274, lon: -82.9993271, look: 334, clear: 3,
+    frontage: { width: 0, noParking: 0, level: [0, 0, 18, 18],
+      lights: [[12,0],[-12,0],[0,12],[0,-12]].map(([x,z]) => [x, 1.2, z, 45, 11, 0, 0, .62, .88, 1]) },
+    body: [ngon(18.3,64)],
+  }),
+  ...from(() => import('./places/renaissance'), 1250, center),
+  ...from(() => import('./places/crowns'), 4600, {
+    name: 'Renaissance Center lights', lat: 42.3289835, lon: -83.039758, look: 330.5, roaming: true,
+  }),
+  ...from(() => import('./places/riverwalk'), 1160, riverWalk()),
+  ...from(() => import('./places/guardian'), 1800, {
+    name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240,
+  }),
 ] satisfies Landmark[];

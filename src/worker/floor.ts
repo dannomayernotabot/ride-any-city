@@ -45,15 +45,23 @@ function chopped(p: number[], { f, at, fill }: Bed): number[][] {
 /** Lays the ground that a landmark paves itself. land: the height of the hills, also outside of this square. */
 export function layFloor(f: Floor, g: Ground, land: (x: number, z: number) => number, out: { walk: Surf; curb: Surf; road: Surf; mark: Surf }) {
   // A piece reaches a centimetre under a higher one, or into its twin, so that no hairline shows between them. All others end exactly where the next begins, or they would stick out of it.
-  const base = land(f.x, f.z), laid: { s: Slab; low: number; p: number[]; tight: number[]; x0: number; z0: number; x1: number; z1: number }[] = [];
+  const base = land(f.x, f.z), laid: { s: Slab; low: number; p: number[]; edges: number[]; tight?: number[]; x0: number; z0: number; x1: number; z1: number }[] = [];
   for (const s of f.slabs) {
     const p = turned(s.p), x = p.filter((_, i) => !(i % 2)), z = p.filter((_, i) => i % 2), x0 = Math.min(...x), x1 = Math.max(...x), z0 = Math.min(...z), z1 = Math.max(...z), up = lift(s), ups = typeof s.up === 'number' ? [s.up] : s.up, top = Math.max(...ups);
     const grid = s.f.r ? pattern(s.f) : { ...s.f, x: s.f.x - s.f.dx * (s.f.u ?? 0), z: s.f.z - s.f.dz * (s.f.u ?? 0) };
     // Paint lies on top of all, and cuts nothing out.
     if (s.kind === PAINT) { g.drape(out.mark, p, s.rgb, s.kind, s.up as number, grid, false, true); continue; }
     let parts = [p];
-    for (const o of laid) if (o.x0 < x1 && o.x1 > x0 && o.z0 < z1 && o.z1 > z0) { parts = parts.flatMap((q) => without(q, o.p, !s.share && !o.s.share && (top < o.low - 0.005 || (s.kind === o.s.kind && s.up === o.s.up)) ? o.tight : undefined, 1e-4)); if (!parts.length) break; }
-    laid.push({ s, low: Math.min(...ups), p, tight: sides(p).map((v, i) => (i % 3 === 2 ? v - 0.01 : v)), x0, z0, x1, z1 });
+    for (const o of laid) if (o.x0 < x1 && o.x1 > x0 && o.z0 < z1 && o.z1 > z0) {
+      // All pieces cut against the same slab use the same outline.
+      const inset = !s.share && !o.s.share && (top < o.low - 0.005 || (s.kind === o.s.kind && s.up === o.s.up));
+      const edges = inset ? o.tight ??= o.edges.map((v, i) => i % 3 === 2 ? v - 0.01 : v) : o.edges;
+      const left: number[][] = [];
+      for (const q of parts) without(q, o.p, edges, 1e-4, left);
+      parts = left;
+      if (!parts.length) break;
+    }
+    laid.push({ s, low: Math.min(...ups), p, edges: sides(p), x0, z0, x1, z1 });
     const to = s.kind >= SETTS ? out.road : s.kind === KERBSTONE ? out.curb : out.walk, down = s.under ?? 0, fill = f.bed && g.fill, high = typeof s.up === 'number' && !s.share && !fill ? s.up - down : (x: number, z: number, y: number) => { const e = fill ? fill(x, z, y) : 0; return up(x, z, y + e, base) - down + e; };
     for (const q of fill && !s.share?.every((v) => v === 1) ? parts.flatMap((p) => chopped(p, f.bed!)) : parts) g.drape(to, q, s.rgb, s.kind, high, grid, false, true);
   }

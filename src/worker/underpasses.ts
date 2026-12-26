@@ -1,6 +1,6 @@
 import { mix } from '../shared/geo';
 import { RISE, type Road } from '../shared/types';
-import { ASPHALT, CAST, type Ground, type Mask, PAINT, ROAD, STAND, STRIP_LIGHT, type Surf, turned, WATER, without } from './geom';
+import { ASPHALT, CAST, COVERED, type Ground, type Mask, PAINT, ROAD, STAND, STONE, STRIP_LIGHT, type Surf, turned, WATER, without } from './geom';
 import { SQUARE } from './soil';
 import { face } from './spans';
 import { lineOf, spot, TAR, WHITE, YELLOW } from './streets';
@@ -72,18 +72,19 @@ export function underpasses(tunnels: Way[], streets: Way[], k: number, g: Ground
       const at = (t: number, off: number, h: number): Point => [mix(a.x, b.x, t) + off * mix(a.nx, b.nx, t), mix(a.y, b.y, t) + h, mix(a.z, b.z, t) + off * mix(a.nz, b.nz, t)];
       const strip = (lo: number, hi: number, h: number, rgb: number, kind: number, start = 0, end = 1) =>
         face(deck, ...at(start, lo, h), ...at(end, lo, h), ...at(end, hi, h), ...at(start, hi, h), 0, h > 3 ? -1 : 1, 0, 0, len, lo, lo, hi, hi, rgb, kind);
-      strip(-half, half, 0, ramp ? TAR : 0x434141, ASPHALT);
+      const cover = ramp ? 0 : COVERED;
+      strip(-half, half, 0, ramp ? TAR : 0x434141, ASPHALT + cover);
       if (!ramp) strip(-half, half, 4.25, 0x585854, CAST);
       for (const e of [-1, 1]) {
         const o = half * e, [x, y, z] = at(0, o, 0), [u, v, w] = at(1, o, 0);
         const ha = ramp ? g.height(x, z) + 0.75 : y + 4.3, hb = ramp ? g.height(u, w) + 0.75 : v + 4.3;
-        face(deck, x, y, z, u, v, w, u, hb, w, x, ha, z, dz * e, 0, -dx * e, -len, 0, 0, 0, hb - v, ha - y, 0xaba698, STAND);
+        face(deck, x, y, z, u, v, w, u, hb, w, x, ha, z, dz * e, 0, -dx * e, -len, 0, 0, 0, hb - v, ha - y, 0xaba698, ramp ? STAND : STONE + COVERED);
         if (ramp) {
           solid.push(x, z, u, w);
           parapet(deck, x, z, ha, u, w, hb, -dz * e, dx * e);
         } else for (let s = 2; s < len - 1.5; s += 9) strip(e * 2 - .14, e * 2 + .14, 4.21, 0xffedbc, STRIP_LIGHT, s / len, (s + 1.5) / len);
-        strip(e * .12 - .045, e * .12 + .045, .012, yellow ? YELLOW : WHITE, PAINT);
-        strip(o - e * .65 - .06, o - e * .65 + .06, .012, WHITE, PAINT);
+        strip(e * .12 - .045, e * .12 + .045, .012, yellow ? YELLOW : WHITE, PAINT + cover);
+        strip(o - e * .65 - .06, o - e * .65 + .06, .012, WHITE, PAINT + cover);
       }
       if (!ramp) continue;
       const opening = (r: number, s: number) => turned([[-s, -r], [-s, r], [1 + s, r], [1 + s, -r]].flatMap(([t, o]) => { const [x,, z] = at(t, o, 0); return [x, z]; }));

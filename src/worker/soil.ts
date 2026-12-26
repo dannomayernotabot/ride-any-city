@@ -7,7 +7,7 @@ import { RAIL } from './ways';
 // guessed from what stands around: between houses that stand wall to wall it is paved, however wide the square in the middle is, among single houses it is lawn.
 
 /** Marks on a mask of its own: land used for trade and works, squares, what satellites see as fields or woods, and what is drawn as something else anyway. */
-export const HARD = 1, SQUARE = 2, WILD = 4, OTHER = 8;
+export const HARD = 1, SQUARE = 2, WILD = 4, OTHER = 8, RESIDENTIAL = 16, OPEN_GRASS = 32;
 /** Coarse cells along one side of a square of the map, each about a dozen metres wide, and points of the finished picture. */
 export const C = 128;
 const N = 1024, STEP = N / C;

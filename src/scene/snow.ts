@@ -22,7 +22,7 @@ const GROUND = /* glsl */ `
     // Gutters use distance from the kerb, not distance from the centre line.
     powder *= sub == 2. ? mix(.82, .32, smoothstep(.14, .92, vGrid.y + (grain - .5) * .4)) : .64 * slush;
     sRough = .32 + .24 * grain;
-  } else if (kind < 1.5 || kind == 13. || kind == 14.) {
+  } else if (kind < 1.5 || kind == 13. || kind == 14. || (kind == 7. && sub == 3.)) {
     diffuseColor.rgb *= .69 + .23 * grain - .32 * fine * step(.79, vnoise(at * 53.));
     powder *= .72 * smoothstep(.52,.83,grain * .73 + big * .27);
   } else if (kind == 4. || kind == 15.) powder *= .07;

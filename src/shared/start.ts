@@ -34,7 +34,8 @@ export const halfOf = ({ half, lanes }: Road, i: number, t: number) => (lanes ? 
 export function ridingOffset(r: Road, left: boolean, back: boolean) {
   if (r.pass) {
     const keepLeft = back && !r.oneway ? !left : left;
-    return r.pass[keepLeft ? 0 : 1] * (back ? -1 : 1);
+    const side = keepLeft ? 0 : 1;
+    return (r.bike?.[side] || r.pass[side]) * (back ? -1 : 1);
   }
   return r.oneway ? 0 : Math.max(0, Math.min(r.half * 0.42, r.half - 3.6)) * (left ? -1 : 1);
 }

@@ -71,7 +71,11 @@ export class Traffic {
   }
   /** Which lane it keeps to: buses drive at the kerb, trams on their rails, and those on two wheels to the side of the cars. */
   private place(c: Car, r: Road, dir: number, pick?: number): number {
-    if (r.pass) return r.pass[+(dir * (this.streets.world.region.left ? -1 : 1) > 0)];
+    if (r.pass) {
+      const side = +(dir * (this.streets.world.region.left ? -1 : 1) > 0);
+      if (r.bike?.[side] && (c.sort === 'bike' || c.sort === 'scooter')) return r.bike[side];
+      return r.pass[side];
+    }
     if (c.make) return this.transit.place(r, dir, c.sort as Sort);
     if (c.sort === 'car') return this.lane(r, dir, pick);
     const side = this.streets.world.region.left ? -1 : 1; return (r.oneway ? 1 : dir) * side * Math.max(r.half * 0.4, r.half - (r.half > 5.8 ? 1.1 : r.half > 4.3 ? 2.75 : 1));

@@ -1,4 +1,4 @@
-import { KINDS } from '../shared/cars';
+import { KINDS, COLOURS, paintIndex } from '../shared/cars';
 export { KINDS, kindOf } from '../shared/cars';
 import { frost, skiRack } from './snow';
 import * as THREE from 'three';
@@ -389,5 +389,5 @@ export class Fleet {
 }
 
 /** Most cars are white, black or grey, everywhere. Lorries and buses are mostly white. */
-const PAINTS = [0xe4e5e3, 0xe4e5e3, 0xe4e5e3, 0xdcdedd, 0xdedbd2, 0x101113, 0x101113, 0x15171a, 0x121416, 0x4b4f53, 0x4b4f53, 0x5d6165, 0x393c40, 0xa3a7aa, 0xa3a7aa, 0x8b9093, 0x1b2a40, 0x24374f, 0x3f566d, 0x5c1518, 0x7b1a1c, 0x2c3a33, 0x6f6759].map((c) => new THREE.Color(c));
-export const paintOf = (kind: number, seed: number) => PAINTS[kind > 6 || (kind > 4 && (seed * 613) % 1 < 0.7) ? 0 : Math.floor((seed * 997) % PAINTS.length)];
+const PAINTS = COLOURS.map((c) => new THREE.Color(c));
+export const paintOf = (kind: number, seed: number) => PAINTS[kind > 6 || (kind > 4 && (seed * 613) % 1 < 0.7) ? 0 : paintIndex(seed)];

@@ -432,7 +432,7 @@
   {
     "at": [40.484609, -106.834826], "name": "Yoga Center of Steamboat",
     "source": "https://www.openstreetmap.org/node/8861499577", "sure": 0.63,
-    "signs": [{"text": "YOGA CENTER OF STEAMBOAT", "shape": "hanging", "street": "Yampa Street", "board": "#176568", "ink": "#fff4d2", "light": "spots"}]
+    "signs": [{"text": "YOGA CENTER OF STEAMBOAT", "shape": "band", "street": "Yampa Street", "board": "#176568", "ink": "#fff4d2", "light": "spots"}]
   },
   {
     "at": [40.484919, -106.834477], "name": "Cypress",
@@ -506,7 +506,7 @@
   {
     "at": [40.456586, -106.803401], "name": "Gravity Haus",
     "source": "https://www.openstreetmap.org/way/237710162", "sure": 0.78,
-    "wall": "wood", "color": "#875e42", "trim": "#45372f", "height": 12.2, "floors": 3, "windows": "loft", "top": "mansard",
+    "wall": "wood", "color": "#875e42", "trim": "#45372f", "height": 12.2, "floors": 3, "top": "mansard",
     "ground": {"wall": "stone", "color": "#897565"}
   },
   {
@@ -542,7 +542,7 @@
   {
     "at": [40.456496, -106.805633],
     "source": "https://www.openstreetmap.org/way/1508568716", "sure": 0.78,
-    "wall": "wood", "color": "#9b5c42", "trim": "#45372f", "height": 24.7, "floors": 6, "windows": "punched", "top": "mansard",
+    "wall": "wood", "color": "#826047", "trim": "#45372f", "height": 24.7, "floors": 6, "top": "mansard",
     "ground": {"wall": "stone", "color": "#897565"}
   },
   {
@@ -562,6 +562,26 @@
     "source": "https://www.openstreetmap.org/way/237600648", "sure": 0.78,
     "wall": "stucco", "color": "#bfa480", "trim": "#45372f", "height": 21.6, "floors": 7, "windows": "punched", "top": "parapet",
     "ground": {"wall": "stone", "color": "#897565"}
+  },
+  {
+    "at": [40.461673, -106.798518],
+    "source": "https://www.openstreetmap.org/way/237600664", "sure": 0.72,
+    "wall": "stucco", "color": "#e3d5bb", "trim": "#644d3f", "top": "flat"
+  },
+  {
+    "at": [40.461779, -106.797089],
+    "source": "https://www.openstreetmap.org/way/237600650", "sure": 0.72,
+    "wall": "stucco", "color": "#d5c7ae", "trim": "#594237", "top": "flat"
+  },
+  {
+    "at": [40.461711, -106.796101],
+    "source": "https://www.openstreetmap.org/way/237600665", "sure": 0.72,
+    "wall": "stucco", "color": "#e3d4c2", "trim": "#493a31", "top": "flat"
+  },
+  {
+    "at": [40.460920, -106.800925],
+    "source": "https://www.openstreetmap.org/way/237600645", "sure": 0.65,
+    "wall": "stucco", "color": "#c8b192", "trim": "#5c4535", "top": "flat"
   },
   {
     "at": [40.45823, -106.805826], "name": "Gondola Square Parking Garage",
@@ -604,6 +624,10 @@
     "source": "https://www.steamboatelevated.com/steamboat-springs-condos/bear-claw/ · https://www.openstreetmap.org/way/237710148", "sure": 0.69,
     "wall": "wood", "color": "#84513b", "trim": "#3f3329", "height": 13.8, "floors": 4, "windows": "punched", "top": "gable", "ground": {"wall": "stone", "color": "#b99e80"},
     "signs": [{"text": "BEAR CLAW I", "shape": "band", "street": "Ski Trail Lane", "board": "#214539", "ink": "#efdcaa", "light": "lit"}]
+  },
+  {
+    "at": [40.455922, -106.797323], "source": "https://www.openstreetmap.org/way/237730157", "sure": 0.6,
+    "wall": "wood", "color": "#80503b", "height": 11.8, "floors": 3
   },
   {
     "at": [40.455568, -106.798621], "name": "Mountainside Lodge",

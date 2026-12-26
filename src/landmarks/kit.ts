@@ -112,6 +112,7 @@ export function shine(o: THREE.Object3D, night: number, power = 2.5) { o.travers
 
 /** How the windows of a Facade look. */
 export const STYLE = {
+  /** Timber siding and wide balcony doors, as on the generated lodges. */ timber: 2 + 15 / 16,
   /** Brick, single windows with sills. */ brick: 1, /** Plaster or stone, single windows. */ plaster: 2, /** A skin of glass. */ glass: 3, /** Long bands of windows. */ bands: 4,
   /** Tall windows with round tops. */ hall: 6, /** Skyscrapers of the 1920s: piers from bottom to top, windows and dark panels between them. */ piers: 9, /** Brick lofts with wide windows. */ loft: 10, /** Flats of today. */ modern: 11,
 } as const;

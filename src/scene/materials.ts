@@ -160,7 +160,8 @@ vec3 goods_(vec2 p, float k, float s, bool books) {
 /** The first row starts on either side of the entrance. The second can have a counter across the back. */
 vec4 stands_(float kind, vec2 p, bool rear, float r, float s, float aisle, float span, vec3 wood) {
   vec4 o = vec4(0.); float y = p.y, a = fract(r * 17.), b = fract(r * 31.);
-  // 1 dining, 2 retail, 3 clothes, 4 reception, 5 cafe, 6 bar, 7 books, 8 salon, 9 gallery, 10 groceries.
+  // 1 dining, 2 retail, 3 clothes, 4 reception, 5 cafe, 6 bar, 7 books, 8 salon, 9 gallery, 10 groceries, 11 bicycles.
+  if (kind == 11. && rear) kind = 4.; // Service counter behind the bikes.
   bool counter = rear && kind >= 4. && kind <= 6., dining = kind == 1. || kind == 5. || kind == 6., books = kind == 7.;
   if (y > (dining && !counter ? 4.6 : 2.24) + s) return o;
   float x, w, k, j;
@@ -178,7 +179,7 @@ vec4 stands_(float kind, vec2 p, bool rear, float r, float s, float aisle, float
     float gap = rear ? .58 : .76, run = (p.x < aisle ? aisle : span - aisle) - gap, fromDoor = abs(p.x - aisle) - gap;
     if (rear && span < 3.85) { run = span; fromDoor = p.x; }
     if (fromDoor < 0. || run < .68) return o;
-    float pitch = (dining ? 1.83 : 1.44) + .91 * fract(r * 13. + (rear ? .49 : 0.));
+    float pitch = kind == 11. ? 2.2 : (dining ? 1.83 : 1.44) + .91 * fract(r * 13. + (rear ? .49 : 0.));
     w = run / max(1., floor(run / pitch + .24));
     float u = fromDoor / w;
     k = h21(vec2(floor(u) + (p.x < aisle && run < span ? 7. : 0.) + (rear ? 13. : 0.),r * 57.)); j = fract(k * 21.);
@@ -251,6 +252,24 @@ vec4 stands_(float kind, vec2 p, bool rear, float r, float s, float aisle, float
         PUT(mix(vec3(.2,.28,.055),vec3(.55,.14,.042),j) * (.65 + v), oval_(vec2(off,y - h - .065), vec2(.085,.072 + .035 * v), s));
       }
     }
+  } else if (kind == 11.) {
+    // A bike on a low plinth, with the aisle clear between the displays.
+    if (w < 1.46) return o;
+    vec2 q = vec2(x * (p.x < aisle ? 1. : -1.),y - .61) / min(1.,w * .49);
+    if (q.y < 0.) return vec4(wood * (q.y > -.05 ? 1.6 : .7),1.);
+    float radius = length(vec2(abs(q.x) - .54,q.y - .35));
+    vec3 dark = vec3(.012), paint = j < .5 ? vec3(.74,.12,.024) : vec3(.015,.32,.35);
+    PUT(dark, 1. - smoothstep(-s,s,abs(radius - .316) - .036));
+    PUT(vec3(.31), 1. - smoothstep(-s,s,abs(radius - .285) - .008));
+    vec2 hub = vec2(-.54,.35), crank = vec2(-.1,.31), seat = vec2(-.23,.79), head = vec2(.34,.88);
+    PUT(dark, max(limb_(q,seat,vec2(-.27,.96),.02,s),limb_(q,head,vec2(.31,1.09),.021,s)));
+    PUT(dark, max(slab_(q - vec2(-.28,.96),vec2(.135,.033),s),slab_(q - vec2(.36,1.09),vec2(.082,.027),s)));
+    PUT(paint, max(limb_(q,hub,crank,.018,s),limb_(q,hub,seat,.018,s)));
+    PUT(paint, max(limb_(q,seat,head,.025,s),limb_(q,seat,crank,.029,s)));
+    PUT(paint, max(limb_(q,crank,head,.045,s),limb_(q,head,vec2(.54,.35),.027,s)));
+    PUT(dark, oval_(q - crank,vec2(.093),s));
+    PUT(vec3(.25), limb_(q,crank,crank + vec2(.11,-.11),.016,s));
+    PUT(dark, slab_(q - crank - vec2(.11,-.11),vec2(.06,.017),s));
   } else if (kind == 3.) {
     // Some windows mix a rail with the figures. The two never occupy the same spot.
     if (rear == (p.x < aisle && a > .58 && span >= 3.85)) {
@@ -392,7 +411,7 @@ const FRONT = /* glsl */ `
   else if (style < 2.5) { bare = step(2.5, few); slats = few * (1. - bare); } else if (style > 9.5 && style < 10.5) mottled = step(1.5, few); else if (style > 10.5) slim = min(few, 1.);
   if (style > 11.5) { what = style < 12.5 ? 5 : style < 13.5 ? 1 : 2; style = 0.; } else if (style < .5) what = 4;
   else if (style > 8.5) what = style < 9.5 ? (brown > .5 ? 1 : 3) : style < 10.5 ? 1 : slim > .5 ? (few > 1.5 || fract(seed * 29.) < .55 ? 8 : 2) : 7; else if (style > 7.5) what = 2;
-  else if (style < 1.5) what = 1; else if (style < 2.5) what = kind > 2.5 ? 4 : kind > 1.5 || (kind < .5 && fract(seed * 17.3) > .62) ? 3 : 2; else if (style > 4.5 && style < 5.5) what = 6; else if (style > 5.5) what = brown > .5 ? 1 : style < 6.5 ? 3 : 2; else what = 2;
+  else if (style < 1.5) what = 1; else if (style < 2.5) what = kind > 2.5 ? 4 : kind > 1.5 || (kind < .5 && bare < .5 && fract(seed * 17.3) > .62) ? 3 : 2; else if (style > 4.5 && style < 5.5) what = 6; else if (style > 5.5) what = brown > .5 ? 1 : style < 6.5 ? 3 : 2; else what = 2;
   if (shop > .5 && height < 0.) { what = 3; wall = vec3(.36, .33, .29); }
   if (what == 1) {
     // Bricks of one house come out of one kiln: nearly the same colour. Only a few old lofts are patched together from whatever was at hand.
@@ -414,7 +433,8 @@ const FRONT = /* glsl */ `
     vec2 g = at / vec2(.1, .06), t = pw * size / vec2(.1, .06); float fine = 1. - smoothstep(.25, .7, max(t.x, t.y)); vec2 e = .5 - abs(fract(g) - .5); float joint = 1. - smoothstep(.02, .07 + max(t.x, t.y) * .5, min(e.x * 1.6, e.y));
     wall *= mix(1., (.92 + .14 * h21(floor(g) + seed * 5.)) * (1. - .3 * joint), fine) * (1. - .2 * vnoise(vec2(at.x * 1.1, at.y * .07) + seed * 40.)); sRough = mix(.5, .32, fine);
   }
-  else if (what == 7) { // panels of several tones, set side by side in broad strips
+  // Keep brightly coloured cladding in its own finish, like the metal sheets below.
+  else if (what == 7 && max(max(vTint.r, vTint.g), vTint.b) - min(min(vTint.r, vTint.g), vTint.b) < .5) {
     float strip = floor(cell.x / 2. + fract(seed * 3.) * 2.), k = h21(vec2(strip, floor(seed * 90.))), band = step(floors - 1.5, cell.y); vec3 dark = vec3(.045, .05, .055), wood_ = vec3(.3, .16, .075), pale = vec3(.6, .59, .56);
     wall = k < .46 ? tone : k < .68 ? pale : k < .86 ? dark : mix(dark, wood_, step(.5, fract(seed * 47.))); wall = mix(wall, dark, band * step(.55, fract(seed * 29.)));
     vec2 g = abs(fract(vec2(at.x / (bay * .5), height / (fh * .5))) - .5) * vec2(bay, fh) * .5; float j = min(bay * .25 - g.x, fh * .25 - g.y); wall *= (.93 + .1 * h21(floor(vec2(at.x / (bay * .5), height / (fh * .5))) + seed * 7.)) * (1. - .5 * closeUp * (1. - smoothstep(.006, .016, j))); sRough = .62;
@@ -444,7 +464,12 @@ const FRONT = /* glsl */ `
     }
   } else if (style < 2.5) {
     float w = .17 + .08 * fract(seed * 5.3); lo = vec2(.5 - w, .13 + .1 * step(.5, fract(seed * 3.1))); hi = vec2(.5 + w, .82); trim = tone * .75 + .16; frame = .13; deep = .2;
-    if (bare > .5) { float k = .22 + .14 * fract(seed * 5.3); lo = vec2(.5 - k, .3); hi = vec2(.5 + k, .78); trim = tone * .8; frame = 0.; deep = .13; bars = 3.; }
+    if (bare > .5 && kind != 1.) { // Lodge windows, paired doors above the stone base
+      bool base_ = kind == 2.; float k = min(.37, (base_ ? 1.03 : 1.35) / bay);
+      lo = vec2(.5 - k, base_ ? .24 : .08); hi = vec2(.5 + k, .8); bars = 3.; frame = .09; deep = .23; trim = vec3(.085, .046, .027);
+      wall *= .7 + .3 * smoothstep(.0, .22, 1. - f.y);
+    }
+    else if (bare > .5) { float k = .22 + .14 * fract(seed * 5.3); lo = vec2(.5 - k, .3); hi = vec2(.5 + k, .78); trim = tone * .8; frame = 0.; deep = .13; bars = 3.; }
     else {
     float course = smoothstep(.945, .95, f.y); wall *= 1. + .1 * seen * course; bump.y += closeUp * ((1. - smoothstep(0., .02, abs(f.y - .99))) - (1. - smoothstep(0., .012, abs(f.y - .945)))) * .7; }
   } else if (style < 3.5) { lo = vec2(.025, .0); hi = vec2(.975, 1.); trim = fract(seed * 7.7) < .4 ? vec3(.3, .32, .33) : vec3(.1, .11, .12); wall = trim; frame = 0.; deep = .05; sMetal = .6; sRough = .4; bump = vec3(0., 0., 1.); }
@@ -573,6 +598,8 @@ const FRONT = /* glsl */ `
       if (glass > .01) {
         // Behind the glass: a curtain or a blind close by, then the room. In front: whatever the pane mirrors.
         vec3 d = normalize(vec3(-see.xy, -see.z)); float lit = step(1. - (style > 2.5 ? .42 : .34) - shop * ground * .7, r1 * .98 + .01), sh = shop * ground;
+        // Each short lodge wing starts at bay zero. Vary occupancy between wings.
+        if (bare > .5 && kind != 1. && sh < .5) lit = step(.56, h21(cell + seed * 91. + floor(vWallN.xz * 13. + bay * 6.)));
         // Houses are lit room by room. Offices are lit by floor: on some all lamps burn, where somebody cleans or works late, on others a few groups of rooms next to each other, and many are dark. In a tower of homes a flat has two or three windows in a row.
         float desks = step(2.5, style) * step(floors > 12. ? .15 : .4, fract(seed * 61.)) * (1. - sh), by = h21(vec2(cell.y, floor(seed * 570.))), row_ = 1.;
         if (desks > .5) { float many = 2. + floor(fract(by * 17.) * 5.); lit = step(1. - (by < .14 ? 1. : by < .5 ? .05 : by < .8 ? .3 : .62), h21(vec2(floor(cell.x / many + by * 7.), cell.y + floor(seed * 310.)))) * step(.04, r1); row_ = .55 + .6 * fract(by * 29.); }
@@ -585,6 +612,9 @@ const FRONT = /* glsl */ `
         if (entry_ && lobby) { lit = 1.; sh = 1.; row_ = 1.; }
         if ((style < 2.5 || style > 8.5) && sh < .5) { vec2 k = q - go * .1; float open_ = .16 + .3 * fract(r2 * 5.); vec2 ku = (k - L) / w; if (r2 > .35) drape_ = step(open_, .5 - abs(ku.x - .5)) < .5 ? 1. : 0.; if (r1 > .62) drape_ = max(drape_, step(1. - .75 * fract(r1 * 11.), ku.y)); cloth *= .72 + .28 * sin(k.x * 70. + sin(k.y * 3.)); if (r1 > .62 && ku.y > 1. - .75 * fract(r1 * 11.)) cloth = vec3(.7, .67, .58) * (.8 + .2 * step(.25, fract(k.y / .05))); }
         float day = (1. - uNight) * mix(.03, .15, sh); vec3 warm = shop * ground > .5 ? mix(vec3(1., .57, .26), vec3(1., .8, .55), fract(who * 41.)) : desks > .5 ? mix(vec3(1., .8, .56), vec3(.9, .96, 1.), step(.45, fract(seed * 23. + step(.88, fract(by * 41.)) * .5))) * row_ : mix(vec3(1., .62, .3), vec3(1., .8, .58), step(.7, r2));
+        // When whole rooms fit in one pixel the averaged glass and the haze
+        // together swallow even the brightest windows across the water.
+        lit *= 1. + 7. * smoothstep(1600., 3800., dist) * (1. - seen);
         vec3 seenIn = mix(inside, cloth, drape_) * (day * mix(vec3(1.), uLow + .3, .5) * (drape_ > .5 ? 5. * (.35 + .65 * shade) : 1.) + lit * uNight * warm * (sh > .5 ? 1.5 : .95) + sh * .15 * (1. - uNight) * vec3(1., .85, .66));
         // One tilt per pane. Even a slight change within it bends the lines of the opposite wall.
         vec2 tilt = (vec2(h21(cell + 3.), h21(cell + 9.)) - .5) * vec2(.006, .004);

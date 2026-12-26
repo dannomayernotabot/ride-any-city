@@ -1,6 +1,7 @@
 import type { VectorTile } from '@mapbox/vector-tile';
 import { expect, it } from 'vitest';
 import { regionFor } from '../src/shared/region';
+import { gradeBanks } from '../src/worker/embankments';
 import { Ground, Mask, Surf } from '../src/worker/geom';
 import { planBridges } from '../src/worker/levels';
 import type { Elevation, MapTiles } from '../src/worker/sources';
@@ -77,4 +78,27 @@ it('keeps a raised tile edge out of the next row of ground squares', () => {
   g.refine(3, new Map([[7 + 6, 4]]));
   expect(g.height(12, 2)).toBe(4);
   expect([...g.split!]).toEqual([0, 1, 0, 0]);
+});
+
+it('leaves headroom for a trail just inside the end of a road bridge', async () => {
+  for (const tags of [{ brunnel: 'tunnel' }, { layer: -1 }, { layer: -1, subclass: 'footway' }, { brunnel: 'tunnel', subclass: 'footway', bicycle: 'yes' }]) {
+    const paths = [[400, 500, 500, 500], [500, 500, 600, 500], [600, 500, 700, 500], [597, 490, 597, 510]];
+    const feature = (i: number) => {
+      const p = paths[i], properties = i === 3 ? { class: 'path', ...tags } : { class: 'secondary', ...(i === 1 && { brunnel: 'bridge' }) };
+      return { type: 2, properties, loadGeometry: () => [[{ x: p[0] * 2, y: p[1] * 2 }, { x: p[2] * 2, y: p[3] * 2 }]] };
+    };
+    const tile = { layers: { transportation: { extent: EXT, length: 4, feature } } } as unknown as VectorTile;
+    const elev = { need: async () => true, at: () => 0 } as unknown as Elevation;
+    const plan = await planBridges(0, 0, 0.5, {} as MapTiles, elev, Array.from({ length: 9 }, (_, n) => n === 4 ? tile : null), [], () => {});
+    const g = new Ground(128, EXT / 2, new Float32Array(129 ** 2)), land = (x: number, y: number) => g.height(x / 2, y / 2);
+    plan.raise(g);
+    const road = plan.finish(land, land, () => false).find(w => w.rank === 4 && !w.bank)!;
+    if (tags.brunnel) expect(plan.tunnels).toHaveLength(1);
+    if (tags.subclass === 'footway' && !tags.bicycle) {
+      expect(g.fine).toBeUndefined();
+      continue;
+    }
+    expect(gradeBanks(g, () => false, null)).toBe(g);
+    for (const x of [596, 597, 598]) for (const z of [494, 500, 506]) expect(road.y!.at(-1)! - g.height(x, z)).toBeGreaterThan(2.4);
+  }
 });
