@@ -4,6 +4,11 @@ import { BUSY, forFeet } from '../shared/types';
 import type { World } from '../world';
 
 export interface Path { gone?: boolean; road: Road; len: number; /** How far along each bend lies. */ s: number[] }
+export function pathOf(road: Road): Path {
+  const s = [0], p = road.pts;
+  for (let i = 3; i < p.length; i += 3) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]));
+  return { road, s, len: s[s.length - 1] };
+}
 export const yawTo = (dx: number, dz: number) => Math.atan2(dx, -dz);
 export const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** How far somebody turns in a moment who wants to look from a to b, and how far their feet go for it. */
@@ -51,9 +56,7 @@ export class Streets {
     const paths: Path[] = [], ends = new Map<number, [Path, number][]>();
     for (const road of tile.roads) {
       if (road.rank < 2 && !forFeet(road)) continue;
-      const s = [0], p = road.pts;
-      for (let i = 3; i < p.length; i += 3) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 3], p[i + 2] - p[i - 1]));
-      const path = { road, s, len: s[s.length - 1] };
+      const path = pathOf(road), p = road.pts;
       if (path.len < 4) continue;
       paths.push(path);
       for (const e of [0, 1]) { const i = e ? p.length - 3 : 0, k = this.cell(p[i], p[i + 2]), l = ends.get(k); if (l) l.push([path, e]); else ends.set(k, [[path, e]]); }

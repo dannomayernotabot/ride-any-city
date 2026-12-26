@@ -6,7 +6,7 @@ import { DOOR_CLEARANCE, type Road } from '../shared/types';
 import { Coaches, MODELS, type Section, WORK } from './coach';
 import { type Eye, Many } from './many';
 import { bar, box, dye, join, rod } from './models';
-import { type Path, type Streets, yawTo } from './streets';
+import { type Path, pathOf, type Streets, yawTo } from './streets';
 import { TWO, type Wheels } from './wheels';
 import { Trolley } from './trolley';
 import { Wires } from './wires';
@@ -26,6 +26,11 @@ export const MAKES = {
   van: make('van', 10, [0xe4e5e3, 0xe4e5e3, 0xdcdedd, 0x2a3f58, 0x3c4044]), parcel: make('parcel', 9.5, [0xe4e5e3, 0x3d4a58, 0xd8d2c2]), garbage: make('garbage', 6.5, [0xdfe2dd, 0x2f6b4a]),
 };
 export type Sort = keyof typeof MAKES;
+interface Box { x: number; z: number; yaw: number; half: number; wide: number }
+/** The serving shelf projects 33 cm on the pavement side only. */
+function truck(f: { x: number; z: number; dx: number; dz: number }): Box {
+  return { x: f.x - f.dx * 2.6 - f.dz * .165, z: f.z - f.dz * 2.6 + f.dx * .165, yaw: yawTo(f.dx, f.dz), half: 3.67, wide: 2.63 };
+}
 const FOOD = [0x9c2a22, 0x1f6a6e, 0xd0a23a, 0xe2ddcf, 0x35506e];
 
 export const seattle = (o: { lat: number; lon: number }) => o.lat > 47.45 && o.lat < 47.76 && o.lon > -122.46 && o.lon < -122.2;
@@ -52,14 +57,30 @@ export class Transit {
     }, (e) => console.warn('No lines today.', e));
   }
   /** A pin can get here before the first pass of around(). Only lay out
-   * the nearby stops once for the whole search for a free place. */
+   * the nearby stops and vehicles once for the whole search for a free place. */
   private arrivals() {
     const { world } = this.streets;
-    let x = Infinity, z = Infinity, version = -1, near: { x: number; z: number; yaw: number; half: number; wide: number }[] = [];
+    let x = Infinity, z = Infinity, version = -1, near: Box[] = [];
     world.curb = (p, r) => {
       if (version !== world.version || Math.hypot(p.x - x, p.z - z) > 16) {
         x = p.x; z = p.z; version = world.version; near = [];
-        const paths = [...world.around(x, z, 48)].flatMap(t => t.data.roads.map(road => ({ road })));
+        const paths: Path[] = [];
+        for (const { data } of world.around(x, z, 48)) if (!data.lod) for (const road of data.roads) {
+          if (road.rank < 2) continue;
+          // A long street may pass the pin without a bend beside it.
+          const a = road.pts;
+          for (let i = 3; i < a.length; i += 3) {
+            if (x < Math.min(a[i - 3], a[i]) - 48 || x > Math.max(a[i - 3], a[i]) + 48 ||
+                z < Math.min(a[i - 1], a[i + 2]) - 48 || z > Math.max(a[i - 1], a[i + 2]) + 48) continue;
+            paths.push(pathOf(road)); break;
+          }
+        }
+        const { food, hires } = this.park(x, z, paths);
+        for (const f of food) near.push(truck(f));
+        for (const b of hires) {
+          const small = b.kind === TWO.scooter;
+          near.push({ x: b.x, z: b.z, yaw: b.yaw, half: small ? .66 : .96, wide: small ? .56 : .72 });
+        }
         for (const [a, b] of this.all) {
           if (Math.hypot(x - a, z - b) >= 28) continue;
           const s = this.stop(a, b, paths);
@@ -154,7 +175,8 @@ export class Transit {
       const h = !this.huts.full && this.shelter(s);
       if (h) this.huts.add(h.x, streets.ground(h.x, h.z), h.z, h.yaw);
     }
-    this.flags.done(); this.huts.done(); this.park(x, z);
+    this.flags.done(); this.huts.done();
+    const { food, hires } = this.park(x, z); this.food = food; this.hires = hires;
   }
   private shelter(s: Stop) {
     const { streets } = this, { world } = streets;
@@ -178,35 +200,37 @@ export class Transit {
     return { x, z, yaw, street };
   }
   /** Bikes and scooters for hire stand about in twos and threes, at the edge of busy pavements, and food trucks at the kerb. */
-  private park(x: number, z: number) {
-    const { streets } = this, { world } = streets; this.hires = []; this.food = [];
-    for (const p of streets.close) {
+  private park(x: number, z: number, nearby?: Path[]) {
+    const { streets } = this, { world } = streets, paths = nearby ?? streets.close;
+    // The four that get drawn can change as distant squares load. Reserve
+    // every possible truck beside the pin, independent of that drawing limit.
+    const hires: typeof this.hires = [], food: typeof this.food = [];
+    for (const p of paths) {
       const r = p.road; if (r.rank < 2 || r.rank > 4 || p.len < 40 || r.half < 3.6) continue;
-      const seed = this.seed(r.pts[0], r.pts[2], 5.3, 2.9), h = (k: number) => hash(seed, k); if (h(1) > 0.3 || this.food.length > 3) continue;
-      const s = 16 + h(2) * (p.len - 32), off = r.half - 1.28, q = streets.at(p, s, off); if (streets.bustle(q.x, q.z) < 4 || Math.hypot(q.x - x, q.z - z) > 250) continue;
+      const seed = this.seed(r.pts[0], r.pts[2], 5.3, 2.9), h = (k: number) => hash(seed, k); if (h(1) > 0.3 || (!nearby && food.length > 3)) continue;
+      const s = 16 + h(2) * (p.len - 32), off = r.half - 1.28, q = streets.at(p, s, off); if (streets.bustle(q.x, q.z) < 4 || Math.hypot(q.x - x, q.z - z) > (nearby ? 28 : 250)) continue;
       // Only where no car is parked already. The hatch opens to the pavement.
-      if ([-3, -1.5, 0, 1.5, 3].some((e) => { const w = streets.at(p, s + e, off); return world.push({ x: w.x, z: w.z }, 0.9) > 0 || world.rise(w.x, w.z) > 0.12; })) continue;
-      const a = streets.at(p, s + 2.6, off), y = world.floor(a.x, a.z, a.y + 0.8).y; this.food.push({ colour: new THREE.Color(FOOD[Math.floor(h(3) * FOOD.length)]), x: a.x, y, z: a.z, dx: a.dx, dz: a.dz, up: (y - world.floor(a.x - a.dx * 4.4, a.z - a.dz * 4.4, a.y + 0.8).y) / 4.4 });
+      if ([-3, -1.5, 0, 1.5, 3].some((e) => { const w = streets.at(p, s + e, off); return world.push({ x: w.x, z: w.z }, 0.9, 0, -Infinity, true) > 0 || world.rise(w.x, w.z) > 0.12; })) continue;
+      const a = streets.at(p, s + 2.6, off), y = world.floor(a.x, a.z, a.y + 0.8).y; food.push({ colour: new THREE.Color(FOOD[Math.floor(h(3) * FOOD.length)]), x: a.x, y, z: a.z, dx: a.dx, dz: a.dz, up: (y - world.floor(a.x - a.dx * 4.4, a.z - a.dz * 4.4, a.y + 0.8).y) / 4.4 });
     }
-    for (const p of streets.close) {
+    for (const p of paths) {
       const r = p.road; if (!r.rank || r.walk < 2.2 || r.verge > 0 || p.len < 30) continue;
-      const seed = this.seed(r.pts[0], r.pts[2], 3.1, 1.7), h = (k: number) => hash(seed, k), side = h(1) < 0.5 ? -1 : 1, s = 12 + h(2) * (p.len - 24), q = streets.at(p, s, side * (r.half + 0.85)); if (h(3) > 0.34 || Math.hypot(q.x - x, q.z - z) > 240 || streets.bustle(q.x, q.z) < 2) continue;
+      const seed = this.seed(r.pts[0], r.pts[2], 3.1, 1.7), h = (k: number) => hash(seed, k), side = h(1) < 0.5 ? -1 : 1, s = 12 + h(2) * (p.len - 24), q = streets.at(p, s, side * (r.half + 0.85)); if (h(3) > 0.34 || Math.hypot(q.x - x, q.z - z) > (nearby ? 28 : 240) || streets.bustle(q.x, q.z) < 2) continue;
       const n = 1 + Math.floor(h(4) * 4.4), scoot = h(5) < 0.5, kind = scoot ? TWO.scooter : TWO.hire, colour = HIRE[scoot ? 2 + Math.floor(h(6) * 2) : Math.floor(h(6) * 2)], yaw = yawTo(q.dz * side, -q.dx * side);
-      for (let i = 0; i < n; i++) { const w = streets.at(p, s + i * (scoot ? 0.55 : 0.72), side * (r.half + 0.95)); if (!streets.paved(r, w.x, w.z) || world.push({ x: w.x, z: w.z }, 0.3)) continue; this.hires.push({ kind, colour, x: w.x, y: streets.ground(w.x, w.z), z: w.z, yaw: yaw + (h(10 + i) - 0.5) * 0.35 }); }
+      for (let i = 0; i < n; i++) { const w = streets.at(p, s + i * (scoot ? 0.55 : 0.72), side * (r.half + 0.95)); if (!streets.paved(r, w.x, w.z) || world.push({ x: w.x, z: w.z }, 0.3, 0, -Infinity, true)) continue; hires.push({ kind, colour, x: w.x, y: streets.ground(w.x, w.z), z: w.z, yaw: yaw + (h(10 + i) - 0.5) * 0.35 }); }
     }
+    return { food, hires };
   }
   /** Those for hire, drawn together with the bikes that are ridden. */
   hired(wheels: Wheels) { for (const b of this.hires) { const away = Math.hypot(b.x - this.eye.at.x, b.z - this.eye.at.z); if (this.eye.in(b.x, b.y + 0.5, b.z, 1.2)) wheels.put(b.kind, b.colour, b.x, b.y, b.z, b.yaw, away, 0, 0.09, 0, 0.25, 0.35); } }
   /** The food trucks, drawn together with the buses. */
   stand(coaches: Coaches) { for (const f of this.food) coaches.put({ model: NAMES.indexOf('food'), colour: f.colour, at: (d) => [f.x - f.dx * d, f.y - f.up * d, f.z - f.dz * d], rolled: 0, brake: false, blink: 0, row: 0 }); }
-  /** These trucks stand by the kerb but aren't in the map's parked cars.
-   * Their serving shelf projects 33 cm on the pavement side only. */
+  /** These trucks stand by the kerb but aren't in the map's parked cars. */
   push(p: Probe, r: number, y: number) {
     let hit = 0;
     if (this.coaches) for (const f of this.food) {
       if (Math.abs(f.y - y) > 3) continue;
-      const x = f.x - f.dx * 2.6 - f.dz * .165, z = f.z - f.dz * 2.6 + f.dx * .165;
-      const h = contact(p, r, x, z, yawTo(f.dx, f.dz), 3.67, 2.63);
+      const q = truck(f), h = contact(p, r, q.x, q.z, q.yaw, q.half, q.wide);
       if (h) { p.x += h.x * h.depth; p.z += h.z * h.depth; hit = Math.max(hit, h.depth); }
     }
     return hit;
