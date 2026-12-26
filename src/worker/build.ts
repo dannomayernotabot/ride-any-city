@@ -657,7 +657,8 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   if (avoid) for (let i = signsAt; i < props.posts.length; i += 4) avoid.add(props.posts[i] - x0, props.posts[i + 1] - z0, 1.35);
 
   // Car parks.
-  if (near) access.stops(sights, paved ?? ((x, z) => !!parking?.holds(x, z)));
+  // A street stop on a sidewalk can be closer to the centre of a narrow parking aisle.
+  if (near) access.stops(sights, (x, z) => !streetsPlan?.walks.holds(x, z) && (paved ? paved(x, z) : !!parking?.holds(x, z)));
   const clearWalks = new Walks(lines, access.strips);
   if (measured) for (const m of measured) kit!.park(m, g, x0, z0, use, props, clearWalks);
   if (paved || parking) {
