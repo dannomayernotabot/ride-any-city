@@ -47,11 +47,12 @@ export default {
     { name: 'Nordic Lodge', kind: 'Landmark', lat: 40.488236, lon: -106.837492, everyday: 'Lodging' },
     { name: 'Western Lodge', kind: 'Landmark', lat: 40.48886, lon: -106.838243, everyday: 'Lodging' },
     { name: 'The Steamboat Grand', kind: 'Landmark', lat: 40.458552, lon: -106.8067, everyday: 'Lodging' },
-    { name: 'Backdoor Sports', kind: 'Market', lat: 40.485673, lon: -106.836591, everyday: 'Bike shop' },
+    { name: 'Backdoor Sports', kind: 'Market', lat: 40.4857807, lon: -106.8364465, look: 233, up: 7, exact: true, everyday: 'Bike shop' },
     { name: 'Pedego', kind: 'Market', lat: 40.483156, lon: -106.830314, everyday: 'Bike shop' },
     { name: 'Switchback Sports', kind: 'Market', lat: 40.487644, lon: -106.838602, everyday: 'Ski and bike shop' },
     { name: 'Yampa River Core Trail', kind: 'Park', lat: 40.482822, lon: -106.8329, look: 309, exact: true, everyday: 'River trail' },
     { name: 'Emerald Mountain · Blackmere', kind: 'Park', lat: 40.484441, lon: -106.842873, look: 206, exact: true, everyday: 'Trailhead' },
     { name: 'Spring Creek Trail', kind: 'Park', lat: 40.486624, lon: -106.818078, look: 68, exact: true, everyday: 'Trailhead' },
+    { name: 'Mountain Tap Brewery', kind: 'Market', lat: 40.4864351, lon: -106.8372445, look: 55, up: 3, exact: true, everyday: 'Brewery' },
   ],
 } satisfies City;
