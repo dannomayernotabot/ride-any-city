@@ -456,7 +456,7 @@ export function buildHouses(list: House[], g: Ground, mask: Mask, wall: Surf, ro
         for (const p of parts) for (let t = 0; t < p.len; t++) mask.disc(p.ax - p.nz * t, p.az + p.nx * t, 1.2, DRIVE);
       }
       for (const p of parts) {
-        glazing(p, base, top, wall, near ? trim : undefined);
+        glazing(p, parts, base, top, wall, near ? trim : undefined);
         if (near) faces.push(p.ax, p.az, p.bx - p.ax, p.bz - p.az, base, top, top - base, base, PANE, Math.floor(p.style), LIT, p.bays);
       }
       continue;
@@ -599,7 +599,7 @@ function soffit(r: number[], base: number, trim: Trim) {
 
 const PANE = 0x869794, LIT = .24;
 /** One lit corridor, with the braces between the floor beam and the head of the glass. */
-function glazing(p: Part, base: number, top: number, wall: Surf, trim?: Trim) {
+function glazing(p: Part, parts: Part[], base: number, top: number, wall: Surf, trim?: Trim) {
   const { nx, nz, len } = p, h = top - base;
   // Use the upper half of a glazed bay so room furnishings stay below the sill.
   panel(wall, p, 0, p.bays, base, base, top, base - h, 2 * h, PANE, p.style, LIT, 1);
@@ -607,7 +607,17 @@ function glazing(p: Part, base: number, top: number, wall: Surf, trim?: Trim) {
   const q = { x: p.ax, z: p.az, tx: -nz, tz: nx, nx, nz }, foot = base + h * .24, head = top - h * .08;
   trim.box(q, -.04, len + .04, base, foot, -.08, .09, 0xb6b6b2);
   trim.box(q, -.04, len + .04, head, top + .04, -.08, .09, 0xc7c8c5);
-  if (len <= 8) return;
+  if (len <= 8) {
+    // A bearing against the wall closes the thin slice of window below the floor.
+    // Follow both long sides back from the embedded end to the front of the beam.
+    if (base > Math.max(p.ga, p.gb) + 4) {
+      const shift = (s: Part) => clamp(.74 * (nx * s.nx + nz * s.nz) / (nx * s.nz - nz * s.nx), -1.5, 1.5);
+      const left = shift(parts[p.prev]), right = len + shift(parts[p.next]);
+      trim.box(q, left - .08, right + .08, base - .42, base + .08, -.74, 0, 0x929798);
+      trim.box(q, left - .12, right + .12, base - .45, base - .38, -.79, 0, 0x525b5c);
+    }
+    return;
+  }
   trim.box(q, 0, len, foot - .07, foot + .05, 0, .13, 0x545e61);
   trim.box(q, 0, len, head - h * .21, head - h * .21 + .06, 0, .055, 0x889499);
   const n = 2 * Math.round(len / 7.5);
