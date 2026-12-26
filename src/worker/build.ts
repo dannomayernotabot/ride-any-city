@@ -337,7 +337,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       }
     }
   }
-  const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark });
+  const deck = new Surf(), spans = buildSpans(bridges, { tx, ty, k, ground: g, below, mask, lines, occupied, region, near, deck, roof, mark });
   if (highways) {
     const paths = roadbed(lines.filter((l) => !l.rank).map((l) => ({ ...l, rank: 1 })), size);
     for (const l of lines) if (l.lay) {
@@ -347,7 +347,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   if (near) washes(ground, water, mask, region.sea, wet);
   const rims: number[] = [];
-  quays(ground, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
+  // Keep the lip of the quay under low road decks without moving the land or water.
+  const shore = spans.landings.length ? new Ground(n, size, h) : g;
+  if (shore !== g) shore.fill = (x, z, y) => (g.fill?.(x, z, y) ?? 0) - (spans.landings.some((p) => Math.hypot(x - p.x, z - p.z) < p.half + 7) ? 0.5 : 0);
+  quays({ ...ground, g: shore }, water, mask, deck, trim, near, region.old, rims, spans.over, (x, z) => {
     let d = 99; for (const l of lines) if (l.rank !== RAIL) for (let i = 2; i < l.p.length; i += 2) { const ax = l.p[i - 2], az = l.p[i - 1], ex = l.p[i] - ax, ez = l.p[i + 1] - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)); } return d; });
   for (const p of piers) pierSides(ground, p, trim, mask);
 

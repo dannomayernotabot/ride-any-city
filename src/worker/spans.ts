@@ -1,12 +1,12 @@
 import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
-import { treeHeight } from '../shared/types';
+import { RISE, treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, CAST, GRAVEL, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, type Surf, WATER } from './geom';
-import { type Edge, inside, minus, sides, turned, without } from './kerbs';
+import { ASPHALT, CAST, cut, GRAVEL, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, ROAD, STAND, type Surf, WATER } from './geom';
+import { type Approach, type Edge, inside, minus, sides, turned, without } from './kerbs';
 import { between, markLanes } from './roadwork';
 import { lane, type Line, lineOf, type Put, type Occupied, spot, TAR, yawOf } from './streets';
 import { buildFrames, framed, modelled } from './frames';
-import { EXT, floats, hangs, RAIL, toCables, type Way } from './ways';
+import { EXT, floats, hangs, RAIL, steep, toCables, type Way } from './ways';
 
 // Draws bridges. Carriageways, footways and rails that lie side by side at one height make one deck: it has a railing only
 // at its outer edges, what lies between two of them is closed, and the same piers carry all of it.
@@ -16,8 +16,10 @@ export interface Bit { id: number; /** Around everything that may belong to the 
 interface Pier { x: number; z: number; dx: number; dz: number; lo: number; hi: number; y: number }
 /** An open edge of a deck, with its direction to the outside. */
 export interface Rim { ax: number; az: number; ay: number; bx: number; bz: number; by: number; nx: number; nz: number; s: number; rank: number; way: number; side: number; /** How far the ground lies below it. */ tall: number }
-export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Line[]; occupied: Occupied; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
+export interface Site { tx: number; ty: number; /** Metres of one map unit. */ k: number; below: (x: number, z: number) => number; mask: Mask; lines: Approach[]; ground: Ground; occupied: Occupied; region: Region; near: boolean; deck: Surf; roof: Surf; mark: Surf }
 export interface Spans {
+  /** Ends of low road bridges where a quay must fit below the roadway. */
+  landings: { x: number; z: number; half: number }[];
   /** Height of the lowest underside over a point, or Infinity. */ over(x: number, z: number, pad: number): number;
   /** What closes the gaps between two decks, to ride on: x, y, z of the middle line. */ joints: { pts: number[]; half: number }[];
   /** Walls below the ends of bridges, and piers as x, z, radius, height. */ solid: number[]; posts: number[];
@@ -42,15 +44,51 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   const { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark } = site, bits: Bit[] = [], cells = new Map<number, number[]>(), C = 24, size = (EXT * k) | 0;
   const order = (w: Way) => (w.rank === RAIL ? (w.tram ? 9 : 8) : w.rank ? 7 - w.rank : 10), all = [...ways].sort((a, b) => order(a) - order(b));
   const rusty = STEEL_TOWNS.some(([a, b]) => Math.hypot(mercX(b) * TILES - tx, mercY(a) * TILES - ty) * EXT * k < 25000), poured = !region.old && !region.europe;
+  const landings: Spans['landings'] = [];
+  // A street spanning water in one piece. Only join matching ends on the
+  // same grade, never a nearby dead end or a road passing underneath.
+  function meet(w: Way, x: number[], z: number[]) {
+    const last = x.length - 1, y = w.y!, g = site.ground;
+    if (!near || w.rank < 2 || w.rank > 5 || w.bank || w.dirt || w.lay || w.oneway || !x.some((a, i) => wet(a, z[i]))) return;
+    const end = (i: number, j: number) => {
+      if (Math.min(x[i], z[i], size - x[i], size - z[i]) < w.half + 1 || Math.abs(g.height(x[i], z[i]) - y[i]) > 0.2) return;
+      for (const l of lines) {
+        if (l.rank !== w.rank || l.half !== w.half || l.lay || l.dirt || l.oneway) continue;
+        const p = l.p, s = p[0] === x[i] && p[1] === z[i] ? 0 : p[p.length - 2] === x[i] && p[p.length - 1] === z[i] ? l.len : -1;
+        if (s < 0 || (s ? s - l.s[l.s.length - 2] : l.s[1]) < (l.half + l.walk) * 0.7) continue;
+        const q = spot(l, s), u = x[j] - x[i], v = z[j] - z[i], d = (s ? 1 : -1) * Math.hypot(u, v);
+        if ((q.dx * u + q.dz * v) / d > 0.95) return { l, s, i, dx: u / d, dz: v / d };
+      }
+    };
+    const a = end(0, 1), b = end(last, last - 1);
+    if (!a || !b || !(a.l.walk || b.l.walk)) return;
+    for (const { l, s, i, dx, dz } of [a, b]) {
+      if (l.walk) l[s ? 'endDeck' : 'startDeck'] = [-dz, dx];
+      landings.push({ x: x[i], z: z[i], half: l.half });
+      // Ground markings stop 30 cm short of a street end.
+      if (region.yellow && l.rank >= 3 && l.len > 3 && l.cross.every((c) => Math.abs(c.s - s) > c.half + 4))
+        lane(l, s ? s - 0.3 : 0, s || 0.3, 2, (p, rgb, kind, f) => g.drape(mark, p, rgb, kind, RISE.road + 0.015, f), region, () => false);
+    }
+    // The wheels still see the round pavement out to the width of the
+    // approach. Clear it with a gentle crown, keeping both ends fixed.
+    for (let i = 1; i < last; i++) {
+      const first = Math.hypot(x[i] - x[0], z[i] - z[0]), far = Math.hypot(x[i] - x[last], z[i] - z[last]);
+      if (Math.min(first, far) > 20) continue;
+      const limit = (j: number) => y[j] + steep(w) * Math.hypot(x[i] - x[j], z[i] - z[j]);
+      const rise = (a.l.walk && first < 10) || (b.l.walk && far < 10) ? 0.5 : 0.35;
+      y[i] = Math.max(y[i], Math.min(g.height(x[i], z[i]) + rise, y[i] + 0.6, limit(i - 1), limit(i + 1)));
+    }
+    return { start: !!a.l.walk, end: !!b.l.walk };
+  }
   const local = all.map((w) => {
     const x: number[] = [], z: number[] = [];
     let room = 99;
     for (let i = 0; i < w.p.length; i += 2) { x.push((w.p[i] - tx * EXT) * k); z.push((w.p[i + 1] - ty * EXT) * k); if (w.rank) room = Math.min(room, toCables(w.p[i], w.p[i + 1], k) - 0.8); }
     // A freeway is not everywhere as wide.
     const wide = (h: number) => Math.max(1, Math.min(h, room)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2);
-    return { w, x, z, y: w.y!, half: wide(w.half), halves: x.map((_, i) => wide(w.lay ? w.lay.half[i] : w.half)), /** Its first bit, and the one after its last. */ from: 0, to: 0, /** Whether another road lies on the same deck. */ shared: false };
+    return { w, x, z, y: w.y!, through: meet(w, x, z), half: wide(w.half), halves: x.map((_, i) => wide(w.lay ? w.lay.half[i] : w.half)), /** Its first bit, and the one after its last. */ from: 0, to: 0, /** Whether another road lies on the same deck. */ shared: false };
   });
-  const out: Spans = { over, joints: [], solid: [], posts: [], lamps: [], wires: [], rims: [] };
+  const out: Spans = { over, landings, joints: [], solid: [], posts: [], lamps: [], wires: [], rims: [] };
   const cellsOf = (x0: number, z0: number, x1: number, z1: number, fn: (id: number) => void) => { for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) fn(i * 4096 + j); };
   const seen: number[] = []; let turn = 0;
   /** All bits that a box touches, or that lie so close to it that they may belong together. */
@@ -118,7 +156,20 @@ export function buildSpans(ways: Way[], site: Site): Spans {
   /** A flat shape on a deck, seen from above (up = 1) or from below. */
   const sheet = (s: Surf, p: number[], b: Bit, lift: number, up: number, rgb: number, kind: number, y: (x: number, z: number) => number = (x, z) => yOf(b, x, z)) => {
     // The joints of a concrete deck are drawn every 3.4 m from the middle of a lane. On a freeway they have to lie below the lines, however wide its lanes are.
-    const { w, from } = local[b.way], lay = kind === CAST ? w.lay : undefined, i = b.id - from, one = lay ? 3.4 / lay.wide : 1;
+    const { w, from, to, through } = local[b.way], lay = kind === CAST ? w.lay : undefined, i = b.id - from, one = lay ? 3.4 / lay.wide : 1;
+    // The last metre of pavement and paint follows the cross slope of
+    // the street at the joint, then levels out across the deck.
+    if (through && (kind === ASPHALT || kind === PAINT)) {
+      const join = (ax: number, az: number, dx: number, dz: number) => {
+        const len = Math.min(1, b.len / 2), c = ax * dx + az * dz + len, edge = cut(p, -dx, -dz, c);
+        if (edge.length < 6) return;
+        site.ground.drape(s, edge, rgb, kind, (x, z, h) => lift + mix(y(x, z) - h, RISE.road - 0.08, clamp((c - dx * x - dz * z) / len, 0, 1)),
+          { x: b.ax - b.dx * b.s, z: b.az - b.dz * b.s, dx: b.dx, dz: b.dz });
+        p = cut(p, dx, dz, -c);
+      };
+      if (through.start && b.id === from) join(b.ax, b.az, b.dx, b.dz);
+      if (through.end && b.id === to - 1) join(b.bx, b.bz, -b.dx, -b.dz);
+    }
     let first = -1, last = -1;
     for (let k = 0; k < p.length; k += 2) {
       const ex = p[k] - b.ax, ez = p[k + 1] - b.az, u = ex * b.dx + ez * b.dz, off = lay ? mix(lay.first[i], lay.first[i + 1], clamp(u / b.len, 0, 1)) + lay.wide / 2 : 0, id = s.vert(p[k], y(p[k], p[k + 1]) + lift, p[k + 1], 0, up, 0, b.s + (lay?.from ?? 0) + u, (ez * b.dx - ex * b.dz - off) * one, rgb, kind);
@@ -354,7 +405,7 @@ export function buildSpans(ways: Way[], site: Site): Spans {
 
   /** The same lines as on the ground, on every deck that no other one covers. */
   function paint() {
-    local.forEach(({ w, half, from, to, shared }, way) => {
+    local.forEach(({ w, half, from, to, shared, through }, way) => {
       if (w.rank < 3 || w.rank === RAIL || to === from) return;
       const l = lineOf({ ...w, half: half - 0.5, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
       if (w.lay) {
@@ -370,7 +421,8 @@ export function buildSpans(ways: Way[], site: Site): Spans {
         if (c) for (const i of c) { const o = bits[i], r = local[o.way].w.rank; if (o.way !== way && r > 1 && r !== RAIL && holds(o.planes, x, z, -0.35) && Math.abs(yOf(o, x, z) - y) < STEP) return true; }
         return false;
       };
-      lane(l, 0.02, l.len - 0.02, Math.max(1, Math.round((l.half * 2) / 3.4)), put, region, shared ? taken : () => false);
+      const gap = through ? 0 : 0.02;
+      lane(l, gap, l.len - gap, Math.max(1, Math.round((l.half * 2) / 3.4)), put, region, shared ? taken : () => false);
     });
   }
   /** Heights of the lowest and the highest road deck near a point. */

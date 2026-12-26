@@ -110,15 +110,18 @@ function round(p: number[], x: number, z: number): Edge[] {
   return Array.from({ length: p.length / 2 }, (_, i) => { const k = (i * 2 + 2) % p.length, ax = p[i * 2], az = p[i * 2 + 1], bx = p[k], bz = p[k + 1], nx = (ax + bx) / 2 - x, nz = (az + bz) / 2 - z, l = Math.hypot(nx, nz) || 1; return { ax, az, bx, bz, nx: nx / l, nz: nz / l }; });
 }
 
+/** At a bridge the walks stop square to the deck. Both vectors point across the approach. */
+export interface Approach extends Line { startDeck?: [number, number]; endDeck?: [number, number] }
+
 /** At each bend the direction across the street, longer than one so that both pieces meet along one line; null where the bend is too sharp for that. */
-function bends(l: Line): ([number, number] | null)[] {
-  const n = l.p.length / 2, out: ([number, number] | null)[] = [null], reach = l.half + l.walk;
+function bends(l: Approach): ([number, number] | null)[] {
+  const n = l.p.length / 2, out: ([number, number] | null)[] = [l.startDeck ?? null], reach = l.half + l.walk;
   for (let i = 1; i < n - 1; i++) {
     const a = l.s[i] - l.s[i - 1] || 1, b = l.s[i + 1] - l.s[i] || 1, ux = (l.p[i * 2] - l.p[i * 2 - 2]) / a, uz = (l.p[i * 2 + 1] - l.p[i * 2 - 1]) / a, vx = (l.p[i * 2 + 2] - l.p[i * 2]) / b, vz = (l.p[i * 2 + 3] - l.p[i * 2 + 1]) / b;
     const cos = ux * vx + uz * vz, tan = Math.sqrt(Math.max(0, (1 - cos) / (1 + cos + 1e-6)));
     out.push(cos > 0.6 && tan * reach < Math.min(a, b) * 0.48 ? [-(uz + vz) / (1 + cos), (ux + vx) / (1 + cos)] : null);
   }
-  out.push(null);
+  out.push(l.endDeck ?? null);
   return out;
 }
 
@@ -138,7 +141,12 @@ export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
       const edge = (a: number): Edge => { const s = Math.sign(a), e = band(a, a); return { ax: e[0], az: e[1], bx: e[2], bz: e[3], nx: -dz * s, nz: dx * s, ins: [-M[0] * s, -M[1] * s, -N[0] * s, -N[1] * s], of }; };
       plan.roads.add({ poly: band(-l.half, l.half), f, own, of });
       plan.kerbs.push(edge(-l.half), edge(l.half));
-      if (l.walk) for (const s of [-1, 1]) { plan.walks.add({ poly: band(s * l.half, s * all), f, own, of }); plan.rims.push(edge(s * all)); }
+      if (l.walk) for (const s of [-1, 1]) {
+        const p = band(s * l.half, s * all);
+        plan.walks.add({ poly: p, f, own, of }); plan.rims.push(edge(s * all));
+        if (i === 1 && m[0]) plan.rims.push({ ax: p[0], az: p[1], bx: p[6], bz: p[7], nx: -dx, nz: -dz });
+        if (i === m.length - 1 && m[i]) plan.rims.push({ ax: p[2], az: p[3], bx: p[4], bz: p[5], nx: dx, nz: dz });
+      }
       for (const c of courts[nth] ?? []) {
         const a = Math.max(c.from, l.s[i - 1]) - l.s[i - 1], b = Math.min(c.to, l.s[i]) - l.s[i - 1], A = a > 0 ? [-dz, dx] : M, B = b < d ? [-dz, dx] : N;
         if (b - a < 0.05) continue;
