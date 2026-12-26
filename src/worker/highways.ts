@@ -434,14 +434,17 @@ export class Highways {
     return parts.flatMap(([a, b]) => this.cut(f.path, a, b, f.path.s, true)).map(({ p, lay, run }) => { const s = lengths(p); return { ...l, p, s, len: s[s.length - 1], half: Math.max(...lay.half), oneway: +run.one, cross: [], lay }; });
   }
   /** A freeway climbs evenly and is level from side to side, also on a hillside where the other half lies higher or lower: so the land under it takes the height of its own middle line, without the small ups and downs. The land at the edge of the square stays as it is, because the next square knows nothing of ours. */
-  level(g: Ground) {
+  level(g: Ground, cut?: (x: number, z: number, y: number) => number) {
     const { n, cell, size, h } = g, W = 40, STEP = 6, flat = cell * 1.3, sum = new Float32Array(h.length), all = new Float32Array(h.length), most = new Float32Array(h.length), even = [0, 1, 2].map(() => new Float32Array(h.length)), joins = this.joins();
     for (const p of this.paths) {
       // Beside the road that it leaves or joins a ramp lies as high as that one.
       const ends = [0, 1].map((e) => joins.find((j) => j.path === p && j.end === e)?.long ?? -1), spots: { x: number; z: number; dx: number; dz: number; s: number; y: number; half: number }[] = [];
       for (let s = 0; s <= p.len; s += STEP) {
         const q = p.place(s);
-        if (q.x > 0 && q.z > 0 && q.x < size && q.z < size && !p.on(s).high && s > ends[0] && s < p.len - ends[1]) spots.push({ ...q, s, y: g.height(q.x, q.z), half: Math.max(p.lanes(s, 1), p.lanes(s, -1)) + 2 });
+        if (q.x > 0 && q.z > 0 && q.x < size && q.z < size && !p.on(s).high && s > ends[0] && s < p.len - ends[1]) {
+          const h = g.height(q.x, q.z), y = cut && !p.run(s).ramp && p.run(s).rank === 7 ? cut(q.x, q.z, h) : h;
+          spots.push({ ...q, s, y, half: Math.max(p.lanes(s, 1), p.lanes(s, -1)) + 2 });
+        }
       }
       const near = new Map<number, [number, number, number, number]>();
       for (const [i, q] of spots.entries()) {

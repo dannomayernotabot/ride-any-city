@@ -20,7 +20,7 @@ export interface Way {
   /** Not a bridge itself: the way up to one, between walls. */ bank?: boolean;
   /** A crossing between the two service drives of a freeway. */ frontage?: boolean;
   /** A separate trail bridge, as distinct from a pavement beside a street. */ footbridge?: boolean;
-  /** A short path under a bridge. */ tunnel?: boolean;
+  /** A short path or street under a bridge. */ tunnel?: boolean;
   /** A lower footway with no indication of shared use. */ onFoot?: boolean;
   /** Leads onto a freeway or off it. */ ramp?: boolean;
   /** What lies side by side on a freeway: see highways.ts. */ lay?: Lay;
@@ -43,7 +43,9 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
     const tunnel = q.brunnel === 'tunnel';
     if (high && !(kind?.[0] > 5 && kind[0] < RAIL)) continue;
     if (f.type !== 2 || !kind || (q.brunnel === 'bridge') !== bridges) continue;
-    const street = tunnel && tunnels && kind[0] >= 2 && kind[0] <= 5 && q.layer === -1 && !q.oneway;
+    // The plaza builder collects two-way tunnels. The bridge planner also
+    // needs each carriageway of a divided street under a railway.
+    const street = tunnel && kind[0] >= 2 && kind[0] <= 5 && (tunnels ? q.layer === -1 && !q.oneway : metres && !q.ramp && Number(q.layer ?? -1) === -1);
     if (tunnel && !street && (!metres || q.class !== 'path')) continue;
     // The map also calls it an underground where it runs above the street, as in Chicago or Berlin.
     if (sub === 'corridor' || sub === 'platform' || (sub === 'subway' && !bridges) || sub === 'funicular') continue;
@@ -59,17 +61,17 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
       if (p.length < 4) continue;
       // Short river-trail underpasses already have the road or railway
       // above them on a deck. Reserve the ground underneath for the trail.
-      if (tunnel && !street) {
+      if (tunnel && !(street && tunnels)) {
         if (sub === 'steps' || q.indoor === 'yes' || q.indoor === 1 || q.access === 'private') continue;
         let length = 0;
         for (let j = 2; j < p.length; j += 2) length += Math.hypot(p[j] - p[j - 2], p[j + 1] - p[j - 1]);
-        if (length * metres > 45) continue;
+        if (length * metres > (street ? 120 : 45)) continue;
       }
       if (one < 0) for (let a = 0, b = p.length - 2; a < b; a += 2, b -= 2) {
         [p[a], p[b]] = [p[b], p[a]];
         [p[a + 1], p[b + 1]] = [p[b + 1], p[a + 1]];
       }
-      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? +bridges), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined, ramp };
+      const way: Way = { p, rank: kind[0], half, oneway: one ? 1 : 0, bridge: bridges, dirt: q.class === 'track' || (q.class === 'path' && q.surface === 'unpaved'), tram: sub === 'tram', steps: sub === 'steps', trail, layer: Number(q.layer ?? (street ? -1 : +bridges)), metro: q.class === 'transit' && sub !== 'tram' ? sub || 'transit' : undefined, ramp };
       if (q.class === 'service' && (service === 'driveway' || service === 'parking_aisle')) way.service = service;
       if (way.service === 'parking_aisle' && q.surface === 'paved') way.pavedAisle = true;
       if (!bridges && !tunnel && !way.layer && !way.rank && !way.dirt && !way.steps && (trail || q.bicycle === 'yes' || q.bicycle === 'designated')) {
@@ -82,7 +84,7 @@ export function waysOf(tile: VectorTile, tx: number, ty: number, bridges: boolea
         else if (!lit && paved) way.pathLight = 'paved';
       }
       if (sub === 'footway' && (tunnel || (way.layer ?? 0) < 0) && q.bicycle !== 'yes' && q.bicycle !== 'designated') way.onFoot = true;
-      if (!bridges) { if (tunnel) way.tunnel = true; (street ? tunnels : out).push(way); continue; }
+      if (!bridges) { if (tunnel) way.tunnel = true; (street && tunnels ? tunnels : out).push(way); continue; }
       // Paving alone can be a promenade on a pier. Look for a raised
       // crossing or explicit shared use before reshaping the banks.
       if (!way.rank && sub === 'path' && !way.dirt && ((q.surface === 'paved' && Number(q.layer) > 0) || q.bicycle === 'yes' || trail)) way.footbridge = true;
