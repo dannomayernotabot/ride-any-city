@@ -636,7 +636,7 @@ function yard(name: string, [lat, lon]: P2, look: number, spots: [number, number
   const turn = look * Math.PI / 180, c = Math.cos(turn), s = Math.sin(turn);
   interface State { world: World | null; told: Map<string, unknown>; wait: number }
   return {
-    name, lat, lon, look, spots, build: () => new THREE.Group(),
+    name, lat, lon, look, spots, build() { const o = new THREE.Group(); o.userData.bare = true; return o; },
     ...(kind && { visit(o: THREE.Object3D, _time: number, _night: number, far: number, away: number, world: World) {
       const w = (o.userData.yard ??= { world: null, told: new Map(), wait: 0 }) as State, h = deck(); if (h === undefined || Math.hypot(far, away) > 1500) return false;
       const { x, z } = o.position, out = (u: number, v: number): P2 => [x + u * c - v * s, z + u * s + v * c];

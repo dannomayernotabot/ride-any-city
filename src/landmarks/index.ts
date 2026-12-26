@@ -332,6 +332,8 @@ export class Landmarks {
   near = (x: number, z: number, r: number, now = false): Sheet[] | null => {
     const out: Sheet[] = [], box = new THREE.Box3(), one = new THREE.Matrix4(), away = () => box.min.x > x + r || box.max.x < x - r || box.min.z > z + r || box.max.z < z - r;
     for (const m of this.all) {
+      // Some only bring people and lamps. Whoever lands there would wait for a model that never comes.
+      if (m.o?.userData.bare) continue;
       // Models that follow the land are empty until it is there. The market is hidden until somebody comes near, and then it is built bit by bit.
       const there = !!m.o && m.placed && m.o.visible && !m.o.userData.busy && !box.setFromObject(m.o).isEmpty();
       if (!there && !now && (!m.placed || m.mark.fit || m.mark.visit) && Math.hypot(m.x - x, m.z - z) < Math.min(200, plan.marks - 20)) return null;
