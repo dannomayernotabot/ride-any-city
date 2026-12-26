@@ -68,7 +68,7 @@ export interface TileData {
   /** Tops of smoking chimneys, in tile coordinates. */ flues?: Float32Array;
   key: string; tx: number; ty: number; lod: number;
   x: number; z: number; size: number; cells: number;
-  /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array; /** The cover is only a guess (see soilOf), and what is paved is of concrete (1) or of slabs (2). */ paving: number;
+  /** What covers the open ground, from the aerial photo: see coverIn. */ cover?: Uint8Array; /** The cover is only a guess (see soilOf), and what is paved is of concrete (1) or of slabs (2). Add 3 where the cover also holds ski runs. */ paving: number;
   /** Outlines where nobody walks, and light cast by the stands. */
   fields?: number[][][]; floods?: Float32Array;
   heights: Float32Array;

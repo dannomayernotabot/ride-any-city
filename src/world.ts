@@ -1,3 +1,5 @@
+import { runsNear } from './shared/ski';
+import type { Pistes } from './worker/pistes';
 import type { Local } from './shared/locals';
 import type { Me, Walkers } from './scene/walkers';
 import * as THREE from 'three';
@@ -58,6 +60,7 @@ const STEP: Partial<Record<Layer, number>> = { land: 0, use: 1, green: 2, walk: 
 const halfOf = ({ half, lanes }: Road, i: number, t: number) => (lanes ? lanes.half[i / 3] + (lanes.half[i / 3 + 1] - lanes.half[i / 3]) * t : half);
 
 export class World {
+  pistes?: Pistes;
   origin: Origin; region: Region;
   readonly hasWinter: boolean;
   readonly tiles = new Map<string, Loaded>();
@@ -93,6 +96,7 @@ export class World {
     this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
     this.hasWinter = this.region.snow > 0;
     if (summer) this.region.snow = 0;
+    runsNear(this.origin, this.region.snow)?.then(p => { this.pistes = p; });
     this.mats = this.region.snow ? (winter ??= mixPaints(true)) : (paints ??= mixPaints());
     this.crew = takeCrew();
     this.crew.late = (l) => this.plant(l);

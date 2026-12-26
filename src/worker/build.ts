@@ -3,6 +3,7 @@ import type { Aerial } from './aerial';
 import earcut from 'earcut';
 import type { VectorTile } from '@mapbox/vector-tile';
 import { hash, lonOf, mix, smooth, tileCorner, tileSize, TILES, toLocal, type Origin, tint } from '../shared/geo';
+import { runsNear } from '../shared/ski';
 import { inSteamboat, type Region } from '../shared/region';
 import { sizeOf } from '../shared/street';
 import { BOOK, BUSY, forFeet, LATE, RISE, SURVEY, WET, type Board, type Hang, type Stadium, type Frontage, type Known, type Late, type Named, type Road, type Setup, type Shop, type TileData } from '../shared/types';
@@ -48,7 +49,7 @@ import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
 import { clearCliffs, cutShore, isWater, type Lake, lakeOf, levelAt, pierSides, quays, terrainOf, washes, waterOf } from './terrain';
 import { planBridges } from './levels';
 import { buildSpans, clearBelow } from './spans';
-import { afloat, clipLine, EXT, finer, RAIL, waysOf } from './ways';
+import { afloat, clipLine, EXT, finer, RAIL, type Way, waysOf } from './ways';
 
 export interface Site { stadiums?: Stadium[]; floors?: Floor[]; frontages?: Frontage[]; origin: Origin; region: Region; tiles: MapTiles; elev: Elevation; clear: [number, number, number][]; rails: number[][]; plain?: Setup['plain']; known: Known[]; facts: Overture; /** What covers the land. */ land: Overture; aerial: Aerial; /** What a city has measured itself. */ survey: Survey; /** Nothing lies lower than this. */ low: Promise<number> }
 export const CELLS = 128;
@@ -78,6 +79,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const above = near && !ski ? soon(2, site.aerial.get(tx, ty, size)) : null;
   const woods = () => soon(4, Promise.all([TREES, FIELDS].map((kinds) => woodsOf(site.land, tx, ty, size, kinds))));
   const coverMap = ski ? null : near ? above!.then((p) => p ? null : woods()) : lod === 1 ? woods() : null;
+  const survey = lod < 2 && runsNear(origin, region.snow);
   const center = site.tiles.get(14, tx, ty);
   const around = lod < 2 ? Array.from({ length: 9 }, (_, q) => q === 4 ? center : soon(8 | (16 << q), site.tiles.get(14, tx + q % 3 - 1, ty + Math.floor(q / 3) - 1))) : [];
   const laned = lod < 2 ? center.then((t) => roadsNear(t, tx, ty, size)).catch(() => null) : null;
@@ -88,7 +90,12 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const pages = site.survey.get('book', tx, ty), book = lod < 2 ? soon(BOOK, pages) : pages.catch(() => null);
   const [tile, area, heights] = await Promise.all([center, Promise.all(around), site.elev.need(tx / TILES, ty / TILES, (tx + 1) / TILES, (ty + 1) / TILES, 22, lod === 2, until)]);
   const rails = site.rails.map((p) => p.map((v, i) => i % 2 ? ty * EXT + (v - z0) / k : tx * EXT + (v - x0) / k));
-  const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }, region.alpine) : null;
+  const piste = survey ? await survey : undefined;
+  const offHill = piste && ((w: Way) => {
+    const i = Math.floor(w.p.length/4)*2;
+    return w.rank > 1 || !piste.hill(x0 + (w.p[i]-tx*EXT)*k, z0 + (w.p[i+1]-ty*EXT)*k);
+  });
+  const plan = lod < 2 ? await planBridges(tx, ty, k, site.tiles, site.elev, area, rails, () => { missing |= 8; }, region.alpine, offHill) : null;
   if (!heights) missing |= 16384;
   // Ask with lanesAt(freeways, line, s) how many lanes a freeway has. The first picture does not wait for the list.
   const freeways = laned && await within(laned, first ? 0 : until - performance.now());
@@ -229,7 +236,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const entries = await book ?? (missing & BOOK ? await site.survey.local(tx, ty) : null);
   const fronts = entries && readBook(raw, entries, tx, ty, size);
   const bowls = openStands(games, raw, g);
-  const ways = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];
+  const rawWays = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0) : [];
+  const ways = piste ? rawWays.flatMap(w => w.rank > 1 ? [w] : piste.outside(w.p, x0, z0, k).map(p => ({ ...w, p }))) : rawWays;
   const houses = readHouses(raw, size, region, seed, kept, near, sights, (x, z) => site.elev.tops((tx + x / size) / TILES, (ty + z / size) / TILES), ways);
   const photo = await above;
   if (photo) for (const b of houses) { const c = photo.colour(b.rings[0], (x, z) => inRing(b.rings[0], x, z)); if (c !== null) b.roof = lit(c); }
@@ -250,7 +258,9 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const b of houses) if (b.use === 'stand') fields.push([b.rings[0]]);
   // The planting rules (including late surveys) all respect a building footprint.
   for (const rings of fields) mask.fill(rings, HOUSE | BLOCK);
-  const playing = reserved(fields), closed = free.length ? (x: number, z: number) => keptOpen(x, z) || playing(x, z) : playing;
+  const trails = piste?.trails(x0, z0, size, mask, near), pitch = reserved(fields);
+  const playing = trails ? (x: number, z: number) => pitch(x,z) || (trails.open(x,z) && piste!.hill(x0+x,z0+z)) : pitch;
+  const closed = free.length ? (x: number, z: number) => keptOpen(x, z) || playing(x, z) : playing;
   locks?.mow(mask);
   const drawn: Line[] = (locks?.paths(ways, k) ?? cut?.endStairs(ways, tx, ty, k) ?? ways).map((w) => lineOf(w, k)).filter((l) => l.rank || !risen.some((t) => t.has((s) => spot(l, l.len * s))));
   // Freeways get their lanes and shoulders before anything asks how wide they are. Houses and streets beside them keep their room.
@@ -369,6 +379,10 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     const name = String(q.name).split(';')[0];
     for (const r of geo) if (r.length > 1) {
       const pts = r.flatMap((p) => [(p.x * size) / s, (p.y * size) / s]);
+      if (piste && ['path','track','service','aerialway'].includes(String(q.class))) {
+        for (const p of piste.outside(pts, x0, z0, 1)) streets.push({ name, pts: new Float32Array(p) });
+        continue;
+      }
       if (q.class !== 'motorway' && (q.class !== 'trunk' || region.alpine)) { streets.push({ name, pts: new Float32Array(pts) }); continue; }
       let run: number[] = [];
       const end = () => { if (run.length > 2) streets.push({ name, pts: new Float32Array(run) }); run = []; };
@@ -541,7 +555,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   }
   for (const t of risen) { t.lift(props.trees, 6, x0, z0); t.lift(plots, 8, x0, z0); t.lift(props.lamps, 5, x0, z0); }
   // Street furniture can be set down from either side of a street. Check its final place.
-  if (fields.length || free.length) {
+  if (fields.length || free.length || trails) {
     const clear = (list: number[], n: number, z = 2, shut = closed) => {
       let to = 0;
       for (let i = 0; i < list.length; i += n) if (!shut(list[i] - x0, list[i + z] - z0)) {
@@ -553,6 +567,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     clear(props.cars, 7); clear(props.lamps, 5); clear(props.things, 6); clear(props.posts, 4, 1);
     clear(props.signals, 5, 2, playing); clear(plots, 8, 2, playing); clear(poles, 5, 2, playing);
   }
+  if (trails) clearBelow((x, z) => trails.open(x, z) ? -Infinity : Infinity, { ...props, forms }, x0, z0);
   // Seats, lamps and goals share the field texture but stand above the snow.
   const ink = bowls.length ? new Surf() : undefined;
   if (ink) stands(bowls, g, roof, ink, solid, floods, x0, z0);
@@ -625,6 +640,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   for (const { pts, half } of spans.joints) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
   for (const { pts, half } of flights.ways) roads.push({ pts: new Float32Array(pts.map((v, i) => v + (i % 3 === 0 ? x0 : i % 3 === 2 ? z0 : 0))), rank: 0, half, walk: 0, verge: 0, oneway: 0, bridge: true });
   if (map) {
+    if (trails) piste!.draw(map.g, x0, z0, 768/size, 768, 768);
     for (const b of houses) if (b.min < 2.4) map.area(b.rings, '#d5cfc3');
     for (const pass of [0, 1]) for (const r of roads) map.street(r, x0, z0, pass);
   }
@@ -647,12 +663,14 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
       for (const v of add.yard) plots.push(v);
     } else if (pending) pending(later(site.survey, bare));
   }
+  const surface = land(g, base, pavingAt).mesh(size), finish = pending && photo ? cover?.slice() : cover;
+  if (trails && finish) trails.paint(finish);
   // Keep the ground and paving for the late job when sending the buffers to the rider.
   return {
     faces: near ? f32(faces) : undefined,
-    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: pending ? h.slice() : h, cover: pending && photo ? cover?.slice() : cover, paving: photo ? 0 : region.europe ? 2 : 1, relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
+    key: `${tx}/${ty}`, tx, ty, lod, x: x0, z: z0, size, cells: n, heights: pending ? h.slice() : h, cover: finish, paving: (photo ? 0 : region.europe ? 2 : 1) + (trails && finish ? 3 : 0), relief: reliefOf(houses, mask, props.trees, x0, z0, size, forms),
     meshes: {
-      land: land(g, base, pavingAt).mesh(size), use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
+      land: surface, use: use.mesh(size), green: green.mesh(size), woods: blanket?.mesh(size), water: wet.mesh(size), walk: walk.mesh(size), curb: curb.mesh(size),
       fields: region.snow ? ink?.mesh() : paint(g, games, ink), road: road.mesh(size), mark: mark.mesh(size), deck: deck.mesh(size), roof: roof.mesh(size), wall: wall.mesh(size),
     },
     fields, floods: f32(floods), trees: f32(props.trees), forms: forms.length ? f32(forms) : undefined, yard: f32(plots), cars: f32(props.cars), lamps: f32(props.lamps), glows: f32(glowsOf(walls, x0, z0)), signals: f32(props.signals), things: f32(props.things), strewn: f32(lying), posts: f32(props.posts), corners: props.corners,
@@ -916,7 +934,7 @@ function hangSigns(pois: Poi[], walls: Wall[], wall: Surf, g: Ground, lines: Lin
 /** The little map in the corner of the screen. */
 class Map2 {
   private c: OffscreenCanvas;
-  private g: OffscreenCanvasRenderingContext2D;
+  readonly g: OffscreenCanvasRenderingContext2D;
   constructor(private size: number, /** The least of the roads drawn in yellow. */ private major: number) {
     this.c = new OffscreenCanvas(768, 768);
     this.g = this.c.getContext('2d')!;

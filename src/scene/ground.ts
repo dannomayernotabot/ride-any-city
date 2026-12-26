@@ -231,6 +231,14 @@ const SURFACE = /* glsl */ `
   // Only roofs, railings and retaining walls are drawn on both sides. Leave the whole street out of their shader.
   #ifndef DOUBLE_SIDED
   vec3 cv = kind > 8.5 && kind < 9.5 ? photo_(at, vGrid.y, atX, atY) : vec3(-1.);
+  #ifdef SNOW
+  vec2 piste = vec2(0.);
+  if (cv.z > 2.5) {
+    cv.z -= 3.;
+    if (cv.y > .25) { piste = cv.xy; cv.xy = vec2(0.); }
+    else cv.y *= 4.;
+  }
+  #endif
   ${POURED} if (kind > 14.5 && kind < 15.5) { // a rail in the street: worn steel with a groove beside it, sealed with tar. Far away the three are one dark line
     float k = abs(vGrid.y) - .72, near_ = 1. - smoothstep(.012, .05, pp.y * 1.6), e = .004 + pp.y * .8, steel = 1. - smoothstep(.026 - e, .026 + e, abs(k)), groove = smoothstep(-.062 - e, -.062 + e, k) * (1. - step(-.024, k));
     c = mix(vec3(.075), mix(mix(vec3(.05, .05, .049), vec3(.008), groove), vec3(.3, .3, .31) * (.8 + .4 * vnoise(vec2(vGrid.x * .7, 2.))), steel), near_); sMetal = .85 * steel * near_; sRough = mix(.85, mix(.36, .24, uWet), steel * near_);

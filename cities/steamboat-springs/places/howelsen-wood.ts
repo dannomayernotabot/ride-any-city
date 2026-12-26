@@ -301,6 +301,16 @@ export default [{
     }
   },
   visit(o, _time, _night, _x, _z, world) {
+    // The hand-planted fringe also follows the winter widths of the runs.
+    if (world.pistes && !o.userData.cut) {
+      o.userData.cut = true;
+      for (const mesh of o.children as THREE.InstancedMesh[]) {
+        (mesh.userData.trees as Tree[]).forEach(([x,z], i) => {
+          if (world.pistes!.at(o.position.x+x, o.position.z+z)) mesh.instanceMatrix.array.fill(0, i*16, i*16+12);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
     if (o.userData.seen) return false;
     o.userData.seen = true;
     // As with the other trees far away, only the widest shadow map asks for them.

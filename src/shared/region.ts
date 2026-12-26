@@ -87,6 +87,13 @@ export const LAKE = 0x2d5470, RIVER = 0x62694f, BASIN = 0x6a9a9c;
 
 export const inSteamboat = (lat: number, lon: number) => lat > 40.38 && lat < 40.55 && lon > -106.92 && lon < -106.71;
 
+declare const __CITY_DATA__: { slug: string; snow?: number[] }[];
+const skiTowns = typeof __CITY_DATA__ === 'undefined' ? [] : __CITY_DATA__;
+export function skiTown(lat: number, lon: number) {
+  // Include the village beside the ski area, where the ride usually starts.
+  return skiTowns.find(({ snow: a }) => a && lat > a[0] - .02 && lat < a[2] + .02 && lon > a[1] - .02 && lon < a[3] + .02)?.slug;
+}
+
 export function regionFor(lat: number, lon: number, code = ''): Region {
   const cc = code.toLowerCase() || (lat > 24 && lat < 60 && lon > -140 && lon < -60 ? 'us' : '');
   const a = Math.abs(lat), american = cc === 'us' || cc === 'ca';
@@ -100,7 +107,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
   const warm = 1 - smooth(23, 34, a);
   const york = lat > 40.45 && lat < 41 && lon > -74.35 && lon < -73.6, east = american && lon > -80 && lat > 38 && lat < 46;
   return {
-    cc, snow: 0, ...look, bricks: BRICKS,
+    cc, snow: skiTown(lat, lon) ? .52 : 0, ...look, bricks: BRICKS,
     glass: look === LOOK.na ? 0.45 : look === LOOK.asia ? 0.45 : 0.35, piers: american ? 0.45 : look === LOOK.asia ? 0.03 : 0.12, modern: look === LOOK.med || look === LOOK.paris ? 0.12 : 0.3,
     homes: american ? [0.5, 0.15, 0.2] : look === LOOK.north ? [0.05, 0, 0.5] : look === LOOK.na ? [0.3, 0, 0.45] : [0, 0, 0.12],
     hip: look === LOOK.med ? 0.7 : american ? 0.35 : look === LOOK.asia ? 0.5 : 0.4, attic: look === LOOK.paris ? 0.8 : look === LOOK.north ? 0.6 : look === LOOK.med ? 0.4 : 0,

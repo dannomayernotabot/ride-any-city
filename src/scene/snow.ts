@@ -31,6 +31,30 @@ const GROUND = /* glsl */ `
   sShade = mix(sShade, 1., powder);
   slope = mix(slope, vec2(grain - .5, big - .5) * .19, powder);
   sRough = mix(sRough, .82, powder);
+  #ifndef DOUBLE_SIDED
+  // The same terrain carries the whole run. Where passes meet, soften the ribs
+  // as soon as their spacing on screen gets too fine or the direction changes.
+  float lateral = (piste.x * 255. - 128. + (piste.y * 255. - 128.) / 128.) * .25;
+  vec2 change = vec2(dFdx(lateral), dFdy(lateral));
+  if (piste.y > .25) {
+    float packed = smoothstep(.35, .5, piste.y), snow = smoothstep(.25, .34, piste.y);
+    powder = mix(powder, 1., snow);
+    white *= mix(vec3(1.), vec3(1.1,1.08,1.05), snow);
+    vec2 across = vec2(change.x * atY.y - change.y * atX.y, change.y * atX.x - change.x * atY.x) / (atX.x * atY.y - atY.x * atX.y + 1e-12);
+    float fade = packed * (1. - smoothstep(.16, .52, abs(length(across) - 1.)));
+    float rib = lateral * 69.81, seen = fade * (1. - smoothstep(.012, .038, length(change)));
+    float turn = abs(fract(lateral / 4.8) - .5) * 4.8;
+    float lip = (1. - smoothstep(.04, .18, turn)) * fade * (1. - smoothstep(.04, .3, length(change)));
+    white *= 1. - .095 * seen * cos(rib) - .09 * lip;
+    slope = mix(slope, slope * .42, packed) + clamp(across, -1., 1.) * (.22 * seen * sin(rib) + lip * .1);
+    float soft = (1. - packed) * snow;
+    vec2 wind = vec2(at.x + at.y * .52, at.y - at.x * .52);
+    vec2 drift = vec2(vnoise(wind * vec2(.57, .18)), vnoise(wind * vec2(.41, .25) + 71.)) - .5;
+    slope += soft * drift * .36;
+    white *= 1. + soft * .14 * drift.x;
+    sRough = mix(sRough, .63, packed);
+  }
+  #endif
   diffuseColor.rgb = mix(diffuseColor.rgb, white, powder);
   sGlow += vec3(.8,.91,1.) * powder * fine * step(.997, h21(floor(at * 82.))) * pow(grain, 2.) * (1. - uNight);
 `;
@@ -57,6 +81,7 @@ export function frost(m: THREE.Material, what: 'ground' | 'water' | 'woods' | 'c
   m.customProgramCacheKey = () => key + '/snow/' + what;
   m.onBeforeCompile = function (s, renderer) {
     old.call(this, s, renderer);
+    if (what === 'ground') s.fragmentShader = '#define SNOW\n' + s.fragmentShader;
     const at = what === 'water' ? '#include <opaque_fragment>' : '#include <alphamap_fragment>';
     const coat = what === 'ground' ? GROUND : what === 'water' ? ICE : what === 'woods' ? WOODS : what === 'fir' ? NEEDLES : `
       float snow_ = smoothstep(.35, .83, normalize(vNormal * mat3(viewMatrix)).y);
