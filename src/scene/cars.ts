@@ -296,9 +296,12 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   const [y0, y1, z0, z1, x] = p.cabin, s = size[1], n = (v: number) => v.toFixed(4), half = n((p.long * s) / 2);
   // Centres of the releases, just ahead of each seam. Trucks and SUVs have their own.
   const pulls = p.id === 'hatchback' ? new THREE.Vector4(.125, .94, 1.03, 1) : p.id === 'saloon' ? new THREE.Vector4(-.03, .85, 1.03, .9) : new THREE.Vector4(0, -1, 0, -1);
-  const own = { uPickup: { value: p.id === 'pickup' ? 1 : 0 }, uLetters: LETTERS, uPanel: PANEL, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
+  const mirror = new THREE.Vector4();
+  if (MIRRORS[p.id]) mirror.fromArray(MIRRORS[p.id], 6).multiply(new THREE.Vector4(size[0], s, size[0], s));
+  const own = { uMirror: { value: mirror }, uPickup: { value: p.id === 'pickup' ? 1 : 0 }, uLetters: LETTERS, uPanel: PANEL, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
   return patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'car', [
-    DRIFT + ' uniform vec3 uSun; uniform vec2 uPanel; uniform float uAlong, uTrack; attribute float part; attribute vec2 hub; attribute vec3 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vCab; flat varying float vWhich; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic;', /* glsl */ `
+    DRIFT + ' uniform vec3 uSun; uniform vec2 uPanel; uniform float uAlong, uTrack; attribute float part; attribute vec2 hub; attribute vec3 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vCab, vMirror; flat varying float vWhich; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic;', /* glsl */ `
+    vMirror = part == 0. && hub.x != 0. ? normal.z : 0.;
     vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.);
     // Keep the sun direction in car space beside the brake and driver.
     vGo = vec4(dot(instanceMatrix[0].xyz, uSun), go.y, go.z - 4. * vCab, dot(instanceMatrix[2].xyz, uSun)); vWhich = floor(feel.w * .25 + .5);
@@ -306,11 +309,15 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
       // The front wheels steer.
       if (hub.y < 0. && abs(feel.z) > .002) { vec2 o = vec2(sign(position.x) * uTrack, hub.y), w = transformed.xz - o; float k = cos(feel.z), m_ = sin(feel.z); transformed.xz = o + vec2(w.x * k - w.y * m_, w.x * m_ + w.y * k); } }
     else {
-      if (vGo.z == 0. && part == 0. && hub.x != 0.) {
-        float s = sign(hub.x) * .94;
-        mat2 fold = mat2(.342, s, -s, .342);
-        transformed.xz = hub + fold * (position.xz - hub);
-        vec3 n = normal; n.xz = fold * n.xz;
+      if (part == 0. && hub.x != 0.) {
+        // The glass has its own plane, even where the casing curves away.
+        vec3 n = vMirror > .35 ? vec3(-.28 * sign(hub.x), .0, 1.) : normal;
+        if (vGo.z == 0.) {
+          float s = sign(hub.x) * .94;
+          mat2 fold = mat2(.342, s, -s, .342);
+          transformed.xz = hub + fold * (position.xz - hub);
+          n.xz = fold * n.xz;
+        }
         vNormal = normalize(normalMatrix * mat3(instanceMatrix) * n);
       }
       if (part == 4. || part == 6.) {
@@ -321,8 +328,9 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     }
     vFeel = vec4(feel.xyz, feel.w - 4. * vWhich);
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
-  ], [`varying vec4 vFeel; varying float vPart, vCab; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
+  ], [`varying vec4 vFeel; varying float vPart, vCab, vMirror; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull, uMirror; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
+    float mirror = 0.; vec2 glass = vec2(0.);
     float near_ = 1. - smoothstep(3., 4., away), through = 0.;
     // Width of a pixel in normalized device coordinates, before any discard.
     float pixel_ = dFdx(vNow.x * gl_FragCoord.w);
@@ -387,6 +395,15 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
         if (abs(vFeel.w) > .5) sGlow = mix(sGlow, vec3(3.2, .95, .04), max(red, white) * step(uCabX * .62, vAt.x * vFeel.w) * step(.45, fract(uTime * 1.4 + vWhich / 4194304.)));
         shine = max(shine, .8 * max(red, white)); sRough = mix(sRough, .14, max(red, white));
       }
+      // Only the rear face of the hinged casing. Cut a soft gasket inside the rim.
+      if (vMirror > .5 && away < 9.) {
+        glass = (vec2(abs(vAt.x), vAt.y) - uMirror.xy) / uMirror.zw;
+        float edge = length(max(abs(glass) - vec2(.66, .56), .0) * vec2(1.34, 1.));
+        edge = max(edge, glass.y + .42 * glass.x - .64);
+        float w = .018 + away * .014;
+        mirror = (1. - smoothstep(.41 - w, .41 + w, edge)) * (1. - smoothstep(6., 9., away));
+        c = vec3(.009); pane = lack = 0.; sMetal = mirror; sRough = .37 - .28 * mirror;
+      }
       if (pane > .01) {
         vec3 inside_ = vec3(.016, .018, .02);
         if (away < 26.) {
@@ -412,8 +429,23 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     else { c = registration_(vPic); sRough = .45; }
     diffuseColor.rgb = c;`,
   // Varnish and glass mirror the street, more so at a low angle.
-  /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), at_ = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), mi = gloss_(rw, clamp(away / 90., 0., .8), lxAcross(at_, nw, rw), lxLamps(at_, nw, normalize(vec3(rw.x, .15, rw.z)))); float to = 1. - max(dot(vw, normal), 0.);
-    sGlow += mix(mi, vec3(grey(mi)), .25 * pane) * mix(lack * mix(.075, .95, pow(to, 3.6)), mix(.08, .95, pow(to, 3.6)), pane); }`], (s) => s.replace('#include <opaque_fragment>', /* glsl */ `
+  /* glsl */ `if (lack + pane + mirror > .01) {
+    vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz);
+    vec3 at_ = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, nw = normalize((vec4(normal, 0.) * viewMatrix).xyz);
+    // The convex wing mirror takes in a wider angle, including the street below the horizon.
+    if (mirror > .0) {
+      rw.xz += vec2(rw.z, -rw.x) * (.39 * sign(vAt.x) * glass.x);
+      rw = normalize(vec3(rw.x, .16 + .45 * glass.y + .18 * rw.y, rw.z));
+    }
+    vec4 other = lxAcross(at_, nw, rw);
+    if (mirror > .0) {
+      other.a = min(.32, other.a);
+      other.rgb += (uLow + .23 * uSunColour + .045) * (.19 * (1. - smoothstep(-.1, .0, rw.y)));
+    }
+    vec3 mi = gloss_(rw, clamp(away / 90., 0., .8), other, lxLamps(at_, nw, normalize(vec3(rw.x, .15, rw.z))));
+    float to = 1. - max(dot(vw, normal), 0.);
+    sGlow += mix(mi, vec3(grey(mi)), .25 * pane) * (mix(lack * mix(.075, .95, pow(to, 3.6)), mix(.08, .95, pow(to, 3.6)), pane) + .76 * mirror);
+  }`], (s) => s.replace('#include <opaque_fragment>', /* glsl */ `
     // Wait for snow, lamp glints and the sky. Only rays that cleared the seats and far frame can open.
     if (away >= 4.) { if (through * pane > sift_()) discard; }
     else if (through > 0.) {
@@ -434,10 +466,12 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
 }
 
 // Pivot in model metres, then the mirror on the 1280 by 1024 paint sheet.
-// The casing and its arm share this patch even when they overlap the door.
+// The casing and its arm share this patch. Last four: centre and radii of the glass in model metres.
 const MIRRORS: Record<string, number[]> = {
-  saloon: [.85, -.84, 448, 44, 758, 322], hatchback: [.88, -.60, 10, 769, 185, 851],
-  pickup: [1.01, -1.09, 62, 211, 213, 510], offroad: [1.07, -.90, 897, 156, 1019, 251],
+  saloon: [.85, -.84, 448, 44, 758, 322, .876, 1.021, .111, .054],
+  hatchback: [.88, -.60, 10, 769, 185, 851, .967, 1.026, .089, .058],
+  pickup: [1.01, -1.09, 62, 211, 213, 510, 1.115, 1.38, .116, .086],
+  offroad: [1.07, -.90, 897, 156, 1019, 251, 1.147, 1.565, .101, .049],
 };
 
 interface Car { shapes: [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]; look: THREE.Material; /** The middle of its roof. */ roof: [y: number, z: number] }
