@@ -114,5 +114,5 @@ export function outfit(d: Dress, person: Person, seed: number, ski: boolean, car
   if (d.kit & bit('goggles')) ink[8] = pick(HELMETS, 25);
   ink[9] = pick(PAIRS, 26);
   // Keep shoulder loads clear of high collars and long hair.
-  if (carry) d.kit |= person.id === 'f004' || person.id === 'f018' || h(27) < .22 ? bit('board') : bit('skis');
+  if (carry) d.kit |= person.id === 'f004' || h(27) < .22 ? bit('board') : bit('skis');
 }

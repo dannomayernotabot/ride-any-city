@@ -70,8 +70,8 @@ export class Walkers {
       m.way = 'walk';
       if (m.rest === 'skisWait' || m.rest === 'boardWait') m.rest = 'pockets';
     }
-    // Leave long street coats and hair that will not fit under a helmet with the other pedestrians.
-    const ski = !this.night && !p.wild && m.way !== 'leash' && hash(seed * 1e6, 40) < .89 * here;
+    // The skirt and pointed shoes are part of the scan. Keep them in town clothes.
+    const ski = !this.night && !p.wild && p.id !== 'f018' && m.way !== 'leash' && hash(seed * 1e6, 40) < .89 * here;
     m.dress = dress(seed, p, who, 1);
     this.snow!.outfit(m.dress, p, seed, ski, hash(seed * 1e6, 41) < (walk ? .59 : .42));
     if (m.dress.kit & CARRY) {
