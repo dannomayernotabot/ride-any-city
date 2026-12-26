@@ -8,8 +8,8 @@
   },
   {
     "at": [42.3305945, -83.0455966], "name": "Foran's Grand Trunk",
-    "source": "https://www.openstreetmap.org/way/232392221 · https://www.openstreetmap.org/node/565695123 · https://commons.wikimedia.org/?curid=118449657", "sure": 0.9,
-    "wall": "painted brick", "color": "#9b304d", "trim": "#eadcc2", "floors": 4, "windows": "punched", "top": "parapet",
+    "source": "https://www.openstreetmap.org/way/232392221 · https://openfreemap.org (15 m street tile estimate) · https://www.openstreetmap.org/node/565695123 · https://commons.wikimedia.org/?curid=118449657", "sure": 0.9,
+    "wall": "painted brick", "color": "#9b304d", "trim": "#eadcc2", "floors": 4, "height": 15, "windows": "punched", "top": "parapet",
     "ground": { "wall": "stone", "color": "#e6d9be" },
     "signs": [{"text": "GRAND TRUNK", "shape": "band", "street": "Woodward Avenue", "w": 4, "h": 0.61, "board": "#261c1c", "ink": "#ffca69"}]
   },
