@@ -1,7 +1,7 @@
 import type { Measured } from './local';
 import type { Photo } from './aerial';
 import { LANTERN } from '../../cities/steamboat-springs/lincoln';
-import { hash, clamp } from '../shared/geo';
+import { hash, clamp, smooth } from '../shared/geo';
 import { standing } from '../shared/street';
 import type { Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
@@ -291,6 +291,35 @@ export function underRail(lines: Line[], rails: number[][], x0: number, z0: numb
 }
 
 export type Occupied = ReturnType<typeof roadbed>;
+/** Where a ramp and a one-way street merge they share the same pavement.
+ * Carry the grade back along the ramp, clear of all other fast lanes. */
+export function approachFill(lines: Line[], size: number, road: Occupied) {
+  const streets = lines.filter(l => l.oneway && l.rank > 1 && l.rank < 6 && !l.dirt);
+  const joins: { x: number; z: number; other: Occupied }[] = [];
+  for (const lane of lines) if (lane.lay?.ramp && lane.len > 120) for (const end of [false, true]) {
+    const at = (l: Line, s: number) => spot(l, end ? l.len - s : s);
+    const { x, z } = at(lane, 0);
+    if (Math.min(x, z, size - x, size - z) < 110) continue;
+    if (!streets.some(l => {
+      const i = end ? l.p.length - 2 : 0;
+      if (l.len < 40 || Math.hypot(l.p[i] - x, l.p[i + 1] - z) > 1) return false;
+      return [20, 40].every(s => {
+        const a = at(l, s), b = at(lane, s);
+        return Math.hypot(a.x - b.x, a.z - b.z) < l.half;
+      });
+    })) continue;
+    joins.push({ x, z, other: roadbed(lines.filter(l => l.rank >= 6 && l !== lane), size) });
+  }
+  return { road, fill(x: number, z: number, pad: number) {
+    if (!road(x, z, pad, 6)) return 1;
+    for (const j of joins) {
+      const d = Math.hypot(j.x - x, j.z - z);
+      if (d < 100 && !j.other(x, z, pad, 6)) return 1 - smooth(45, 100, d);
+    }
+    return 0;
+  } };
+}
+
 /** Space for a solid object. Count the round ends and every bend, even in the street it belongs to. */
 export function roadbed(lines: Line[], size: number, original?: Map<Line, number>) {
   const roads = lines.filter((l) => l.rank && l.rank !== RAIL), widths = roads.map((l) => original?.get(l) ?? l.half);

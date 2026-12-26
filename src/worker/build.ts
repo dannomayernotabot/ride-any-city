@@ -33,7 +33,7 @@ import { along, BRICKS, LANTERN, LIGHTS, NINTH, STOPS, TRUNKS } from '../../citi
 import { type Exit, furnishFreeways, type Mouth, type Route } from './freeway';
 import { baysOf } from './lots';
 import { reliefOf } from './relief';
-import { BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
+import { approachFill, BRICK, courtsOf, fitWidth, onlyGrass, findCrossings, furnish, halfAt, lineOf, mainStreet, Names, namePosts, paveStreets, plant, settle, SLAB_GREY, spot, trunkOf, underRail, type Line, roadbed, roadways, WHITE } from './streets';
 import { readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
@@ -286,7 +286,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const spanned = plan?.finish((x, y) => bed((x - tx * EXT) * k, (y - ty * EXT) * k), (x, y) => {
     const a = (x - tx * EXT) * k, b = (y - ty * EXT) * k;
     return Math.max(undug?.(a, b) ?? g.height(a, b), below(a, b));
-  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k), serviceDrives(tx, ty) ? occupied : undefined)?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
+  }, (x, y) => wetAt((x - tx * EXT) * k, (y - ty * EXT) * k), serviceDrives(tx, ty) ? approachFill(lines, size, occupied) : undefined)?.filter((b) => b.rank || !risen.some((t) => t.has((s) => { const i = Math.round((b.p.length / 2 - 1) * s) * 2; return { x: (b.p[i] - tx * EXT) * k, z: (b.p[i + 1] - ty * EXT) * k }; }))) ?? [];
   let bridges = highways?.decks(spanned) ?? spanned;
   if (locks) bridges = locks.bridges(bridges, k);
   if (cut) bridges = cut.levelBridge(bridges, tx, ty, k, below);

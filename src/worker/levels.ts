@@ -39,7 +39,7 @@ interface Knoll { x: number; y: number; high: number; flat: number; reach: numbe
 
 /** An approach carries existing streets. Only the bridge itself adds a route for traffic. */
 export interface Span extends Way { crossing?: { g: Ground }; approaches?: Span[]; transverse?: boolean }
-type Roadbed = (x: number, y: number, pad: number, least: number) => boolean;
+interface Roadbed { road(x: number, y: number, pad: number, least: number): boolean; fill(x: number, z: number, pad: number): number }
 export interface Plan { ways: Way[]; /** Lifts the ground toward the ends of bridges. */ raise(g: Ground): void; /** Gives every way its heights, once the ground is finished. */ finish(below: (x: number, y: number) => number, land: (x: number, y: number) => number, wet: (x: number, y: number) => boolean, road?: Roadbed): Span[] }
 /** How high a footbridge over a street usually is. */
 const ABOVE = 5;
@@ -229,7 +229,7 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
 
 /** A short street bridge with local drives along the sides of a freeway.
  * Follow the crossing beyond both abutments, including a gap between decks. */
-function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: Way[], streets: Way[], below: Pieces, cross: Cross[], raw: (x: number, y: number) => number, road: Roadbed, out: Span[], close: (w: Way, pad: number) => boolean) {
+function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: Way[], streets: Way[], below: Pieces, cross: Cross[], raw: (x: number, y: number) => number, { road, fill }: Roadbed, out: Span[], close: (w: Way, pad: number) => boolean) {
   const factor = 3, reach = 175;
   const pads: { x: number; y: number; u: number; v: number; high: number; side: number }[] = [];
   for (const [i, w] of decks.entries()) {
@@ -297,8 +297,9 @@ function serviceDrives(g: Ground, tx: number, ty: number, unit: number, decks: W
       const inside = ((z - e.y) * e.u - (x - e.x) * e.v) * e.side;
       if (inside > 16 && !road(x, z, cell, 2)) continue;
       const was = g.bare(x, z), h = level(e, x - e.x, z - e.y, was);
-      if (h <= (tops.get(o) ?? was) || road(x, z, cell * Math.SQRT2, 6)) continue;
-      tops.set(o, h);
+      if (h <= (tops.get(o) ?? was)) continue;
+      const y = mix(was, h, fill(x, z, cell * Math.SQRT2));
+      if (y > (tops.get(o) ?? was)) tops.set(o, y);
     }
   }
   const crossing = { g }, arms: Span[] = [];
