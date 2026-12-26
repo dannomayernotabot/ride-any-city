@@ -141,17 +141,19 @@ export class Flight {
       steer = clamp(wrap((far > 25 && to?.far ? Math.atan2(dx, -dz) : (to ?? r).yaw) - r.yaw) * 1.6, -1.4, 1.4);
     } else {
       // Over rising ground it climbs by itself, and nobody drags their feet along the street.
-      if (excess || (boost && i.go && this.over > 6)) {
-        // Give a dive room to pull out even with Down held. Keep the next roof in sight as we slow.
-        const reach = Math.max(60, s * 2.8), steps = Math.ceil(reach / 12), dx = s > 2 ? this.vx / s : fx, dz = s > 2 ? this.vz / s : fz;
+      if (excess || (boost && i.go && !this.landed)) {
+        // Close in, a single metre of roof can stop us. Allow for the time to pull out of a dive.
+        const reach = Math.max(80, s * 2.8), dx = s > 2 ? this.vx / s : fx, dz = s > 2 ? this.vz / s : fz;
+        const low = r.y - Math.min(0, this.vy) ** 2 / (2 * CLIMB), level = (this.wet ? floor : land) + STEP;
         let ahead = floor, room = Infinity;
-        for (let k = 1; k <= steps; k++) {
-          const d = k * reach / steps, h = w.top(r.x + dx * d, r.z + dz * d);
+        for (let d = 1; d <= reach; d += d < 80 ? 1 : d < 240 ? 3 : 8) {
+          const h = w.top(r.x + dx * d, r.z + dz * d, true);
           ahead = Math.max(ahead, h);
-          if (h > r.y - 4) room = Math.min(room, d);
+          if (h > level && h > low - 4) room = Math.min(room, d);
         }
-        up = Math.max(up, Math.min(26, (ahead + 8 - r.y) * 0.6));
-        const safe = Math.max(0, room - 12) * 0.6;
+        // Ease down to the surface where the way is clear. Only obstacles need extra height.
+        up = Math.max(up, ahead > level ? Math.min(26, (ahead + 8 - r.y) * 0.6) : (floor - r.y) * 0.8);
+        const safe = Math.max(0, room - 12) * 0.4;
         if (want > safe) { wx = fx * safe; wz = fz * safe; }
       } else if (!i.down && (i.go || (s > 2 && !this.landed))) {
         const ahead = Math.max(floor, w.bed(r.x + this.vx * 0.5, r.z + this.vz * 0.5), w.bed(r.x + this.vx * 1.3, r.z + this.vz * 1.3)) + 1.3;

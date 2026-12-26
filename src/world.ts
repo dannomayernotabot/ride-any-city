@@ -661,11 +661,19 @@ export class World {
   /** Gets the shaders of something ready that comes during the ride. */ arrive: ((o: THREE.Object3D) => Promise<void>) | null = null;
   /** The tops of the models that are not on the map. */ marks: ((x: number, z: number) => number) | null = null;
   /** The top of whatever stands here: a roof, a model, or else the ground or the water. */
-  top(x: number, z: number): number {
+  top(x: number, z: number, approach = false): number {
     const t = this.tile(x, z);
     let y = this.bed(x, z);
-    if (t?.tops && !t.topped) y = Math.max(y, t.tops.get(x, z));
-    else if (t?.relief) { const d = t.data, i = Math.floor(((x - d.x) / d.size) * RELIEF), j = Math.floor(((z - d.z) / d.size) * RELIEF), h = t.relief[(j * RELIEF + i) * 4] ?? 0; y += (h / 255) ** 2 * 480; }
+    if (t?.tops && !t.topped) {
+      // The wall test reaches 1.6 m beyond the rider's shoulder. Check the whole strip of roof.
+      const pad = approach ? 2 : 0;
+      for (let j = -pad; j <= pad; j++) for (let i = -pad; i <= pad; i++) y = Math.max(y, t.tops.get(x + i, z + j));
+    } else if (t?.relief) { const d = t.data, i = Math.floor(((x - d.x) / d.size) * RELIEF), j = Math.floor(((z - d.z) / d.size) * RELIEF), h = t.relief[(j * RELIEF + i) * 4] ?? 0; y += (h / 255) ** 2 * 480; }
+    // On approach count tree trunks and poles too. They cannot be landed on.
+    if (approach && t) for (const i of t.posts.get(x, z)) {
+      const a = t.data.posts;
+      if (Math.hypot(a[i] - x, a[i + 1] - z) < 1 + a[i + 2]) y = Math.max(y, this.land(x, z) + a[i + 3]);
+    }
     return Math.max(y, this.marks?.(x, z) ?? -Infinity);
   }
   /** Gets the exact roofs around a flyer ready, a little with each picture. */
