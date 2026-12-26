@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import later from './later';
+import later, { atBase } from './later';
 import { STOPS } from './lincoln';
 import { body, spots } from './lots';
 import { ASHLAR, BOARDS, SHINGLES, STUCCO, box4, edge, lamps, letters, Masonry, plaques, raised, walk, type Draw, type Hole } from './masonry';
@@ -104,33 +104,6 @@ function house(name:string, lat:number, lon:number, look:number, w:number, d:num
       detail(o,p,-d/2);
       o.add(made(p,pitch ? 'wood' : 'paint'));
       return o;
-    },
-  };
-}
-
-// Irregular hotel footprints from Overture. Keep the actual courts and open
-// passages between wings. Balconies are grouped in vertical stacks.
-function hotel(name:string,lat:number,lon:number,levels:number,colour:number,ring:P2[]):Landmark {
-  const h = levels*3.15+1;
-  return {
-    name, lat, lon, body:[ring], clear:28,
-    build(){
-      const p:Parts=[prism(ring,-26,.55,0x675449),prism(ring,h,h+.85,iron)], trim:Parts=[];
-      for(let i=0;i<ring.length;i++){
-        const [x,z]=ring[i], [u,v]=ring[(i+1)%ring.length], l=Math.hypot(u-x,v-z);
-        if (l<8) continue;
-        const yaw=Math.atan2(z-v,u-x), deck=(w:number,t:number,d:number,at:number,y:number,off:number,c:number) =>
-          block(c,w,t,d,at,y,off).rotateY(yaw).translate(x,0,z);
-        trim.push(deck(l+.75,.6,1.5,l/2,h,0,timber));
-        for (let a=3; a<l-1.5; a+=6.3) {
-          for(let k=1;k<levels;k++){
-            const y=k*h/levels;
-            trim.push(deck(3.25,.25,1.65,a,y,-.7,cream),deck(3.25,.82,.12,a,y+.51,-1.45,0x503c32));
-          }
-          trim.push(deck(.29,h-2,.29,a-1.6,h/2+1,-1.45,timber));
-        }
-      }
-      return group(new Facade().ring(ring,0,h,{style:'modern',colour,bay:3.1,floor:h/levels,shop:true}).mesh(),made(p,'stone'),made(trim,'wood'));
     },
   };
 }
@@ -256,15 +229,16 @@ town.push(
   house('Howelsen Lodge',40.483222,-106.837956,36,31,38,6.5,0x985634,'loft',lodge('HOWELSEN HILL'),false,4.6),
   iceArena(),
   rodeo(),
-  hotel('Sheraton Steamboat Resort Villas',40.458175,-106.804668,8,0xc4ae97,[
+  // Overture outlines keep the passages and the drive between the wings.
+  atBase('sheraton', { name:'Sheraton Steamboat Resort Villas', lat:40.458175, lon:-106.804668, clear:28, body:[[
     [-51.3,-17.9],[-50.8,-59.7],[-15.8,-59.3],[-16.3,-26.1],[-24.9,-26.1],[-24.9,-21.6],[-16.3,-21.6],[-16.3,-15.2],
     [-7.2,-15.2],[-4.0,-12.0],[-4.0,-7.9],[-0.4,-7.9],[-0.8,3.0],[12.3,3.0],[12.3,-17.5],[23.7,-17.5],
     [23.2,-7.5],[38.7,-7.5],[38.7,-23.4],[36.9,-26.6],[36.9,-39.7],[41.0,-43.4],[56.9,-28.8],[56.9,-26.6],
     [63.2,-26.1],[63.2,-22.5],[64.6,-22.5],[64.1,-11.1],[62.8,-11.1],[62.8,-5.2],[52.3,-5.7],[52.3,24.3],
     [37.3,24.3],[40.0,47.5],[34.6,51.1],[33.2,58.4],[11.9,58.4],[12.8,39.8],[1.4,39.3],[1.9,19.8],
     [-58.1,19.3],[-57.6,-17.9],
-  ]),
-  hotel('The Steamboat Grand',40.458567,-106.807009,7,0xbb8865,[
+  ]] }),
+  atBase('grand', { name:'The Steamboat Grand', lat:40.458567, lon:-106.807009, clear:28, body:[[
     [10.7,-17.4],[-35.6,-58.8],[-80.1,-32.9],[-93.8,-56.0],[-87.0,-60.1],[-88.3,-62.8],[-86.5,-63.8],[-85.1,-68.7],
     [-80.1,-71.5],[-75.6,-70.1],[-42.4,-89.2],[-42.0,-92.4],[-38.3,-94.2],[-35.2,-93.3],[-33.3,-90.1],[-34.3,-87.4],
     // The mapped projection here is the porte-cochère over the driveway.
@@ -273,12 +247,12 @@ town.push(
     [44.4,55.7],[41.6,55.7],[41.6,75.7],[44.8,78.9],[44.4,83.0],[41.2,86.2],[35.7,85.7],[35.7,90.3],
     [21.6,105.3],[18.5,102.5],[13.0,108.5],[8.0,103.5],[3.9,108.0],[-4.3,99.8],[-0.2,95.7],[-3.8,92.6],
     [9.8,78.5],
-  ]),
-  hotel('One Steamboat Place',40.456702,-106.804739,5,0xab7557,[
+  ]] }),
+  atBase('one', { name:'One Steamboat Place', lat:40.456702, lon:-106.804739, clear:28, body:[[
     [-3.0,-18.8],[-1.7,-26.5],[11.1,-27.0],[19.7,-21.5],[31.5,-19.3],[29.2,-6.5],[26.5,-6.1],[24.2,6.6],
     [17.0,5.3],[7.4,20.7],[-14.8,33.5],[-18.0,26.6],[-21.2,27.1],[-22.6,24.4],[-26.2,25.3],[-29.8,11.6],
     [-26.2,8.5],[-28.0,3.9],[-19.4,-1.5],[-17.6,-4.3],[-6.2,-8.8],
-  ]),
+  ]] }),
 );
 
 // The public promenade runs north from the stage. The paving, benches and

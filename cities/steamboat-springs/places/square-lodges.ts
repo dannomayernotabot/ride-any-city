@@ -55,7 +55,7 @@ class Lodge {
       this.block('paint',zinc,.79,.13,.79,a,y+1.25,z);
       this.block('wood',0x885537,.79,.35,.65,a,y+3.31,z);
       this.block('paint',rail,.25,.49,.21,a,y+2.61,z-.31);
-      this.lamps.push(dye(box(.17,.31,.14,a,y+2.6,z-.39),0xffe1ad));
+      this.lamps.push(dye(box(.17,.31,.14,a,y+2.6,z-.39).rotateY(-Math.atan2(this.s,this.c)).translate(this.x,0,this.z),0xffe1ad));
     }
   }
   // A cross gable has its ridge along z. The two rake boards come down past the eaves.
@@ -220,5 +220,116 @@ export function shops(ring: P2[]) {
     }
   }
   l.part('paint',prism(rect(9,9,x,z),18.55,20.65,zinc,rect(.07,.07,x,z)));
+  return l.finish();
+}
+
+// Only the lobby follows the whole footprint. The upper floors turn the corners in much shorter runs.
+function lobby(l: Lodge, p: P2[], bottom: number, top: number) {
+  l.part('ashlar',prism(p,-26,bottom,0x806858));
+  l.rooms.ring(p,bottom,top,{style:'loft',floor:4.1,bay:3.72,colour:0x907359,shop:true,seed:.58});
+  l.part('paint',prism(p,top-.36,top,zinc));
+  for(let i=0;i<p.length;i++) {
+    const [x,z]=p[i], [u,v]=p[(i+1)%p.length], n=Math.hypot(u-x,v-z);
+    if(n<4) continue;
+    l.wall(x,z,Math.atan2(v-z,u-x));
+    l.block('wood',bark,n+.6,.49,.94,n/2,top-.42,-.25);
+    for(let j=0;j<n-.6;j+=n/Math.round(n/6.7)) {
+      l.block('ashlar',sand,.67,top-bottom,.61,j,(top+bottom)/2,-.12);
+      l.block('wood',oak,1,.32,.95,j,top-.82,-.21);
+    }
+  }
+  l.wall();
+}
+
+function suites(l: Lodge, p: P2[], bottom: number, top: number, floors: number, colour: number, spacing: number) {
+  const floor=(top-bottom)/floors;
+  l.rooms.ring(p,bottom,top,{style:'modern',floor,bay:3.23,above:true,colour,seed:top*.211});
+  l.part('paint',prism(p,top-.2,top+.15,zinc));
+  for(let i=0;i<p.length;i++) {
+    const [x,z]=p[i], [u,v]=p[(i+1)%p.length], n=Math.hypot(u-x,v-z);
+    l.wall(x,z,Math.atan2(v-z,u-x));
+    l.block('wood',bark,n+.46,.53,1.3,n/2,top-.27,-.3);
+    l.block('paint',zinc,n+.65,.18,1.58,n/2,top+.05,-.3);
+    if(n<7.5) continue;
+    const bays=Math.max(1,Math.round(n/spacing)), span=n/bays;
+    for(let j=0;j<bays;j++) {
+      if(j%4===2 && bays>4) {
+        l.block('ashlar',0x8c735e,1.83,top-bottom+.84,1.29,(j+.5)*span,(bottom+top)/2+.42,-.56);
+        l.block('paint',zinc,2.19,.33,1.54,(j+.5)*span,top+.84,-.56);
+      } else l.stack((j+.5)*span,span*.63,bottom+.11,floor,floors,i%3===0);
+    }
+  }
+  l.wall();
+}
+
+export function sheraton(ring: P2[]) {
+  const l=new Lodge();
+  const tip: P2=[12.5,45.5];
+  lobby(l,[...ring.slice(0,34),tip,...ring.slice(37)],-2.61,6.95);
+  lobby(l,[tip,...ring.slice(33,37)],-5.4,2.22);
+  // Ballroom to the northwest, shops at the south end, tall spine and angled north wing between.
+  l.rooms.ring(rect(33,32,-33,-42),6.95,10.14,{style:'bands',bay:3.5,floor:3.19,colour:sand,above:true});
+  l.block('paint',zinc,33.8,.42,32.8,-33,10.23,-42);
+  for(const [x,z,a,y,w,n] of [[38.65,35.9,1.455,-3.39,22.58,6],[52.3,9.3,Math.PI/2,-2.3,28.6,7],[22.62,58.4,Math.PI,-5.35,19.6,5]]) {
+    l.wall(x,z,a);
+    l.porch(0,-1.79,y,w,n);
+    l.block('paint',zinc,w+1.4,.21,2.45,0,y+4.05,-1);
+    for(const s of [-1,1]) {
+      l.block('wood',bark,.18,3.28,.39,s*1.63,y+1.63,-.19);
+      l.block('glass',0x374853,1.52,2.91,.19,s*.79,y+1.48,-.11);
+      l.block('paint',0xd0af7d,.08,.65,.14,s*.17,y+1.27,-.28);
+    }
+    l.block('wood',oak,4.12,.33,.41,0,y+3.05,-.22);
+  }
+  l.wall();
+  const high: P2[]=[[-57.6,-7.7],[-.6,-7.7],[-.6,3.2],[12.4,3.2],[12.4,-7.3],[39,-7.3],
+    [39,-23.4],[37.2,-26.6],[37.2,-39.4],[41,-43],[56.6,-28.6],[56.6,-26],[62.7,-25.7],[62.4,-6],[52,-6],[52,24],[2.2,24],[2.2,19],[-57.6,19]];
+  suites(l,high,6.95,28.26,6,0xc9ae88,7.3);
+  l.ridge(27,13.65,49,20.5,28.36,2.8);
+  for(const x of [11,26.9,42.8]) l.ridge(x,14,14.9,19.9,28.42,3.06,true,bark);
+  for(const [x,z,w,d,roof] of [[-53,5,9,12,32.8],[4.2,10.8,9.4,13,34.4],[46.1,-16,10.9,11.8,38.6]]) {
+    l.block('ashlar',0xab967e,w,roof-28,d,x,14+roof/2,z);
+    l.block('wood',bark,w+.4,.63,d+.4,x,roof-.43,z);
+    l.block('paint',zinc,w+.8,.29,d+.8,x,roof,z);
+    for(const s of [-1,1]) for(let j=0;j<5;j++) l.block('paint',rail,.19,.16,d*.63,x+s*w/2,roof-1.2-j*.28,z);
+  }
+  return l.finish();
+}
+
+export function one(ring: P2[]) {
+  const l=new Lodge();
+  lobby(l,ring,-1,6.5);
+  suites(l,ring,6.5,20.85,4,0xa76849,6.9);
+  // Interlocking ridges behind the food hall, with the tallest rising over the back wing.
+  l.ridge(10,-6.2,20.4,30.3,21,5.8,true,0xd4b791);
+  l.ridge(14.9,-13.2,26.7,12.8,21.05,4.54);
+  l.ridge(5,-19.2,12.3,15.3,21.02,4.84,true,bark);
+  l.ridge(-6.3,11.2,34,19.1,21,8.94);
+  l.ridge(-14.2,15.9,13.6,21,21.02,7.8,true,0xcba277);
+  l.ridge(-17.3,7.8,14,18.2,21.05,6.2,true);
+  for(const [x,z,h] of [[-21,16,28.4],[-5,3,29.2],[2,-15,26.6],[18,-9,25.85]]) {
+    l.block('ashlar',0x8b7155,2.46,h-20,1.83,x,10+h/2,z);
+    l.block('paint',rail,2.83,.47,2.22,x,h,z);
+  }
+  return l.finish();
+}
+
+export function grand(ring: P2[]) {
+  const l=new Lodge(), eave=14.4;
+  // The road in the game sits well above the surveyed driveway. Keep the six rows of rooms above it.
+  lobby(l,ring,-14.1,-5.55);
+  suites(l,ring,-5.55,eave-.15,6,0xb48561,9.1);
+  l.ridge(26,32,30.5,108,eave,4.16,true);
+  l.ridge(26,-5,30.6,41,eave+.02,7.32,true);
+  for(const z of [-19.5,22.6,51.2,81.3]) {
+    l.ridge(34,z,21,9,eave+.03,z<0?5.7:4.85);
+    l.block('ashlar',0x967962,1.86,24,2.7,42.6,eave-8.55,z);
+    l.block('paint',zinc,2.23,.39,3.1,42.6,eave+3.45,z);
+  }
+  for(const [x,z,w,d,a] of [[-62,-62,54,24,-.52],[-5.2,-47.5,86,28,.73],[17.6,87.8,34,21,-.84]])
+    l.part('paint',prism(rect(w,d),eave-.1,eave+5.1,zinc,rect(w-14,.04)).rotateY(-a).translate(x,0,z));
+  for(const [x,z] of [[-78,-59],[-38,-84],[15,-35],[14,95]]) {
+    l.part('paint',prism(rect(12,12,x,z),eave,eave+6.2,zinc,rect(.13,.13,x,z)));
+  }
   return l.finish();
 }
