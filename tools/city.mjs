@@ -220,11 +220,12 @@ function standing({ point, start, at: [px, pz] }) {
 
   // A still picture with some things taken out of it. What changes is what they covered.
   function still(...without) {
-    const was = without.map((o) => o.visible), view = document.getElementById('view'), g = canvas(180);
-    without.forEach((o) => { o.visible = false; });
+    // Hiding is not enough: models that load late are switched on again in every frame.
+    const was = without.map((o) => o.parent), view = document.getElementById('view'), g = canvas(180);
+    without.forEach((o) => o.removeFromParent());
     window.ride.settle();
     g.drawImage(view, 0, 0, 320, 180);
-    without.forEach((o, i) => { o.visible = was[i]; });
+    without.forEach((o, i) => { was[i]?.add(o); });
     return g.getImageData(0, 0, 320, 180).data;
   }
   function canvas(high) { return Object.assign(document.createElement('canvas'), { width: 320, height: high }).getContext('2d', { willReadFrequently: true }); }
