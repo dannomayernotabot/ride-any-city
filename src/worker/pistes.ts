@@ -2,28 +2,19 @@ import { clamp, mix, originAt, smooth, toLatLon, toLocal, type Origin } from '..
 import type { Stop } from '../places';
 import { LAWN, Mask, WOOD } from './geom';
 import { inRing } from './rings';
-import { again, pull, unreadable } from './pull';
+import { pull, unreadable } from './pull';
 
 interface Survey {
   at: [number, number];
   hills: { name: string; ring: number[] }[];
   runs: { name: string; zone: number; kind: 'run' | 'nordic' | 'jump' | 'track' | 'park'; grade: number; area: boolean; gladed?: boolean; line: number[] }[];
 }
-const cache = new WeakMap<Origin, Promise<Pistes>>();
-export function load(slug: string, origin: Origin) {
-  let file = cache.get(origin);
-  if (!file) {
-    const url = import.meta.env.BASE_URL + slug + '/pistes.bin';
-    file = again(async () => {
-      const { body } = await pull({ url, ms: 15000 });
-      if (!body) { unreadable(url); throw Error('Missing ski survey'); }
-      const data = await new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
-      return new Pistes(data, origin);
-    }, 3);
-    cache.set(origin, file);
-    file.catch(() => cache.delete(origin));
-  }
-  return file;
+export async function load(slug: string, origin: Origin) {
+  const url = import.meta.env.BASE_URL + slug + '/pistes.bin';
+  const { body } = await pull({ url, ms: 15000 });
+  if (!body) { unreadable(url); throw Error('Missing ski survey'); }
+  const data = await new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  return new Pistes(data, origin);
 }
 
 const grades = ['', 'Novice', 'Easy', 'Intermediate', 'Advanced', 'Expert'];

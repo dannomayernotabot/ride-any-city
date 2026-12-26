@@ -103,7 +103,7 @@ export class World {
     this.region = regionFor(lat, lon, cc); lampsIn(this.region, this.origin);
     this.hasWinter = this.region.snow > 0;
     if (summer) this.region.snow = 0;
-    this.slopes = runsNear(this.origin, this.region.snow)?.then(p => { this.pistes = p; });
+    this.slopes = runsNear(this.origin, this.region.snow, () => !this.dead)?.then(p => { if (!this.dead) this.pistes = p; });
     this.mats = this.region.snow ? (winter ??= mixPaints(true)) : (paints ??= mixPaints());
     this.crew = takeCrew();
     this.crew.late = (l) => this.plant(l);

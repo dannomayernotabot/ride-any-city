@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { originAt } from '../src/shared/geo';
 import { regionFor, skiTown } from '../src/shared/region';
 import { runsNear } from '../src/shared/ski';
@@ -62,4 +62,26 @@ it('keeps a gliding line at a fork and only helps near an edge', () => {
   expect(hill.guide(main, 62, 90, 0, -1, 15)).toBeLessThan(0);
   expect(hill.guide(main, 50, 90, 0, 1, 15)).toBe(0);
   expect(hill.guide(main, 62, 90, 1, 0, 15)).toBe(0);
+});
+
+it('keeps trying the ski survey for a stationary rider until it arrives or the ride ends', async () => {
+  const here = originAt(40.45, -106.77), hill = new Pistes({ at: [40.45, -106.77], hills: [], runs: [] }, here);
+  const load = vi.spyOn(await import('../src/worker/pistes'), 'load').mockRejectedValue(Error('offline'));
+  const advance = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); await vi.dynamicImportSettled(); };
+  vi.useFakeTimers();
+  try {
+    const runs = runsNear(here, 1, () => true);
+    for (const ms of [0, 700, 1400, 2799]) await advance(ms);
+    expect(load).toHaveBeenCalledTimes(3);
+    load.mockResolvedValueOnce(hill);
+    await advance(1);
+    expect(await runs).toBe(hill);
+    let riding = true;
+    const next = runsNear(originAt(40.45, -106.77), 1, () => riding);
+    await advance(0);
+    riding = false;
+    await advance(700);
+    expect(await next).toBeUndefined();
+    expect(load).toHaveBeenCalledTimes(5);
+  } finally { vi.useRealTimers(); load.mockRestore(); }
 });
