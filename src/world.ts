@@ -91,6 +91,22 @@ export class World {
   readonly skyline = new THREE.Group();
   private towers = new Map<string, THREE.Group | null>();
   private still = new Cells(24);
+  private outlines = new Cells(24);
+  private indexBodies(from: number) {
+    const s = this.bodies;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = from; i < s.length; i += 4) {
+      const x = s[i], z = s[i + 1];
+      this.still.add(i, x, z, s[i + 2], s[i + 3], 2);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      if (s[i + 2] === s[from] && s[i + 3] === s[from + 1]) {
+        // The longest parked pickup, including mirrors and a 1.5 m walk.
+        this.outlines.add(from, x0, z0, x1, z1, 5.5);
+        from = i + 4;
+        x0 = z0 = Infinity; x1 = z1 = -Infinity;
+      }
+    }
+  }
   /** Ordinary repairs wait until the street is out of sight. */
   private outOfSight(d: TileData, camera: THREE.Camera) {
     const box = new THREE.Box3(new THREE.Vector3(d.x - 60, -500, d.z - 60), new THREE.Vector3(d.x + d.size + 60, 9000, d.z + d.size + 60));
@@ -100,7 +116,7 @@ export class World {
   /** centres: places whose towers stay in sight from afar, in local metres. */
   constructor(lat: number, lon: number, cc: string, private clear: [number, number, number][], private known: Known[], private centres: [number, number][], /** Walls of the models: x0, z0, x1, z1. */ private bodies: number[] = [], private frontages: Frontage[] = [], summer = false, private paved: Floor[] = []) {
     this.floors = new Floors(paved, (x, z) => this.land(x, z)); this.beds = bedsOf(paved);
-    for (let i = 0; i < bodies.length; i += 4) this.still.add(i, bodies[i], bodies[i + 1], bodies[i + 2], bodies[i + 3], 2);
+    this.indexBodies(0);
     this.origin = originAt(lat, lon);
     const g = gridFor(...tileAt(this.origin, 0, 0));
     this.grid = { x: (this.origin.x - g.x) * g.scale, z: (this.origin.y - g.y) * g.scale, scale: g.scale / this.origin.scale };
@@ -128,7 +144,7 @@ export class World {
     }
     const from = this.bodies.length;
     this.bodies.push(...bodies);
-    for (let i = from; i < this.bodies.length; i += 4) this.still.add(i, this.bodies[i], this.bodies[i + 1], this.bodies[i + 2], this.bodies[i + 3], 2);
+    this.indexBodies(from);
 
     const keys = new Set<string>();
     const touch = (x: number, z: number, r: number) => { for (const [i, j] of this.squares(x, z, r)) keys.add(i + '/' + j); };
@@ -619,6 +635,7 @@ export class World {
    * when placing the model and when checking its three solid lines. */
   canPark(cars: Float32Array, i: number) {
     if (this.shut?.(cars[i], cars[i + 2]) || this.floors.find(cars[i], cars[i + 2])?.q.clear) return false;
+    if (this.indoorSpace(cars[i], cars[i + 2], cars, i)) return false;
     if (!this.walkways.length) return true;
     const x = cars[i], z = cars[i + 2], h = parkedBody(this.region.cc, cars[i + 5]).long / 2, dx = h * Math.sin(cars[i + 3]), dz = h * Math.cos(cars[i + 3]);
     for (const side of [0, -1, 1]) if (this.walkways.some((w) => w(x + dx * side, z - dz * side, -Infinity, Infinity) !== undefined)) return false;
@@ -751,15 +768,30 @@ export class World {
   /** Closed outlines, concatenated by bodiesOf. Test each on its own so overlapping
    * parts of a building don't make a courtyard. The collision solver only sees edges. */
   indoors(x: number, z: number) {
-    const s = this.bodies;
-    let start = 0, inside = false;
-    for (let i = 0; i < s.length; i += 4) {
-      const a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3];
-      if (b > z !== d > z && x < a + (c - a) * (z - b) / (d - b)) inside = !inside;
-      if (c === s[start] && d === s[start + 1]) {
-        if (inside) return true;
-        start = i + 4;
+    return this.indoorSpace(x, z);
+  }
+  private indoorSpace(x: number, z: number, cars?: Float32Array, k = 0) {
+    const rings = this.outlines.get(x, z), s = this.bodies;
+    if (!rings.length) return false;
+    const car = cars && parkedBody(this.region.cc, cars[k + 5]);
+    const u = cars ? Math.cos(cars[k + 3]) : 0, v = cars ? Math.sin(cars[k + 3]) : 0;
+    for (const start of rings) {
+      let inside = false;
+      for (let i = start; i < s.length; i += 4) {
+        const a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3];
+        if (b > z !== d > z && x < a + (c - a) * (z - b) / (d - b)) inside = !inside;
+        if (car) {
+          // Test the wall against both axes of the car and its own normal.
+          // Include the mirrors and leave a clear walk even at a corner.
+          const w = car.wide / 2 + 1.7, h = car.long / 2 + 1.6;
+          const ax = (a - x) * u + (b - z) * v, az = (b - z) * u - (a - x) * v;
+          const bx = (c - x) * u + (d - z) * v, bz = (d - z) * u - (c - x) * v;
+          if (Math.min(ax, bx) <= w && Math.max(ax, bx) >= -w && Math.min(az, bz) <= h && Math.max(az, bz) >= -h &&
+              Math.abs(ax * bz - az * bx) <= w * Math.abs(bz - az) + h * Math.abs(bx - ax)) return true;
+        }
+        if (c === s[start] && d === s[start + 1]) break;
       }
+      if (inside) return true;
     }
     return false;
   }

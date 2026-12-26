@@ -33,6 +33,13 @@ export function atBase(part: keyof Awaited<ReturnType<typeof lodges>>, plan: Omi
   } } };
 }
 
+// Turn each row of pillars into the landmark's frame, as in everyday-shops.
+const post = (w: number, x: number, z: number, turn = -180) => {
+  const a = turn * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return rect(w,w,x,z).map(([u,v]): [number,number] => [u*c-v*s,u*s+v*c]);
+};
+const doors = (...free: [number, number, number][]) => ({ width: 0, noParking: 0, free });
+
 const skiing = async () => {
   const [{ skiers }, { pylons }] = await Promise.all([import('./places/slope-skiers'), import('./places/pylons')]);
   return { default: skiers(pylons) };
@@ -109,39 +116,25 @@ export default [
         [[-2.64,-18.99],[-1.08,-15.64],[-1.24,-15.56],[-2.81,-18.91]],
         [[2.91,-26.42],[1.29,-29.18],[2.33,-29.79],[3.95,-27.03]]] }),
   ...from(() => import('./places/everyday-shops'), 700,
-    { name: 'Safeway, porch and gables', lat: 40.4658, lon: -106.8242, look: 270 },
-    { name: 'City Market, portals', lat: 40.4629, lon: -106.8215, look: 184.76 },
-    { name: 'Walmart, portal', lat: 40.462, lon: -106.823, look: 95.55 },
-    { name: 'Walgreens, corner', lat: 40.46575, lon: -106.8266, look: 222,
-      body: [[[-6.3,-14.85],[-6.67,-14.51],[-7.01,-14.88],[-6.64,-15.22]],
-        [[-9.72,-11.77],[-10.09,-11.43],[-10.43,-11.8],[-10.06,-12.14]],
-        [[-13.14,-8.69],[-13.51,-8.36],[-13.85,-8.73],[-13.47,-9.06]],
-        [[-16.41,-5.75],[-16.78,-5.41],[-17.12,-5.78],[-16.74,-6.12]]] },
-    { name: 'Post office, roof', lat: 40.48333, lon: -106.82825, look: 218.24,
-      body: [[[5.98,-22.52],[5.23,-22.52],[5.23,-23.27],[5.98,-23.27]],
-        [[0.18,-22.52],[-0.57,-22.52],[-0.57,-23.27],[0.18,-23.27]],
-        [[-5.62,-22.52],[-6.37,-22.52],[-6.37,-23.27],[-5.62,-23.27]],
-        [[-11.42,-22.52],[-12.17,-22.52],[-12.17,-23.27],[-11.42,-23.27]]] },
-    { name: 'Ski Haus, roof', lat: 40.46494, lon: -106.82512, look: 224.55, clear: 4,
-      body: [[[8,-17.2],[7.2,-17.2],[7.2,-18],[8,-18]],
-        [[3,-17.2],[2.2,-17.2],[2.2,-18],[3,-18]],
-        [[-2.6,-17.2],[-3.4,-17.2],[-3.4,-18],[-2.6,-18]],
-        [[-7.6,-17.2],[-8.4,-17.2],[-8.4,-18],[-7.6,-18]],
+    { name: 'Safeway, porch and gables', lat: 40.4658, lon: -106.8242, look: 270, frontage: doors([19,-30.4,6],[-9.7,-30.5,6]) },
+    { name: 'City Market, portals', lat: 40.4629, lon: -106.8215, look: 184.76, frontage: doors([31.2,-20,6],[-3.7,-21,6]) },
+    { name: 'Walmart, portal', lat: 40.462, lon: -106.823, look: 95.55, frontage: { ...doors([3.7,-14,6]), wall: [-6.2,-13.2,14.2,-13.2] } },
+    { name: 'Walgreens, corner', lat: 40.46575, lon: -106.8266, look: 222, frontage: { ...doors([2.9,-16.5,6]), wall: [.5,-16.4,5.4,-16.4] },
+      body: [-5,-.4,4.2,8.6].map(x => post(.5,x,15.5,-222)) },
+    { name: 'Post office, roof', lat: 40.48333, lon: -106.82825, look: 218.24, frontage: doors([-3,-21,6]),
+      body: [-5.6,.2,6,11.8].map(x => post(.75,x,22.9)) },
+    { name: 'Ski Haus, roof', lat: 40.46494, lon: -106.82512, look: 224.55, frontage: doors([0,-15,6],[14,0,6]), clear: 4,
+      body: [...[-7.6,-2.6,3,8].map(x => post(.8,x,17.6)),
         [[-8.56,8.17],[-14.01,8.17],[-13.98,-8.52],[-8.52,-8.52],[-8.51,-13.97],[8.19,-13.97],[8.18,-8.52],[13.74,-8.52],[13.7,8.17],[8.13,8.17],[8.12,13.63],[-8.58,13.63]]] },
-    { name: 'Ore House, roof', lat: 40.46425, lon: -106.8236, look: 245.85 },
-    { name: 'Alpine Bank, roof', lat: 40.4619, lon: -106.8204, look: 319.41 },
-    { name: 'Starbucks, roof', lat: 40.46735, lon: -106.82545, look: 173.94 },
-    { name: 'Christy Sports, doorways', lat: 40.4618, lon: -106.8216, look: 141 },
-    { name: 'Wildhorse Cinema, portals', lat: 40.4587, lon: -106.8199, look: 31.9 },
-    { name: 'ACE Hardware, gables', lat: 40.5017, lon: -106.8586, look: 12.5 },
-    { name: 'Orange Peel Bikes, roof', lat: 40.50094, lon: -106.8565, look: 330.4 },
-    { name: 'Hospital, entrance', lat: 40.4631, lon: -106.8148, look: 147, frontage: { width: 0, noParking: 0, wall: [2,-22,9.5,-22] },
-      body: [[[0.38,-8.68],[0.38,-10.12],[1.83,-10.12],[1.83,-8.68]],
-        [[9.18,-8.68],[9.18,-10.12],[10.63,-10.12],[10.63,-8.68]],
-        [[0.38,-14.87],[0.38,-16.32],[1.83,-16.32],[1.83,-14.87]],
-        [[9.18,-14.87],[9.18,-16.32],[10.63,-16.32],[10.63,-14.87]],
-        [[0.38,-21.67],[0.38,-23.12],[1.83,-23.12],[1.83,-21.67]],
-        [[9.18,-21.67],[9.18,-23.12],[10.63,-23.12],[10.63,-21.67]]] }),
+    { name: 'Ore House, roof', lat: 40.46425, lon: -106.8236, look: 245.85, frontage: doors([0,-13,6]) },
+    { name: 'Alpine Bank, roof', lat: 40.4619, lon: -106.8204, look: 319.41, frontage: doors([3.2,-14,6]) },
+    { name: 'Starbucks, roof', lat: 40.46735, lon: -106.82545, look: 173.94, frontage: doors([4.2,-8.3,6],[-1.6,4.8,6]) },
+    { name: 'Christy Sports, doorways', lat: 40.4618, lon: -106.8216, look: 141, frontage: doors([4.5,-7.2,6],[15,16,6],[-4,15,6]) },
+    { name: 'Wildhorse Cinema, portals', lat: 40.4587, lon: -106.8199, look: 31.9, frontage: doors([8.2,-18,6],[9,25.6,6]) },
+    { name: 'ACE Hardware, gables', lat: 40.5017, lon: -106.8586, look: 12.5, frontage: doors([22.3,-23.2,6],[-17.7,-15.7,6]) },
+    { name: 'Orange Peel Bikes, roof', lat: 40.50094, lon: -106.8565, look: 330.4, frontage: doors([-.15,-1.3,6]) },
+    { name: 'Hospital, entrance', lat: 40.4631, lon: -106.8148, look: 147, frontage: { width: 0, noParking: 0, wall: [2,-22.9,9.5,-22.9] },
+      body: [9.4,15.6,22.4].flatMap(v => [1.1,9.9].map(u => post(1.45,v,u,-90))) }),
   ...from(() => import('./places/botanic'), 420, { name: 'Yampa River Botanic Park', lat: 40.469539, lon: -106.82913,
     // Low crowns reach across the two walks west of the pond.
     frontage: { width: 0, noParking: 0, free: [[-13.8,14.1,2],[-1.2,30.5,1.4],[4.3,31.2,1.4]],

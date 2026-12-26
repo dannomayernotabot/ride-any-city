@@ -580,9 +580,13 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   };
   // End a driveway at the service lane on the bank, before the drop to the street below.
   const access = raised ? (x: number, z: number) => onRoad(x, z) || (!!raised[Math.floor(z / g.cell) * n + Math.floor(x / g.cell)] && lanes.holds(x, z)) : onRoad;
-  const shopFronts = near ? site.frontages?.flatMap(({ wall }) => wall ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
+  const shopFronts = near ? site.frontages?.flatMap(({ wall }) => wall && Math.max(wall[0], wall[2]) >= x0 - 10 && Math.min(wall[0], wall[2]) < x0 + size + 10 &&
+    Math.max(wall[1], wall[3]) >= z0 - 10 && Math.min(wall[1], wall[3]) < z0 + size + 10 ? [wall.map((v, i) => v - (i % 2 ? z0 : x0))] : []) : undefined;
   const reservedFront = shopFronts?.length ? (x: number, z: number, half: number) => shopFronts.some(([a, b, c, d]) => gap(x, z, a, b, c, d) < half) : undefined;
   const { solid, walls, drives, aprons, faces } = buildHouses(houses, g, mask, wall, roof, region, near, access, bits, flues, fits, walkAt, pavement, near && region.cc === 'us' ? houseStreets(addresses, lines) : undefined, reservedFront);
+  // Leave room for the far corner of a pickup (3.2 m) and a walk along the doors.
+  const noBay = reservedFront || free.length ? (x: number, z: number) =>
+    keptOpen(x, z) || !!reservedFront?.(x, z, 4.7) : undefined;
   if (near) for (const d of [...drives, ...aprons]) mask.fill([d], DRIVE);
   const bookSigns = near && fronts ? emblemsOf(fronts, streets, pois, g, x0, z0, trades) : null;
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
@@ -657,7 +661,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     const walks = ways.filter(({ bikes, p }) => bikes === 'footway' && [0, p.length - 2].every(i => ends.has(`${p[i]},${p[i + 1]}`)));
     const shared = walks.length ? roadbed(walks.map(w => lineOf({ ...w, rank: 1 }, k)), size) : null;
     const open = (x: number, z: number) => (paved ? paved(x, z) : parking!.holds(x, z) && !footways.holds(x, z)) && !occupied(x, z, 0.4) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8) && !shared?.(x, z, 0.3, 1);
-    const { bays, marks } = baysOf(lines, open, taken!, seed);
+    const { bays, marks } = baysOf(lines, open, taken!, seed, noBay);
     if (cleared) for (const b of bays) cleared.keep(disc(b.x, b.z, 3.2, 8));
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }
     const from = props.cars.length;
@@ -711,7 +715,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   }
   for (const t of risen) { t.lift(props.trees, 6, x0, z0); t.lift(plots, 8, x0, z0); t.lift(props.lamps, 5, x0, z0); }
   // Street furniture can be set down from either side of a street. Check its final place.
-  if (fields.length || free.length || trails || cuts.length) {
+  if (fields.length || trails || cuts.length || noBay) {
     const clear = (list: number[], n: number, z = 2, shut = closed) => {
       let to = 0;
       for (let i = 0; i < list.length; i += n) if (!shut(list[i] - x0, list[i + z] - z0)) {
@@ -720,7 +724,8 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
       }
       list.length = to;
     };
-    clear(streetCars, 7); clear(props.cars, 7); clear(props.lamps, 5); clear(props.things, 6); clear(props.posts, 4, 1);
+    const blocked = noBay ? (x: number, z: number) => playing(x, z) || noBay(x, z) : closed;
+    clear(streetCars, 7, 2, blocked); clear(props.cars, 7, 2, blocked); clear(props.lamps, 5); clear(props.things, 6); clear(props.posts, 4, 1);
     clear(props.signals, 5, 2, playing); clear(plots, 8, 2, playing); clear(poles, 5, 2, playing);
   }
   if (trails) clearBelow((x, z) => trails.open(x, z) ? -Infinity : Infinity, { ...props, forms }, x0, z0);

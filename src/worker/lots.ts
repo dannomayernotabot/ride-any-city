@@ -89,7 +89,7 @@ function walks(l: Line, paths: Line[], pieces: Pieces) {
 
 /** Parking bays on both sides of the lanes in a car park, where there is open asphalt beside them. The map knows the lanes, the aerial photo the asphalt.
  * Returns the bays and the lines between them, each from the lane outwards. */
-export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, taken: Taken, seed: number): { bays: Bay[]; marks: [number, number, number, number][] } {
+export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, taken: Taken, seed: number, reserved?: (x: number, z: number) => boolean): { bays: Bay[]; marks: [number, number, number, number][] } {
   const bays: Bay[] = [], marks: [number, number, number, number][] = [], full = new Set<number>(), cell = (q: Spot) => Math.floor(q.x / 1.6) * 65536 + Math.floor(q.z / 1.6);
   let paths: Line[] = [], pieces: Pieces | undefined;
   function gapsAlong(l: Line) {
@@ -128,7 +128,7 @@ export function baysOf(lines: Line[], open: (x: number, z: number) => boolean, t
           // Reserve the turn against neighbouring aisles too. Keep the bay numbers
           // so trimming the end doesn't shuffle the rest of the cars.
           for (const d of [0.4, 2, 3.4, DEEP - 0.3]) for (const e of [0.4, WIDE / 2, WIDE - 0.4]) full.add(cell(at(s + e, d)));
-          if (corners.length && corners.some(([dir, a, b]) => dir === side && s < b && s + WIDE > a)) { first = true; continue; }
+          if (reserved?.(q.x, q.z) || (corners.length && corners.some(([dir, a, b]) => dir === side && s < b && s + WIDE > a))) { first = true; continue; }
           const dx = -q.dz * side, dz = q.dx * side, r = hash(seed + n * 7 + side, i), nose = hash(seed + n, i * 3 + side) < 0.78 ? 1 : -1;
           bays.push({ x: q.x, z: q.z, dx, dz, car: r < busy ? hash(seed + i, n * 5 + side) : -1, yaw: yawOf(dx * nose, dz * nose) + (hash(seed + i * 3, n + side) - 0.5) * 0.06 });
           for (const e of first ? [0, WIDE] : [WIDE]) { const a = at(s + e, 0), b = at(s + e, DEEP); marks.push([a.x, a.z, b.x, b.z]); }
