@@ -1,8 +1,8 @@
 {
-  "area": [40.43, -106.874, 40.513, -106.735],
+  "area": [40.43, -106.892, 40.517, -106.735],
   "latitude": 40.47,
-  "lanes": { "area": [40.5039, -106.874, 40.5051, -106.8687], "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-26T00:57:50Z" },
-  "streets": { "area": [40.43, -106.858, 40.513, -106.735], "twoLane": true, "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-26T00:57:50Z" },
+  "lanes": { "area": [40.455, -106.892, 40.51, -106.816], "shared": [1436493347], "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-26T00:57:50Z" },
+  "streets": { "area": [40.43, -106.858, 40.517, -106.735], "twoLane": true, "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-26T00:57:50Z" },
   "trees": {
     "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif",
     "licence": "CC-BY-4.0", "area": [40.431, -106.874, 40.513, -106.766],
