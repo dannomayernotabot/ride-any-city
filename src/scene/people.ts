@@ -5,10 +5,10 @@ import { back, DRIFTED, moving } from './film/marks';
 import { Eye, type Many, place, send, since, Under } from './many';
 import { world as shared } from './materials';
 import { once, type Piece, sheet, small, unpack } from './pack';
-import { CLIPS, COLUMNS, column, type Doing, poses, ROWS } from './poses';
+import { CLIPS, COLUMNS, column, type Doing, poses, ROWS, WINTER_COLUMNS } from './poses';
 import { NEARER } from './shade';
 import { turnTo, yawTo } from './streets';
-import { bit, type Extra, type Item, kit, KIT, skullOf } from './wear';
+import { bit, type Extra, type Item, kit, KIT, skullOf, WINTER_KIT } from './wear';
 
 // The people are scans from the Microsoft Rocketbox library, made small by tools/people.mjs. Each has a skeleton, and a walk
 // that was recorded from a real person; src/scene/poses.ts makes all other moves from it. The graphics card bends them: one
@@ -46,8 +46,9 @@ void hill_(inout vec3 p) { vec2 h = me_(4).xy; p.y += (p.x * h.y - p.z * h.x) * 
 vec3 hex_(float v) { vec3 c = vec3(floor(v / 65536.), mod(floor(v / 256.), 256.), mod(v, 256.)) / 255.; return c * c * (c * .305 + .682) + c * .0125; }
 `;
 
-export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
+export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUniform>, winter = false): THREE.MeshStandardMaterial {
   const m = moving(new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.6, alphaToCoverage: true, side: THREE.DoubleSide }));
+  if (winter) m.defines = { ...m.defines, WINTER: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, back);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND} flat varying vec4 vKind; varying vec4 vDye; varying vec3 vBind; flat varying vec4 vMe;`)
@@ -63,6 +64,9 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
           // A thing: its picture place says which colour it has and how bright.
           float ink = floor(uv.x * 16. + .5), k = uv.y * 2.; vec3 c = ink < .5 ? hex_(own_.x) : ink < 1.5 ? hex_(own_.y) : ink < 2.5 ? top_.rgb : ink < 3.5 ? vec3(.012) : ink < 4.5 ? vec3(.8, .78, .72) : ink < 5.5 ? vec3(.33, .19, .09) : ink < 6.5 ? vec3(.3) : ink < 7.5 ? vec3(.3, .12, .04) : vec3(.55, .75, 1.);
           vDye = vec4(c * k, ink); vKind = vec4(9., 0., zone_, style_);
+          #ifdef WINTER
+          if (ink == 11.) vDye = vec4(hex_(own_.y), 11. + .45 * uv.y);
+          #endif
           if (!has_(zone_, own_.z)) bind = vec3(0.);
         } else if (cloth_ > .5 && cloth_ < 1.5 || (zone_ > .5 && zone_ < 1.5 && style_ > .5)) {
           // A jacket stands off a little, also over bare arms.
@@ -72,6 +76,19 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
           if (legs_.a > 3.5) { vDye = vec4(legs_.rgb, 1.); vKind = vec4(2., 0., 0., own_.y); }
           else { vDye = vec4(legs_.rgb, legs_.a - long_ * 2.); vKind = vec4(2., 0., 0., long_); bind += normal * long_ * .006; }
         }
+        #ifdef WINTER
+        if (zone_ < 2.5 && part_ < .5) {
+          vKind.z = style_; // Keep the cuff level across triangles where trousers meet boots.
+          float bone = mod(joint.x - 6., 23.);
+          if (joint.x >= 6. && bone >= 3. && bone < 19.) {
+            bind += normal * .004; vKind.x = 5.;
+          } else if (vBind.y < (style_ > 3.5 ? .26 : .12)) {
+            bind.xz += normal.xz * (style_ > 3.5 ? .021 : .012);
+            if (style_ > 3.5) bind.y += max(0., normal.y) * .018 * (1. - smoothstep(.08,.12,vBind.y));
+          } else if (vKind.x == 2.) bind.xz += normal.xz * (style_ > 3.5 ? .019 : .009);
+          else if (vKind.x == 1.) bind += normal * .009;
+        }
+        #endif
         vec3 transformed = (pose * vec4(bind, 1.)).xyz; hill_(transformed);
         // How far they have come since the last frame, and close by also how far each limb has.
         vec4 drift = me_(5), was_ = me_(6); ${DRIFTED} if (was_.w > .5) { vec3 old_ = (bend_(was_, own_.w) * vec4(bind, 1.)).xyz; hill_(old_); moved_ += mat3(instanceMatrix) * (transformed - old_); }`);
@@ -91,10 +108,40 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
         else if (cloth_ > 8.) {
           diffuseColor.rgb = vDye.rgb; grain = 0.; float ink = floor(vDye.a + .5); sheen_ = ink < 1.5 ? .85 : ink < 2.5 ? .7 : ink < 3.5 ? .4 : ink < 5.5 ? .75 : .42;
           vec2 p = vec2(atan(vBind.x, vBind.z - uArm.z) * .1, vBind.y);
+          #ifdef WINTER
+          if (ink == 9.) {
+            float blue = mod(style_, 2.), sky = (vec4(reflect(-normalize(vViewPosition), normalize(vNormal)), 0.) * viewMatrix).y;
+            vec3 mirror = mix(vec3(.86,.19,.028), vec3(.025,.38,.81), blue);
+            diffuseColor.rgb = mirror * (.22 + .45 * vDye.g + .56 * smoothstep(-.14,.01,sky)) + .32 * smoothstep(.69,1.08,vDye.g);
+            sheen_ = .13;
+          } else if (ink == 10.) { diffuseColor.rgb = vec3(.65,.7,.73); sheen_ = .28; }
+          else if (ink == 11.) {
+            float t = (vDye.a - 11.) / .45 + vBind.y * .17;
+            float stripe = abs(fract(t * 11.) - .5);
+            diffuseColor.rgb = mix(vDye.rgb, vec3(.02,.034,.06), .87 * smoothstep(.42,.43,t) * (1. - smoothstep(.79,.8,t)));
+            if (t > .62 && t < .89) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78), 1. - smoothstep(.06,.1,stripe));
+            sheen_ = .39;
+          }
+          else
+          #endif
           if (zone_ > 5.5 && zone_ < 6.5) { rise_ = .0011 * sin(p.x * 900.) * near_; diffuseColor.rgb *= .92 + .16 * noise_(p * 240.); sheen_ = 1.; }
           else if (zone_ > 11.5 && zone_ < 12.5 && ink < .5) sheen_ = .28;
           else if (zone_ > 4.5 && zone_ < 5.5 || zone_ > 10.5 && zone_ < 11.5) { diffuseColor.rgb *= .9 + .2 * noise_(vBind.xy * 300.); }
         }
+        #ifdef WINTER
+        else if (cloth_ > 4.5 || (part < .5 && vBind.y < (zone_ > 3.5 ? .245 : .12))) {
+          float y = vBind.y, toes = 1. - smoothstep(.025,.035,y);
+          diffuseColor.rgb = vec3(.022,.028,.036) * (.64 + .45 * noise_(vBind.xy * 120.) + .55 * sqrt(lum_(texel.rgb)));
+          if (zone_ > 3.5 && y < .245) {
+            float clip_ = step(.77, fract(y * 22.)) * step(.095,y) * step(y,.213) * (1. - smoothstep(.02,.08,vBind.z));
+            float ridge = 1. - smoothstep(.002,.006,abs(y - .028));
+            diffuseColor.rgb *= 1. - .5 * smoothstep(.222,.235,y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.4), clip_ * .62 + ridge * .18);
+            sheen_ = .38;
+          }
+          diffuseColor.rgb *= 1. - .6 * toes;
+        }
+        #endif
         else if (eyes) {
           // Wet, in the shade of the lids, and now and then shut for a moment. The white is no brighter than a light cheek.
           grain = 0.; sheen_ = .16; diffuseColor.rgb = max(diffuseColor.rgb * .92 / (1. + .8 * lum_(diffuseColor.rgb)), .003); diffuseColor.rgb *= (.48 + .52 * smoothstep(-.62, -.16, eye_.y)) * (.55 + .45 * (1. - smoothstep(.5, .95, abs(eye_.x))));
@@ -112,11 +159,21 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
           float side = abs(vBind.x), down = dot(vec2(side, vBind.y) - uArm.xy, vec2(.707, -.707)), arm = smoothstep(.02, .06, down) * step(uArm.x - .02, side), y = mix(vBind.y, uArm.y - down, arm), front = step(vBind.z, uArm.z - .03) * (1. - arm);
           float fold = lum_(texture2D(map, vMapUv, 3.5).rgb) / max(uLight.x, .01); diffuseColor.rgb = vDye.rgb * mix(1., clamp(fold, .5, 1.7), .4); grain = sqrt(lum_(texture2D(map, vMapUv, 1.5).rgb)) * .008;
           if (style_ < 1.5) { float b = y / .078, c = abs(sin(b * 3.1416)); rise_ = .013 * pow(c, .55) + .0025 * noise_(vec2(side * 60., b * 3.)); diffuseColor.rgb *= .72 + .28 * smoothstep(0., .3, c); sheen_ = .5; }
-          else if (style_ < 2.5) { // A shell: matt, with taped seams over the shoulders and down the sleeves.
+          else if (style_ < 2.5${winter ? ' || style_ > 3.5' : ''}) { // A shell: matt, with taped seams over the shoulders and down the sleeves.
             sheen_ = .66; rise_ = .005 * noise_(vec2(side * 13., y * 8.) + 7.) + .0022 * noise_(vec2(side * 34., y * 27.)); float seam = 1. - smoothstep(.0015, .004, abs(y - uArm.y + .1 + side * .25) * (1. - arm) + arm * abs(down - .31)); rise_ -= .002 * seam; diffuseColor.rgb *= 1. - .3 * seam; }
           else { sheen_ = 1.; rise_ = .0016 * noise_(vBind.xy * 420.) * near_; diffuseColor.rgb *= .86 + .28 * noise_(vBind.xy * 210.); }
+          #ifdef WINTER
+          if (style_ > 3.5) {
+            float cut = smoothstep(-.004,.004,y - uArm.y + .135 - side * .18);
+            float cuff = 1. - smoothstep(.39,.41,down);
+            diffuseColor.rgb *= mix(.085, 1., cuff) * mix(1., style_ < 4.5 ? .26 : .72, cut);
+          }
+          #endif
           // Where the jacket is open one sees what the scan wears under it.
           float under = front * (1. - smoothstep(.085, .125, side)) * (1. - smoothstep(.72, .95, texel.a)), zip = (1. - under) * front * (1. - smoothstep(.003, .006, side)), flap = front * (1. - smoothstep(.011, .013, abs(side - .004))) * .5, pocket = front * (1. - smoothstep(.0018, .0042, abs(side - .125 + (vBind.y - uArm.w) * .32))) * step(abs(vBind.y - uArm.w), .075);
+          #ifdef WINTER
+          under = 0.; zip = front * (1. - smoothstep(.003,.006,side));
+          #endif
           diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * flap) * (1. - .7 * pocket), vec3(.05) + .3 * step(.5, fract(vBind.y * 170.)) * near_, zip); rise_ = (rise_ - .002 * pocket) * (1. - under); diffuseColor.rgb = mix(diffuseColor.rgb, texel.rgb, under); sheen_ = mix(sheen_, .9, under);
           sheen_ *= 1. - .45 * uWetness;
         }
@@ -139,7 +196,7 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
           if (cloth_ < 8. && part < 1.5 && !eyes) { float b = style_ > .5 && cloth_ < 1.5 ? 1.5 : 0., k = part > .5 ? .0025 : style_ > .5 ? .008 : .006; d += vec2(sqrt(lum_(texture2D(map, vMapUv + dx, b).rgb)) * k - grain, sqrt(lum_(texture2D(map, vMapUv + dy, b).rgb)) * k - grain) * (1. - away / 16.); }
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (d.x * r1 + d.y * r2)); }`)
-      .replace('#include <emissivemap_fragment>', 'if (cloth_ > 8. && vDye.a > 7.5) totalEmissiveRadiance += vDye.rgb * .35;')
+      .replace('#include <emissivemap_fragment>', `if (cloth_ > 8. && vDye.a > 7.5${winter ? ' && vDye.a < 8.5' : ''}) totalEmissiveRadiance += vDye.rgb * .35;`)
       // Under a roof no sky reaches them, only the lamps above and what sun comes in at the side: INSIDE in light.ts, but for one person at a time.
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/#ifdef INSIDE\s+(litAround = [^\n]+)\s+#endif/, 'if (vMe.x > .5) $1').replace('irradiance += lxLamps', 'if (vMe.x < .5) irradiance += lxLamps'))
       // Light gets a little way into skin and comes out red.
@@ -153,7 +210,7 @@ export function material(map: THREE.Texture, uniforms: Record<string, THREE.IUni
  // In the shade skin glows red from within instead of taking on the grey of the sky.
  else if (part > .5 && part < 1.5) outgoingLight = outgoingLight * mix(vec3(1.), vec3(1.1, .985, .93), (1. - hair_) * clamp(lum_(reflectedLight.indirectDiffuse) / max(lum_(reflectedLight.indirectDiffuse + reflectedLight.directDiffuse), 1e-4), 0., 1.)) + (1. - hair_) * diffuseColor.rgb * vec3(.055, .012, .006) * max(0., 1. - abs(dot(normal, normalize(vViewPosition)))) * lum_(outgoingLight) * 6.;\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'folk';
+  m.customProgramCacheKey = () => winter ? 'folk-winter' : 'folk';
   return m;
 }
 /** For shadows, which must move along. */
@@ -171,36 +228,43 @@ const scalp = (index: Uint16Array, wear: Uint8Array) => index.filter((_, i) => (
 const breath = () => new Promise<void>((ok) => setTimeout(ok, 0));
 async function slices(it: Iterator<unknown>, most = 4) { for (let since = performance.now(); !it.next().done; ) if (performance.now() - since > most) { await breath(); since = performance.now(); } }
 
-async function load(): Promise<Person[]> {
-  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']), maps = people.map((p) => sheet(FILES[`../assets/folk/${p.id}.webp`], half ? (plan.folk > 50 ? [576, 384] : [384, 256]) : undefined)), out: Person[] = [];
+async function scans() {
+  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']), maps = people.map((p) => sheet(FILES[`../assets/folk/${p.id}.webp`], half ? (plan.folk > 50 ? [576, 384] : [384, 256]) : undefined));
+  return { frames, people, view, maps };
+}
+// Switching season reuses the same pictures and scans. Only the snow scene makes the extra kit and poses.
+let source: ReturnType<typeof scans> | undefined;
+async function load(snow?: typeof import('./skiwear')): Promise<Person[]> {
+  const { frames, people, view, maps } = await (source ??= scans().catch(e => { source = undefined; throw e; })), out: Person[] = [], width = snow ? WINTER_COLUMNS : COLUMNS;
   for (const [i, p] of people.entries()) {
-    const joints = Float32Array.from(view(Int16Array, p.joints), (x) => x / 8192), data = new Uint16Array(COLUMNS * ROWS * 4), pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), nor = Float32Array.from(view(Int8Array, p.nor), (x) => x / 127);
+    const joints = Float32Array.from(view(Int16Array, p.joints), (x) => x / 8192), data = new Uint16Array(width * ROWS * 4), pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), nor = Float32Array.from(view(Int8Array, p.nor), (x) => x / 127);
     const walk = view(Int16Array, p.move).slice();
-    await slices(poses(joints, walk, frames, (k, v) => { data[k] = THREE.DataUtils.toHalfFloat(v); }));
-    const bones = new THREE.DataTexture(data, COLUMNS, ROWS, THREE.RGBAFormat, THREE.HalfFloatType); bones.magFilter = bones.minFilter = THREE.LinearFilter; bones.needsUpdate = true;
+    await slices(poses(joints, walk, frames, (k, v) => { data[k] = THREE.DataUtils.toHalfFloat(v); }, !!snow));
+    const bones = new THREE.DataTexture(data, width, ROWS, THREE.RGBAFormat, THREE.HalfFloatType); bones.magFilter = bones.minFilter = THREE.LinearFilter; bones.needsUpdate = true;
 
     // The body, then what one sees of its things from close by, then what one sees from across the street.
-    const body = { pos, nor, joint: view(Uint8Array, p.joint), weight: view(Uint8Array, p.weight), wear: view(Uint8Array, p.wear), index: [] }, fine = kit(body, joints, true); await breath();
-    const plain = kit(body, joints, false), n = pos.length / 3, from = [n, n + fine.pos.length / 3], all = from[1] + plain.pos.length / 3, uv = new Uint16Array(all * 2), joint = new Uint8Array(all * 4), weight = new Uint8Array(all * 4), wear = new Float32Array(all), P = new Float32Array(all * 3), N = new Float32Array(all * 3);
+    const body = { pos, nor, joint: view(Uint8Array, p.joint), weight: view(Uint8Array, p.weight), wear: view(Uint8Array, p.wear), index: [] }, fine = kit(body, joints, true, undefined, snow?.sew); await breath();
+    const plain = kit(body, joints, false, undefined, snow?.sew), n = pos.length / 3, from = [n, n + fine.pos.length / 3], all = from[1] + plain.pos.length / 3, uv = new Uint16Array(all * 2), joint = new Uint8Array(all * 4), weight = new Uint8Array(all * 4), wear = new Float32Array(all), P = new Float32Array(all * 3), N = new Float32Array(all * 3);
     uv.set(view(Uint16Array, p.uv)); joint.set(body.joint); weight.set(body.weight); wear.set(body.wear); P.set(pos); N.set(nor);
     [fine, plain].forEach((e, k) => { P.set(e.pos, from[k] * 3); N.set(e.nor, from[k] * 3); for (let v = 0, at = from[k]; v < e.joint.length; v++, at++) { joint[at * 4] = e.joint[v]; weight[at * 4] = 255; wear[at] = e.zone[v] * 16; uv[at * 2] = (e.ink[v * 2] / 16) * 65535; uv[at * 2 + 1] = (e.ink[v * 2 + 1] / 2) * 65535; } });
     const whole: [string, THREE.BufferAttribute][] = [['position', new THREE.BufferAttribute(P, 3)], ['normal', new THREE.BufferAttribute(N, 3)], ['uv', new THREE.BufferAttribute(uv, 2, true)], ['joint', new THREE.BufferAttribute(joint, 4)], ['weight', new THREE.BufferAttribute(weight, 4, true)], ['wear', new THREE.BufferAttribute(wear, 1)]];
     const shapes = p.lods.map((l, lod): Shape => {
-      const own = GREY === p.id ? scalp(view(Uint16Array, l), body.wear) : view(Uint16Array, l), e: Extra = lod ? plain : fine, base = from[lod ? 1 : 0], lists: number[][] = KIT.map(() => []), ends = [own.length];
+      const own = GREY === p.id ? scalp(view(Uint16Array, l), body.wear) : view(Uint16Array, l), e: Extra = lod ? plain : fine, base = from[lod ? 1 : 0], lists: number[][] = (snow ? WINTER_KIT : KIT).map(() => []), ends = [own.length];
       for (let v = 0; v < e.index.length; v += 3) lists[e.zone[e.index[v]] - 3].push(base + e.index[v], base + e.index[v + 1], base + e.index[v + 2]);
       for (const q of lists) ends.push(ends[ends.length - 1] + q.length);
       const index = new Uint16Array(ends[ends.length - 1]); index.set(own); lists.forEach((q, k) => index.set(q, ends[k]));
       const g = new THREE.BufferGeometry(); for (const [k, a] of whole) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(index, 1)); return { g, ends };
     });
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
-    const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(COLUMNS, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
-    out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i], uniforms), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' /* wears a hood of his own */, young: YOUNG.includes(p.id), uniforms });
+    const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(width, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
+    out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i].catch(e => { source = undefined; throw e; }), uniforms, !!snow), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' /* wears a hood of his own */, young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
   return out;
 }
 /** Fetched once, then kept for every city. */
 export const folk = once(load, plan.folk > 0);
+const winterFolk = once(async () => load(await import('./skiwear')), plan.folk > 0);
 
 /** Jackets, coats and jumpers; trousers and skirts. Mostly what people do wear: dark, grey, blue, with some colour here and there. */
 const TOPS = [0x23262b, 0x2b3445, 0x3d434a, 0x5b4a3a, 0x8a7a62, 0x4a5240, 0x6b2f33, 0xb8b2a4, 0x46627c, 0x1b1c1f, 0x7d8288, 0xa9713d, 0x2f4f4a, 0xcfcabd], LEGS = [0x1c1e22, 0x2c3a52, 0x3f5270, 0x55503f, 0x8b8069, 0x2a2b2d, 0x4a4d52, 0x36302a];
@@ -248,7 +312,7 @@ export function unlike(near: Dress[], cast: Person[], chill: number, has: Item[]
 /** What somebody does right now, and how they go over to it from what they did before. */
 export class Act {
   doing: Doing = 'walk'; private was: Doing = 'walk'; private wt = 0; private k = 0;
-  constructor(public t = 0) {}
+  constructor(public t = 0, doing: Doing = 'walk') { this.doing = this.was = doing; }
   to(what: Doing, at = this.t) {
     if (what === this.doing) return;
     this.was = this.doing; this.wt = this.t; this.k = 1; this.doing = what; this.t = at;
@@ -262,7 +326,7 @@ export class Act {
 }
 
 const FLAT: [number, number] = [0, 0];
-interface Batch { mesh: THREE.InstancedMesh; row: THREE.InstancedBufferAttribute; ends: number[]; /** The last thing that anybody has. */ last: number }
+interface Batch { mesh: THREE.InstancedMesh; row: THREE.InstancedBufferAttribute; ends: number[]; /** The last item worn, or the union of all the bits for a winter batch. */ last: number; whole?: Uint16Array; shown?: number }
 /** Draws people: each frame anew, only those in view, and with as many triangles as one can see from there. */
 export class Crowd {
   readonly group = new THREE.Group();
@@ -270,9 +334,9 @@ export class Crowd {
   readonly props = new Map<string, Many>();
   cast: Person[] = [];
   /** One for each person, and after them the figures that a place has added. */ readonly sets: { p: Person; extra?: Dress; lods: Batch[]; /** What throws its shadow, close by and farther off. */ dark: Batch[] }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
-  constructor(private most: number, private eye: Eye, ready?: () => void) {
+  constructor(private most: number, private eye: Eye, ready?: () => void, private winter = false) {
     this.data = new Float32Array(most * WIDE * 4); this.table = new THREE.DataTexture(this.data, WIDE, most, THREE.RGBAFormat, THREE.FloatType); this.feet = new Under(Math.min(most, 260)); this.group.add(this.feet.mesh);
-    this.cancel = folk((all) => {
+    this.cancel = (winter ? winterFolk : folk)((all) => {
       this.cast = all;
       const max = Math.ceil(most / 3);
       this.sets.push(...all.map((p) => ({ p, lods: p.shapes.map((s, i) => this.batch(p, s, i ? max : 12, false)), dark: [this.batch(p, p.shapes[2], 16, true), this.batch(p, p.shapes[3], 40, true)] })));
@@ -282,11 +346,13 @@ export class Crowd {
   batch(p: Person, s: Shape, max: number, dark: boolean): Batch {
     const g = new THREE.BufferGeometry(), row = new THREE.InstancedBufferAttribute(new Float32Array(max), 1), mesh = new THREE.InstancedMesh(g, dark ? p.blank : p.look, max);
     for (const [k, a] of Object.entries(s.g.attributes)) g.setAttribute(k, a);
-    g.setIndex(s.g.index); row.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('row', row);
+    // When skis are present, skip all intervening equipment nobody in the batch carries.
+    const whole = this.winter ? s.g.index!.array as Uint16Array : undefined;
+    g.setIndex(whole ? new THREE.BufferAttribute(whole.slice(), 1).setUsage(THREE.DynamicDrawUsage) : s.g.index); row.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('row', row);
     mesh.frustumCulled = false; mesh.castShadow = dark; mesh.receiveShadow = !dark; mesh.count = 0; mesh.visible = false; this.group.add(mesh);
     // Only its shadow is wanted, so nothing of it is drawn into the picture itself.
     if (dark) { mesh.customDepthMaterial = p.shade; mesh.layers.set(NEARER); }
-    return { mesh, row, ends: s.ends, last: 0 };
+    return { mesh, row, ends: s.ends, last: 0, whole };
   }
   begin() {
     for (const { mesh } of this.props.values()) mesh.visible = false;
@@ -317,7 +383,7 @@ export class Crowd {
     const had = since(d, x, y, z, yaw, a, o + 20); let was = this.acts.get(d); if (!was) this.acts.set(d, (was = new Float32Array(3)));
     for (let i = 0; i < 3; i++) { a[o + 24 + i] = was[i]; was[i] = a[o + i]; } a[o + 27] = had && away < 24 ? 1 : 0;
     if (away < 9) this.gaze(d, kit, x, y, z, yaw, away, look, a, o + 28); else a[o + 28] = a[o + 29] = a[o + 30] = 0;
-    const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = Math.max(m.last, last); };
+    const add = (m: Batch) => { const i = m.mesh.count; if (i >= m.row.count) return; m.mesh.count++; place(m.mesh.instanceMatrix.array as Float32Array, i, x, y, z, yaw, pitch, d.size, bank); m.row.setX(i, row); m.last = m.whole ? m.last | kit : Math.max(m.last, last); };
     if (seen) { const lod = away < (s.extra ? 17 : this.reach) ? 0 : away < 17 ? 1 : away < 46 ? 2 : 3; if (!lod && !s.extra) this.close++; add(s.lods[lod]); if (away < 45 && !pitch) this.feet.put(0.8, 0.8, 0.5, x, y, z, yaw); }
     if (dark) add(s.dark[away < 11 && s.dark[0].mesh.count < 16 ? 0 : 1]);
   }
@@ -325,7 +391,21 @@ export class Crowd {
     this.feet.done(); this.table.needsUpdate = true;
     this.sets.forEach((s) => {
       s.p.uniforms.uFolk.value = this.table;
-      for (const { mesh, row, ends, last } of [...s.lods, ...s.dark]) if ((mesh.visible = mesh.count > 0)) { mesh.geometry.setDrawRange(0, ends[last]); send(mesh.instanceMatrix, mesh.count); send(row, mesh.count); }
+      for (const m of [...s.lods, ...s.dark]) {
+        const { mesh, row, ends, last, whole } = m;
+        if (!(mesh.visible = mesh.count > 0)) continue;
+        if (!whole) mesh.geometry.setDrawRange(0, ends[last]);
+        else if (m.shown !== last) {
+          m.shown = last;
+          const index = mesh.geometry.index!; let n = ends[0];
+          for (let j = 1; j < ends.length; j++) if (last & (1 << (j - 1))) {
+            index.array.set(whole.subarray(ends[j - 1], ends[j]), n); n += ends[j] - ends[j - 1];
+          }
+          if (n > ends[0]) { index.clearUpdateRanges(); index.addUpdateRange(ends[0], n - ends[0]); index.needsUpdate = true; }
+          mesh.geometry.setDrawRange(0, n);
+        }
+        send(mesh.instanceMatrix, mesh.count); send(row, mesh.count);
+      }
     });
   }
   /** Shapes and materials stay: the next city has the same people. */
