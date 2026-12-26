@@ -2,6 +2,7 @@
 
 ## Sources
 
+- Checked mall parking rows against USGS aerials (PD, https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer).
 - Checked paths and estimated terrace and boarding clearances against © OpenStreetMap contributors (ODbL, https://www.openstreetmap.org/copyright, 1106456431, 237694584, 241882954, 5012803626) and USDA/USGS aerials (public domain, https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer).
 - Estimated doors, fire bays and aprons from Overture and © OSM contributors (ODbL, 123896936, 1507250265, 233806939, 1098308105, 234579216), checked against USDA NAIP and USGS (public domain), linked below.
 - Estimated entrances, grades and roof sections from [USGS aerials](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) (public domain) and [© OpenStreetMap contributors](https://osm.org/copyright) (ODbL, 234177244, 234177570, 123742078, 237600662, 234566817, 234579216), with the arena label corrected on 238463654.

@@ -212,6 +212,16 @@ export class Props {
     if (this.young ? now > this.next : was) this.seen = -1;
     this.shine(p);
     if (this.seen === this.world.version && this.lofty === high && p.distanceTo(this.last) < (high ? 40 : 12)) return;
+    // A vertical climb changes the models, but never which spaces are occupied.
+    if (this.seen !== this.world.version || this.last.x !== p.x || this.last.z !== p.z) {
+      this.fleet.parked.length = 0;
+      const region = this.world.region;
+      this.each('cars', 7, p.x, p.z, region.alpine ? 84 : 230, (a, i) => {
+        if (!this.world.canPark(a, i)) return;
+        const seed = a[i + 5], k = kindOf(region.cc, seed, true);
+        this.fleet.parked.push(standing(k, paintOf(k, seed), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6], seed));
+      });
+    }
     this.lofty = high;
     this.seen = this.world.version;
     this.last.copy(p);
@@ -257,8 +267,6 @@ export class Props {
     }
     for (const m of all) m.done();
     flora.winter(reach);
-    this.fleet.parked.length = 0;
-    if (!high) this.each('cars', 7, p.x, p.z, region.alpine ? 84 : 230, (a, i) => { if (!this.world.canPark(a, i)) return; const k = kindOf(this.world.region.cc, a[i + 5], true); this.fleet.parked.push(standing(k, paintOf(k, a[i + 5]), a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6], a[i + 5])); });
     this.lamps[0].n = this.lamps[1].n = this.signals.n = this.lights.n = 0;
     this.lit = [];
     if (!high) {

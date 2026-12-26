@@ -2,11 +2,11 @@ import { KINDS, COLOURS, paintIndex } from '../shared/cars';
 export { KINDS, kindOf } from '../shared/cars';
 import { frost, skiRack } from './snow';
 import * as THREE from 'three';
-import { hash } from '../shared/geo';
+import { hash, smooth } from '../shared/geo';
 import { plan } from '../machine';
 import type { Taxi } from '../shared/street';
 import { back, DRIFT, DRIFTED, moving } from './film/marks';
-import { carried, type Eye, Many, Under } from './many';
+import { carried, type Eye, Many, send, Under } from './many';
 import { patch, world as shared } from './materials';
 import { NEARER } from './shade';
 import { once, type Piece, sheet, small, unpack } from './pack';
@@ -300,9 +300,9 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   if (MIRRORS[p.id]) mirror.fromArray(MIRRORS[p.id], 6).multiply(new THREE.Vector4(size[0], s, size[0], s));
   const own = { uMirror: { value: mirror }, uPickup: { value: p.id === 'pickup' ? 1 : 0 }, uLetters: LETTERS, uPanel: PANEL, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
   return patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'car', [
-    DRIFT + ' uniform vec3 uSun; uniform vec2 uPanel; uniform float uAlong, uTrack; attribute float part; attribute vec2 hub; attribute vec3 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vCab, vMirror; flat varying float vWhich; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic;', /* glsl */ `
+    DRIFT + ' uniform vec3 uSun; uniform vec2 uPanel; uniform float uAlong, uTrack; attribute float part; attribute vec2 hub; attribute vec4 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vCab, vMirror, vAir; flat varying float vWhich; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic;', /* glsl */ `
     vMirror = part == 0. && hub.x != 0. ? normal.z : 0.;
-    vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.);
+    vAir = go.w; vPart = part; vAt = position; vPic = uv; vCab = floor((go.z + 2.) / 4.);
     // Keep the sun direction in car space beside the brake and driver.
     vGo = vec4(dot(instanceMatrix[0].xyz, uSun), go.y, go.z - 4. * vCab, dot(instanceMatrix[2].xyz, uSun)); vWhich = floor(feel.w * .25 + .5);
     if (part > 1.5 && part < 3.5) { float a = -go.x / max(hub.x, .2), c = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * c - q.y * s_, q.x * s_ + q.y * c);
@@ -328,7 +328,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     }
     vFeel = vec4(feel.xyz, feel.w - 4. * vWhich);
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
-  ], [`varying vec4 vFeel; varying float vPart, vCab, vMirror; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull, uMirror; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
+  ], [`varying vec4 vFeel; varying float vPart, vCab, vMirror, vAir; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull, uMirror; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
     float mirror = 0.; vec2 glass = vec2(0.);
     float near_ = 1. - smoothstep(3., 4., away), through = 0.;
@@ -446,6 +446,8 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     float to = 1. - max(dot(vw, normal), 0.);
     sGlow += mix(mi, vec3(grey(mi)), .25 * pane) * (mix(lack * mix(.075, .95, pow(to, 3.6)), mix(.08, .95, pow(to, 3.6)), pane) + .76 * mirror);
   }`], (s) => s.replace('#include <opaque_fragment>', /* glsl */ `
+    // The other pixels belong to the simple body above the street.
+    if (vAir > sift_()) discard;
     // Wait for snow, lamp glints and the sky. Only rays that cleared the seats and far frame can open.
     if (away >= 4.) { if (through * pane > sift_()) discard; }
     else if (through > 0.) {
@@ -522,19 +524,66 @@ export const standing = (kind: number, colour: THREE.Color, x: number, y: number
 
 /** One kind of vehicle at one distance. */
 export class Row extends Many {
-  readonly feel: THREE.InstancedBufferAttribute;
-  constructor(g: THREE.BufferGeometry, m: THREE.Material, max: number) { super(g, m, max, false, true, 'go', true); this.mesh.receiveShadow = true; this.feel = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.feel.setUsage(THREE.DynamicDrawUsage); g.setAttribute('feel', this.feel); }
-  put(v: Vehicle) {
-    const i = this.add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll); this.tint(i, v.colour); this.own!.setXYZ(i, v.rolled, v.brake, v.driver + 4 * v.taxi);
+  readonly feel: THREE.InstancedBufferAttribute; private go: THREE.InstancedBufferAttribute;
+  constructor(g: THREE.BufferGeometry, m: THREE.Material, max: number) {
+    super(g, m, max, false, true, undefined, true);
+    const four = () => new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('go', this.go = four()); g.setAttribute('feel', this.feel = four());
+  }
+  put(v: Vehicle, air = 0) {
+    const i = this.add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll); this.tint(i, v.colour); this.go.setXYZW(i, v.rolled, v.brake, v.driver + 4 * v.taxi, air);
     // Two low bits for the turn signal, leaving 22 for the serial in an exact float.
     this.feel.setXYZW(i, v.dip, v.lean, v.steer, 4 * Math.floor(v.seed * 4194304) + v.blink); this.follow(i, v.who ?? null, v.yaw); return i;
   }
-  done() { super.done(); this.feel.needsUpdate = true; }
+  done() { super.done(); if (this.n) { send(this.go, this.n); send(this.feel, this.n); } }
 }
+
+/** One draw for the whole view from above. Two open boxes, with sloping glass
+ * between the sill and the roof. The instance axes give the actual dimensions. */
+function overhead() {
+  const pos: number[] = [], indices: number[] = [];
+  const box = (bottom: number, top: number, w: number, l: number, inset: number) => {
+    const ring = (x: number, y: number, z: number) => [[-x, y, -z], [-x, y, z], [x, y, z], [x, y, -z]];
+    const a = ring(w, bottom, l), b = ring(w - inset * .5, top, l - inset);
+    const face = (...points: number[][]) => {
+      const i = pos.length / 3;
+      pos.push(...points.flat()); indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    };
+    face(...b);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; face(a[i], a[j], b[j], b[i]); }
+  };
+  box(.02, .64, .52, .515, .055); box(.64, 1, .45, .34, .12);
+  const g = new THREE.BufferGeometry().setIndex(indices);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const height = { value: 1 }, m = moving(new THREE.MeshLambertMaterial({ alphaToCoverage: true }));
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, back, { uHeight: height, uSnow: shared.snow });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      ${DRIFT} attribute vec3 cab; uniform float uHeight, uSnow;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      bool glass = normal.y < .99 && normal.y > .1;
+      if (glass || position.y > .64) transformed.z += cab.y;
+      vec3 coat = glass ? vec3(.045, .059, .08) : vColor.rgb * smoothstep(.0, .55, position.y);
+      float cap = normal.y > .99 ? .82 : glass && cab.z == 0. ? .35 : 0.;
+      vColor.rgb = uSnow > 0. ? mix(coat, vec3(.71, .8, .94), cap) : coat;
+      // Length and width in the finished picture, including the angle of view.
+      mat4 car = modelViewMatrix * instanceMatrix;
+      float depth = max(1., -car[3].z);
+      vec2 offset = car[3].xy / depth;
+      float span = max(length(car[0].xy + offset * car[0].z), length(car[2].xy + offset * car[2].z));
+      float pixels = .5 * uHeight * projectionMatrix[1][1] * span / depth;
+      vColor.a = cab.x * smoothstep(1., 2., pixels);
+      ${DRIFTED}`);
+  };
+  const air = new Many(g, m, 2048, false, true, 'cab', true);
+  air.mesh.onBeforeRender = r => { height.value = r.domElement.height; };
+  return air;
+}
+
 /** All vehicles, those that stand and those that drive. Each frame only those in view are drawn, with as many triangles as one can see from there. */
 export class Fleet {
   /** Filled anew every few metres, and every frame. */ readonly parked: Vehicle[] = []; readonly moving: Vehicle[] = [];
-  private rack?: Many;
+  private rack?: Many; private air?: Many;
   private rows: Row[][] = []; private dark: Many[] = []; private under = new Under(140); private cabs: Many; private roofs: [number, number][] = []; private cancel: () => void; private closest = 24;
   get ready() { return this.rows.length > 0; }
   constructor(private group: THREE.Group, private eye: Eye, ready?: () => void, snowy = false) {
@@ -550,6 +599,7 @@ export class Fleet {
         }
         return c.shapes.map((g, i) => new Row(g.clone(), mat, [20, 90, 260][i]));
       });
+      this.air = overhead(); group.add(this.air.mesh);
       this.roofs = all.map((c) => c.roof);
       // Shadows come from a plain body that is not drawn itself.
       this.dark = all.map((c) => { const m = new Many(c.shapes[2].clone(), new THREE.MeshBasicMaterial(), 60, true); m.mesh.layers.set(NEARER); return m; });
@@ -558,7 +608,8 @@ export class Fleet {
     });
   }
   show() {
-    const { eye, rows } = this; if (!rows.length) return;
+    const { eye, rows, air } = this; if (!air) return;
+    air.n = 0;
     for (const m of [...rows.flat(), ...this.dark, this.under, this.cabs]) m.n = 0;
     if (this.rack) this.rack.n = 0;
     let fine = 0;
@@ -566,23 +617,38 @@ export class Fleet {
       const away = Math.hypot(v.x - eye.at.x, v.z - eye.at.z), { long, wide } = KINDS[v.kind], seen = eye.in(v.x, v.y + 1, v.z, long * 0.6);
       if (away < 48 && !this.dark[v.kind].full) this.dark[v.kind].add(v.x, v.y, v.z, v.yaw, v.pitch, 1, v.roll);
       if (!seen) continue;
-      const lod = away < this.closest ? 0 : away < 75 ? 1 : 2, set = rows[v.kind], m = set[lod].full ? set[2] : set[lod]; if (m.full) continue;
+      const above = eye.at.y - v.y, blend = air.full ? 0 : smooth(115, 150, above);
+      if (blend) {
+        const [up, back] = this.roofs[v.kind], j = air.add(v.x, v.y, v.z, v.yaw, v.pitch, wide, v.roll, up / wide), a = air.mesh.instanceMatrix.array;
+        for (let o = j * 16 + 8; o < j * 16 + 11; o++) a[o] *= long / wide;
+        air.tint(j, v.colour); air.own!.setXYZ(j, blend, v.kind < 5 ? back / long : 0, v.driver);
+        if (blend === 1) { air.follow(j, v.who ?? null, v.yaw); continue; }
+      }
+      const d = above > 40 ? Math.hypot(away, above - 40) : away;
+      const lod = d < this.closest ? 0 : d < 75 ? 1 : 2, set = rows[v.kind], m = set[lod].full ? set[2] : set[lod]; if (m.full) continue;
       if (!lod) fine++;
-      const i = m.put(v);
-      if (away < 90) this.under.put(wide * 1.3, long * 1.1, 0.72, v.x, v.y, v.z, v.yaw, v.pitch, v.roll);
+      const i = m.put(v, blend);
+      // During the handover both bodies need the same motion, measured only once.
+      if (blend) {
+        const a = m.drift!.array, j = i * 4;
+        air.drift!.setXYZW(air.n - 1, a[j], a[j + 1], a[j + 2], a[j + 3]);
+      }
+      if (away < 90) this.under.put(wide * 1.3, long * 1.1, 0.72 * (1 - blend), v.x, v.y, v.z, v.yaw, v.pitch, v.roll);
       const top = v.taxi ? this.cabs : this.rack && !v.who && v.kind !== 3 && away < 85 && (v.seed * 421) % 1 < .22 ? this.rack : null;
       if (!top || top.full) continue;
       const a = m.mesh.instanceMatrix.array, o = i * 16, [up, back] = this.roofs[v.kind];
-      top.add(v.x + a[o + 4] * up + a[o + 8] * back, v.y + a[o + 5] * up + a[o + 9] * back, v.z + a[o + 6] * up + a[o + 10] * back, v.yaw, v.pitch, 1, v.roll);
+      top.add(v.x + a[o + 4] * up + a[o + 8] * back, v.y + a[o + 5] * up + a[o + 9] * back, v.z + a[o + 6] * up + a[o + 10] * back, v.yaw, v.pitch, 1 - blend, v.roll);
     }
     // Few are drawn finest: where many stand close together, that begins closer.
     this.closest = Math.max(8, Math.min(22, this.closest + (fine > 7 ? -0.4 : 0.2)));
     for (const m of [...rows.flat(), ...this.dark, this.under, this.cabs]) m.done();
-    this.rack?.done();
+    // Let the renderer prepare this shader before the first climb.
+    air.done(); air.mesh.visible = true; this.rack?.done();
     (this.cabs.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.2 + shared.night.value * 1.6;
   }
   close() {
     this.cancel();
+    if (this.air) { const m = this.air.mesh; m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); }
     if (this.rack) {
       const m = this.rack.mesh; m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose();
       for (const rows of this.rows) (rows[0].mesh.material as THREE.Material).dispose();
