@@ -8,7 +8,7 @@ export default {
   stops: [
     { name: 'Campus Martius', kind: 'Square', lat: 42.33210, lon: -83.04670, look: 174, exact: true, up: 2 },
     { name: 'Michigan Central Station', kind: 'Landmark', lat: 42.32987, lon: -83.07729, look: 198, exact: true, up: 6 },
-    { name: 'Guardian Building', kind: 'Tower', lat: 42.329334, lon: -83.046625, look: 40, exact: true, up: 30 },
+    { name: 'Guardian Building', kind: 'Tower', lat: 42.328576, lon: -83.046139, look: 8, exact: true, up: 38 },
     { name: 'Ambassador Bridge', kind: 'Bridge', lat: 42.3150, lon: -83.0742, look: 200, exact: true, up: 8 },
     { name: 'Fox Theatre', kind: 'Stage', lat: 42.33835, lon: -83.05150, look: 285, exact: true, up: 14 },
     { name: 'Comerica Park', kind: 'Stadium', lat: 42.33945, lon: -83.04895, look: 148, exact: true, up: 4 },

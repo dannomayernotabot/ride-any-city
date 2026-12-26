@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bar, box, dye, join, rod } from '../../src/scene/models';
-import { arched, group, lit } from '../../src/landmarks/famous';
+import { arched } from '../../src/landmarks/famous';
+import { flood, group, lights, made, shine } from '../../src/landmarks/kit';
 import type { Landmark } from '../../src/landmarks/index';
 import { solid } from '../../src/landmarks/seattle';
 import later from './later';
@@ -21,7 +22,7 @@ function letters(text: string, w: number, h: number, colour: number, x: number, 
 
 /** The "Cathedral of Finance" of 1929: orange brick with bands of coloured tile, stepped at the top. */
 function guardian() {
-  const brick = 0xb4683f, light = 0xc98352, p: Parts = [], glass: Parts = [], tile = [0xd9cda8, 0x2f7f74, 0xc9512f, 0xe0b04a];
+  const brick = 0xb4683f, light = 0xc98352, p: Parts = [], glass: Parts = [], warm: Parts = [], tile = [0xd9cda8, 0x2f7f74, 0xc9512f, 0xe0b04a];
   // x runs along the street, 83 metres; the taller end, to the north, is at positive x.
   const block = (x: number, w: number, d: number, y0: number, y1: number) => {
     p.push(dye(box(w, y1 - y0, d, x, (y0 + y1) / 2, 0), brick));
@@ -32,10 +33,16 @@ function guardian() {
     const panes: Parts = [];
     for (let i = 0; i < n; i++) for (const s of [-1, 1]) panes.push(dye(box((w / n) * 0.56, 2.1, 0.2, x - w / 2 + ((i + 0.5) * w) / n, 0, (s * d) / 2 + s * 0.06), 0x2d3439));
     for (let i = 0; i < m; i++) for (const s of [-1, 1]) panes.push(dye(box(0.2, 2.1, (d / m) * 0.56, x + (s * w) / 2 + s * 0.06, 0, -d / 2 + ((i + 0.5) * d) / m), 0x2d3439));
-    const row = join(panes);
-    for (let j = 0; j < rows; j++) glass.push(row.clone().translate(0, y0 + 1 + j * 3.75 + 1.1, 0));
+    // Keep light inside each opening, including where the spacing changes at a setback.
+    let seed = 193;
+    for (let j = 0; j < rows; j++) {
+      const off: Parts = [], on: Parts = [], y = y0 + 2.1 + j * 3.75;
+      for (const pane of panes) ((seed = seed * 16807 % 2147483647) < 7e8 ? on : off).push(pane);
+      if (off.length) glass.push(join(off).translate(0, y, 0));
+      if (on.length) warm.push(join(on).translate(0, y, 0));
+    }
     // A crown of tiles.
-    tile.forEach((c, i) => p.push(dye(box(w + 0.5, 0.42, d + 0.5, x, y1 - 2.6 + i * 0.62, 0), c)));
+    tile.forEach((c, i) => p.push(dye(box(w + 1.15, 0.53, d + 1.15, x, y1 - 2.6 + i * 0.62, 0), c)));
   };
   block(0, 83, 25, 9, 88); block(3, 72, 22.5, 88, 104); block(24, 32, 25.4, 9, 122); block(24, 25, 20, 122, 136); block(24, 17, 14.5, 136, 146); block(-28, 18, 20, 88, 117); block(-28, 12, 14, 117, 124);
   p.push(dye(box(84, 9, 26, 0, 4.5, 0), 0x8d6a5c), dye(box(84.6, 0.7, 26.6, 0, 9.1, 0), tile[0]), dye(rod(0.16, 0.06, 26, 24, 146, 0, 6), 0xc7cbcc));
@@ -43,7 +50,7 @@ function guardian() {
   for (let i = 0; i < 4; i++) p.push(arched(15 - i * 1.7, 19 - i * 1.7, 0.7, 9.6 - i * 1.1, 9 - i * 0.5, -13.9 + i * 0.35, [light, tile[1], tile[0], tile[2]][i]).translate(24, 0, 0));
   glass.push(dye(box(6.6, 11.4, 0.3, 24, 5.7, -13.1), 0x26343a));
   for (let i = -6; i <= 6; i++) if (Math.abs(i * 6.2 - 24) > 9) glass.push(dye(box(4.2, 5.4, 0.3, i * 6.2, 4, -13.1), 0x2a3338));
-  return group(solid(p, 0.8, 0), solid(glass, 0.2, 0.35));
+  return group(made(p, 'brick'), solid(glass, .24, .25), lights(warm, 0xffda9f));
 }
 
 const STEEL = 0x46554f, HALF = 282, TOP = 116, ROAD = 47, SIDE = 8.6;
@@ -83,7 +90,8 @@ function ropes() {
 export default [
   ...later,
   // The Guardian and the bridge.
-  { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, build: guardian, move: (o, _, night) => lit(o, night, 0xffa860, 0.14) },
+  { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, build: guardian,
+    move(o, _, night) { flood(o, night, 0xffbe86, .58, 145); shine(o, night, .62); } },
   { name: 'Ambassador Bridge, north tower', lat: 42.314459, lon: -83.075675, clear: 14, look: 334.4, build: gate },
   { name: 'Ambassador Bridge, south tower', lat: 42.309887, lon: -83.072719, clear: 14, look: 334.4, build: gate },
   { name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, build: ropes },
