@@ -449,7 +449,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     mask.fill([[a.x, a.z, b.x, b.z, f.x, f.z, d.x, d.z]], ROAD);
     yard.push((a.x + d.x) / 2 + x0, (a.z + d.z) / 2 + z0, (b.x + f.x) / 2 + x0, (b.z + f.z) / 2 + z0, (c.far - l.half - l.walk) / 2);
   }
-  const { onRoad: pavedRoad, plan: streetsPlan, paths: footways, lanes, verges, cleared } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null, mask);
+  const { onRoad: pavedRoad, plan: streetsPlan, paths: footways, lanes, verges, cleared, parking } = paveStreets(lines, g, { walk, curb, road, mark, lawn }, region, near, taken, courts, near && !photo ? (x, z) => (soil.at(x, z) & SQUARE) !== 0 || (coverAt(x, z) > 150 && !(mask.at(x, z) & (LAWN | WOOD)) && !(soil.at(x, z) & OTHER)) : null, mask);
   for (const f of floors) layFloor(f, g, (x, z) => (x >= 0 && z >= 0 && x < size && z < size ? g.height(x, z) : site.elev.at((tx + x / size) / TILES, (ty + z / size) / TILES)), { walk, curb, road, mark });
   const onRoad = (x: number, z: number) => pavedRoad(x, z) || (Math.min(x, z, size - x, size - z) < 11 && occupied(x, z));
   const pavement = (x: number, z: number) => {
@@ -514,8 +514,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
 
   // Car parks.
   if (measured) for (const m of measured) kit!.park(m, g, x0, z0, use, props);
-  if (paved) {
-    const open = (x: number, z: number) => paved(x, z) && !occupied(x, z, 0.4) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8);
+  if (paved || parking) {
+    const open = (x: number, z: number) => (paved ? paved(x, z) : parking!.holds(x, z) && !footways.holds(x, z)) && !occupied(x, z, 0.4) && !(mask.at(x, z) & (HOUSE | WATER | WOOD | LAWN)) && !posts.hit(x, z, 0.8);
     const { bays, marks } = baysOf(lines, open, taken!, seed);
     if (cleared) for (const b of bays) cleared.keep(disc(b.x, b.z, 3.2, 8));
     for (const [ax, az, bx, bz] of marks) { const l = Math.hypot(bx - ax, bz - az), px = (-(bz - az) / l) * 0.05, pz = ((bx - ax) / l) * 0.05; g.drape(use, [ax + px, az + pz, ax - px, az - pz, bx - px, bz - pz, bx + px, bz + pz], WHITE, PAINT, 0.018); }

@@ -14,14 +14,14 @@ import { lengths, Pieces, RAIL, type Way } from './ways';
 
 export interface Cross { s: number; half: number; rank: number; other: number }
 /** A street in metres from the corner of its tile. */
-export interface Line { service?: Way['service']; measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
+export interface Line { service?: Way['service']; pavedAisle?: boolean; measured?: Measured; gravel?: number; p: number[]; s: number[]; len: number; rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; dirt: boolean; tram: boolean; steps: boolean; cross: Cross[]; piers?: { s: number; off: number }[]; pass?: [number, number]; /** How far from the middle the houses stand, and whether they line most of it on both sides. */ clear: number; lined: boolean; /** Paved with setts or bricks; with slabs of concrete; with a gutter of concrete. */ stone: boolean; slabs: boolean; pan: boolean; /** Of asphalt: ways for bicycles, and paths in parks. */ tar?: boolean; /** Bicycles go both ways on it. */ trail?: boolean; pathLight?: Way['pathLight']; /** Set on the main street of a town. */ main?: Main; /** Leads onto a freeway or off it. */ ramp?: boolean; /** The lanes of a freeway. half is then the widest place. */ lay?: Lay }
 /** What is known about a main street beyond the map, in metres from the corner of the tile: the corners with traffic lights, the bus stops, trees that the city itself plants, and the block paved with bricks, with a point on that side of the street. */
 export interface Main { lights: [number, number][]; stops: [number, number][]; trunks: [number, number][]; bricks?: { from: [number, number]; to: [number, number]; by: [number, number] } }
 export interface Spot { x: number; z: number; dx: number; dz: number }
 
 export function lineOf(w: Way, k: number): Line {
   const p = w.p.map((v) => v * k), s = lengths(p);
-  return { p, s, len: s[s.length - 1], rank: w.rank, service: w.service, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
+  return { p, s, len: s[s.length - 1], rank: w.rank, service: w.service, pavedAisle: w.pavedAisle, half: w.half, walk: 0, verge: 0, oneway: w.oneway, dirt: w.dirt, tram: w.tram, steps: w.steps, cross: [], clear: Infinity, lined: false, stone: false, slabs: false, pan: false, tar: w.trail, trail: w.trail && !w.oneway, pathLight: w.pathLight, ramp: w.ramp, lay: w.lay };
 }
 
 /** The point at s metres along, off metres to the right of it. */
@@ -508,12 +508,23 @@ export function paveStreets(lines: Line[], g: Ground, s: StreetSurfs, region: Re
     if (taken && l.verge) lawns(l, (poly, rgb, kind, f) => { g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f); verges.add({ poly, f, own: 0, of: l }); }, s.lawn, taken, mask);
     if (taken && l.main?.bricks) bricks(l, l.main.bricks, (poly, rgb, kind, f) => g.drape(s.walk, poly, rgb, kind, RISE.walk + 0.004, f), taken);
   }
+  // A map tile carries the parking aisle but only a point for the lot.
+  // Without a photo allow one row of bays on either side, even around a bend.
+  let parking: Near | undefined;
+  if (near && laid) for (const l of lines) if (l.pavedAisle) {
+    const put = once(parking ??= new Near(), (p, rgb, kind) => {
+      g.drape(s.road, p, rgb, kind, 0.01);
+      mask?.fill([p], ROAD);
+    });
+    ribbon(l, l.half + 5.6, put, 0x626265, ASPHALT);
+  }
   // Keep both ends of each crosswalk open, even on the closed side of a T. The stripes reach 4.3 m past the side street.
   const kept = new Near(), cleared = region.snow && plan ? { areas: [paths, lanes, kept], keep: (poly: number[]) => kept.add({ poly, f: { x: 0, z: 0, dx: 1, dz: 0 }, own: 0, of: lines[0] }) } : null;
+  if (parking && cleared) cleared.areas.push(parking);
   if (cleared) for (const l of lines) for (const c of l.cross) strip(l, c.s - c.half - 4.5, c.s + c.half + 4.5, 0, 2 * (l.half + 1.5), cleared.keep, 0, 0);
   // And the kerb where people get on a bus.
   if (cleared) for (const l of lines) for (const [x, z] of l.main?.stops ?? []) { const [s, off] = beside(l, x, z); if (s > 0 && s < l.len && Math.abs(off) < l.half + 9) strip(l, s - 2.4, s + 2.4, Math.sign(off) * (l.half + 0.7), 1.8, cleared.keep, 0, 0); }
-  return { onRoad: inside(plan?.roads), plan, paths, lanes, verges, cleared };
+  return { onRoad: inside(plan?.roads), plan, paths, lanes, verges, cleared, parking };
 }
 /** Out here, so that whoever keeps it for later does not keep all that was built as well. */
 const inside = (roads?: Near) => (x: number, z: number) => !!roads && roads.holds(x, z);
