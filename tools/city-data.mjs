@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { originAt, tileAt, tileSize } from '../src/shared/geo.ts';
 import { heights } from './heights.mjs';
+import { streetQuery, streets } from './streets.mjs';
 import { pistes } from './pistes.mjs';
 import { canopy } from './canopy.mjs';
 import { book } from './seattle/book.mjs';
@@ -12,16 +13,16 @@ import { inside, mx, my } from './seattle/shape.mjs';
 
 function check(ok, reason) { if (!ok) throw Error(reason); }
 // Only these files belong to the data command. A city can also have unrelated art in public/.
-export const generated = name => /^((lanes|pistes)\.bin|s-index\.json|s-book-\d+-\d+\.json|s-(trees|heights)-\d+-\d+\.bin)$/.test(name);
+export const generated = name => /^((lanes|pistes)\.bin|s-index\.json|s-book-\d+-\d+\.json|s-(streets|trees|heights)-\d+-\d+\.bin)$/.test(name);
 export function outputs(slug) {
   const dir = `public/${slug}`;
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter(generated).sort() : [];
 }
 
 /** Check what ships without contacting the providers or changing the pictures under review. */
-export function checkData(slug, { lanes, book, trees, pistes, heights }) {
+export function checkData(slug, { lanes, streets, book, trees, pistes, heights }) {
   const dir = `public/${slug}/`, files = outputs(slug), fix = `Run npm run city -- data ${slug}.`;
-  for (const [prefix, expected] of [['pistes.bin', pistes], ['lanes.bin', lanes], ['s-index.json', book || trees || heights], ['s-heights-', heights], ['s-book-', book], ['s-trees-', trees]])
+  for (const [prefix, expected] of [['pistes.bin', pistes], ['lanes.bin', lanes], ['s-streets-', streets], ['s-index.json', streets || book || trees || heights], ['s-heights-', heights], ['s-book-', book], ['s-trees-', trees]])
     check(files.some(f => f.startsWith(prefix)) === !!expected, `Missing or stale ${dir}${prefix}. ${fix}`);
   const squares = files.filter(f => f.startsWith('s-') && f !== 's-index.json').map(f => f.slice(2, f.indexOf('.'))).sort();
   for (const name of files) {
@@ -37,7 +38,7 @@ export function checkData(slug, { lanes, book, trees, pistes, heights }) {
       check(runs.length && runs.every(r => hills[r.zone] && r.line.length >= 6 && !(r.line.length % 3) && r.line.every(Number.isFinite)), `Bad runs in ${path}. ${fix}`);
     } else {
       const pack = gunzipSync(bytes, { maxOutputLength: 32 << 20 }), start = 4 + pack.readUInt32LE();
-      const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : name.startsWith('s-heights-') ? 'roof.h' : 'tree.h';
+      const columns = JSON.parse(pack.subarray(4, start)), key = name === 'lanes.bin' ? 'n' : name.startsWith('s-streets-') ? 'street.n' : name.startsWith('s-heights-') ? 'roof.h' : 'tree.h';
       if (key === 'roof.h') {
         const n = columns[key]?.[0], cells = columns['ground.cells'], points = columns['ground.i'], cm = columns['ground.cm'];
         check(['roof.key', 'roof.base', 'roof.rise'].every(k => columns[k]?.[0] === n), `Mismatched height columns in ${path}. ${fix}`);
@@ -55,10 +56,10 @@ function bounds(a) {
 export function sources(slug) {
   const file = `cities/${slug}/data.json`, data = JSON.parse(fs.readFileSync(file, 'utf8'));
   bounds(data.area);
-  const { area, latitude = (area[0] + area[2]) / 2, lanes, book, trees, pistes, heights } = data;
+  const { area, latitude = (area[0] + area[2]) / 2, lanes, streets, book, trees, pistes, heights } = data;
   check(Number.isFinite(latitude) && latitude >= area[0] && latitude <= area[2], 'Check the packing latitude.');
-  check(Object.keys(data).every(k => ['area', 'latitude', 'lanes', 'book', 'trees', 'pistes', 'heights'].includes(k)) && (lanes || book || trees || pistes || heights), `Check the layers in ${file}.`);
-  for (const source of [lanes, book, pistes]) if (source) {
+  check(Object.keys(data).every(k => ['area', 'latitude', 'lanes', 'streets', 'book', 'trees', 'pistes', 'heights'].includes(k)) && (lanes || streets || book || trees || pistes || heights), `Check the layers in ${file}.`);
+  for (const source of [lanes, streets, book, pistes]) if (source) {
     if (source === book && source.directory) {
       check(source.directory === `tools/${slug}/book` && source.licence === 'MIT', 'Use a local book of credited observations.');
       continue;
@@ -74,6 +75,7 @@ export function sources(slug) {
     if (pistes.via) check(pistes.via.every(p => p.length === 4 && p.every(Number.isFinite) && Math.hypot(p[2], p[3]) <= 20), 'Give ski detours in local metres as [x, z, east, south], within 20 m of the line.');
     if (woods) check(point(woods.at) && /^[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(woods.file), 'Use forest rings from a public city file.');
   }
+  if (streets) bounds(streets.area ?? area);
   if (lanes) {
     bounds(lanes.area ?? area);
     if (lanes.corner) check(Array.isArray(lanes.corner) && lanes.corner.length === 2 && lanes.corner.every(Number.isInteger), 'Use a zoom 14 tile corner.');
@@ -103,7 +105,7 @@ export function sources(slug) {
     const [s, w, n, e] = layer.area;
     check(s >= area[0] && w >= area[1] && n <= area[2] && e <= area[3], 'Keep the squares inside the survey area.');
   }
-  return { area, latitude, lanes, book, trees, pistes, heights };
+  return { area, latitude, lanes, streets, book, trees, pistes, heights };
 }
 
 async function ways({ url, date }, area, query, optional = false) {
@@ -144,7 +146,7 @@ async function fronts(source) {
 }
 
 export async function data(slug, vite) {
-  const { area, latitude, lanes, trees, pistes: ski, book: pages, heights: laser } = sources(slug), out = `public/${slug}/`;
+  const { area, latitude, lanes, streets: roads, trees, pistes: ski, book: pages, heights: laser } = sources(slug), out = `public/${slug}/`;
   const size = tileSize(originAt(latitude, 0));
   const files = pages ? book(await fronts(pages), pages.area, size) : new Map();
   if (pages) check(files.size, 'No usable fronts. Check the source before replacing the book.');
@@ -153,6 +155,7 @@ export async function data(slug, vite) {
     const roads = await ways(lanes, box, 'way["highway"~"^(motorway|trunk)(_link)?$"]->.w;.w out tags geom;node(w.w)["highway"="motorway_junction"];out;');
     files.set('lanes.bin', freeways(roads, box, corner, latitude));
   }
+  if (roads) streets(await ways(roads, roads.area ?? area, streetQuery), size, files);
   if (ski) {
     const list = process.env.PISTES_JSON ? JSON.parse(fs.readFileSync(process.env.PISTES_JSON)).elements :
       await ways(ski, ski.area ?? area, '(way["piste:type"];way["highway"~"^(service|track)$"];);out tags geom;');
@@ -182,7 +185,7 @@ export async function data(slug, vite) {
     if (files.has(f) || keep.has(f)) continue;
     if (generated(f) && f !== 's-index.json') fs.unlinkSync(out + f);
   }
-  if (pages || trees || laser) indexOfSquares(out);
+  if (pages || roads || trees || laser) indexOfSquares(out);
   else fs.rmSync(out + 's-index.json', { force: true });
   console.log(`${out} — ${files.size} files, ${[...files.values()].reduce((sum, b) => sum + Buffer.byteLength(b), 0)} bytes before the index`);
 }

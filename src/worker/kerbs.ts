@@ -131,7 +131,9 @@ export interface Plan { roads: Near; walks: Near; kerbs: Edge[]; rims: Edge[] }
 export function planStreets(lines: Line[], courts: Court[][] = []): Plan {
   const plan: Plan = { roads: new Near(), walks: new Near(), kerbs: [], rims: [] }, rounds: Piece[] = [], more: Piece[] = [];
   lines.forEach((l, nth) => {
-    if (l.rank < 2 || l.rank === RAIL) return;
+    // A streetcar can leave traffic and run down the median. Neither
+    // sidewalk should cover the track when the carriageways part.
+    if (l.rank < 2 || (l.rank === RAIL && !l.tram)) return;
     const of = l, own = (nth % 5) * 0.0025, m = bends(l), all = l.half + l.walk;
     for (let i = 1; i < l.s.length; i++) {
       const o = i * 2 - 2, d = l.s[i] - l.s[i - 1];

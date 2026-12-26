@@ -40,6 +40,7 @@ import { readGround, readHeights } from './heights';
 import { fromOverture, fromStreets } from './facts';
 import { approaches, gardens, inWood, undergrowth } from './gardens';
 import { within } from './pull';
+import { sections } from './sections';
 import { roadsNear } from './lanes';
 import { Highways, laid } from './highways';
 import { between, guard } from './roadwork';
@@ -92,6 +93,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const listing = lod < 2 ? soon(LATE, site.survey.has('trees', tx, ty)) : null, grown = lod < 2 ? soon(LATE, site.survey.get('trees', tx, ty)) : null;
   const kit = site.plain?.length ? await import('./local') : null, streetsHere = near && kit?.localStreets(origin, x0, z0, size, site.plain!);
   const local = streetsHere ? soon(SURVEY, streetsHere, performance.now() + 8000) : null;
+  const streetsFile = near ? soon(SURVEY, site.survey.get('streets', tx, ty)) : null;
   const roofs = lod < 2 ? soon(BOOK, site.survey.get('heights', tx, ty)) : null;
   const own = near && region.cc === 'us' && habitsNear(tx, ty), habits = own && soon(BOOK, own);
   const pages = site.survey.get('book', tx, ty), book = lod < 2 ? soon(BOOK, pages) : pages.catch(() => null);
@@ -185,7 +187,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   let blanket: Surf | null = null;
   const map = near ? new Map2(size, region.alpine ? TRUNK - 1 : TRUNK) : null, fields: number[][][] = footprints.slice();
   /** What helps to guess where the bare ground is paved, for where no photo shows it. */
-  const soil = new Mask(size, 512);
+  const soil = new Mask(size, 512), retail: number[][][] = [];
   /** Lawns and squares. They can be drawn only once all are known, because a small one may lie in the middle of a large one. */
   const sheets: Sheet[] = [], plotsOfSport: Plot[] = [], sports: Sport[] = [];
   const parks: number[][][] = [], campus: number[][][] = [], dark: number[][][] = [];
@@ -197,6 +199,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
     if (near && (c === 'park' || c === 'garden')) parks.push(...polygons(geo, size / s));
     if (!paved && !(c in GREEN)) return;
     for (const rings of polygons(geo, size / s)) {
+      if (c === 'retail') retail.push(rings);
       if (paved) soil.fill(rings, HARD);
       else {
         if (near && (c === 'cemetery' || c === 'playground')) dark.push(rings);
@@ -248,6 +251,17 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   const entries = await book ?? (missing & BOOK ? await site.survey.local(tx, ty) : null);
   const fronts = entries && readBook(raw, entries, tx, ty, size);
   if (scanned && more) readHeights(raw, size, scanned);
+  // Outside surveyed districts, small unclassified buildings in a retail
+  // strip often form a shop row. Prefer measured roofs and named fronts.
+  if (retail.length && !scanned && !entries?.some(e => e.name)) {
+    const shops = reserved(retail, true);
+    for (const o of raw) if (!o.use && !o.lo && !o.profile && !o.hidden && !o.measured && shops((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2)) {
+      const area = Math.abs(areaOf(o.rings[0]));
+      if (area < 100 || area > 800) continue;
+      o.use = 'shop';
+      if (!o.hi && !o.floors && area > 180) o.floors = 2;
+    }
+  }
   const bowls = openStands(games, raw, g);
   const tunnels: Way[] = [], rawWays = tile ? waysOf(tile, tx, ty, false, region.alpine ? k : 0, false, tunnels) : [];
   if (plan?.tunnels) rawWays.push(...plan.tunnels);
@@ -289,6 +303,8 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   };
   // A town in the mountains lies along its highway, and that is its main street: with pavements, shops and people, and without walls against the noise.
   let lines = region.alpine ? drawn.flatMap((l) => (l.rank === TRUNK ? mainStreet({ ...l, rank: TRUNK - 1 }, drawn, mask, lincoln()) : [l])) : highways ? drawn.flatMap((l) => (l.rank > 5 && l.rank < RAIL ? highways.ground(l) : [l])) : drawn;
+  const crossSections = await streetsFile;
+  if (crossSections) lines = sections(lines, crossSections, size, region.left);
   let occupied = roadbed(lines, size);
   const widths = local ? new Map(lines.map(l => [l, l.half])) : undefined;
   highways?.level(g);
@@ -670,7 +686,7 @@ export async function buildTile(site: Site, tx: number, ty: number, lod: number,
   else if (!listed) blanket = canopy(g, mask, region, tx, ty);
 
   for (const l of lines) if (l.rank !== RAIL && !l.steps) {
-    for (const p of clipLine(l.p, 0, 0, size, size)) { const pts = lifted(p, g, x0, z0); roads.push({ pts, rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt, pass: l.pass, lanes: l.lay && laid(l.p, l.lay, pts, x0, z0), ...l.gravel && { gravel: l.gravel } }); }
+    for (const p of clipLine(l.p, 0, 0, size, size)) { const pts = lifted(p, g, x0, z0); roads.push({ pts, rank: l.rank, half: l.half, walk: l.walk, verge: l.verge, oneway: l.oneway, bridge: false, stone: l.stone, dirt: l.dirt, pass: l.pass, ...l.bike && { bike: l.bike }, lanes: l.lay && laid(l.p, l.lay, pts, x0, z0), ...l.gravel && { gravel: l.gravel } }); }
   }
   // An open drive may run out onto a paved alley. Keep its asphalt under the snow.
   for (const m of measured ?? []) for (const [kind, width, line, tip] of m.ways) if (tip && kind === 'drive' && line.length === 4) {

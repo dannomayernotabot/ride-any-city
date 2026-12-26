@@ -140,7 +140,7 @@ export class Survey {
     // Start both books together. A missing page must not turn into a cached empty one.
     const packed = this.file(name, tx, ty).then(async (file): Promise<Sheet | Entry[] | null> => {
       // Leave the cache to streets, trees and fronts in cities without roof surveys.
-      if (kind === 'heights' && !file) { this.kept.delete(name); return null; }
+      if ((kind === 'heights' || kind === 'streets') && !file) { this.kept.delete(name); return null; }
       if (!file) return null;
       return again(async () => {
         try {

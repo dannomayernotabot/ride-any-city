@@ -1,13 +1,13 @@
 import { clamp, mercX, mercY, mix, smooth, TILES } from '../shared/geo';
 import { RISE, treeHeight } from '../shared/types';
 import type { Region } from '../shared/region';
-import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, PLANKS, ROAD, STAND, STREET, STRIP_LIGHT, type Surf, WATER, within } from './geom';
+import { ASPHALT, CAST, cut, GRAVEL, gridHeight, type Ground, HOUSE, IRON, type Mask, MESH, PAINT, PLAIN, PLANKS, ROAD, SLABS, STAND, STREET, STRIP_LIGHT, TRACK, type Surf, WATER, within } from './geom';
 import { type Approach, type Edge, inside, minus, sides, turned, without } from './kerbs';
 import type { House } from './buildings';
 import { inRing } from './rings';
 import type { Span } from './levels';
 import { between, markLanes } from './roadwork';
-import { lane, type Line, lineOf, type Put, type Occupied, spot, strip, TAR, WHITE, yawOf } from './streets';
+import { lane, type Line, lineOf, PAVE, type Put, type Occupied, spot, strip, TAR, WHITE, yawOf } from './streets';
 import { buildFrames, framed, modelled } from './frames';
 import { EXT, floats, hangs, lengths, RAIL, steep, toCables, type Way } from './ways';
 
@@ -76,10 +76,90 @@ function landing(lines: Line[], x: number[], z: number[], rank: number) {
   return len - s >= 13 ? s : 0;
 }
 
+/** The map draws the two kerb tracks, the road and its walks as separate
+ * bridges. On a straight overpass they share both the slab and its grade. */
+function tramDecks(all: Span[], { tx, ty, k, lines }: Site) {
+  const joints = new Map<Span, [number, number, number]>(), fitted = new Set<Span>();
+  const tracks = all.filter(w => w.tram && !w.bank);
+  if (!tracks.length) return { joints, fitted };
+  for (const w of all) {
+    if (!w.frontage || w.bank || w.oneway || w.rank < 2 || w.rank > 5) continue;
+    const [x, z] = w.p, u = w.p.at(-2)! - x, v = w.p.at(-1)! - z, l = Math.hypot(u, v);
+    if (l * k < 20 || l * k > 180) continue;
+    const dx = u / l, dz = v / l;
+    const along = (a: number, b: number) => (a - x) * dx + (b - z) * dz;
+    const side = (a: number, b: number) => ((b - z) * dx - (a - x) * dz) * k;
+    if (w.p.some((a, i) => !(i % 2) && Math.abs(side(a, w.p[i + 1])) > .2)) continue;
+    const beside = (o: Span) => {
+      if (o.layer !== w.layer || o.bank || o.steps) return 0;
+      const p = o.p, a = along(p[0], p[1]), b = along(p.at(-2)!, p.at(-1)!);
+      if (Math.max(Math.abs(Math.min(a, b)), Math.abs(Math.max(a, b) - l)) * k > 2) return 0;
+      const d = (side(p[0], p[1]) + side(p.at(-2)!, p.at(-1)!)) / 2;
+      return p.every((a, i) => i % 2 || Math.abs(side(a, p[i + 1]) - d) < 1) ? d : 0;
+    };
+    const meets = (a: number, b: number) => {
+      const t = along(a, b);
+      return Math.abs(side(a, b)) < .2 && Math.min(Math.abs(t), Math.abs(t - l)) * k < .5;
+    };
+    const pair = tracks.map(o => [o, beside(o)] as const).filter(([, d]) => Math.abs(d) > w.half && Math.abs(d) < w.half + 5);
+    if (pair.length !== 2 || pair[0][1] * pair[1][1] >= 0) continue;
+    // Take the approach width where surveyed. Cut its kerbs square to the
+    // deck so the usual round end doesn't wrap down onto the freeway.
+    const reach = Math.max(...pair.map(([, d]) => Math.abs(d)));
+    let half = reach + 1.2;
+    const ends = new Map<Span, number[]>();
+    for (const line of lines) if ((line.rank === w.rank && !line.oneway) || line.tram) for (const s of [0, line.len]) {
+      const q = spot(line, s), a = q.x / k + tx * EXT, b = q.z / k + ty * EXT, t = along(a, b), dot = dx * q.dx + dz * q.dz;
+      if (Math.abs(dot) < .95) continue;
+      if (line.tram) {
+        const match = pair.find(([, d]) => Math.abs(d - side(a, b)) < 1);
+        if (!match || Math.min(Math.abs(t), Math.abs(t - l)) * k > 2) continue;
+        // An embedded track needs no ballast shoulder cutting into the kerb.
+        line.half = .9;
+        const [o] = match, p = ends.get(o) ?? [], i = t < l / 2 ? 0 : 2;
+        const r = spot(line, s ? s - 1.5 : 1.5);
+        p[i] = r.x / k + tx * EXT; p[i + 1] = r.z / k + ty * EXT;
+        ends.set(o, p);
+      } else {
+        if (!meets(a, b)) continue;
+        if (line.section && line.half > reach + .9 && line.half < reach + 2) half = line.half;
+      }
+      line[s ? 'endDeck' : 'startDeck'] = [-dz * Math.sign(dot), dx * Math.sign(dot)];
+    }
+    for (const o of all) {
+      if (o.bank && o.rank === w.rank && o.frontage) for (const i of [0, o.p.length - 2]) {
+        if (!meets(o.p[i], o.p[i + 1])) continue;
+        o.half = half; fitted.add(o);
+        joints.set(o, [i / 2, -dz, dx]);
+      }
+      if (o.rank && !o.tram) continue;
+      const d = beside(o);
+      if (o.tram ? !pair.some(([p]) => p === o) : Math.abs(d) < half + 1.7 || Math.abs(d) > half + 4) continue;
+      o.frontage = true;
+      o.p = w.p.map((a, i) => a + (i % 2 ? dx : -dz) * d / k);
+      o.y = w.y!.map(h => o.tram ? h : h + .1);
+      // These already meet at the surveyed kerb. Adding the usual
+      // bridge shoulders would put a step in the walk at both ends.
+      o.half = o.tram ? .9 : Math.abs(d) - half;
+      fitted.add(o);
+      // Overlap the embedded rails at the skew joint. Carry the walks
+      // over the last grid cell where a ramp cuts into the bank.
+      for (const i of [0, o.p.length - 2]) {
+        const p = ends.get(o), j = i ? 2 : 0, f = (i ? 1 : -1) * 3.5 / k;
+        if (p?.[j] !== undefined) { o.p[i] = p[j]; o.p[i + 1] = p[j + 1]; }
+        else if (!o.tram) { o.p[i] += f * dx; o.p[i + 1] += f * dz; }
+      }
+    }
+    w.half = half; fitted.add(w);
+  }
+  return { joints, fitted };
+}
+
 export function buildSpans(ways: Span[], site: Site): Spans {
   const { tx, ty, k, below, mask, lines, occupied, region, near, deck, roof, mark } = site, bits: Bit[] = [], cells = new Map<number, number[]>(), C = 24, size = (EXT * k) | 0;
   const order = (w: Way) => (w.rank === RAIL ? (w.tram ? 9 : 8) : w.rank ? 7 - w.rank : 10), all = [...ways];
   for (const w of ways) if (w.approaches) all.push(...w.approaches);
+  const { joints, fitted } = tramDecks(all, site);
   all.sort((a, b) => order(a) - order(b));
   const rusty = STEEL_TOWNS.some(([a, b]) => Math.hypot(mercX(b) * TILES - tx, mercY(a) * TILES - ty) * EXT * k < 25000), poured = !region.old && !region.europe;
   const landings: Spans['landings'] = [];
@@ -132,7 +212,7 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     let room = 99;
     for (let i = 0; i < w.p.length; i += 2) { x.push((w.p[i] - tx * EXT) * k); z.push((w.p[i + 1] - ty * EXT) * k); if (w.rank) room = Math.min(room, toCables(w.p[i], w.p[i + 1], k) - 0.8); }
     // A freeway is not everywhere as wide.
-    const wide = (h: number) => Math.max(1, Math.min(h, room)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2);
+    const wide = (h: number) => fitted.has(w) ? h : Math.max(1, Math.min(h, room)) + (w.rank === RAIL ? 0.8 : w.rank ? 0.5 : 0.2);
     return { w, x, z, y: w.y!, through: meet(w, x, z), half: wide(w.half), halves: x.map((_, i) => wide(w.lay ? w.lay.half[i] : w.half)), /** Its first bit, and the one after its last. */ from: 0, to: 0, /** Whether another road lies on the same deck. */ shared: false, zebra: 0 };
   });
   const out: Spans = { over, landings, joints: [], solid: [], posts: [], lamps: [], wires: [], rims: [] };
@@ -200,6 +280,11 @@ export function buildSpans(ways: Span[], site: Site): Spans {
       y[0] = d > 0 ? b.yb : b.ya;
       w.passage = true;
       break;
+    }
+    const joint = joints.get(w);
+    if (joint) {
+      const [i, a, b] = joint;
+      across[i] = a * across[i][0] + b * across[i][1] > 0 ? [a, b] : [-a, -b];
     }
     for (let i = 0, s = 0; i + 1 < n; i++) {
       const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], len = Math.hypot(dx, dz), h = halves[i], o = halves[i + 1];
@@ -303,9 +388,9 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     // A small bridge that lies low, over a canal for instance, is thin, so that there is room below it.
     let tall = 0;
     for (let i = 0; i < x.length; i++) tall = Math.max(tall, y[i] - below(x[i], z[i]));
-    const guide = guided(w), steel = !!w.metro && !guide, slab = poured && (w.rank > 5 || w.rank > 0 && to > from && bits[from].float > 0), thick = steel ? 1.15 : guide ? 0.5 : tall < 4.4 ? 0.42 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
+    const walk = !w.rank && fitted.has(w), guide = guided(w), steel = !!w.metro && !guide, slab = poured && (w.rank > 5 || w.rank > 0 && to > from && bits[from].float > 0), thick = walk ? .5 : steel ? 1.15 : guide ? 0.5 : tall < 4.4 ? 0.42 : w.rank > 1 ? 1.1 : w.rank ? 0.7 : 0.4;
     const street = w.frontage && w.rank && w.rank < 6;
-    return { guide, steel, thick, /** To the underside of the slab itself, between the girders. */ slab: w.rank > 1 && !guide ? Math.min(0.4, thick) : thick, top: street ? Math.round(w.half * 8) << 8 : guide || slab ? PALE : w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: street ? STREET : guide || slab ? CAST : w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: steel ? STEEL : CONCRETE, body: steel ? PLAIN : CAST };
+    return { guide, steel, thick, /** To the underside of the slab itself, between the girders. */ slab: w.rank > 1 && !guide ? Math.min(0.4, thick) : thick, top: walk ? PAVE : street ? Math.round(w.half * 8) << 8 : guide || slab ? PALE : w.rank === RAIL ? 0x6d675f : w.rank ? TAR : 0xb3aea3, kind: walk ? SLABS : street ? STREET : guide || slab ? CAST : w.rank === RAIL ? GRAVEL : w.rank ? ASPHALT : PLAIN, side: steel ? STEEL : CONCRETE, body: steel ? PLAIN : CAST };
   });
   const piers = new Map<number, Pier[]>(), rims = out.rims;
   /** What already closes a gap beside a bit, and for each side of a way the middle line of the last such piece. */
@@ -633,10 +718,10 @@ export function buildSpans(ways: Span[], site: Site): Spans {
   }
   /** Two rails, and on an old elevated railway the wooden ties that one looks up through. */
   function rails(b: Bit, open: boolean) {
-    const { tram } = local[b.way].w, top = tram ? 0.095 : 0.2;
+    const { tram, frontage } = local[b.way].w, inset = tram && frontage, top = inset ? .108 : tram ? .095 : .2, r = inset ? .085 : .05;
     for (const o of [-0.72, 0.72]) {
-      const x = -b.dz * o, z = b.dx * o, X = -b.dz * 0.05, Z = b.dx * 0.05;
-      face(deck, b.ax + x + X, b.ya + top, b.az + z + Z, b.bx + x + X, b.yb + top, b.bz + z + Z, b.bx + x - X, b.yb + top, b.bz + z - Z, b.ax + x - X, b.ya + top, b.az + z - Z, 0, 1, 0, 0, b.len, 0, 0, 0.1, 0.1, 0x8c8c8e, PLAIN);
+      const x = -b.dz * o, z = b.dx * o, X = -b.dz * r, Z = b.dx * r;
+      face(inset ? mark : deck, b.ax + x + X, b.ya + top, b.az + z + Z, b.bx + x + X, b.yb + top, b.bz + z + Z, b.bx + x - X, b.yb + top, b.bz + z - Z, b.ax + x - X, b.ya + top, b.az + z - Z, 0, 1, 0, b.s, b.s + b.len, o + r, o + r, o - r, o - r, inset ? 0x55565a : 0x8c8c8e, inset ? TRACK : PLAIN);
       if (!tram) for (const e of [-1, 1]) wall(deck, b.ax + x + X * e, b.az + z + Z * e, b.ya + 0.06, b.ya + 0.2, b.bx + x + X * e, b.bz + z + Z * e, b.yb + 0.06, b.yb + 0.2, -b.dz * e, b.dx * e, b.s, 0x5f554c);
     }
     if (!open) return;
@@ -651,7 +736,7 @@ export function buildSpans(ways: Span[], site: Site): Spans {
     local.forEach(({ w, half, from, to, shared, through, zebra }, way) => {
       // The street plan supplies the lane lines, stop bars and crossings on these banks.
       if (w.rank < 3 || w.rank === RAIL || to === from || (w.bank && w.frontage && w.crossing)) return;
-      const l = lineOf({ ...w, half: half - 0.5, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
+      const l = lineOf({ ...w, half: fitted.has(w) ? half : half - 0.5, p: w.p.map((v, i) => v - (i % 2 ? ty : tx) * EXT) }, k);
       if (w.lay) {
         const under = (x: number, z: number) => { let best = bits[from], least = Infinity; for (let i = from; i < to; i++) { const b = bits[i], t = clamp((x - b.ax) * b.dx + (z - b.az) * b.dz, 0, b.len), d = Math.hypot(b.ax + b.dx * t - x, b.az + b.dz * t - z); if (d < least) { least = d; best = b; } } return best; };
         markLanes(l, (poly, rgb) => { let x = 0, z = 0; for (let i = 0; i < poly.length; i += 2) { x += poly[i]; z += poly[i + 1]; } sheet(mark, turned(poly), under((x * 2) / poly.length, (z * 2) / poly.length), 0.095, 1, rgb, PAINT); }, region);

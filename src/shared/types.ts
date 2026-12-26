@@ -10,6 +10,7 @@ export interface Road {
   /** Lower deck under a square, including its open approaches. */ tunnel?: 'ramp' | 'covered';
   rank: number; half: number; walk: number; /** How much of the pavement, from the kerb on, is lawn. */ verge: number; oneway: number; bridge: boolean; /** Not a bridge but land that was built: nobody can be below it. */ raised?: boolean;
   /** Segments to ride at paving height on an alley or a narrow bridge approach. */ drive?: number[];
+  /** Centre of each bike lane. Zero where there is none. */ bike?: [number, number];
   /** Clear lanes to the left and right of columns, measured from the centre line. */ pass?: [number, number];
   /** Paved with setts or bricks, or not at all. */ stone?: boolean; dirt?: boolean; /** Height of the gravel shoulder. */ gravel?: number;
   /** Only on freeways and their ramps. half is then the widest place, shoulders included. */ lanes?: Laid;
