@@ -773,7 +773,7 @@ function step(dt: number, real: number) {
     const m = rider.manner;
     sound.update(dt, noise = { v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
     tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on);
-    c.world.update(rider.x, rider.z, { camera });
+    c.world.update(rider.x, rider.z, { camera, flight: rider.flight.on ? rider.flight : undefined });
     c.world.grow(dt);
     if (shownVersion !== c.world.version) { shownVersion = c.world.version; c.horizon?.cut(c.world.solidSquare()); c.world.thin(); }
     const high = mode === 'flying' ? fly < 0.7 : rider.flight.on && rider.flight.over > 190;

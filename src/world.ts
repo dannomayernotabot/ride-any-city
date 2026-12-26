@@ -139,14 +139,20 @@ export class World {
   private away(i: number, j: number, x: number, z: number) { const s = tileSize(this.origin), [a, b] = tileCorner(this.origin, i, j); return Math.hypot(Math.max(0, a - x, x - a - s), Math.max(0, b - z, z - b - s)); }
 
   /** The squares for placement first. The one under the approaching camera can start next without holding up the ride. */
-  update(x: number, z: number, { reach, look, camera }: { reach?: number; look?: number; camera?: THREE.Camera } = {}) {
+  update(x: number, z: number, { reach, look, camera, flight }: { reach?: number; look?: number; camera?: THREE.Camera; flight?: { vx: number; vz: number; speed: number } } = {}) {
     const [cx, cy] = tileAt(this.origin, x, z), now = performance.now();
     this.at = [x, z];
     if (this.rising) this.settled = now + 3000;
     if (cx !== this.center[0] || cy !== this.center[1]) { this.center = [cx, cy]; this.version++; }
     else if (camera && now < this.check) return;
     this.check = camera ? now + 200 : 0;
-    this.crew.net.focus = [this.origin.x + x / this.origin.scale, this.origin.y + z / this.origin.scale];
+    // Aim one square ahead within each ring. Downloads and builds already queued follow the latest turn too.
+    const focus: [number, number] = [this.origin.x + x / this.origin.scale, this.origin.y + z / this.origin.scale];
+    if (!phone && flight && flight.speed > 60) {
+      const step = 1 / (flight.speed * TILES);
+      focus[0] += flight.vx * step; focus[1] += flight.vz * step;
+    }
+    this.crew.net.focus = focus;
     const range = (i: number, j: number) => Math.max(Math.abs(i - this.center[0]), Math.abs(j - this.center[1]));
     const rank = (i: number, j: number) => {
       const [u, v] = this.crew.net.focus;
