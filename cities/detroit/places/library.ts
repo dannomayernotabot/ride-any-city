@@ -157,7 +157,7 @@ function library() {
       bulbs.push(at(globe,s*x,-63.25).translate(0,5.57,0));
     }
     for (let i=0;i<6;i++) {
-      const x = s*(3.47+i*1.34), a = i*2.12+s, h = .82+.21*Math.sin(a), w = .71+.12*Math.cos(a);
+      const x = s*(3.47+i*1.34), a = x*2.4+i*i*.17, h = .86+.16*Math.sin(a), w = .71+.1*Math.cos(a);
       stone.push(at(pot,x,-85.6).translate(0,.81,0));
       shrubs.push(shrub.clone().scale(w,h,.78).rotateY(a).translate(x,1.6-.78*h,-85.6));
     }
