@@ -1,5 +1,6 @@
 {
   "area": [40.43, -106.846, 40.487, -106.735],
+  "heights": "installed",
   "pistes": {
     "url": "https://overpass-api.de/api/interpreter",
     "licence": "ODbL-1.0",
