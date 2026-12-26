@@ -168,7 +168,7 @@ class Figure {
     return wipe;
   }
 
-  pose(s: Ride, sway: THREE.Quaternion, grip: (side: 1 | -1) => { at: THREE.Vector3; along: THREE.Vector3 }, sole: (side: 1 | -1) => THREE.Vector3, ground: THREE.Quaternion, free?: Free) {
+  pose(s: Ride, sway: THREE.Quaternion, grip: (side: 1 | -1) => { at: THREE.Vector3; along: THREE.Vector3 }, sole: (side: 1 | -1) => THREE.Vector3, ground: THREE.Quaternion, free?: Free, locked?: { eased: number; way: THREE.Matrix4 }) {
     const { stand, tuck } = s, foot = smooth(0, 1, s.foot), slow = 1 - smooth(1.5, 6, Math.abs(s.v)), beat = Math.sin(s.phase), breath = Math.sin(s.time * (1.6 + s.push * 1.4)) * (0.006 + s.push * 0.01);
     // How far the back leans forward.
     const bow = free ? free.bow + breath * 0.5 : (mix(0.7, 0.5, slow) + tuck * 0.46) * (1 - stand) * (1 - foot) + stand * (0.72 + tuck * 0.12) + foot * 0.3 * (1 - stand) + s.brake * -0.07 * (1 - foot) - s.give * 1.5 + breath * 0.5;
@@ -225,6 +225,8 @@ class Figure {
       });
     }
 
+    // In bindings, blend the torso first. Then solve the knees for the actual boot positions.
+    if (locked) this.ease(locked.eased, locked.way);
     for (const g of this.legs) {
       const l = g.limb, a = s.phase + (g.side > 0 ? 0 : Math.PI), mine = g.side === s.side ? foot : 0;
       // The heel is lowest when the leg pushes, highest on the way up.
@@ -282,9 +284,9 @@ export class Cyclist {
   ski(s: Skis, v: number, time: number, look: number, body: THREE.Matrix4) {
     const { ride, grip, free } = this.skier!.pose(s, v, time, look, body, this.eased, this.way);
     const f = this.figure;
-    f.pose(ride, this.sway.identity(), grip, side => f.foot(side), this.ground.identity(), free);
+    f.pose(ride, this.sway.identity(), grip, side => f.foot(side), this.ground.identity(), free, this);
     f.wind.value = clamp(v / 16, 0, 1.4);
-    f.ease(this.eased, this.way); f.settle(); this.wear();
+    f.settle(); this.wear();
     this.skier!.fit(f.head, e => f.shin(e));
   }
 
@@ -362,9 +364,10 @@ export class Cyclist {
       },
     };
     if (hill) free.leg = this.skier!.fly(s, this.eased, this.way, hill, body);
-    this.figure.pose(r, this.sway.identity(), (side) => ({ at: f.point(GRIP.held(side, this.arms[side > 0 ? 0 : 1].x).add(n2.set(0, this.lift.x, 0))), along: f.way(GRIP.along(side).applyAxisAngle(X, this.arms[side > 0 ? 0 : 1].x)) }), (side) => f.foot(side), s.ground, free);
+    this.figure.pose(r, this.sway.identity(), (side) => ({ at: f.point(GRIP.held(side, this.arms[side > 0 ? 0 : 1].x).add(n2.set(0, this.lift.x, 0))), along: f.way(GRIP.along(side).applyAxisAngle(X, this.arms[side > 0 ? 0 : 1].x)) }), (side) => f.foot(side), s.ground, free, hill ? this : undefined);
     f.wind.value = clamp(Math.abs(s.v) / 16 + s.thrust * 0.25, 0, 1.4);
-    f.ease(this.eased, this.way); f.settle(); this.wear();
+    if (!hill) f.ease(this.eased, this.way);
+    f.settle(); this.wear();
     if (this.skiing) this.skier!.fit(f.head, e => f.shin(e));
     this.pack?.update(dt, { thrust: s.thrust, tilt: s.tilt, side: s.turn, height: s.high, wet: s.wet });
   }

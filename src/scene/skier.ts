@@ -4,12 +4,18 @@ import type { World } from '../world';
 import { clamp, smooth } from '../shared/geo';
 import { patch } from './materials';
 import { lights, READABLE } from './readable';
-import { ankle, equipment, goggles, staff } from './ski-kit';
+import { ankle, equipment, goggles, ribs, staff } from './ski-kit';
 import { SkiSnow } from './ski-snow';
 import type { Aloft, Ride } from './cyclist';
 
 const Y = new THREE.Vector3(0,1,0), p = new THREE.Vector3();
-const mix = THREE.MathUtils.lerp;
+const mix = THREE.MathUtils.lerp, base = new THREE.Matrix4();
+// Sample both steel edges and the middle of long spans where they cross a ridge.
+const contact = ribs.flatMap(([z,w,y],i) => {
+  const next = ribs[i+1], points = [new THREE.Vector3(w,y,z), new THREE.Vector3(-w,y,z)];
+  if (next && next[0]-z > .1) for (const x of [1,-1]) points.push(new THREE.Vector3(x*(w+next[1])/2,(y+next[2])/2,(z+next[0])/2));
+  return points;
+});
 
 /** Works in the plane of the snow, along the skis. Feet and hands have the same targets as the bindings and grips. */
 export class Skier {
@@ -66,12 +72,15 @@ export class Skier {
 
   /** Keep the tails and shovels clear where two triangles of terrain meet under one ski. */
   private support(ski: THREE.Mesh, body: THREE.Matrix4, w: World) {
+    ski.updateMatrix(); base.multiplyMatrices(body,ski.matrix);
     let lift = 0;
-    for (const z of [-.84,-.73,-.4,0,.36,.68,.79]) for (const x of [-.067,.067]) {
-      p.set(x,0,z).applyQuaternion(ski.quaternion).add(ski.position).applyMatrix4(body);
+    for (const point of contact) {
+      p.copy(point).applyMatrix4(base);
       lift = Math.max(lift, w.land(p.x,p.z) - p.y + .004);
     }
-    ski.position.y += lift / Math.max(.5,body.elements[5]);
+    // Move straight up rather than along the normal, which would shift the edge across the hill.
+    const b = body.elements;
+    if (lift) ski.position.addScaledVector(p.set(b[1],b[5],b[9]),lift);
   }
 
   pose(s: Skis, v: number, time: number, look: number, body: THREE.Matrix4, k: number, way: THREE.Matrix4) {
@@ -79,11 +88,11 @@ export class Skier {
     const stroke = Math.sin(s.phase) * push, plant = Math.cos(s.phase) * push, fast = smooth(.2,8,v);
     const lean = s.lean * (1-stop) + .31*skid, turn = Math.abs(lean);
     const low = Math.min(.39, .093*fast + .135*tuck + .17*crouch + .085*stop + .20*turn + .036*plough + .035*stroke);
-    const hips = new THREE.Vector3(lean*.63, .909-low, .077 + low*.59 - turn*.075);
+    const hips = new THREE.Vector3(lean*.63, .899-low, .077 + low*.59 - turn*.075);
     const counter = .84*skid + .22*lean, bow = .31 + fast*.15 + tuck*.68 + stroke*.23 + .25*crouch;
     for (const { e, ski, pole } of this.pair) {
       const edge = -.99*lean + e*plough*.22;
-      ski.position.set(e*(.153 + .146*plough + .07*stop - .025*tuck), .005+.067*Math.abs(Math.sin(edge)), -e*(lean*.2 + .097*stroke));
+      ski.position.set(e*(.153 + .146*plough + .07*stop - .025*tuck), 0, -e*(lean*.2 + .097*stroke));
       ski.rotation.set(0,e*.246*plough,edge,'YXZ');
       pole.visible = true;
     }
